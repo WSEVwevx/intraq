@@ -53,6 +53,9 @@ The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
       read): commits only add files, never change or delete one
   L15 the hosted OCC estimate's rows on the public archive branch (ledger/{M}-OCC/{day}.jsonl.gz): each file is named
       for its key and day and passes every L13 rule (A1 already holds the branch append-only)
+  L17 Levels through the day (gexsys/quant/day.py, the Quant tab) reads only ledger days with no L13 violation and
+      archive bar days with no A2 or A3 violation, and each half-hour's chance and count are unchanged when every row
+      after it is removed and every bar from it on has its prices scaled by 1.37 (only the outcome may use them)
 Tolerance: zero violations.
 """
 from __future__ import annotations
@@ -99,6 +102,7 @@ def main() -> int:
     bad += audit_tradier()
     bad += audit_flow()
     bad += audit_ledger()
+    bad += audit_day(bad)
     bad += audit_ledger_copy()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
@@ -215,6 +219,54 @@ def _ledger_row(r: dict, key: str, day: str, due: set, seen: set, ledger) -> lis
         elif datetime.fromisoformat(up) < datetime.fromisoformat(r["written_at"]):
             bad.append(f"{where}: uploaded {up}, before it was written")
     return bad
+
+
+def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
+    """L17 on this PC's ledger folder (the one L13 reads; SKIP without one) and the archive's index 1-minute bars."""
+    import os as _os
+    from datetime import timezone
+    from gexpro import ledger, reaction_lab
+    from gexpro.quant import ARCHIVE, ARCHIVE_SYM
+    from gexsys.quant import day
+    folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
+    keys = sorted(p for p in folder.glob("*-*") if p.is_dir() and p.name.split("-")[0] in ARCHIVE_SYM) \
+        if folder.is_dir() else []
+    if not keys:
+        print("levels through the day: SKIP (no ledger on this PC yet)")
+        return []
+    names = tuple(f"/{s}-1m.json" for s in ARCHIVE_SYM.values())
+    arc = reaction_lab.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
+    now = datetime.now(timezone.utc)
+    out, n_days, n_slots = [], 0, 0
+    for k in keys:
+        m = k.name.split("-")[0]
+        for f in sorted(k.glob("*.jsonl")):
+            try:
+                d = date.fromisoformat(f.stem)
+            except ValueError:
+                continue
+            raw = arc.get(f"days/{f.stem}/{ARCHIVE_SYM[m]}-1m.json")
+            if raw is None or not marketcal.is_trading_day(d) or now < marketcal.rth_close_dt(d):
+                continue
+            n_days += 1
+            out += [f"L17 levels through the day read {k.name}/{f.stem}, which failed: {b}" for b in bad
+                    if (b.startswith("L13") and f"{k.name}/{f.stem}" in b) or (b.startswith(("A2", "A3")) and f.stem in b)]
+            rows, bars = ledger.read_rows(f), json.loads(raw)["bars"]
+            full = {x["slot"]: x for x in day.record([{"day": f.stem, "rows": rows, "bars": bars}], m).get("slots") or []}
+            for t in day.touch_slots(d):
+                lab = t.astimezone(NY).strftime("%H:%M")
+                if lab not in full:
+                    continue
+                n_slots += 1
+                cut_rows = [r for r in rows if datetime.fromisoformat(r["slot"]) <= t]
+                cut_bars = [b for b in bars if b[0] < t.timestamp()] + \
+                    [[b[0], *(x * 1.37 for x in b[1:5]), 0] for b in bars if b[0] >= t.timestamp()]
+                got = {x["slot"]: x for x in day.record([{"day": f.stem, "rows": cut_rows, "bars": cut_bars}], m)
+                       .get("slots") or []}.get(lab)
+                if not got or got["n"] != full[lab]["n"] or got["model"] != full[lab]["model"]:
+                    out.append(f"L17 {k.name}/{f.stem} {lab}: the chance changed when later rows and bars changed")
+    print(f"levels through the day: {n_days} ledger day(s) and {n_slots} half-hour(s) read, {len(out)} with a violation")
+    return out
 
 
 def audit_ledger_copy() -> list[str]:

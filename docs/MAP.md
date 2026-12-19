@@ -41,6 +41,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`) run by the Backtesting runner, their statistics (Newey-West, Deflated Sharpe, half-Kelly) and the NDX-SPX Engle-Granger test |
 | `gexsys/quant/risk.py` | Quant tab: Risk: one contract's 1-day VaR and ES (historical, normal, GARCH, Cornish-Fisher where valid) and the Kupiec backtest |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
+| `gexsys/quant/day.py` | Quant tab: Levels through the day: how far each level moves from one half-hour to the next, and the touch odds at each half-hour against what happened (the levels ledger and the archive's index 1-minute bars) |
 | `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
 | `gexsys/freshness.py` | how old each number may be before the site says it is behind, by session state (levels, candles, stock prices); the levels ledger's age limits; sent to the page as `freshness` |

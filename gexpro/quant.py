@@ -12,6 +12,12 @@ Inputs, per market:
             studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
   index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
             pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
+  day       Levels through the day (gexsys/quant/day.py): the levels ledger's day files of the shown worker
+            (<root>/ledger/<key>/<d>.jsonl, finished sessions only) and the public archive branch's index 1-minute
+            bars (days/<d>/NDX-1m.json, GSPC-1m.json). An archive file is never rewritten, so a day's bars are kept in
+            memory once read; the branch is read again, in its own thread (a slow git never holds up the pass), when
+            a finished day lacks either index's bars (at most every DAY_FETCH_S) and every DAY_REFRESH_S. The record is
+            recomputed only when its inputs change.
 """
 from __future__ import annotations
 
@@ -26,17 +32,24 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
-from gexsys.quant import desk, edge, garch, odds, options, regime, risk, strategies
+from gexsys.quant import day, desk, edge, garch, odds, options, regime, risk, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
+from . import ledger
+from . import reaction_lab
+
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v7.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v8.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v7"
+VERSION = "quant-v8"
+ARCHIVE = "origin/archive"
+ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
+DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
+DAY_REFRESH_S = 6 * 3600                      # and in any case this often (the Data health row's freshness)
 COUNT_EVERY_S = 6 * 3600
 
 
@@ -87,7 +100,8 @@ class QuantComponent:
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles,
-                 state: Optional[Path] = None, lse_dir: Optional[Path] = None):
+                 state: Optional[Path] = None, lse_dir: Optional[Path] = None,
+                 archive: Optional[Callable[[Callable[[str], bool]], dict]] = None):
         self.workers = workers
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
@@ -108,6 +122,12 @@ class QuantComponent:
         self.options_status: dict = {"ok": None, "error": None, "detail": None}
         self.studies_cached: Optional[dict] = None         # the last studies.json read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
+        self.archive = archive or (lambda want: reaction_lab.read_branch(ARCHIVE, want))
+        self._arc: dict = {}                 # index symbol -> {day: 1-minute bars}
+        self._arc_at = -1e18                 # monotonic time of the last archive read
+        self._arc_thread: Optional[threading.Thread] = None
+        self.arc_status: dict = {"ok": None, "error": None}
+        self._day: dict = {}                 # market -> (input signature, record)
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -168,6 +188,64 @@ class QuantComponent:
         p.parent.mkdir(parents=True, exist_ok=True)
         atomic.write_text(p, json.dumps(held))
         return held
+
+    def archive_bars(self, want_days: set) -> None:
+        """Read the archive's index 1-minute files again when a wanted day has none (at most every DAY_FETCH_S) or
+        every DAY_REFRESH_S; the days already held are kept (archive files are never rewritten)."""
+        with self._lock:
+            held = set.intersection(*(set(self._arc.get(s, {})) for s in ARCHIVE_SYM.values()))
+        since = time.monotonic() - self._arc_at
+        if not (since >= DAY_REFRESH_S or (want_days - held and since >= DAY_FETCH_S)):
+            return
+        if self._arc_thread and self._arc_thread.is_alive():
+            return
+        self._arc_at = time.monotonic()
+        self._arc_thread = threading.Thread(target=self._read_archive, daemon=True, name="quant-archive")
+        self._arc_thread.start()
+
+    def _read_archive(self) -> None:
+        """One archive read: the new days are added to a copy, which replaces the held dict under the lock."""
+        try:
+            names = tuple(f"/{s}-1m.json" for s in ARCHIVE_SYM.values())
+            got = self.archive(lambda f: f.startswith("days/") and f.endswith(names))
+            with self._lock:
+                new = {s: dict(v) for s, v in self._arc.items()}
+            for f, b in got.items():
+                sym, d = f.rsplit("/", 1)[1].split("-1m.json")[0], f.split("/")[1]
+                if d not in new.get(sym, {}):
+                    new.setdefault(sym, {})[d] = json.loads(b).get("bars") or []
+            with self._lock:
+                self._arc = new
+            self.arc_status.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
+        except Exception as e:                         # noqa: BLE001 - the days held still serve; the row says why
+            self.arc_status["error"] = f"{type(e).__name__}: {e}"[:200]
+
+    def through_day(self, market: str, w, now: datetime) -> dict:
+        """Levels through the day from the shown worker's ledger and the archive's index bars, finished sessions only."""
+        key = next((k for k, x in self.workers().items() if x is w), None)
+        folder = self.root / "ledger" / str(key)
+        if not key or not folder.is_dir():
+            return {"status": "unavailable", "why": "no levels ledger for this market's shown source yet"}
+        done = {}
+        for f in sorted(folder.glob("*.jsonl")):
+            try:
+                d = datetime.strptime(f.stem, "%Y-%m-%d").date()
+            except ValueError:
+                continue
+            if marketcal.is_trading_day(d) and now >= marketcal.rth_close_dt(d):
+                done[f.stem] = f
+        self.archive_bars(set(done))
+        with self._lock:
+            bars = self._arc.get(ARCHIVE_SYM[market], {})
+        use = {d: f for d, f in done.items() if d in bars}
+        sig = tuple((d, f.stat().st_size) for d, f in sorted(use.items()))
+        got = self._day.get(market)
+        if not got or got[0] != sig:
+            rec = day.record([{"day": d, "rows": ledger.read_rows(f), "bars": bars[d]} for d, f in sorted(use.items())],
+                             market)
+            got = (sig, rec)
+            self._day[market] = got
+        return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)))
 
     def recount(self) -> None:
         """The band and pin studies' sessions (slow: every snapshot is read), in their own thread."""
@@ -272,6 +350,7 @@ class QuantComponent:
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "dist": desk.distribution(bars, sessions, now, index_now),
                 "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now)),
+                "day": self.through_day(market, w, now),
                 "edge": self.edge_lab(market, sessions),
                 "risk": risk.risk(self.history.closes(sym), market, f),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
@@ -351,6 +430,13 @@ class QuantComponent:
         rows.append({"name": "Quant: options panel", "provider": "saved Tradier chain passes + LSE stream minutes (this PC only)",
                      "pages": ["quant"], "last_ok": self.options_status["ok"], "error": self.options_status["error"],
                      "fresh_h": 96, "detail": det + ". Read from what the app already saved: no extra call"})
+        with self._lock:
+            held = {s: sorted(b) for s, b in self._arc.items() if b}
+        rows.append({"name": "Quant: index 1-minute bars", "provider": "the public archive branch (Yahoo, delayed; "
+                     "written by the hosted build after each close)", "pages": ["quant"],
+                     "last_ok": self.arc_status["ok"], "error": self.arc_status["error"], "fresh_h": 7,
+                     "detail": ("; ".join(f"{s} {len(d)} sessions to {d[-1]}" for s, d in sorted(held.items()))
+                                or "nothing read yet") + ". Levels through the day reads them; read again every 6 h"})
         rows.append({"name": "Quant: calculation pass", "provider": "this PC", "pages": ["quant"],
                      "last_ok": self.pass_status["ok"], "error": self.pass_status["error"], "fresh_h": 0.1,
                      "detail": f"once a minute; last pass {self.pass_status['seconds']} s of CPU"})

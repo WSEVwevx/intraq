@@ -514,7 +514,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v7.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v8.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -545,6 +545,21 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   The index is seen only in cash hours (overnight it shows up as the opening gap), so a path that touches a level
   overnight and returns is not graded as a touch: the model's chance runs above the record by that much, which is why
   the two are shown side by side.
+* **Levels through the day** (`gexsys/quant/day.py`, v8 "day"). Finished sessions only, from this PC's levels ledger
+  (the shown source's calculation at each half-hour, `calc` only) and the public archive's index 1-minute bars.
+  *Persistence*: over consecutive half-hours of the cash session (the open, every 30 minutes, the close) the move
+  `|L(t + 30 min) - L(t)|` of ZG, CW, PW and Ab1 in index points; stayed = at most 25 (NQ) or 5 (ES) points, with a
+  95% range and n steps, the median move, and the sessions whose level stayed within that distance of its 9:30
+  value at every half-hour. *Touch odds by half-hour*: at 9:45 and each half-hour before the close, `S` = the index's
+  close in the newest minute that ended by the slot (at most 300 s old), `s = (em / ref) sqrt(share of the cash
+  session left)` from that half-hour's row (its one-session move spread evenly over the cash hours), the Level odds
+  first passage from `S`; touched = the level between `S` and the index's high and low from the slot to the close.
+  Pooled per slot over the four levels, a shared price counted once and a level at `S` left out: n, the touched rate
+  with its 95% range, the model's mean chance and the Brier score. The same level is scored at many half-hours of a
+  session, so every range is a session bootstrap (whole sessions drawn with replacement, 2,000 draws, seed 20261219,
+  the 2.5th and 97.5th percentiles), and the sessions are the sample size. Rows the backfill wrote are counted as
+  rebuilt, and sessions missing half-hours are named. A description, not a tested edge. Recounted by
+  `tools/verify_quant.py` (day) and covered by the look-ahead audit (L17).
 * **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard
   deviation; coverage within 1/2/3 sigma with Wilson intervals; excess kurtosis `m4 / m2^2 - 3`.
 * **Edge lab, system signals.** One pre-registered study per row. Below the study's minimum sample: "too few (n)".

@@ -370,7 +370,7 @@ class Component(unittest.TestCase):
             self.assertEqual(got["def_sha256"], def_hash())
             self.assertEqual(got["options"]["status"], "unavailable")            # no saved Tradier chain in a fixture
             self.assertEqual(got["options"]["why"], "no saved Tradier NDX option chain on this PC yet")
-            self.assertEqual(len(c.sources()), 4)
+            self.assertEqual(len(c.sources()), 5)                                  # + the archive's index bars (19 Dec)
             json.dumps(got, allow_nan=False)                                        # NaN never reaches the page
 
 
@@ -570,7 +570,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-p="quant"', self.HTML)
         self.assertIn('<div id="quantView" hidden>', self.HTML)
         self.assertIn('"quant", "Quant", "QNT"', self.JS)
-        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+\]")   # nine cards: the flow card (12 Dec)
+        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+\]")   # ten cards: Levels through the day (19 Dec)
 
     def test_the_hosted_site_says_local_only(self):
         self.assertIn('if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}', self.JS)
@@ -585,7 +585,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v7.json", "quant-v7"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v8.json", "quant-v8"))
 
 
 if __name__ == "__main__":
