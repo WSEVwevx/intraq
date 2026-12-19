@@ -20,6 +20,11 @@ pull request on GitHub (WSEVwevx/intraq).
   more than one page. Layouts export and import as text. (#297)
 
 ### Changed
+- Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed
+  up on 17 of 17 NQ and 16 of 17 ES sessions, so it acted as a standing Bullish tilt. The record line under the call
+  now shows its 95% range and reads "No proven edge yet" until a study shows one: study bias v1 replayed every
+  session from 25 Nov to 18 Dec from its 9:30 AM ET snapshot and found no factor that calls the direction better
+  than chance (17 sessions a market, too few to prove anything but a large edge). (#301)
 - The product is now called INTRAQ (it was GEX PRO): the window, the website, the indicator, the Library, the
   docs and the messages. Old records keep the old name; the internal package and folder names are unchanged. (#291)
 - The GitHub repositories are renamed `intraq` and `intraq-data` (were `gex-pro` and `gex-pro-data`). The public site moved

@@ -142,6 +142,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
+| `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |
 | `gexpro/uncertainty.py` | intervals for the Backtesting rates |
 
 `__init__.py` files hold only the package docstring.

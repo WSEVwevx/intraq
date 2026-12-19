@@ -22,9 +22,16 @@ class BiasRecord(unittest.TestCase):
     def test_above_the_baseline_and_no_data(self):
         r = self.run_record({"stats": {"NQ": {"bias": {"n": 40, "k": 30, "rate": 0.75, "baseline": 0.6}}}})
         self.assertFalse(r["below"])
-        self.assertTrue(r["text"].startswith("Track record: right 75% (30 of 40 calls)"))
+        # study bias v1 (rule D3): no factor has a proven edge yet, so a good run never reads as a proven record
+        self.assertTrue(r["text"].startswith("No proven edge yet: right 75% (30 of 40 calls)"))
         self.assertIsNone(self.run_record({"stats": {"NQ": {"bias": {"n": 0}}}}))
         self.assertIsNone(self.run_record(None))
+
+    def test_the_95_range_is_shown_with_the_count(self):
+        r = self.run_record({"stats": {"NQ": {"bias": {"n": 19, "k": 5, "rate": 0.2632, "baseline": 0.6842,
+                                                       "ci": [0.1181, 0.4880]}}}})
+        self.assertEqual(r["text"], "No edge so far: right 26% (5 of 19 calls, 95% range 12%–49%) · "
+                                    "always picking the more common direction: 68%")
 
     def test_shown_on_the_bias_card_and_briefing(self):
         self.assertEqual(JS.count("(biasRecord())"), 2)
