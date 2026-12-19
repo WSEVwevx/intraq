@@ -498,6 +498,7 @@ be rerun exactly. Every input is known before the session's 09:30 ET (`tools/str
 | Levels vs random levels (`gexpro/reaction_lab.py`) | `studies/level_reaction/v2.json` | Is price rejected at a 09:30 level more often than at a random level the same distance from the open? | a level type has 20 counted touches |
 | When it works (`gexpro/splits.py`) | `studies/splits/v1.json` | Does that difference change with regime, distance from zero gamma, VIX / VXN third, event days, weekday, opex week or 0DTE share? | every group of a split has 20 sessions; Benjamini-Hochberg q = 0.10 over the tests run |
 | Rule tester (`gexpro/rules.py`) | `studies/rules/fade_first_touch_v1.json`, `studies/rules/tries.json` | Does fading the first touch make money out of sample after slippage and fees? Hypothetical. | 30 out-of-sample trades in an expanding walk-forward |
+| Start at a later half-hour (`gexpro/slot_study.py`, Tradier record on this PC) | `studies/level_reaction/slots_v1.json` (v2's rules, named by their hash) | The same question from 10:00 AM to 3:00 PM ET, with that half-hour's levels | a half-hour x level type has 20 counted touches; Benjamini-Hochberg q = 0.10 over every half-hour x level type tested |
 
 Intervals (`gexpro/uncertainty.py`): 95%, 10,000 whole-session resamples, expanded percentile (BCa when the
 bootstrap's bias is large), seed 20261118; the method's coverage is checked by `tools/stress/uncertainty_coverage.py`.
@@ -511,6 +512,17 @@ Those bars are outcomes only: the levels still come from each session's plan fro
 Checked against the minute records captured on the day: every cash-session minute is present; highs and lows are equal
 on 99.54% of minutes (15,510 of 15,582), 98.46% in the worst session; the rest differ by 0.25 to 1 point (Yahoo
 revises some bars after the day). Opens were not captured on the day, so they cannot be checked this way.
+
+**Start at a later half-hour.** For each half-hour from 10:00 AM to the last one that leaves an hour to the close
+(`gexsys/marketcal.py`: 3:00 PM ET on a full day, noon on an early close), the levels are the levels ledger's row of
+that market's Tradier source at that half-hour (`calc` only), mapped with the session's 09:30 ratio, never a later
+one. The move is the row's one-session move in the same units, the price is the futures close of the newest minute
+before the half-hour (at most 5 minutes old), and the bars run from the half-hour to the close. A level already
+traded between 09:30 and the half-hour, or gapped through overnight, is set aside as "reached before" and is never a
+touch. Every other rule, the random-level baseline and the intervals are v2's. Every input is known at the half-hour:
+`lookahead_audit.py` L18 rereads each session's inputs with every later bar scaled and every later row dropped, and
+they must not change. Rows rebuilt by the ledger backfill (every row before 19 Dec 2026) and roll-week sessions are
+counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 

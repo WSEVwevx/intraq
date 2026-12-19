@@ -141,6 +141,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/quant.py` | the Quant tab: route `/api/quant`, a pass a minute, local app only (Tradier data); 5-minute bars kept on this PC |
 | `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
+| `gexpro/slot_study.py` | study level_reaction_slots v1 (`studies/level_reaction/slots_v1.json`): v2 started at each later half-hour from the levels ledger; Tradier series on this PC only |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
 | `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |

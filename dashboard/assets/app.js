@@ -55,8 +55,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
-  narrow: {sandboxView:[60],levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563,680]}};
+const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,594,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
+  narrow: {sandboxView:[60],levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,567,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563,680]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1613,8 +1613,8 @@ const HELP = {
     body: `<p><b>Levels vs random:</b> the level type touched most often needs 20 touches before its rate is shown. <b>When it works:</b> the split closest to testable needs 20 sessions in its smallest group. <b>Rule tester:</b> 20 training sessions, then 30 out-of-sample trades, at today's touches per session.</p><p>The dates count trading days from the last data day. They are best cases: a rate seen over a few weeks can change, and the rule tester trades at most one position at a time, so it usually needs more.</p><p><b>Paused</b> replaces the date when the record a study reads has stopped growing: more than 5 sessions have closed since its newest graded session. A date would assume new sessions that are not coming; the row's ? says why the record stopped.</p>`,
     watch: ["Dates move as the touch rate changes", "Reached means the study can report, not that it found anything"]},
   study_levels: {title: "Levels vs random levels", tldr: "Does price turn at a 9:30 AM level more often than at a random level the same distance away?",
-    body: `<p>For each level type: how often price, on first reaching the level during the cash session, turned back 4 tolerances before a 1-minute close beyond it. <i>Random</i> is the same rule at random levels from the same sessions, on the same side and distance from the open.</p><p>The difference has a 95% interval from resampling whole sessions (touches on one day are not independent). <b>n&lt;20</b>: fewer than 20 touches, no rate shown. <i>Shifted</i>: the same with the levels moved by the typical futures mapping error, so a result that depends on a few points is visible.</p>`,
-    watch: ["An interval that includes 0 is no proven edge", "Compare the shifted results: a real level effect survives a few points"]},
+    body: `<p>For each level type: how often price, on first reaching the level during the cash session, turned back 4 tolerances before a 1-minute close beyond it. <i>Random</i> is the same rule at random levels from the same sessions, on the same side and distance from the open.</p><p>The difference has a 95% interval from resampling whole sessions (touches on one day are not independent). <b>n&lt;20</b>: fewer than 20 touches, no rate shown. <i>Shifted</i>: the same with the levels moved by the typical futures mapping error, so a result that depends on a few points is visible.</p><p><b>Start at</b> (Tradier record): the same test from a later half-hour, with that half-hour's levels from the levels ledger and the price just before it. A level already traded earlier that day is set aside. An edge there must also survive the correction across every half-hour and level tested.</p>`,
+    watch: ["An interval that includes 0 is no proven edge", "A later half-hour has fewer touches left: expect n<20 more often", "Compare the shifted results: a real level effect survives a few points"]},
   study_splits: {title: "When it works", tldr: "Is the level effect different on some days: regime, volatility, events, opex, weekday?",
     body: `<p>Seven splits, each known before 9:30 AM, registered before any result: gamma regime, distance from zero gamma, the VIX / VXN third (cutoffs from the past year only), USD high-impact event days, weekday, opex week and the 0DTE share of gamma.</p><p>A split is tested only when every group has 20 sessions, by shuffling whole sessions between groups 10,000 times. With many tests some look good by chance, so Benjamini-Hochberg at q = 0.10 decides which survive; only survivors show their groups' differences.</p>`,
     watch: ["\"Not enough data\" is shown with each group's count", "Event day and 0DTE share started recording on Nov 19, 2026"]},
@@ -2196,7 +2196,8 @@ function drawVix(){
 }
 addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backtest") drawVix(); });
 // ---------- Backtesting studies (phases 3-6): data/studies.json, recomputed only when their inputs change
-let studies = null, stM = (EMBED && EMBED.m) || store.get("gex.stm") || "NQ", stSeries = store.get("gex.stseries") || "tradier";
+let studies = null, stM = (EMBED && EMBED.m) || store.get("gex.stm") || "NQ", stSeries = store.get("gex.stseries") || "tradier",
+    stSlot = store.get("gex.stslot") || "09:30";
 let stHasTradier = !STATIC;              // the Tradier series is local only; a 404 hides the switch
 // ---------- Quant desk (local app only; gexpro/quant.py)
 let quant = null, quantPrev = {};
@@ -2533,13 +2534,36 @@ function renderStudies(){
   [...$("stNeed").querySelectorAll("button.ex")].forEach(b => b.onclick = e => { e.stopPropagation(); exKey === "studies_paused" ? closeExplain() : openExplain("studies_paused"); });
   // levels vs random
   const LV = St.level_reaction, sh = Object.keys((M.level_reaction[0] || {}).shifted || {});
-  $("stLvlSub").textContent = `${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
-  $("stLvl").innerHTML = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Rejected</th><th>Random</th><th>Difference, 95%</th></tr>${M.level_reaction.map(r => {
+  const lvRow = (r, shifted) => {
       if(r.small) return `<tr class="dim"><td>${r.type}</td><td class="m">${r.touches}</td><td class="m" colspan="3">n&lt;20</td></tr>`;
       if(r.unavailable) return `<tr><td>${r.type}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m" colspan="2">unavailable: ${esc(r.unavailable)}</td></tr>`;
       const out = r.interval[0] > 0 || r.interval[1] < 0;
-      return `<tr><td>${r.type}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m">${pct(r.baseline)}</td><td class="m"><b class="${out ? (r.difference > 0 ? "good" : "bad") : ""}">${sgn(r.difference)}</b><div class="dim">${ivTxt(r.interval)} · ${esc(r.interval_method)} · p ${num(r.p_value, 3)}<br>shifted ${sh.map(k => `${k}: ${sgn(r.shifted[k])}`).join(", ")}</div></td></tr>`;
-    }).join("")}</table><div class="expl">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}. Roll-week sessions: ${M.roll_week_sessions}.</div>`;
+      return `<tr><td>${r.type}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m">${pct(r.baseline)}</td><td class="m"><b class="${out ? (r.difference > 0 ? "good" : "bad") : ""}">${sgn(r.difference)}</b><div class="dim">${ivTxt(r.interval)} · ${esc(r.interval_method)} · p ${num(r.p_value, 3)}${shifted ? `<br>shifted ${sh.map(k => `${k}: ${sgn(r.shifted[k])}`).join(", ")}` : ""}</div></td></tr>`;
+    };
+  const lvHead = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Rejected</th><th>Random</th><th>Difference, 95%</th></tr>`;
+  // Start at: the same study from a later half-hour's levels (Tradier series only: the levels ledger is on this PC)
+  const SL = X.slots, SLs = (SL && SL.slots) || [], slotEl = $("stSlot");
+  if(stSlot !== "09:30" && !SLs.some(s => s.slot === stSlot)) stSlot = "09:30";
+  slotEl.hidden = !SLs.length;
+  if(SLs.length){
+    slotEl.innerHTML = ["09:30", ...SLs.map(s => s.slot)].map(t => `<button role="tab" aria-selected="${t === stSlot}" data-slot="${t}" title="Start the test at ${hm12(t)} ET">${hm12(t).replace(/ [AP]M$/, "")}</button>`).join("");
+    slotEl.querySelectorAll("button").forEach(b => b.onclick = () => { stSlot = b.dataset.slot; store.set("gex.stslot", stSlot); renderStudies(); });
+  }
+  const S0 = stSlot === "09:30" ? null : SLs.find(s => s.slot === stSlot);
+  if(S0){
+    const rows = S0.table.filter(r => r.market === stM).map(r => Object.assign({type: r.type}, r.all)), V = (SL.verdict || {})[stM] || {};
+    const B = (S0.by_market || {})[stM] || {sessions: 0, rebuilt: 0, roll_week: 0}, n = B.sessions, set = rows.reduce((a, r) => a + ((r.categories || {}).reached_before || 0), 0);
+    const left = {};                                // "2026-12-07_NQ: why" -> {why: [Dec 7, ...]}
+    S0.skipped.filter(x => x.includes("_" + stM + ":")).forEach(x => { const [d, ...w] = x.split(": "); (left[w.join(": ")] ||= []).push(sday(d.split("_")[0])); });
+    $("stLvlSub").textContent = `from ${hm12(stSlot)} ET · ${n} session${n === 1 ? "" : "s"} · slots v${SL.version} ${sha8(SL.definition_sha256)}`;
+    $("stLvl").innerHTML = (rows.length ? lvHead + rows.map(r => lvRow(r, false)).join("") + `</table>` : `<div class="dim">No session has a ${hm12(stSlot)} row in the levels ledger yet.</div>`)
+      + `<div class="expl">The same test from the ${hm12(stSlot)} calculation: its levels, mapped with that day's 9:30 ratio; distance and side from the price just before ${hm12(stSlot)}; bars from then to the close. `
+      + `A level already traded earlier that day is set aside (${set} here). ${esc(polish(V.text || "no proven edge yet")).replace(/^./, c => c.toUpperCase())}${V.tested ? `, after Benjamini-Hochberg across ${V.tested} tested half-hours × levels` : ""}. `
+      + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w)}: ${ds.join(", ")}.`).join("")}</div>`;
+  } else {
+  $("stLvlSub").textContent = `${SLs.length ? "from 9:30 AM ET · " : ""}${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
+  $("stLvl").innerHTML = `${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table><div class="expl">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}. Roll-week sessions: ${M.roll_week_sessions}.</div>`;
+  }
   // splits
   const SP = St.splits;
   $("stSplitSub").textContent = `${C.splits_tested} of ${C.splits_registered} tested through ${sday(M.data_through)} · v${SP.version} ${sha8(SP.sha256)}`;

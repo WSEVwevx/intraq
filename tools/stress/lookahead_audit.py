@@ -103,6 +103,7 @@ def main() -> int:
     bad += audit_flow()
     bad += audit_ledger()
     bad += audit_day(bad)
+    bad += audit_slots(bad)
     bad += audit_ledger_copy()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
@@ -266,6 +267,43 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
                 if not got or got["n"] != full[lab]["n"] or got["model"] != full[lab]["model"]:
                     out.append(f"L17 {k.name}/{f.stem} {lab}: the chance changed when later rows and bars changed")
     print(f"levels through the day: {n_days} ledger day(s) and {n_slots} half-hour(s) read, {len(out)} with a violation")
+    return out
+
+
+def audit_slots(bad: list[str], folder: Path | None = None, sessions: list[dict] | None = None) -> list[str]:
+    """L18 Backtesting at any half-hour (gexpro/slot_study.py): what a session's test from a half-hour reads (the
+    levels, the price, the move, the range traded so far) is unchanged when every bar from that half-hour on is scaled
+    and every later ledger row is dropped; a ledger day that failed L13 is named."""
+    import os as _os
+    from gexpro import ledger, studies
+    from gexpro import reaction_lab as L
+    from gexpro import slot_study as SL
+    folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
+    if not folder.is_dir():
+        print("half-hour backtests: SKIP (no ledger on this PC yet)")
+        return []
+    sessions = L.load(files=studies.record_files("tradier")) if sessions is None else sessions
+    out, n = [], 0
+    for s in sessions:
+        d = date.fromisoformat(s["session"])
+        key = f"{s['market']}-TRADIER/{s['session']}"
+        rows = ledger.read_rows(folder / f"{key}.jsonl")
+        out += [f"L18 half-hour backtests read {key}, which failed: {b}" for b in bad if b.startswith("L13") and key in b]
+        for t in SL.slot_times(d):
+            minute = int((t - marketcal.rth_open_dt(d)).total_seconds() // 60)
+            at = [r for r in rows if r.get("slot") and datetime.fromisoformat(r["slot"]) == t]
+            full, _ = SL.slot_input(s, at[0] if at else None, minute)
+            if full is None:
+                continue
+            n += 1
+            cut_rows = [r for r in rows if r.get("slot") and datetime.fromisoformat(r["slot"]) <= t]
+            cut = dict(s, bars=[b if b[0] < minute else [b[0], *(x * 1.37 for x in b[1:])] for b in s["bars"]])
+            at = [r for r in cut_rows if datetime.fromisoformat(r["slot"]) == t]
+            got, _ = SL.slot_input(cut, at[0] if at else None, minute)
+            same = got is not None and all(got[k] == full[k] for k in ("levels", "open", "em", "reached", "open_930"))
+            if not same:
+                out.append(f"L18 {key} {SL.label(t)}: the test's inputs changed when later bars and rows changed")
+    print(f"half-hour backtests: {n} session half-hour(s) read, {len(out)} with a violation")
     return out
 
 

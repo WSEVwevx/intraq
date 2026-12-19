@@ -10,7 +10,10 @@ pull request on GitHub (WSEVwevx/intraq).
   gamma, the walls, the largest gamma strike) stayed within 25 NQ or 5 ES points from one half-hour to the next,
   and its median move. Beside it, at each half-hour from 9:45 AM, the model's chance that a level is reached by the
   close, against how often it was. With sample sizes; every row before 19 Dec is rebuilt from saved snapshots.
-  On this PC only. The Quant definition is now v8.
+  On this PC only. The Quant definition is now v8. (#302)
+- Backtesting: "Start at" half-hours on the Levels vs random card (Tradier record). The same test from 10:00 AM to
+  3:00 PM ET, with that half-hour's levels and the price just before it; a level already traded that day is set
+  aside. Every count has a sample size. On this PC only.
 - Screener: earnings dates from two sources. Robinhood says whether the company has confirmed the date; Nasdaq.com's
   calendar is the other. A date not yet confirmed reads "est.", and when the two disagree the other date is shown
   beside it. Data health has a row for the second source. The hosted earnings were stuck since 17 Dec because
