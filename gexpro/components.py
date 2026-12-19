@@ -36,6 +36,7 @@ from .context import estimates_only, pre_open, snapshot, snapshot_before_open, w
 from .health import HealthComponent
 from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
+from .passcheck import PassCheck
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .flow_study import FlowStudy
@@ -112,8 +113,10 @@ def default_components(gex_configs) -> list:
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
     # the math check: every independent recount after each cash close (owner, 18 Dec 2026: at least once a week)
     math = MathCheckComponent(base=tradier_root(gex.configs))
-    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, math,
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant, math])]
+    # the Levels chip: the newest Tradier pass of each market recounted by independent code every 5 minutes in the session
+    pc = [PassCheck(base=tradier_root(gex.configs))] if tradier_series_on() else []
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, math, *pc,
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 
 def ledger_component(gex, cloud: CloudCapture) -> Ledger:
