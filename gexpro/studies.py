@@ -331,6 +331,17 @@ def compute(series: str = "main") -> dict:
     out["series"]["rebuilt"] = rebuilt_count(files, sessions)
     if series == "tradier":                          # Backtesting at any half-hour: the ledger is on this PC only
         out["slots"] = SL.run(sessions, SL.rows_reader(ledger_dir()))
+        with_slot_edges(out)
+    return out
+
+
+def with_slot_edges(out: dict) -> dict:
+    """A half-hour edge is an edge of the series: each market's headline verdict lists it too."""
+    for m, v in ((out.get("slots") or {}).get("verdict") or {}).items():
+        mv = (out["markets"].get(m) or {}).get("verdict")
+        if mv is not None and v["edges"]:
+            mv["edge"] += [f"level {e}" for e in v["edges"]]
+            mv["text"] = "evidence: " + "; ".join(mv["edge"])
     return out
 
 

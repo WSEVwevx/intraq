@@ -179,9 +179,11 @@ def verdict(res: dict) -> dict:
         tested = {f"{s['slot']} {r['type']}": r["all"] for s in res["slots"] for r in s["table"]
                   if r["market"] == m and r["all"].get("p_value") is not None}
         keep = splits.bh({k: v["p_value"] for k, v in tested.items()}, Q)
-        edges = [k for k in sorted(keep) if tested[k].get("interval") and not (tested[k]["interval"][0] <= 0 <= tested[k]["interval"][1])]
+        edges = [f"from {k}: {'more' if tested[k]['difference'] > 0 else 'fewer'} rejections than random levels"
+                 for k in sorted(keep) if tested[k].get("interval")
+                 and not (tested[k]["interval"][0] <= 0 <= tested[k]["interval"][1])]
         out[m] = {"tested": len(tested), "edges": edges,
-                  "text": f"edge at {', '.join(edges)}" if edges else
+                  "text": "evidence: " + "; ".join(edges) if edges else
                           ("no proven edge yet" if tested else "not enough data: no cell has 20 touches yet")}
     return out
 

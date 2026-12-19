@@ -110,14 +110,17 @@ class Run(unittest.TestCase):
 
     def test_bh_runs_across_every_tested_cell_of_a_market(self):
         res = {"slots": [{"slot": "10:00", "table": [
-                    {"market": "NQ", "type": "CW", "all": {"p_value": 0.001, "interval": [0.05, 0.2]}},
-                    {"market": "NQ", "type": "PW", "all": {"p_value": 0.04, "interval": [0.01, 0.3]}}]},
+                    {"market": "NQ", "type": "CW", "all": {"p_value": 0.001, "interval": [0.05, 0.2], "difference": 0.1}},
+                    {"market": "NQ", "type": "PW", "all": {"p_value": 0.04, "interval": [-0.3, -0.01], "difference": -0.2}}]},
                 {"slot": "10:30", "table": [
                     {"market": "NQ", "type": "CW", "all": {"p_value": 0.5, "interval": [-0.1, 0.1]}},
                     {"market": "NQ", "type": "ZG", "all": {"small": True}}]}]}
         v = S.verdict(res)["NQ"]
         # m = 3 tested: 0.001 <= 0.1/3 and 0.04 <= 0.2/3 survive; 0.5 does not
-        self.assertEqual((v["tested"], v["edges"]), (3, ["10:00 CW", "10:00 PW"]))
+        self.assertEqual(v["tested"], 3)
+        self.assertEqual(v["edges"], ["from 10:00 CW: more rejections than random levels",
+                                      "from 10:00 PW: fewer rejections than random levels"])
+        self.assertTrue(v["text"].startswith("evidence: from 10:00 CW"))
 
 
 class Audit(unittest.TestCase):
@@ -168,6 +171,18 @@ class Definition(unittest.TestCase):
             with f.open("a", encoding="utf-8") as fh:                      # a 10:00 row: a new key
                 fh.write(json.dumps(dict(row({"call_wall": 1.0}), slot=at(30).isoformat())) + "\n")
             self.assertNotEqual(S.rows_key(Path(tmp), [f"{DAY.isoformat()}_NQ"]), k)
+
+    def test_a_half_hour_edge_reaches_the_headline_verdict(self):
+        from gexpro import studies
+        out = {"markets": {"NQ": {"verdict": {"edge": [], "text": "no proven edge yet (9 sessions)"}},
+                           "ES": {"verdict": {"edge": [], "text": "no proven edge yet (9 sessions)"}}},
+               "slots": {"verdict": {"NQ": {"edges": ["from 11:00 PW: fewer rejections than random levels"]},
+                                     "ES": {"edges": []}}}}
+        studies.with_slot_edges(out)
+        self.assertEqual(out["markets"]["NQ"]["verdict"]["edge"], ["level from 11:00 PW: fewer rejections than random levels"])
+        self.assertEqual(out["markets"]["NQ"]["verdict"]["text"], "evidence: level from 11:00 PW: fewer rejections than random levels")
+        self.assertEqual(out["markets"]["ES"]["verdict"]["text"], "no proven edge yet (9 sessions)")
+        self.assertEqual(studies.with_slot_edges({"markets": {}}), {"markets": {}})          # the main series: no slots
 
     def test_the_studies_payload_names_the_definition(self):
         from gexpro import studies
