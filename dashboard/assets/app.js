@@ -535,8 +535,29 @@ function renderNews(){
 }
 
 let stamp = null;
+// the newest Tradier pass of each market recounted by independent code (gexpro/passcheck.py, this PC only): asked
+// beside the page's own data, so its chip is there from the first draw; at most twice a minute (it runs every 5)
+let pc = null, pcAt = 0;
+function pcLoad(){
+  if(STATIC || EMBED || Date.now() - pcAt < 30e3) return null;     // a Sandbox tile has no status strip
+  pcAt = Date.now();
+  return fetchFresh("/api/passcheck").then(r => r.ok ? r.json() : null).then(j => { pc = j; }, () => { pc = null; });
+}
+// "Recounted 10:30 AM ET: match" names the pass that was recounted, not the levels' own time. Nothing for a pass of
+// another day or newer than the levels shown, a rebuilt plan, a skip or a recount that did not finish (Data health).
+function pcChip(m, s){
+  const r = !STATIC && pc && pc.markets && pc.markets[m];
+  if(!r || !s || s.chain !== "tradier" || s.rebuilt || !r.pass || (r.verdict !== "match" && r.verdict !== "mismatch")) return "";
+  const t = Date.parse(r.pass), a = Date.parse(s.asof);
+  if(!(t <= a) || etDay(new Date(t)) !== etDay(new Date(a))) return "";
+  const at = new Date(t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"});
+  const tip = `An independent recount of the Tradier pass of ${at} ET (tools/verify_tradier.py: its own math, none of the engine's), from the raw responses saved for that pass: reference price exact, walls exact, net within 0.5%, zero gamma within 0.05% of price. It runs every ${pc.every_min || 5} minutes in the cash session, so it names the pass it checked.`;
+  return r.verdict === "match" ? `<span class="chip" title="${esc(tip)}">Recounted <b class="c-good">${esc(tmET(t))} ET: match</b></span>`
+    : `<span class="chip" title="${esc(tip + (r.summary ? " Differences: " + r.summary : ""))}">Recount <b class="c-warn">${esc(tmET(t))} ET: mismatch, see Data health</b></span>`;
+}
 async function load(){
   try{
+    const pcp = pcLoad();
     // hosted: the site rebuilds every few minutes, so check its build stamp (a few bytes) before the full data file
     const st = STATIC ? await fetchFresh("data/stamp.txt").then(r => r.ok ? r.text() : null).catch(() => null) : null;
     if(!st || st !== stamp || !data){
@@ -544,6 +565,7 @@ async function load(){
       stamp = st;
     }
     if(data.calendar && data.calendar.sessions) store.set("gex.cal", JSON.stringify({sessions: data.calendar.sessions}));   // the next visit orders Levels by it
+    if(pcp) await pcp;
     render(); if(page === "indicator") renderIndicator();
     if(TILE) tileTell({ok: true});
   }
@@ -677,7 +699,7 @@ function render(){
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real-time" : s && s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
-    ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip" title="Every number on this page is from this calculation">Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>`) : ""}
+    ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip" title="Every number on this page is from this calculation">Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>`) : ""}${pcChip(market, s)}
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`

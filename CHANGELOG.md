@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Levels: a "Recounted 10:30 AM ET: match" chip beside the as-of time when the levels come from Tradier. Every
+  5 minutes in the cash session, independent code recounts the newest pass from the same raw responses; a
+  difference shows "mismatch, see Data health", where a new row has the lines. On this PC only. (#298)
 - Sandbox: a page where you build your own screen from the cards of the other pages. Pick any card for NQ, ES or
   both, drag tiles to swap them, drag a corner to size them (or use the keyboard), and keep up to 20 named layouts
   in this browser. Three templates are always there: NQ, ES and NQ + ES side by side. Each tile is the real card
