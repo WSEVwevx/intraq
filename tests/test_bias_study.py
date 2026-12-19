@@ -1,6 +1,5 @@
 """Bias study v1 (gexpro/bias_study.py, studies/bias/v1.json): the counting code on sessions with known answers."""
 import json
-import math
 import unittest
 from datetime import date
 
