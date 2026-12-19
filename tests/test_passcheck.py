@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
