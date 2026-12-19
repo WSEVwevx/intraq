@@ -53,6 +53,7 @@ def head(name, url, st, body, dt):
 
 
 rows = {s: {} for s in SYMS}
+today = date.today()
 
 # 0. Why does Nasdaq.com time out from GitHub for the app (probe_sources, 18-19 Dec) and not for this probe? The same
 #    request with each header set, interleaved, three rounds; the app's own header dicts are imported, not copied.
@@ -75,7 +76,6 @@ for rnd in range(3):
         print(f"round {rnd + 1}  {name:38} {time.time() - t:5.1f}s  {res}   headers={sorted(hdr)}")
 
 # 1. Nasdaq.com (the source in use): every weekday of the next 75 days, the stocks above that it lists
-today = date.today()
 days = [today + timedelta(days=i) for i in range(76) if (today + timedelta(days=i)).weekday() < 5]
 ok = fail = 0
 with ThreadPoolExecutor(6) as ex:                       # six at a time: a 30 s timeout each still ends in minutes
