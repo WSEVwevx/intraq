@@ -54,6 +54,26 @@ def head(name, url, st, body, dt):
 
 rows = {s: {} for s in SYMS}
 
+# 0. Why does Nasdaq.com time out from GitHub for the app (probe_sources, 18-19 Dec) and not for this probe? The same
+#    request with each header set, interleaved, three rounds; the app's own header dicts are imported, not copied.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from feeds import drivers, weekinfo  # noqa: E402
+HEADER_SETS = [("app: feeds.weekinfo.UA (Chrome)", weekinfo.UA), ("app: feeds.drivers.UA (Chrome)", drivers.UA),
+               ("short UA + Accept */*", UA), ("short UA + Accept application/json", {**UA, "Accept": "application/json"}),
+               ("Chrome UA + Accept */*", {"User-Agent": weekinfo.UA["User-Agent"], "Accept": "*/*"}),
+               ("short UA alone", {"User-Agent": UA["User-Agent"]})]
+probe_day = (today + timedelta(days=(7 - today.weekday()) % 7 or 7)).isoformat()      # next Monday
+print(f"==== Nasdaq.com headers test, {NASDAQ.format(d=probe_day)}")
+for rnd in range(3):
+    for name, hdr in HEADER_SETS:
+        t = time.time()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(NASDAQ.format(d=probe_day), headers=hdr), timeout=20) as r:
+                res = f"status {r.status}, {len(r.read())} bytes"
+        except Exception as e:
+            res = f"FAILED {type(e).__name__}: {e}"
+        print(f"round {rnd + 1}  {name:38} {time.time() - t:5.1f}s  {res}   headers={sorted(hdr)}")
+
 # 1. Nasdaq.com (the source in use): every weekday of the next 75 days, the stocks above that it lists
 today = date.today()
 days = [today + timedelta(days=i) for i in range(76) if (today + timedelta(days=i)).weekday() < 5]
