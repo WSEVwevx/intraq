@@ -585,7 +585,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v7.json", "quant-v7"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v8.json", "quant-v8"))
 
 
 if __name__ == "__main__":

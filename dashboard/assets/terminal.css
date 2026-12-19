@@ -1018,6 +1018,9 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-tbl th{font:600 var(--fs-xs) var(--mono);color:var(--ink3);text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line2);white-space:nowrap}
 .qt-tbl td{text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line);white-space:nowrap}
 .qt-tbl th:first-child,.qt-tbl td:first-child{text-align:left}
+.qt-day{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
+@media(min-width:1300px){.qt-day{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}}
+.qt-day .qt-lab{margin-bottom:var(--sp-1)}
 .qt-tbl td.pos{color:color-mix(in oklch,var(--pos) 82%,var(--ink))}.qt-tbl td.neg{color:color-mix(in oklch,var(--neg) 82%,var(--ink))}
 .qt-tbl tr.qt-live td{color:var(--ink);font-weight:600}
 .qt-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:var(--sp-3) 0 0;font-size:var(--fs-sm)}

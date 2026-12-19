@@ -11,6 +11,10 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   edge     the bias row's graded calls and its Wilson interval
   risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
   regime   the filtered chance of stormy at the last bar, given the fitted parameters
+  day      Levels through the day: from the levels ledger's day files (<root>/ledger/<M>-TRADIER, else -OCCLSE) and
+           the archive branch's index 1-minute bars (read with git show), every finished session: the half-hour
+           steps, stays, median move and kept sessions per level; per touch slot the price, the time-scaled move, the
+           first-passage chance, touched or not; counts exact, chances relative 1e-9
   pair     the NDX-SPX cointegrating slope and the ADF t-stat, from closed-form regressions
   options  per strike: our IV by this file's own bisection on its own Black-76, the parity gap and its bound; the
            short expiry's forward as the weighted median of K + (C - P)/DF; the straddle's price, Greeks by finite
@@ -332,6 +336,109 @@ def main() -> int:
         for nm, sg in (("up", 1), ("down", -1)):
             check(f"{und} Taylor {nm}", A_["delta"] * sg * dF_ + A_["gamma"] * dF_ ** 2 / 2 + A_["theta"], P_["taylor"][nm]["taylor"])
             check(f"{und} repricing {nm}", 100 * (S_(F_ + sg * dF_, T_ - 1 / 365) - S_(F_, T_)), P_["taylor"][nm]["exact"])
+    # day: Levels through the day, with this file's own reading and arithmetic (gexsys/quant/day.py is the claim)
+    import subprocess
+    from gexsys import marketcal as cal                              # the calendar only: the open and the close
+    from gexsys.quant import day as day_mod
+    names = (("ZG", "zero_gamma"), ("CW", "call_wall"), ("PW", "put_wall"), ("Ab1", "abs_gamma"))
+    phi = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
+    for m, sym, tol_pts in (("NQ", "NDX", 25.0), ("ES", "GSPC", 5.0)):
+        folder = next((b / "ledger" / f"{m}-{src}" for src in ("TRADIER", "OCCLSE") if (b / "ledger" / f"{m}-{src}").is_dir()), None)
+        if folder is None:
+            continue
+        days = []
+        for f in sorted(folder.glob("*.jsonl")):
+            d = date.fromisoformat(f.stem)
+            if not cal.is_trading_day(d) or now < cal.rth_close_dt(d):
+                continue
+            got = subprocess.run(["git", "show", f"origin/archive:days/{f.stem}/{sym}-1m.json"], cwd=ROOT, capture_output=True)
+            if got.returncode:
+                continue
+            rows = []
+            for ln in f.read_text(encoding="utf-8").splitlines():
+                try:
+                    rows.append(json.loads(ln))
+                except ValueError:
+                    pass
+            days.append({"day": f.stem, "rows": rows, "bars": json.loads(got.stdout)["bars"]})
+        claim = day_mod.record(days, m)
+        if claim.get("status") != "ok":
+            continue
+        steps = {k: [] for k, _ in names}
+        kept = {k: [0, 0] for k, _ in names}
+        cells, n_rows, n_rebuilt, used = {}, 0, 0, 0
+        for dd in days:
+            d = date.fromisoformat(dd["day"])
+            op, cl = cal.rth_open_dt(d).timestamp(), cal.rth_close_dt(d).timestamp()
+            calc = {}
+            for r in dd["rows"]:
+                if r.get("calc"):
+                    calc[datetime.fromisoformat(r["slot"]).timestamp()] = r
+            lv = lambda t, nm: next((x["index"] for x in (calc[t]["calc"].get("levels") or []) if x.get("name") == nm
+                                     and isinstance(x.get("index"), (int, float)) and x["index"] > 0), None) if t in calc else None
+            halves = [op + 1800 * k for k in range(0, 40) if op + 1800 * k <= cl]
+            touches = [op + 900] + [t for t in halves[1:] if t < cl]
+            mine_read = (set(halves) | set(touches)) & set(calc)
+            if mine_read:
+                used += 1
+                n_rows += len(mine_read)
+                n_rebuilt += sum(1 for t in mine_read if calc[t].get("rebuilt"))
+            for k, nm in names:
+                v = [lv(t, nm) for t in halves]
+                steps[k] += [abs(y - x) for x, y in zip(v, v[1:]) if x is not None and y is not None]
+                if None not in v:
+                    kept[k][1] += 1
+                    kept[k][0] += max(abs(x - v[0]) for x in v) <= tol_pts
+            for t in touches:
+                if t not in calc:
+                    continue
+                c = calc[t]["calc"]
+                ended = [x for x in dd["bars"] if x[0] + 60 <= t and t - x[0] - 60 <= 300]
+                rest = [x for x in dd["bars"] if t <= x[0] < cl]
+                em, ref = (c.get("em") or {}).get("daily_points"), c.get("ref")
+                if not ended or not rest or not (em and ref):
+                    continue
+                S = max(ended, key=lambda x: x[0])[4]
+                lo, hi = min(min(x[3] for x in rest), S), max(max(x[2] for x in rest), S)
+                sd = em / ref * math.sqrt((cl - t) / (cl - op))
+                cell = cells.setdefault(datetime.fromtimestamp(t, NY).strftime("%H:%M"), [])
+                prices = []
+                for k, nm in names:
+                    H = lv(t, nm)
+                    if H is None or H == S or H in prices:
+                        continue
+                    prices.append(H)
+                    x = math.log(H / S)
+                    p = (phi((-x - sd * sd / 2) / sd) + S / H * phi((-x + sd * sd / 2) / sd)) if x > 0 \
+                        else (phi((x + sd * sd / 2) / sd) + S / H * phi((x - sd * sd / 2) / sd))
+                    cell.append((min(1.0, max(0.0, p)), lo <= H <= hi))
+        check(f"{m} day sessions", used, claim["sessions"])
+        check(f"{m} day rows", n_rows, claim["rows_used"])
+        check(f"{m} day rebuilt rows", n_rebuilt, claim["rebuilt_rows"])
+        for k, _ in names:
+            s_, P_ = sorted(steps[k]), claim["persist"][k]
+            check(f"{m} day {k} steps", len(s_), P_["steps"])
+            check(f"{m} day {k} stayed", sum(1 for x in s_ if x <= tol_pts), P_["stayed"])
+            if s_:
+                med = s_[len(s_) // 2] if len(s_) % 2 else (s_[len(s_) // 2 - 1] + s_[len(s_) // 2]) / 2
+                check(f"{m} day {k} median move", med, P_["median_move"])
+            check(f"{m} day {k} kept", kept[k][0], P_["kept"])
+            check(f"{m} day {k} sessions with every half-hour", kept[k][1], P_["kept_n"])
+        slots_ = {x["slot"]: x for x in claim["slots"]}
+        n += 1
+        if sorted(cells) != sorted(slots_):
+            bad.append(f"{m} day slot labels: independent {sorted(cells)} vs tab {sorted(slots_)}")
+        every = []
+        for lab, cell in cells.items():
+            every += cell
+            got = slots_.get(lab) or {}
+            check(f"{m} day {lab} levels", len(cell), got.get("n"))
+            check(f"{m} day {lab} touched", sum(h for _, h in cell), got.get("touched"))
+            if cell:
+                check(f"{m} day {lab} model", sum(p for p, _ in cell) / len(cell), got.get("model"))
+                check(f"{m} day {lab} Brier", sum((p - h) ** 2 for p, h in cell) / len(cell), got.get("brier"))
+        check(f"{m} day all levels", len(every), claim["all"]["n"])
+        check(f"{m} day all touched", sum(h for _, h in every), claim["all"]["touched"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))
