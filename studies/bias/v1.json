@@ -1,0 +1,55 @@
+{
+  "study": "bias",
+  "version": 1,
+  "written": "2026-12-19",
+  "written_before_any_result": true,
+  "asked_by": "the owner, 19 Dec 2026: make the Bias and positioning model more accurate for NQ and ES, and check its math and code",
+  "question": "Does the daily Bias (gexsys/bias.py), or any one of its factors, call the cash session's direction better than chance for NQ and ES? Does its day type (positive or negative gamma) separate calm days from wide ones? Is its expected move the right size?",
+  "already_known_before_this_file": "the main track record's published grades, 19 Dec: 19 directional calls, 18 Bullish, 5 right; 27 Neutral. This study does not use them to choose any rule; they are reported as they stand.",
+  "inputs": {
+    "sessions": "every graded session of the OCC estimate's public record (branch track-record, folder occ/sessions, chain occ+vix), NQ and ES, 25 Nov 2026 through 18 Dec 2026: 17 sessions per market. One chain only; earlier sessions used other chains (Cboe, Yahoo) and are left out.",
+    "snapshot": "that day's 9:30 AM ET snapshot in the history archive (branch archive, days/<date>/<M>-open-estimate.json), only if its asof is before marketcal.rth_open_dt(day) and its status is not UNAVAILABLE; otherwise the session is skipped and named",
+    "replay": "bias.compute(snapshot, rth_open_dt(day) - 1 minute): the same call the record's plan was made with (gexpro/occ_seed.py). Check: the replayed bias equals the record's plan.bias on every session; any difference stops the study.",
+    "outcome": "the record's graded outcome (Yahoo daily bar of the index): open, high, low, close",
+    "never_written": "graded files and archive files are read only"
+  },
+  "outcome": {
+    "primary": "direction after the call: sign(close - open), the 9:30 cash open. A call made at 9:29 is not credited with the overnight gap.",
+    "secondary": "the record's own grade, sign(close - plan.ref), so the page's number can be compared",
+    "ties": "close equal to the reference: not counted"
+  },
+  "rules": {
+    "R0_bias": "Bullish = up, Bearish = down, Neutral = no call",
+    "R1_magnet": "the sign of the 'Magnet strike' factor's score, when present",
+    "R2_charm": "the sign of the 'Charm flow' factor's score, when present",
+    "R3_walls": "the sign of the sum of 'Call wall overhead' and 'Put wall below', when either is present and the sum is not 0",
+    "R4_vanna": "the sign of the 'Vanna' factor's score, when present",
+    "R5_max_pain": "the sign of the '0DTE max pain' factor's score, when present and not 0",
+    "R6_zero_gamma_side": "price above zero gamma = up, below = down (ref vs zero gamma from the snapshot)",
+    "R7_bias_without_tilts": "the Bias score minus the Charm flow and Vanna scores; >= +0.75 up, <= -0.75 down, else no call (the bias.py thresholds, unchanged)"
+  },
+  "tests": {
+    "direction": "per rule and market: the hit rate of its calls on the primary outcome. Null: the rule's own calls shuffled across that market's sessions (keeps how often it says up), 10,000 permutations, seed 20261219; two-sided p = share of shuffles at least as far from the shuffle mean as the real hit rate. Also an exact two-sided binomial p against 50%.",
+    "family": "8 rules x 2 markets = 16 tries; Sidak level 1 - 0.95^(1/16) = 0.003201",
+    "edge": "an edge only if the permutation p and the binomial p are both below 0.003201, the hit rate is above 50%, and there are at least 10 calls. Fewer than 10 calls: 'too few (n)'. Below 50% at that level: 'reliably wrong', which is never shipped as the reverse rule.",
+    "power_said_first": "with 17 sessions, a rule that calls every day needs at least 15 of 17 right (88%) to pass, and one with 10 calls needs all 10; a real but modest edge (60%) cannot be found with this many sessions. 'No edge found' here means 'not proven', not 'proven useless'.",
+    "nq_es": "NQ and ES on the same day move together, so they are tested separately and never pooled as if independent; the share of days they agree is reported",
+    "day_type": "per market: (high - low) / expected move on 'positive' side days vs 'negative' side days. One-sided permutation test (positive smaller), 10,000 shuffles, seed 20261219, Sidak over 2 markets: p < 0.02532. Tested only with at least 5 sessions on each side; else 'too few'. Pivot days are reported, not tested.",
+    "expected_move": "descriptive: the share of sessions with |close - open| <= the expected move, and with |close - ref| <= it, each with a Wilson 95% interval, against the 68.3% a correctly sized one-sigma move gives",
+    "target": "descriptive: |close - target| vs |close - open|, in expected moves, the mean paired difference with a 95% session bootstrap interval (10,000 resamples, seed 20261219)",
+    "standing_tilt": "descriptive: per factor and market, the share of sessions where it is present with the same sign as its most common sign"
+  },
+  "robustness": [
+    "futures roll weeks (marketcal.roll_week: from 8 days before the quarterly expiry) reported separately: here 10 to 18 Dec 2026",
+    "early closes (marketcal.early_closes: 27 Nov 2026) flagged and listed"
+  ],
+  "lookahead": "the snapshot is before the 9:30 open (checked here and by tools/stress/lookahead_audit.py A3, and a study check that every day read passes A2 and A3); the outcome is the only later input",
+  "decided_before_the_result": {
+    "D1": "the Bias page shows the call's own graded record next to the read: hits of calls, n, Wilson 95% interval",
+    "D2": "a factor whose sign is the same on at least 80% of replayed sessions in both markets is a standing tilt: it stays listed as context with score 0 and no longer moves the direction score",
+    "D3": "unless R0 or R7 shows an edge, the page says the direction call has no proven edge yet",
+    "D4": "a rule with an edge gets its weight in a new versioned rule, graded forward from then on; a rule 'reliably wrong' is dropped from the score, never reversed, and registered for a forward test",
+    "D5": "rerun this definition unchanged as sessions accrue; any change is version 2 and says why"
+  },
+  "reporting": "per market: n sessions (skipped named), each rule's calls, hits, hit rate, Wilson interval, both p-values and verdict; roll-week and other days separately; the day-type, expected-move, target and standing-tilt numbers; the data-through date, the seed, and this file's SHA-256"
+}

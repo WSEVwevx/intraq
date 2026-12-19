@@ -7,6 +7,7 @@
     {"rule": "opening_range", "version": 1, "file": "studies/rules/opening_range_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: wide opening range, trade the break to the close"},
     {"rule": "variance_premium", "version": 1, "file": "studies/rules/variance_premium_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab call: rich implied move, range day"},
     {"rule": "opex_pin", "version": 1, "file": "studies/rules/opex_pin_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: last-hour drift toward the largest gamma strike"},
-    {"rule": "ndx_spx_pair", "version": 1, "file": "studies/rules/ndx_spx_pair_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab test: NDX-SPX cointegration (Engle-Granger)"}
+    {"rule": "ndx_spx_pair", "version": 1, "file": "studies/rules/ndx_spx_pair_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab test: NDX-SPX cointegration (Engle-Granger)"},
+    {"rule": "bias_study", "version": 1, "file": "studies/bias/v1.json", "grid_points": 16, "registered": "2026-12-19", "note": "the Bias and its 7 factor rules, NQ and ES, against the session's direction"}
   ]
 }
