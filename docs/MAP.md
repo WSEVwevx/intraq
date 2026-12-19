@@ -82,7 +82,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | File | Owns |
 |---|---|
 | `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
-| `feeds/drivers.py` | Screener: the stocks that move NQ and ES |
+| `feeds/drivers.py` | Screener: the stocks that move NQ and ES; earnings dates from Robinhood and Nasdaq.com merged by `merge_earnings` ("est." until the company confirms); `HONEST`, the User-Agent every api.nasdaq.com request sends |
 | `feeds/forexfactory.py` | the economic calendar |
 | `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts (`install()` refuses them at name lookup for every fetch once the app serves) |
 | `feeds/positioning.py` | CFTC Traders in Financial Futures |

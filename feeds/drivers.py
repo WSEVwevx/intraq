@@ -4,9 +4,12 @@
              the last good copy is kept, and feeds/index_weights.json is a dated fallback)
   prices     Yahoo Finance chart data incl. pre-market and after-hours (exchange data delayed)
   volume     today's volume vs the 3-month average (daily bars, refreshed every 12 h)
-  earnings   Nasdaq.com's earnings calendar, the next 30 days (refreshed every 6 h). Where api.nasdaq.com is switched
-             off (this PC, hostswitch) the dates come from the hosted site's own build, which reads Nasdaq.com on
-             GitHub's servers (HOSTED): this computer never asks Nasdaq. The page says how far the calendar reaches.
+  earnings   two sources, merged by merge_earnings() (owner, 19 Dec 2026; notes/prompts/earnings-source.md):
+             Nasdaq.com's earnings calendar, the next 30 days, and Robinhood's earnings list, one request per stock,
+             whose "verified" flag says the company confirmed the date (both refreshed every 6 h). Where api.nasdaq.com
+             is switched off (this PC, hostswitch) the merged dates come from the hosted site's own build, which reads
+             both on GitHub's servers (HOSTED): this computer never asks Nasdaq. The page says how far the calendar
+             reaches, and marks a date the company has not confirmed "est.".
 
 Points contribution = index weight x the stock's % move x the futures price: roughly how many NQ / ES
 points that stock's move is worth. An approximation (weights drift intraday, futures carry a basis).
@@ -39,6 +42,13 @@ WEIGHTS_URL = {"NQ": "https://www.slickcharts.com/nasdaq100", "ES": "https://www
 INTRADAY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=5m&includePrePost=true"
 DAILY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d"
 EARNINGS = "https://api.nasdaq.com/api/calendar/earnings?date={d}"
+# Nasdaq.com answers GitHub's servers when a request names itself and asks for JSON; with a browser's User-Agent it did
+# not answer there in 20 s (3 rounds of 6 header sets, probe run 50523684592, 19 Dec 2026), and the hosted earnings
+# stopped on 17 Dec. Every api.nasdaq.com request (here and feeds/weekinfo.py) and Robinhood's send these.
+HONEST = {"User-Agent": "Mozilla/5.0 (INTRAQ market dashboard)", "Accept": "application/json"}
+RH_EARNINGS = "https://api.robinhood.com/marketdata/earnings/?symbol={sym}"    # public, no key; class shares as BRK.B
+RH_WHEN = {"am": "before open", "pm": "after close"}
+SOURCES = ("Robinhood", "Nasdaq.com")
 HOSTED = "https://wsevwevx.github.io/intraq/data/screener.json"   # the hosted build's page ($GEXPRO_SCREENER_MIRROR)
 EARN_DAYS = 30
 FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}
@@ -127,6 +137,64 @@ def parse_earnings(raw: bytes, day: str) -> dict:
     return {r["symbol"]: {"date": day, "when": WHEN.get(r.get("time"), "")} for r in rows if r.get("symbol")}
 
 
+def parse_robinhood(raw: bytes, since: str) -> Optional[dict]:
+    """The first report dated on or after `since` (YYYY-MM-DD, the ET day before today: a report just out still reads
+    "last:", as in Nasdaq's calendar) in Robinhood's earnings list for one stock: {"date", "when", "verified"}, None
+    when it lists none. ValueError when the body is not that list."""
+    try:
+        res = json.loads(raw)["results"]
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"not an earnings list ({type(e).__name__})") from None
+    if not isinstance(res, list):
+        raise ValueError("not an earnings list")
+    best = None
+    for x in res:
+        rep = x.get("report") if isinstance(x, dict) else None
+        d = rep.get("date") if isinstance(rep, dict) else None
+        if not (isinstance(d, str) and DAY.fullmatch(d)) or d < since or (best and best["date"] <= d):
+            continue
+        best = {"date": d, "when": RH_WHEN.get(rep.get("timing"), ""), "verified": rep.get("verified") is True}
+    return best
+
+
+def merge_earnings(nd: Optional[dict], rh: Optional[dict]) -> Optional[dict]:
+    """One stock's next report from Nasdaq.com's calendar (nd: {"date", "when"}) and Robinhood's list (rh: {"date",
+    "when", "verified"}), the owner's rule (19 Dec 2026): {"date", "when", "status", "sources", "other"}.
+      same date        that date, both sources; "confirmed" when Robinhood says verified, else "estimated"
+      dates differ     Robinhood's when verified ("confirmed"), else the earlier of the two ("estimated"); the other
+                       source's date in "other" ({"date", "source"})
+      one source       its date; Nasdaq.com alone says nothing about confirmation (status None)
+    "when" (before open / after close) is the shown date's; two sources that disagree on it give ""."""
+    if not rh:
+        return {"date": nd["date"], "when": nd["when"], "status": None, "sources": ["Nasdaq.com"], "other": None} if nd else None
+    st = "confirmed" if rh["verified"] else "estimated"
+    if not nd:
+        return {"date": rh["date"], "when": rh["when"], "status": st, "sources": ["Robinhood"], "other": None}
+    if nd["date"] == rh["date"]:
+        when = rh["when"] if not nd["when"] or nd["when"] == rh["when"] else "" if rh["when"] else nd["when"]
+        return {"date": rh["date"], "when": when, "status": st, "sources": list(SOURCES), "other": None}
+    if rh["verified"] or rh["date"] < nd["date"]:
+        return {"date": rh["date"], "when": rh["when"], "status": st, "sources": ["Robinhood"],
+                "other": {"date": nd["date"], "source": "Nasdaq.com"}}
+    return {"date": nd["date"], "when": nd["when"], "status": "estimated", "sources": ["Nasdaq.com"],
+            "other": {"date": rh["date"], "source": "Robinhood"}}
+
+
+def _entry(e) -> Optional[dict]:
+    """A merged entry as the page reads it, from a hosted page or a cache of any age: only well-formed fields (the page
+    sorts and compares dates as YYYY-MM-DD text); an entry from before the second source is Nasdaq.com's alone."""
+    if not (isinstance(e, dict) and isinstance(e.get("date"), str) and DAY.fullmatch(e["date"])):
+        return None
+    src = e.get("sources")
+    src = [s for s in SOURCES if s in src] if isinstance(src, list) else ["Nasdaq.com"]
+    o = e.get("other")
+    o = {"date": o["date"], "source": o["source"]} if isinstance(o, dict) and isinstance(o.get("date"), str) \
+        and DAY.fullmatch(o["date"]) and o.get("source") in SOURCES else None
+    return {"date": e["date"], "when": e.get("when") if e.get("when") in WHEN.values() else "",
+            "status": e.get("status") if e.get("status") in ("confirmed", "estimated") else None, "sources": src or ["Nasdaq.com"],
+            "other": o}
+
+
 class Drivers:
     def __init__(self, cache_path: Optional[Path] = None, ttl_s: float = 120.0, top: int = 15,
                  opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time, background: bool = False):
@@ -135,7 +203,7 @@ class Drivers:
         self._lock = threading.Lock()           # quick state (_out, _fetched, _charts, _refreshing)
         self._build_lock = threading.Lock()     # one build at a time
         self._refreshing = False
-        self._slow = {"weights": None, "weights_at": 0.0, "earnings": {}, "earnings_at": 0.0, "daily": {}}
+        self._slow = {"weights": None, "weights_at": 0.0, "earnings": {}, "earnings_at": 0.0, "daily": {}, "rh": {}, "rh_at": 0.0}
         self._prices: dict = {}
         self._out: Optional[dict] = None
         self._charts: dict = {}
@@ -146,14 +214,14 @@ class Drivers:
             except (OSError, ValueError):
                 pass
 
-    def _get(self, url: str, timeout: float = 15) -> bytes:
+    def _get(self, url: str, timeout: float = 15, headers: dict = UA) -> bytes:
         hostswitch.check(url)
-        with self.opener(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        with self.opener(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
             return r.read()
 
-    def _try(self, url: str) -> Optional[bytes]:
+    def _try(self, url: str, headers: dict = UA) -> Optional[bytes]:
         try:
-            return self._get(url)
+            return self._get(url, headers=headers)
         except Exception as e:
             log.info("drivers: %s failed: %s", url, e)
             return None
@@ -184,7 +252,7 @@ class Drivers:
             days = [today + timedelta(days=i) for i in range(-1, EARN_DAYS + 1)]
             days = [d for d in days if d.weekday() < 5]
             with ThreadPoolExecutor(max_workers=4) as ex:
-                raws = list(ex.map(lambda d: self._try(EARNINGS.format(d=d.isoformat())), days))
+                raws = list(ex.map(lambda d: self._try(EARNINGS.format(d=d.isoformat()), HONEST), days))
             if any(raws):
                 cal: dict = {}
                 for d, raw in zip(days, raws):
@@ -195,6 +263,8 @@ class Drivers:
                          earnings_covered=None, earnings_error=None)
             else:
                 S["earnings_error"] = "Nasdaq.com did not answer"
+        if symbols_hint and not hostswitch.why_off(EARNINGS):
+            self._refresh_robinhood(now, symbols_hint)
         stale = [s for s in symbols_hint if now - (S["daily"].get(s) or {}).get("at", 0) >= 12 * 3600
                  or "bars" not in (S["daily"].get(s) or {})]            # copies cached before the charts had bars
         if stale:
@@ -211,6 +281,39 @@ class Drivers:
             except OSError:
                 pass
 
+    def _refresh_robinhood(self, now: float, symbols: list) -> None:
+        """Robinhood's next report for each stock on the page: all of them every 6 h, a stock new to the page at once. A
+        stock that did not answer keeps its last answer; when none answered, the next try is in an hour."""
+        S = self._slow
+        rh = S.setdefault("rh", {})
+        due = now - (S.get("rh_at") or 0) >= 6 * 3600 and now >= S.get("rh_retry_at", 0)
+        ask = [s.replace("-", ".") for s in symbols]
+        ask = ask if due else [s for s in ask if s not in rh]
+        if not ask:
+            return
+        since = (datetime.fromtimestamp(now, NY).date() - timedelta(days=1)).isoformat()
+
+        def one(sym):
+            try:
+                raw = self._get(RH_EARNINGS.format(sym=urllib.parse.quote(sym)), headers=HONEST)
+                return sym, parse_robinhood(raw, since), None
+            except Exception as e:                  # noqa: BLE001 - any failure: this stock keeps its last answer
+                return sym, None, f"{type(e).__name__}: {e}"[:120]
+
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            got = list(ex.map(one, ask))
+        bad = [(s, err) for s, _, err in got if err]
+        for s, e, err in got:
+            if not err:
+                rh[s] = e
+        if len(bad) == len(got):
+            S["rh_retry_at"] = now + 3600
+            S["rh_error"] = f"Robinhood did not answer ({bad[0][1]})"
+            return
+        if due:
+            S.update(rh_at=now, rh_asof=datetime.fromtimestamp(now, timezone.utc).isoformat())
+        S["rh_error"] = f"{len(bad)} of {len(got)} stocks did not answer (first: {bad[0][0]}, {bad[0][1]})" if bad else None
+
     def _earnings_from_hosted(self, now: float) -> None:
         """api.nasdaq.com is switched off here: the earnings dates of the hosted build's page, which read Nasdaq.com on
         GitHub's servers, with the time it read them and the last day its calendar covers. Its stocks are the same top
@@ -226,11 +329,13 @@ class Drivers:
             if not (isinstance(asof, str) and isinstance(through, str) and DAY.fullmatch(through) and isinstance(d.get("stocks"), list)):
                 raise ValueError("it carries no earnings calendar")
             stocks = [s for s in d["stocks"] if isinstance(s, dict) and isinstance(s.get("symbol"), str)]
-            # only well-formed dates reach the page, which sorts and compares them as YYYY-MM-DD text
-            cal = {s["symbol"].replace("-", "."): {"date": e["date"], "when": e.get("when") if e.get("when") in WHEN.values() else ""}
-                   for s in stocks for e in [s.get("earnings")] if isinstance(e, dict) and isinstance(e.get("date"), str) and DAY.fullmatch(e["date"])}
+            # only well-formed entries reach the page: the hosted build has merged both sources already
+            cal = {s["symbol"].replace("-", "."): e for s in stocks for e in [_entry(s.get("earnings"))] if e}
+            rh_asof = d.get("earnings_rh_asof")
             S.update(earnings=cal, earnings_at=now, earnings_asof=asof, earnings_through=through, earnings_via="hosted",
-                     earnings_covered=sorted(s["symbol"] for s in stocks), earnings_error=None)
+                     earnings_covered=sorted(s["symbol"] for s in stocks), earnings_error=None,
+                     rh_asof=rh_asof if isinstance(rh_asof, str) else None,
+                     rh_error=d.get("earnings_rh_error") if isinstance(d.get("earnings_rh_error"), str) else None)
         except Exception as e:                      # noqa: BLE001 - any failure: unavailable, with the reason
             log.info("drivers: hosted earnings %s failed: %s", url, e)
             S["earnings_retry_at"] = now + 3600       # again in an hour; earnings_at stays the last good read
@@ -244,9 +349,13 @@ class Drivers:
         through = S.get("earnings_through") or ((datetime.fromtimestamp(at, NY).date() + timedelta(days=EARN_DAYS)).isoformat()
                                                 if asof else None)    # a copy saved before these fields: read at earnings_at
         off = hostswitch.why_off(EARNINGS)
+        hosted = S.get("earnings_via") == "hosted"
         return {"earnings_asof": asof, "earnings_through": through, "earnings_via": S.get("earnings_via"),
-                "earnings_source": "Nasdaq.com, read by the hosted site's build" if S.get("earnings_via") == "hosted" else "Nasdaq.com",
-                "earnings_error": S.get("earnings_error") or (f"Nasdaq.com: {off}" if off and not asof else None)}
+                "earnings_source": "Robinhood and Nasdaq.com" + (", read by the hosted site's build" if hosted else ""),
+                "earnings_error": S.get("earnings_error") or (f"Nasdaq.com: {off}" if off and not asof else None),
+                "earnings_rh_asof": S.get("rh_asof"),
+                "earnings_rh_error": S.get("rh_error") or ("Robinhood: read by the hosted site's build, which has not been read yet"
+                                                           if off and not hosted and not S.get("rh_asof") else None)}
 
     def peek(self) -> Optional[dict]:
         """The last built page without waiting: None until the first load (about 30 s) finishes."""
@@ -328,7 +437,11 @@ class Drivers:
                 if not p:
                     continue
                 d = self._slow["daily"].get(sym) or {}
-                e = self._slow["earnings"].get(sym.replace("-", ".")) or self._slow["earnings"].get(sym)
+                cal, key = self._slow["earnings"], sym.replace("-", ".")
+                if self._slow.get("earnings_via") == "hosted":                  # merged by the hosted build
+                    e = _entry(cal.get(key) or cal.get(sym))
+                else:
+                    e = merge_earnings(_entry(cal.get(key) or cal.get(sym)), (self._slow.get("rh") or {}).get(key))
                 covered = self._slow.get("earnings_covered")
                 row = {"symbol": sym, "name": name, "price": p["price"], "pct": p["pct"], "change": p["price"] - p["prev"],
                        "ext": p["ext"], "volume": p["volume"], "avg_volume": d.get("avg_volume"),
@@ -364,9 +477,9 @@ class Drivers:
                          "prices_asof": max(times) if times else None,     # the newest stock price's own time
                          "weights_asof": W.get("asof"), "weights_source": W.get("source"),
                          **self._earnings_meta(),
-                         "source": "Weights: slickcharts.com. Prices: Yahoo Finance, delayed. Earnings: Nasdaq.com"
+                         "source": "Weights: slickcharts.com. Prices: Yahoo Finance, delayed. Earnings: Robinhood and Nasdaq.com"
                                    + ((", read by the hosted site's build (this computer never asks Nasdaq.com)."
-                                       if self._slow.get("earnings_via") == "hosted" else " (switched off on this computer).")
+                                       if self._slow.get("earnings_via") == "hosted" else " (Nasdaq.com is switched off on this computer).")
                                       if hostswitch.why_off(EARNINGS) else "."),
                          "totals": totals, "stocks": stocks}
             return self._out

@@ -152,7 +152,8 @@ Multipliers: 50 for ES options, 20 for NQ, 5 and 2 for the micros. Timestamps ne
 | Source | Used for | Where |
 |---|---|---|
 | Yahoo Finance | index, sector and stock closes for the weekly recap; Screener prices | `feeds/weekinfo.py`, `feeds/drivers.py`, `trackrecord/prices.py` |
-| Nasdaq.com calendars | past earnings with the surprise, economic data with actual vs consensus | `feeds/weekinfo.py` |
+| Nasdaq.com calendars | past earnings with the surprise, economic data with actual vs consensus; the Screener's next 30 days of report dates | `feeds/weekinfo.py`, `feeds/drivers.py` |
+| Robinhood earnings list (public, no key) | each Screener stock's next report date and whether the company confirmed it | `feeds/drivers.py` |
 | Google News RSS | headlines from the week's biggest days, shown with their source | `feeds/weekinfo.py` |
 | CFTC Traders in Financial Futures | weekly E-mini positioning (Tuesday's data, published Friday) | `feeds/positioning.py` |
 

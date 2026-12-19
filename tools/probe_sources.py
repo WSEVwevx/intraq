@@ -82,7 +82,11 @@ SOURCES = [
     ("Truth Social posts", truthsocial.API_URL, truthsocial.UA, lambda b: _json(b, lambda d: f"{len(d)} posts"), "trumpstruth.org archive"),
     ("trumpstruth.org archive", truthsocial.RSS_URL, truthsocial.UA, lambda b: f"{len(ET.fromstring(b).findall('.//item'))} posts", None),
     ("slickcharts Nasdaq-100 weights", drivers.WEIGHTS_URL["NQ"], drivers.UA, lambda b: f"{len(b) // 1024} KB page", "weights saved with the app"),
-    ("Nasdaq earnings calendar", weekinfo.EARNINGS.format(d=DAY), weekinfo.UA, lambda b: _json(b, lambda d: "ok" if d.get("data") else "no data"), None),
+    # the app's own requests (drivers.HONEST): with a browser's User-Agent Nasdaq.com did not answer GitHub (19 Dec 2026)
+    ("Nasdaq earnings calendar", weekinfo.EARNINGS.format(d=DAY), drivers.HONEST, lambda b: _json(b, lambda d: "ok" if d.get("data") else "no data"), None),
+    ("Nasdaq economic calendar", weekinfo.ECONOMY.format(d=DAY), drivers.HONEST, lambda b: _json(b, lambda d: "ok" if d.get("data") else "no data"), None),
+    ("Robinhood earnings dates", drivers.RH_EARNINGS.format(sym="AAPL"), drivers.HONEST,
+     lambda b: _json(b, lambda d: f"{len(d['results'])} reports"), "Nasdaq earnings calendar"),
     ("CFTC positioning", positioning.URL + "?$limit=1", positioning.UA, lambda b: _json(b, lambda d: f"{len(d)} rows"), None),
     ("Google News", weekinfo.NEWS.format(q="Nasdaq"), weekinfo.UA, lambda b: f"{len(ET.fromstring(b).findall('.//item'))} items", None),
 ]

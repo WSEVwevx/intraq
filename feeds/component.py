@@ -56,6 +56,17 @@ def _earnings_row(scr: dict, today: Optional[str] = None) -> dict:
             "detail": f"report dates through {_short_date(through)}" if through and not short else None}
 
 
+def _robinhood_row(scr: dict) -> dict:
+    """Data health for the second earnings source (owner, 19 Dec 2026): Robinhood's earnings list, read on GitHub's
+    servers every 6 h (this PC copies the hosted build's merged dates). Late after 30 h without a read; stocks that
+    did not answer on the last read are a note, none at all an error."""
+    asof, err = scr.get("earnings_rh_asof"), scr.get("earnings_rh_error")
+    return {"name": "Earnings dates (second source)", "pages": ["Screener"], "last_ok": asof, "fresh_h": 30,
+            "provider": "Robinhood" + (" via the hosted site" if scr.get("earnings_via") == "hosted" else ""),
+            "error": err if err and not asof else None, "note": err if err and asof else None,
+            "detail": "each stock's next report date and whether the company confirmed it" if asof else None}
+
+
 class FeedsComponent:
     name = "feeds"
 
@@ -129,6 +140,8 @@ class FeedsComponent:
                          "last_ok": None, "error": None, "note": "first load in progress (about 30 seconds after start)"})
             rows.append({"name": "Earnings calendar", "provider": "Nasdaq.com", "pages": ["Screener"],
                          "last_ok": None, "error": None, "note": "first load in progress (about 30 seconds after start)"})
+            rows.append({"name": "Earnings dates (second source)", "provider": "Robinhood", "pages": ["Screener"],
+                         "last_ok": None, "error": None, "note": "first load in progress (about 30 seconds after start)"})
         else:
             st = scr.get("stocks") or []
             bad = sum(bool(s.get("stale")) for s in st)
@@ -142,6 +155,7 @@ class FeedsComponent:
                          "last_ok": scr.get("weights_asof"), "error": None if src else "no index weights", "fresh_h": None if backup else 36,
                          "note": "slickcharts did not answer, so the copy saved with the app is in use" if backup else None})
             rows.append(_earnings_row(scr))
+            rows.append(_robinhood_row(scr))
         if pos is None:
             rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Bias"], **first("Bias page")})
         else:

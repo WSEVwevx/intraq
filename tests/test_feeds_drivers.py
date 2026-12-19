@@ -181,7 +181,7 @@ class TestHostSwitch(unittest.TestCase):
             self.assertIn("switched off on this computer", hostswitch.why_off("https://api.nasdaq.com/api/x"))
             self.assertIsNone(hostswitch.why_off("https://query1.finance.yahoo.com/v8"))
             out = D.Drivers(opener=op).get()
-            self.assertIn("Earnings: Nasdaq.com (switched off on this computer).", out["source"])
+            self.assertIn("Earnings: Robinhood and Nasdaq.com (Nasdaq.com is switched off on this computer).", out["source"])
             with mock.patch("urllib.request.urlopen", side_effect=AssertionError("asked")):
                 self.assertIsNone(weekinfo._get("https://api.nasdaq.com/api/calendar/earnings?date=2026-11-30"))
         self.assertFalse([u for u in asked if "nasdaq.com" in u.split("/")[2]])
@@ -237,6 +237,9 @@ class TestPriceTimes(unittest.TestCase):
         self.assertIsNone(D.Drivers(top=3, opener=Net(world())).get()["prices_asof"])      # no times: none claimed
 
 
+NASDAQ_ONLY = {"status": None, "sources": ["Nasdaq.com"], "other": None}      # an entry from Nasdaq.com's calendar alone
+
+
 def hosted_page(asof="2026-12-13T21:00:00+00:00", through="2027-01-12", via=None, stocks=None):
     """The hosted build's screener.json, as far as the earnings go."""
     stocks = stocks if stocks is not None else [{"symbol": "NVDA", "earnings": None}, {"symbol": "AAPL", "earnings": {"date": "2027-01-28", "when": "after close"}},
@@ -261,13 +264,13 @@ class TestEarningsReach(unittest.TestCase):
             out = D.Drivers(top=3, opener=net, clock=lambda: self.NOW).get()
         self.assertFalse(any("nasdaq.com" in u for u in net.calls))                       # never asked from here
         rows = {r["symbol"]: r for r in out["stocks"]}
-        self.assertEqual(rows["AAPL"]["earnings"], {"date": "2027-01-28", "when": "after close"})
+        self.assertEqual(rows["AAPL"]["earnings"], NASDAQ_ONLY | {"date": "2027-01-28", "when": "after close"})   # an old page
         self.assertIsNone(rows["NVDA"]["earnings"])
         self.assertTrue(rows["NVDA"]["earn_known"])                                        # listed there: "none by"
         self.assertFalse(rows["BRK-B"]["earn_known"])                                      # not listed there: unavailable
         self.assertEqual((out["earnings_asof"], out["earnings_through"], out["earnings_via"]),
                          ("2026-12-13T21:00:00+00:00", "2027-01-12", "hosted"))
-        self.assertEqual(out["earnings_source"], "Nasdaq.com, read by the hosted site's build")
+        self.assertEqual(out["earnings_source"], "Robinhood and Nasdaq.com, read by the hosted site's build")
         self.assertIn("read by the hosted site's build (this computer never asks Nasdaq.com)", out["source"])
         self.assertIsNone(out["earnings_error"])
 
@@ -297,7 +300,7 @@ class TestEarningsReach(unittest.TestCase):
         with self.off():
             out = D.Drivers(top=3, opener=Net(world(**{"intraq/data/screener.json": bad})), clock=lambda: self.NOW).get()
         rows = {r["symbol"]: r for r in out["stocks"]}
-        self.assertEqual(rows["AAPL"]["earnings"], {"date": "2027-01-28", "when": ""})
+        self.assertEqual(rows["AAPL"]["earnings"], NASDAQ_ONLY | {"date": "2027-01-28", "when": ""})
         self.assertIsNone(rows["NVDA"]["earnings"])
         self.assertIsNone(rows["ASML"]["earnings"])
         with self.off():
@@ -306,7 +309,7 @@ class TestEarningsReach(unittest.TestCase):
 
     def test_read_here_the_calendar_reaches_30_days(self):
         out = D.Drivers(top=3, opener=Net(world()), clock=lambda: self.NOW).get()
-        self.assertEqual((out["earnings_through"], out["earnings_via"], out["earnings_source"]), ("2027-01-12", None, "Nasdaq.com"))
+        self.assertEqual((out["earnings_through"], out["earnings_via"], out["earnings_source"]), ("2027-01-12", None, "Robinhood and Nasdaq.com"))
         self.assertEqual(out["earnings_asof"], "2026-12-13T22:13:20+00:00")
         self.assertTrue(all(r["earn_known"] for r in out["stocks"]))                       # Nasdaq's calendar lists everyone
 
