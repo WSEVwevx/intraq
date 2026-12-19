@@ -1014,7 +1014,9 @@ function biasRecord(){
   const S = trk && trk.stats && (trk.stats[market] || trk.stats.ALL), bi = S && S.bias;
   if(!bi || !bi.n || bi.rate == null) return null;
   const below = bi.baseline != null && bi.rate <= bi.baseline;
-  return {below, text: `${below ? "No edge so far: " : "Track record: "}right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls) · always picking the more common direction: ${pct(bi.baseline)}`};
+  // study bias v1 (19 Dec 2026, rule D3): no factor has a proven edge yet, so the call never reads as a proven record
+  const ci = Array.isArray(bi.ci) ? `, 95% range ${pct(bi.ci[0])}–${pct(bi.ci[1])}` : "";
+  return {below, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
 }
 function renderBias(w){
   loadCot(); renderCot();
@@ -1554,7 +1556,9 @@ const HELP = {
   by_expiry: {title: "Gamma by expiration", tldr: "Which expirations hold the gamma.",
     body: `<p>A big share in today's or this week's expirations means the levels are driven by short-dated options and can shift quickly, often around the open, after data releases and into the close.</p>`},
   bias: {title: "Daily bias", tldr: "A transparent, rule-based read of direction and day type.", isnt: "A starting scenario, not a forecast and not advice.",
-    body: `<p>Adds up a few positioning factors (magnet strike, walls, vanna, 0DTE max pain, and charm flow as a small tie-breaker) into a score. With no real lean it says Neutral rather than guess. The gamma side decides the <b>day type</b> (range, trend or pivot), not the direction.</p>`},
+    body: `<p>Adds up a few positioning factors (magnet strike, walls, vanna and 0DTE max pain) into a score. With no real lean it says Neutral rather than guess. The gamma side decides the <b>day type</b> (range, trend or pivot), not the direction.</p>
+      <p><b>Charm flow</b> is listed as context only: it pointed up on 17 of 17 NQ and 16 of 17 ES sessions, so from the 21 Dec 2026 session it no longer counts toward the score.</p>
+      <p><b>Is it right?</b> Study bias v1 replayed every session from 25 Nov to 18 Dec 2026 from its 9:30 AM ET snapshot (17 a market): no factor called the direction better than chance, and 17 sessions can prove only a large edge. Treat the lean as a scenario until the record shows more.</p>`},
   bias_chart: {title: "Session path", tldr: "An illustration of how the day could unfold.",
     body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. About one day in three, price leaves the cone.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},

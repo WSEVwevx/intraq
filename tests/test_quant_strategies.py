@@ -231,7 +231,7 @@ class Rows(unittest.TestCase):
         for n, d in DEFS.items():
             self.assertEqual(got.get((n, 1)), 1, n)               # one try each: no grid
             self.assertEqual((d["rule"], d["version"]), (n, 1))
-        self.assertEqual(sum(got.values()), 14)
+        self.assertEqual(sum(got.values()), 30)                   # + study bias v1's 16 tries (19 Dec 2026)
         from gexpro import studies                                # the runner's cache key reads these files
         for f in [*studies.STRAT_DEFS.values(), *studies.STRAT_CODE]:
             self.assertTrue(f.exists(), f)

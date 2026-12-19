@@ -1,9 +1,9 @@
 """Bias engine: scenarios with known answers, path/cone geometry, and session timing."""
 import math
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 
-from gexsys.bias import compute, session_window
+from gexsys.bias import charm_weight, compute, session_window
 from gexsys.marketcal import NY
 
 TUE_1100 = datetime(2026, 10, 20, 11, 0, tzinfo=NY)
@@ -68,6 +68,26 @@ class TestBiasScenarios(unittest.TestCase):
         # index charm flow is a dealer buy almost every day; at full weight it made nearly every read Bullish
         b = compute(levels(ref=19600.0, zg=19700.0, ag=None, vanna=0, near="next 10-21"), TUE_1100)
         self.assertEqual(({f["name"]: f["score"] for f in b["factors"]}["Charm flow"], b["bias"]), (0.25, "Neutral"))
+
+    def test_charm_is_context_only_from_21_dec_2026(self):
+        # study bias v1 (rule D2): charm pointed up on 17 of 17 NQ and 16 of 17 ES sessions, a standing tilt
+        mon = datetime(2026, 12, 21, 9, 29, tzinfo=NY)
+        fri = datetime(2026, 12, 18, 9, 29, tzinfo=NY)
+        for flow in (5e8, -5e8):
+            new, old = (compute(levels(charm=flow), t) for t in (mon, fri))
+            f_new = {f["name"]: f for f in new["factors"]}["Charm flow"]
+            self.assertEqual(f_new["score"], 0.0)
+            self.assertNotEqual(str(f_new["score"]), "-0.0")
+            self.assertIn("context and not counted", f_new["why"])
+            self.assertEqual({f["name"]: f["score"] for f in old["factors"]}["Charm flow"], 0.25 if flow > 0 else -0.25)
+            self.assertAlmostEqual(old["score"] - new["score"], 0.25 if flow > 0 else -0.25)
+        self.assertEqual([charm_weight(date(2026, 12, d)) for d in (18, 20, 21, 22)], [0.25, 0.25, 0.0, 0.0])
+
+    def test_a_saturday_plan_uses_the_next_session_weight(self):
+        # a plan read on Sat 19 Dec is for Mon 21 Dec's session: charm is context
+        b = compute(levels(), datetime(2026, 12, 19, 16, 0, tzinfo=NY))
+        self.assertEqual(b["session"]["open"][:10], "2026-12-21")
+        self.assertEqual({f["name"]: f["score"] for f in b["factors"]}["Charm flow"], 0.0)
 
     def test_walls_close_by_count(self):
         b = compute(levels(ref=20260.0, zg=19800.0, cw=20300.0, ag=20100.0, charm=0, vanna=0), TUE_1100)

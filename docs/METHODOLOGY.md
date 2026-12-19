@@ -398,7 +398,7 @@ reason is shown.
 |---|---|
 | Gamma side | σ = (price − zero gamma) ÷ daily expected move. Above +0.3 is a range day, below −0.3 a trend day, otherwise a pivot day. Sets the day **type**, not direction. |
 | Magnet | Range days: +1/−1 × min(1, distance to the absolute-gamma strike ÷ 0.5σ). Other days: half weight. |
-| Charm | ±0.25 by the sign of the dealer hedge flow from time decay. A tie-breaker only: for index options this flow is a dealer buy almost every day, so at ±1 it made nearly every read Bullish (5 of 14 graded calls right, 2026-10-21 to 11-06). |
+| Charm | Context only from the 21 Dec 2026 session: listed, scored 0. For index options this flow is a dealer buy almost every day: at ±1 it made nearly every read Bullish (5 of 14 graded calls right, 2026-10-21 to 11-06), and study bias v1 found it pointing up on 17 of 17 NQ and 16 of 17 ES sessions. Sessions before 21 Dec keep ±0.25 (`bias.charm_weight`), so a replay of a graded plan gives the recorded bias. |
 | Walls | −0.5 within 0.25σ under the call wall; +0.5 within 0.25σ over the put wall |
 | Vanna | ±0.5: hedge flow if IV eases (range day) or rises (trend day) |
 | 0DTE max pain | up to ±0.5 toward today's max pain if it is within 1σ |
@@ -420,6 +420,21 @@ reason is shown.
 - A ±1σ·√(elapsed/session) cone. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`.
+
+**Study bias v1** (`studies/bias/v1.json`, `gexpro/bias_study.py`, 19 Dec 2026). Every graded session of the OCC
+estimate's record, 25 Nov to 18 Dec 2026 (17 a market), replayed from its archived 9:30 AM ET snapshot with the call
+its plan was made with; every replay matched the recorded bias. Each factor's sign is graded on the session after the
+open (close − open) against its own calls shuffled across sessions (10,000, seed 20261219) and an exact binomial test,
+at the Sidak level over 16 tries (0.003201). Result: no edge found for any rule; 17 sessions can prove only a large
+edge (15 of 17 right). Charm met the standing-tilt rule (same sign on at least 80% of sessions in both markets) and
+became context. The day-type test had too few positive-gamma sessions (NQ 3, ES 1). From the open, the close was
+within one expected move on 14 of 17 NQ and 13 of 17 ES sessions; the move is a whole-day figure (overnight and
+session), so more than 68% is expected for the session alone, and 17 sessions cannot tell whether it is a little wide.
+The base case was not closer to the close than the open was (NQ +0.26 expected moves, 95% 0.03 to 0.48; ES +0.11,
+−0.12 to 0.31). An independent recount (verifier, own code) matched all 92 numbers. Limits: the archive branch
+started on 11 Dec, so the snapshots before it prove their pre-open time by their own asof field only; on 27 Nov the
+NQ expected move (879 points, VIX1D of the day before Thanksgiving) was about 1.5 times usual. Rerun unchanged as sessions accrue (`python -m gexpro.bias_study`); the look-ahead audit
+checks it (L16).
 
 ### Considered and not added
 
@@ -540,7 +555,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   (bias: 60% against 50% needs 323 at N = 9, at the verdict's Sidak level). The chance at least one result is luck
   is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
 * **Edge lab strategies (hypothetical).** Four rules, each written in `studies/rules/<name>_v1.json` before its
-  first run and registered with one try (N = 14): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
+  first run and registered with one try (N = 14 then; 30 since study bias v1's 16 tries, 19 Dec 2026): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
   the running average price), opening-range trend (a wide first 30 minutes: trade the break to the close), variance
   premium (a call: rich implied move, range day; 50% by the model's own median) and expiry-day pin drift (the last
   hour toward the largest gamma strike). They run in the Backtesting runner on the rule tester's sessions (one trade

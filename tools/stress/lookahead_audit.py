@@ -34,6 +34,9 @@ Study replays (gexpro/reaction_lab.py):
       snapshot both before the open); its other inputs are the L7 sessions and vol closes of the previous trading day
   L9  the rule tester (gexpro/rules.py) reads only archive bar days that pass A2 and A3, and every out-of-sample
       session's parameters are recomputed here from the sessions dated strictly before it: they must match
+  L16 the bias study (gexpro/bias_study.py, studies/bias/v1.json) reads only archive days that pass A2 and A3 and OCC
+      record sessions that pass L1-L6 and S2; each replayed bias equals its recorded plan, and its snapshot is before
+      the open
   L12 the flow test (gexpro/flow_study.py, this PC only): each saved 11:00 pass starts at or after the open and ends,
       with its data time, at or before 11:00 AM ET; trades count only before 11:00 and only against a quote fetched at
       or before them (gexsys/flow.py classify; tests/test_flow.py)
@@ -89,6 +92,7 @@ def main() -> int:
     bad += audit_archive()
     bad += audit_replay(bad)
     bad += audit_splits(bad)
+    bad += audit_bias_study(bad)
     bad += audit_rules(bad)
     bad += audit_weekend_move()
     bad += audit_strategies(bad)
@@ -373,6 +377,22 @@ def audit_splits(bad: list[str]) -> list[str]:
     used = sorted(set(cals) | {d for v in shares.values() for d in v})
     out = [f"L8 splits read {d}, which failed: {b}" for d in used for b in bad if b.startswith(("A2", "A3")) and d in b]
     print(f"splits: {len(used)} archive day(s) read, {len(out)} with a violation")
+    return out
+
+
+def audit_bias_study(bad: list[str]) -> list[str]:
+    """L16: the bias study's archive days and OCC record sessions are clean, and its replays match the record."""
+    from gexpro import bias_study
+    try:
+        res = bias_study.run(*bias_study.read_inputs())
+    except ValueError as e:                              # a replay that differs from the recorded plan
+        return [f"L16 bias study: {e}"]
+    used = bias_study.days_read(res)
+    out = [f"L16 bias study read {d}, which failed: {b}" for d in used for b in bad
+           if (b.startswith(("A2", "A3")) or (b.startswith(("L1", "L2", "L3", "L4", "L5", "L6", "S2")) and "occ/" in b))
+           and d in b]
+    print(f"bias study: {len(used)} archive day(s) and {sum(v['sessions'] for v in res['markets'].values())} sessions "
+          f"read, {len(out)} with a violation")
     return out
 
 

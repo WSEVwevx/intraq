@@ -689,3 +689,22 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
   classed from their frozen_at when the page is built, so no graded file is rewritten. The OCC record and the
   look-ahead audit's L2b use the same function. The page note said "frozen before 9:30 AM", which was wrong: frozen
   at about 10:00 AM from data before 9:30 AM.
+
+## 2026-12-19 study bias v1: no factor calls the direction; charm becomes context
+- Asked by the owner: make the Bias and positioning model more accurate for NQ and ES, check its math and code.
+- Already known: the main record's 19 directional calls, 18 Bullish, 5 right (26%). The code shows why: charm adds
+  +0.25 almost every day and vanna +0.5 on most positive-gamma days, so a small magnet tips the read Bullish.
+- Definition `studies/bias/v1.json` (sha256 baf9e2ac...e307) committed before any result, 16 tries registered.
+  Every graded OCC record session 25 Nov to 18 Dec (17 a market) replayed from its archived 9:30 AM ET snapshot;
+  all 34 replays equal the recorded bias. Graded on close − open, permutation (seed 20261219) and binomial at 0.003201.
+- Result: no edge found for any rule (magnet NQ 12 of 17 is the best, p 0.14). Charm pointed up on 17 of 17 NQ and
+  16 of 17 ES sessions: a standing tilt by rule D2, so from the 21 Dec session it is context only (score 0), older
+  sessions keep 0.25 so replays still match the record. Day type: too few positive-gamma sessions (NQ 3, ES 1).
+  The base case was no closer to the close than the open was. NQ and ES closed the same way on 16 of 17 days.
+- Math checked: units are consistent (futures-mapped levels, max pain and move with the futures reference; index
+  throughout in plans); charm and vanna signs; the CFTC rank (share of the previous 156 reports below this week).
+- Verifier: all 92 numbers matched with its own code. Its caveats: snapshots before 11 Dec (when the archive branch
+  started) prove their time by asof only; the 27 Nov NQ move used a high VIX1D close from the day before
+  Thanksgiving (879 points, about 1.5 times usual); the ES snapshot that day used Yahoo's Thanksgiving VIX row, a
+  bug fixed the same day (08ead108).
+- Next: rerun unchanged as sessions accrue (D5). 17 sessions can prove only a large edge (15 of 17 right).

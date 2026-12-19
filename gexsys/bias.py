@@ -7,11 +7,13 @@ Factors (score > 0 leans up, < 0 leans down)
   gamma side     price vs zero gamma in daily expected moves (sigma):  > +0.3 positive gamma (range day),
                  < -0.3 negative gamma (trend day), otherwise a pivot day. Sets the day TYPE, not direction.
   magnet         positive gamma: pull toward the absolute-gamma / largest +GEX strike   weight 1.0 (0.5 otherwise)
-  charm          sign of dealer hedge flow from time decay                               weight 0.25
-                 A tie-breaker only. Index option books make this flow a dealer BUY almost every day, so it
-                 is a standing tilt, not a daily signal: at weight 1.0 it alone turned nearly every read
-                 Bullish (every graded call from 2026-10-21 to 11-06 was Bullish, 5 of 14 right), and over
-                 49 sessions to 2026-11-06 the afternoon closed higher only 41-49% of the time.
+  charm          sign of dealer hedge flow from time decay: context only from the 2026-12-21 session (weight 0;
+                 0.25 before, 1.0 before 2026-11-06). Index option books make this flow a dealer BUY almost
+                 every day, so it is a standing tilt, not a daily signal: at weight 1.0 it alone turned nearly
+                 every read Bullish (every graded call from 2026-10-21 to 11-06 was Bullish, 5 of 14 right),
+                 and study bias v1 (studies/bias/v1.json, rule D2) found it pointing up on 17 of 17 NQ and 16 of
+                 17 ES sessions (25 Nov to 18 Dec 2026). Each session keeps the weight in force on its day, so
+                 a replay of a graded plan gives the bias that was recorded.
   walls          within 0.25 sigma under the call wall -0.5; within 0.25 sigma over the put wall +0.5
   vanna          hedge flow if IV eases (positive gamma) or rises (negative gamma)        weight 0.5
   0DTE max pain  late-day pull toward today's max pain when within one expected move      weight up to 0.5
@@ -24,7 +26,7 @@ plus a +/-1 sigma cone that widens with the square root of remaining time.
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import marketcal
@@ -54,7 +56,14 @@ def session_window(now: datetime) -> tuple[datetime, datetime, datetime, bool]:
     return o, c, (t if live else o), live
 
 
-CHARM_WEIGHT = 0.25
+CHARM_WEIGHT = 0.25                       # sessions before CHARM_CONTEXT_FROM
+CHARM_CONTEXT_FROM = date(2026, 12, 21)   # study bias v1, D2: a standing tilt is listed as context, scored 0
+CHARM_TILT = "it pointed up on 17 of 17 NQ and 16 of 17 ES sessions in study bias v1, so it is context and not counted"
+
+
+def charm_weight(day: date) -> float:
+    """The charm factor's weight for a session (ET date): the model as it was on that day."""
+    return 0.0 if day >= CHARM_CONTEXT_FROM else CHARM_WEIGHT
 
 
 def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
@@ -69,6 +78,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     zg, cw, pw = _p(L.get("zero_gamma")), _p(L.get("call_wall")), _p(L.get("put_wall"))
     ag, mpos = _p(L.get("abs_gamma")), _p(L.get("max_positive"))
     g = ex.get("greeks") or {}
+    o, c, start, live = session_window(now)
     factors: list[dict] = []
 
     def add(name: str, score: float, why: str):
@@ -95,9 +105,10 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             + ("in positive gamma price tends to drift toward it" if side == "positive" else "its pull is weaker outside positive gamma"))
     flow = g.get("charm_flow_usd_per_day")
     if flow:
-        add("Charm flow", CHARM_WEIGHT if flow > 0 else -CHARM_WEIGHT,
+        cwt = charm_weight(o.date())
+        add("Charm flow", (cwt if flow > 0 else -cwt) or 0.0,          # never -0.0
             f"time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure today, "
-            "mostly in the last 2 hours; it points the same way most days, so it only tips a close call")
+            "mostly in the last 2 hours; " + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"))
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
         add("Call wall overhead", -0.5, f"price is only {cw - ref:,.1f} pts under the call wall {cw:,.2f}; rallies often stall there")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:
@@ -147,7 +158,6 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     target = min(max(target, lo), hi)
 
     # ---- illustrative path and cone over the session
-    o, c, start, live = session_window(now)
     total = (c - o).total_seconds() / 60.0
     m0 = (start - o).total_seconds() / 60.0
     span = max(1.0, total - m0)
