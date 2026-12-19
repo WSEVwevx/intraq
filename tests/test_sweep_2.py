@@ -1,5 +1,6 @@
 """Defects left open by the ui-auditor sweep of 13 Dec 2026 (verify-all), each held by a test."""
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -13,6 +14,11 @@ HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 def node(src: str):
     return json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+def text(html: str) -> str:
+    """A cell's words without its tags."""
+    return re.sub(r"<[^>]+>", "", html)
 
 
 def block(start: str, end: str) -> str:
@@ -33,7 +39,7 @@ class EarningsReach(unittest.TestCase):
         got = self.run_cells({"earnings_through": "2027-01-12"}, [{"earnings": None, "earn_known": True},
                                                                   {"earnings": {"date": "2027-01-28", "when": "after close"}}])
         self.assertIn(">none by Jan 12</span>", got[0])
-        self.assertEqual(got[1], "Thu, Jan 28 · AMC")
+        self.assertEqual(text(got[1]), "Thu, Jan 28 · AMC")
 
     def test_a_stock_the_hosted_copy_does_not_list_is_unavailable(self):
         got = self.run_cells({"earnings_through": "2027-01-12"}, [{"earnings": None, "earn_known": False}])
@@ -45,7 +51,7 @@ class EarningsReach(unittest.TestCase):
                              [{"earnings": None, "earn_known": True}, {"earnings": {"date": "2026-11-17", "when": "after close"}}])
         self.assertIn(">unavailable</span>", got[0])
         self.assertIn("the earnings calendar ends Dec 1: the hosted site's copy could not be read (timed out)", got[0])
-        self.assertEqual(got[1], "reported Tue, Nov 17 · AMC")    # not "last:": a later report may lie past the calendar's end
+        self.assertEqual(text(got[1]), "reported Tue, Nov 17 · AMC")    # not "last:": a later report may lie past the calendar's end
 
     def test_no_claim_of_no_reports_beyond_the_calendar(self):
         self.assertNotIn('<span class="expl">No driver reports in the next 30 days', JS)

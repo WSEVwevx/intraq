@@ -3417,7 +3417,15 @@ function spark(v){
   return `<svg class="drv-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline fill="none" stroke="var(${v[v.length - 1] >= v[0] ? "--good" : "--bad"})" stroke-width="1.2" points="${v.map((p, i) => x(i) + "," + y(p)).join(" ")}"/></svg>`;
 }
 const earnSoon = e => e && (Date.parse(e.date + "T12:00:00Z") - Date.now()) / 864e5 <= 7;
-const earnTxt = e => e ? new Date(e.date + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"}) + (e.when ? " · " + (e.when === "before open" ? "BMO" : "AMC") : "") : "-";
+const earnTxt = e => e ? new Date(e.date + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"}) + (e.when ? " · " + (e.when === "before open" ? "BMO" : "AMC") : "") + (e.status === "estimated" ? " · est." : "") : "-";
+// where a report date comes from (feeds/drivers.py merge_earnings): Robinhood says whether the company confirmed it,
+// Nasdaq.com does not; when the two sources differ, the other one's date is shown beside it
+const earnSrc = s => s === "Nasdaq.com" ? "Nasdaq" : s;
+function earnTip(e){
+  const st = e.status === "confirmed" ? "confirmed by the company (Robinhood)" : e.status === "estimated" ? "an estimate: the company has not confirmed it yet (Robinhood)" : "from Nasdaq.com's calendar, which does not say whether it is confirmed";
+  const src = (e.sources || []).length > 1 ? "Robinhood and Nasdaq.com agree" : `${(e.sources || ["Nasdaq.com"])[0]} only`;
+  return `${earnTxt({date: e.date, when: e.when})}: ${st}. ${src}${e.other ? `; ${e.other.source} says ${earnTxt({date: e.other.date})}` : ""}.`;
+}
 // how far the earnings calendar reaches: "none by Jan 12" only inside it, "unavailable" (and why) outside it. This PC's
 // copy stopped at Dec 1 while the page said "No driver reports in the next 30 days" (site sweep, 13 Dec 2026)
 const ymdShort = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"});
@@ -3429,7 +3437,8 @@ function earnReach(today){
 function earnCell(r, today){
   const R = earnReach(today);
   // "last:" only while the calendar reaches today: past its end a later report may be missing (code review)
-  if(r.earnings) return esc((r.earnings.date < today ? (R.ok ? "last: " : "reported ") : "") + earnTxt(r.earnings));
+  if(r.earnings) return `<span title="${esc(earnTip(r.earnings))}">${esc((r.earnings.date < today ? (R.ok ? "last: " : "reported ") : "") + earnTxt(r.earnings))}</span>`
+    + (r.earnings.other ? ` <span class="dim">· ${esc(earnSrc(r.earnings.other.source))} ${esc(ymdShort(r.earnings.other.date))}</span>` : "");
   if(R.ok && r.earn_known !== false) return `<span class="dim" title="No report in the calendar through ${esc(ymdShort(R.th))}">none by ${esc(ymdShort(R.th))}</span>`;
   return `<span class="dim" title="${esc(R.ok ? "Not in the hosted site's calendar" : R.why)}">unavailable</span>`;
 }

@@ -6,6 +6,10 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Screener: earnings dates from two sources. Robinhood says whether the company has confirmed the date; Nasdaq.com's
+  calendar is the other. A date not yet confirmed reads "est.", and when the two disagree the other date is shown
+  beside it. Data health has a row for the second source. The hosted earnings were stuck since 17 Dec because
+  Nasdaq.com did not answer GitHub when asked with a browser's User-Agent; it is now asked with INTRAQ's own. (#300)
 - Levels: a "Recounted 10:30 AM ET: match" chip beside the as-of time when the levels come from Tradier. Every
   5 minutes in the cash session, independent code recounts the newest pass from the same raw responses; a
   difference shows "mismatch, see Data health", where a new row has the lines. On this PC only. (#298)

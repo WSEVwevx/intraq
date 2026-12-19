@@ -479,7 +479,7 @@ class Drivers:
                          **self._earnings_meta(),
                          "source": "Weights: slickcharts.com. Prices: Yahoo Finance, delayed. Earnings: Robinhood and Nasdaq.com"
                                    + ((", read by the hosted site's build (this computer never asks Nasdaq.com)."
-                                       if self._slow.get("earnings_via") == "hosted" else " (switched off on this computer).")
+                                       if self._slow.get("earnings_via") == "hosted" else " (Nasdaq.com is switched off on this computer).")
                                       if hostswitch.why_off(EARNINGS) else "."),
                          "totals": totals, "stocks": stocks}
             return self._out
