@@ -47,13 +47,14 @@
   "day": {
     "inputs": "finished sessions only: this PC's levels ledger rows of the shown source (gexpro/ledger.py, `calc` only, never the paste) and the public archive branch's index 1-minute bars of the same cash session (days/<d>/NDX-1m.json for NQ, GSPC-1m.json for ES; [unix s, open, high, low, close, volume]); index points throughout",
     "levels": "ZG zero_gamma, CW call_wall, PW put_wall, Ab1 abs_gamma of the row's calculation",
-    "persistence": "consecutive half-hours of the cash session (the open, every 30 minutes, the close; 9:45 left out so every step is 30 minutes): move = |L(t + 30 min) - L(t)|; stayed = move <= tolerance (NQ 25, ES 5 index points); rate with a Wilson 95% interval over the steps; the median move",
+    "persistence": "consecutive half-hours of the cash session (the open, every 30 minutes, the close; 9:45 left out so every step is 30 minutes): move = |L(t + 30 min) - L(t)|; stayed = move <= tolerance (NQ 25, ES 5 index points); rate over the steps with its session-bootstrap 95% range (ci); the median move",
     "kept": "a session whose level at every half-hour is within the tolerance of the 9:30 row's level; only sessions with every half-hour count",
     "touch_slots": "9:45, then every half-hour after the open before the close (marketcal)",
     "price": "S = the close of the newest index 1-minute bar that ended by the slot (open time + 60 s <= slot), no older than 300 s",
     "model": "s = (em.daily_points / ref) * sqrt((close - slot) / (close - open)): the row's one-session move spread evenly over the cash hours; p = the Level odds first passage (odds) from S to the level",
     "touched": "the level lies in [min(S, low), max(S, high)] of the bars opening in [slot, close)",
-    "pooled": "per slot over ZG, CW, PW, Ab1 in that order: a price counted once per slot, a level equal to S left out; n, touched rate with a Wilson 95% interval, mean model chance and Brier score; All = every slot",
+    "pooled": "per slot over ZG, CW, PW, Ab1 in that order: a price counted once per slot, a level equal to S left out; n, touched rate with its session-bootstrap 95% range (ci), mean model chance and Brier score; All = every slot",
+    "ci": "the same level is scored at many half-hours of a session, so observations are not independent: every 95% range resamples whole sessions with replacement, 2000 draws, seed 20261219 (a fresh generator per rate), rate = drawn successes / drawn counts, the 2.5th and 97.5th percentiles (sorted draws at indexes 49 and 1949); the sessions are the sample size",
     "honesty": "rows the backfill wrote (rebuilt) are counted and named; sessions missing cash half-hours are listed with how many they have"
   },
   "edge": {

@@ -15,8 +15,9 @@ Inputs, per market:
   day       Levels through the day (gexsys/quant/day.py): the levels ledger's day files of the shown worker
             (<root>/ledger/<key>/<d>.jsonl, finished sessions only) and the public archive branch's index 1-minute
             bars (days/<d>/NDX-1m.json, GSPC-1m.json). An archive file is never rewritten, so a day's bars are kept in
-            memory once read; the branch is read again when a finished day has none (at most every DAY_FETCH_S) and
-            every DAY_REFRESH_S. The record is recomputed only when its inputs change.
+            memory once read; the branch is read again, in its own thread (a slow git never holds up the pass), when
+            a finished day lacks either index's bars (at most every DAY_FETCH_S) and every DAY_REFRESH_S. The record is
+            recomputed only when its inputs change.
 """
 from __future__ import annotations
 
@@ -124,6 +125,7 @@ class QuantComponent:
         self.archive = archive or (lambda want: reaction_lab.read_branch(ARCHIVE, want))
         self._arc: dict = {}                 # index symbol -> {day: 1-minute bars}
         self._arc_at = -1e18                 # monotonic time of the last archive read
+        self._arc_thread: Optional[threading.Thread] = None
         self.arc_status: dict = {"ok": None, "error": None}
         self._day: dict = {}                 # market -> (input signature, record)
         self._lock = threading.Lock()
@@ -190,17 +192,30 @@ class QuantComponent:
     def archive_bars(self, want_days: set) -> None:
         """Read the archive's index 1-minute files again when a wanted day has none (at most every DAY_FETCH_S) or
         every DAY_REFRESH_S; the days already held are kept (archive files are never rewritten)."""
-        held = {d for b in self._arc.values() for d in b}
+        with self._lock:
+            held = set.intersection(*(set(self._arc.get(s, {})) for s in ARCHIVE_SYM.values()))
         since = time.monotonic() - self._arc_at
         if not (since >= DAY_REFRESH_S or (want_days - held and since >= DAY_FETCH_S)):
             return
+        if self._arc_thread and self._arc_thread.is_alive():
+            return
         self._arc_at = time.monotonic()
+        self._arc_thread = threading.Thread(target=self._read_archive, daemon=True, name="quant-archive")
+        self._arc_thread.start()
+
+    def _read_archive(self) -> None:
+        """One archive read: the new days are added to a copy, which replaces the held dict under the lock."""
         try:
             names = tuple(f"/{s}-1m.json" for s in ARCHIVE_SYM.values())
-            for f, b in self.archive(lambda f: f.startswith("days/") and f.endswith(names)).items():
+            got = self.archive(lambda f: f.startswith("days/") and f.endswith(names))
+            with self._lock:
+                new = {s: dict(v) for s, v in self._arc.items()}
+            for f, b in got.items():
                 sym, d = f.rsplit("/", 1)[1].split("-1m.json")[0], f.split("/")[1]
-                if d not in self._arc.get(sym, {}):
-                    self._arc.setdefault(sym, {})[d] = json.loads(b).get("bars") or []
+                if d not in new.get(sym, {}):
+                    new.setdefault(sym, {})[d] = json.loads(b).get("bars") or []
+            with self._lock:
+                self._arc = new
             self.arc_status.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
         except Exception as e:                         # noqa: BLE001 - the days held still serve; the row says why
             self.arc_status["error"] = f"{type(e).__name__}: {e}"[:200]
@@ -220,7 +235,8 @@ class QuantComponent:
             if marketcal.is_trading_day(d) and now >= marketcal.rth_close_dt(d):
                 done[f.stem] = f
         self.archive_bars(set(done))
-        bars = self._arc.get(ARCHIVE_SYM[market], {})
+        with self._lock:
+            bars = self._arc.get(ARCHIVE_SYM[market], {})
         use = {d: f for d, f in done.items() if d in bars}
         sig = tuple((d, f.stat().st_size) for d, f in sorted(use.items()))
         got = self._day.get(market)
@@ -414,7 +430,8 @@ class QuantComponent:
         rows.append({"name": "Quant: options panel", "provider": "saved Tradier chain passes + LSE stream minutes (this PC only)",
                      "pages": ["quant"], "last_ok": self.options_status["ok"], "error": self.options_status["error"],
                      "fresh_h": 96, "detail": det + ". Read from what the app already saved: no extra call"})
-        held = {s: sorted(b) for s, b in self._arc.items() if b}
+        with self._lock:
+            held = {s: sorted(b) for s, b in self._arc.items() if b}
         rows.append({"name": "Quant: index 1-minute bars", "provider": "the public archive branch (Yahoo, delayed; "
                      "written by the hosted build after each close)", "pages": ["quant"],
                      "last_ok": self.arc_status["ok"], "error": self.arc_status["error"], "fresh_h": 7,

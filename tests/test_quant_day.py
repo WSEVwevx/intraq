@@ -140,6 +140,28 @@ class Record(unittest.TestCase):
         self.assertEqual((P["ZG"]["steps"], P["ZG"]["stayed"]), (13, 11))
 
 
+class SessionRanges(unittest.TestCase):
+    def test_one_session_gives_its_own_rate_and_draws_repeat(self):
+        self.assertEqual(day.session_ci([(3, 4)]), (0.75, 0.75))
+        self.assertIsNone(day.session_ci([]))
+        self.assertIsNone(day.session_ci([(0, 0)]))
+        per = [(1, 4), (4, 4), (0, 3), (2, 5), (3, 3), (1, 2)]
+        a = day.session_ci(per)
+        self.assertEqual(a, day.session_ci(per))                             # seeded: the same range every time
+        self.assertTrue(0 <= a[0] < 11 / 21 < a[1] <= 1)
+
+    def test_the_range_is_by_session_not_by_row(self):
+        # one session with 40 rows all touched and one with 40 none: a row-level range would be narrow around 50%,
+        # but two sessions can only say "somewhere from 0 to 1"
+        lo, hi = day.session_ci([(40, 40), (0, 40)])
+        self.assertEqual((lo, hi), (0.0, 1.0))
+
+    def test_record_rows_carry_their_sessions(self):
+        r = day.record([{"day": D.isoformat(), "rows": ROWS, "bars": BARS}], "NQ")
+        self.assertEqual((r["all"]["sessions"], r["persist"]["ZG"]["sessions"]), (1, 1))
+        self.assertEqual(r["all"]["ci"], (3 / 7, 3 / 7))
+
+
 class Definition(unittest.TestCase):
     def test_v8_has_the_day_section_and_keeps_v7(self):
         root = Path(__file__).resolve().parent.parent / "studies" / "quant"
@@ -147,6 +169,9 @@ class Definition(unittest.TestCase):
         self.assertEqual(v8["version"], 8)
         self.assertIn("25", v8["day"]["persistence"])
         self.assertIn("300 s", v8["day"]["price"])
+        self.assertIn("seed 20261219", v8["day"]["ci"])
+        self.assertIn("2000 draws", v8["day"]["ci"])
+        self.assertEqual((day.BOOT_REPS, day.BOOT_SEED), (2000, 20261219))
         for k in v7:
             if k not in ("version", "written", "changes"):
                 self.assertEqual(v8[k], v7[k], k)
@@ -175,6 +200,8 @@ class Reader(unittest.TestCase):
             c = QuantComponent(workers=lambda: {"NQ-TRADIER": w}, root=Path(tmp), record_dirs=[], tradier=lambda: None,
                                quiet=lambda n: True, local=True, fetch=lambda m, tf: [], archive=archive)
             mid17 = at(12, 0, date(2026, 12, 17)).astimezone(timezone.utc)
+            c.through_day("NQ", w, mid17)                                   # starts the archive read, in its own thread
+            c._arc_thread.join(5)
             got = c.through_day("NQ", w, mid17)                              # 17 Dec not finished: not wanted
             self.assertEqual((got["status"], got["sessions"], got["source"], got["waiting"]), ("ok", 1, "TRADIER", []))
             self.assertEqual(len(calls), 1)
@@ -184,6 +211,7 @@ class Reader(unittest.TestCase):
             self.assertEqual((len(calls), got["waiting"], got["sessions"]), (1, ["2026-12-17"], 1))
             c._arc_at -= DAY_FETCH_S
             c.through_day("NQ", w, after17)
+            c._arc_thread.join(5)
             self.assertEqual(len(calls), 2)                                  # half an hour later: read again
             with (folder / "2026-12-16.jsonl").open("a") as f:               # a changed day file is counted again
                 f.write(json.dumps(row(at(11, 30), (20000, 20100, 19900, 19900))) + "\n")
@@ -203,6 +231,8 @@ class Reader(unittest.TestCase):
             w = type("W", (), {"cfg": type("c", (), {"market": "NQ"})()})()
             c = QuantComponent(workers=lambda: {"NQ-TRADIER": w}, root=Path(tmp), record_dirs=[], tradier=lambda: None,
                                quiet=lambda n: True, local=True, fetch=lambda m, tf: [], archive=archive)
+            c.through_day("NQ", w, CLOSE + timedelta(hours=1))
+            c._arc_thread.join(5)
             got = c.through_day("NQ", w, CLOSE + timedelta(hours=1))
             self.assertEqual((got["status"], got["waiting"]), ("unavailable", ["2026-12-16"]))
             self.assertIn("git failed", c.arc_status["error"])

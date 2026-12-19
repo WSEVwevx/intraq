@@ -14,19 +14,39 @@ session left) (one whole session's move spread evenly over the cash hours, as Le
 first-passage chance odds.touch(S, L, s); touched = L lies in [min(S, low), max(S, high)] of the bars from the slot to
 the close. Per slot, pooled over the level types: a price is counted once per slot (PW = Ab1 is common) in the order
 ZG, CW, PW, Ab1, and a level at S is left out (its chance is 1 by definition).
+
+95% ranges: the same level is scored at many half-hours of one session, so the observations are not independent. Every
+rate's range is a session bootstrap: whole sessions drawn with replacement (BOOT_REPS draws, seed BOOT_SEED, a fresh
+generator per rate), the rate recomputed as the drawn sessions' successes over their counts, and the 2.5th and 97.5th
+percentiles taken. The sessions are the sample size; with one session the range is that session's rate.
 """
 from __future__ import annotations
 
+import random
 import statistics
 from datetime import date, datetime, timedelta
 from typing import Optional, Sequence
 
 from .. import marketcal
-from . import odds, stats
+from . import odds
 
 TYPES = (("ZG", "zero_gamma"), ("CW", "call_wall"), ("PW", "put_wall"), ("Ab1", "abs_gamma"))
 TOL = {"NQ": 25.0, "ES": 5.0}     # index points: "stayed" from one half-hour to the next
 PRICE_MAX_S = 300                 # the index price at a slot: the newest 1-minute close no older than this
+BOOT_REPS, BOOT_SEED = 2000, 20261219
+
+
+def session_ci(per: Sequence[tuple]) -> Optional[tuple]:
+    """The session bootstrap's 95% range of sum(k) / sum(n) over per = [(k, n) per session]; None with no count."""
+    per = [x for x in per if x[1]]
+    if not per:
+        return None
+    rng, out = random.Random(BOOT_SEED), []
+    for _ in range(BOOT_REPS):
+        draw = [per[rng.randrange(len(per))] for _ in per]
+        out.append(sum(k for k, _ in draw) / sum(n for _, n in draw))
+    out.sort()
+    return out[int(0.025 * (BOOT_REPS - 1))], out[int(0.975 * (BOOT_REPS - 1))]
 
 
 def level_of(calc: Optional[dict], name: str) -> Optional[float]:
@@ -82,9 +102,16 @@ def after(bars: Sequence, t: float, close: float) -> Optional[tuple]:
     return (min(b[3] for b in w), max(b[2] for b in w)) if w else None
 
 
-def _row(n: int, k: int, ps: list, hits: list) -> dict:
-    return {"n": n, "touched": k, "rate": k / n if n else None, "ci": stats.wilson(k, n),
-            "model": sum(ps) / n if n else None,
+def _row(ps: list, hits: list, days: list) -> dict:
+    """One table row from its chances, outcomes and each one's session."""
+    n, k = len(ps), sum(hits)
+    per = {}
+    for h, d in zip(hits, days):
+        per.setdefault(d, [0, 0])
+        per[d][0] += h
+        per[d][1] += 1
+    return {"n": n, "touched": k, "rate": k / n if n else None, "ci": session_ci([tuple(per[d]) for d in sorted(per)]),
+            "sessions": len(per), "model": sum(ps) / n if n else None,
             "brier": sum((p - h) ** 2 for p, h in zip(ps, hits)) / n if n else None}
 
 
@@ -93,6 +120,7 @@ def record(days: Sequence[dict], market: str) -> dict:
     sessions only. The persistence table and the touch odds by half-hour (module docstring)."""
     tol = TOL[market]
     moves = {k: [] for k, _ in TYPES}
+    per_day = {k: {} for k, _ in TYPES}                   # type -> {day: [stayed, steps]}
     kept = {k: [0, 0] for k, _ in TYPES}                  # [kept, sessions with every half-hour]
     per_slot: dict[str, dict] = {}
     used, rebuilt, n_rows, roll = [], 0, 0, 0
@@ -114,6 +142,9 @@ def record(days: Sequence[dict], market: str) -> dict:
             for a, b in zip(vals, vals[1:]):
                 if a is not None and b is not None:
                     moves[key].append(abs(b - a))
+                    c_ = per_day[key].setdefault(day["day"], [0, 0])
+                    c_[0] += abs(b - a) <= tol
+                    c_[1] += 1
             if vals and all(v is not None for v in vals):
                 kept[key][1] += 1
                 kept[key][0] += all(abs(v - vals[0]) <= tol for v in vals)
@@ -133,7 +164,7 @@ def record(days: Sequence[dict], market: str) -> dict:
                 skipped["no_bars"] += 1
                 continue
             s = (em / ref) * ((close - ts) / (close - marketcal.rth_open_dt(d).timestamp())) ** 0.5
-            cell = per_slot.setdefault(label, {"ps": [], "hits": []})
+            cell = per_slot.setdefault(label, {"ps": [], "hits": [], "days": []})
             seen = set()
             for key, name in TYPES:
                 L = level_of(c, name)
@@ -145,6 +176,7 @@ def record(days: Sequence[dict], market: str) -> dict:
                     continue
                 cell["ps"].append(p)
                 cell["hits"].append(odds.reached(L, S, rng[0], rng[1]))
+                cell["days"].append(day["day"])
         if read:
             used.append(day["day"])
             roll += marketcal.roll_week(d)
@@ -156,17 +188,20 @@ def record(days: Sequence[dict], market: str) -> dict:
     for key, _ in TYPES:
         m = moves[key]
         k = sum(1 for x in m if x <= tol)
-        persist[key] = {"steps": len(m), "stayed": k, "rate": k / len(m) if m else None, "ci": stats.wilson(k, len(m)),
+        pd = per_day[key]
+        persist[key] = {"steps": len(m), "stayed": k, "rate": k / len(m) if m else None,
+                        "ci": session_ci([tuple(pd[d]) for d in sorted(pd)]), "sessions": len(pd),
                         "median_move": statistics.median(m) if m else None,
                         "kept": kept[key][0], "kept_n": kept[key][1]}
     slots = []
-    ps_all, hits_all = [], []
+    ps_all, hits_all, days_all = [], [], []
     for label in sorted(per_slot):
         c = per_slot[label]
-        slots.append(dict(_row(len(c["ps"]), sum(c["hits"]), c["ps"], c["hits"]), slot=label))
+        slots.append(dict(_row(c["ps"], c["hits"], c["days"]), slot=label))
         ps_all += c["ps"]
         hits_all += c["hits"]
+        days_all += c["days"]
     return {"status": "ok", "market": market, "tolerance_pts": tol, "sessions": len(used), "first": used[0],
             "last": used[-1], "rows_used": n_rows, "rebuilt_rows": rebuilt, "roll_week_sessions": roll,
-            "persist": persist, "slots": slots, "all": _row(len(ps_all), sum(hits_all), ps_all, hits_all),
+            "persist": persist, "slots": slots, "all": _row(ps_all, hits_all, days_all),
             "skipped": skipped, "partial": partial}
