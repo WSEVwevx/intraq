@@ -707,4 +707,5 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
   started) prove their time by asof only; the 27 Nov NQ move used a high VIX1D close from the day before
   Thanksgiving (879 points, about 1.5 times usual); the ES snapshot that day used Yahoo's Thanksgiving VIX row, a
   bug fixed the same day (08ead108).
-- Next: rerun unchanged as sessions accrue (D5). 17 sessions can prove only a large edge (15 of 17 right).
+- Next: v1's sessions end on 18 Dec; more sessions need a v2 that grades each factor's lean (its direction before
+  its weight, now in every factor), since charm counts 0 from 21 Dec. 17 sessions can prove only a large edge.

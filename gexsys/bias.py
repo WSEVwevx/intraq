@@ -81,8 +81,11 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     o, c, start, live = session_window(now)
     factors: list[dict] = []
 
-    def add(name: str, score: float, why: str):
-        factors.append({"name": name, "score": round(score, 2), "why": why})
+    def add(name: str, score: float, why: str, lean: Optional[int] = None):
+        # lean: the factor's direction before its weight (+1 up, -1 down, 0 none), so a factor counted at 0 (charm from
+        # 21 Dec 2026) still says which way it points for the studies
+        lean = lean if lean is not None else (1 if score > 0 else -1 if score < 0 else 0)
+        factors.append({"name": name, "score": round(score, 2), "why": why, "lean": lean})
 
     # ---- day type from the gamma side
     sig = (ref - zg) / emd if zg is not None else None
@@ -108,7 +111,8 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         cwt = charm_weight(o.date())
         add("Charm flow", (cwt if flow > 0 else -cwt) or 0.0,          # never -0.0
             f"time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure today, "
-            "mostly in the last 2 hours; " + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"))
+            "mostly in the last 2 hours; " + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
+            lean=1 if flow > 0 else -1)
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
         add("Call wall overhead", -0.5, f"price is only {cw - ref:,.1f} pts under the call wall {cw:,.2f}; rallies often stall there")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:

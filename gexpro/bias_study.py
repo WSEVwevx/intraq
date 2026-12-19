@@ -33,6 +33,8 @@ ALPHA = 1 - 0.95 ** (1 / TRIES)                                # 0.003201
 DAY_ALPHA = 1 - 0.95 ** (1 / 2)                                # 0.02532
 MIN_CALLS, MIN_SIDE, TILT = 10, 5, 0.80
 FIRST = date(2026, 11, 25)                                     # the occ+vix series' first session
+LAST = date(2026, 12, 18)        # v1's sessions end here (the definition's inputs): from 21 Dec charm counts 0, so more
+                                 # sessions need a v2 that reads each factor's lean (gexsys/bias.py), not its score
 MARKETS = ("NQ", "ES")
 RULES = ("R0_bias", "R1_magnet", "R2_charm", "R3_walls", "R4_vanna", "R5_max_pain", "R6_zero_gamma_side",
          "R7_bias_without_tilts")
@@ -202,7 +204,7 @@ def run(records: list[dict], snaps: dict[tuple[str, str], dict]) -> dict:
     rows, skipped = {m: [] for m in MARKETS}, []
     for rec in sorted(records, key=lambda r: (r["session"], r["market"])):
         day = date.fromisoformat(rec["session"])
-        if rec.get("status") != "graded" or day < FIRST or rec["market"] not in MARKETS:
+        if rec.get("status") != "graded" or not FIRST <= day <= LAST or rec["market"] not in MARKETS:
             continue
         row, why = replay(rec, snaps.get((rec["session"], rec["market"])), day)
         if row:

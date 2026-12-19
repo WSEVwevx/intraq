@@ -433,7 +433,8 @@ session), so more than 68% is expected for the session alone, and 17 sessions ca
 The base case was not closer to the close than the open was (NQ +0.26 expected moves, 95% 0.03 to 0.48; ES +0.11,
 −0.12 to 0.31). An independent recount (verifier, own code) matched all 92 numbers. Limits: the archive branch
 started on 11 Dec, so the snapshots before it prove their pre-open time by their own asof field only; on 27 Nov the
-NQ expected move (879 points, VIX1D of the day before Thanksgiving) was about 1.5 times usual. Rerun unchanged as sessions accrue (`python -m gexpro.bias_study`); the look-ahead audit
+NQ expected move (879 points, VIX1D of the day before Thanksgiving) was about 1.5 times usual. Its sessions end on 18 Dec (`python -m gexpro.bias_study`); more sessions need a v2 that grades each factor's `lean`
+(its direction before its weight), since charm counts 0 from 21 Dec. The look-ahead audit
 checks it (L16).
 
 ### Considered and not added

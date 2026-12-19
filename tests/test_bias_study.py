@@ -169,6 +169,7 @@ class Run(unittest.TestCase):
                 recs.append(record(day=d.isoformat(), market=m, c=20100.0 if up else 19900.0))
                 snaps[(d.isoformat(), m)] = snap(day=d.isoformat())
         recs.append(record(day="2026-11-24", market="NQ"))           # before the series: not read
+        recs.append(record(day="2026-12-21", market="NQ"))           # after v1's sessions: not read
         recs.append(record(day=days[0].isoformat(), market="NQ", status="missed"))
         res = B.run(recs, snaps)
         nq = res["markets"]["NQ"]

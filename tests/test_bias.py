@@ -79,6 +79,8 @@ class TestBiasScenarios(unittest.TestCase):
             self.assertEqual(f_new["score"], 0.0)
             self.assertNotEqual(str(f_new["score"]), "-0.0")
             self.assertIn("context and not counted", f_new["why"])
+            self.assertEqual((f_new["lean"], {f["name"]: f for f in old["factors"]}["Charm flow"]["lean"]),
+                             (1, 1) if flow > 0 else (-1, -1))
             self.assertEqual({f["name"]: f["score"] for f in old["factors"]}["Charm flow"], 0.25 if flow > 0 else -0.25)
             self.assertAlmostEqual(old["score"] - new["score"], 0.25 if flow > 0 else -0.25)
         self.assertEqual([charm_weight(date(2026, 12, d)) for d in (18, 20, 21, 22)], [0.25, 0.25, 0.0, 0.0])
