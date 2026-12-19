@@ -19,6 +19,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from . import hostswitch
+from .drivers import HONEST
 
 log = logging.getLogger("feeds.weekinfo")
 NY = ZoneInfo("America/New_York")
@@ -41,8 +42,10 @@ WEEKDAY = {"Redbook": 1, "MBA Mortgage Applications": 2, "Initial Jobless Claims
 def _get(url: str, timeout: float = 20) -> Optional[bytes]:
     if hostswitch.why_off(url):
         return None                                             # switched off here: the calendar reads empty
+    # Nasdaq.com answers GitHub only when the request names itself (feeds/drivers.py HONEST)
+    hdr = HONEST if (urllib.parse.urlparse(url).hostname or "").endswith("nasdaq.com") else UA
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=timeout) as r:
             return r.read()
     except Exception as e:
         log.warning("%s failed: %s", url.split("?")[0], e)
