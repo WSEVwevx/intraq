@@ -1633,7 +1633,8 @@ const HELP = {
     body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart (NQ1! / ES1!). The TradingView indicator draws the last few sessions' levels on the chart ("Past sessions' levels" in its settings).</p><p><b>Where each day comes from.</b> The first record that saved a plan before that day's open: on this PC the <b>Tradier</b> record (the full quoted chain this site showed), then the public full-chain record (untagged), then an <b>estimate</b> from OCC open interest (with the previous session's smile, else one VIX-family vol per expiry). The hosted site has the public record and the OCC estimate. Point at a tag for its record. A day no record saved before its open is counted in the header as "not saved"; point at it for the dates. Each record's grades are on the Track record page.</p>`,
     watch: ["A wall that keeps holding day after day is a level the market respects", "Days that closed outside the gray band were bigger than the options priced in"]},
   plan: {title: "Today's plan", tldr: "The regime, the key levels and what each side of them means, built from the latest data.",
-    body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p>`},
+    body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p><p><b>Held</b> beside a level is its own record: how many of its first touches after 9:30 AM ET held (price turned back), from the same study as Backtesting's Levels vs random (rules: studies/level_reaction/v2.json; this PC: the Tradier record, the public site: the OCC estimate's). Below 15 touches it shows the counts only; the share appears from 15. A count, not a forecast: it does not say this touch will hold.</p>`,
+    watch: ["Held 1 of 2 = two first touches so far, one held: far too few to lean on"]},
   level_map: {title: "Level map", tldr: "Where price sits among today's levels, drawn to scale.", isnt: "A picture of the model, not a forecast.",
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives the distance in points and in expected moves (σ). A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
@@ -3870,6 +3871,31 @@ function planHere(ref, C1, P1, F){
 // the outer zones' edges: C1 and P1, or the flip when C1 sits below it (P1 above it), so no two zones overlap
 const planEdges = (C1, P1, F) => [F == null || C1 > F ? C1 : F, F == null || P1 < F ? P1 : F];
 // the three levels nearest above and below price (first expiry's C / P / Ab, zero gamma, the walls), in futures prices
+// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that held (a reject), from the
+// level_reaction v2 study the Backtesting page shows (this PC: the Tradier record; the public site: the OCC estimate's);
+// counts only until HIT_MIN touches, then the share too. Nothing is computed here: the study's own counts.
+const HIT_MIN = 15;
+let planHit = null, planHitAt = 0;
+function planHits(){
+  if(Date.now() - planHitAt > 10 * 60 * 1000){
+    planHitAt = Date.now();
+    (async () => {
+      let r = await fetchFresh(STATIC ? API.studies : API.studies + "?series=tradier");
+      if(!STATIC && r.status === 404) r = await fetchFresh(API.studies);           // Tradier off: the main record
+      planHit = r.ok ? await r.json() : null;
+      if(page === "levels" && data) renderPlan(curW());
+    })().catch(() => {});
+  }
+  return planHit;
+}
+function hitText(market, name){
+  const H = planHit && planHit.markets && planHit.markets[market], row = H && (H.level_reaction || []).find(x => x.type === name);
+  const o = row && row.outcomes;
+  if(!o) return null;
+  const n = (o.reject || 0) + (o.break || 0) + (o.stall || 0), sn = row.sessions;
+  const txt = !n ? "no touch yet" : `held ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
+  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET held` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${((planHit.series || {}).name || "track record")}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. A count, not a forecast.`};
+}
 function nearLevels(w, ref){
   const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {}), rk = n.ranked || {};
   const pr = x => x == null ? null : typeof x === "number" ? x : x.price;
@@ -3879,8 +3905,10 @@ function nearLevels(w, ref){
   const lv = all.filter(([, p]) => p != null && isFinite(p));
   const up = lv.filter(([, p]) => p > ref).sort((a, b) => a[1] - b[1]).slice(0, 3).reverse(), dn = lv.filter(([, p]) => p <= ref).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if(!up.length && !dn.length) return "";
-  const row = ([nm, p]) => `<div><b class="${nm[0] === "C" || nm === "CW" ? "c-pos" : nm[0] === "P" ? "c-neg" : ""}">${esc(nm)}</b><span class="m">${num(p, 2)}</span><span class="m">${signed(p - ref, 0)} pts</span></div>`;
-  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span></div>${dn.map(row).join("")}</div>`;
+  planHits();
+  const row = ([nm, p]) => { const h = hitText(w.market, nm);
+    return `<div><b class="${nm[0] === "C" || nm === "CW" ? "c-pos" : nm[0] === "P" ? "c-neg" : ""}">${esc(nm)}</b><span class="m">${num(p, 2)}</span><span class="m">${signed(p - ref, 0)} pts</span><span class="hit"${h ? ` title="${esc(h.tip)}"` : ""}>${h ? esc(h.txt) : ""}</span></div>`; };
+  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span><span></span></div>${dn.map(row).join("")}</div>`;
 }
 function renderPlan(w){
   const S = w && w.result && w.result.session;

@@ -1,0 +1,54 @@
+"""Each level's hit rate on the Levels plan (Phase 5, owner 19 Dec 2026): the page's own hitText, run in node on a study
+payload, shows counts only below HIT_MIN touches and the share from there; the study row keeps its counts below 20."""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+
+
+def payload(rows, sessions=7):
+    return {"series": {"name": "Tradier record (this PC)"},
+            "markets": {"NQ": {"level_reaction": [dict(type=t, sessions=sessions, outcomes=o) for t, o in rows]}}}
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class HitText(unittest.TestCase):
+    def run_page(self, planHit, names):
+        m = re.search(r"\nconst HIT_MIN = (\d+);\n", JS)
+        fn = re.search(r"\nfunction hitText\(market, name\)\{\n.*?\n\}\n", JS, re.S)
+        self.assertIsNotNone(m, "HIT_MIN moved: update this test")
+        self.assertIsNotNone(fn, "hitText moved: update this test")
+        src = (f"const HIT_MIN = {m.group(1)};\nlet planHit = {json.dumps(planHit)};" + fn.group(0)
+               + f"\nconsole.log(JSON.stringify({json.dumps(names)}.map(n => hitText('NQ', n))));")
+        return json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+
+    def test_counts_only_below_fifteen_then_the_share(self):
+        p = payload([("P1", {"reject": 1, "break": 1, "stall": 0}), ("CW", {"reject": 9, "break": 4, "stall": 2}),
+                     ("ZG", {"reject": 0, "break": 0, "stall": 0}), ("C1", {"reject": 2, "break": 1, "stall": 1})])
+        got = self.run_page(p, ["P1", "CW", "ZG", "C1", "Ab3"])
+        self.assertEqual([g and g["txt"] for g in got], ["held 1 of 2", "held 9 of 15 (60%)", "no touch yet", "held 2 of 4", None])
+        self.assertIn("the share shows from 15 touches", got[0]["tip"])
+        self.assertNotIn("the share shows", got[1]["tip"])
+        self.assertIn("7 sessions of the Tradier record (this PC)", got[1]["tip"])
+        self.assertIn("A count, not a forecast", got[2]["tip"])
+
+    def test_no_study_no_text(self):
+        self.assertEqual(self.run_page(None, ["P1"]), [None])
+        self.assertEqual(self.run_page({"markets": {}}, ["P1"]), [None])
+
+
+class Help(unittest.TestCase):
+    def test_the_help_states_the_threshold(self):
+        n = int(re.search(r"\nconst HIT_MIN = (\d+);\n", JS).group(1))
+        h = JS[JS.index("  plan: {title"):JS.index("\n  level_map: {title")]
+        self.assertIn(f"Below {n} touches it shows the counts only; the share appears from {n}.", h)
+        self.assertIn("studies/level_reaction/v2.json", h)
+
+
+if __name__ == "__main__":
+    unittest.main()
