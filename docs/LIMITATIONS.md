@@ -40,9 +40,12 @@ level as a *modeled concentration of option gamma*.
    to `EXTRA_CLOSURES`. CME's abbreviated holiday sessions are modeled as Globex trading until 13:00 ET on
    every NYSE holiday except New Year's Day, Good Friday and Christmas (closed all day, with no session the
    evening before); CME occasionally changes a holiday's hours, which is not picked up automatically.
-10. **Rollover.** The website's carry model prices the quarterly a continuous chart shows (NQ1!, ES1!: the
-    expiring contract until its 09:30 settlement). If you roll your chart to the next month 8 days early,
-    the indicator still maps correctly (it uses your chart); the website's futures prices are then a roll apart.
+10. **Rollover.** The website's futures prices are in the contract NQ1! / ES1! show: the next quarterly from the
+    roll date (the Thursday 8 days before the third Friday). TradingView sets each continuous symbol's switch from
+    its volume history and does not publish the day. If your chart switches on another day, the website's futures
+    prices are a roll apart for those days (about 1%, 270 NQ points). The indicator still maps correctly, because it
+    uses your chart. On the roll date the next contract can trade too thinly on Yahoo to pass the basis checks
+    (10 Dec 2026, 4:00 PM ET); its carry model then stands in, about 70 NQ points low three months out.
     Futures-options payloads must name the same contract month as the chart, or use `calendar_offset`.
 11. **SPY/QQQ in index terms.** ETF options are converted with the live index/ETF price ratio. Dollar
     gamma is exact (exact converted strikes are used for all math), and the ETF's own IV, dividend yield and

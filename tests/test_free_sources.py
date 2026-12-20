@@ -109,12 +109,13 @@ class TestCarryBasis(unittest.TestCase):
         self.assertAlmostEqual(fv, 7700.0 * math.exp(0.027 * t))
         self.assertTrue(7733 < fv < 7734)                      # 58.7 days of 2.7% carry: 7700*(e^(0.027*0.1609)-1) = +33.5
 
-    def test_contract_is_the_one_a_continuous_chart_shows(self):
-        # stress test C2: NQ1! / NQ=F keep the expiring quarterly through roll week and switch at its 09:30
-        # settlement; pricing the next one from the roll date put the website ~0.8% (~230 NQ points) off the chart
-        for t, want in ((datetime(2026, 12, 10, 12, 0, tzinfo=NY), "NQZ6"),      # roll date
-                        (datetime(2026, 12, 18, 9, 29, tzinfo=NY), "NQZ6"),      # expiry day, before settlement
-                        (datetime(2026, 12, 18, 9, 30, tzinfo=NY), "NQH7"),
+    def test_contract_is_the_one_nq1_shows(self):
+        # TradingView's NQ1! switches on the roll date (its volume rule, on average 6 business days before the
+        # expiry); keeping December to its expiry put the website ~279 NQ points under March on 14-18 Dec 2026
+        # (stress test C2 had measured Yahoo's daily series, which switches the Monday after expiry)
+        for t, want in ((datetime(2026, 12, 9, 16, 59, tzinfo=NY), "NQZ6"),
+                        (datetime(2026, 12, 10, 12, 0, tzinfo=NY), "NQH7"),      # roll date
+                        (datetime(2026, 12, 18, 9, 29, tzinfo=NY), "NQH7"),      # expiry day, before settlement
                         (datetime(2027, 3, 21, 18, 5, tzinfo=NY), "NQM7")):      # Sunday open after March expiry
             self.assertEqual(futures_expiry("MNQ", t)[0], want, t)
         self.assertEqual(futures_expiry("NQ", datetime(2026, 12, 18, 10, 0, tzinfo=NY))[1].date().isoformat(), "2027-03-19")
@@ -167,22 +168,24 @@ class TestCombined(unittest.TestCase):
         self.assertAlmostEqual(basis.median_ratio(fut, idx, datetime(2026, 11, 10, 16, 0, tzinfo=NY))[0], 1.0035, places=12)
         orig = basis._yahoo_1m
         try:
-            basis._yahoo_1m = lambda sym, asof: fut if "=F" in sym else idx
+            futures = lambda sym: sym.endswith(("=F", ".CME"))
+            basis._yahoo_1m = lambda sym, asof: fut if futures(sym) else idx
             ob = basis.observed_basis("NDX", datetime(2026, 11, 9, 23, 0, tzinfo=NY))
             self.assertAlmostEqual(ob[0], 1.004, places=12)
-            self.assertIn("NQ=F", ob[2])
+            self.assertEqual(ob[3], "NQZ26.CME")                         # the levels' contract, not NQ=F
+            self.assertIn("NQZ26.CME", ob[2])
             self.assertIsNone(basis.observed_basis("NDX", datetime(2026, 11, 20, 12, 0, tzinfo=NY)))   # stale
             # 2026-11-17 audit: bars ending Tuesday, read on Thursday evening, were inside a flat 4-day allowance;
             # anything older than the last session's close is stale
             self.assertIsNone(basis.observed_basis("NDX", datetime(2026, 11, 12, 20, 0, tzinfo=NY)))
             # stress test E1: bars shifted an hour gave a plausible but 93-point-wrong ratio; 0.6% from carry is refused
             far = {t: v * 1.006 for t, v in fut.items()}
-            basis._yahoo_1m = lambda sym, asof: far if "=F" in sym else idx
+            basis._yahoo_1m = lambda sym, asof: far if futures(sym) else idx
             self.assertIsNone(basis.observed_basis("NDX", datetime(2026, 11, 9, 23, 0, tzinfo=NY)))
-            # 2026-11-17 audit: shifted a little less, the ratio stays inside the 0.3% guard (29 NQ points off on
+            # 2026-11-17 audit: shifted a little less, the ratio stays inside the 0.3% guard (0.4% since 20 Dec 2026) (29 NQ points off on
             # live bars) - but the two series no longer move together minute by minute, which aligned bars always do
             late = {t + 60: v for t, v in fut.items()}
-            basis._yahoo_1m = lambda sym, asof: late if "=F" in sym else idx
+            basis._yahoo_1m = lambda sym, asof: late if futures(sym) else idx
             self.assertIsNone(basis.observed_basis("NDX", datetime(2026, 11, 9, 23, 0, tzinfo=NY)))
             def down(sym, asof):
                 raise OSError("offline")

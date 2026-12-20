@@ -23,7 +23,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/__main__.py` | engine-only command line (`python -m gexsys`); the app is `python -m gexpro` |
 | `gexsys/alerts.py` | service-side alerts Pine cannot see (recalc shifts, regime change, staleness) |
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
-| `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
+| `gexsys/basis.py` | index -> futures: the contract the levels are in (NQ1!'s, `marketcal.chart_contract`: the next one from the roll date), its measured basis on Yahoo's bars of that contract (NQH27.CME / ^NDX; NQ=F only when it matches), else its carry model; the overnight futures-implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
 | `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
@@ -220,6 +220,7 @@ All append-only: never rewrite them.
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
+| `tools/verify_basis.py` | independent recount of the futures mapping: the contract, Yahoo symbol, expiry and carry model every 15 minutes Sep 2026 - Dec 2027, and the measured basis and futures-implied price from the same raw Yahoo bars (`tools/check.py` step basis) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the four Cockpit gauges recounted from the live answer with their own formulas, against the page's own `ckGauges` run in node (`tools/check.py` step gauges) |

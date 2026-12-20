@@ -159,6 +159,19 @@ def globex_day(d: date) -> tuple[datetime, datetime]:
     return datetime.combine(previous_trading_day(d), GLOBEX_REOPEN, NY), datetime.combine(d, GLOBEX_HALT, NY)
 
 
+def globex_date(t: datetime) -> date:
+    """The trading day whose Globex day (globex_day) holds t: after a day's 17:00 ET halt, the next trading day's;
+    a weekend or a holiday belongs to the next trading day."""
+    d = t.astimezone(NY).date()
+    while not is_trading_day(d):
+        d += timedelta(days=1)
+    if t >= globex_day(d)[1]:
+        d += timedelta(days=1)
+        while not is_trading_day(d):
+            d += timedelta(days=1)
+    return d
+
+
 def last_close(t: datetime) -> datetime:
     """The most recent regular-session close at or before t."""
     d = t.astimezone(NY).date()
@@ -267,10 +280,20 @@ def front_contract(root: str, on: date) -> str:
     raise RuntimeError("unreachable")
 
 
+def chart_contract(root: str, t: datetime) -> str:
+    """The quarterly the levels' futures prices are in, as TradingView's NQ1! / ES1! show it: the expiring contract
+    until the roll date (roll_date, the Thursday 8 days before the third Friday), the next one from that day's Globex
+    open (18:00 ET the evening before). TradingView switches a continuous chart when the next contract's daily volume
+    overtakes the current one, by a fixed rule per symbol, "on average 6 business days before the expiration"
+    (support article 43000691027): the roll date. Owner's rule, 20 Dec 2026. Depends on the calendar only."""
+    return front_contract(root, globex_date(t))
+
+
 def continuous_contract(root: str, on: datetime) -> str:
-    """The quarterly a continuous chart shows (TradingView NQ1!, Yahoo NQ=F): the expiring contract until its
-    09:30 ET settlement on expiry day, then the next. Not the trader's roll 8 days earlier: Yahoo's NQ=F and
-    ES=F switched on the Monday after expiry every quarter Dec 2025 - Sep 2026 (stress test C2)."""
+    """The expiring quarterly until its 09:30 ET settlement on expiry day, then the next: the contract of Yahoo's
+    DAILY NQ=F / ES=F (it switched on the Monday after expiry every quarter Dec 2025 - Sep 2026, stress test C2).
+    Not the 1-minute series (Yahoo's 1-minute NQ=F switched to March at 11:30 ET on Mon 14 Dec 2026, ES=F at 05:30)
+    and not NQ1! (chart_contract): kept only for the archive's contract labels (gexpro/archive.py)."""
     t = on.astimezone(NY)
     y, m = t.year, ((t.month - 1) // 3 + 1) * 3
     for _ in range(3):

@@ -56,6 +56,12 @@ The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
   L17 Levels through the day (gexsys/quant/day.py, the Quant tab) reads only ledger days with no L13 violation and
       archive bar days with no A2 or A3 violation, and each half-hour's chance and count are unchanged when every row
       after it is removed and every bar from it on has its prices scaled by 1.37 (only the outcome may use them)
+The futures mapping (gexsys/basis.py, the roll-week fix of 20 Dec 2026):
+  L19 on the archive's last 10 days (NQ=F / ^NDX, ES=F / ^GSPC 1-minute bars served for every futures symbol), at
+      every half hour of the session and 30 minutes after the close, the measured basis and the futures-implied
+      price come out the same when every bar after that time has its prices scaled (futures by 1.37, the index by
+      1.21, so their ratio changes too); the contract is
+      marketcal.chart_contract's, which reads the calendar only
 Tolerance: zero violations.
 """
 from __future__ import annotations
@@ -104,6 +110,7 @@ def main() -> int:
     bad += audit_ledger()
     bad += audit_day(bad)
     bad += audit_slots(bad)
+    bad += audit_mapping(bad)
     bad += audit_ledger_copy()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
@@ -535,6 +542,52 @@ def audit_strategies(bad: list[str]) -> list[str]:
         if prev and not prev["session"] < d:
             out.append(f"L11 variance_premium {d}_{m}: its previous session is not earlier")
     print(f"strategies: {len(sessions)} session(s), {n} trade(s) re-run on noise, {len(out)} with a violation")
+    return out
+
+
+def audit_mapping(bad: list[str]) -> list[str]:
+    """L19 the futures mapping on the archive's last 10 days: nothing after the calculation time moves it."""
+    from unittest import mock
+    from gexpro import reaction_lab
+    from gexpro.quant import ARCHIVE
+    from gexsys import basis
+    files = {"NDX": ("NQF", "NDX"), "SPX": ("ESF", "GSPC")}
+    names = tuple(f"/{x}-1m.json" for pair in files.values() for x in pair)
+    arc = reaction_lab.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
+    days = sorted({f.split("/")[1] for f in arc})[-10:]
+    out, n, measured = [], 0, 0
+    for day in days:
+        d = date.fromisoformat(day)
+        if not marketcal.is_trading_day(d):
+            continue
+        out += [f"L19 the mapping read archive day {day}, which failed: {b}" for b in bad
+                if b.startswith(("A2", "A3")) and day in b]
+        close = marketcal.rth_close_dt(d)
+        times = [marketcal.rth_open_dt(d) + timedelta(minutes=30 * k) for k in range(1, 14)]
+        times = [t for t in times if t <= close] + [close + timedelta(minutes=30)]
+        for src, (fs, ix) in files.items():
+            rf, ri = arc.get(f"days/{day}/{fs}-1m.json"), arc.get(f"days/{day}/{ix}-1m.json")
+            if not rf or not ri:
+                continue
+            fut = {b[0] - b[0] % 60: b[4] for b in json.loads(rf)["bars"] if b[4]}
+            idx = {b[0] - b[0] % 60: b[4] for b in json.loads(ri)["bars"] if b[4]}
+            held = idx[max(k for k in idx if k <= close.timestamp())] if any(k <= close.timestamp() for k in idx) else None
+
+            def run(f: dict, i: dict, t: datetime):
+                get = lambda sym, asof: i if sym.startswith("^") else f
+                with mock.patch.object(basis, "_yahoo_1m", get), mock.patch.object(basis.log, "warning"):
+                    return (basis.observed_basis(src, t),
+                            basis.futures_implied(src, held, t) if t > close and held else None)
+            for t in times:
+                n += 1
+                later = lambda s, x: {k: (v * x if k > t.timestamp() else v) for k, v in s.items()}
+                full = run(fut, idx, t)
+                measured += full[0] is not None
+                if full != run(later(fut, 1.37), later(idx, 1.21), t):
+                    out.append(f"L19 {src} {day} {marketcal.clock(t)} ET: the mapping changed when later bars changed")
+    print(f"futures mapping: {len(days)} archive day(s), {n} time(s) read ({measured} measured, the rest the carry "
+          f"model: the archive keeps NQ=F / ES=F, another contract than the levels' from a roll date to Yahoo's own "
+          f"switch), {len(out)} with a violation")
     return out
 
 

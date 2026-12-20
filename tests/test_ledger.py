@@ -220,7 +220,9 @@ class Rows(unittest.TestCase):
         self.assertEqual(r["map"]["kind"], "frozen with the plan before 9:30 AM ET")
         self.assertEqual(r["calc_map"]["factor"], 1.002)
         self.assertEqual(next(x for x in r["calc"]["levels"] if x["name"] == "em_daily_high")["index"], 26100.0)
-        self.assertEqual((r["contract"], r["front"], r["roll_week"]), ("NQZ6", "NQH7", True))
+        # the contract the futures points are in: NQ1!'s, March from the 10 Dec roll date (December to its expiry
+        # until 20 Dec 2026: marketcal.continuous_contract)
+        self.assertEqual((r["contract"], r["front"], r["roll_week"]), ("NQH7", "NQH7", True))
         self.assertEqual(r["state"], "RTH")
         self.assertIsNone(r["rebuilt"])
 

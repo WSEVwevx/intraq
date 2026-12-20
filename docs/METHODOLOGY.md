@@ -105,8 +105,9 @@ close's chain at the index price the futures imply:
 
   P = F_fut / b_close
 
-F_fut is the newest NQ futures 1-minute close (Yahoo, about 10 minutes behind, at or before the snapshot), and b_close
-is the measured futures / index basis of the last close. That is the same ratio the levels are mapped with, so the
+F_fut is the newest 1-minute close of the levels' futures contract (Yahoo's bars of it, NQH27.CME from the 10 Dec 2026
+roll date, about 10 minutes behind, at or before the snapshot; section 11), and b_close is the measured futures / index
+basis of the last close, on the same bars. That is the same ratio the levels are mapped with, so the
 levels' futures price is the futures' own. Each IV stays solved at the close's quotes, on its own parity forward F.
 Gamma is then priced sticky-strike at P: F' = c_T·P with c_T = F / S_close unchanged. The same holds for the exposure
 scale (P²), the walls, the first-expiry tags and the heat bands. Zero gamma is a sweep over prices of the same
@@ -522,6 +523,36 @@ See `gexsys/mapping.py`. Methods:
 
 Basis mapping is refused when F and U were observed more than `max_skew_s` apart. Mapped levels
 round to the futures tick (0.25 for NQ/MNQ/ES/MES). Index and ETF sources are labeled **PROXY**.
+
+### The contract and its basis (`gexsys/basis.py`, roll-week fix of 20 Dec 2026)
+
+The website's futures prices are in the contract TradingView's NQ1! / ES1! show: the expiring quarterly until the roll
+date (the Thursday 8 days before the third Friday), then the next one from that day's Globex open, 6 PM ET the evening
+before (`marketcal.chart_contract`). TradingView switches a continuous chart by a volume rule set per symbol, "on
+average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
+the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
+It is accepted when:
+- its newest minute is no more than an hour before the last close;
+- it lies in 0.98-1.05;
+- the minute moves agree in sign in at least 75% of the last 120 (at least 20);
+- it is within 0.4% of that contract's carry model exp((r - q)·T), with T to the contract's 9:30 AM ET expiry. The
+  limit was 0.3% until 20 Dec 2026. From the roll date the next contract sat up to +0.29% from its 4% model; the
+  other contract sat 0.65% or more away.
+
+Yahoo's continuous NQ=F / ES=F is used only when it passes the same checks against the same contract's model. Its
+1-minute series rolls on the live volume crossover (11:30 AM ET on 14 Dec 2026 for NQ, 5:30 AM ET for ES). Its daily
+series rolls on the Monday after expiry. Neither is the chart's day. When both fail, the carry model for that contract
+stands in.
+
+The Heatmap, the Bias replay and the reaction statistics draw the levels on candles of the same contract, joined at
+the roll (`heatmap.fetch_candles`). When that contract's bars fail, Yahoo's continuous series stands in, and the
+candles' Data health row says so: in a roll week it can be the other contract. The Quant tab's returns keep
+NQ=F / ES=F.
+
+The old rule kept the expiring contract until its expiry. From 14 Dec 2026 to the 18 Dec open it rejected Yahoo's
+March bars and showed the website's futures levels about 279 NQ / 63 ES points below March.
+
+Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
 ## 12. Calibration and evaluation
 

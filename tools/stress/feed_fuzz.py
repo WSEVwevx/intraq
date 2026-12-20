@@ -128,7 +128,9 @@ def fuzz_levels() -> list[tuple[str, str, str]]:
 def fuzz_basis() -> list[tuple[str, str, str]]:
     out = []
     now = datetime.now(timezone.utc)
-    good = {s: _yahoo_raw(s, now) for s in ("NQ=F", "^NDX", "ES=F")}
+    nq, es = basis.yahoo_contract("NQ", now), basis.yahoo_contract("ES", now)     # the levels' contracts (NQH27.CME)
+    nqs = (nq, "NQ=F")                           # the contract and the continuous fallback get the same corruption
+    good = {s: _yahoo_raw(s, now) for s in (nq, "NQ=F", "^NDX", es)}
     real = basis._yahoo_1m
 
     def replay(corrupt):
@@ -147,7 +149,7 @@ def fuzz_basis() -> list[tuple[str, str, str]]:
         return json.dumps(d)
 
     def shift(sym, b):
-        if sym != "NQ=F":
+        if sym not in nqs:
             return b
         d = json.loads(b)
         d["chart"]["result"][0]["timestamp"] = [t + 3600 for t in d["chart"]["result"][0]["timestamp"]]
@@ -156,7 +158,7 @@ def fuzz_basis() -> list[tuple[str, str, str]]:
     clean = basis.observed_basis("NDX", now)
     cases = [("truncated JSON", lambda s, b: b[: len(b) // 2]),
              ("NaN closes (1 in 3)", nan_closes),
-             ("wrong symbol (ES=F served for NQ=F)", lambda s, b: good["ES=F"] if s == "NQ=F" else b),
+             (f"wrong symbol ({es} served for {nq} and NQ=F)", lambda s, b: good[es] if s in nqs else b),
              ("stale (bars end 6 days ago)", None),
              ("futures timestamps shifted an hour", shift)]
     try:
