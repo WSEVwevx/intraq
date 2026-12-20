@@ -595,7 +595,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .chg-row .t{color:var(--ink3)}.chg-row b{font-weight:650}
 .chg-row .good{color:var(--good)}.chg-row .bad{color:var(--bad)}
 .chg-row .chg-why{grid-column:2/-1;color:var(--ink3);font-size:var(--fs-sm);line-height:1.45;margin-top:-4px}
-.chg-why-na{color:var(--ink3);font-size:var(--fs-sm);padding:8px 2px 0}
+.chg-why-na{color:var(--ink3);font-size:var(--fs-sm);padding:var(--sp-2) 2px 0}
 .drv-e i{font-style:normal;color:var(--ink2);margin-left:var(--sp-1)}
 @media(max-width:640px){.plan-kv{grid-template-columns:auto 1fr}.plan-sc div{grid-template-columns:1fr}.chg-row{grid-template-columns:56px 1fr auto}.chg-row>span:nth-child(3){grid-column:2}}
 
