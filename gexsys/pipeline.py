@@ -147,6 +147,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
                              "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
         summary["smile"] = info
     summary["chain"] = snap.source
+    summary["etf_ratio"] = snap.etf_ratio                  # exact, for the level bands' ratio range (gexsys/bands.py)
     summary["market"] = cfg.market
     summary["options_source"] = cfg.source
     summary["tv_ref_symbol"] = src.tv_symbol

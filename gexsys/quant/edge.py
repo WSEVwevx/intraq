@@ -10,7 +10,7 @@ Rows:
   bias          the plan's Bullish/Bearish call against the cash close (the record's bias_hit), baseline 50%
   walls         the level-reaction study (studies/level_reaction/v2.json) for CW and PW: first-touch rejections
                 against random levels the same distance away; its own verdict (Benjamini-Hochberg, Backtesting tab)
-  band width    studies/band_width/v1.json: sessions collected so far (it is graded once it reaches its minimum)
+  band width    studies/band_width/v2.json: sessions collected so far (it is graded once it reaches its minimum)
   pin           studies/pin_forecast/v1.json: the same
 Power: sessions needed to see an effect p against p0 with 80% power, two-sided at the verdict's Sidak level a,
 n = [(z_(1-a/2) sqrt(p0 q0) + z_0.8 sqrt(p q)) / (p - p0)]^2.
@@ -172,7 +172,8 @@ def strategy_rows(studies: Optional[dict], market: str, pair: Optional[dict]) ->
 
 # ------------------------------------------------------------------ session counters (moved from tools/band_studies.py)
 def band_sessions(root: Path) -> dict:
-    """{(market, chain): [ET days with a bands pass whose calculation is before 09:30 ET]}."""
+    """{(market, chain): [ET days with a bands-v2 pass whose inputs were all in before 09:30 ET: its inputs_by]}
+    (studies/band_width/v2.json; bands-v1 rows belong to v1 and are not counted)."""
     out: dict = {}
     for folder in sorted((root / "bands").glob("*-*")) if (root / "bands").is_dir() else []:
         if not folder.is_dir():
@@ -185,7 +186,9 @@ def band_sessions(root: Path) -> dict:
             opened = marketcal.rth_open_dt(day)
             for line in f.read_text(encoding="utf-8").splitlines():
                 try:
-                    if datetime.fromisoformat(json.loads(line)["asof"]) < opened:
+                    r = json.loads(line)
+                    if r.get("version") == "bands-v2" and r.get("inputs_by") and \
+                            datetime.fromisoformat(r["inputs_by"]) < opened:
                         out.setdefault((market, chain), []).append(day.isoformat())
                         break
                 except (ValueError, KeyError):

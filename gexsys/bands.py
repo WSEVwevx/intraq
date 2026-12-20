@@ -4,16 +4,20 @@ One pass = N_DRAWS draws of the chain; each draw recomputes zero gamma, the wall
 (C1, C2, P1, P2, Ab1) and its 0DTE flip with the engine's own rules. A level's band is the 10th-90th percentile of its
 draws (numpy's default linear interpolation). What is drawn, and from what data:
 
-* oi    - open interest. One past day pair per draw, a whole day at once: every contract in a bucket (call/put,
-          moneyness ln(K/S) in 0.5 sigma steps, DTE bucket) is scaled by how much the same contracts' open interest
-          changed over that day in the OCC files (pair_factors: the error of using one close's open interest a
-          session later). A bucket with no contract on both days gets factor 1, counted.
+* oi    - open interest. One past session pair per draw, a whole session at once: every contract in a bucket
+          (call/put, moneyness ln(K/S) in 0.5 sigma steps, DTE bucket) is scaled by how much the same contracts' open
+          interest changed over that session in the OCC files (pair_factors: the error of using one close's open
+          interest a session later). A bucket with no contract on both days gets factor 1, counted. bands-v2: one
+          OCC publication per session, dated by the earliest expiry it lists; pairs only of consecutive sessions.
 * iv    - implied vol. Tradier, from a quote: a price uniform in [bid, ask], solved on the contract's own Black-76
           forward and discount (vectorized Newton from the point IV; a solve that does not pin the vol, by the
-          engine's own rule QUOTE_TOL / vega <= QUOTE_MAX_VOL_ERR, keeps the point IV and is counted). Tradier,
-          borrowed: one of the fallbacks the engine's IV order allowed, equal weights. OCC path: per expiry, one
-          residual (Tradier IV - OCC-path IV at the money, same DTE bucket) from the saved residuals.
-* ratio - the ETF -> index ratio, uniform in the range seen this session: ETF strikes x factor, open interest / factor.
+          engine's own rule QUOTE_TOL / vega <= QUOTE_MAX_VOL_ERR, keeps the point IV and is counted). The QQQ / SPY
+          options the same way, on their own quote (bands-v2: OptionContract.etf_quote). Tradier, borrowed: one of
+          the fallbacks the engine's IV order allowed, equal weights. OCC path: per expiry, one residual (Tradier IV -
+          OCC-path IV at the money, same DTE bucket) from the saved residuals.
+* ratio - the ETF -> index ratio, uniform in the range of this calculation's ratio and the ratios of the same chain's
+          snapshots saved earlier on its ET date (bands-v2: from the saved snapshots, so a restart keeps it): ETF
+          strikes x factor, open interest / factor.
 
 Held fixed: the positioning sign, the rates and the price. Draw order (the verifier regenerates it): the combined
 draws use PCG64(seed); the draws that vary one group alone use PCG64([seed, 1 + GROUPS.index(group)]). Within a draw:
@@ -33,7 +37,7 @@ import logging
 import math
 import threading
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -48,14 +52,16 @@ from .models import OptionType
 
 log = logging.getLogger(__name__)
 
-VERSION = "bands-v1"
+VERSION = "bands-v2"              # 20 Dec 2026: OCC sessions, saved ETF ratios, QQQ/SPY IVs drawn (docs/METHODOLOGY.md 4f)
 N_DRAWS = 400
 N_GROUP = 100                     # draws that vary one group alone: its width, for "most"
 GROUPS = ("oi", "iv", "ratio")
 LEVELS = ("ZG", "CW", "PW", "C1", "C2", "P1", "P2", "Ab1", "flip")
 PCTS = (10, 25, 50, 75, 90)
 M_STEP, M_CAP = 0.5, 6            # moneyness buckets of 0.5 sigma; beyond 3 sigma pooled
-OI_DAYS = 60                      # the most recent day pairs used
+OI_DAYS = 60                      # pairs among the newest OI_DAYS + 1 sessions
+PRICE_KINDS = ("OCCLSE", "TRADIER", "OCC")    # snapshot folders a pair's price and sigma come from, in this order
+CHAIN_FOLDER = {"tradier": "TRADIER", "occ+lse": "OCCLSE", "occ+vix": "OCC"}   # a chain's own snapshot folder
 HELD = "the positioning sign, the rates and the price"
 D1_DEAD = 8.0                     # a contract whose d1 stays beyond this on the whole grid keeps its gamma terms
 INTERVAL_S = 300                  # one pass per market every 5 minutes, in the background (owner, 9 Dec 2026)
@@ -111,52 +117,153 @@ def pair_factors(a: dict, b: dict, day: date, s: float, sigma_pts: float) -> tup
     return out, len(seen - set(out))
 
 
-def _day_price(snaps: Path, market: str, day: str) -> Optional[tuple[float, float]]:
-    """(index price, the day's 1-sigma move in index points) from the first saved snapshot of that day folder."""
-    for kind in ("OCCLSE", "TRADIER", "OCC"):
-        folder = snaps / f"{market}-{kind}" / day
+def _stamp(folder: str, stem: str) -> Optional[datetime]:
+    """A saved snapshot's asof from its place: <UTC yyyymmdd>/<HHMMSS_ffffff>.json (gexsys/storage.py)."""
+    try:
+        return datetime.strptime(folder + stem, "%Y%m%d%H%M%S_%f").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _snapshots(snaps: Path, market: str, kind: str, lo: datetime, hi: datetime) -> list[Path]:
+    """The saved snapshots of <market>-<kind> whose asof (their name) is in [lo, hi], oldest first."""
+    out = []
+    d = lo.astimezone(timezone.utc).date()
+    while d <= hi.astimezone(timezone.utc).date():
+        folder = snaps / f"{market}-{kind}" / f"{d:%Y%m%d}"
         for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
-            if f.name.endswith(".chain.json"):
-                continue
+            t = _stamp(folder.name, f.stem)
+            if t is not None and lo <= t <= hi and not f.name.endswith(".chain.json"):
+                out.append(f)
+        d += timedelta(days=1)
+    return out
+
+
+_PRICE: dict = {}                 # (snapshot folder, market, session) -> its price and sigma, once that session is over
+
+
+def session_price(snaps: Path, market: str, day: date) -> Optional[tuple[float, float]]:
+    """(index price, the day's 1-sigma move in index points) for a pair's later session: the first snapshot saved with
+    asof from that session's 09:30 open to its close, from the first of PRICE_KINDS that has one with both. Kept once
+    the session is over (its snapshots never change), so a pass reads no past snapshot twice."""
+    key = (str(snaps), market, day)
+    if key in _PRICE:
+        return _PRICE[key]
+    lo, hi = marketcal.rth_open_dt(day), marketcal.rth_close_dt(day)
+    out = None
+    for kind in PRICE_KINDS:
+        for f in _snapshots(snaps, market, kind, lo, hi):
             try:
                 s = json.loads(f.read_text(encoding="utf-8"))
                 em = (s.get("extras") or {}).get("expected_move") or {}
                 if s.get("ref_price") and em.get("daily_points"):
-                    return float(s["ref_price"]), float(em["daily_points"])
+                    out = float(s["ref_price"]), float(em["daily_points"])
+                    break
             except (OSError, ValueError, TypeError):
                 continue
-    return None
+        if out:
+            break
+    if hi < _now():
+        _PRICE[key] = out
+    return out
 
 
-def oi_history(occ_raw: Path, snaps: Path, market: str, root: str, before: date) -> dict:
-    """The day pairs for the oi draws: each day's newest OCC file for the index root (occ_cache/raw/<yyyymmdd>/),
-    bucketed at that day's own price and sigma (its first saved snapshot). Only days up to `before`."""
+_SESSION: dict = {}               # OCC file -> (mtime, size, session): a kept file is never rewritten (providers/occ.py)
+_PAIRS: dict = {}                 # (file a, file b, session b, price, sigma) -> (factors, empty buckets)
+
+
+def _series(f: Path) -> list:
     from .providers.occ import parse_series
-    days = []
+    try:
+        return parse_series(gzip.decompress(f.read_bytes()).decode("utf-8", "replace"))
+    except OSError:
+        return []
+
+
+def publication_session(f: Path, st) -> Optional[date]:
+    """The session whose close an OCC series file reports: the earliest expiry it lists. OCC still lists the series
+    that expired that day in that evening's file and drops them in the next (every NDX and SPX file of 1-18 Dec 2026)."""
+    hit = _SESSION.get(str(f))
+    if hit and hit[:2] == (st.st_mtime, st.st_size):
+        return hit[2]
+    s = min((r[1] for r in _series(f)), default=None)
+    _SESSION[str(f)] = (st.st_mtime, st.st_size, s)
+    return s
+
+
+def oi_history(occ_raw: Path, snaps: Path, market: str, root: str, asof: datetime) -> dict:
+    """The session pairs for the oi draws (bands-v2). Each OCC file for the index root (occ_cache/raw/<UTC capture
+    day>/occ_<root>-*.txt.gz) belongs to the session of its earliest listed expiry; a pass at `asof` uses the files
+    written at or before asof (file time) whose session is a trading day before asof's ET date. One file per session:
+    the newest (file time, then path; copies of one publication hold the same open interest). Pairs: the newest
+    OI_DAYS + 1 sessions, a pair only where the earlier is the trading day before the later (else a gap, counted),
+    bucketed at the later session's price and sigma (session_price; none: counted)."""
+    day = asof.astimezone(marketcal.NY).date()
+    cut = asof.timestamp()
+    best: dict = {}
+    not_session = 0
     for d in sorted(occ_raw.glob("????????")) if occ_raw.is_dir() else []:
-        try:
-            day = datetime.strptime(d.name, "%Y%m%d").date()
-        except ValueError:
+        for f in d.glob(f"occ_{root}-*.txt.gz"):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            if st.st_mtime > cut:
+                continue                         # written after the pass: never seen by it
+            s = publication_session(f, st)
+            if s is None or not marketcal.is_trading_day(s):
+                not_session += 1
+                continue
+            k = (st.st_mtime, str(f))
+            if s < day and (s not in best or k > best[s][0]):
+                best[s] = (k, f)
+    sessions = sorted(best)[-(OI_DAYS + 1):]
+    pairs, gaps, no_price = [], 0, 0
+    for a, b in zip(sessions, sessions[1:]):
+        if marketcal.previous_trading_day(b) != a:
+            gaps += 1
             continue
-        if day > before:
+        px = session_price(snaps, market, b)
+        if px is None:
+            no_price += 1
             continue
-        files = sorted(d.glob(f"occ_{root}-*.txt.gz"), key=lambda f: f.stat().st_mtime)
-        px = _day_price(snaps, market, d.name)
-        if not files or px is None:
-            continue
-        try:
-            text = gzip.decompress(files[-1].read_bytes()).decode("utf-8", "replace")
-        except OSError:
-            continue
-        ser = day_series(parse_series(text))
-        if ser:
-            days.append((day, ser, px))
-    days = days[-(OI_DAYS + 1):]
-    pairs = []
-    for (d0, a, _), (d1, b, px) in zip(days, days[1:]):
-        f, empty = pair_factors(a, b, d1, *px)
-        pairs.append({"from": d0.isoformat(), "to": d1.isoformat(), "factors": f, "empty": empty})
-    return {"pairs": pairs, "days": [d.isoformat() for d, _, _ in days]}
+        fa, fb = best[a][1], best[b][1]
+        key = (str(fa), str(fb), b, px)
+        if key not in _PAIRS:
+            _PAIRS[key] = pair_factors(day_series(_series(fa)), day_series(_series(fb)), b, *px)
+        f, empty = _PAIRS[key]
+        pairs.append({"from": a.isoformat(), "to": b.isoformat(), "files": [f"{x.parent.name}/{x.name}" for x in (fa, fb)],
+                      "factors": f, "empty": empty})
+    return {"pairs": pairs, "sessions": [s.isoformat() for s in sessions], "gaps": gaps, "no_price": no_price,
+            "not_session": not_session}
+
+
+_RATIO: dict = {}                 # snapshot file -> (asof, etf_ratio or None): a saved snapshot never changes
+
+
+def saved_ratios(snaps: Path, market: str, chain: str, asof: datetime) -> list[float]:
+    """The ETF ratio of every snapshot of this market and chain saved with asof on asof's ET date, at or before asof
+    (the `etf_ratio` field, written since bands-v2; an older snapshot has none and is passed over)."""
+    kind = CHAIN_FOLDER.get(chain)
+    if kind is None:
+        return []
+    lo = datetime.combine(asof.astimezone(marketcal.NY).date(), dtime(0), marketcal.NY)
+    out = []
+    for f in _snapshots(snaps, market, kind, lo, asof):
+        hit = _RATIO.get(str(f))
+        if hit is None:
+            try:
+                s = json.loads(f.read_text(encoding="utf-8"))
+                r = s.get("etf_ratio")
+                hit = (datetime.fromisoformat(s["asof"]), float(r) if isinstance(r, (int, float)) and math.isfinite(r) and r > 0 else None)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+            if len(_RATIO) > 50_000:                  # about 70 days of passes: start again rather than grow
+                _RATIO.clear()
+            _RATIO[str(f)] = hit
+        if hit[1] is not None and lo <= hit[0] <= asof:
+            out.append(hit[1])
+    return out
 
 
 def residuals(trad, occ, sigma_pts: float) -> dict:
@@ -315,15 +422,19 @@ class Draws:
             self.oi_f = np.array([[p["factors"].get(k, 1.0) for k in keys] for p in pairs], dtype=float)
             self.info["oi"] = {"pairs": len(pairs), "from": pairs[0]["from"], "to": pairs[-1]["to"],
                                "empty_buckets": sum(p["empty"] for p in pairs)}
-        # ratio
+        if oi_hist:
+            self.info["oi"].update({k: oi_hist.get(k, 0) for k in ("gaps", "no_price", "not_session")})
+        # ratio: ratio_range = (lowest, highest[, saved snapshots it came from])
         r0 = P.snap.etf_ratio
         if not P.etf.any():
             self.why["ratio"] = "no ETF options in this chain"
         elif not r0 or not ratio_range or not ratio_range[1] > ratio_range[0]:
-            self.why["ratio"] = "one ETF ratio seen this session so far"
+            self.why["ratio"] = "one ETF ratio seen on this ET date so far"
         else:
             self.rlo, self.rhi, self.r0 = ratio_range[0], ratio_range[1], r0
             self.info["ratio"] = {"lo": ratio_range[0], "hi": ratio_range[1], "now": r0}
+            if len(ratio_range) > 2:
+                self.info["ratio"]["snapshots"] = ratio_range[2]
         # iv
         self._iv_setup(rows, resid)
         for g in GROUPS:
@@ -344,8 +455,22 @@ class Draws:
             for v in by_side.values():
                 v.sort()
             usable = lambda v: v is not None and 0 < v <= eng.MAX_IV
+            n_etf = 0
             for i, r in enumerate(rows):
-                if i not in pos or r.carry is None:
+                if i not in pos:
+                    continue
+                if r.carry is None:
+                    # a QQQ / SPY option whose IV merge_etf solved from its own mid: that quote, in the ETF's terms
+                    # (BSM on the ETF price = Black-76 on F = S e^((r-q)T), DF = e^(-rT))
+                    eq = r.contract.etf_quote if r.contract.div_yield is not None else None
+                    if eq is not None:
+                        bid, ask, spot, k, t, rate, q = eq
+                        if ask >= bid > 0 and spot > 0 and k > 0 and t > 0 and usable(r.iv):
+                            tt = max(t, pricing.MIN_T)
+                            self.q_idx.append(pos[i]); n_etf += 1
+                            qF.append(spot * math.exp((rate - q) * tt)); qK.append(k); qT.append(tt)
+                            qD.append(math.exp(-rate * tt)); qC.append(r.contract.option_type == OptionType.CALL)
+                            qB.append(bid); qA.append(ask); qV.append(r.iv)
                     continue
                 c, src = r.contract, r.iv_source
                 if src == "quote":
@@ -375,8 +500,10 @@ class Draws:
                 self.qC, self.qB, self.qA, self.qV = np.array(qC), np.array(qB, float), np.array(qA, float), np.array(qV, float)
             self.q_idx, self.b_idx = np.array(self.q_idx, int), np.array(self.b_idx, int)
             self.b_n = np.array([len(a) for a in self.b_alts], int)
-            self.info["iv"] = {"kind": "Tradier quotes (bid/ask) and the IV order's fallbacks", "quoted": int(len(self.q_idx)),
-                               "borrowed": int(len(self.b_idx)), "held": int(len(P.pr) - len(self.q_idx) - len(self.b_idx))}
+            self.info["iv"] = {"kind": "Tradier quotes (bid/ask; QQQ / SPY on their own) and the IV order's fallbacks",
+                               "quoted": int(len(self.q_idx)), "etf_quoted": n_etf, "borrowed": int(len(self.b_idx)),
+                               "held": int(len(P.pr) - len(self.q_idx) - len(self.b_idx)),
+                               **self._held_share(np.concatenate([self.q_idx, self.b_idx]))}
             if not len(self.q_idx) and not len(self.b_idx):
                 self.why["iv"] = "no quotes or fallbacks to draw from"
             return
@@ -393,9 +520,21 @@ class Draws:
             if pool.get(b):
                 self.e_groups.append((cols, np.array(pool[b], float)))
         self.info["iv"] = {"kind": "Tradier - OCC residuals at the money, per expiry", "sessions": len(days),
-                           "expiries": len(self.e_groups), "of": len(exps)}
+                           "expiries": len(self.e_groups), "of": len(exps),
+                           **self._held_share(np.concatenate([c for c, _ in self.e_groups] or [np.zeros(0, int)]))}
         if not self.e_groups:
             self.why["iv"] = "no Tradier-vs-OCC residuals saved yet"
+
+    def _held_share(self, drawn) -> dict:
+        """The share of |exposure at the price| whose IV is held (not drawn), over the priceable contracts and over the
+        nearest expiry's (None without one)."""
+        P = self.P
+        ae = np.abs(P.e0[P.pr])
+        held = np.ones(len(P.pr), bool)
+        held[np.asarray(drawn, int)] = False
+        sub = P.sub[P.pr]
+        share = lambda m: float(ae[m & held].sum() / ae[m].sum()) if ae[m].sum() > 0 else None
+        return {"held_share": share(np.ones(len(P.pr), bool)), "held_share_nearest": share(sub)}
 
     def on(self, g: str) -> bool:
         return self.why[g] is None
@@ -542,14 +681,18 @@ def _band(xs: list) -> Optional[dict]:
 
 
 def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_range=None, resid=None,
-            n_draws: int = N_DRAWS, n_group: int = N_GROUP) -> dict:
-    """The bands for one calculation (index prices). See the module note."""
+            n_draws: int = N_DRAWS, n_group: int = N_GROUP, inputs_by: Optional[datetime] = None) -> dict:
+    """The bands for one calculation (index prices). See the module note. inputs_by: when the calculation reached the
+    bands (offer), after every chain response of it had arrived; asof is the calculation's start."""
     from .session import key_levels
     t0 = time.perf_counter()
     base = {"version": VERSION, "asof": res.asof.isoformat(), "market": market, "chain": snap.source, "held": HELD,
-            "label": "model: how far each level moves when open interest, IV and the ETF ratio move"}
+            "label": "model: how far each level moves when open interest, IV and the ETF ratio move",
+            "inputs_by": inputs_by.isoformat() if inputs_by else None,
+            "roll_week": marketcal.roll_week(res.asof.astimezone(marketcal.NY).date())}
     if np is None:
         return {**base, "status": "unavailable", "reason": "numpy is not installed"}
+    base["numpy"] = np.__version__                   # the generator streams and percentiles are numpy's
     if res.status == "UNAVAILABLE" or not res.rows:
         return {**base, "status": "unavailable", "reason": "no calculation"}
     em = (summary.get("extras") or {}).get("expected_move") or {}
@@ -606,7 +749,6 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
 
 _LOCK = threading.Lock()
 _INPUTS: dict = {}                # (market, chain) -> the newest calculation's inputs
-_RATIOS: dict = {}                # (market, chain) -> (ET date, [ETF ratios seen that day])
 _OUT: dict = {}                   # (market, chain) -> the newest bands
 ROOTS = {"NQ": "NDX", "ES": "SPX"}
 RESID_MAX_AGE_S = 600             # the OCC-path calculation compared with a Tradier one: at most 10 minutes apart
@@ -618,14 +760,10 @@ def _now() -> datetime:
 
 
 def offer(market: str, res, snap, cfg, summary: dict) -> None:
+    """A calculation handed over, after every response of its chain arrived: inputs_by is this PC's clock now."""
     key = (market, snap.source)
     with _LOCK:
-        _INPUTS[key] = {"res": res, "snap": snap, "cfg": cfg, "summary": summary}
-        if snap.etf_ratio:
-            d = snap.fetched_at.astimezone(marketcal.NY).date()
-            seen = _RATIOS.get(key)
-            xs = seen[1] if seen and seen[0] == d else []
-            _RATIOS[key] = (d, (xs + [snap.etf_ratio])[-5000:])
+        _INPUTS[key] = {"res": res, "snap": snap, "cfg": cfg, "summary": summary, "inputs_by": _now()}
 
 
 def latest(market: str, chain: str) -> Optional[dict]:
@@ -633,17 +771,18 @@ def latest(market: str, chain: str) -> Optional[dict]:
         return _OUT.get((market, chain))
 
 
-def ratio_range(key) -> Optional[tuple]:
-    with _LOCK:
-        seen = _RATIOS.get(key)
-    return (min(seen[1]), max(seen[1])) if seen and len(seen[1]) > 1 else None
+def ratio_range(snaps: Path, market: str, chain: str, asof: datetime, r0: Optional[float]) -> Optional[tuple]:
+    """(lowest, highest, saved snapshots used) of this calculation's ETF ratio r0 and saved_ratios; None without r0."""
+    if not r0:
+        return None
+    seen = saved_ratios(snaps, market, chain, asof)
+    return min([r0] + seen), max([r0] + seen), len(seen)
 
 
 class Runner:
     def __init__(self, root: Path):
         self.root = Path(root)
         self.done: dict = {}                     # key -> (asof done, monotonic time)
-        self._oi: dict = {}                      # market -> (day folders, before, history)
 
     def start(self) -> None:
         if np is None:                                 # no numpy (the hosted build): no bands, said on Data health
@@ -673,14 +812,9 @@ class Runner:
             self.done[key] = (asof, time.monotonic())
             self.run(key, inp)
 
-    def oi_hist(self, market: str, before: date) -> dict:
-        raw = self.root / "occ_cache" / "raw"
-        days = tuple(sorted(p.name for p in raw.glob("????????"))) if raw.is_dir() else ()
-        got = self._oi.get(market)
-        if not got or got[0] != days or got[1] != before:
-            got = (days, before, oi_history(raw, self.root / "snapshots", market, ROOTS[market], before))
-            self._oi[market] = got
-        return got[2]
+    def oi_hist(self, market: str, asof: datetime) -> dict:
+        """The pairs as of this pass (each file's session and each pair's factors are kept: the files never change)."""
+        return oi_history(self.root / "occ_cache" / "raw", self.root / "snapshots", market, ROOTS[market], asof)
 
     def resid_path(self, market: str) -> Path:
         return self.root / "bands" / f"resid-{market}.json"       # Tradier-derived: this PC only
@@ -702,7 +836,7 @@ class Runner:
         write_text(p, json.dumps({"version": VERSION, "days": days}))
 
     def log_path(self, market: str, chain: str, day: date) -> Path:
-        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v1.json). This PC only."""
+        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v2.json; v1 for bands-v1 rows). This PC only."""
         return self.root / "bands" / f"{market}-{chain.replace('+', '')}" / f"{day:%Y%m%d}.jsonl"
 
     def append_log(self, market: str, chain: str, out: dict) -> None:
@@ -728,8 +862,9 @@ class Runner:
                 by = residuals(res, occ["res"], sigma)
                 if by:
                     self.save_resid(market, day.isoformat(), by)
-        out = compute(res, snap, cfg, summary, market, oi_hist=self.oi_hist(market, day), ratio_range=ratio_range(key),
-                      resid=None if chain == "tradier" else self.load_resid(market))
+        out = compute(res, snap, cfg, summary, market, oi_hist=self.oi_hist(market, res.asof),
+                      ratio_range=ratio_range(self.root / "snapshots", market, chain, res.asof, snap.etf_ratio),
+                      resid=None if chain == "tradier" else self.load_resid(market), inputs_by=inp.get("inputs_by"))
         with _LOCK:
             _OUT[key] = out
         self.append_log(market, chain, out)

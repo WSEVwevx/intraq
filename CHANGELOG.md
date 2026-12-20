@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Data health, "Check the math": the level bands are recounted too, thirteen recounts in all. Independent code
+  draws the newest band row of each market again from the same saved answers and must match it. (#PR)
 - Quant: a "Levels through the day" card. From the half-hour levels this PC saved, how often each level (zero
   gamma, the walls, the largest gamma strike) stayed within 25 NQ or 5 ES points from one half-hour to the next,
   and its median move. Beside it, at each half-hour from 9:45 AM, the model's chance that a level is reached by the
@@ -31,6 +33,11 @@ pull request on GitHub (WSEVwevx/intraq).
   what the page shows.
 
 ### Changed
+- Levels: the 80% bands are now version 2. The open-interest draws pair one OCC file per pair of consecutive
+  sessions; weekend copies no longer count as days. QQQ and SPY options are drawn from their own quotes, which
+  are most of NQ's nearest-expiry exposure. The ETF ratio range comes from the session's saved snapshots, so a
+  restart no longer resets it. The band tooltip says how much of the exposure kept its IV. Older band rows stay
+  as they are, and the band-width study starts again on version 2 rows (definition v2). (#PR)
 - Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed
   up on 17 of 17 NQ and 16 of 17 ES sessions, so it acted as a standing Bullish tilt. The record line under the call
   now shows its 95% range and reads "No proven edge yet" until a study shows one: study bias v1 replayed every
