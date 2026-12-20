@@ -49,8 +49,8 @@ class WhyText(unittest.TestCase):
 
     def test_the_help_states_the_order(self):
         body = cut(r"\n  changes: \{title: \"What changed today\".*?\n  glossary:")
-        order = [body.index(w) for w in ("<b>open interest</b> first", "then <b>price</b>", "then the <b>ETF conversion</b>",
-                                         "then <b>contracts in or out</b>", "last <b>IV and time</b>")]
+        order = [body.index(w) for w in ("<b>contracts in or out</b> first", "then <b>open interest</b>", "then <b>price</b>",
+                                         "then the <b>ETF conversion</b>", "the contracts that joined", "last <b>IV and time</b>")]
         self.assertEqual(order, sorted(order))
 
 

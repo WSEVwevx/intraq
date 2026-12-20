@@ -166,6 +166,15 @@ class ContractsInOrOut(unittest.TestCase):
         self.assertLess(e["old"]["chain"], 0)                              # 106 lost the contract that left
         self.assertAlmostEqual(e["old"]["before"] + e["old"]["chain"], e["old"]["after"], delta=1e-6)
 
+    def test_a_contract_that_left_is_not_in_the_price_part(self):
+        gone = book() + [contract(106, "C", oi=9000, iv=0.2, days=14)]
+        a, b = run(gone)[0], run(book(), spot=101.0)[0]
+        self.assertEqual((a.levels["CW"], b.levels["CW"]), (106.0, 103.0))
+        e = why.explain(a, b)["CW"]["old"]                                  # 106, the strike the leaver was at
+        st = why._states(run(book())[0], b, False)                          # the same move without the leaver
+        m = lambda s: why._measure(s, 106.0, "call", CFG.unit, {})
+        self.assertAlmostEqual(e["price"], m(st[3]) - m(st[2]), delta=1e-9 * abs(e["price"]))
+
 
 if __name__ == "__main__":
     unittest.main()

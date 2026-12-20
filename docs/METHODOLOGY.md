@@ -473,11 +473,12 @@ the whole change exactly:
 | Step | State | Part |
 |---|---|---|
 | X0 | the previous pass as it was | |
-| X1 | X0 with the new pass's open interest, contract by contract | open interest = m(X1) − m(X0) |
-| X2 | X1 at the new reference price | price = m(X2) − m(X1) |
-| X3 | X2 with the new ETF conversion (strikes, open interest, grouping) | ETF conversion = m(X3) − m(X2) |
-| X4 | X3 without the contracts that left the rows, with the new pass's contracts that joined | contracts in or out = m(X4) − m(X3) |
-| X5 | the new pass as it is (the remaining contracts' new IV, time to expiry, forward) | IV and time = m(X5) − m(X4) |
+| X1 | X0 without the contracts that left the rows (at the old price and time) | contracts in or out, first half = m(X1) − m(X0) |
+| X2 | X1 with the new pass's open interest, contract by contract | open interest = m(X2) − m(X1) |
+| X3 | X2 at the new reference price | price = m(X3) − m(X2) |
+| X4 | X3 with the new ETF conversion (strikes, open interest, grouping) | ETF conversion = m(X4) − m(X3) |
+| X5 | X4 with the new pass's contracts that joined, as it has them | contracts in or out, second half = m(X5) − m(X4) |
+| X6 | the new pass as it is (the remaining contracts' new IV, time to expiry, forward) | IV and time = m(X6) − m(X5) |
 
 - **m** is the measure that picked the level, at the strike itself: net gamma (C1, C2, P1, P2, first expiry), total
   gamma (Ab1, first expiry), call or put gamma (the walls, every expiry in the basket); for zero gamma and the 0DTE
@@ -485,22 +486,24 @@ the whole change exactly:
   neighbouring strikes within a band; the split is of the strike's own gamma. A strike level is split at both
   strikes: the new one and the one it left.
 - Every contract is repriced with the engine's own terms (`engine.profile_term`: sticky strike, its IV, time to expiry
-  and forward). X0 and X5 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
+  and forward). X0 and X6 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
   crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. So does a first-expiry
   level when the first expiry changed between the passes.
 - An ETF option in index terms has strike = its own × ratio and open interest = its own ÷ ratio
-  (`gexsys/providers/common.py`): in X1 it takes the new pass's own open interest in the previous conversion (open
+  (`gexsys/providers/common.py`): in X2 it takes the new pass's own open interest in the previous conversion (open
   interest × strike is the same in every conversion), so a moved ratio lands in the ETF part, never in open
   interest. A contract that joined or left the engine's rows (an expiry that ended, a new listing, open interest
-  that went to zero) moves in "contracts in or out", never in IV and time.
+  that went to zero) moves in "contracts in or out", never in price or IV and time: one that left is taken out
+  before the price step (the verifier's recount of 18 Dec found the expiring 18-Dec monthlies otherwise made up most
+  of the price part across the open).
 - For zero gamma and the 0DTE flip the price part is near zero by construction: the crossing comes from a profile over a
   range of prices, which the reference price only re-centres.
 - Tradier's open interest is fixed for the session (17 Dec 2026: 0 of 5,278 NDX contracts changed between 2:47 and
   3:59 PM ET), so during the session the open-interest part is zero; the page then says "open interest unchanged".
 - First run, 18 Dec 2026 replayed from the saved Tradier responses (11 pairs of passes about 10 minutes apart each):
-  NDX 64 level changes, 63 split (parts adding up within 5e-15 of the whole) and one "split unavailable": a P2 at
+  NDX 64 level changes, 63 split (parts adding up within 7e-15 of the whole) and one "split unavailable": a P2 at
   28,334.84, a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
-  split. The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
+  split (within 2e-14). The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
   other strike as the ratio moved.
 - Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
   site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
