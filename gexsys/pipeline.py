@@ -182,6 +182,14 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     summary["mapping_note"] = map_note
 
     store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
+    from . import why
+    try:
+        moved = why.offer(store_key, res, snap, ecfg, summary)   # why each moved level moved since the last pass
+    except Exception:                                             # noqa: BLE001 - the split never costs a pass
+        log.exception("%s: the why-moved split failed", store_key)
+        moved = None
+    if moved:
+        summary["why"] = moved
     # compare with the last USABLE result: one blanked refresh must not make the next good one look like
     # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
     prev = store.latest(store_key, usable=True) if store else None

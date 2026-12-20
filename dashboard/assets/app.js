@@ -16,8 +16,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
+                   : {all: "/api/all", news: "/api/news", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -255,6 +255,7 @@ function setPage(p){
 }
 document.querySelectorAll("#pages button[data-p]").forEach(b => b.onclick = () => setPage(b.dataset.p));
 async function loadNews(){
+  fetchFresh(API.hedging).then(r => r.ok ? r.json() : null).then(j => { hedge = j; renderNews(); }, () => { hedge = null; });
   try { news = await (await fetchFresh(API.news)).json(); }
   catch(e) { news = news || {events: [], error: offline()}; }
   renderNews(); if(data) render();
@@ -491,6 +492,17 @@ function nextHighUSD(){
   return up.find(e => e.impact === "High") || up.find(e => e.impact === "Medium");
 }
 // News: the next high-impact US release, large, with what the options price in today for scale; then the week at a glance
+// the dates that move dealer hedging (News A6): from exchange rules on the server (gexsys/marketcal.py), the next four
+// from today (ET); the full rule behind each one on hover
+let hedge = null;
+function hedgeLine(now){
+  if(!hedge) return "";
+  const today = new Date(now).toLocaleDateString("en-CA", ET);
+  const ds = (hedge.dates || []).filter(d => d.date >= today).slice(0, 4);
+  if(!ds.length) return `<span class="eyebrow">Hedging dates</span><span class="expl">none in the next 45 days</span>`;
+  return `<span class="eyebrow">Hedging dates</span>` + ds.map(d => { const nm = new Date(d.date + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
+    return `<span class="${d.date === today ? "today" : ""}" title="${esc(d.label)}"><b class="m">${esc(nm)}</b> ${esc(d.short)}${d.date === today ? " (today)" : ""}</span>`; }).join("");
+}
 function newsHero(nh, now){
   const em = m => { const w = data && data.workers.find(x => x.market === m && x.result); const M = w && (w.result.mapped || w.result.summary);
     const e = M && M.extras && M.extras.expected_move; const d = e && (e.daily_points_fut ?? e.daily_points); return d ? `${m} ±${num(d, 0)}` : null; };
@@ -514,6 +526,7 @@ function renderNews(){
   };
   opt("impactF", impactF, [["high","High"],["med","High + Medium"],["all","All"]], "imp");
   opt("curF", curF, [["USD","USD"],["all","All currencies"]], "cur");
+  $("hedgeLine").innerHTML = hedgeLine(Date.now());          // from the rules: shown even when the calendar feed fails
   if(!news){ return; }
   const now = Date.now(), evs = (news.events || []).filter(newsFilter);
   const next = evs.find(e => Date.parse(e.time) > now);
@@ -1567,7 +1580,9 @@ const HELP = {
   regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
-    body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>`},
+    body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>
+      <p><b>Hedging dates</b>: the next days on which a large block of options expires or resets, so dealer hedging and the levels change. Monthly options expire on the third Friday (in March, June, September and December that is quad witching, when the S&P 500 and Nasdaq-100 also rebalance at the close); VIX expires on the Wednesday 30 days before the next month's third Friday, at the 9:30 AM open; ES and NQ roll 8 days before the quarterly expiry; the JPMorgan Hedged Equity collar, a large SPX options position, resets on the last trading day of each quarter. All from exchange rules and the holiday calendar, nothing fetched; holidays move a date to the trading day before. Point at a date for its rule.</p>`,
+    watch: ["Quad witching and the collar reset = the biggest one-day changes in positioning"]},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",
     body: `<p>Yellow tags flag market words (tariffs, the Fed, China, oil). Bullish/bearish is a keyword guess, shown only when clear: read the post before acting.</p>`},
   indicator: {title: "INTRAQ indicator", tldr: "The TradingView script that draws these levels on your chart.",
@@ -1633,12 +1648,16 @@ const HELP = {
     body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart (NQ1! / ES1!). The TradingView indicator draws the last few sessions' levels on the chart ("Past sessions' levels" in its settings).</p><p><b>Where each day comes from.</b> The first record that saved a plan before that day's open: on this PC the <b>Tradier</b> record (the full quoted chain this site showed), then the public full-chain record (untagged), then an <b>estimate</b> from OCC open interest (with the previous session's smile, else one VIX-family vol per expiry). The hosted site has the public record and the OCC estimate. Point at a tag for its record. A day no record saved before its open is counted in the header as "not saved"; point at it for the dates. Each record's grades are on the Track record page.</p>`,
     watch: ["A wall that keeps holding day after day is a level the market respects", "Days that closed outside the gray band were bigger than the options priced in"]},
   plan: {title: "Today's plan", tldr: "The regime, the key levels and what each side of them means, built from the latest data.",
-    body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p>`},
+    body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p><p><b>Held</b> beside a level is its own record: how many of its first touches after 9:30 AM ET held (price turned back), from the same study as Backtesting's Levels vs random (rules: studies/level_reaction/v2.json; this PC: the Tradier record, the public site: the main track record). Point at a count for its sessions and the last one it includes. Below 15 touches it shows the counts only; the share appears from 15. A count, not a forecast: it does not say this touch will hold.</p>`,
+    watch: ["Held 1 of 2 = two first touches so far, one held: far too few to lean on"]},
   level_map: {title: "Level map", tldr: "Where price sits among today's levels, drawn to scale.", isnt: "A picture of the model, not a forecast.",
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives the distance in points and in expected moves (σ). A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
   changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
-    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>`},
+    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>
+      <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into five parts that add up to the whole. They are taken one at a time in a fixed order: <b>contracts in or out</b> first for the ones that left (an expiry that ended, open interest gone: taken out at the old price, so they never count as price), then <b>open interest</b> (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), then the contracts that joined (a new listing, added to <b>contracts in or out</b>), and last <b>IV and time</b> (the remaining contracts' new IV, time to expiry and forward). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
+      <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points; their price part is always near zero, because the crossing is found over a range of prices from the positions themselves, not from where price stands. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
+    watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Contracts in or out = an expiry ended or a listing was added", "Open interest unchanged = the move came from price, IV and time"]},
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
@@ -3869,7 +3888,34 @@ function planHere(ref, C1, P1, F){
 }
 // the outer zones' edges: C1 and P1, or the flip when C1 sits below it (P1 above it), so no two zones overlap
 const planEdges = (C1, P1, F) => [F == null || C1 > F ? C1 : F, F == null || P1 < F ? P1 : F];
+// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that held (a reject), from the
+// level_reaction v2 study the Backtesting page shows (this PC: the Tradier record; the public site, or Tradier off: the
+// main track record, which has not grown since 20 Nov 2026, so the tip names the last session it includes);
+// counts only until HIT_MIN touches, then the share too. Nothing is computed here: the study's own counts.
+const HIT_MIN = 15;
+let planHit = null, planHitAt = 0;
+function planHits(){
+  if(Date.now() - planHitAt > 10 * 60 * 1000){
+    planHitAt = Date.now();
+    (async () => {
+      let r = await fetchFresh(STATIC ? API.studies : API.studies + "?series=tradier");
+      if(!STATIC && r.status === 404) r = await fetchFresh(API.studies);           // Tradier off: the main record
+      planHit = r.ok ? await r.json() : null;
+      if(page === "levels" && data) renderPlan(curW());
+    })().catch(() => {});
+  }
+  return planHit;
+}
 // the three levels nearest above and below price (first expiry's C / P / Ab, zero gamma, the walls), in futures prices
+function hitText(market, name){
+  const H = planHit && planHit.markets && planHit.markets[market], row = H && (H.level_reaction || []).find(x => x.type === name);
+  const o = row && row.outcomes;
+  if(!o) return null;
+  const n = (o.reject || 0) + (o.break || 0) + (o.stall || 0), sn = row.sessions;
+  const thru = H.data_through ? ", through " + new Date(H.data_through + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "";
+  const txt = !n ? "no touch yet" : `held ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
+  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET held` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${((planHit.series || {}).name || "track record")}${thru}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. A count, not a forecast.`};
+}
 function nearLevels(w, ref){
   const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {}), rk = n.ranked || {};
   const pr = x => x == null ? null : typeof x === "number" ? x : x.price;
@@ -3879,8 +3925,10 @@ function nearLevels(w, ref){
   const lv = all.filter(([, p]) => p != null && isFinite(p));
   const up = lv.filter(([, p]) => p > ref).sort((a, b) => a[1] - b[1]).slice(0, 3).reverse(), dn = lv.filter(([, p]) => p <= ref).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if(!up.length && !dn.length) return "";
-  const row = ([nm, p]) => `<div><b class="${nm[0] === "C" || nm === "CW" ? "c-pos" : nm[0] === "P" ? "c-neg" : ""}">${esc(nm)}</b><span class="m">${num(p, 2)}</span><span class="m">${signed(p - ref, 0)} pts</span></div>`;
-  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span></div>${dn.map(row).join("")}</div>`;
+  planHits();
+  const row = ([nm, p]) => { const h = hitText(w.market, nm);
+    return `<div><b class="${nm[0] === "C" || nm === "CW" ? "c-pos" : nm[0] === "P" ? "c-neg" : ""}">${esc(nm)}</b><span class="m">${num(p, 2)}</span><span class="m">${signed(p - ref, 0)} pts</span><span class="hit"${h ? ` title="${esc(h.tip)}"` : ""}>${h ? esc(h.txt) : ""}</span></div>`; };
+  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span><span></span></div>${dn.map(row).join("")}</div>`;
 }
 function renderPlan(w){
   const S = w && w.result && w.result.session;
@@ -3935,16 +3983,42 @@ function renderPlan(w){
     <div class="expl">Levels and zones from the first expiry, the same as the indicator's C / P / Ab; the regime counts every expiry. A plan, not a prediction: news can override any level.</div>`;
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
-  const ch = S.changes || [];
+  const ch = S.changes || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why).length;
   const at = x => tmET(Date.parse(x));
   const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 AM open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
     + (ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
           <span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>
-          ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+          ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}${whyText(c) ? `<span class="chg-why m">${esc(whyText(c))}</span>` : ""}</div>`; }).join("")
+      + (nosplit ? `<div class="chg-why-na">${nosplit} of ${ch.filter(c => c.what !== "regime").length} level changes have no split: the pass before them is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level held another value, or none, in the snapshot just before.</div>` : "")
       : `<div class="expl">No level has moved since ${esc(since)}.</div>`);
   $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
+}
+
+// why a level moved (gexsys/why.py): one change split into open interest, price, the ETF conversion, contracts in or out,
+// and IV and time,
+// largest first; a strike level's own gamma at its new strike and at the one it left, a crossing's points
+const WHY_PART = {oi: "open interest", price: "price", etf: "ETF conversion", chain: "contracts in or out", iv_time: "IV and time"};
+const WHY_MEASURE = {net: "net gamma", abs: "total gamma", call: "call gamma", put: "put gamma"};
+function whyText(c){
+  const w = c && c.why;
+  if(!w) return null;
+  if(w.unavailable) return "Split unavailable: " + w.unavailable + ".";
+  const px = Array.isArray(w.px) && w.px.length === 2 ? w.px[1] - w.px[0] : null, amt = x => money(x).replace(/^\+/, "");
+  const parts = (e, pts) => {
+    const shown = ["oi", "price", "etf", "chain", "iv_time"].filter(k => e[k] != null && Math.abs(e[k]) >= (pts ? 0.05 : 5e5))
+      .sort((a, b) => Math.abs(e[b]) - Math.abs(e[a]))
+      .map(k => `${k === "price" && px != null ? `price (${signed(px, 0) || "0"} pts)` : WHY_PART[k]} ${pts ? signed(e[k], 1) + " pts" : money(e[k])}`);
+    return shown.length ? shown.join(", ") : "every part below rounding";
+  };
+  // zero up to the float noise of repricing the same contracts (a dollar, a millionth of a point)
+  const oi = w.kind === "crossing" ? Math.abs(w.oi) < 1e-6 : w.new && w.old && Math.abs(w.new.oi) < 1 && Math.abs(w.old.oi) < 1;
+  const tail = oi ? "; open interest unchanged." : ".";
+  if(w.kind === "crossing") return parts(w, true) + tail;
+  if(!w.new || !w.old) return null;
+  return `${num(c.to, 0)} ${WHY_MEASURE[w.measure] || "gamma"} ${amt(w.new.before)} → ${amt(w.new.after)}: ${parts(w.new)}. `
+    + `${num(c.frm, 0)} ${amt(w.old.before)} → ${amt(w.old.after)}: ${parts(w.old)}${tail}`;
 }
 
 // ---------- Cockpit: one screen for the session. Every number is one the engine already computes, except the regime line
@@ -4199,7 +4273,7 @@ function ckChanges(S){
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
   const ch = [...(S && S.changes || [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)), p = x => num(x, 0);
   return ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
-    return `<div class="ck-chg"><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+    return `<div class="ck-chg"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
     : `<div class="expl">No level has moved since the session start.</div>`;
 }
 function ckSetMode(m){

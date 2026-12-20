@@ -105,8 +105,9 @@ close's chain at the index price the futures imply:
 
   P = F_fut / b_close
 
-F_fut is the newest NQ futures 1-minute close (Yahoo, about 10 minutes behind, at or before the snapshot), and b_close
-is the measured futures / index basis of the last close. That is the same ratio the levels are mapped with, so the
+F_fut is the newest 1-minute close of the levels' futures contract (Yahoo's bars of it, NQH27.CME from the 10 Dec 2026
+roll date, about 10 minutes behind, at or before the snapshot; section 11), and b_close is the measured futures / index
+basis of the last close, on the same bars. That is the same ratio the levels are mapped with, so the
 levels' futures price is the futures' own. Each IV stays solved at the close's quotes, on its own parity forward F.
 Gamma is then priced sticky-strike at P: F' = c_T·P with c_T = F / S_close unchanged. The same holds for the exposure
 scale (P²), the walls, the first-expiry tags and the heat bands. Zero gamma is a sweep over prices of the same
@@ -584,6 +585,55 @@ guarantee any price behaviour.
 - the concentration shift: the total-variation distance between normalized |net|-by-strike
   distributions (0 = identical, 1 = disjoint).
 
+### Why a level moved (`gexsys/why.py`, 19 Dec 2026)
+
+Each change on "What changed today" (a watched level that moved and held for two snapshots, `gexsys/session.py`)
+carries a split against the pass just before it, of the same market and source. The app keeps the previous pass's
+engine rows in memory; the two passes are compared one input at a time, in this fixed order, and the parts add up to
+the whole change exactly:
+
+| Step | State | Part |
+|---|---|---|
+| X0 | the previous pass as it was | |
+| X1 | X0 without the contracts that left the rows (at the old price and time) | contracts in or out, first half = m(X1) − m(X0) |
+| X2 | X1 with the new pass's open interest, contract by contract | open interest = m(X2) − m(X1) |
+| X3 | X2 at the new reference price | price = m(X3) − m(X2) |
+| X4 | X3 with the new ETF conversion (strikes, open interest, grouping) | ETF conversion = m(X4) − m(X3) |
+| X5 | X4 with the new pass's contracts that joined, as it has them | contracts in or out, second half = m(X5) − m(X4) |
+| X6 | the new pass as it is (the remaining contracts' new IV, time to expiry, forward) | IV and time = m(X6) − m(X5) |
+
+- **m** is the measure that picked the level, at the strike itself: net gamma (C1, C2, P1, P2, first expiry), total
+  gamma (Ab1, first expiry), call or put gamma (the walls, every expiry in the basket); for zero gamma and the 0DTE
+  flip, the crossing itself (the engine's grid, profile and nearest-crossing rule). A ranked level also counts
+  neighbouring strikes within a band; the split is of the strike's own gamma. A strike level is split at both
+  strikes: the new one and the one it left.
+- Every contract is repriced with the engine's own terms (`engine.profile_term`: sticky strike, its IV, time to expiry
+  and forward). X0 and X6 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
+  crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. So does a first-expiry
+  level when the first expiry changed between the passes.
+- An ETF option in index terms has strike = its own × ratio and open interest = its own ÷ ratio
+  (`gexsys/providers/common.py`): in X2 it takes the new pass's own open interest in the previous conversion (open
+  interest × strike is the same in every conversion), so a moved ratio lands in the ETF part, never in open
+  interest. A contract that joined or left the engine's rows (an expiry that ended, a new listing, open interest
+  that went to zero) moves in "contracts in or out", never in price or IV and time: one that left is taken out
+  before the price step (the verifier's recount of 18 Dec found the expiring 18-Dec monthlies otherwise made up most
+  of the price part across the open).
+- For zero gamma and the 0DTE flip the price part is near zero by construction: the crossing comes from a profile over a
+  range of prices, which the reference price only re-centres.
+- Tradier's open interest is fixed for the session (17 Dec 2026: 0 of 5,278 NDX contracts changed between 2:47 and
+  3:59 PM ET), so during the session the open-interest part is zero; the page then says "open interest unchanged".
+- First run, 18 Dec 2026 replayed from the saved Tradier responses (11 pairs of passes about 10 minutes apart each):
+  NDX 64 level changes, 63 split (parts adding up within 7e-15 of the whole) and one "split unavailable": a P2 at
+  28,334.84, a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
+  split (within 2e-14). The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
+  other strike as the ratio moved.
+- Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
+  site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
+  just before (a one-snapshot flicker): the split would be from that value. The page counts the changes without one.
+  A strike level whose strike holds no contracts in the pass's rows says "split unavailable" (a level picked by the
+  first-expiry sub-compute must be at a strike those rows hold). Tested in `tests/test_why.py` and
+  `tests/test_why_page.py`.
+
 ## 11. Mapping to futures
 
 See `gexsys/mapping.py`. Methods:
@@ -594,6 +644,36 @@ See `gexsys/mapping.py`. Methods:
 
 Basis mapping is refused when F and U were observed more than `max_skew_s` apart. Mapped levels
 round to the futures tick (0.25 for NQ/MNQ/ES/MES). Index and ETF sources are labeled **PROXY**.
+
+### The contract and its basis (`gexsys/basis.py`, roll-week fix of 20 Dec 2026)
+
+The website's futures prices are in the contract TradingView's NQ1! / ES1! show: the expiring quarterly until the roll
+date (the Thursday 8 days before the third Friday), then the next one from that day's Globex open, 6 PM ET the evening
+before (`marketcal.chart_contract`). TradingView switches a continuous chart by a volume rule set per symbol, "on
+average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
+the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
+It is accepted when:
+- its newest minute is no more than an hour before the last close;
+- it lies in 0.98-1.05;
+- the minute moves agree in sign in at least 75% of the last 120 (at least 20);
+- it is within 0.4% of that contract's carry model exp((r - q)·T), with T to the contract's 9:30 AM ET expiry. The
+  limit was 0.3% until 20 Dec 2026. From the roll date the next contract sat up to +0.29% from its 4% model; the
+  other contract sat 0.65% or more away.
+
+Yahoo's continuous NQ=F / ES=F is used only when it passes the same checks against the same contract's model. Its
+1-minute series rolls on the live volume crossover (11:30 AM ET on 14 Dec 2026 for NQ, 5:30 AM ET for ES). Its daily
+series rolls on the Monday after expiry. Neither is the chart's day. When both fail, the carry model for that contract
+stands in.
+
+The Heatmap, the Bias replay and the reaction statistics draw the levels on candles of the same contract, joined at
+the roll (`heatmap.fetch_candles`). When that contract's bars fail, Yahoo's continuous series stands in, and the
+candles' Data health row says so: in a roll week it can be the other contract. The Quant tab's returns keep
+NQ=F / ES=F.
+
+The old rule kept the expiring contract until its expiry. From 14 Dec 2026 to the 18 Dec open it rejected Yahoo's
+March bars and showed the website's futures levels about 279 NQ / 63 ES points below March.
+
+Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
 ## 12. Calibration and evaluation
 
@@ -626,6 +706,14 @@ Intervals (`gexpro/uncertainty.py`): 95%, 10,000 whole-session resamples, expand
 bootstrap's bias is large), seed 20261118; the method's coverage is checked by `tools/stress/uncertainty_coverage.py`.
 An interval that includes 0 reads "no proven edge yet". The tab also shows how many sessions each study still needs
 at the current rate.
+
+**Each level's hit rate (Levels page, Levels near price).** Beside each level type the levels-vs-random study grades
+(ZG, CW, PW, Ab1, C1-C3, P1-P3), the study's own first-touch counts for that market: "held r of n", where r is the
+rejects and n the counted touches (reject + break + stall, as v2 defines them). This PC reads the Tradier record; the
+public site (and this PC with Tradier off) the main track record, which has not grown since 20 Nov 2026: the tip names
+the last session counted. Below 15 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
+`dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
+20-touch minimum. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
 
 The rule tester replays futures 1-minute bars. From 2026-11-18 they come from the history archive (captured on the
 day). For 2026-10-21 to 2026-11-17 they were downloaded on 2026-11-19 from Yahoo's 30-day 1-minute history

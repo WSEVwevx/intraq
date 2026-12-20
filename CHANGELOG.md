@@ -8,6 +8,17 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Added
 - Data health, "Check the math": the level bands are recounted too, thirteen recounts in all. Independent code
   draws the newest band row of each market again from the same saved answers and must match it. (#PR)
+- News: the next hedging dates above the calendar (monthly expiry, quad witching with the index rebalances, VIX
+  expiry, the futures roll, the quarter-end JPMorgan collar reset), from exchange rules and the holiday calendar; point
+  at one for its rule.
+- Levels: why each level moved. Under every change in "What changed today" (and on the Cockpit, when you point at a
+  change) a muted line splits it against the pass before into open interest, price, the ETF conversion, contracts
+  in or out, and IV and time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
+  change; the order is fixed and stated in the help.
+- Levels: each level's own record beside it in "Levels near price": "held 1 of 2" is how many of that level's first
+  touches after 9:30 AM ET held, from the same study as Backtesting's Levels vs random (this PC: the Tradier record;
+  the public site: the main track record, with the last session it includes). The share shows from 15 touches;
+  below that, the counts only.
 - Quant: a "Levels through the day" card. From the half-hour levels this PC saved, how often each level (zero
   gamma, the walls, the largest gamma strike) stayed within 25 NQ or 5 ES points from one half-hour to the next,
   and its median move. Beside it, at each half-hour from 9:45 AM, the model's chance that a level is reached by the

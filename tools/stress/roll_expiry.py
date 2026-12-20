@@ -4,9 +4,12 @@
 
 A synthetic SPX-style chain (the AM-settled monthly at 09:30 on the third Friday, PM-settled dailies at 16:00) is
 evaluated at each step of December 2026's expiry week. At every timestamp it checks:
-  futures contract  the contract the website's carry model prices, against the one a continuous chart (NQ1!,
-                    Yahoo NQ=F) shows: those switch on the Monday after expiry (measured on Yahoo's daily closes,
-                    Dec 2025 - Sep 2026: the basis jumps ~0.8% on that Monday every quarter), not on the roll date
+  futures contract  the contract the website's carry model prices, against the one TradingView's NQ1! / ES1! show:
+                    the next quarterly from the roll date's Globex open (TradingView switches by a volume rule, "on
+                    average 6 business days before the expiration"). Until 20 Dec 2026 this test expected the
+                    expiring contract to its expiry, from Yahoo's DAILY closes (the basis jumps ~0.8% on the Monday
+                    after expiry every quarter Dec 2025 - Sep 2026); Yahoo's 1-minute NQ=F switched on Mon 14 Dec
+                    2026 instead, and the website sat ~279 NQ points under March until the 18 Dec open
   mapping factor    the carry fair value's time to expiry is positive and belongs to that contract
   EM anchor         previous close in RTH, the last price outside it
   daily band        runs to the session's close outside RTH; in RTH the forward variance to the next session's close
@@ -32,13 +35,17 @@ def at(d: date, hh: int, mm: int = 0) -> datetime:
 
 
 def chart_contract(root: str, on: datetime) -> str:
-    """What a continuous chart (NQ1!, NQ=F) shows: the quarterly until its 09:30 settlement on expiry day, then the next.
-    (Yahoo prints the switch on the next session's bar; the expiring contract has no price after 09:30.)"""
-    d = on.date()
+    """What NQ1! / ES1! show: the quarterly until its roll date (third Friday - 8 days) begins at the Globex open
+    (18:00 ET the evening before; the 17:00 halt already belongs to it), then the next. Worked here from the calendar
+    alone: third Fridays by weekday, no marketcal."""
+    d = on.date() + timedelta(days=1 if on.time() >= time(17, 0) else 0)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
     y, m = d.year, ((d.month - 1) // 3 + 1) * 3
     for _ in range(3):
-        exp = datetime.combine(marketcal.quarterly_expiry(y, m), time(9, 30), NY)
-        if on < exp:
+        f = date(y, m, 15)
+        f += timedelta(days=(4 - f.weekday()) % 7)
+        if d < f - timedelta(days=8):
             return f"{root}{marketcal.QUARTER_CODES[m]}{y % 10}"
         m += 3
         if m > 12:
@@ -94,6 +101,8 @@ def expected(asof: datetime) -> dict:
 
 
 STEPS = [
+    ("Wed before the roll date, 16:30", at(date(2026, 12, 9), 16, 30)),
+    ("Wed 18:05, the roll date's Globex open", at(date(2026, 12, 9), 18, 5)),
     ("Thu roll date, 12:00", at(date(2026, 12, 10), 12)),
     ("Fri before expiry week, 15:00", at(date(2026, 12, 11), 15)),
     ("Mon expiry week, 10:00", at(date(2026, 12, 14), 10)),

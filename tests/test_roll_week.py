@@ -1,0 +1,243 @@
+"""The futures mapping in a roll week (fix of 20 Dec 2026, owner's rule).
+
+From 14 Dec 2026 to the 18 Dec open the website priced December's carry model while Yahoo's 1-minute NQ=F / ES=F
+already showed March (it switched at 11:30 ET / 05:30 ET on 14 Dec), rejected the measured basis as 0.9-1.1% from
+the model and showed levels about 279 NQ / 63 ES points below March. The rule now: the contract TradingView's NQ1!
+shows (marketcal.chart_contract: the next one from the roll date's Globex open), measured on Yahoo's bars of that
+contract (NQH27.CME), NQ=F only when it matches that contract's carry model within MAX_MODEL_GAP (0.4%).
+
+Expected values are worked by hand here (third Fridays, roll dates, exp((r - q) T)), sharing only the synthetic bars.
+Tolerances fixed before running: contracts, symbols, labels and accept/reject exact; ratios 1e-12; the model 1e-12.
+"""
+import math
+import unittest
+from datetime import date, datetime, timedelta
+from unittest import mock
+
+from gexsys import basis, heatmap, marketcal, pipeline
+
+NY = marketcal.NY
+YEAR = 365 * 86400
+
+
+def at(y, mo, d, h, mi=0):
+    return datetime(y, mo, d, h, mi, tzinfo=NY)
+
+
+def bars(start: datetime, n: int, base: float, ratio: float = 1.0) -> dict:
+    """{minute: price}: n minutes from start, moving every minute (the futures and index move together)."""
+    t0 = int(start.timestamp())
+    return {t0 + 60 * i: ratio * (base + 10.0 * (i * 7 % 5)) for i in range(n)}
+
+
+def stub(series: dict):
+    """_yahoo_1m from a dict of symbol -> bars; any other symbol fails like a refused request."""
+    def get(sym, asof):
+        if sym not in series:
+            raise OSError(f"{sym} refused")
+        v = series[sym]
+        if isinstance(v, Exception):
+            raise v
+        return v
+    return get
+
+
+class GlobexDate(unittest.TestCase):
+    def test_the_trading_day_whose_globex_day_holds_t(self):
+        for t, want in ((at(2026, 12, 9, 16, 59), date(2026, 12, 9)),
+                        (at(2026, 12, 9, 17, 0), date(2026, 12, 10)),      # the halt belongs to the next day
+                        (at(2026, 12, 9, 18, 0), date(2026, 12, 10)),      # the Globex open of the roll date
+                        (at(2026, 12, 18, 17, 30), date(2026, 12, 21)),    # Friday evening: Monday
+                        (at(2026, 12, 19, 12, 0), date(2026, 12, 21)),     # Saturday
+                        (at(2026, 11, 26, 12, 0), date(2026, 11, 27))):    # Thanksgiving
+            self.assertEqual(marketcal.globex_date(t), want, t)
+
+
+class ChartContract(unittest.TestCase):
+    """NQ1! switches by TradingView's volume rule, on average 6 business days before the expiry: the roll date
+    (third Friday - 8 days). Dec 2026: third Friday 18 Dec, roll date Thu 10 Dec, Globex open Wed 9 Dec 18:00 ET."""
+
+    def test_the_next_contract_from_the_roll_dates_globex_open(self):
+        for t, want in ((at(2026, 12, 9, 16, 59), "NQZ6"),
+                        (at(2026, 12, 9, 18, 0), "NQH7"),
+                        (at(2026, 12, 14, 11, 29), "NQH7"),      # Yahoo's NQ=F still showed December here
+                        (at(2026, 12, 18, 9, 29), "NQH7"),
+                        (at(2027, 3, 10, 16, 59), "NQH7"),       # March 2027: third Friday 19 Mar, roll date Thu 11 Mar
+                        (at(2027, 3, 10, 18, 0), "NQM7"),
+                        (at(2027, 3, 21, 18, 5), "NQM7")):
+            self.assertEqual(marketcal.chart_contract("NQ", t), want, t)
+            self.assertEqual(basis.futures_expiry("MNQ", t)[0], want, t)
+
+    def test_symbols_and_expiries(self):
+        for t, mkt, sym, exp in ((at(2026, 12, 1, 10), "NQ", "NQZ26.CME", at(2026, 12, 18, 9, 30)),
+                                 (at(2026, 12, 15, 10), "ES", "ESH27.CME", at(2027, 3, 19, 9, 30)),
+                                 (at(2027, 3, 12, 10), "MES", "ESM27.CME", at(2027, 6, 17, 9, 30)),   # 18 Jun 2027: Juneteenth observed
+                                 (at(2029, 12, 14, 12), "NQ", "NQH30.CME", at(2030, 3, 15, 9, 30))):  # the decade turns
+            self.assertEqual(basis.yahoo_contract(mkt, t), sym, t)
+            self.assertEqual(basis.futures_expiry(mkt, t)[1], exp, t)
+
+    def test_the_model_is_that_contracts_carry(self):
+        t = at(2026, 12, 15, 10)
+        days = (at(2027, 3, 19, 9, 30) - t).total_seconds() / YEAR      # 93.98 days: March, not December's 2.98
+        self.assertAlmostEqual(basis.model_basis("NDX", t), math.exp((0.04 - 0.007) * days), delta=1e-12)
+        self.assertAlmostEqual(basis.model_basis("SPX", t), math.exp((0.04 - 0.013) * days), delta=1e-12)
+        fv, code, r, q = basis.carry_fair_value("NQ", "NDX", 26000.0, t, rate=0.04, div_yield=0.007)
+        self.assertEqual(code, "NQH7")
+        self.assertAlmostEqual(fv, 26000.0 * math.exp(0.033 * days), delta=1e-9)
+
+
+class MeasuredBasis(unittest.TestCase):
+    T = at(2026, 12, 15, 10, 0)
+
+    def ob(self, series, t=None):
+        with mock.patch.object(basis, "_yahoo_1m", stub(series)):
+            return basis.observed_basis("NDX", t or self.T)
+
+    def rth(self, ratio, t=None):
+        return bars((t or self.T) - timedelta(minutes=29), 30, 26000.0, ratio)
+
+    def test_a_roll_week_with_rolled_bars_measures_the_next_contract(self):
+        # 15 Dec 2026 10:00 ET, the real NQH27.CME / ^NDX median: 1.011148 (old code: 1.09% from December's model)
+        got = self.ob({"NQH27.CME": self.rth(1.011148), "^NDX": self.rth(1.0)})
+        self.assertAlmostEqual(got[0], 1.011148, delta=1e-12)
+        self.assertEqual(got[3], "NQH27.CME")
+        self.assertEqual(got[2], "measured NQH27.CME / ^NDX basis (15-minute median to Dec 15, 10:00 AM ET)")
+
+    def test_the_limit_is_four_tenths_of_a_percent_of_the_contracts_model(self):
+        m = basis.model_basis("NDX", self.T)
+        self.assertEqual(basis.MAX_MODEL_GAP, 0.004)
+        for gap, ok in ((0.00288, True),          # the largest seen from the roll date (NQ, 15 Dec 2026)
+                        (0.0039, True), (0.0041, False), (-0.0041, False)):
+            got = self.ob({"NQH27.CME": self.rth(m * (1 + gap)), "^NDX": self.rth(1.0)})
+            self.assertEqual(got is not None, ok, gap)
+
+    def test_the_continuous_series_stands_in_only_for_the_same_contract(self):
+        idx = self.rth(1.0)
+        # the contract's own bars refused, NQ=F on March: used, and the label says so
+        got = self.ob({"NQ=F": self.rth(1.0107), "^NDX": idx})
+        self.assertEqual((round(got[0], 12), got[3]), (1.0107, "NQ=F"))
+        self.assertIn("it matched NQH7, NQH27.CME was not usable", got[2])
+        # NQ=F still on December (as from 10 Dec to 14 Dec 11:30 ET): 0.79% from March's model, refused
+        self.assertIsNone(self.ob({"NQ=F": self.rth(1.0006), "^NDX": idx}))
+        # the pipeline then prices March's carry, never December's
+        from types import SimpleNamespace
+        snap = SimpleNamespace(spot=26000.0, spot_time=self.T, fetched_at=self.T)
+        cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source="NDX", market="NQ")
+        with mock.patch.object(basis, "_yahoo_1m", stub({"NQ=F": self.rth(1.0006), "^NDX": idx})):
+            fp, ft, mode, sp, stime = pipeline._futures_ref(cfg, snap, None)
+        self.assertTrue(mode.startswith("carry-model fair value for NQH7"), mode)
+        self.assertAlmostEqual(fp / 26000.0, basis.model_basis("NDX", self.T), delta=1e-12)
+
+    def test_outside_a_roll_week_nothing_changes_but_the_symbol(self):
+        t = at(2026, 12, 1, 10, 0)                    # December is the front month; its model 1.00154
+        fut, idx = bars(t - timedelta(minutes=29), 30, 26000.0, 1.0012), bars(t - timedelta(minutes=29), 30, 26000.0)
+        with mock.patch.object(basis, "_yahoo_1m", stub({"NQZ26.CME": fut, "NQ=F": fut, "^NDX": idx})):
+            got = basis.observed_basis("NDX", t)
+            want = basis.median_ratio(fut, idx, t)
+        self.assertEqual((got[0], got[1], got[3]), (want[0], want[1], "NQZ26.CME"))
+        self.assertAlmostEqual(got[0], 1.0012, delta=1e-12)
+
+    def test_only_bars_at_or_before_asof(self):
+        fut, idx = self.rth(1.011148), self.rth(1.0)
+        late = {t + 3600: v * 1.37 for t, v in fut.items()}
+        a = self.ob({"NQH27.CME": fut, "^NDX": idx})
+        b = self.ob({"NQH27.CME": {**fut, **late}, "^NDX": {**idx, **{t: v * 1.37 for t, v in late.items()}}})
+        self.assertEqual(a, b)
+
+
+class OvernightInARollWeek(unittest.TestCase):
+    """15 Dec 2026, 9:00 PM ET: the futures trade, NDX options do not. Held at the close 41 times that week."""
+    ASOF = at(2026, 12, 15, 21, 0)
+    CLOSE = at(2026, 12, 15, 16, 0)
+
+    def series(self, futures_sym="NQH27.CME", ratio=1.0107):
+        fut = bars(self.CLOSE - timedelta(minutes=29), 30, 26000.0, ratio)
+        fut[int(at(2026, 12, 15, 20, 50).timestamp())] = 26500.0                # the newest futures bar
+        return {futures_sym: fut, "^NDX": bars(self.CLOSE - timedelta(minutes=29), 30, 26000.0)}
+
+    def test_the_futures_implied_price_moves(self):
+        self.assertEqual(marketcal.session_state(self.ASOF), "ETH")
+        with mock.patch.object(basis, "_yahoo_1m", stub(self.series())):
+            got = basis.futures_implied("NDX", 26000.0, self.ASOF)
+        self.assertEqual(got["futures"], 26500.0)
+        self.assertAlmostEqual(got["basis"], 1.0107, delta=1e-12)
+        self.assertAlmostEqual(got["price"], 26500.0 / got["basis"], delta=1e-9)
+        self.assertTrue(got["label"].startswith("NQH7 futures 26,500.00 (8:50 PM ET) / the close's basis 1.010700"), got["label"])
+
+    def test_the_price_comes_from_the_series_the_basis_was_measured_on(self):
+        with mock.patch.object(basis, "_yahoo_1m", stub(self.series("NQ=F"))):
+            got = basis.futures_implied("NDX", 26000.0, self.ASOF)
+        self.assertEqual((got["futures"], round(got["basis"], 12)), (26500.0, 1.0107))
+        with mock.patch.object(basis, "_yahoo_1m", stub(self.series("NQ=F", ratio=1.0006))):   # NQ=F on December
+            got = basis.futures_implied("NDX", 26000.0, self.ASOF)
+        self.assertNotIn("price", got)
+        self.assertIn("NQH27.CME bars unavailable", got["why"])
+
+    def test_later_bars_change_nothing(self):
+        s = self.series()
+        later = dict(s, **{k: {**v, **{int(self.ASOF.timestamp()) + 60 * i: 1.37 * 26500 for i in range(1, 30)}}
+                           for k, v in s.items()})
+        with mock.patch.object(basis, "_yahoo_1m", stub(s)):
+            a = basis.futures_implied("NDX", 26000.0, self.ASOF)
+        with mock.patch.object(basis, "_yahoo_1m", stub(later)):
+            b = basis.futures_implied("NDX", 26000.0, self.ASOF)
+        self.assertEqual(a, b)
+
+
+class StitchedCandles(unittest.TestCase):
+    """The heatmap, Bias replay and reaction stats draw the levels on candles of the levels' own contract."""
+
+    def fake(self, prices: dict, calls: list, fail=(), span=(at(2026, 12, 7, 0), at(2026, 12, 11, 12))):
+        start, end = (int(x.timestamp()) for x in span)
+
+        def fetch(sym, tf):
+            calls.append(sym)
+            if sym in fail:
+                raise OSError("refused")
+            p = prices[sym]
+            return [[t, p, p, p, p, 1] for t in range(start, end + 1, 3600)]
+        return fetch
+
+    def test_each_bar_from_the_contract_of_its_time(self):
+        calls = []
+        got = heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 11, 12), fetch=self.fake({"NQZ26.CME": 100.0, "NQH27.CME": 101.0}, calls))
+        self.assertEqual(calls, ["NQH27.CME", "NQZ26.CME"])
+        switch = at(2026, 12, 9, 17, 0).timestamp()
+        self.assertTrue(all(b[4] == (100.0 if b[0] < switch else 101.0) for b in got))
+        self.assertEqual(len(got), len(range(int(at(2026, 12, 7, 0).timestamp()), int(at(2026, 12, 11, 12).timestamp()) + 1, 3600)))
+        self.assertEqual([b[0] for b in got], sorted(b[0] for b in got))
+
+    def test_without_the_older_contract_the_newer_one_alone(self):
+        calls = []
+        got = heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 11, 12),
+                                    fetch=self.fake({"NQH27.CME": 101.0}, calls, fail=("NQZ26.CME",)))
+        self.assertTrue(got and all(b[4] == 101.0 for b in got))
+
+    def test_one_contract_one_request(self):
+        calls = []
+        got = heatmap.fetch_candles("ES", "5m", now=at(2026, 12, 4, 12),
+                                    fetch=self.fake({"ESZ26.CME": 7000.0}, calls, span=(at(2026, 11, 30, 0), at(2026, 12, 4, 12))))
+        self.assertEqual((calls, {b[4] for b in got}), (["ESZ26.CME"], {7000.0}))
+        self.assertIsNone(heatmap.STOOD_IN["ES"])
+
+    def test_without_the_contract_the_continuous_series_stands_in_and_says_so(self):
+        for fail, prices in ((("NQH27.CME",), {"NQ%3DF": 99.0}), ((), {"NQH27.CME": None, "NQ%3DF": 99.0})):
+            calls = []
+            fetch = self.fake(prices, calls, fail=fail, span=(at(2026, 12, 14, 0), at(2026, 12, 18, 12)))
+            empty = lambda sym, tf: [] if prices.get(sym, 0) is None else fetch(sym, tf)
+            got = heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12), fetch=empty)
+            self.assertTrue(got and all(b[4] == 99.0 for b in got))
+            self.assertIn("NQH27.CME", heatmap.STOOD_IN["NQ"])
+        calls = []
+        heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12),
+                              fetch=self.fake({"NQH27.CME": 101.0}, calls, span=(at(2026, 12, 14, 0), at(2026, 12, 18, 12))))
+        self.assertEqual((calls, heatmap.STOOD_IN["NQ"]), (["NQH27.CME"], None))
+
+    def test_both_failing_is_an_error_not_an_empty_chart(self):
+        with self.assertRaises(OSError):
+            heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12),
+                                  fetch=self.fake({}, [], fail=("NQH27.CME", "NQ%3DF")))
+
+
+if __name__ == "__main__":
+    unittest.main()

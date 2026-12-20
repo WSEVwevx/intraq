@@ -3,7 +3,7 @@ minute, and serves /api/quant?market=NQ. Local app only: its inputs include Trad
 so the hosted build writes nothing and the page there says "computed on this PC only".
 
 Inputs, per market:
-  bars      5-minute futures candles from the Heatmap's Yahoo endpoint (gexsys/heatmap.fetch_candles), fetched every
+  bars      5-minute futures candles from Yahoo's continuous NQ=F / ES=F (gexsys/heatmap.fetch_continuous), fetched every
             BARS_EVERY_S and merged into <root>/quant/bars-<M>.json, which keeps every bar ever seen (a bar is never
             changed once its 5 minutes are over), so the sample grows day by day
   sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
@@ -99,7 +99,7 @@ class QuantComponent:
     name = "quant"
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
-                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles,
+                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_continuous,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
                  archive: Optional[Callable[[Callable[[str], bool]], dict]] = None):
         self.workers = workers

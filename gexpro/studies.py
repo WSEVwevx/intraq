@@ -226,8 +226,9 @@ def needs(m: str, lab_rows: list[dict], split_tests: list[dict], sessions: int, 
 
 # ---------------------------------------------------------------- the page's file
 def _lab_row(r: dict, up: dict, down: dict) -> dict:
-    c, keep = r["all"], ("sessions", "touches", "small", "reject", "baseline", "difference", "interval", "interval_method",
-                         "p_value", "sessions_needed_80pct", "headline", "unavailable")
+    # outcomes: the first-touch counts (reject / break / stall), kept below min_n too: the Levels page's hit rate
+    c, keep = r["all"], ("sessions", "touches", "small", "outcomes", "reject", "baseline", "difference", "interval",
+                         "interval_method", "p_value", "sessions_needed_80pct", "headline", "unavailable")
     row = {"type": r["type"], **{k: c[k] for k in keep if k in c}}
     nr = r["no_roll_weeks"]
     row["no_roll_weeks"] = {"touches": nr["touches"], "difference": nr.get("difference")}

@@ -20,12 +20,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from feeds import drivers, hostswitch, positioning, truthsocial, weekinfo  # noqa: E402
+from gexsys import basis  # noqa: E402
 from trackrecord import prices  # noqa: E402
 
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=1d"
+# the futures over 5 days, as the app asks (gexsys/basis.py): a 1-day range has no futures bars on a weekend
+FUT5 = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=5d"
 VOLS = "https://query1.finance.yahoo.com/v8/finance/chart/%5E{n}?range=1mo&interval=1d"     # the OCC chain's vol curve
 PLAIN = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 DAY = date.today().isoformat()
+# the contract the levels are mapped to today (basis.yahoo_contract: NQH27.CME from the 10 Dec 2026 roll date)
+CONTRACT = {m: basis.yahoo_contract(m, datetime.now(timezone.utc)) for m in ("NQ", "ES")}
 
 
 def _json(b: bytes, need) -> str:
@@ -71,9 +76,11 @@ SOURCES = [
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
     ("Yahoo ^VXN daily", VOLS.format(n="VXN"), PLAIN,
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
-    ("Yahoo NQ=F 1-minute", YAHOO.format(s="NQ%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
+    (f"Yahoo {CONTRACT['NQ']} 1-minute", FUT5.format(s=CONTRACT["NQ"]), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "Yahoo NQ=F 1-minute"),
+    ("Yahoo NQ=F 1-minute", FUT5.format(s="NQ%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
     ("Yahoo ^NDX 1-minute", YAHOO.format(s="%5ENDX"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
-    ("Yahoo ES=F 1-minute", YAHOO.format(s="ES%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
+    (f"Yahoo {CONTRACT['ES']} 1-minute", FUT5.format(s=CONTRACT["ES"]), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "Yahoo ES=F 1-minute"),
+    ("Yahoo ES=F 1-minute", FUT5.format(s="ES%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
     ("Yahoo ^GSPC daily", "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo", prices.UA,
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
     ("Yahoo quotes (spark)", weekinfo.SPARK.format(syms="NQ%3DF,ES%3DF"), weekinfo.UA, lambda b: _json(b, lambda d: f"{len(d['spark']['result'])} symbols"), None),

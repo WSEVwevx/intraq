@@ -39,6 +39,13 @@ from .service import MarketWorker, NotifyGate, primary
 log = logging.getLogger("gexsys.component")
 
 
+def hedging(now: Optional[datetime] = None) -> dict:
+    """The News page's hedging dates (A6), from exchange rules (marketcal.hedging_dates): no outside source."""
+    now = now or datetime.now(marketcal.NY)
+    return {"as_of": now.isoformat(), "source": "exchange rules (gexsys/marketcal.py)",
+            "dates": marketcal.hedging_dates(now.astimezone(marketcal.NY).date())}
+
+
 def _write(path: Path, text: str) -> None:
     atomic.write_text(path, text)
 
@@ -211,6 +218,7 @@ class GexComponent:
         return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(primary(self.workers.values()))),
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
+                "/api/hedging": lambda q: (200, hedging()),
                 "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at}
 
     def _levels_at(self, q):
@@ -315,23 +323,30 @@ class GexComponent:
                          "note": None,
                          "detail": "; ".join(x for x in (f"the paste on the site is the {marketcal.slot_text(pub['slot_et'])} ET one" if pub.get("slot_et") else None,
                                                         paste_source(pub.get("payload"))) if x) or None})
-            # the website's index -> futures conversion: the measured NQ=F / ^NDX basis, or the carry model when
-            # Yahoo's minute bars fail (that model sat ~20 NQ / 6 ES points below the market, stress test C1)
+            # the website's index -> futures conversion: the measured basis of the levels' contract (NQH27.CME / ^NDX;
+            # Yahoo's NQ=F only when it matches that contract), or the carry model for that contract when Yahoo's minute
+            # bars fail (that model sat ~20 NQ / 6 ES points below the market, stress test C1; ~70 NQ / 18 ES points
+            # three months out, 15 Dec 2026)
             mapping = ((getattr(w, "result", None) or {}).get("mapped") or {}).get("mapping") or {}
             mode = mapping.get("futures_ref_mode") or ""
             if mode:
                 measured = mode.startswith("measured")
                 # worked = when the futures price behind it was read (a fresh process has no last_success: the row
                 # read "not checked yet" beside a measured time in its own detail, 27 Nov 2026)
-                rows.append({"name": f"{w.cfg.market} futures basis", "provider": "Yahoo Finance 1-minute bars",
+                rows.append({"name": f"{w.cfg.market} futures basis", "provider": "Yahoo Finance 1-minute bars (the levels' contract)",
                              "pages": ["Levels", "Heatmap", "Bias"], "last_ok": mapping.get("futures_time") or ok, "error": None, "detail": mode,
-                             "note": None if measured else "fell back to the carry model: website levels may sit "
-                             "about 20 NQ / 6 ES points off (the TradingView chart maps live and is unaffected)"})
+                             "note": None if measured and "was not usable" not in mode
+                             else "the contract's own bars were not usable: Yahoo's continuous series stood in, checked against "
+                             "the contract's carry model" if measured
+                             else "fell back to the carry model: website levels may sit about 20-70 NQ / 6-18 ES points off "
+                             "(the TradingView chart maps live and is unaffected)"})
         for m in dict.fromkeys(w.cfg.market for w in self.workers.values()):
             s = self.heat.status.get(m) or {}
-            rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
+            rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance (the levels' contract)", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
-                         "note": None if s else "checked seconds after the first levels"})
+                         "note": ("the levels' contract's candles were not usable (" + heatmap.STOOD_IN[m] + "): Yahoo's "
+                                  "continuous series stood in, which in a roll week can be the other contract")
+                         if heatmap.STOOD_IN.get(m) else None if s else "checked seconds after the first levels"})
             if not os.environ.get("GITHUB_ACTIONS"):
                 # the local heatmap's fill for when this PC was off (beside Tradier too, labelled: since 8 Dec 2026)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
@@ -428,6 +443,7 @@ class GexComponent:
         self.workers = {w.key: w for w in workers}          # so the app can read this build's results
         _write(data / "all.json", json.dumps(_all(workers, static=True)))
         _write(data / "indicator.json", json.dumps(indicator_info()))
+        _write(data / "hedging.json", json.dumps(hedging()))
         for w in workers:
             bars: list = []
             for tf in RANGE:

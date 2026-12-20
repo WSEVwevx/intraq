@@ -3,15 +3,20 @@
     F = S * exp((r - q) * T)
 
 S = index level (SPX / NDX), r = risk-free rate, q = index dividend yield, T = years to the expiry of the
-quarterly a continuous chart (NQ1!, ES1!) shows (third Friday, 09:30 ET settlement).  The traded futures price differs from
-fair value by a few points (rate and dividend expectations, supply/demand), so this basis is labeled
-as a model value.  It is only used to show futures-space prices on the website; the TradingView
-indicator maps levels with your live chart instead.
+quarterly TradingView's NQ1! / ES1! show (marketcal.chart_contract: the next one from the roll date; third Friday,
+09:30 ET settlement).  The traded futures price differs from fair value by a few points (rate and dividend
+expectations, supply/demand), so this basis is labeled as a model value.  It is only used to show futures-space
+prices on the website; the TradingView indicator maps levels with your live chart instead.
 
 The measured basis (futures_ref mode "observed") replaces the model when free 1-minute bars are available:
-the median futures / index ratio over the last 15 minutes both traded (Yahoo NQ=F / ^NDX, ES=F / ^GSPC),
-the same rule the indicator uses on the chart. Over 20 sessions the 4% carry model sat 22 NQ / 6 ES points
-below the market (stress test C1, tools/stress/mapping_accuracy.py).
+the median futures / index ratio over the last 15 minutes both traded (Yahoo's bars of that contract, e.g.
+NQH27.CME / ^NDX, ESH27.CME / ^GSPC), the same rule the indicator uses on the chart. Over 20 sessions the 4% carry
+model sat 22 NQ / 6 ES points below the market (stress test C1, tools/stress/mapping_accuracy.py).
+
+Yahoo's continuous NQ=F / ES=F is only the fallback, used when it matches that contract: its 1-minute series rolls on
+the live volume crossover (11:30 ET Mon 14 Dec 2026 for NQ, 05:30 for ES), its daily series the Monday after expiry,
+and neither is the chart's roll. From 14 Dec to the 18 Dec open the website priced December's carry, rejected the
+March bars and showed levels about 279 NQ / 63 ES points below March (roll-week fix, 20 Dec 2026).
 """
 from __future__ import annotations
 
@@ -30,25 +35,42 @@ from .mapping import FUTURES, SOURCES
 from .models import SourceKind
 
 log = logging.getLogger(__name__)
-OBSERVED = {"NDX": ("NQ=F", "^NDX"), "SPX": ("ES=F", "^GSPC")}     # Yahoo's continuous futures roll like NQ1!
+OBSERVED = {"NDX": ("NQ=F", "^NDX"), "SPX": ("ES=F", "^GSPC")}     # Yahoo's continuous futures: the fallback only
+MARKET = {"NDX": "NQ", "SPX": "ES"}
 MAP_N = 15                       # minutes in the median, as in the indicator
 MAX_LAG = timedelta(hours=1)     # bars ending more than this before the last session's close are stale: carry model
-MAX_MODEL_GAP = 0.003            # further than this from the carry model: misaligned or wrong bars
+# further than this from the contract's own carry model: misaligned or wrong bars. 0.3% until 20 Dec 2026: from the
+# 10 Dec roll date March sat up to +0.288% (NQ) / +0.275% (ES) from its 4% model, 0.012% inside; the other
+# contract sits 0.65% or more away (roll-week fix, the owner's 0.4%)
+MAX_MODEL_GAP = 0.004
 _cache: dict = {}
 DEFAULT_DIV_YIELD = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 CODE_MONTH = {v: k for k, v in marketcal.QUARTER_CODES.items()}
 
 
 def futures_expiry(market: str, asof: datetime) -> tuple[str, datetime]:
-    """The quarterly a continuous chart shows (NQ1!: rolls at expiry, not 8 days before) and its settlement time."""
+    """The quarterly the levels' futures prices are in (marketcal.chart_contract: NQ1!'s, the next one from the roll
+    date) and its settlement time."""
     root = FUTURES[market].full_size_root
-    code = marketcal.continuous_contract(root, asof)
+    code = marketcal.chart_contract(root, asof)
     month = CODE_MONTH[code[len(root)]]
     digit = int(code[len(root) + 1:])
     year = asof.year - asof.year % 10 + digit
     if year < asof.year:
         year += 10
     return code, marketcal.rth_open_dt(marketcal.quarterly_expiry(year, month))
+
+
+def yahoo_contract(market: str, asof: datetime) -> str:
+    """Yahoo's symbol for that contract: NQH7 expiring in 2027 -> "NQH27.CME"."""
+    code, exp = futures_expiry(market, asof)
+    return f"{code[:-1]}{exp.year % 100:02d}.CME"
+
+
+def model_basis(source_key: str, asof: datetime) -> float:
+    """exp((r - q) * T) for the contract futures_expiry names, with the app's default rate and dividend yield."""
+    t = max(0.0, (futures_expiry(MARKET[source_key], asof)[1] - asof).total_seconds() / (365 * 86400))
+    return math.exp((float(os.environ.get("GEX_RISK_FREE_RATE", "0.04")) - DEFAULT_DIV_YIELD.get(source_key, 0.0)) * t)
 
 
 def carry_fair_value(market: str, source_key: str, spot: float, asof: datetime,
@@ -122,7 +144,10 @@ def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     Inputs are bars at or before `asof` only."""
     if source_key not in OBSERVED or not held or marketcal.session_state(asof) != "ETH":
         return {"why": "the futures are not trading" if marketcal.session_state(asof) != "ETH" else "no close to move from"}
-    fs = OBSERVED[source_key][0]
+    # the futures price comes from the series the basis was measured on: the levels' contract (yahoo_contract), or
+    # Yahoo's continuous series when that matched the contract at the close (the fallback)
+    ob = observed_basis(source_key, asof)
+    fs = ob[3] if ob and len(ob) > 3 else yahoo_contract(MARKET[source_key], asof)
     try:
         fut = _yahoo_1m(fs, asof)
     except Exception as e:                       # network, rate limit, format change: hold the close
@@ -133,38 +158,53 @@ def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     when = datetime.fromtimestamp(max(ts), timezone.utc)
     if asof - when > FUT_MAX_AGE or when < marketcal.last_close(asof):
         return {"why": f"the newest {fs} bar is {marketcal.clock(when)} ET, {(asof - when).total_seconds() / 60:.0f} minutes old"}
-    ob = observed_basis(source_key, asof)
     if not ob:
         return {"why": "the close's measured futures / index basis is unavailable"}
     price = fut[max(ts)] / ob[0]
     if abs(price / held - 1) > MAX_MOVE:
         return {"why": f"the futures imply {price:,.2f}, {100 * (price / held - 1):+.1f}% from the close: a bad print"}
+    code = futures_expiry(MARKET[source_key], asof)[0]
     return {"price": price, "time": when, "futures": fut[max(ts)], "basis": ob[0],
-            "label": (f"{fs[:2]} futures {fut[max(ts)]:,.2f} ({marketcal.clock(when)} ET) / the close's basis "
+            "label": (f"{code} futures {fut[max(ts)]:,.2f} ({marketcal.clock(when)} ET) / the close's basis "
                       f"{ob[0]:.6f}: these options are not trading, so their open interest and vols are the close's")}
 
 
-def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, datetime, str]]:
-    """(ratio, time, label) from free 1-minute bars, or None when they are missing, stale or implausible."""
-    if source_key not in OBSERVED:
-        return None
-    fs, ix = OBSERVED[source_key]
+def _measure(fs: str, ix: str, asof: datetime, model: float, code: str) -> Optional[tuple[float, datetime]]:
+    """(median fs / ix ratio, time of its newest minute), or None when the bars are missing, stale or implausible."""
     try:
         fut, idx = _yahoo_1m(fs, asof), _yahoo_1m(ix, asof)
         got = median_ratio(fut, idx, asof)
-    except Exception as e:                       # network, rate limit, format change: the carry model stands in
-        log.warning("measured basis unavailable (%s)", e)
+    except Exception as e:                       # network, rate limit, format change: the next series or the model
+        log.warning("measured basis unavailable from %s (%s)", fs, e)
         return None
     if not got or got[1] < marketcal.last_close(asof) - MAX_LAG or not 0.98 < got[0] < 1.05:
         return None
     if not _move_together(fut, idx, asof.timestamp()):
-        log.warning("futures and index bars do not move together (shifted clock?); measured basis not used")
+        log.warning("%s and %s bars do not move together (shifted clock?); measured basis not used", fs, ix)
         return None
-    # misaligned bars (a shifted clock) give a plausible-looking but wrong ratio: the market's basis never
-    # strayed more than 0.17% from the carry model in Oct-Nov 2026 (stress tests C1, E1)
-    model = math.exp((float(os.environ.get("GEX_RISK_FREE_RATE", "0.04")) - DEFAULT_DIV_YIELD.get(source_key, 0.0))
-                     * max(0.0, (futures_expiry("NQ" if source_key == "NDX" else "ES", asof)[1] - asof).total_seconds() / (365 * 86400)))
+    # misaligned bars (a shifted clock) give a plausible-looking but wrong ratio, another contract's bars one 0.65% or
+    # more away: the market's basis never strayed more than 0.29% from its own contract's carry model (Oct-Nov 2026,
+    # stress tests C1, E1; 9-18 Dec 2026, the roll week)
     if abs(got[0] / model - 1) > MAX_MODEL_GAP:
-        log.warning("measured basis %.6f is %.2f%% from the carry model; not used", got[0], 100 * (got[0] / model - 1))
+        log.warning("measured basis %.6f from %s is %.2f%% from the %s carry model; not used", got[0], fs,
+                    100 * (got[0] / model - 1), code)
         return None
-    return got[0], got[1], f"measured {fs} / {ix} basis (15-minute median to {marketcal.day_text(got[1])}, {marketcal.clock(got[1])} ET)"
+    return got
+
+
+def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, datetime, str, str]]:
+    """(ratio, time, label, Yahoo symbol) from free 1-minute bars of the contract the levels are in (yahoo_contract);
+    else from Yahoo's continuous series when its ratio matches that contract's carry model (it rolls on its own day,
+    so in a roll week it can be the other contract); None when neither is usable: the carry model stands in."""
+    if source_key not in OBSERVED:
+        return None
+    cont, ix = OBSERVED[source_key]
+    code, dated = futures_expiry(MARKET[source_key], asof)[0], yahoo_contract(MARKET[source_key], asof)
+    model = model_basis(source_key, asof)
+    for fs in (dated, cont):
+        got = _measure(fs, ix, asof, model, code)
+        if got:
+            note = "" if fs == dated else f"; it matched {code}, {dated} was not usable"
+            return (got[0], got[1], f"measured {fs} / {ix} basis (15-minute median to {marketcal.day_text(got[1])}, "
+                                    f"{marketcal.clock(got[1])} ET{note})", fs)
+    return None

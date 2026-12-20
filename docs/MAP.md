@@ -23,9 +23,9 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/__main__.py` | engine-only command line (`python -m gexsys`); the app is `python -m gexpro` |
 | `gexsys/alerts.py` | service-side alerts Pine cannot see (recalc shifts, regime change, staleness) |
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
-| `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
+| `gexsys/basis.py` | index -> futures: the contract the levels are in (NQ1!'s, `marketcal.chart_contract`: the next one from the roll date), its measured basis on Yahoo's bars of that contract (NQH27.CME / ^NDX; NQ=F only when it matches), else its carry model; the overnight futures-implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
-| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
+| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
@@ -51,7 +51,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
 | `gexsys/levels.py` | level selection from a GexResult |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
-| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times |
+| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
 | `gexsys/models.py` | the typed data model |
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
@@ -72,6 +72,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/replay.py` | historical replay of the calculations |
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
 | `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
+| `gexsys/why.py` | why a level moved: each change split into open interest, price, ETF conversion, contracts in or out, IV and time against the pass before (saved as `summary["why"]`, shown under "What changed today" and on the Cockpit's change tooltips) |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
 | `gexsys/atomic.py` | whole-or-nothing file writes, one temporary file per writer (the 1 Dec ES failure) |
@@ -219,6 +220,7 @@ All append-only: never rewrite them.
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
+| `tools/verify_basis.py` | independent recount of the futures mapping: the contract, Yahoo symbol, expiry and carry model every 15 minutes Sep 2026 - Dec 2027, and the measured basis and futures-implied price from the same raw Yahoo bars (`tools/check.py` step basis) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the four Cockpit gauges recounted from the live answer with their own formulas, against the page's own `ckGauges` run in node (`tools/check.py` step gauges) |

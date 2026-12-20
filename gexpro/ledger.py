@@ -17,8 +17,9 @@ A row is one JSON line in ledger/{M}-{SOURCE}/{YYYY-MM-DD}.jsonl:
              expected move and every level the paste carries, by name, in index points and in futures points.
   map        the futures mapping the futures points use: in the cash session the one frozen with the plan (that
              source's newest calculation before 9:30 ET, within 30 h); otherwise the calculation's own (`calc_map`)
-  contract, front, roll_week   the contract the futures prices are (Yahoo's continuous series), the active contract
-             after the roll, and the roll-week flag (marketcal)
+  contract, front, roll_week   the contract the futures prices are in (marketcal.chart_contract at the calculation;
+             before 20 Dec 2026 continuous_contract, which kept the expiring one to its expiry), the active contract
+             after the roll at the slot's day, and the roll-week flag (marketcal)
   payload    the paste the publisher froze for that slot, when this source made it (its prov= token: the shown worker
              falls back to OCC + LSE when Tradier fails), with its own calculation time. The publisher calculates at the
              slot, so the paste's calculation can be a pass after it: it is kept beside the row's calculation, never
@@ -343,7 +344,7 @@ def build_row(folder: Path, market: str, source: str, slot: datetime, writer: st
                   "em": {k: em.get(k) for k in ("anchor", "daily_points", "daily_iv", "weekly_points", "weekly_iv")
                          if em.get(k) is not None} or None,
                   "levels": [dict(x, fut=fut(x["index"])) for x in levels(s)]},
-            map=use, calc_map=own, contract=marketcal.continuous_contract(market, asof))
+            map=use, calc_map=own, contract=marketcal.chart_contract(market, asof))
     if late:
         row["rebuilt"] = {"file": row["calc"]["file"] if row["calc"] else None, "on": now.astimezone(timezone.utc).date().isoformat()}
     key = slot.astimezone(marketcal.NY).strftime("%Y-%m-%d %H:%M")
