@@ -16,8 +16,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
+                   : {all: "/api/all", news: "/api/news", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -255,6 +255,7 @@ function setPage(p){
 }
 document.querySelectorAll("#pages button[data-p]").forEach(b => b.onclick = () => setPage(b.dataset.p));
 async function loadNews(){
+  fetchFresh(API.hedging).then(r => r.ok ? r.json() : null).then(j => { hedge = j; renderNews(); }, () => { hedge = null; });
   try { news = await (await fetchFresh(API.news)).json(); }
   catch(e) { news = news || {events: [], error: offline()}; }
   renderNews(); if(data) render();
@@ -491,6 +492,17 @@ function nextHighUSD(){
   return up.find(e => e.impact === "High") || up.find(e => e.impact === "Medium");
 }
 // News: the next high-impact US release, large, with what the options price in today for scale; then the week at a glance
+// the dates that move dealer hedging (News A6): from exchange rules on the server (gexsys/marketcal.py), the next four
+// from today (ET); the full rule behind each one on hover
+let hedge = null;
+function hedgeLine(now){
+  if(!hedge) return "";
+  const today = new Date(now).toLocaleDateString("en-CA", ET);
+  const ds = (hedge.dates || []).filter(d => d.date >= today).slice(0, 4);
+  if(!ds.length) return `<span class="eyebrow">Hedging dates</span><span class="expl">none in the next 45 days</span>`;
+  return `<span class="eyebrow">Hedging dates</span>` + ds.map(d => { const nm = new Date(d.date + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
+    return `<span class="${d.date === today ? "today" : ""}" title="${esc(d.label)}"><b class="m">${esc(nm)}</b> ${esc(d.short)}${d.date === today ? " (today)" : ""}</span>`; }).join("");
+}
 function newsHero(nh, now){
   const em = m => { const w = data && data.workers.find(x => x.market === m && x.result); const M = w && (w.result.mapped || w.result.summary);
     const e = M && M.extras && M.extras.expected_move; const d = e && (e.daily_points_fut ?? e.daily_points); return d ? `${m} ±${num(d, 0)}` : null; };
@@ -514,6 +526,7 @@ function renderNews(){
   };
   opt("impactF", impactF, [["high","High"],["med","High + Medium"],["all","All"]], "imp");
   opt("curF", curF, [["USD","USD"],["all","All currencies"]], "cur");
+  $("hedgeLine").innerHTML = hedgeLine(Date.now());          // from the rules: shown even when the calendar feed fails
   if(!news){ return; }
   const now = Date.now(), evs = (news.events || []).filter(newsFilter);
   const next = evs.find(e => Date.parse(e.time) > now);
@@ -1567,7 +1580,9 @@ const HELP = {
   regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
-    body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>`},
+    body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>
+      <p><b>Hedging dates</b>: the next days on which a large block of options expires or resets, so dealer hedging and the levels change. Monthly options expire on the third Friday (in March, June, September and December that is quad witching, when the S&P 500 and Nasdaq-100 also rebalance at the close); VIX expires on the Wednesday 30 days before the next month's third Friday, at the 9:30 AM open; ES and NQ roll 8 days before the quarterly expiry; the JPMorgan Hedged Equity collar, a large SPX options position, resets on the last trading day of each quarter. All from exchange rules and the holiday calendar, nothing fetched; holidays move a date to the trading day before. Point at a date for its rule.</p>`,
+    watch: ["Quad witching and the collar reset = the biggest one-day changes in positioning"]},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",
     body: `<p>Yellow tags flag market words (tariffs, the Fed, China, oil). Bullish/bearish is a keyword guess, shown only when clear: read the post before acting.</p>`},
   indicator: {title: "INTRAQ indicator", tldr: "The TradingView script that draws these levels on your chart.",

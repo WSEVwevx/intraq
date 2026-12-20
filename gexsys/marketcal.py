@@ -313,3 +313,55 @@ def option_expiry_time(d: date, root: str) -> datetime:
     if r in AM_SETTLED_ROOTS or r in FUTURES_QUARTERLY_ROOTS:
         return datetime.combine(d, time(9, 30), NY)
     return datetime.combine(d, rth_close(d), NY)
+
+
+# ---- the hedging calendar (News A6, owner 19 Dec 2026): dates that move dealer hedging, from rules only -------------
+QUARTER_MONTHS = (3, 6, 9, 12)
+
+
+def vix_expiry(year: int, month: int) -> date:
+    """Cboe's VIX futures and options settlement date for the `month` contract: the Wednesday 30 days before the third
+    Friday of the next month (that month's SPX expiry); 30 days before the trading day before that Friday when the
+    Friday is an exchange holiday; the trading day before the Wednesday when the Wednesday is one (Cboe VIX futures
+    contract specifications). March 2025: Good Friday 18 Apr, so Tuesday 18 Mar."""
+    ny, nm = (year + 1, 1) if month == 12 else (year, month + 1)
+    f = third_friday(ny, nm)
+    if not is_trading_day(f):
+        f = previous_trading_day(f)
+    d = f - timedelta(days=30)
+    return d if is_trading_day(d) else previous_trading_day(d)
+
+
+def quarter_end(year: int, month: int) -> date:
+    """The last trading day of a quarter's last month (`month` in 3, 6, 9, 12)."""
+    d = (date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)) - timedelta(days=1)
+    return d if is_trading_day(d) else previous_trading_day(d)
+
+
+HEDGING_SHORT = {"opex": "monthly expiry", "quad": "quad witching", "vix": "VIX expiry", "roll": "futures roll",
+                 "collar": "JPM collar reset"}
+HEDGING_KINDS = {
+    "opex": "monthly options expiry",
+    "quad": "quad witching: stock and index options and futures expire; S&P 500 and Nasdaq-100 rebalance at the close",
+    "vix": "VIX expiry (settles at the 9:30 AM open)",
+    "roll": "futures roll: ES and NQ volume moves to the next quarter",
+    "collar": "quarter end: the JPMorgan Hedged Equity collar resets (a large SPX options position)",
+}
+
+
+def hedging_dates(today: date, days: int = 45) -> list[dict]:
+    """[{date, kind, short, label}] from today to today + days, oldest first; days on which two fall are listed once each.
+    Monthly options expire on the third Friday, the trading day before it when that is a holiday; in March, June,
+    September and December that is quad witching. The roll is roll_date (8 days before the quarterly expiry)."""
+    end = today + timedelta(days=days)
+    out = []
+    y, m = today.year, today.month
+    for _ in range(days // 28 + 3):
+        q = m in QUARTER_MONTHS
+        cands = [(quarterly_expiry(y, m), "quad" if q else "opex"), (vix_expiry(y, m), "vix")]
+        if q:
+            cands += [(roll_date(y, m), "roll"), (quarter_end(y, m), "collar")]
+        out += [{"date": d.isoformat(), "kind": k, "short": HEDGING_SHORT[k], "label": HEDGING_KINDS[k]}
+                for d, k in cands if today <= d <= end]
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return sorted(out, key=lambda e: (e["date"], list(HEDGING_KINDS).index(e["kind"])))

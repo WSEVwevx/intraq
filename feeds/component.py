@@ -31,6 +31,14 @@ def _state_dir() -> Path:
     return Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "gexsys"
 
 
+def hedging(now: Optional[datetime] = None) -> dict:
+    """The dates that move dealer hedging, from exchange rules (gexsys/marketcal.py hedging_dates): no outside source."""
+    from gexsys import marketcal
+    now = now or datetime.now(marketcal.NY)
+    return {"as_of": now.isoformat(), "source": "exchange rules (gexsys/marketcal.py)",
+            "dates": marketcal.hedging_dates(now.astimezone(marketcal.NY).date())}
+
+
 def _write(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, default=str), encoding="utf-8")
@@ -108,6 +116,7 @@ class FeedsComponent:
 
     def routes(self) -> dict:
         return {"/api/news": lambda q: (200, self.calendar.get()),
+                "/api/hedging": lambda q: (200, hedging()),
                 "/api/posts": lambda q: (200, self.posts.get()),
                 "/api/quotes": lambda q: (200, self.quotes.get()),
                 "/api/screener": lambda q: (200, self.screener.get()),
@@ -200,6 +209,7 @@ class FeedsComponent:
         posts = self._posts = self._posts or Posts(cache_path=state / "truth_posts.json")
         news = cal.get()
         _write(data / "news.json", news)
+        _write(data / "hedging.json", hedging())
         keep_copy(news, state / "calendar")      # for the history archive: the copy current before each 09:30
         _write(data / "posts.json", posts.get())
         _write(data / "quotes.json", self.quotes.get())

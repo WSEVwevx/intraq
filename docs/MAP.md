@@ -51,7 +51,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
 | `gexsys/levels.py` | level selection from a GexResult |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
-| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times |
+| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
 | `gexsys/models.py` | the typed data model |
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
@@ -83,7 +83,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 ### feeds
 | File | Owns |
 |---|---|
-| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
+| `feeds/component.py` | routes `/api/news` `/api/hedging` (the News page's hedging dates, from `marketcal`) `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `hedging.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
 | `feeds/drivers.py` | Screener: the stocks that move NQ and ES; earnings dates from Robinhood and Nasdaq.com merged by `merge_earnings` ("est." until the company confirms); `HONEST`, the User-Agent every api.nasdaq.com request sends |
 | `feeds/forexfactory.py` | the economic calendar |
 | `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts (`install()` refuses them at name lookup for every fetch once the app serves) |
