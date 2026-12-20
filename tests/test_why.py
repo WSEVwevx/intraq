@@ -94,6 +94,7 @@ class Offer(unittest.TestCase):
         self.assertEqual(got["unit"], CFG.unit)
         self.assertIn("CW", got["levels"])
         self.assertIsNone(why.offer("NQ-T", ra, sa, CFG, xa))                # an older pass never explains a newer
+        self.assertEqual(why._PREV["NQ-T"].asof, xb["asof"])                 # nor replaces it (a catch-up rebuild)
         self.assertIsNone(why.offer("ES-T", rb, sb, CFG, xb))                # each market and source on its own
 
     def test_futures_points_for_prices_only(self):
@@ -125,6 +126,19 @@ class Feed(unittest.TestCase):
     def test_a_split_against_another_snapshot_is_dropped(self):
         ch = [c for c in session.changes(self.snaps(prev_ok=False)) if c["what"] == "CW"]
         self.assertNotIn("why", ch[0])
+
+
+
+class Pipeline(unittest.TestCase):
+    def test_the_split_is_saved_with_the_summary_and_never_costs_a_pass(self):
+        from unittest import mock
+        from tests import golden
+        with mock.patch.object(why, "offer", return_value={"prev": "x", "levels": {"CW": {}}}):
+            self.assertEqual(golden.run()["summary"]["why"], {"prev": "x", "levels": {"CW": {}}})
+        with mock.patch.object(why, "offer", side_effect=RuntimeError("boom")), self.assertLogs("gexsys.pipeline", "ERROR"):
+            r = golden.run()
+        self.assertNotIn("why", r["summary"])
+        self.assertNotEqual(r["summary"]["status"], "UNAVAILABLE")
 
 
 if __name__ == "__main__":

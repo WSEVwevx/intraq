@@ -463,6 +463,44 @@ guarantee any price behaviour.
 - the concentration shift: the total-variation distance between normalized |net|-by-strike
   distributions (0 = identical, 1 = disjoint).
 
+### Why a level moved (`gexsys/why.py`, 19 Dec 2026)
+
+Each change on "What changed today" (a watched level that moved and held for two snapshots, `gexsys/session.py`)
+carries a split against the pass just before it, of the same market and source. The app keeps the previous pass's
+engine rows in memory; the two passes are compared one input at a time, in this fixed order, and the parts add up to
+the whole change exactly:
+
+| Step | State | Part |
+|---|---|---|
+| X0 | the previous pass as it was | |
+| X1 | X0 with the new pass's open interest, contract by contract | open interest = m(X1) − m(X0) |
+| X2 | X1 at the new reference price | price = m(X2) − m(X1) |
+| X3 | X2 with the new ETF conversion (strikes, open interest, grouping) | ETF conversion = m(X3) − m(X2) |
+| X4 | the new pass as it is | IV and time = m(X4) − m(X3) |
+
+- **m** is the measure that picked the level, at the strike itself: net gamma (C1, C2, P1, P2, first expiry), total
+  gamma (Ab1, first expiry), call or put gamma (the walls, every expiry in the basket); for zero gamma and the 0DTE
+  flip, the crossing itself (the engine's grid, profile and nearest-crossing rule). A ranked level also counts
+  neighbouring strikes within a band; the split is of the strike's own gamma. A strike level is split at both
+  strikes: the new one and the one it left.
+- Every contract is repriced with the engine's own terms (`engine.profile_term`: sticky strike, its IV, time to expiry
+  and forward). X0 and X4 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
+  crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. So does a first-expiry
+  level when the first expiry changed between the passes.
+- An ETF option in index terms has strike = its own × ratio and open interest = its own ÷ ratio
+  (`gexsys/providers/common.py`): in X1 it takes the new pass's own open interest in the previous conversion (open
+  interest × strike is the same in every conversion), so a moved ratio lands in the ETF part, never in open
+  interest. A contract that joined or left the engine's rows (an expiry that ended, a new listing, open interest
+  that went to zero) moves in the last part.
+- Tradier's open interest is fixed for the session (17 Dec 2026: 0 of 5,278 NDX contracts changed between 2:47 and
+  3:59 PM ET), so during the session the open-interest part is zero; the page then says "open interest unchanged".
+- First run, 18 Dec 2026 replayed from the saved Tradier responses (NDX, 11 pairs of passes about 10 minutes apart):
+  64 level changes, every one split, parts adding up within 5e-15 of the whole. The call wall moving between 27,920
+  and 27,925 came from the ETF conversion: QQQ options grouped onto the other strike as the ratio moved.
+- Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
+  site, which runs each pass on its own. The page counts the changes without one. Tested in `tests/test_why.py` and
+  `tests/test_why_page.py`.
+
 ## 11. Mapping to futures
 
 See `gexsys/mapping.py`. Methods:

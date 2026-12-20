@@ -32,6 +32,7 @@ from __future__ import annotations
 import math
 import threading
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional
 
 from . import engine as eng
@@ -203,6 +204,10 @@ def explain(a: Pass, b: Pass) -> dict:
     return out
 
 
+def _t(iso: str) -> datetime:
+    return datetime.fromisoformat(iso)
+
+
 def why_points(entry: dict, factor: float, offset: float = 0.0) -> dict:
     """An entry for the page in futures terms, with the change's own mapping: prices (the reference before and after,
     a crossing before and after) x factor + offset, a crossing's parts (differences) x factor; a strike entry's values
@@ -225,8 +230,10 @@ def offer(key: str, res, snap, cfg, summary: dict) -> Optional[dict]:
     cur = Pass(summary["asof"], res.spot, res.rows, snap, cfg, n.get("expiration"), key_levels(summary))
     with _LOCK:
         prev = _PREV.get(key)
+        if prev is not None and _t(prev.asof) >= _t(cur.asof):
+            return None          # an older or repeated pass (a catch-up rebuild, an audit replay) never replaces a newer
         _PREV[key] = cur
-    if prev is None or prev.asof >= cur.asof:
+    if prev is None:
         return None
     got = explain(prev, cur)
     return {"prev": prev.asof, "unit": cfg.unit, "px": [prev.spot, cur.spot], "levels": got} if got else None
