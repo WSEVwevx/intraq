@@ -5,11 +5,14 @@ Shares only the raw input with gexsys/bias.py: each market's newest levels resul
 the page's Bias reads) and every snapshot this PC saved in the last --days days (<root>/snapshots/<M>-<SOURCE>/<day>/,
 index points, as the plans read them). This file's own code (bias() below: the standard library and the exchange
 calendar only, never gexsys/bias.py) recomputes each Bias and compares it with:
-  live       what the page shows now (result.bias in /api/all)
+  live       the engine's Bias for the page's levels at computed_at (the claim), and what the page shows
+             (result.bias in /api/all) against that claim in every field that does not depend on the clock: the
+             engine made it a few milliseconds before computed_at, so its path, cone and session start may differ
   snapshot   the engine's Bias for that snapshot at its own asof (gexsys.bias.compute, the claim)
 Tolerance, fixed before running: categorical fields exact; numbers exact after their rounding (2 decimals); a
 one-unit difference in the last digit whose unrounded value sits within 1e-9 of a .5 boundary is reported as a
-rounding tie, never as a match. First run, 19 Dec 2026: 2565 items (2 live, 2563 snapshots), all match.
+rounding tie, never as a match. First run, 19 Dec 2026: 630 readings (2 live), all match; the verifier's own
+one-off recount of 2,565 readings (its SPEC.md, the same code) matched too.
 Prints ALL MATCH, or each mismatch; SKIP when neither the app nor any snapshot is there.
 """
 from __future__ import annotations
@@ -294,6 +297,18 @@ def snapshots(root: Path, days: int, now: datetime):
                     yield f"{folder.name}/{day.name}/{f.name}", s
 
 
+CLOCK_FREE = ("bias", "confidence", "score", "side", "sigma_from_zero_gamma", "target", "range", "day_type", "factors")
+
+
+def shown_vs_engine(name: str, shown, engine_now) -> list[str]:
+    """The page's Bias against the engine's for the same levels, in the fields the clock cannot move."""
+    if shown is None or engine_now is None:
+        return [] if shown is engine_now else [f"{name} shown: {'none' if shown is None else 'a result'} vs engine "
+                                               f"{'none' if engine_now is None else 'a result'}"]
+    return [f"{name} shown {k}: {shown.get(k)!r} vs engine {engine_now.get(k)!r}" for k in CLOCK_FREE
+            if json.dumps(shown.get(k)) != json.dumps(engine_now.get(k))]
+
+
 def check(items) -> tuple[int, list, list]:
     """items: (name, L, now, claim). Returns (count, mismatches, ties)."""
     n, bad, ties = 0, [], []
@@ -313,14 +328,17 @@ def main(argv=None) -> int:
     ap.add_argument("--days", type=int, default=3)
     a = ap.parse_args(argv)
     from gexsys import bias as engine                  # the claim only: never used by the recount
-    items = []
+    items, shown_bad = [], []
     try:
         with urllib.request.urlopen(a.url + "/api/all", timeout=20) as f:
             for w in json.load(f).get("workers") or []:
                 r = w.get("result") or {}
                 L = r.get("mapped") or r.get("summary")
                 if L and r.get("computed_at"):
-                    items.append((f"live {w.get('market')}", L, datetime.fromisoformat(r["computed_at"]), r.get("bias")))
+                    t, name = datetime.fromisoformat(r["computed_at"]), f"live {w.get('market')}"
+                    claim = engine.compute(L, t)
+                    shown_bad += shown_vs_engine(name, r.get("bias"), claim)
+                    items.append((name, L, t, claim))
     except (urllib.error.URLError, OSError, ValueError) as e:
         print(f"live: the app does not answer at {a.url} ({getattr(e, 'reason', e)}); snapshots only")
     root = a.root or default_root()
@@ -333,6 +351,7 @@ def main(argv=None) -> int:
         print("SKIP: no live answer and no saved snapshot")
         return 0
     n, bad, ties = check(items)
+    bad = shown_bad + bad
     for b in bad[:60]:
         print("MISMATCH", b)
     for t in ties[:20]:

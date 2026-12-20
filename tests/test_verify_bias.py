@@ -54,6 +54,15 @@ class AgainstTheEngine(unittest.TestCase):
         wrong = [(n, L, t, dict(c, target=round(c["target"] + 0.01, 2))) for n, L, t, c in items[:3]]
         self.assertEqual(len(V.check(wrong)[1]), 3)
 
+    def test_the_shown_bias_is_checked_without_the_clock(self):
+        L, t = levels(), datetime(2026, 12, 18, 9, 29, 59, tzinfo=NY)
+        shown, later = engine.compute(L, t), engine.compute(L, t + timedelta(seconds=2))   # either side of the open
+        self.assertNotEqual(shown["session"], later["session"])
+        self.assertEqual(V.shown_vs_engine("live NQ", shown, later), [])
+        self.assertEqual(len(V.shown_vs_engine("live NQ", dict(shown, target=shown["target"] + 1), later)), 1)
+        self.assertEqual(len(V.shown_vs_engine("live NQ", None, later)), 1)
+        self.assertEqual(V.shown_vs_engine("live NQ", None, None), [])
+
     def test_a_tie_is_reported_never_matched(self):
         self.assertTrue(V.is_tie(1.005000000000))
         self.assertFalse(V.is_tie(1.004))

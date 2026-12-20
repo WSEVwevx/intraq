@@ -420,7 +420,7 @@ reason is shown.
 - A ±1σ·√(elapsed/session) cone. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`; recounted with independent code by `tools/verify_bias.py` (the live Bias and every
-snapshot of the last 3 days; first run 19 Dec 2026: 2,565 readings, all match).
+snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match).
 
 **Study bias v1** (`studies/bias/v1.json`, `gexpro/bias_study.py`, 19 Dec 2026). Every graded session of the OCC
 estimate's record, 25 Nov to 18 Dec 2026 (17 a market), replayed from its archived 9:30 AM ET snapshot with the call
