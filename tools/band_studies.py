@@ -1,4 +1,4 @@
-"""The level-band studies (studies/band_width/v1.json, studies/pin_forecast/v1.json): how many sessions each has.
+"""The level-band studies (studies/band_width/v2.json, studies/pin_forecast/v1.json): how many sessions each has.
 
 Each study reports 'too few (n)' with no test until it reaches its definition's min_n; the graded statistics are
 built and run (with the verifier) once a study has that many sessions. One line per study and chain.
@@ -20,8 +20,11 @@ from gexsys.quant.edge import band_sessions, pin_sessions  # noqa: E402  (the Qu
 HERE = Path(__file__).resolve().parents[1]
 
 
+VERSIONS = {"band_width": 2, "pin_forecast": 1}     # the definitions counted now (band_width v2: bands-v2 rows)
+
+
 def definition(name: str) -> tuple[dict, str]:
-    raw = (HERE / "studies" / name / "v1.json").read_bytes()
+    raw = (HERE / "studies" / name / f"v{VERSIONS[name]}.json").read_bytes()
     return json.loads(raw), hashlib.sha256(raw).hexdigest()[:12]
 
 
@@ -33,11 +36,11 @@ def main(argv=None) -> int:
     for name, found in (("band_width", band_sessions(root)), ("pin_forecast", pin_sessions(root))):
         d, h = definition(name)
         if not found:
-            print(f"{name} v1 ({h}): too few (0) - no sessions yet; minimum {d['statistics']['min_n']}")
+            print(f"{name} v{VERSIONS[name]} ({h}): too few (0) - no sessions yet; minimum {d['statistics']['min_n']}")
         for (m, c), days in sorted(found.items()):
             n = len(days)
             verdict = f"too few ({n})" if n < d["statistics"]["min_n"] else f"{n} sessions: ready to grade"
-            print(f"{name} v1 ({h}) {m} {c}: {verdict}; minimum {d['statistics']['min_n']}; through {days[-1]}")
+            print(f"{name} v{VERSIONS[name]} ({h}) {m} {c}: {verdict}; minimum {d['statistics']['min_n']}; through {days[-1]}")
     return 0
 
 

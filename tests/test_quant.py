@@ -585,7 +585,18 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v8.json", "quant-v8"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v9.json", "quant-v9"))
+        # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
+        v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
+        self.assertEqual(v9["version"], 9)
+        for k in v8:
+            if k not in ("version", "written", "changes", "edge"):
+                self.assertEqual(v9[k], v8[k], k)
+        self.assertEqual({k: v for k, v in v9["edge"].items() if k != "band_width"},
+                         {k: v for k, v in v8["edge"].items() if k != "band_width"})
+        self.assertEqual(v9["edge"]["band_width"], {"file": "studies/band_width/v2.json", "min_n": 40})
+        own = json.loads((ROOT / v9["edge"]["band_width"]["file"]).read_text(encoding="utf-8"))["statistics"]["min_n"]
+        self.assertEqual(v9["edge"]["band_width"]["min_n"], own)
 
 
 if __name__ == "__main__":

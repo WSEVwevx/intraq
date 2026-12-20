@@ -50,6 +50,7 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
     bid/ask first (IV is unchanged by the scaling)."""
     strikes = sorted(set(index_strikes) if index_strikes else {c.strike for c in index_contracts})
     out: list[OptionContract] = []
+    rate = risk_free_rate()
     for c in etf_contracts:
         # no IV, or a placeholder above 500% (stress test B1: the engine then dropped it, and with it the quote
         # that could have given a real one): solve from the bid / ask, in the ETF's own terms
@@ -57,9 +58,12 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
             yrs = (c.expiration - asof).total_seconds() / (365.0 * 86400)
             iv = None
             if yrs > 0:
-                iv = pricing.implied_vol(c.mid, etf_spot, c.strike, yrs, risk_free_rate(), etf_q,
+                iv = pricing.implied_vol(c.mid, etf_spot, c.strike, yrs, rate, etf_q,
                                          c.option_type == OptionType.CALL, pricing.QUOTE_TOL, pricing.QUOTE_MAX_VOL_ERR)
-            c = replace(c, iv=iv if iv and iv <= 5.0 else None)
+            ok = bool(iv and iv <= 5.0)
+            # the quote it came from, for the level bands' IV draws (a two-sided quote only: a 0.00 bid is no market)
+            quote = (c.bid, c.ask, etf_spot, c.strike, yrs, rate, etf_q) if ok and (c.bid or 0) > 0 else None
+            c = replace(c, iv=iv if ok else None, etf_quote=quote)
         k = c.strike * ratio
         out.append(replace(c, symbol=f"{c.symbol}@{index_key}", strike=k, group_strike=group_strike(strikes, k),
                            multiplier=index_multiplier,

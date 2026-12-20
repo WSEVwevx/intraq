@@ -69,6 +69,9 @@ class OptionContract:
                                            # gamma is unchanged by the conversion)
     vendor_iv: Optional[float] = None      # the vendor's own IV kept beside a quote-solved one (Tradier: ORATS),
                                            # the fallback when the quote fails the V5 filter
+    etf_quote: Optional[tuple] = None      # a converted ETF option whose IV merge_etf solved from its own mid: that
+                                           # quote in the ETF's terms (bid, ask, ETF price, strike, T years, rate, q),
+                                           # drawn by the level bands (gexsys/bands.py); the engine never reads it
 
     @property
     def level_strike(self) -> float:

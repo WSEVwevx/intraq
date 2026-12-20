@@ -41,11 +41,11 @@ from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v8.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v9.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v8"
+VERSION = "quant-v9"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often

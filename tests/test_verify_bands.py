@@ -1,0 +1,128 @@
+"""tools/verify_bands.py: its recount (the verifier's, written from docs/METHODOLOGY.md 4f alone) agrees with
+gexsys.bands.compute on a synthetic Tradier pass with every group on, and it catches a changed band. Tolerances are
+the tool's, fixed before the first run: seed, counts and strike levels exact; ZG and flip relative 1e-6."""
+import copy
+import dataclasses
+import json
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import numpy as np  # noqa: F401
+except ImportError:                    # GitHub's test runner has no numpy: the bands are local only
+    np = None
+NEEDS_NP = unittest.skipIf(np is None, "numpy is not installed")
+
+from gexsys import bands as B, engine, levels  # noqa: E402
+from gexsys.extras import compute_extras  # noqa: E402
+from gexsys.providers.common import merge_etf  # noqa: E402
+from gexsys.providers.synthetic import make_chain  # noqa: E402
+import test_bands as TB  # noqa: E402  (its OCC-file and snapshot helpers)
+import verify_bands as V  # noqa: E402
+
+
+def chain():
+    """The synthetic SPX chain at 11:00 ET Tue 20 Oct 2026 on the Tradier path (IVs from the quotes, on the parity
+    forward) with SPY options merged as the provider does (merge_etf: their IVs solved from their own quotes, ratio
+    10), through the engine, the summary and the extras: a calculation the app could have made."""
+    snap = make_chain("SPX", n_strikes=60)
+    snap = dataclasses.replace(snap, contracts=[dataclasses.replace(c, iv=None) for c in snap.contracts])
+    etf = make_chain("SPY", spot=snap.spot / 10.0, n_strikes=60)
+    conv = merge_etf(snap.contracts, [dataclasses.replace(c, iv=None) for c in etf.contracts], 10.0, "SPX", 100.0,
+                     etf_spot=snap.spot / 10.0, asof=snap.fetched_at, etf_q=0.013)
+    snap = dataclasses.replace(snap, contracts=snap.contracts + conv, etf_ratio=10.0)
+    cfg = engine.EngineConfig(recompute_greeks="always", forward_math=True)
+    res = engine.compute(snap, cfg)
+    sm = levels.summarize(res)
+    sm["extras"] = compute_extras(snap, cfg, res)
+    return snap, cfg, res, sm
+
+
+def synthetic(tmp: Path):
+    """chain(); OCC files for Thu 15, Fri 16 and Mon 19 Oct (two pairs, a weekend inside the second) with 5% more open
+    interest each session, their cash-session prices, and two ETF ratios saved earlier that day (one after it)."""
+    snap, cfg, res, sm = chain()
+    occ, snaps = tmp / "occ_raw", tmp / "snapshots"
+    sessions = (date(2026, 10, 15), date(2026, 10, 16), date(2026, 10, 19))
+    for i, s in enumerate(sessions):
+        nxt = s + timedelta(days=1)
+        TB.occ_file(occ / f"{nxt:%Y%m%d}", "occ_SPX-%012d.txt.gz" % i, s, round(1000 * 1.05 ** i),
+                    datetime(nxt.year, nxt.month, nxt.day, 1, 0, tzinfo=timezone.utc))
+        TB.snapshot(snaps, "ES-OCCLSE", TB.et(s.year, s.month, s.day, 9, 45), ref_price=res.spot,
+                    extras={"expected_move": {"daily_points": 0.01 * res.spot}})
+    TB.snapshot(snaps, "ES-TRADIER", TB.et(2026, 10, 20, 9, 40), etf_ratio=10.02)
+    TB.snapshot(snaps, "ES-TRADIER", TB.et(2026, 10, 20, 10, 20), etf_ratio=9.985)
+    TB.snapshot(snaps, "ES-TRADIER", TB.et(2026, 10, 20, 11, 30), etf_ratio=9.5)      # after the pass: never read
+    return snap, cfg, res, sm, occ, snaps
+
+
+@NEEDS_NP
+class Recount(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        snap, cfg, res, sm, occ, snaps = synthetic(Path(cls.tmp.name))
+        oi = B.oi_history(occ, snaps, "ES", "SPX", res.asof)
+        rr = B.ratio_range(snaps, "ES", "tradier", res.asof, snap.etf_ratio)
+        cls.oi, cls.rr = oi, rr
+        cls.claim = json.loads(json.dumps(B.compute(res, snap, cfg, sm, "ES", oi_hist=oi, ratio_range=rr)))
+        inp = V.inputs("ES", res, snap, cfg, sm, {"occ_raw": str(occ), "price_snapshots": str(snaps),
+                                                  "ratio_snapshots": str(snaps)})
+        cls.inp = json.loads(json.dumps(dict(inp, chain="tradier")))       # as plain JSON, as the tool dumps it
+        cls.mine = V.recount(copy.deepcopy(cls.inp))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_every_group_is_on(self):
+        self.assertEqual(self.claim["status"], "ok")
+        self.assertEqual([p["to"] for p in self.oi["pairs"]], ["2026-10-16", "2026-10-19"])
+        self.assertEqual(self.rr, (9.985, 10.02, 2))
+        g = self.claim["groups"]
+        self.assertTrue(g["oi"]["on"] and g["iv"]["on"] and g["ratio"]["on"], g)
+        self.assertGreater(g["iv"]["etf_quoted"], 0)
+
+    def test_the_recount_matches_the_engine(self):
+        self.assertEqual(V.compare(self.claim, self.mine), [])
+
+    def test_a_changed_band_or_seed_is_caught(self):
+        lvl = next(k for k, v in self.claim["levels"].items() if v.get("p10") is not None)
+        bad = copy.deepcopy(self.claim)
+        bad["levels"][lvl]["p10"] += 1.0
+        self.assertTrue(any(lvl in p for p in V.compare(bad, self.mine)), V.compare(bad, self.mine))
+        bad = copy.deepcopy(self.claim)
+        bad["seed"] += 1
+        self.assertTrue(V.compare(bad, self.mine))
+
+
+class Harness(unittest.TestCase):
+    def test_no_row_and_no_saved_day_are_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(V.check_live(Path(tmp), "NQ", 1, None), (0, 0, 1))
+            self.assertEqual(V.check_replay(Path(tmp), "ES", "newest", "last", 1000, None), (0, 0, 1))
+            self.assertEqual(V.main(["--root", tmp]), 0)
+
+    def test_only_bands_v2_rows_are_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "bands" / "ES-tradier"
+            d.mkdir(parents=True)
+            rows = [{"version": "bands-v1", "status": "ok", "asof": "a"}, {"version": "bands-v2", "status": "ok", "asof": "b"},
+                    {"version": "bands-v2", "status": "unavailable", "asof": "c"}, {"version": "bands-v2", "status": "ok", "asof": "d"}]
+            (d / "20261221.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
+            self.assertEqual([r["asof"] for r in V.live_rows(Path(tmp), "ES", 5)], ["d", "b"])
+            self.assertEqual([r["asof"] for r in V.live_rows(Path(tmp), "ES", 1)], ["d"])
+
+    def test_the_provider_clock_gives_back_the_asof(self):
+        t = datetime(2026, 12, 18, 18, 45, 13, 880891, tzinfo=timezone.utc)
+        self.assertEqual(datetime.fromtimestamp(V._clock_at(t)(), timezone.utc), t)
+
+
+if __name__ == "__main__":
+    unittest.main()

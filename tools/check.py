@@ -19,9 +19,11 @@
              (tools/verify_bias.py)
   gauges     the Cockpit gauges recounted from the live answer, against the page's own code run in node
              (tools/verify_gauges.py)
+  bands      the newest level-band row per market redrawn with independent code (tools/verify_bands.py); with no
+             bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   site       the hosted website's data files: present, filled in, and recent
 
---quick skips the live checks (math, basis, smile, audit, track, heatmap, bias, gauges, site). Exits 1 if anything failed.
+--quick skips the live checks (math, basis, smile, audit, track, heatmap, bias, gauges, bands, site). Exits 1 if anything failed.
 --only=a,b runs only the named steps (the app's math check runs each recount step this way: gexpro/mathcheck.py).
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
@@ -184,6 +186,24 @@ def ledger():
     return run(["tools/verify_ledger.py", "--root", str(base)], "ALL MATCH")
 
 
+def bands():
+    """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
+    Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
+    replayed on today's code with its first pass before it (the ETF ratios). No Tradier data here is a SKIP."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
+        return None, "SKIP no Tradier responses saved on this PC"
+    ok, out = run(["tools/verify_bands.py", "--root", str(base)], "ALL MATCH")
+    if out.strip().splitlines()[-1:] and out.strip().splitlines()[-1].startswith("SKIP"):
+        skipped = " | ".join(l for l in out.splitlines() if l.startswith("SKIP"))
+        rok, rout = run(["tools/verify_bands.py", "--root", str(base), "--replay", "newest", "--at", "last",
+                         "--every", "1000"], "ALL MATCH")
+        if rout.strip().splitlines()[-1:] and rout.strip().splitlines()[-1].startswith("SKIP"):
+            return None, "SKIP " + skipped
+        return rok, f"live rows: {skipped}\nreplayed on the current code:\n{rout}"
+    return ok, out
+
+
 def skippable(args: list, want: str):
     """A recount whose last line starts with SKIP (no app, no saved data, no node) is a SKIP, never a pass."""
     ok, out = run(args, want)
@@ -214,6 +234,7 @@ def main() -> int:
                   ("ledger", ledger),
                   ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
+                  ("bands", bands),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
     if only:

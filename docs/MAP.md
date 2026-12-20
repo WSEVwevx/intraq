@@ -209,7 +209,7 @@ All append-only: never rewrite them.
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per clock minute, smallest X-Ratelimit-Available, non-200s and quota violations, V1-V4 tallies, V3 at 10:00 / 12:00 / 15:30 ET, disk per day; fetches nothing |
 | `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
-| `tools/band_studies.py` | the level-band studies (band_width, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
+| `tools/band_studies.py` | the level-band studies (band_width v2 on bands-v2 rows, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
 | `tools/verify_golden.py` | the golden case recounted from docs/METHODOLOGY.md alone (no app code): writes `tests/fixtures/golden/expected.json`, which `tests/test_golden.py` holds the engine to (1e-9) |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
@@ -224,6 +224,8 @@ All append-only: never rewrite them.
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the four Cockpit gauges recounted from the live answer with their own formulas, against the page's own `ckGauges` run in node (`tools/check.py` step gauges) |
+| `tools/bands_recount.py` | the bands recount itself, written by the verifier from docs/METHODOLOGY.md 4f alone (numpy, the standard library and the calendar; never `gexsys/bands.py`): `recount(inputs)`, `compare(claim, mine)` |
+| `tools/verify_bands.py` | the level bands recounted (the verifier's own code from docs/METHODOLOGY.md 4f): the newest bands-v2 row per market, its calculation rebuilt from the saved Tradier answers; `--replay newest --at last` a saved session's pass on today's code (`tools/check.py` step bands) |
 | `tools/verify_ledger.py` | independent recount of every levels-ledger row this PC wrote from the snapshot it names: values, futures points, the newest usable calculation at or before the slot, the mapping frozen before 9:30 (`tools/check.py` step ledger) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |
