@@ -22,6 +22,7 @@ from .models import to_jsonable
 from .pipeline import run_once
 from .providers.base import AuthError
 from .storage import SnapshotStore
+from .why import why_points
 
 log = logging.getLogger("gexsys.service")
 
@@ -190,7 +191,8 @@ class MarketWorker(threading.Thread):
         opened = session.open_levels(snaps, now)
         stats = self._stats(folder, now, f, o)
         chg = [{k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
-               {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))}) for c in session.changes(snaps)]
+               {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))})
+               | ({"why": why_points(c["why"], *own(c["map"]))} if c.get("why") else {}) for c in session.changes(snaps)]
         op = own(opened["map"]) if opened else None
         r["session"] = {"changes": chg, "since": since.isoformat(),
                         "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} if opened else None,

@@ -1639,7 +1639,10 @@ const HELP = {
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives the distance in points and in expected moves (σ). A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
   changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
-    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>`},
+    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>
+      <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into five parts that add up to the whole. They are taken one at a time in a fixed order: <b>contracts in or out</b> first for the ones that left (an expiry that ended, open interest gone: taken out at the old price, so they never count as price), then <b>open interest</b> (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), then the contracts that joined (a new listing, added to <b>contracts in or out</b>), and last <b>IV and time</b> (the remaining contracts' new IV, time to expiry and forward). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
+      <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points; their price part is always near zero, because the crossing is found over a range of prices from the positions themselves, not from where price stands. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
+    watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Contracts in or out = an expiry ended or a listing was added", "Open interest unchanged = the move came from price, IV and time"]},
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
@@ -3965,16 +3968,42 @@ function renderPlan(w){
     <div class="expl">Levels and zones from the first expiry, the same as the indicator's C / P / Ab; the regime counts every expiry. A plan, not a prediction: news can override any level.</div>`;
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
-  const ch = S.changes || [];
+  const ch = S.changes || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why).length;
   const at = x => tmET(Date.parse(x));
   const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 AM open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
     + (ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
           <span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>
-          ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+          ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}${whyText(c) ? `<span class="chg-why m">${esc(whyText(c))}</span>` : ""}</div>`; }).join("")
+      + (nosplit ? `<div class="chg-why-na">${nosplit} of ${ch.filter(c => c.what !== "regime").length} level changes have no split: the pass before them is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level held another value, or none, in the snapshot just before.</div>` : "")
       : `<div class="expl">No level has moved since ${esc(since)}.</div>`);
   $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
+}
+
+// why a level moved (gexsys/why.py): one change split into open interest, price, the ETF conversion, contracts in or out,
+// and IV and time,
+// largest first; a strike level's own gamma at its new strike and at the one it left, a crossing's points
+const WHY_PART = {oi: "open interest", price: "price", etf: "ETF conversion", chain: "contracts in or out", iv_time: "IV and time"};
+const WHY_MEASURE = {net: "net gamma", abs: "total gamma", call: "call gamma", put: "put gamma"};
+function whyText(c){
+  const w = c && c.why;
+  if(!w) return null;
+  if(w.unavailable) return "Split unavailable: " + w.unavailable + ".";
+  const px = Array.isArray(w.px) && w.px.length === 2 ? w.px[1] - w.px[0] : null, amt = x => money(x).replace(/^\+/, "");
+  const parts = (e, pts) => {
+    const shown = ["oi", "price", "etf", "chain", "iv_time"].filter(k => e[k] != null && Math.abs(e[k]) >= (pts ? 0.05 : 5e5))
+      .sort((a, b) => Math.abs(e[b]) - Math.abs(e[a]))
+      .map(k => `${k === "price" && px != null ? `price (${signed(px, 0) || "0"} pts)` : WHY_PART[k]} ${pts ? signed(e[k], 1) + " pts" : money(e[k])}`);
+    return shown.length ? shown.join(", ") : "every part below rounding";
+  };
+  // zero up to the float noise of repricing the same contracts (a dollar, a millionth of a point)
+  const oi = w.kind === "crossing" ? Math.abs(w.oi) < 1e-6 : w.new && w.old && Math.abs(w.new.oi) < 1 && Math.abs(w.old.oi) < 1;
+  const tail = oi ? "; open interest unchanged." : ".";
+  if(w.kind === "crossing") return parts(w, true) + tail;
+  if(!w.new || !w.old) return null;
+  return `${num(c.to, 0)} ${WHY_MEASURE[w.measure] || "gamma"} ${amt(w.new.before)} → ${amt(w.new.after)}: ${parts(w.new)}. `
+    + `${num(c.frm, 0)} ${amt(w.old.before)} → ${amt(w.old.after)}: ${parts(w.old)}${tail}`;
 }
 
 // ---------- Cockpit: one screen for the session. Every number is one the engine already computes, except the regime line
@@ -4229,7 +4258,7 @@ function ckChanges(S){
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
   const ch = [...(S && S.changes || [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)), p = x => num(x, 0);
   return ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
-    return `<div class="ck-chg"><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+    return `<div class="ck-chg"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
     : `<div class="expl">No level has moved since the session start.</div>`;
 }
 function ckSetMode(m){

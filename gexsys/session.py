@@ -73,6 +73,7 @@ def _light(s: dict) -> dict:
             # for the Cockpit's replay (levels_at): the day's expected move, index points
             "em_daily": ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"),
             "mp0": mps[0].get("price") if n.get("label") == "0DTE" and mps else None,
+            "why": s.get("why"),                         # gexsys/why.py: what moved each level since the pass before
             "extras": {"nearest": {"ranked": trim(n.get("ranked")), "ranked_etf": trim(n.get("ranked_etf")),
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
 
@@ -130,8 +131,11 @@ def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) 
 
 
 def changes(snaps: Iterable[dict], limit: int = 40) -> list:
-    """[{t, what, frm, to, map}] newest first: a watched level (or the regime) moved and the new value held for
-    two snapshots in a row. `map` is the futures mapping saved with the snapshot of the change (None if none)."""
+    """[{t, what, frm, to, map, why?}] newest first: a watched level (or the regime) moved and the new value held for
+    two snapshots in a row. `map` is the futures mapping saved with the snapshot of the change (None if none). `why`
+    (gexsys/why.py) is the split saved with that snapshot, kept only when it was made against the snapshot just
+    before it and from the value shown as `frm` (a change across a missing value has none)."""
+    snaps = list(snaps)
     seq = [(s["asof"], key_levels(s), s.get("futures_map")) for s in snaps]
     out = []
     for k in WATCH + ("regime",):
@@ -145,7 +149,11 @@ def changes(snaps: Iterable[dict], limit: int = 40) -> list:
                 continue
             nxt = vals[i + 1][1] if i + 1 < len(vals) else None
             if v != cur and nxt == v:
-                out.append({"t": t, "what": k, "frm": cur, "to": v, "map": seq[i][2]})
+                c = {"t": t, "what": k, "frm": cur, "to": v, "map": seq[i][2]}
+                w = snaps[i].get("why") or {}
+                if i and w.get("prev") == seq[i - 1][0] and vals[i - 1][1] == cur and k in (w.get("levels") or {}):
+                    c["why"] = dict(w["levels"][k], px=w.get("px"))
+                out.append(c)
                 cur = v
     out.sort(key=lambda c: c["t"], reverse=True)
     return out[:limit]

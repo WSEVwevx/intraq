@@ -72,6 +72,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/replay.py` | historical replay of the calculations |
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
 | `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
+| `gexsys/why.py` | why a level moved: each change split into open interest, price, ETF conversion, contracts in or out, IV and time against the pass before (saved as `summary["why"]`, shown under "What changed today" and on the Cockpit's change tooltips) |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
 | `gexsys/atomic.py` | whole-or-nothing file writes, one temporary file per writer (the 1 Dec ES failure) |
