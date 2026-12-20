@@ -903,8 +903,8 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .fs-base{font-size:var(--fs-base)!important}.fw-500{font-weight:500!important}.mono-sm{font:var(--fs-sm) var(--mono)!important}
 .mt-3{margin-top:var(--sp-3)!important}.dot-inl{display:inline-block;margin-right:6px}.banner.fatal{margin-top:var(--sp-8);font-size:var(--fs-lg);line-height:1.7}
 /* News: the next high-impact US release and the week (owner, 3 Dec 2026) */
-.hedge-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) 14px;margin-bottom:var(--sp-3);font-size:var(--fs-base);color:var(--ink2);min-height:18px}
-.hedge-line .eyebrow{margin-right:2px}.hedge-line .today b{color:var(--warn)}
+.hedge-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-3);font-size:var(--fs-base);color:var(--ink2);min-height:18px}
+.hedge-line .today b{color:var(--warn)}
 .news-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3) var(--sp-5);margin-bottom:var(--sp-4);padding:var(--sp-4);background:var(--raise);border-radius:var(--r-2)}
 .news-hero:empty{display:none}.nh-title{font-size:var(--fs-lg);font-weight:650;margin:var(--sp-1) 0}.nh-meta{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;color:var(--ink2);font-size:var(--fs-sm)}
 .nh-move{display:grid;align-content:start;gap:var(--sp-1);text-align:right}.nh-move b{font-size:var(--fs-lg)}
