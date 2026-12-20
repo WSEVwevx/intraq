@@ -506,6 +506,14 @@ bootstrap's bias is large), seed 20261118; the method's coverage is checked by `
 An interval that includes 0 reads "no proven edge yet". The tab also shows how many sessions each study still needs
 at the current rate.
 
+**Each level's hit rate (Levels page, Levels near price).** Beside each level type the levels-vs-random study grades
+(ZG, CW, PW, Ab1, C1-C3, P1-P3), the study's own first-touch counts for that market: "held r of n", where r is the
+rejects and n the counted touches (reject + break + stall, as v2 defines them). This PC reads the Tradier record; the
+public site (and this PC with Tradier off) the main track record, which has not grown since 20 Nov 2026: the tip names
+the last session counted. Below 15 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
+`dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
+20-touch minimum. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
+
 The rule tester replays futures 1-minute bars. From 2026-11-18 they come from the history archive (captured on the
 day). For 2026-10-21 to 2026-11-17 they were downloaded on 2026-11-19 from Yahoo's 30-day 1-minute history
 (`tools/backfill_bars.py`, `studies/backfill/bars/`, each file marked "backfilled" with the raw response's SHA-256).

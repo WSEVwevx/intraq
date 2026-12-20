@@ -144,7 +144,8 @@ class TestPaused(unittest.TestCase):
 
 def fake_inputs(edge_level=False, survive=False):
     cell = {"sessions": 21, "touches": 25, "reject": 0.6, "baseline": 0.3, "difference": 0.3, "interval": [0.1, 0.5],
-            "interval_method": "expanded percentile", "p_value": 0.01} if edge_level else {"sessions": 21, "touches": 4, "small": True}
+            "interval_method": "expanded percentile", "p_value": 0.01} if edge_level else {"sessions": 21, "touches": 4, "small": True,
+                                                                                         "outcomes": {"reject": 3, "break": 1, "stall": 0}}
     row = {"market": "NQ", "type": "ZG", "all": cell, "no_roll_weeks": {"touches": cell["touches"]}}
     lab = {"main": {"definition_sha256": "a" * 64, "seed": 1, "version": 2, "data_through": "2026-11-18",
                     "baseline_per_type": 1000, "bootstrap_reps": 10000, "table": [row]},
@@ -169,6 +170,7 @@ class TestPayload(unittest.TestCase):
                                        "oos_trades": 0, "oos_needed": 30})
         self.assertEqual((m["data_from"], m["data_through"], m["archive_sessions"]), ("2026-11-16", "2026-11-18", 1))
         self.assertEqual(m["level_reaction"][0]["shifted"], {"+5": None, "-5": None})
+        self.assertEqual(m["level_reaction"][0]["outcomes"], {"reject": 3, "break": 1, "stall": 0})   # kept below min_n
         self.assertEqual(p["markets"]["ES"]["needs"], [])                     # no ES sessions: nothing to estimate
         self.assertEqual(p["definitions"], {"level_reaction": "a" * 64, "splits": "b" * 64, "rules": "c" * 64})
         ru = p["studies"]["rules"]
