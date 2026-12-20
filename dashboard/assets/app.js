@@ -3514,6 +3514,13 @@ function earnCell(r, today){
   if(R.ok && r.earn_known !== false) return `<span class="dim" title="No report in the calendar through ${esc(ymdShort(R.th))}">none by ${esc(ymdShort(R.th))}</span>`;
   return `<span class="dim" title="${esc(R.ok ? "Not in the hosted site's calendar" : R.why)}">unavailable</span>`;
 }
+// where the earnings dates come from, with that copy's own time. On this PC they are the hosted build's copy (this
+// computer never asks Nasdaq.com), labelled as such (owner, 19 Dec 2026: F16). at(ms) formats a time in ET.
+const earnSub = (s, at) => {
+  const t = s && s.earnings_asof ? Date.parse(s.earnings_asof) : NaN, when = isFinite(t) ? `${at(t)} ET` : "time unknown";
+  const from = s && s.earnings_via === "hosted" ? ` · hosted copy, ${when}` : isFinite(t) ? ` · dates read ${when}` : "";
+  return "BMO before the open · AMC after the close" + from;
+};
 function renderScreener(){
   if(!scr || !scr.stocks){ return; }
   const k = market === "ES" ? "es" : "nq", T = (scr.totals || {})[market] || {}, F = T.futures;
@@ -3554,6 +3561,7 @@ function renderScreener(){
   $("drvEarn").innerHTML = soon.length ? soon.map(r => `<span class="drv-e${earnSoon(r.earnings) ? " hot" : ""}"${r.earn_move ? ` title="Options price ±${num(r.earn_move.pct, 1)}% through the ${esc(r.earn_move.expiry.slice(5))} expiry (at-the-money straddle)"` : ""}><b>${esc(r.symbol)}</b>${esc(earnTxt(r.earnings))}${r.earn_move ? `<i>±${num(r.earn_move.pct, 1)}% · ±${num(Math.abs(r["earn_pts_" + k] || 0), 0)} ${esc(market)} pts</i>` : ""}</span>`).join("")
     : earnReach(todayET).ok ? `<span class="expl">No driver reports through ${esc(ymdShort(scr.earnings_through))}.</span>`
     : `<span class="expl">Earnings dates unavailable: ${esc(earnReach(todayET).why)}.</span>`;
+  $("drvEarnSub").textContent = earnSub(scr, tmET);
   // table
   const lastDay = scr.prices_asof ? new Date(scr.prices_asof).toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}) : "last session";
   if($("drvBarsH")) $("drvBarsH").textContent = scrLive ? "Points contribution today" : `Points contribution, ${lastDay}`;
