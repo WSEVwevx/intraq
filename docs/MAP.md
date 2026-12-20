@@ -224,6 +224,7 @@ All append-only: never rewrite them.
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the four Cockpit gauges recounted from the live answer with their own formulas, against the page's own `ckGauges` run in node (`tools/check.py` step gauges) |
+| `tools/bands_recount.py` | the bands recount itself, written by the verifier from docs/METHODOLOGY.md 4f alone (numpy, the standard library and the calendar; never `gexsys/bands.py`): `recount(inputs)`, `compare(claim, mine)` |
 | `tools/verify_bands.py` | the level bands recounted (the verifier's own code from docs/METHODOLOGY.md 4f): the newest bands-v2 row per market, its calculation rebuilt from the saved Tradier answers; `--replay newest --at last` a saved session's pass on today's code (`tools/check.py` step bands) |
 | `tools/verify_ledger.py` | independent recount of every levels-ledger row this PC wrote from the snapshot it names: values, futures points, the newest usable calculation at or before the slot, the mapping frozen before 9:30 (`tools/check.py` step ledger) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
