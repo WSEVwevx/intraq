@@ -192,6 +192,11 @@ def explain(a: Pass, b: Pass) -> dict:
             own[first] = (_own(a, first), _own(b, first))
         own_a, own_b = own[first]
         gross = sum(abs(r.exposure) for r in b.rows) or 1.0
+        if vb not in own_b or va not in own_a:
+            # the level was picked (by the first-expiry sub-compute, or the walls) at a strike these rows do not hold:
+            # an all-zero recount would match the rows and still say nothing about the level
+            out[name] = {"unavailable": "the pass's contracts hold no gamma at the level's strike"}
+            continue
         entry: dict = {"kind": "strike", "measure": what}
         for tag, k in (("new", vb), ("old", va)):
             v = [_measure(s, k, what, b.cfg.unit, index) for s in st]

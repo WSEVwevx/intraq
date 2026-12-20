@@ -141,5 +141,17 @@ class Pipeline(unittest.TestCase):
         self.assertNotEqual(r["summary"]["status"], "UNAVAILABLE")
 
 
+
+class NoRowsAtTheStrike(unittest.TestCase):
+    def test_a_level_at_a_strike_the_rows_do_not_hold_is_unavailable(self):
+        a, b = run(book())[0], run(book(oi106=6000.0))[0]
+        a.levels["C1"], b.levels["C1"] = 103.0, 104.0                    # 104: no contract there
+        self.assertEqual(why.explain(a, b)["C1"], {"unavailable": "the pass's contracts hold no gamma at the level's strike"})
+        empty = dataclasses.replace(b, exp0="2026-10-21")                # a first expiry with none of the rows
+        a2 = dataclasses.replace(a, exp0="2026-10-21")
+        a2.levels = dict(a.levels, C1=103.0); empty.levels = dict(b.levels, C1=106.0)
+        self.assertIn("unavailable", why.explain(a2, empty)["C1"])
+
+
 if __name__ == "__main__":
     unittest.main()

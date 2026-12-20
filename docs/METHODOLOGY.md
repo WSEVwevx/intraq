@@ -498,7 +498,10 @@ the whole change exactly:
   64 level changes, every one split, parts adding up within 5e-15 of the whole. The call wall moving between 27,920
   and 27,925 came from the ETF conversion: QQQ options grouped onto the other strike as the ratio moved.
 - Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
-  site, which runs each pass on its own. The page counts the changes without one. Tested in `tests/test_why.py` and
+  site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
+  just before (a one-snapshot flicker): the split would be from that value. The page counts the changes without one.
+  A strike level whose strike holds no contracts in the pass's rows says "split unavailable" (a level picked by the
+  first-expiry sub-compute must be at a strike those rows hold). Tested in `tests/test_why.py` and
   `tests/test_why_page.py`.
 
 ## 11. Mapping to futures
