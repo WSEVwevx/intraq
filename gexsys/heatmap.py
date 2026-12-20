@@ -108,17 +108,31 @@ def fetch_continuous(market: str, tf: str) -> list:
     return _fetch(SYMBOL[market], tf)
 
 
+# market -> why the levels' contract's candles were not usable when Yahoo's continuous NQ=F / ES=F last stood in for
+# them (it rolls on its own day, so in a roll week it can be the other contract); None once the contract's bars are back
+STOOD_IN: dict = {}
+
+
 def fetch_candles(market: str, tf: str, now: Optional[datetime] = None, fetch=_fetch) -> list:
     """The candles the levels are drawn on: each bar from the contract the levels' futures prices were in at its time
     (basis.yahoo_contract, NQ1!'s roll), stitched like a continuous chart without back-adjustment. Only in the days
     after a roll date does the range hold two contracts; when the older one's bars fail, the newer one's stand alone
-    (logged). Heatmap, Bias replay and the reaction stats (roll-week fix, 20 Dec 2026)."""
+    (logged); when the newer one's fail, Yahoo's continuous series stands in (STOOD_IN, its
+    Data health row). Heatmap, Bias replay and the reaction stats (roll-week fix, 20 Dec 2026)."""
     from .basis import yahoo_contract
     now = now or datetime.now(timezone.utc)
     sym = yahoo_contract(market, now)
-    bars = fetch(urllib.request.quote(sym, safe=""), tf)
+    try:
+        bars = fetch(urllib.request.quote(sym, safe=""), tf)
+        why = "no bars"
+    except Exception as e:                   # the contract's own bars failed: Yahoo's continuous series stands in
+        bars, why = [], f"{type(e).__name__}: {e}"
     if not bars:
+        log.warning("candles %s: %s unavailable (%s); Yahoo's continuous %s stands in", market, sym, why, SYMBOL[market])
+        bars = fetch(SYMBOL[market], tf)
+        STOOD_IN[market] = f"{sym} {why}" if bars else None
         return bars
+    STOOD_IN[market] = None
     of = lambda b: yahoo_contract(market, datetime.fromtimestamp(b[0], timezone.utc))
     old = of(bars[0])
     if old == sym:

@@ -336,7 +336,9 @@ class GexComponent:
             s = self.heat.status.get(m) or {}
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance (the levels' contract)", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
-                         "note": None if s else "checked seconds after the first levels"})
+                         "note": ("the levels' contract's candles were not usable (" + heatmap.STOOD_IN[m] + "): Yahoo's "
+                                  "continuous series stood in, which in a roll week can be the other contract")
+                         if heatmap.STOOD_IN.get(m) else None if s else "checked seconds after the first levels"})
             if not os.environ.get("GITHUB_ACTIONS"):
                 # the local heatmap's fill for when this PC was off (beside Tradier too, labelled: since 8 Dec 2026)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}

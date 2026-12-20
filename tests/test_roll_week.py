@@ -218,6 +218,25 @@ class StitchedCandles(unittest.TestCase):
         got = heatmap.fetch_candles("ES", "5m", now=at(2026, 12, 4, 12),
                                     fetch=self.fake({"ESZ26.CME": 7000.0}, calls, span=(at(2026, 11, 30, 0), at(2026, 12, 4, 12))))
         self.assertEqual((calls, {b[4] for b in got}), (["ESZ26.CME"], {7000.0}))
+        self.assertIsNone(heatmap.STOOD_IN["ES"])
+
+    def test_without_the_contract_the_continuous_series_stands_in_and_says_so(self):
+        for fail, prices in ((("NQH27.CME",), {"NQ%3DF": 99.0}), ((), {"NQH27.CME": None, "NQ%3DF": 99.0})):
+            calls = []
+            fetch = self.fake(prices, calls, fail=fail, span=(at(2026, 12, 14, 0), at(2026, 12, 18, 12)))
+            empty = lambda sym, tf: [] if prices.get(sym, 0) is None else fetch(sym, tf)
+            got = heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12), fetch=empty)
+            self.assertTrue(got and all(b[4] == 99.0 for b in got))
+            self.assertIn("NQH27.CME", heatmap.STOOD_IN["NQ"])
+        calls = []
+        heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12),
+                              fetch=self.fake({"NQH27.CME": 101.0}, calls, span=(at(2026, 12, 14, 0), at(2026, 12, 18, 12))))
+        self.assertEqual((calls, heatmap.STOOD_IN["NQ"]), (["NQH27.CME"], None))
+
+    def test_both_failing_is_an_error_not_an_empty_chart(self):
+        with self.assertRaises(OSError):
+            heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12),
+                                  fetch=self.fake({}, [], fail=("NQH27.CME", "NQ%3DF")))
 
 
 if __name__ == "__main__":

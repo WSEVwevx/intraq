@@ -496,7 +496,9 @@ series rolls on the Monday after expiry. Neither is the chart's day. When both f
 stands in.
 
 The Heatmap, the Bias replay and the reaction statistics draw the levels on candles of the same contract, joined at
-the roll (`heatmap.fetch_candles`). The Quant tab's returns keep NQ=F / ES=F.
+the roll (`heatmap.fetch_candles`). When that contract's bars fail, Yahoo's continuous series stands in, and the
+candles' Data health row says so: in a roll week it can be the other contract. The Quant tab's returns keep
+NQ=F / ES=F.
 
 The old rule kept the expiring contract until its expiry. From 14 Dec 2026 to the 18 Dec open it rejected Yahoo's
 March bars and showed the website's futures levels about 279 NQ / 63 ES points below March.
