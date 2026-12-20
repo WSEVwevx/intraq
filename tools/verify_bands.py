@@ -136,7 +136,13 @@ def live_rows(root: Path, market: str, n: int) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------- the recount (the verifier's)
-from bands_recount import compare, recount  # noqa: E402  (tools/bands_recount.py: 4f alone, never gexsys/bands.py)
+try:                                             # tools/bands_recount.py: 4f alone, never gexsys/bands.py
+    from bands_recount import compare, recount  # noqa: E402
+except ImportError:                              # no numpy (GitHub's test runner): the bands are local only
+    def recount(inp: dict) -> dict:
+        raise RuntimeError("numpy is not installed: the bands recount needs it")
+
+    compare = None
 
 
 # ------------------------------------------------------------------------------------------------------- the runs
