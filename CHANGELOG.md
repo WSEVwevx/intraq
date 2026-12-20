@@ -7,7 +7,7 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ### Added
 - Data health, "Check the math": the level bands are recounted too, thirteen recounts in all. Independent code
-  draws the newest band row of each market again from the same saved answers and must match it. (#PR)
+  draws the newest band row of each market again from the same saved answers and must match it. (#310)
 - News: the next hedging dates above the calendar (monthly expiry, quad witching with the index rebalances, VIX
   expiry, the futures roll, the quarter-end JPMorgan collar reset), from exchange rules and the holiday calendar; point
   at one for its rule.
@@ -48,7 +48,7 @@ pull request on GitHub (WSEVwevx/intraq).
   sessions; weekend copies no longer count as days. QQQ and SPY options are drawn from their own quotes, which
   are most of NQ's nearest-expiry exposure. The ETF ratio range comes from the session's saved snapshots, so a
   restart no longer resets it. The band tooltip says how much of the exposure kept its IV. Older band rows stay
-  as they are, and the band-width study starts again on version 2 rows (definition v2). (#PR)
+  as they are, and the band-width study starts again on version 2 rows (definition v2). (#310)
 - Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed
   up on 17 of 17 NQ and 16 of 17 ES sessions, so it acted as a standing Bullish tilt. The record line under the call
   now shows its 95% range and reads "No proven edge yet" until a study shows one: study bias v1 replayed every
