@@ -1640,9 +1640,9 @@ const HELP = {
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
   changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
     body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>
-      <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into four parts that add up to the whole. They are taken one at a time in a fixed order: <b>open interest</b> first (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), and last <b>IV and time</b> (each contract's new IV and time to expiry, the forward, and any contract that joined or left: an expiry that ended, a new listing). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
-      <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
-    watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Open interest unchanged = the move came from price, IV and time"]},
+      <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into five parts that add up to the whole. They are taken one at a time in a fixed order: <b>open interest</b> first (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), then <b>contracts in or out</b> (an expiry that ended or open interest gone, a new listing), and last <b>IV and time</b> (the remaining contracts' new IV, time to expiry and forward). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
+      <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points; their price part is always near zero, because the crossing is found over a range of prices from the positions themselves, not from where price stands. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
+    watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Contracts in or out = an expiry ended or a listing was added", "Open interest unchanged = the move came from price, IV and time"]},
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
@@ -3981,9 +3981,10 @@ function renderPlan(w){
   $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
 }
 
-// why a level moved (gexsys/why.py): one change split into open interest, price, the ETF conversion, and IV and time,
+// why a level moved (gexsys/why.py): one change split into open interest, price, the ETF conversion, contracts in or out,
+// and IV and time,
 // largest first; a strike level's own gamma at its new strike and at the one it left, a crossing's points
-const WHY_PART = {oi: "open interest", price: "price", etf: "ETF conversion", iv_time: "IV and time"};
+const WHY_PART = {oi: "open interest", price: "price", etf: "ETF conversion", chain: "contracts in or out", iv_time: "IV and time"};
 const WHY_MEASURE = {net: "net gamma", abs: "total gamma", call: "call gamma", put: "put gamma"};
 function whyText(c){
   const w = c && c.why;
@@ -3991,12 +3992,13 @@ function whyText(c){
   if(w.unavailable) return "Split unavailable: " + w.unavailable + ".";
   const px = Array.isArray(w.px) && w.px.length === 2 ? w.px[1] - w.px[0] : null, amt = x => money(x).replace(/^\+/, "");
   const parts = (e, pts) => {
-    const shown = ["oi", "price", "etf", "iv_time"].filter(k => e[k] != null && Math.abs(e[k]) >= (pts ? 0.05 : 5e5))
+    const shown = ["oi", "price", "etf", "chain", "iv_time"].filter(k => e[k] != null && Math.abs(e[k]) >= (pts ? 0.05 : 5e5))
       .sort((a, b) => Math.abs(e[b]) - Math.abs(e[a]))
       .map(k => `${k === "price" && px != null ? `price (${signed(px, 0) || "0"} pts)` : WHY_PART[k]} ${pts ? signed(e[k], 1) + " pts" : money(e[k])}`);
     return shown.length ? shown.join(", ") : "every part below rounding";
   };
-  const oi = w.kind === "crossing" ? w.oi === 0 : w.new && w.old && w.new.oi === 0 && w.old.oi === 0;
+  // zero up to the float noise of repricing the same contracts (a dollar, a millionth of a point)
+  const oi = w.kind === "crossing" ? Math.abs(w.oi) < 1e-6 : w.new && w.old && Math.abs(w.new.oi) < 1 && Math.abs(w.old.oi) < 1;
   const tail = oi ? "; open interest unchanged." : ".";
   if(w.kind === "crossing") return parts(w, true) + tail;
   if(!w.new || !w.old) return null;

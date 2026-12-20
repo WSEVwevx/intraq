@@ -7,8 +7,11 @@ market and source, the two passes are compared one input at a time, in this fixe
   X2  X1 at this pass's price                                    -> price          = m(X2) - m(X1)
   X3  X2 with this pass's ETF conversion (QQQ / SPY strikes,     -> ETF conversion = m(X3) - m(X2)
       open interest and grouping on the index strikes)
-  X4  this pass as it is: its IV, time to expiry, forward, and   -> IV and time    = m(X4) - m(X3)
-      any contract that joined or left the engine's rows (an expiry that ended, a new listing)
+  X4  X3 without the contracts that left the engine's rows (an   -> contracts in or out = m(X4) - m(X3)
+      expiry that ended, open interest gone) and with the ones
+      that joined (a new listing), as this pass has them
+  X5  this pass as it is: the contracts in both passes take      -> IV and time    = m(X5) - m(X4)
+      their new IV, time to expiry and forward
 The parts add up to the whole change exactly. An ETF option's open interest in index terms is its own open interest
 / ratio, and its strike its own strike x ratio (gexsys/providers/common.py merge_etf, rebase_etf): so in X1 it takes
 this pass's own open interest in the previous pass's conversion (open interest x strike is the same in every
@@ -24,7 +27,7 @@ m is the measure that picked the level (gexsys/levels.py, gexsys/extras.py), at 
 A ranked level (C1..Ab1) also counts neighbouring strikes within a band; the split is of the strike's own gamma.
 For a strike level both strikes are split: the new one (why it now leads) and the old one (why it fell back).
 Every contract is repriced with the engine's own terms (engine.profile_term: sticky strike, its IV, time, forward),
-and X0 and X4 must reproduce the two passes' own numbers; when they do not, the entry says so instead of giving parts.
+and X0 and X5 must reproduce the two passes' own numbers; when they do not, the entry says so instead of giving parts.
 Strike values are in the engine's unit ($ per 1% move), crossings and prices in index points.
 """
 from __future__ import annotations
@@ -42,9 +45,9 @@ from .session import key_levels
 STRIKE = {"C1": ("net", True), "C2": ("net", True), "P1": ("net", True), "P2": ("net", True), "Ab1": ("abs", True),
           "CW": ("call", False), "PW": ("put", False)}
 CROSSING = {"ZG": False, "flip": True}           # True: the first expiry only
-PARTS = ("oi", "price", "etf", "iv_time")
-TOL = 1e-9                                       # X0 / X4 strike values against the passes' own, x the gross
-ZG_TOL = 1e-6                                    # X0 / X4 crossings against the passes' own, x the price
+PARTS = ("oi", "price", "etf", "chain", "iv_time")
+TOL = 1e-9                                       # X0 / X5 strike values against the passes' own, x the gross
+ZG_TOL = 1e-6                                    # X0 / X5 crossings against the passes' own, x the price
 
 _LOCK = threading.Lock()
 _PREV: dict = {}                                  # store key -> the last usable pass of that market and source
@@ -81,7 +84,7 @@ def _etf(c) -> bool:
 
 
 def _states(a: Pass, b: Pass, first: bool) -> list:
-    """[(price, [(strike it groups at, side, terms)])] for X0..X4."""
+    """[(price, [(strike it groups at, side, terms)])] for X0..X5."""
     pick = (lambda r, p: _first(r, p.exp0)) if first else (lambda r, p: True)
     ra = [r for r in a.rows if r.iv and r.iv > 0 and pick(r, a)]
     rb = [r for r in b.rows if r.iv and r.iv > 0 and pick(r, b)]
@@ -89,7 +92,7 @@ def _states(a: Pass, b: Pass, first: bool) -> list:
 
     def oi(c):
         cb = now.get(c.symbol)
-        if cb is None:                           # left this pass's rows: it leaves in the last part
+        if cb is None:                           # left this pass's rows: it leaves in X4 (contracts in or out)
             return c.open_interest
         return cb.open_interest * cb.strike / c.strike if _etf(c) else cb.open_interest
 
@@ -102,8 +105,11 @@ def _states(a: Pass, b: Pass, first: bool) -> list:
     x0 = [(r.contract.level_strike, _side(r.contract), eng.profile_term(r, a.snap)) for r in ra]
     x1 = [(r.contract.level_strike, _side(r.contract), eng.profile_term(r, a.snap, oi=oi(r.contract))) for r in ra]
     x3 = [conv(r) for r in ra]
-    x4 = [(r.contract.level_strike, _side(r.contract), eng.profile_term(r, b.snap)) for r in rb]
-    return [(a.spot, x0), (a.spot, x1), (b.spot, x1), (b.spot, x3), (b.spot, x4)]
+    x5 = [(r.contract.level_strike, _side(r.contract), eng.profile_term(r, b.snap)) for r in rb]
+    in_a, in_b = {r.contract.symbol for r in ra}, {r.contract.symbol for r in rb}
+    x4 = ([x for r, x in zip(ra, x3) if r.contract.symbol in in_b]
+          + [x for r, x in zip(rb, x5) if r.contract.symbol not in in_a])
+    return [(a.spot, x0), (a.spot, x1), (b.spot, x1), (b.spot, x3), (b.spot, x4), (b.spot, x5)]
 
 
 def _by_strike(terms: list) -> dict:
@@ -143,12 +149,12 @@ def _crossing(state, cfg) -> Optional[float]:
 
 
 def _parts(v: list) -> dict:
-    return {"before": v[0], "after": v[4], "oi": v[1] - v[0], "price": v[2] - v[1], "etf": v[3] - v[2],
-            "iv_time": v[4] - v[3]}
+    return {"before": v[0], "after": v[5], "oi": v[1] - v[0], "price": v[2] - v[1], "etf": v[3] - v[2],
+            "chain": v[4] - v[3], "iv_time": v[5] - v[4]}
 
 
 def _own(p: Pass, first: bool) -> dict:
-    """The pass's own per-strike numbers (from the engine's exposures), for the X0 / X4 check."""
+    """The pass's own per-strike numbers (from the engine's exposures), for the X0 / X5 check."""
     out: dict = {}
     for r in p.rows:
         if first and not _first(r, p.exp0):
@@ -180,7 +186,7 @@ def explain(a: Pass, b: Pass) -> dict:
         if name in CROSSING:
             z = [_crossing(s, b.cfg) for s in st]
             same = lambda x, v: x is not None and abs(x - v) <= ZG_TOL * abs(v)
-            if not (same(z[0], va) and same(z[4], vb)):
+            if not (same(z[0], va) and same(z[5], vb)):
                 out[name] = {"unavailable": "the recount of the two passes' zero gamma differs from the engine's"}
             elif None in z:
                 out[name] = {"unavailable": "no zero-gamma crossing at a step between the two passes"}
@@ -201,7 +207,7 @@ def explain(a: Pass, b: Pass) -> dict:
         for tag, k in (("new", vb), ("old", va)):
             v = [_measure(s, k, what, b.cfg.unit, index) for s in st]
             if (abs(v[0] - own_a.get(k, {}).get(what, 0.0)) > TOL * gross
-                    or abs(v[4] - own_b.get(k, {}).get(what, 0.0)) > TOL * gross):
+                    or abs(v[5] - own_b.get(k, {}).get(what, 0.0)) > TOL * gross):
                 entry = {"unavailable": "the recount of the two passes' strike values differs from the engine's"}
                 break
             entry[tag] = _parts(v)
@@ -222,7 +228,7 @@ def why_points(entry: dict, factor: float, offset: float = 0.0) -> dict:
         out["px"] = [x * factor + offset for x in out["px"]]
     if out.get("kind") == "crossing":
         out.update({k: out[k] * factor + offset for k in ("before", "after")})
-        out.update({k: out[k] * factor for k in PARTS})
+        out.update({k: out[k] * factor for k in PARTS if k in out})
     return out
 
 

@@ -29,7 +29,7 @@ def book(oi106=1100.0, oi95=1000.0, iv=0.2):
 
 class Split(unittest.TestCase):
     def assertAddsUp(self, e):
-        self.assertAlmostEqual(e["before"] + e["oi"] + e["price"] + e["etf"] + e["iv_time"], e["after"],
+        self.assertAlmostEqual(e["before"] + e["oi"] + e["price"] + e["etf"] + e["chain"] + e["iv_time"], e["after"],
                                delta=1e-9 * max(1.0, abs(e["after"])))
 
     def test_price_alone_moves_the_call_wall(self):
@@ -98,7 +98,7 @@ class Offer(unittest.TestCase):
         self.assertIsNone(why.offer("ES-T", rb, sb, CFG, xb))                # each market and source on its own
 
     def test_futures_points_for_prices_only(self):
-        c = {"kind": "crossing", "before": 100.0, "after": 102.0, "oi": 2.0, "price": 0.0, "etf": 0.0, "iv_time": 0.0,
+        c = {"kind": "crossing", "before": 100.0, "after": 102.0, "oi": 2.0, "price": 0.0, "etf": 0.0, "chain": 0.0, "iv_time": 0.0,
              "px": [100.0, 101.0]}
         got = why.why_points(c, 1.01, 3.0)
         self.assertEqual((got["oi"], got["after"], got["px"]), (2.02, 102.0 * 1.01 + 3.0, [104.0, 101.0 * 1.01 + 3.0]))
@@ -151,6 +151,20 @@ class NoRowsAtTheStrike(unittest.TestCase):
         a2 = dataclasses.replace(a, exp0="2026-10-21")
         a2.levels = dict(a.levels, C1=103.0); empty.levels = dict(b.levels, C1=106.0)
         self.assertIn("unavailable", why.explain(a2, empty)["C1"])
+
+
+
+class ContractsInOrOut(unittest.TestCase):
+    def test_a_contract_that_left_moves_in_its_own_part(self):
+        gone = book() + [contract(106, "C", oi=9000, iv=0.2, days=14)]    # a second expiry's call at 106
+        a, b = run(gone)[0], run(book())[0]                                # gone by the next pass
+        self.assertNotEqual(a.levels["CW"], b.levels["CW"])
+        e = why.explain(a, b)["CW"]
+        for side in ("new", "old"):
+            self.assertEqual((e[side]["oi"], e[side]["price"], e[side]["etf"]), (0.0, 0.0, 0.0))
+            self.assertAlmostEqual(e[side]["iv_time"], 0.0, delta=1e-9 * max(1.0, abs(e[side]["after"])))
+        self.assertLess(e["old"]["chain"], 0)                              # 106 lost the contract that left
+        self.assertAlmostEqual(e["old"]["before"] + e["old"]["chain"], e["old"]["after"], delta=1e-6)
 
 
 if __name__ == "__main__":

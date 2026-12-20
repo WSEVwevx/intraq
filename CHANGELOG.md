@@ -7,8 +7,8 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ### Added
 - Levels: why each level moved. Under every change in "What changed today" (and on the Cockpit, when you point at a
-  change) a muted line splits it against the pass before into open interest, price, the ETF conversion, and IV and
-  time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
+  change) a muted line splits it against the pass before into open interest, price, the ETF conversion, contracts
+  in or out, and IV and time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
   change; the order is fixed and stated in the help.
 - Levels: each level's own record beside it in "Levels near price": "held 1 of 2" is how many of that level's first
   touches after 9:30 AM ET held, from the same study as Backtesting's Levels vs random (this PC: the Tradier record;
