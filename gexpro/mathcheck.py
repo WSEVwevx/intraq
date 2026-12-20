@@ -16,6 +16,8 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   quant     the Quant tab's panels from this PC's saved Quant files
   heatmap   every Heatmap column against the snapshot it comes from
   ledger    every levels-ledger row against the snapshot it names
+  bias      the Daily Bias, live and the last 3 days' snapshots
+  gauges    the Cockpit gauges against the page's own code
 
 When (due): outside the cash session and the hour before it, once after each cash close (AFTER_CLOSE later), and again RETRY later when a
 step did not finish (no network, a timeout). The last run and a short history are kept in mathcheck.json beside the
@@ -49,7 +51,9 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Tradier pass", "tradier"),
           ("Quant tab", "quant"),
           ("Heatmap columns", "heatmap"),
-          ("Levels ledger rows", "ledger"))
+          ("Levels ledger rows", "ledger"),
+          ("Daily Bias", "bias"),
+          ("Cockpit gauges", "gauges"))
 TIMEOUT = 900.0                                # one step; the longest took 116 s on 18 Dec 2026 (tradier)
 TAIL = 40                                      # output lines kept per check
 AFTER_CLOSE = timedelta(minutes=30)            # the close's last passes and saves are done by then

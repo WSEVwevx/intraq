@@ -26,6 +26,9 @@ pull request on GitHub (WSEVwevx/intraq).
   in this browser. Three templates are always there: NQ, ES and NQ + ES side by side. Each tile is the real card
   with its live data, help, Explain and links; tiles share one request per address, so a full screen costs no
   more than one page. Layouts export and import as text. (#297)
+- Data health, "Check the math": two more independent recounts, twelve in all. The Daily Bias (live, and every
+  snapshot of the last three days) and the four Cockpit gauges are each recomputed by their own code and must match
+  what the page shows.
 
 ### Changed
 - Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed

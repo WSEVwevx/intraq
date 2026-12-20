@@ -220,6 +220,8 @@ All append-only: never rewrite them.
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
+| `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
+| `tools/verify_gauges.py` | the four Cockpit gauges recounted from the live answer with their own formulas, against the page's own `ckGauges` run in node (`tools/check.py` step gauges) |
 | `tools/verify_ledger.py` | independent recount of every levels-ledger row this PC wrote from the snapshot it names: values, futures points, the newest usable calculation at or before the slot, the mapping frozen before 9:30 (`tools/check.py` step ledger) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |
