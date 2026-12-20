@@ -13,7 +13,7 @@ JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
 
 def payload(rows, sessions=7):
     return {"series": {"name": "Tradier record (this PC)"},
-            "markets": {"NQ": {"level_reaction": [dict(type=t, sessions=sessions, outcomes=o) for t, o in rows]}}}
+            "markets": {"NQ": {"data_through": "2026-12-18", "level_reaction": [dict(type=t, sessions=sessions, outcomes=o) for t, o in rows]}}}
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -34,7 +34,7 @@ class HitText(unittest.TestCase):
         self.assertEqual([g and g["txt"] for g in got], ["held 1 of 2", "held 9 of 15 (60%)", "no touch yet", "held 2 of 4", None])
         self.assertIn("the share shows from 15 touches", got[0]["tip"])
         self.assertNotIn("the share shows", got[1]["tip"])
-        self.assertIn("7 sessions of the Tradier record (this PC)", got[1]["tip"])
+        self.assertIn("7 sessions of the Tradier record (this PC), through Dec 18, 2026", got[1]["tip"])
         self.assertIn("A count, not a forecast", got[2]["tip"])
 
     def test_no_study_no_text(self):

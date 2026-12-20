@@ -507,8 +507,9 @@ at the current rate.
 
 **Each level's hit rate (Levels page, Levels near price).** Beside each level type the levels-vs-random study grades
 (ZG, CW, PW, Ab1, C1-C3, P1-P3), the study's own first-touch counts for that market: "held r of n", where r is the
-rejects and n the counted touches (reject + break + stall, as v2 defines them). This PC reads the Tradier record, the
-public site the OCC estimate's. Below 15 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
+rejects and n the counted touches (reject + break + stall, as v2 defines them). This PC reads the Tradier record; the
+public site (and this PC with Tradier off) the main track record, which has not grown since 20 Nov 2026: the tip names
+the last session counted. Below 15 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
 `dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
 20-touch minimum. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
 
