@@ -56,7 +56,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Daily Bias", "bias"),
           ("Cockpit gauges", "gauges"),
           ("Level bands", "bands"))
-TIMEOUT = 900.0                                # one step; the longest took 116 s on 18 Dec 2026 (tradier)
+TIMEOUT = 900.0                                # one step; the longest took 332 s on 20 Dec 2026 (bands, replayed)
 TAIL = 40                                      # output lines kept per check
 AFTER_CLOSE = timedelta(minutes=30)            # the close's last passes and saves are done by then
 RETRY = timedelta(hours=2)                     # a run with a step that did not finish is tried again this much later
