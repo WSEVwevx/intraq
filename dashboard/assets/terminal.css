@@ -216,6 +216,8 @@ a{color:var(--ink2)}
 .head .ex{position:static;margin-left:2px}
 td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var(--sp-1)}
 .st-paused{white-space:nowrap}
+.st-slot{margin:0 0 var(--sp-2);align-items:center;width:max-content;max-width:100%}
+.st-slot button{padding:var(--sp-1);font-variant-numeric:tabular-nums}
 #planCard .head{padding-right:var(--sp-6)}      /* its ? is placed on the card, over the end of this line */
 .ex:hover,.ex.on{color:var(--prompt);border-color:color-mix(in srgb,var(--prompt) 50%,transparent);background:color-mix(in srgb,var(--prompt) 8%,transparent)}
 

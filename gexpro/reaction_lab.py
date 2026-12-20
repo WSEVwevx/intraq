@@ -165,14 +165,16 @@ def classify(level: float, s: dict, rules: dict) -> dict:
             "outcome": res, "minutes_to_resolution": when, "excursions": exc}
 
 
-def session_levels(s: dict, rules: dict, shift: float = 0.0) -> list[dict]:
-    """Every real level of one session, classified, with the cluster rule (later members within tol: dependent)."""
+def session_levels(s: dict, rules: dict, shift: float = 0.0, classify_fn: Callable = None) -> list[dict]:
+    """Every real level of one session, classified, with the cluster rule (later members within tol: dependent).
+    classify_fn: another classifier with classify's signature (the slot study's, gexpro/slot_study.py)."""
+    classify_fn = classify_fn or classify
     tol, out, seen = tol_of(s, rules), [], []
     for t in TYPES:
         if t not in s["levels"]:
             continue
         lv = s["levels"][t] + shift
-        r = dict(classify(lv, s, rules), type=t, level=round(lv, 2), session=s["session"], market=s["market"],
+        r = dict(classify_fn(lv, s, rules), type=t, level=round(lv, 2), session=s["session"], market=s["market"],
                  regime=s["regime"], roll_week=s["roll_week"])
         if any(abs(lv - x) <= tol for x in seen):
             r["dependent"] = True
@@ -182,9 +184,11 @@ def session_levels(s: dict, rules: dict, shift: float = 0.0) -> list[dict]:
 
 
 # ---------------------------------------------------------------- baseline
-def baseline(sessions: list[dict], real: list[dict], rules: dict, n: int, seed: int) -> list[dict]:
+def baseline(sessions: list[dict], real: list[dict], rules: dict, n: int, seed: int,
+             classify_fn: Callable = None) -> list[dict]:
     """n random levels per market x type: a session where that type exists, a real distance (in expected moves, side
     included) of that type and market, the same rules; redrawn when within tol of a real level of that session."""
+    classify_fn = classify_fn or classify
     rng = random.Random(seed)
     out = []
     by_key = {(s["session"], s["market"]): s for s in sessions}
@@ -201,7 +205,7 @@ def baseline(sessions: list[dict], real: list[dict], rules: dict, n: int, seed: 
                 lv = s["open"] + d * s["em"]
                 if any(abs(lv - x) <= tol_of(s, rules) for x in by_key[(s["session"], m)]["levels"].values()):
                     continue
-                out.append(dict(classify(lv, s, rules), type=t, level=round(lv, 4), session=s["session"], market=m,
+                out.append(dict(classify_fn(lv, s, rules), type=t, level=round(lv, 4), session=s["session"], market=m,
                                 regime=s["regime"], roll_week=s["roll_week"], random=True))
                 got += 1
     return out

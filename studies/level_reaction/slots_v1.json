@@ -1,0 +1,31 @@
+{
+  "study": "level_reaction_slots",
+  "version": 1,
+  "written": "2026-12-19",
+  "question": "When price first reaches a level of a later half-hour's calculation during the cash session, is it rejected more often than a random level the same distance from the price at that half-hour?",
+  "rules_from": {
+    "file": "studies/level_reaction/v2.json",
+    "sha256": "96fe2ebcfd837ecc0706ed100ff6c48b27dd69f4407db6fc93c541b905178bc5",
+    "what": "tick, tol, side, touch, k, reject, break, same_bar, stall, excursions, cluster, the baseline's draws and seed, the statistics (session resamples, interval, p-value, power, min_n 20): v2's, unchanged"
+  },
+  "inputs": {
+    "sessions": "every session of the Tradier record (this PC's trackrecord-tradier: sessions/, minutes/) that the v2 loader accepts (graded, a 1-minute record, an expected move)",
+    "slots": "every half-hour after the open before the close - 60 minutes: open + 30, 60, ..., 330 minutes (10:00 AM to 3:00 PM ET on a full day; marketcal: an early close has fewer); 9:30 is v2 itself",
+    "levels": "the levels ledger row of that market's Tradier source at the slot (this PC's ledger/<M>-TRADIER/<day>.jsonl, calc only, never the paste): ZG zero_gamma, CW call_wall, PW put_wall, Ab1 abs_gamma, C1-C3 call_1-call_3, P1-P3 put_1-put_3, in index points",
+    "mapping": "level_fut = level_index x the session's 09:30 ratio (v2's, from the minutes record); never a later ratio",
+    "expected_move": "em_fut = the row's em.daily_points x the same ratio",
+    "price_at_slot": "the close of the newest 1-minute futures bar before the slot (minute < slot minute), at most 5 minutes old; else the session is skipped at that slot",
+    "bars": "the minutes record's bars from the slot's minute to the close",
+    "previous_close": "v2's (the previous trading day's graded close x the ratio); none: every level 'no_prior_close', as in v2"
+  },
+  "rules": {
+    "at_open": "within tol of the price at the slot: own category, never a touch (v2's rule at the slot's price)",
+    "reached_before": "the level was already reached before the slot: within tol of the range traded from 09:30 to the slot (every bar before it), or strictly between the previous close and the 09:30 price (v2's gap_through); own category, never a touch",
+    "otherwise": "v2's touch, outcome and excursion rules from the slot's bars"
+  },
+  "baseline": "v2's: per slot, market and level type 1000 random levels, seed 20261118, a session where that type exists, a real distance (in em_fut, side included) from the price at the slot; the same rules, reached_before included",
+  "statistics": "v2's cell per slot x market x level type (min_n 20 touches; fewer: n<20, no interval)",
+  "verdict_rule": "an edge is claimed only for a slot x market x level type with n >= 20 touches whose interval excludes 0 and whose p-value survives Benjamini-Hochberg at q = 0.10 across every tested slot x level type of that market; otherwise 'no proven edge yet (n sessions)'",
+  "honesty": "rows the ledger backfill wrote (rebuilt) are counted per slot; roll-week sessions (marketcal) counted per slot; sessions skipped at a slot are named with the reason",
+  "changes": "v1: first version"
+}

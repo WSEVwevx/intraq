@@ -47,11 +47,12 @@ from gexsys.quant import strategies as Q
 
 from . import reaction_lab as L
 from . import rules as R
+from . import slot_study as SL
 from . import splits as S
 
 log = logging.getLogger("gexpro.studies")
-CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py"]
-DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION}
+CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py"]
+DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION}
 STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
 STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
@@ -73,6 +74,11 @@ SPLIT_LABEL = {"regime": "gamma regime", "zg_distance": "distance from zero gamm
 def tradier_dir() -> Path:
     from trackrecord.tradier_series import _default_dir
     return _default_dir()
+
+
+def ledger_dir() -> Path:
+    """This PC's levels ledger (gexpro/ledger.py), beside the Tradier record."""
+    return tradier_dir().parent / "ledger"
 
 
 def read_folder(folder: Path) -> dict[str, bytes]:
@@ -101,8 +107,10 @@ def key(series: str = "main") -> str:
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
     if series == "tradier":
-        for name, b in read_folder(tradier_dir()).items():
+        files = read_folder(tradier_dir())
+        for name, b in files.items():
             h.update(name.encode() + hashlib.sha256(b).digest())
+        h.update(SL.rows_key(ledger_dir(), [n[len("sessions/"):-len(".json")] for n in files if n.startswith("sessions/")]))
     for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE)]:
         h.update(p.read_bytes())
     for p in sorted(R.BACKFILL.glob("*/*.json")):                 # backfilled bars (committed, so also in HEAD)
@@ -321,6 +329,19 @@ def compute(series: str = "main") -> dict:
     st = Q.run(R.join(sessions, bars), {n: json.loads(p.read_bytes()) for n, p in STRAT_DEFS.items()}, R.tries())
     out = payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st, series_id=series)
     out["series"]["rebuilt"] = rebuilt_count(files, sessions)
+    if series == "tradier":                          # Backtesting at any half-hour: the ledger is on this PC only
+        out["slots"] = SL.run(sessions, SL.rows_reader(ledger_dir()))
+        with_slot_edges(out)
+    return out
+
+
+def with_slot_edges(out: dict) -> dict:
+    """A half-hour edge is an edge of the series: each market's headline verdict lists it too."""
+    for m, v in ((out.get("slots") or {}).get("verdict") or {}).items():
+        mv = (out["markets"].get(m) or {}).get("verdict")
+        if mv is not None and v["edges"]:
+            mv["edge"] += [f"level {e}" for e in v["edges"]]
+            mv["text"] = "evidence: " + "; ".join(mv["edge"])
     return out
 
 
