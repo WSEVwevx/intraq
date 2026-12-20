@@ -25,7 +25,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
 | `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
-| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
+| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
@@ -51,7 +51,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
 | `gexsys/levels.py` | level selection from a GexResult |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
-| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times |
+| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
 | `gexsys/models.py` | the typed data model |
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |

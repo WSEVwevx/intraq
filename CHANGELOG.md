@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- News: the next hedging dates above the calendar (monthly expiry, quad witching with the index rebalances, VIX
+  expiry, the futures roll, the quarter-end JPMorgan collar reset), from exchange rules and the holiday calendar; point
+  at one for its rule.
 - Levels: why each level moved. Under every change in "What changed today" (and on the Cockpit, when you point at a
   change) a muted line splits it against the pass before into open interest, price, the ETF conversion, contracts
   in or out, and IV and time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
