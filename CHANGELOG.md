@@ -13,7 +13,7 @@ pull request on GitHub (WSEVwevx/intraq).
   On this PC only. The Quant definition is now v8. (#302)
 - Backtesting: "Start at" half-hours on the Levels vs random card (Tradier record). The same test from 10:00 AM to
   3:00 PM ET, with that half-hour's levels and the price just before it; a level already traded that day is set
-  aside. Every count has a sample size. On this PC only.
+  aside. Every count has a sample size. On this PC only. (#303)
 - Screener: earnings dates from two sources. Robinhood says whether the company has confirmed the date; Nasdaq.com's
   calendar is the other. A date not yet confirmed reads "est.", and when the two disagree the other date is shown
   beside it. Data health has a row for the second source. The hosted earnings were stuck since 17 Dec because
