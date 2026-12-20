@@ -65,5 +65,13 @@ class Line(unittest.TestCase):
         self.assertIn('title="quarter end: the JPMorgan Hedged Equity collar resets', sat)
 
 
+class Space(unittest.TestCase):
+    def test_the_line_keeps_room_for_two_rows(self):
+        # measured on the hosted site 20 Dec 2026: one row at 1920 px (18.75 px), two at 1366 and 900 (41.5 px); the
+        # room is kept before the dates load, so the calendar below does not move
+        css = (Path(__file__).resolve().parent.parent / "dashboard/assets/terminal.css").read_text(encoding="utf-8")
+        self.assertGreaterEqual(int(re.search(r"\.hedge-line\{[^}]*min-height:(\d+)px", css).group(1)), 42)
+
+
 if __name__ == "__main__":
     unittest.main()
