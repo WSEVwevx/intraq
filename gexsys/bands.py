@@ -37,6 +37,7 @@ import logging
 import math
 import threading
 import time
+import zlib
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -176,7 +177,7 @@ def _series(f: Path) -> list:
     from .providers.occ import parse_series
     try:
         return parse_series(gzip.decompress(f.read_bytes()).decode("utf-8", "replace"))
-    except OSError:
+    except (OSError, EOFError, zlib.error):         # unreadable or cut short (a bad copy): passed over, never fatal
         return []
 
 
@@ -211,7 +212,9 @@ def oi_history(occ_raw: Path, snaps: Path, market: str, root: str, asof: datetim
             if st.st_mtime > cut:
                 continue                         # written after the pass: never seen by it
             s = publication_session(f, st)
-            if s is None or not marketcal.is_trading_day(s):
+            if s is None:
+                continue                         # unreadable, or no series: passed over
+            if not marketcal.is_trading_day(s):
                 not_session += 1
                 continue
             k = (st.st_mtime, str(f))
@@ -242,7 +245,8 @@ _RATIO: dict = {}                 # snapshot file -> (asof, etf_ratio or None): 
 
 
 def saved_ratios(snaps: Path, market: str, chain: str, asof: datetime) -> list[float]:
-    """The ETF ratio of every snapshot of this market and chain saved with asof on asof's ET date, at or before asof
+    """The ETF ratio of every snapshot of this market and chain saved with asof on asof's ET date, before asof (the
+    pass's own snapshot is not read: it may not be saved yet when the bands run, and its ratio is r0 anyway)
     (the `etf_ratio` field, written since bands-v2; an older snapshot has none and is passed over)."""
     kind = CHAIN_FOLDER.get(chain)
     if kind is None:
@@ -261,7 +265,7 @@ def saved_ratios(snaps: Path, market: str, chain: str, asof: datetime) -> list[f
             if len(_RATIO) > 50_000:                  # about 70 days of passes: start again rather than grow
                 _RATIO.clear()
             _RATIO[str(f)] = hit
-        if hit[1] is not None and lo <= hit[0] <= asof:
+        if hit[1] is not None and lo <= hit[0] < asof:
             out.append(hit[1])
     return out
 

@@ -160,6 +160,9 @@ class OiHistory(unittest.TestCase):
             occ_file(raw / "20261219", "occ_SPX-d.txt.gz", wed, 330, et(2026, 12, 19, 1))     # written late: a gap
             occ_file(raw / "20261218", "occ_SPX-e.txt.gz", thu, 660, et(2026, 12, 17, 22))
             occ_file(raw / "20261213", "occ_SPX-z.txt.gz", date(2026, 12, 12), 9, et(2026, 12, 12, 1))   # a Saturday
+            cut = raw / "20261215" / "occ_SPX-cut.txt.gz"                 # a copy cut short: passed over, never fatal
+            cut.write_bytes(gzip.compress(b"x" * 5000)[:40])
+            os.utime(cut, (et(2026, 12, 14, 23).timestamp(),) * 2)
             for d in (mon, tue, wed, thu):
                 snapshot(snaps, "ES-TRADIER", et(d.year, d.month, d.day, 7), ref_price=9000.0,          # before the open
                          extras={"expected_move": {"daily_points": 90.0}})
@@ -316,13 +319,14 @@ class SavedRatios(unittest.TestCase):
             snapshot(snaps, "NQ-TRADIER", et(2026, 12, 18, 11, 0))                       # saved before bands-v2: no field
             snapshot(snaps, "NQ-TRADIER", et(2026, 12, 17, 23, 59), etf_ratio=39.0)      # the ET day before
             snapshot(snaps, "NQ-TRADIER", et(2026, 12, 18, 13, 30), etf_ratio=45.0)      # after the pass
+            snapshot(snaps, "NQ-TRADIER", t, etf_ratio=47.0)          # the pass's own: not read (may not be saved yet)
             snapshot(snaps, "NQ-OCCLSE", et(2026, 12, 18, 10, 0), etf_ratio=50.0)        # another chain
             self.assertEqual(sorted(B.saved_ratios(snaps, "NQ", "tradier", t)), [40.99, 41.11])
             self.assertEqual(B.ratio_range(snaps, "NQ", "tradier", t, 41.05), (40.99, 41.11, 2))
             self.assertIsNone(B.ratio_range(snaps, "NQ", "tradier", t, None))
             late = et(2026, 12, 18, 20, 30)                                               # 1:30 AM UTC: the next UTC folder
             snapshot(snaps, "NQ-TRADIER", et(2026, 12, 18, 20, 0), etf_ratio=41.2)
-            self.assertEqual(max(B.saved_ratios(snaps, "NQ", "tradier", late)), 45.0)
+            self.assertEqual(max(B.saved_ratios(snaps, "NQ", "tradier", late)), 47.0)
 
 
 def etf_rows(res, snap, every=3, spread=0.04):

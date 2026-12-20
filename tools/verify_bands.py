@@ -67,8 +67,8 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
     i = starts.index(t0)
     t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
     cfg = gconfig.load(ROOT / "configs" / MARKETS[market][1])
-    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1, faithful=True), clock=_clock_at(clock_at),
-                                limiter=_NoWait())
+    op = Opener(calls, t0, t1, faithful=True)
+    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait())
     p.sleep = lambda s: None
     with bands._LOCK:
         bands._INPUTS.pop((market, "tradier"), None)
@@ -77,7 +77,8 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
         inp = bands._INPUTS.pop((market, "tradier"), None)
     if inp is None:
         raise RuntimeError("the replayed pass made no calculation")
-    last = max((x[0] for v in calls.values() for x in v if t0 <= x[0] < t1), default=t0)
+    # the last answer this pass itself read (its window also holds answers of other parts, e.g. the tape's timesales)
+    last = max((x[0] for k in op.seen for x in calls[k] if t0 <= x[0] < t1), default=t0)
     return inp["res"], inp["snap"], inp["cfg"], inp["summary"], last
 
 

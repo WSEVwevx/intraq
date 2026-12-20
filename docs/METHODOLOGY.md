@@ -259,7 +259,8 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   product, year, month, day, strike integer and thousandths, C/P, call OI, put OI). A file's session is the earliest expiry it lists: OCC still lists the series that
   expired that day in that evening's file and drops them in the next (every NDX and SPX file of 1-18 Dec 2026).
 * A pass at asof t, ET date D, uses a file only when it was written at or before t (its file time) and its session is
-  a trading day before D. Files whose session is not a trading day are counted (`not_session`). Several files for one
+  a trading day before D. Files whose session is not a trading day are counted (`not_session`); a file that cannot be
+  read or lists no series is passed over. Several files for one
   session (one publication fetched on several days: the same open interest): the newest by file time, then path. A
   capture-day folder that holds two files (e.g. 20261216: 15 Dec 6:44 PM CT, still the 14 Dec file, and 9:46 PM CT,
   the 15 Dec file) gives one to each of two sessions.
@@ -317,7 +318,8 @@ Until one is saved, the IV group says so and is not drawn.
 **ETF ratio.** Uniform in [lo, hi]: lo and hi are the lowest and highest of this calculation's ratio
 (`ChainSnapshot.etf_ratio`, index price / ETF price, before the forward path's rebase) and the `etf_ratio` of every
 snapshot of the same market and chain (folder `<market>-TRADIER` for tradier, `-OCCLSE` for occ+lse, `-OCC` for
-occ+vix) saved with asof on the pass's ET date and at or before it (the pass's own snapshot included, and counted). Snapshots saved before bands-v2 carry no
+occ+vix) saved with asof on the pass's ET date and before it (the pass's own snapshot is not read: it may not be saved yet
+when the bands run, and its ratio is this calculation's). Snapshots saved before bands-v2 carry no
 `etf_ratio` and are passed over. Off when lo = hi. Factor kf = the drawn ratio / this calculation's ratio: ETF strikes
 x kf, ETF open interest / kf; grouping onto index strikes is kept.
 

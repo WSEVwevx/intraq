@@ -1,6 +1,8 @@
 """Independent recount of one bands-v2 pass from docs/METHODOLOGY.md section 4f alone (written by the verifier
 subagent, 20 Dec 2026, without reading gexsys/bands.py; its file sha256 70eb231cf442218c, then four changes that move
-no number: the calendar's path, files closed after reading, no overflow warning, an unused name removed). Used by tools/verify_bands.py.
+no number: the calendar's path, files closed after reading, no overflow warning, an unused name removed;
+and two rules the review of the bands-v2 PR settled in 4f and bands.py alike: an unreadable OCC file is passed
+over, and the ratio snapshots are those saved before the pass). Used by tools/verify_bands.py.
 
 Only numpy, the standard library and gexsys.marketcal.  No gexsys engine code is used.
 recount(inp) -> row of the claim's shape;  compare(claim, mine) -> list of differences.
@@ -153,7 +155,10 @@ def occ_pairs(inp, checks):
         mt = dt.datetime.fromtimestamp(os.stat(f).st_mtime, UTC)
         if mt > asof:
             continue
-        data, s = parse_occ(f)
+        try:
+            data, s = parse_occ(f)
+        except (OSError, EOFError, ValueError):   # 4f: an unreadable file is passed over
+            continue
         if s is None:
             continue
         if not mc.is_trading_day(s):
@@ -227,7 +232,7 @@ def ratio_range(inp):
         if not a or s.get("etf_ratio") is None:
             continue
         t = _ts(a)
-        if t.astimezone(mc.NY).date() != D or t > asof:
+        if t.astimezone(mc.NY).date() != D or t >= asof:
             continue
         vals.append(float(s["etf_ratio"]))
         n += 1
