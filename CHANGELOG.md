@@ -13,7 +13,7 @@ pull request on GitHub (WSEVwevx/intraq).
   On this PC only. The Quant definition is now v8. (#302)
 - Backtesting: "Start at" half-hours on the Levels vs random card (Tradier record). The same test from 10:00 AM to
   3:00 PM ET, with that half-hour's levels and the price just before it; a level already traded that day is set
-  aside. Every count has a sample size. On this PC only.
+  aside. Every count has a sample size. On this PC only. (#303)
 - Screener: earnings dates from two sources. Robinhood says whether the company has confirmed the date; Nasdaq.com's
   calendar is the other. A date not yet confirmed reads "est.", and when the two disagree the other date is shown
   beside it. Data health has a row for the second source. The hosted earnings were stuck since 17 Dec because
@@ -26,6 +26,9 @@ pull request on GitHub (WSEVwevx/intraq).
   in this browser. Three templates are always there: NQ, ES and NQ + ES side by side. Each tile is the real card
   with its live data, help, Explain and links; tiles share one request per address, so a full screen costs no
   more than one page. Layouts export and import as text. (#297)
+- Data health, "Check the math": two more independent recounts, twelve in all. The Daily Bias (live, and every
+  snapshot of the last three days) and the four Cockpit gauges are each recomputed by their own code and must match
+  what the page shows.
 
 ### Changed
 - Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed

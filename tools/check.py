@@ -13,9 +13,13 @@
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
   ledger     every levels-ledger row this PC wrote re-counted from the snapshot it names (tools/verify_ledger.py)
+  bias       the Daily Bias, live and every snapshot of the last 3 days, recounted with independent code
+             (tools/verify_bias.py)
+  gauges     the Cockpit gauges recounted from the live answer, against the page's own code run in node
+             (tools/verify_gauges.py)
   site       the hosted website's data files: present, filled in, and recent
 
---quick skips the live checks (math, smile, audit, track, heatmap, site). Exits 1 if anything failed.
+--quick skips the live checks (math, smile, audit, track, heatmap, bias, gauges, site). Exits 1 if anything failed.
 --only=a,b runs only the named steps (the app's math check runs each recount step this way: gexpro/mathcheck.py).
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
@@ -178,6 +182,14 @@ def ledger():
     return run(["tools/verify_ledger.py", "--root", str(base)], "ALL MATCH")
 
 
+def skippable(args: list, want: str):
+    """A recount whose last line starts with SKIP (no app, no saved data, no node) is a SKIP, never a pass."""
+    ok, out = run(args, want)
+    if out.strip().splitlines()[-1:] and out.strip().splitlines()[-1].startswith("SKIP"):
+        return None, out.strip().splitlines()[-1]
+    return ok, out
+
+
 def main() -> int:
     sys.stdout.reconfigure(errors="replace")          # a failure message with an unusual character must still print
     quick = "--quick" in sys.argv
@@ -197,6 +209,8 @@ def main() -> int:
                   ("quant", quant),
                   ("heatmap", heatmap),
                   ("ledger", ledger),
+                  ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
+                  ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
     if only:
