@@ -222,9 +222,9 @@ path, the saved residuals (`bands/resid-<market>.json`).
 **The profile and the levels of one draw.** A draw changes some contracts' open interest OI, IV and (ETF options)
 strike K. ETF options: the QQQ / SPY contracts `merge_etf` converted into index terms, the only rows with their own
 yield (`div_yield`). Priceable contracts: those with an IV above 0, in row order. Per priceable contract, as
-`engine.profile_term`: t = max(t_years, MIN_T) with MIN_T one minute; vol = max(IV, 1e-4) for the point IVs, a drawn IV
-as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF c_T; otherwise q = the contract's yield
-(`engine.contract_q`) and drift = (rate - q + vol^2 / 2) t, D = e^(-q t).
+`engine.profile_term`: t = max(t_years, MIN_T) with MIN_T one minute (years of 365 days throughout); vol = max(IV, 1e-4) for the point IVs, a drawn IV
+as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF c_T; otherwise q = the contract's yield, else the chain's
+`div_yield` (`engine.contract_q`) and drift = (rate - q + vol^2 / 2) t, D = e^(-q t).
 * Grid: 201 prices P_i = lo + (hi - lo) i / 200 with lo = S (1 - 0.05), hi = S (1 + 0.05).
 * Gamma at P: D n(d1) / (P vol sqrt t), d1 = (ln(P / K) + drift) / (vol sqrt t), n(x) = e^(-x^2/2) / sqrt(2 pi).
 * Profile(P) = sum over priceable contracts of sign x OI x multiplier x gamma(P) x scale(P); scale(P) = P^2 / 100
@@ -240,7 +240,8 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   rule on that expiry's own exposure.
 * CW / PW: strikes grouped by level strike (`level_strike`: an ETF option's nearest listed index strike, else its
   strike). CW: among level strikes at or above S whose summed call exposure is not 0, the largest |call exposure|;
-  PW: at or below S, the largest |put exposure|; a tie goes to the lowest strike.
+  PW: at or below S, among those whose summed put exposure is not 0, the largest |put exposure|; a tie goes to the
+  lowest strike.
 * C1, C2, P1, P2, Ab1 (`levels.ranked_levels` on the nearest expiry, window 0.03): per level strike
   of the nearest expiry, net = the sum of its exposures, abs = the sum of their absolute values; only strikes with
   |strike - S| <= 0.03 S. Calls: strikes with net > 0, strength net; puts: net < 0, strength -net; abs: abs > 0,
@@ -253,8 +254,8 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   (`nearest.ranked.call[0]`), C2 the second, P1 / P2 the puts, Ab1 the first abs strike. A side with too few: none.
 
 **OI.** One past session pair per draw, a whole session at once; every contract is scaled by its bucket's factor.
-* Files: each `occ_cache/raw/<UTC capture day>/occ_<NDX|SPX>-*.txt.gz` (`providers/occ.parse_series`: product,
-  expiry, strike, call OI, put OI). A file's session is the earliest expiry it lists: OCC still lists the series that
+* Files: each `occ_cache/raw/<UTC capture day>/occ_<NDX|SPX>-*.txt.gz` (`providers/occ.parse_series`: tab-separated
+  product, year, month, day, strike integer and thousandths, C/P, call OI, put OI). A file's session is the earliest expiry it lists: OCC still lists the series that
   expired that day in that evening's file and drops them in the next (every NDX and SPX file of 1-18 Dec 2026).
 * A pass at asof t, ET date D, uses a file only when it was written at or before t (its file time) and its session is
   a trading day before D. Files whose session is not a trading day are counted (`not_session`). Several files for one
@@ -263,7 +264,7 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   the 15 Dec file) gives one to each of two sessions.
 * Pairs: the newest 61 such sessions, each neighbouring two (a, b) a pair only when a is the trading day before b
   (`marketcal.previous_trading_day`); otherwise a gap, counted (`gaps`).
-* Bucket price and sigma of pair (a, b): the first snapshot saved with asof from b's 09:30 open to its close, in the
+* Bucket price and sigma of pair (a, b): the earliest snapshot (`<folder>/<UTC yyyymmdd>/<UTC HHMMSS_ffffff>.json`) saved with asof from b's 09:30 open to its close, in the
   first of the folders `<market>-OCCLSE`, `-TRADIER`, `-OCC` that has one with both `ref_price` and
   `extras.expected_move.daily_points`; none: the pair is left out, counted (`no_price`).
 * Buckets: key = (call or put, m, DTE bucket). m = min(5, max(-6, floor(ln(K/S) / (sigma / S) / 0.5))): 0.5-sigma steps,
@@ -272,7 +273,7 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   calendar days (expiries before b left out). For the pass: K the contract's strike (an ETF option's converted
   strike), S and sigma of the pass, DTE = the row's `dte`.
 * Factor of a bucket = sum of OI on b / sum of OI on a over the contracts (product, expiry, strike, type; every
-  product the file lists: NDX, NDXP, ... or SPX, SPXW, ...) with OI above 0 in both files. A bucket with contracts
+  product the file lists: NDX, NDXP, ... or SPX, SPXW, ..., FLEX-style series such as 2NDX included) with OI above 0 in both files. A bucket with contracts
   on b (OI above 0 in b's file) but none in both: no factor, counted (`empty`). A contract whose bucket
   has no factor: 1. QQQ / SPY options take the index root's factor for their bucket.
 * Measured 2-11 Dec (7 pairs): the typical bucket changes 1-4%; 0DTE at the money grows 1.4x to 24x over its last
@@ -315,7 +316,7 @@ Until one is saved, the IV group says so and is not drawn.
 **ETF ratio.** Uniform in [lo, hi]: lo and hi are the lowest and highest of this calculation's ratio
 (`ChainSnapshot.etf_ratio`, index price / ETF price, before the forward path's rebase) and the `etf_ratio` of every
 snapshot of the same market and chain (folder `<market>-TRADIER` for tradier, `-OCCLSE` for occ+lse, `-OCC` for
-occ+vix) saved with asof on the pass's ET date and at or before it. Snapshots saved before bands-v2 carry no
+occ+vix) saved with asof on the pass's ET date and at or before it (the pass's own snapshot included, and counted). Snapshots saved before bands-v2 carry no
 `etf_ratio` and are passed over. Off when lo = hi. Factor kf = the drawn ratio / this calculation's ratio: ETF strikes
 x kf, ETF open interest / kf; grouping onto index strikes is kept.
 
@@ -326,7 +327,8 @@ x kf, ETF open interest / kf; grouping onto index strikes is kept.
 * A group is on when it can draw (OI: a sigma and at least one pair; ratio: ETF options, a ratio and lo < hi; IV: at
   least one quoted or borrowed contract, or one residual expiry). No group on: the pass is "unavailable", with why.
 * Combined: 400 draws on `Generator(PCG64(seed))`, every group that is on. Then, per group that is on, in the order
-  oi, iv, ratio: 100 draws on `Generator(PCG64([seed, 1 + i]))`, i its place in (oi, iv, ratio), that group alone.
+  oi, iv, ratio: 100 draws on `Generator(PCG64([seed, 1 + i]))`, i its place in (oi, iv, ratio) counted from 0 (so [seed, 1], [seed, 2],
+  [seed, 3]), that group alone.
 * One draw takes, in this order and only for its groups that are on: `integers(n_pairs)` (the pair, the pairs in
   date order, oldest first); `uniform(lo, hi)`
   (the ratio); `uniform(bids, asks)` over the quoted contracts in row order (index and ETF together); `integers(0,

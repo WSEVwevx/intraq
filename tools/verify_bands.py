@@ -1,5 +1,5 @@
-"""The level bands recounted with independent code (the recount below was written by the verifier from
-docs/METHODOLOGY.md 4f alone, 20 Dec 2026):
+"""The level bands recounted with independent code (the recount, tools/bands_recount.py, was written by the
+verifier from docs/METHODOLOGY.md 4f alone, 20 Dec 2026):
 
     python tools/verify_bands.py [--root <gexsys folder>] [--n 1]           the newest bands-v2 Tradier rows, per market
     python tools/verify_bands.py --replay 20261218 --at 15:30 [--market NQ]  a saved session pass on today's code
@@ -9,11 +9,12 @@ docs/METHODOLOGY.md 4f alone, 20 Dec 2026):
 Shares only the raw inputs with gexsys/bands.py: the calculation, rebuilt from the saved Tradier answers by the app's
 own provider and pipeline at the row's asof (as tools/replay_recount.py; its key levels must equal the saved
 snapshot's, else the row was made by older code and is a SKIP), the OCC files (occ_cache/raw) and the saved snapshots. The
-recount (recount() below: numpy, the standard library and the exchange calendar only, never gexsys/bands.py) reads
+recount (tools/bands_recount.py: numpy, the standard library and the exchange calendar only, never gexsys/bands.py) reads
 those files itself, draws every pass again and compares with the row. A live row's inputs_by must also be at or after
 the last saved answer of its pass. --replay makes the claim with today's gexsys.bands.compute: the session's earlier
 passes (every --every-th) are replayed first into a temporary snapshot folder, which then holds the ETF ratios.
-Tolerance, fixed before running: seed, counts and strike levels exact; ZG and flip relative 1e-6.
+Tolerance, fixed before running: seed, counts and strike levels exact; ZG and flip relative 1e-6; the held shares
+relative 1e-9.
 Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v2 row (or no saved answers) to recount.
 """
 from __future__ import annotations
@@ -31,7 +32,6 @@ from gexsys import marketcal  # noqa: E402  (the exchange calendar; the harness 
 
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
 BASE = r"\\localhost\C$\Users\justf\AppData\Local\gexsys"
-REL_TOL = 1e-6                                   # ZG and flip; everything else exact (fixed before the first run)
 
 
 # ------------------------------------------------------------------------------- the harness: the app rebuilds inputs
@@ -135,12 +135,7 @@ def live_rows(root: Path, market: str, n: int) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------- the recount (the verifier's)
-def recount(inp: dict) -> dict:
-    raise NotImplementedError("written by the verifier from docs/METHODOLOGY.md 4f")
-
-
-def compare(claim: dict, mine: dict) -> list[str]:
-    raise NotImplementedError("written by the verifier from docs/METHODOLOGY.md 4f")
+from bands_recount import compare, recount  # noqa: E402  (tools/bands_recount.py: 4f alone, never gexsys/bands.py)
 
 
 # ------------------------------------------------------------------------------------------------------- the runs
