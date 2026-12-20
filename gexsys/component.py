@@ -39,6 +39,13 @@ from .service import MarketWorker, NotifyGate, primary
 log = logging.getLogger("gexsys.component")
 
 
+def hedging(now: Optional[datetime] = None) -> dict:
+    """The News page's hedging dates (A6), from exchange rules (marketcal.hedging_dates): no outside source."""
+    now = now or datetime.now(marketcal.NY)
+    return {"as_of": now.isoformat(), "source": "exchange rules (gexsys/marketcal.py)",
+            "dates": marketcal.hedging_dates(now.astimezone(marketcal.NY).date())}
+
+
 def _write(path: Path, text: str) -> None:
     atomic.write_text(path, text)
 
@@ -211,6 +218,7 @@ class GexComponent:
         return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(primary(self.workers.values()))),
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
+                "/api/hedging": lambda q: (200, hedging()),
                 "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at}
 
     def _levels_at(self, q):
@@ -428,6 +436,7 @@ class GexComponent:
         self.workers = {w.key: w for w in workers}          # so the app can read this build's results
         _write(data / "all.json", json.dumps(_all(workers, static=True)))
         _write(data / "indicator.json", json.dumps(indicator_info()))
+        _write(data / "hedging.json", json.dumps(hedging()))
         for w in workers:
             bars: list = []
             for tf in RANGE:

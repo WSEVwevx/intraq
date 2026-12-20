@@ -25,7 +25,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
 | `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
-| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
+| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
@@ -83,7 +83,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 ### feeds
 | File | Owns |
 |---|---|
-| `feeds/component.py` | routes `/api/news` `/api/hedging` (the News page's hedging dates, from `marketcal`) `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `hedging.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
+| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
 | `feeds/drivers.py` | Screener: the stocks that move NQ and ES; earnings dates from Robinhood and Nasdaq.com merged by `merge_earnings` ("est." until the company confirms); `HONEST`, the User-Agent every api.nasdaq.com request sends |
 | `feeds/forexfactory.py` | the economic calendar |
 | `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts (`install()` refuses them at name lookup for every fetch once the app serves) |

@@ -8,7 +8,7 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-from feeds.component import hedging
+from gexsys.component import hedging
 from gexsys import marketcal as mc
 
 ROOT = Path(__file__).resolve().parents[1]
