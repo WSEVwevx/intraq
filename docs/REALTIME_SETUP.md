@@ -25,7 +25,7 @@ On this PC with a Tradier token (`~/.tradier_key`, since 5 Dec 2026), both marke
 * Gamma is computed here from those vols (gexsys/pricing.py). If a source fails, the website shows the
   error on Data health and keeps the last good levels.
 * **Futures prices on the website** use the measured basis: the median futures / index ratio of the last
-  15 minutes both traded (Yahoo NQ=F / ES=F, free), the same rule the indicator uses on your chart. If those
+  15 minutes both traded (Yahoo's bars of the contract NQ1! / ES1! show, e.g. NQH27.CME, free), the same rule the indicator uses on your chart. If those
   bars are unavailable, the cost-of-carry model stands in, F = index × e^((rate − dividend) × time to
   expiry); it drifted 4-44 NQ points from the market in Oct-Nov 2026, and the card says which one is in use.
 

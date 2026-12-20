@@ -123,10 +123,10 @@ class FuturesImplied(unittest.TestCase):
 
     def test_held_when_it_cannot_be_trusted(self):
         why = lambda r: (self.assertNotIn("price", r), r["why"])[1]
-        self.assertEqual(why(self.run_with({self.T - 1500: 26701.0})), "the newest NQ=F bar is 1:13 AM ET, 35 minutes old")
+        self.assertEqual(why(self.run_with({self.T - 1500: 26701.0})), "the newest NQZ26.CME bar is 1:13 AM ET, 35 minutes old")
         self.assertIn("basis is unavailable", why(self.run_with({self.T: 26701.0}, ob=None)))
         self.assertIn("+7.6% from the close", why(self.run_with({self.T: 28500.0})))
-        self.assertIn("no NQ=F bar", why(self.run_with({})))
+        self.assertIn("no NQZ26.CME bar", why(self.run_with({})))
         rth = datetime(2026, 12, 8, 15, 0, tzinfo=timezone.utc)
         self.assertEqual(why(self.run_with({int(rth.timestamp()) - 60: 26701.0}, asof=rth)), "the futures are not trading")
         sat = datetime(2026, 12, 12, 15, 0, tzinfo=timezone.utc)
