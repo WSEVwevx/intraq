@@ -67,7 +67,8 @@ class TestRange(unittest.TestCase):
             heatmap.STOOD_IN["NQ"] = "NQH27.CME no bars"
             return BARS
         self.assertTrue(context.overnight("NQ", ASOF.isoformat(), fetch=f)["continuous"])
-        heatmap.STOOD_IN.pop("NQ", None)
+        heatmap.STOOD_IN.pop("NQ", None)                     # the heatmap's next read found the contract's bars again
+        self.assertTrue(context.overnight("NQ", ASOF.isoformat(), fetch=f)["continuous"])     # these cached bars still are not
 
 
 ON = {"from": SUN_OPEN.astimezone(timezone.utc).isoformat(), "to": ASOF.astimezone(timezone.utc).isoformat(),

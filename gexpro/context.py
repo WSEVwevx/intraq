@@ -44,7 +44,7 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
 
 
 ON_TTL = 120                     # seconds: one Yahoo read per market while a brief waits for its levels
-_on_cache: dict = {}             # market -> (read at, 1-minute candles)
+_on_cache: dict = {}             # market -> (read at, 1-minute candles, Yahoo's continuous series stood in)
 
 
 def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dict | None:
@@ -60,7 +60,9 @@ def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dic
     got = _on_cache.get(market)
     try:
         if not got or clock() - got[0] > ON_TTL:
-            got = _on_cache[market] = (clock(), (fetch or heatmap.fetch_candles)(market, "1m"))
+            bars = (fetch or heatmap.fetch_candles)(market, "1m")
+            # the stand-in flag of THIS read: the heatmap's own reads reset STOOD_IN while these bars are cached
+            got = _on_cache[market] = (clock(), bars, bool(heatmap.STOOD_IN.get(market)))
     except Exception as e:
         log.warning("briefing context: %s overnight candles failed: %s", market, e)
         return {"why": f"Yahoo's 1-minute futures bars could not be read ({type(e).__name__})"}
@@ -72,7 +74,7 @@ def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dic
     utc = lambda s: datetime.fromtimestamp(s, timezone.utc).isoformat()
     bars, first, last = [b for _, b in bars], bars[0][0], bars[-1][0]
     return {"from": utc(first), "to": utc(last + 60), "high": max(b[2] for b in bars),
-            "low": min(b[3] for b in bars), "bars": len(bars), "continuous": bool(heatmap.STOOD_IN.get(market))}
+            "low": min(b[3] for b in bars), "bars": len(bars), "continuous": got[2]}
 
 
 def market_snapshot(w) -> dict | None:
