@@ -55,7 +55,7 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,596,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
+const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,596,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[215,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
   narrow: {sandboxView:[60],levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563,680]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
@@ -1661,7 +1661,7 @@ const HELP = {
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
-    body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the INTRAQ levels (C / P / Ab, first expiry, gamma zones) and using INTRAQ day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it.</p>`},
+    body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the INTRAQ levels (C / P / Ab, first expiry, gamma zones) and using INTRAQ day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser: the lessons read, the quick checks answered right, each chapter's count on the course path, and <b>Continue</b>, which opens the first lesson you have not read yet.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it.</p>`},
   about: {title: "About", tldr: "Which version this is, where its data lives on this PC, and how to update.",
     body: `<p>INTRAQ never updates itself. When the About card says GitHub has newer commits, run <b>git pull</b> in the folder and start it again. Everything it keeps is in one folder on this PC (snapshots, both track records, studies, logs); <b>python -m gexpro backup</b> zips the parts worth keeping, and <b>python -m gexpro restore</b> puts them back without overwriting anything.</p><p>Not investment advice. Levels are estimates.</p>`,
     watch: ["A newer version on GitHub = git pull, then start it again"]},
@@ -1966,15 +1966,35 @@ const LIB = window.GEX_LIBRARY || {chapters: [], lessons: [], glossary: [], diag
 let libLesson = store.get("gex.lib", LIB.lessons[0] ? LIB.lessons[0].id : ""), libTab = "course";
 const libRead = (() => { try { return new Set(JSON.parse(store.get("gex.libread", "[]"))); } catch(e){ return new Set(); } })();
 const saveRead = () => store.set("gex.libread", JSON.stringify([...libRead]));
+// quick checks answered right at least once, kept in this browser like the lessons read (owner, STOP 2: B1)
+const libRight = (() => { try { return new Set(JSON.parse(store.get("gex.libright", "[]"))); } catch(e){ return new Set(); } })();
+const saveRight = () => store.set("gex.libright", JSON.stringify([...libRight]));
+// the course's progress (owner, STOP 2: B1 progress, B2 course path): lessons read, quick checks right, the first lesson
+// not yet read in course order, and each chapter's count. Pure: read and right are Sets of lesson ids.
+function libProgress(lessons, chapters, read, right){
+  const quiz = lessons.filter(l => l.quiz);
+  return {n: lessons.length, done: lessons.filter(l => read.has(l.id)).length, quizzes: quiz.length,
+    right: quiz.filter(l => right.has(l.id)).length, next: lessons.find(l => !read.has(l.id)) || null,
+    chapters: chapters.map(([k, t]) => { const ls = lessons.filter(l => l.chapter === k);
+      return {k, t, n: ls.length, done: ls.filter(l => read.has(l.id)).length, open: (ls.find(l => !read.has(l.id)) || ls[0] || {}).id}; }).filter(c => c.n)};
+}
+// the hero's progress line and the course path: drawn from library.js alone, so they need no data and never wait
+function renderLibHead(){
+  const P = libProgress(LIB.lessons, LIB.chapters, libRead, libRight), cur = (LIB.lessons.find(l => l.id === libLesson) || {}).chapter;
+  $("libBar").style.width = (P.n ? 100 * P.done / P.n : 0) + "%";
+  $("libCount").textContent = `${P.done} of ${P.n} read · ${P.right} of ${P.quizzes} quick checks right`;
+  $("libPath").innerHTML = P.chapters.map(c => `<button class="lp-step${c.done === c.n ? " done" : ""}${c.k === cur ? " on" : ""}" data-l="${esc(c.open)}" title="${esc(c.t)}: ${c.done} of ${c.n} lessons read">${c.done === c.n ? "✓ " : ""}${esc(c.t.replace(/^\d+\.\s*/, ""))} <em>${c.done}/${c.n}</em></button>`).join("");
+  $("libCont").innerHTML = P.next ? `<button class="btn sm" data-l="${esc(P.next.id)}" title="The first lesson not read yet, in course order">Continue: ${esc(P.next.title)} (${P.next.minutes} min) →</button>` : `<span class="expl">All ${P.n} lessons read</span>`;
+  [...$("libPath").querySelectorAll("[data-l]"), ...$("libCont").querySelectorAll("[data-l]")].forEach(b => b.onclick = () => openLesson(b.dataset.l));
+}
 function openLesson(id){ if(EMBED){ if(TILE) TILE.lesson(id); return; } libLesson = id; store.set("gex.lib", id); libTab = "course"; if(page !== "library") setPage("library"); else renderLibrary(); document.querySelector(".area").scrollTo({top: 0, behavior: "auto"}); }
 function renderLibrary(){
   const q = ($("libSearch").value || "").trim().toLowerCase();
   const hit = s => !q || s.toLowerCase().includes(q);
   $("libTabs").innerHTML = [["course", "Course"], ["glossary", "Glossary"]].map(([k, t]) => `<button role="tab" aria-selected="${libTab === k}" data-k="${k}">${t}</button>`).join("");
   [...$("libTabs").children].forEach(b => b.onclick = () => { if(b.dataset.k === "glossary") return setPage("glossary"); libTab = b.dataset.k; renderLibrary(); });
-  const n = LIB.lessons.length, done = LIB.lessons.filter(l => libRead.has(l.id)).length;
-  $("libBar").style.width = (n ? 100 * done / n : 0) + "%";
-  $("libCount").textContent = `${done} of ${n} lessons read`;
+  const n = LIB.lessons.length;
+  renderLibHead();
   const visible = LIB.lessons.filter(l => hit(l.title + " " + l.oneLiner + " " + l.body.replace(/<[^>]+>/g, " ")));
   $("libToc").innerHTML = LIB.chapters.map(([ck, ct]) => {
     const ls = visible.filter(l => l.chapter === ck);
@@ -2008,8 +2028,7 @@ function renderLibrary(){
     [...qz.querySelectorAll(".choices button")].forEach(x => { x.disabled = true; x.classList.toggle("right", Number(x.dataset.k) === L.quiz.answer); });
     if(!right) b.classList.add("wrong");
     const why = qz.querySelector(".why"); why.hidden = false; why.innerHTML = `<b>${right ? "Correct." : "Not quite."}</b> ${esc(L.quiz.why)}`;
-    if(right){ libRead.add(L.id); saveRead(); $("libMark").textContent = "✓ Read"; $("libBar").style.width = 100 * LIB.lessons.filter(l => libRead.has(l.id)).length / n + "%";
-      $("libCount").textContent = `${LIB.lessons.filter(l => libRead.has(l.id)).length} of ${n} lessons read`; }
+    if(right){ libRead.add(L.id); saveRead(); libRight.add(L.id); saveRight(); $("libMark").textContent = "✓ Read"; renderLibHead(); }
   });
 }
 $("libSearch").addEventListener("input", renderLibrary);
