@@ -517,6 +517,9 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .lib-quiz .choices button.right{border-color:color-mix(in srgb,var(--good) 60%,transparent);background:color-mix(in srgb,var(--good) 10%,transparent);color:var(--ink)}
 .lib-quiz .choices button.wrong{border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .lib-quiz .why{margin:var(--sp-3) 0 0;font-size:var(--fs-md);line-height:1.6;color:var(--ink2)}
+.lib-links{display:grid;gap:var(--sp-2);margin:var(--sp-4) 0;padding:var(--sp-3) 0;border-top:1px solid var(--line);font-size:var(--fs-sm)}
+.lib-links>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3)}
+.lib-links .eyebrow{min-width:150px}
 .lib-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:var(--sp-4);border-top:1px solid var(--line)}
 /* Levels page: today's plan and the change feed */
 .plan-row{margin-top:var(--sp-3)}
