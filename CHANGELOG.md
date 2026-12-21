@@ -8,7 +8,7 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Added
 - Library: a course path under the title, one step per chapter with its count read ("Volatility 2/4"; a step opens
   that chapter's next lesson), a Continue button that opens the first lesson not read yet, and the quick checks
-  answered right kept in this browser beside the lessons read ("12 of 26 read · 9 of 26 quick checks right").
+  answered right kept in this browser beside the lessons read ("12 of 26 read · 9 of 26 quick checks right"). (#312)
 - Screener, "Earnings ahead": the card says where its dates come from and when they were read. On this PC they are
   the hosted site's copy ("hosted copy, 9:45 AM ET"), because this computer never asks Nasdaq.com; the public site
   says "dates read" with its own time. (#311)
