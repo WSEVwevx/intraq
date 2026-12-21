@@ -273,6 +273,23 @@ class Page(unittest.TestCase):
         self.assertEqual(strip(n), "Tue, Jan 12")
         self.assertIn("from Nasdaq.com&#39;s calendar" if "&#39;" in n else "from Nasdaq.com's calendar", n)
 
+    def test_the_card_names_the_hosted_copy_and_its_time(self):
+        """F16 (owner, 19 Dec 2026): on this PC the dates are the hosted build's copy, labelled so, with that copy's time."""
+        start, end = "const earnSub = (s, at) =>", "\nfunction renderScreener("
+        fn = start + JS.split(start, 1)[1].split(end, 1)[0]
+        at = "ms => new Date(ms).toISOString().slice(11, 16)"          # a fixed formatter: the test needs no time zone
+        asof = "2026-12-20T14:45:06+00:00"
+        cases = [{"earnings_via": "hosted", "earnings_asof": asof}, {"earnings_via": None, "earnings_asof": asof},
+                 {"earnings_via": "hosted", "earnings_asof": None}, {"earnings_via": None}, None]
+        src = fn + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(s => earnSub(s, {at}))))"
+        out = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        base = "BMO before the open \u00b7 AMC after the close"
+        self.assertEqual(out, [base + " \u00b7 hosted copy, 14:45 ET", base + " \u00b7 dates read 14:45 ET",
+                               base + " \u00b7 hosted copy, time unknown", base, base])
+        self.assertIn('$("drvEarnSub").textContent = earnSub(scr, tmET);', JS)       # the page uses the ET formatter
+        html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<span class="sub" id="drvEarnSub">BMO before the open \u00b7 AMC after the close</span>', html)
+
     def test_the_help_line_names_both_sources(self):
         html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
         self.assertIn("earnings dates from Robinhood and Nasdaq.com (\"est.\": the company has not confirmed the date yet)", html)
