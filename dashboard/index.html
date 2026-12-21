@@ -356,8 +356,9 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="lib-tools">
           <div class="lib-progress"><div class="lib-bar"><i id="libBar"></i></div><span id="libCount">0 of 0 read</span></div>
           <input id="libSearch" class="lib-search" type="search" placeholder="Search lessons..." aria-label="Search the library">
-          <div class="filters" id="libTabs" role="tablist" aria-label="Library"></div>
+          <div class="lib-row"><div class="filters" id="libTabs" role="tablist" aria-label="Library"></div><span id="libCont"></span></div>
         </div>
+        <div class="lib-path" id="libPath" aria-label="Course path"></div>
       </section>
       <div class="lib" id="libCourse">
         <nav class="lib-toc card" id="libToc" aria-label="Lessons" data-card="library.toc" data-card-title="Lessons"></nav>
