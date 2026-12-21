@@ -5,7 +5,9 @@ the NY AM brief is graded afterwards, so a session is never scored twice.
 Five blocks, in this order:
   1. regime      today's gamma regime and distance from zero gamma, and what that regime did in graded sessions
   2. key levels  the three named levels nearest to price, measured in expected moves (a fixed rule, never a judgment)
-  3. changed     levels, regime and expected move against the previous close (at today's futures basis)
+  3. changed     levels, regime and expected move against the previous close (at today's futures basis); in the NY AM
+                 brief also the futures' overnight high-low in expected moves, and a note when the options did not
+                 trade overnight (NDX, QQQ), so the levels are the close's quotes
   4. events      today's scheduled US releases; how event days ranged, once enough of them are graded
   5. yesterday   the previous session's plan as the Track record graded it
 
@@ -27,6 +29,9 @@ Rules fixed before any brief was graded:
 Inputs (from the app shell, see gexpro/context.py): the snapshot compose.py documents, where each market also has
   "factor", "offset"   futures = index * factor + offset (to grade futures levels on the index bar)
   "prev"               {"day", "zero_gamma", "call_wall", "put_wall", "regime", "em"} at the previous close, or None
+  "overnight"          {"from", "to", "high", "low", "bars", "continuous"} the futures since the Globex reopen, up to
+                       the levels' own time; {"why"} when unavailable; None or absent: no line
+  "held"               the options were not trading at the levels' time (their quotes are the close's)
 record: the Track record's sessions [{"session", "market", "plan": {...}, "outcome": {...} | None}].
 past:   earlier NY AM briefs (for which sessions had a high-impact release).
 """
@@ -158,7 +163,7 @@ def changes_block(m: dict) -> dict:
             same.append(name.lower())
     a, b = prev.get("em"), (m.get("em") or {}).get("daily")
     if a and b and abs(b - a) >= 1:
-        items.append(f"Expected move ±{a:,.0f} → ±{b:,.0f} pts.")
+        items.append(f"Expected move ±{a:,.0f} → ±{b:,.0f} pts ({(b - a) / a:+.0%}).")
     elif a and b:
         same.append("the expected move")
     since = _day(prev["day"])
@@ -169,6 +174,25 @@ def changes_block(m: dict) -> dict:
     if same:
         items.append(f"Unchanged: {', '.join(same[:-1]) + ' and ' + same[-1] if len(same) > 1 else same[0]}.")
     return {"since": since, "items": items}
+
+
+def overnight_lines(m: dict) -> list:
+    """The NY AM brief's overnight lines: the futures' high-low since the Globex reopen, measured in today's expected
+    move, and, when the options were not trading, that the levels are the close's quotes."""
+    out, on, em = [], m.get("overnight"), (m.get("em") or {}).get("daily")
+    if on and on.get("why"):
+        out.append(f"Overnight range unavailable: {on['why']}.")
+    elif on:
+        a, b = _t(on["from"]), _t(on["to"])
+        span = on["high"] - on["low"]
+        size = f"{span:,.2f} pts" + (f" = {span / em:.2f} expected moves" if em else "")
+        where = f"range {size} (Yahoo's continuous series)" if on.get("continuous") else f"{_f(on['low'])} to {_f(on['high'])}, {size}"
+        out.append(f"Overnight ({a:%a} {_clock(a)} to {_clock(b)} ET): {where}.")
+    if m.get("held"):
+        names = " and ".join(x for x in str(m.get("options", "")).split("+") if x) or "These"
+        out.append(f"{names} options do not trade overnight: {m['market']}'s levels and expected move are from the last "
+                   "close's quotes until the open.")
+    return out
 
 
 # ---------------------------------------------------------------- block 5: yesterday, graded
@@ -234,6 +258,9 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
     if em.get("anchor") is not None and em.get("daily"):
         lo, hi = em["anchor"] - em["daily"], em["anchor"] + em["daily"]
         rng = {"low": round(lo, 2), "high": round(hi, 2), "em": round(em["daily"], 2), "text": f"Expected range {'today' if kind == 'nyam' else 'next session'} {_f(lo)} to {_f(hi)} (±{em['daily']:,.0f} pts, 1σ)."}
+    changes = changes_block(m)
+    if kind == "nyam":
+        changes["items"] += overnight_lines(m)
     stale = None
     data = ""
     if m.get("asof"):
@@ -250,7 +277,7 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
             stale = f"Levels were last calculated {t:%a} {_clock(t)} ET: older than usual for a brief."
     return {"market": m["market"], "price": m["price"], "regime": m.get("regime"), "zero_gamma": m.get("zero_gamma"), "asof": m.get("asof"),
             "sigma": reg["sigma"], "regime_line": reg["line"], "history": reg["history"], "history_n": reg["n"],
-            "levels": key_levels(m), "range": rng, "changes": changes_block(m),
+            "levels": key_levels(m), "range": rng, "changes": changes,
             "yesterday": yesterday_block(m["market"], record, session), "data": data, "stale": stale,
             "backup": bool(m.get("backup")),
             # what the grade needs, frozen with the brief
