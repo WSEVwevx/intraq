@@ -8,7 +8,7 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Added
 - Screener, "Earnings ahead": the card says where its dates come from and when they were read. On this PC they are
   the hosted site's copy ("hosted copy, 9:45 AM ET"), because this computer never asks Nasdaq.com; the public site
-  says "dates read" with its own time.
+  says "dates read" with its own time. (#311)
 - Data health, "Check the math": the level bands are recounted too, thirteen recounts in all. Independent code
   draws the newest band row of each market again from the same saved answers and must match it. (#310)
 - News: the next hedging dates above the calendar (monthly expiry, quad witching with the index rebalances, VIX
