@@ -127,6 +127,44 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(at(mon_eve, close=26050.0).spot, 26050.0)            # today's close
         self.assertEqual(at(mon_eve).spot, 26000.0)                           # no close yet: never Friday's
 
+    def test_until_tradier_posts_the_close_the_index_is_yahoos(self):
+        # 21 Dec 2026: Tradier's derived NDX read 27,684.06 at 5:01 PM ET, the close was 27,897.92, and the NQ levels
+        # and the evening brief's "since the close" were off by the difference
+        bell = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)
+        eve = bell + timedelta(hours=1, minutes=1)
+        q = {"price": 27684.06, "prev": 27700.0, "close": None, "time": None}
+        asked = []
+        def ref(y, now=eve, q=q):
+            return tradier.index_reference("NDX", q, now, lambda s: asked.append(s) or y)
+        spot, at, note = ref((27897.92, bell + timedelta(minutes=45)))         # Yahoo's stamp runs past the bell
+        self.assertEqual((spot, at), (27897.92, bell))
+        self.assertIn("Yahoo's close 27,897.92 until Tradier posts its own", note)
+        self.assertEqual(asked, ["NDX"])
+        for y in (None, (27892.34, bell - timedelta(minutes=5)),               # none; read before the bell;
+                  (27897.92, bell - timedelta(days=1)), (30000.0, bell),       # yesterday's; a bad print;
+                  (27897.92, eve + timedelta(minutes=15))):                    # a time that has not happened yet
+            spot, at, note = ref(y)
+            self.assertEqual((spot, at), (27684.06, None), y)
+            self.assertIn("not posted yet", note)
+        self.assertEqual(tradier.index_reference("NDX", q, eve)[0], 27684.06)  # a replay has no Yahoo
+        asked.clear()
+        self.assertEqual(ref((1.0, bell), q=dict(q, close=27897.9163))[0], 27897.9163)      # posted: Tradier's own
+        self.assertEqual(ref((1.0, bell), now=bell - timedelta(hours=1))[0], 27684.06)      # in the session: live
+        self.assertEqual(ref((1.0, bell), now=bell + timedelta(hours=10))[0], 27700.0)      # after midnight: the close before
+        self.assertEqual(asked, [])
+
+    def test_an_early_close_uses_its_own_bell(self):
+        bell = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)              # Christmas Eve, 1:00 PM ET
+        q = {"price": 27600.0, "prev": 27500.0, "close": None, "time": None}
+        got = tradier.index_reference("NDX", q, bell + timedelta(minutes=30), lambda s: (27650.0, bell))
+        self.assertEqual(got[:2], (27650.0, bell))
+
+    def test_the_quant_tab_asks_yahoo_once_in_five_minutes(self):
+        with mock.patch.object(tradier, "_recent", {}), mock.patch.object(tradier, "monotonic", side_effect=[0, 60, 400, 400]), \
+                mock.patch.object(tradier, "yahoo_price", side_effect=[(1.0, NOW), (2.0, NOW)]) as y:
+            self.assertEqual([tradier.yahoo_recent("NDX")[0] for _ in range(3)], [1.0, 1.0, 2.0])
+        self.assertEqual(y.call_count, 2)
+
     def test_outside_cash_hours_each_two_sided_quote_is_solved_at_its_own_time(self):
         lim = SimpleNamespace(wait=lambda: None)
         eve = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)               # Monday 17:00 ET, after the close

@@ -33,6 +33,8 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 - Outside cash hours, a quote's IV is solved at its own quote time, then gamma is priced now. Only SPX/SPXW trade overnight (Cboe GTH); every other root's quote time is capped at the close + 15 minutes.
 - Open interest: the OCC's from the previous close (end of day), as with every source.
 - NDX: Tradier's own derived value. Its quote has no time, and it keeps moving after the close, so outside cash hours the last close is used.
+  Tradier posts that close between 5 and 6 PM ET. From 4 PM until then the close is Yahoo's ^NDX, used only when it was read within 2 minutes of the bell or
+  later and sits within 3% of Tradier's value. Without it the derived value stays and the page says so.
 
 **Checks, every refresh** (raw folder `checks.jsonl`, tallied by `tools/tradier_day.py`):
 
@@ -46,6 +48,7 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 
 **What we learned the hard way.**
 - 6 Dec: off hours, Tradier's derived NDX kept moving (26,602.68 against the 26,895.39 close).
+- 14-21 Dec, 4 PM to about 6 PM ET: with no close posted, the derived NDX was up to 214 points off it (21 Dec: 27,684.06 against 27,897.92), and the NQ levels with it. Yahoo's close now fills that gap.
 - 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read 51.3% instead of 21.8% (PR 186).
 - Measured 7 Dec in the session: Tradier calls per minute median 44, the highest 82 over 2 minutes, never fewer than 109 of 120 left.
 

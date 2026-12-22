@@ -46,7 +46,8 @@ TOL_NET, TOL_ZG = 0.005, 0.0005
 # "two-sided" rule always had it): a 0.00 / 4.00 far call put 50-90% IVs into the engine's smile and moved the NQ
 # 14 Dec 9:30:40 AM ET pass 1.09% off this recount; on the new code all 61 passes of 14 Dec match. The cut-off is
 # that day's close plus an hour: only cash-session passes are recounted, and the app restarts on the new code before
-# the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
+# the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. (21 Dec 2026: the after-close
+# NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
 # parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change.
 RULES_SINCE = datetime(2026, 12, 18, 22, 0, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
@@ -55,7 +56,7 @@ RULES_SINCE = datetime(2026, 12, 18, 22, 0, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
               "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "ccfa928795f09d67a0db7eedbdcd9cb3472920ddad3e6392e55cb5cd6555bfc1"
+RULES_HASH = "399ab1a7f395c33eba29803bcae61b99b9b48e3065bbdf6b25122dcafd0f83a7"
 YEAR = 365.0 * 86400.0
 
 
