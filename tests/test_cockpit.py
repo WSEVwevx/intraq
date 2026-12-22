@@ -43,7 +43,9 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
         self.assertEqual(got, {"C1": {"broke": 24}})                # 6 points of basis drift: the same level
 
     def test_the_page_tests_the_open_levels(self):
-        self.assertIn("ckKept(ckTouches(bars, day[0][1], at0, k.sigma, cm), at0, ckLevels(k.lv), k.sigma)", CK)
+        self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma)", CK)
+        self.assertIn("ckLadder(ckLevels(k.lv), k.price, k.sigma, kept)", CK)
+        self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

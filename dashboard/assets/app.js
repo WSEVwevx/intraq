@@ -4708,18 +4708,19 @@ function ckRender(){
   const asof = tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)), dayOld = ph.old && ckReplay == null ? ` (${esc(ph.old)})` : "";
   const sz = k.price != null && k.zg != null && k.sigma ? (k.price - k.zg) / k.sigma : null;
   const reg = ckReplay != null ? (k.rpOk ? k.lv.regime : "") : k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || (ckReplay != null ? ["", STATIC ? "regime not saved for past times" : "regime loading", "zg"] : ["0γ", "balanced", "zg"]);
-  // the touches: today's 1-minute bars from the cash open, in minutes after it
-  let touches = {}, tNote = ph.open ? `first touches of the ${tmET(Date.parse(ph.open))} levels` : "first touches after the open";
+  // the touches of the open's levels, on today's 1-minute bars from the cash open, in minutes after it: all of them on the
+  // ribbon (they happened), and beside a ladder level only while it still stands there (ckKept)
+  let touches = {}, kept = {}, tNote = ph.open ? `first touches of the ${tmET(Date.parse(ph.open))} levels` : "first touches after the open";
   const cs = ckView && ckView._key === market ? ckView.candles : [];
   if(ph.open && (ph.key === "rth" || ph.key === "post")){
     const o = Date.parse(ph.open) / 1000, cm = (Date.parse(ph.close) - Date.parse(ph.open)) / 60000;
     const day = cs.filter(c => c[0] >= o && (c[0] - o) / 60 < cm), bars = day.map(c => [Math.floor((c[0] - o) / 60), c[2], c[3], c[4]]);
     const at0 = k.S && k.S.open ? ckLevels(k.S.open) : null;
     if(!at0) tNote = `first touches unavailable: no levels saved at the ${tmET(Date.parse(ph.open))} open`;
-    else if(bars.length && bars[0][0] === 0) touches = ckKept(ckTouches(bars, day[0][1], at0, k.sigma, cm), at0, ckLevels(k.lv), k.sigma);
+    else if(bars.length && bars[0][0] === 0) { touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma); }
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
-  let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, touches);
+  let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, kept);
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
