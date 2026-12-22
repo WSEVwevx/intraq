@@ -38,6 +38,38 @@ class TestSession(unittest.TestCase):
             self.assertEqual(session.history_token(pr), "20261027:97.0:110.0:80.0,20261026:95.0:110.0:80.0")
             self.assertEqual(session.prior_levels(folder, tue.replace(hour=20), n=1), pr[:1])
 
+    def test_a_close_priced_on_an_untimed_quote_is_not_the_close(self):
+        # 21 Dec 2026: 14 s after the close Tradier's NDX, which carries no time, was 195 points off, and the brief said
+        # the walls had moved 192 points since. The evening's first reading on the official close is that session's close.
+        import tempfile
+        from pathlib import Path
+        from gexsys.storage import SnapshotStore
+        day = datetime(2026, 10, 26, tzinfo=NY)
+        q = "quoted price (the market is closed and NDXP options do not trade now)"
+
+        def save(st, at, zg, src=q, timed=False, chain="tradier"):
+            st.save("NQ-T", dict(snap(at, zg=zg), status="OK", chain=chain, ref_time=at.isoformat() if timed else None,
+                                 forward={"reference_source": src}))
+        zgs = lambda st: [lv["ZG"] for _, lv in session.prior_levels(Path(st.root) / "NQ-T", day + timedelta(hours=36), n=1)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            save(st, day.replace(hour=15, minute=59), 95.0, "NDXP 2026-10-27 parity forward")
+            save(st, day.replace(hour=16, minute=0, second=14), 70.0)
+            self.assertEqual(zgs(st), [95.0])                       # nothing better: the last reading before it
+            save(st, day.replace(hour=17), 71.0)                    # still untimed
+            save(st, day.replace(hour=17, minute=30), 88.0, "NQ futures 28,254.00 (5:22 PM ET) / the close's basis", True)
+            self.assertEqual(zgs(st), [95.0])                       # an evening futures price is not the close either
+            save(st, day.replace(hour=18), 94.0, timed=True)
+            save(st, day.replace(hour=19), 93.0, timed=True)
+            self.assertEqual(zgs(st), [94.0])                       # the first on the official close
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)                                 # a timed close, and the other chains: as before
+            save(st, day.replace(hour=15, minute=59), 95.0, "NDXP 2026-10-27 parity forward")
+            save(st, day.replace(hour=16, minute=5), 96.0, timed=True)
+            self.assertEqual(zgs(st), [96.0])
+            save(st, day.replace(hour=16, minute=10), 97.0, chain="occ+lse")
+            self.assertEqual(zgs(st), [97.0])
+
     def test_key_levels_use_index_and_etf_together(self):
         # NDX stays in even when QQQ holds most of the expiry's gamma (it held 64% on 2026-11-18)
         lv = session.key_levels(snap(T0, etf_share=0.64))

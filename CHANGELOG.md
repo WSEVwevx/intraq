@@ -20,6 +20,13 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- The brief's "since the close" and the paste's past levels: NQ's closing levels came from a reading 14 seconds after the
+  close, priced on Tradier's NDX, which carries no time and was 0.16% to 0.70% off on 14-21 Dec (a false +192 points on
+  both walls on 21 Dec). They now come from that evening's first reading on the official close.
+- Cockpit: the ladder's "broke 9:54 AM" is said only of a level that stood there at 9:30, not of a later one.
+- The local server answers only requests addressed to this PC (127.0.0.1 or localhost).
+- Wording that said more than the record shows: the indicator's hold rate called a level "reliable" from 3 touches (now
+  no such word below 20), the regime test's "as modeled" tag, and "price tends to stall or pin" on the heatmap.
 - Data health: three warnings that were not problems are gone: Tradier's open interest checked late at night against the
   next day's OCC file, its chain compared with a record too old to compare, and a trade tape day that can no longer be
   fetched (still named in the details). (#323)

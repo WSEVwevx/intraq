@@ -25,12 +25,27 @@ def piece(start, end="\n}"):
 
 SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckLadder(")])
+                + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder(")])
 
 
 def run(expr):
     js = SRC + "\nconsole.log(JSON.stringify(" + expr + "));"
     return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TouchesAreOfTheOpenLevels(unittest.TestCase):
+    def test_a_level_that_moved_keeps_no_touch(self):
+        # 21 Dec 2026, 11:26 PM: "C2 28,155: broke 9:54 AM ET" of a level first computed that evening
+        t = {"C1": {"broke": 24}, "C2": {"broke": 40}, "P1": {"broke": 9}}
+        got = run(f"ckKept({json.dumps(t)}, [['C1', 28000], ['C2', 28346.5], ['P1', null]], "
+                  "[['C1', 28006], ['C2', 28155], ['P1', 27500], ['PW', 27000]], 300)")
+        self.assertEqual(got, {"C1": {"broke": 24}})                # 6 points of basis drift: the same level
+
+    def test_the_page_tests_the_open_levels(self):
+        self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma)", CK)
+        self.assertIn("ckLadder(ckLevels(k.lv), k.price, k.sigma, kept)", CK)
+        self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

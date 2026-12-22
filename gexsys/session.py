@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import statistics
-from datetime import datetime, timedelta, time, timezone
+from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -220,11 +220,39 @@ def stats_token(stats: dict) -> str:
     return ",".join(f"{k}:{v['n']}:{v['held']}:{'' if v['bounce'] is None else v['bounce']}" for k, v in stats.items())
 
 
-def _session_snapshot(folder: Path, lo: datetime, hi: datetime) -> Optional[dict]:
-    """The last usable saved summary with lo <= asof <= hi. Files are named by their UTC asof (HHMMSS_us), so
-    only the folders of those UTC days are listed and only the chosen file is read."""
+CLOSED_QUOTE = "quoted price (the market is closed"       # the engine's label (reference_source) for a price read after hours
+
+
+def untimed_close(s: dict) -> bool:
+    """An after-hours reading priced on a quote that carries no time: Tradier's NDX until about 6 PM ET, 0.04% to 0.77%
+    from the official close on 14-21 Dec 2026 (its walls and zero gamma move with that price). It is no session's close."""
+    src = str((s.get("forward") or {}).get("reference_source") or "")
+    return s.get("chain") == "tradier" and src.startswith(CLOSED_QUOTE) and not s.get("ref_time")
+
+
+def _official_close(s: dict) -> bool:
+    return str((s.get("forward") or {}).get("reference_source") or "").startswith(CLOSED_QUOTE) and bool(s.get("ref_time"))
+
+
+def close_snapshot(folder: Path, d: date) -> Optional[dict]:
+    """The levels at session d's close: the last usable snapshot from its open to 20 minutes after its close (the free
+    data runs 15 minutes late). When the newest ones there are priced on an untimed quote (untimed_close), the evening's
+    first reading priced on the official close stands in; without one, the last reading before them."""
+    lo, hi = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d) + timedelta(minutes=20)
+    s = _session_snapshot(folder, lo, hi)
+    if s is None or not untimed_close(s):
+        return s
+    night = datetime.combine(d + timedelta(days=1), datetime.min.time(), marketcal.NY)
+    return _session_snapshot(folder, hi, night, _official_close, first=True) or \
+        _session_snapshot(folder, lo, hi, lambda x: not untimed_close(x))
+
+
+def _session_snapshot(folder: Path, lo: datetime, hi: datetime, keep=None, first: bool = False) -> Optional[dict]:
+    """The last usable saved summary with lo <= asof <= hi (the first with `first`; only those `keep` accepts, when
+    given). Files are named by their UTC asof (HHMMSS_us), so only the folders of those UTC days are listed, and files
+    are read only until one fits."""
     a, b = lo.astimezone(timezone.utc), hi.astimezone(timezone.utc)
-    days = sorted({a.date(), b.date()}, reverse=True)
+    days, found = sorted({a.date(), b.date()}, reverse=True), None
     for day in days:
         for f in sorted((folder / day.strftime("%Y%m%d")).glob("*.json"), reverse=True):
             if f.name.endswith(".chain.json"):
@@ -236,14 +264,16 @@ def _session_snapshot(folder: Path, lo: datetime, hi: datetime) -> Optional[dict
                 continue
             if t < a:
                 break                                        # older than the window: nothing earlier in this folder fits
-            if t <= b and s.get("status") != "UNAVAILABLE":
-                return s
-    return None
+            if t <= b and s.get("status") != "UNAVAILABLE" and (keep is None or keep(s)):
+                if not first:
+                    return s
+                found = s
+    return found
 
 
 def prior_levels(folder: Path, now: datetime, n: int = 5) -> list:
     """[(date, {"ZG", "CW", "PW"}), ...] newest first for the last n cash sessions that have closed: each from the
-    last usable snapshot of that session (09:30 ET to 20 minutes after its close, for the 15-minute-delayed data)."""
+    snapshot of that session's close (close_snapshot)."""
     out, d = [], now.astimezone(marketcal.NY).date()
     for _ in range(16):
         if len(out) >= n:
@@ -251,7 +281,7 @@ def prior_levels(folder: Path, now: datetime, n: int = 5) -> list:
         if marketcal.is_trading_day(d):
             close = marketcal.rth_close_dt(d)
             if close <= now:
-                s = _session_snapshot(folder, marketcal.rth_open_dt(d), close + timedelta(minutes=20))
+                s = close_snapshot(folder, d)
                 lv = key_levels(s) if s else {}
                 keep = {k: lv[k] for k in ("ZG", "CW", "PW") if lv.get(k) is not None}
                 if keep:

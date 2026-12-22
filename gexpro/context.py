@@ -31,7 +31,7 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
         if marketcal.is_trading_day(d):
             close = datetime.combine(d, marketcal.rth_close(d), marketcal.NY)
             if close <= now:
-                s = session._session_snapshot(w.store.root / w.key, marketcal.rth_open_dt(d), close + timedelta(minutes=20))
+                s = session.close_snapshot(w.store.root / w.key, d)
                 if not s:
                     return None
                 tick = FUTURES[w.cfg.market].tick_size
