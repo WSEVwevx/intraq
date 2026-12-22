@@ -164,6 +164,12 @@ class Panel(unittest.TestCase):
         self.assertEqual((c["spot"], c["spot_at"]), (26312.85, marketcal.last_close(sat).astimezone(timezone.utc).isoformat()))
         self.assertIn("derived value 26,484.91 not used", c["spot_note"])
 
+    def test_the_page_calls_the_derived_value_a_close_only_when_it_is_one(self):
+        from pathlib import Path
+        js = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('P.spot_note && P.spot_at ? " (the last close', js)      # no time: Tradier's value, close not posted
+        self.assertIn("P.spot_note ? \" (Tradier's derived value: the day's close is not posted yet)", js)
+
     def test_stale_spot_flagged_and_unavailable_cases(self):
         p = O.panel({EXP: chain()}, EXP, F * 1.0054, None, "SPX", R)    # 12 Dec's NDX: 0.54% from the forward
         self.assertTrue(p["spot_stale"])

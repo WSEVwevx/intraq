@@ -214,7 +214,7 @@ def newest_chain(raw_root, underlying: str) -> Optional[dict]:
     chain file, the newest file per expiry) and the /markets/quotes response saved nearest it within PASS, with the
     expiry pick_expiry chooses; an older pass when the newest offers no expiry. The raw store files a response under
     its ET day, so a pass that crosses midnight ET spans two folders: they are read as one sequence (verifier, 12 Dec
-    2026). Reads only what the app already saved: no call."""
+    2026). Reads only what the app already saved; one Yahoo call between the close and Tradier posting NDX's."""
     import json
     from pathlib import Path
     from gexsys.providers import tradier, tradier_raw

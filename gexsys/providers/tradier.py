@@ -601,7 +601,7 @@ _recent: dict = {}                          # symbol -> (read at, yahoo_price's 
 
 
 def yahoo_recent(sym: str, ttl: float = 300.0) -> Optional[tuple]:
-    """yahoo_price, asked at most every ttl seconds: for the Quant tab, which reads the same pass every minute."""
+    """yahoo_price, asked at most every ttl seconds: for the Quant tab, which reads a pass again as its files arrive."""
     hit = _recent.get(sym)
     if not hit or monotonic() - hit[0] >= ttl:
         hit = _recent[sym] = (monotonic(), yahoo_price(sym))
@@ -641,8 +641,14 @@ def index_reference(symbol: str, spot_q: dict, now: datetime,
             # Tradier posts NDX's close between 5 and 6 PM ET. Its derived value until then was up to 214 points off the
             # close (21 Dec 2026: 27,684.06 at 5:01 PM, close 27,897.92; 17 Dec 193, 14 Dec 179), and every NQ level with
             # it. Yahoo's ^NDX reading is live (within 2-3 points of the same minute's bar, 398 readings of 17-21 Dec).
-            y, bell = yahoo(symbol) if yahoo else None, marketcal.last_close(now)
-            if y and bell - AT_CLOSE <= y[1] <= now + timedelta(minutes=1) and abs(y[0] / spot - 1) <= MAX_YAHOO_GAP:
+            # Its stamp runs on past the bell (5:15:59 PM ET on 21 Dec) while the price stands, so any of that day's will do.
+            bell = marketcal.last_close(now)
+            try:
+                y = yahoo(symbol) if yahoo else None
+            except Exception:                  # noqa: BLE001 - a broken answer is no answer, never a pass without levels
+                y = None
+            if y and bell - AT_CLOSE <= y[1] and y[1].astimezone(marketcal.NY).date() == bell.astimezone(marketcal.NY).date() \
+                    and abs(y[0] / spot - 1) <= MAX_YAHOO_GAP:
                 note = (f"{symbol} outside cash hours: Yahoo's close {y[0]:,.2f} until Tradier posts its own "
                         f"(Tradier's derived value {spot:,.2f} not used)")
                 spot, spot_t = y[0], min(y[1], bell)

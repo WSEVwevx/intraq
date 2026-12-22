@@ -1,5 +1,6 @@
 """The owner's Tradier chain (owner, 5 Dec 2026: "Yes, local only"): read-only market data, this PC only, OCC when it
 fails, never in the main record or the archive. Synthetic responses only: no Tradier data or key in the repo."""
+import http.client
 import io
 import json
 import os
@@ -142,10 +143,14 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(asked, ["NDX"])
         for y in (None, (27892.34, bell - timedelta(minutes=5)),               # none; read before the bell;
                   (27897.92, bell - timedelta(days=1)), (30000.0, bell),       # yesterday's; a bad print;
-                  (27897.92, eve + timedelta(minutes=15))):                    # a time that has not happened yet
+                  (27897.92, bell + timedelta(days=1))):                       # another day's
             spot, at, note = ref(y)
             self.assertEqual((spot, at), (27684.06, None), y)
             self.assertIn("not posted yet", note)
+        self.assertEqual(ref((27897.92, eve + timedelta(minutes=15)))[0], 27897.92)     # the Quant tab reads a 5:01 pass at 5:20
+        def cut(sym):
+            raise http.client.IncompleteRead(b"{")
+        self.assertEqual(tradier.index_reference("NDX", q, eve, cut)[:2], (27684.06, None))  # a cut-off reply: no answer
         self.assertEqual(tradier.index_reference("NDX", q, eve)[0], 27684.06)  # a replay has no Yahoo
         asked.clear()
         self.assertEqual(ref((1.0, bell), q=dict(q, close=27897.9163))[0], 27897.9163)      # posted: Tradier's own
