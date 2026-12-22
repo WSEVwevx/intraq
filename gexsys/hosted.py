@@ -88,7 +88,7 @@ class HostedCopy:
 
     def health_row(self) -> dict:
         s = self.status
-        return {"name": "Hosted copy (archive, Bias history)", "provider": "INTRAQ hosted site", "pages": ["Backtesting", "Bias"],
+        return {"name": "Hosted copy (archive, Bias history)", "provider": "INTRAQ hosted site", "pages": ["Receipts", "Bias"],
                 "last_ok": s["ok"], "error": s["error"], "fresh_h": 24,
                 "note": None if s["files"] else "checked the first time a page needs it"}
 

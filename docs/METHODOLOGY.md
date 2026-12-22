@@ -692,7 +692,7 @@ Any strategy study has to be pre-registered before it runs:
 - **Costs:** 1 tick of slippage per side plus commissions.
 - **Look-ahead control:** use only snapshots whose `asof` precedes the signal bar.
 
-### Backtesting studies (website Backtesting tab, `gexpro/studies.py`)
+### Backtesting studies (website: Receipts, Edge tests; `gexpro/studies.py`)
 
 Each study is fixed in a definition file before any result; its SHA-256 is shown with the result, so any number can
 be rerun exactly. Every input is known before the session's 09:30 ET (`tools/stress/lookahead_audit.py` L7-L9).
@@ -798,7 +798,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   first run and registered with one try (N = 14 then; 30 since study bias v1's 16 tries, 19 Dec 2026): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
   the running average price), opening-range trend (a wide first 30 minutes: trade the break to the close), variance
   premium (a call: rich implied move, range day; 50% by the model's own median) and expiry-day pin drift (the last
-  hour toward the largest gamma strike). They run in the Backtesting runner on the rule tester's sessions (one trade
+  hour toward the largest gamma strike). They run in the rule tester's runner on the rule tester's sessions (one trade
   a session, next-bar entries, 1 tick each way, $4 fees). A trade row's verdict needs 30 trades, a Sidak-level hit
   rate above 50% and a Deflated Sharpe above 0.95; means carry Newey-West errors; half-Kelly comes from the lower end
   of the hit-rate interval. The wall-touch rule shows its own walk-forward result. The NDX-SPX pair is an

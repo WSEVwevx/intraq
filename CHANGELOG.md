@@ -5,6 +5,11 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Changed
+- Track record and Backtesting are one tab, **Receipts**, in three parts: Live record (each session's levels graded
+  after the close), Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste).
+  Every card is still there, `TRK`, `BT` and `PASTES` still open their part, and saved Sandbox tiles keep working. (#320)
+
 ### Added
 - Briefings, NY AM: beside each of the three levels, how often sessions get that far ("78% of days go this far"),
   counted from the roughly 1,250 sessions since 2017 whose VXN or VIX was nearest to today's. The score's "A key level

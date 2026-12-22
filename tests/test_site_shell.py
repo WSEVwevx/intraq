@@ -19,7 +19,7 @@ class Shell(unittest.TestCase):
         self.assertIn('grid-template-areas:"mq" "top" "side" "area"', CSS)
 
     def test_every_page_keeps_its_tab_and_code(self):
-        for p in ("levels", "ladder", "heatmap", "screener", "bias", "track", "backtest", "briefings", "news", "indicator", "library", "glossary", "health"):
+        for p in ("levels", "ladder", "heatmap", "screener", "bias", "track", "briefings", "news", "indicator", "library", "glossary", "health"):
             self.assertRegex(HTML, rf'<button role="tab" data-p="{p}"[^>]*>.*?<kbd>[A-Z?]+</kbd>', p)   # the codes stay for the command line
 
     def test_the_paste_is_pinned_on_a_phone(self):

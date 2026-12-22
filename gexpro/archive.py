@@ -293,7 +293,7 @@ LOST_AFTER_DAYS = 3                                    # a day still missing thi
 
 
 def health_row(idx: Optional[dict], today: Optional[date] = None) -> dict:
-    row = {"name": "History archive", "provider": "this site's own build (archive branch)", "pages": ["Backtesting"],
+    row = {"name": "History archive", "provider": "this site's own build (archive branch)", "pages": ["Receipts"],
            "last_ok": None, "error": None, "note": None, "fresh_h": 2}
     if not idx:
         return dict(row, note="not checked yet in this build's saved state")

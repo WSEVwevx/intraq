@@ -183,7 +183,7 @@ your browser, and the first visit follows your system setting.
   walls, expected move), the price row highlighted and a hover readout. An expiry strip on top picks
   which expirations it adds up (the nearest, every Friday, every monthly, then the rest pooled); a side
   panel shows net GEX and DEX for that pick, the key levels with distances, and put/call activity.
-* **Track record:** every session's plan (the levels from the last calculation timestamped before the
+* **Receipts** (under Insight, `RCPT`): what the levels did, in three parts. **Live record** (`TRK`): every session's plan (the levels from the last calculation timestamped before the
   09:30 ET open, frozen once) graded after the close against the index's open, high, low and close:
   expected-move hit rate, walls held when touched, zero-gamma crosses, bias calls against a baseline,
   range by gamma regime, each with a 95% range. Missed sessions are listed. The hosted site commits every
@@ -229,7 +229,8 @@ your browser, and the first visit follows your system setting.
   dot on the menu item means something failed.
 * **Indicator:** the INTRAQ TradingView script, always the current version, with Copy / Download
   buttons, install steps, version and last-updated time, and the script's recent changes.
-* **Backtesting** (under Insight, `BT` or the `PASTES` command): the 9:30 paste exactly as it stood at each
+* **Receipts, Edge tests** (`BT`): whether the 9:30 levels beat random ones, when, and as a rule, each with its sample.
+* **Receipts, Past levels** (`PASTES`): the 9:30 paste exactly as it stood at each
   past session's open (NQ, ES or both), saved permanently with the track record. Pasted in, the indicator
   draws that day's levels, marks the panel "Backtest" with the date and keeps its alerts off. **Whole weeks**
   puts a week in one paste, each day's levels drawn only across that day's session.

@@ -150,6 +150,8 @@ a{color:var(--ink2)}
   background:var(--page)}
 .area>div[id$="View"]>:first-child{margin-top:6px}          /* every page starts the same distance under its title */
 .pagebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;align-content:flex-start;padding:10px 0 9px;background:var(--page);border-bottom:1px solid var(--line);margin-bottom:var(--sp-3)}
+#backtestView[data-part=tests] [data-rc=past],#backtestView[data-part=past]>:not([data-rc=past]){display:none}
+#backtestView[data-part=past] #archiveCard{margin-top:0}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */

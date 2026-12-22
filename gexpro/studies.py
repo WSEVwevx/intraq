@@ -430,9 +430,9 @@ class StudiesComponent:
             x = json.loads((self.state / "studies.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             x = None
-        row = {"name": "Backtesting studies", "provider": "INTRAQ (track record, archive, Yahoo VIX / VXN)",
-               "pages": ["Backtesting"], "fresh_h": 72,
+        row = {"name": "Edge tests (studies)", "provider": "INTRAQ (track record, archive, Yahoo VIX / VXN)",
+               "pages": ["Receipts"], "fresh_h": 72,
                "detail": "recomputed when the track record, the archive or a study definition changes"}
         if not x:
-            return [dict(row, last_ok=None, error=None, note="runs the first time the Backtesting page loads")]
+            return [dict(row, last_ok=None, error=None, note="runs the first time Receipts loads")]
         return [dict(row, last_ok=x.get("computed_at"), error=x.get("error") or x.get("unavailable"))]
