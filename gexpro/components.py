@@ -64,7 +64,8 @@ def default_components(gex_configs) -> list:
     gex = GexComponent(gex_configs)
     feeds = FeedsComponent(sessions=lambda d: marketcal.sessions_ahead(d, 3)[1:])      # the trading days from d on
     close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)       # early closes included
-    briefings = BriefingsComponent(context=lambda: snapshot(gex, feeds), is_trading_day=marketcal.is_trading_day,
+    briefings = BriefingsComponent(context=lambda: snapshot(gex, feeds, dte=tape.zero_dte if tradier_series_on() else None),
+                                   is_trading_day=marketcal.is_trading_day,
                                    session_close=close,
                                    notify=publish.notify_desktop, week_data=lambda end: week_data(feeds, end),
                                    # the lead record's graded sessions: the brief's history and its grades (brief_record)

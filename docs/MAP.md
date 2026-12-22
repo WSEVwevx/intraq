@@ -102,6 +102,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 ### briefings
 | File | Owns |
 |---|---|
+| `briefings/backdrop.py` | what a brief says beside its levels: results, auctions, the Fed, large reports, positioning |
 | `briefings/component.py` | route `/api/briefings`; hosted `briefings.json` |
 | `briefings/compose.py` | brief text from a data snapshot |
 | `briefings/morning.py` | the five-block brief (Asia 19:00 ET the evening before, NY AM before the open) |

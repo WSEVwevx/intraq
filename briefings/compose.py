@@ -10,7 +10,8 @@ Snapshot shape (built by the app shell, gexpro/context.py):
                 "em": {"anchor", "daily", "weekly", "weekly_expiry"},
                 "factor", "offset": futures = index * factor + offset,
                 "prev": the levels at the previous close, or None (see morning.py)}],
-   "events": [{"title", "country", "time": iso, "impact", "forecast", "previous"}]}
+   "events": [{"title", "country", "time": iso, "impact", "forecast", "previous"}],
+   "macro", "positioning", "zero_dte": the backdrop and who holds what, or absent (see backdrop.py)}
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def _events(events: list, start: datetime, end: datetime, currencies: Optional[s
         if start <= t < end and e.get("impact") in impacts and (currencies is None or e.get("country") in currencies):
             fp = " · ".join(x for x in (f"F {e['forecast']}" if e.get("forecast") else "", f"P {e['previous']}" if e.get("previous") else "") if x)
             out.append({"time": t.isoformat(), "clock": t.strftime("%I:%M %p").lstrip("0"), "day": t.strftime("%a"), "country": e.get("country"),
-                        "impact": e.get("impact"), "title": e.get("title"), "detail": fp})
+                        "impact": e.get("impact"), "title": e.get("title"), "detail": fp, "forecast": e.get("forecast") or ""})
     return sorted(out, key=lambda x: x["time"])
 
 

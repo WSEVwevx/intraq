@@ -6,6 +6,13 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Briefings: each market's card ends with a Positioning block. It shows leveraged funds' and asset managers' net futures
+  positions (CFTC, weekly) with their place among their own last 156 weeks, and how much of the last session's option
+  volume expired that same day, by product (this PC only: it comes from the Tradier chains kept here). (#317)
+- Briefings: under the day's US releases, the result of each one already out, the day's Treasury auctions, the Fed line
+  and the large companies about to report. A brief rebuilt after the open leaves all of this out. (#317)
+- Library: six lessons (zero gamma, walls, expected move, 0DTE, term structure, heatmap) show the figure they explain,
+  drawn from the site's own data for the market on screen, with its time. Without data it says why. (#317)
 - News: a Backdrop card on top, five tiles, the key number first and each value with its own time or date. The VIX curve drawn (9-day, 30-day,
   3-month, VVIX; normal or inverted), the next FOMC meeting with its blackout, speakers and last releases, Treasury
   auctions (coming ones, and the last result against the average of the 6 before it), the companies of 1% or more

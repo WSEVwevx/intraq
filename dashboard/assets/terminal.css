@@ -432,6 +432,15 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .b2-ends{display:flex;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-1);font:var(--fs-xs) var(--mono);color:var(--ink3)}
 .b2-ul{margin:var(--sp-1) 0 0;padding:0;list-style:none}
 .b2-ul li{font:var(--fs-base)/1.55 var(--mono);color:var(--ink2);padding:2px 0}
+.b2-pos{display:grid;margin-top:var(--sp-1)}
+.b2-pos>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,34%) 148px;gap:var(--sp-3);align-items:center;padding:var(--sp-1) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}
+.b2-pos>div:first-child{border-top:0}.b2-pos>.b2-why{display:block;color:var(--ink3)}
+.b2-pos b{font:650 var(--fs-base) var(--mono);text-align:right}.b2-pos em{display:block;font:normal var(--fs-xs) var(--mono);color:var(--ink3)}
+.b2-g{position:relative;height:var(--sp-2);border-radius:var(--r-1);background:var(--line2)}.b2-g i{position:absolute;top:0;bottom:0;border-radius:var(--r-1)}
+.b2-g.at::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line3)}.b2-g.at i{width:3px;margin-left:-1.5px;top:-3px;bottom:-3px;background:var(--ink)}
+.b2-g.fill i{left:0;background:var(--pos)}
+.b2-also{display:grid;margin-top:var(--sp-3)}.b2-also>div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:var(--sp-3);align-items:baseline;padding:var(--sp-2) 0;border-top:1px solid var(--line)}
+.b2-also p{margin:0;font-size:var(--fs-base);line-height:1.5;color:var(--ink2)}
 .b2-gr{display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-top:6px}.b2-gr .trk-tag{margin-left:0}
 .b2-sc>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:start;padding:var(--sp-2) 0;border-top:1px solid var(--line)}
 .b2-sc>div:first-child{border-top:0}
@@ -503,6 +512,11 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .lib-fig{margin:6px 0 18px;padding:14px;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r-2)}
 .lib-fig svg{width:100%;height:auto;max-height:230px;display:block}
 .lib-fig svg text{font-size:var(--fs-xs)}
+.lib-live{margin:var(--sp-4) 0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line2);border-top:2px solid var(--prompt);border-radius:var(--r-2);background:var(--sunk);min-height:120px}
+.lib-live figcaption{display:flex;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--ink3)}
+.lib-live svg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}.lib-live svg text{font:var(--fs-xs) var(--mono);fill:var(--ink3)}
+.lib-live svg.mc-curve{max-width:300px}
+.lib-live p{margin:var(--sp-2) 0 0;font-size:var(--fs-base);line-height:1.55;color:var(--ink2)}
 .lib-ex{margin:18px 0;padding:14px var(--sp-4);border-left:2px solid var(--mp);background:color-mix(in srgb,var(--mp) 6%,transparent);border-radius:0 var(--r-2) var(--r-2) 0}
 .lib-ex p{margin:6px 0 0;font:var(--fs-base)/1.6 var(--mono);color:var(--ink)}
 .lib-try{margin:var(--sp-1) 0 18px;white-space:normal;text-align:left;max-width:100%}   /* a long lesson link wraps on phones */
@@ -931,7 +945,7 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .mc-bar i,.mc-bar b{position:absolute;top:0;bottom:0}.mc-bar i{background:color-mix(in srgb,var(--warn) 45%,transparent)}.mc-bar b{background:var(--ink)}
 .mc-tb{width:100%;border-collapse:collapse}.mc-tb td,.mc-tb th{padding:var(--sp-1) 0;text-align:right;white-space:nowrap;font-weight:400}.mc-tb th{color:var(--ink3);font-size:var(--fs-xs)}
 .mc-tb :is(td,th):first-child{text-align:left}.mc-tb tbody tr{border-top:1px solid var(--line)}
-.ev .fp b.act{color:var(--ink)}
+.ev .fp b.act,.bev .fp b.act{color:var(--ink)}.bev .fp i{font-style:normal}.bev .fp .res{display:block;text-align:right;color:var(--ink2)}
 :root[data-ui="holo"] .mc-t{background:color-mix(in srgb,var(--page) 92%,var(--pos));box-shadow:inset 1px 1px 0 var(--holo)}
 @media(max-width:1600px){.mc{grid-template-columns:repeat(6,minmax(0,1fr))}.mc-t{grid-column:span 2}.mc-t:nth-child(n+4){grid-column:span 3}.mc:has(>.skeleton){min-height:467px}}
 @media(max-width:1000px){.mc{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-t,.mc-t:nth-child(n+4){grid-column:auto}.mc-t.vix{grid-column:1/-1}.mc:has(>.skeleton){min-height:690px}}

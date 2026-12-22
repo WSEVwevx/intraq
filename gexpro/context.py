@@ -159,9 +159,37 @@ def snapshot_before_open(gex, feeds, d: date, now: datetime | None = None) -> di
     return ctx
 
 
-def snapshot(gex, feeds, markets: list | None = None) -> dict:
-    """gex: GexComponent (its workers), feeds: FeedsComponent. markets: given (snapshot_before_open), or the live ones."""
-    if markets is None:
+def last_closed(now: datetime) -> date:
+    """The newest trading day whose cash session is over at `now`."""
+    d = now.astimezone(marketcal.NY).date()
+    return d if marketcal.is_trading_day(d) and now >= marketcal.rth_close_dt(d) else marketcal.previous_trading_day(d)
+
+
+def backdrop(feeds, now: datetime, dte=None) -> dict:
+    """What a brief says beside its levels (briefings/backdrop.py): the News page's backdrop, the CFTC report and, on
+    this PC, the 0DTE share of the last closed session's volume. Each may fail on its own and then says why."""
+    out: dict = {}
+    try:
+        out["macro"] = feeds.macro.get(wait=True)          # only the parts that are due are read
+    except Exception as e:
+        log.warning("briefing context: the backdrop could not be read", exc_info=True)
+        out["macro"] = {"off": f"it could not be read ({type(e).__name__})"}
+    try:
+        out["positioning"] = feeds.positioning.get()
+    except Exception as e:
+        log.warning("briefing context: positioning could not be read", exc_info=True)
+        out["positioning"] = {"error": f"the CFTC report could not be read ({type(e).__name__})"}
+    if dte:
+        out["zero_dte"] = dte(last_closed(now))
+    return out
+
+
+def snapshot(gex, feeds, markets: list | None = None, dte=None) -> dict:
+    """gex: GexComponent (its workers), feeds: FeedsComponent. markets: given (snapshot_before_open), or the live ones.
+    dte(day): that session's 0DTE share of the option volume (gexpro/tradier_tape.py), on this PC only."""
+    beside = {}
+    if markets is None:                       # a brief rebuilt after the open gets no backdrop: it would be newer than its levels
+        beside = backdrop(feeds, datetime.now(timezone.utc), dte)
         markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
         for m in markets:
             m["overnight"] = overnight(m["market"], m.get("asof"))
@@ -182,7 +210,7 @@ def snapshot(gex, feeds, markets: list | None = None) -> dict:
         log.warning("briefing context: the posts feed could not be read", exc_info=True)
         posts = []
     return {"now": datetime.now(timezone.utc).isoformat(), "markets": markets, "events": events, "posts": posts,
-            "calendar_off": cal_off}
+            "calendar_off": cal_off, **beside}
 
 
 # ---------------------------------------------------------------- the weekly recap's prices
