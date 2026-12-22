@@ -249,7 +249,7 @@ function setPage(p, part){
   $("tabs").hidden = $("status").hidden = NO_MARKET_PAGES.includes(p);
   $("density").hidden = $("phaseLab").hidden = p !== "levels";
   document.querySelectorAll("#botbar [data-p]").forEach(b => b.dataset.p === p ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  $("explain").classList.contains("open") && openExplain(PAGE_HELP[p] || "regime");
+  $("explain").classList.contains("open") && openExplain(pageHelp(p));
   if(p === "briefings") loadBriefings();
   if(p === "news"){ renderNews(); loadMacro(); }
   if(p === "indicator") loadIndicator();
@@ -1879,6 +1879,7 @@ const HELP = {
     body: `<p><b>Add card</b> lists every card on the site by page. Pick NQ, ES or NQ + ES: NQ + ES adds the card twice, side by side. A layout holds up to 16 tiles.</p><p>Each tile's top bar shows its market and when it last got its data (it says offline while it cannot reach the data, and retries by itself). The page name on the right opens that page.</p><p><b>Edit layout</b>: drag a tile by its top bar to move it and by its corner to resize it; × removes it and Undo brings it back; the arrows button fits the height to the card. With the keyboard: Tab to a tile's handle, then the arrow keys move it, Shift and the arrow keys resize it, Delete removes it.</p><p><b>Layouts</b>: NQ, ES and NQ + ES are templates you can change (Reset puts one back as it was); New, Duplicate and Import make your own. They are saved in this browser: the app on this PC and the website each keep their own, and <b>Copy as text</b> then <b>Import from text</b> moves one between them.</p>`,
     watch: ["A tile's top bar saying offline: it shows its last data until the next pull works"]},
 };
+const pageHelp = p => p === "backtest" && rcPart === "past" ? "pastes" : PAGE_HELP[p] || "regime";      // Past levels: its own help
 const PAGE_HELP = {cockpit: "cockpit", sandbox: "sandbox", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", quant: "quant", health: "health", settings: "settings"};
 let exKey = null, exTile = "";      // exTile: the Sandbox tile (market|page) that opened it, "" for this page
 // mk, from: a Sandbox tile's market and page (its "?" opens this drawer for what the tile shows)
@@ -1911,7 +1912,7 @@ function closeExplain(){
   $("explain").classList.remove("open"); $("explain").setAttribute("aria-hidden", "true"); $("explain").inert = true; document.body.classList.remove("ex-open");
   document.querySelectorAll(".ex.on").forEach(b => b.classList.remove("on")); exKey = null;
 }
-$("explainTab").onclick = () => exKey ? closeExplain() : openExplain(PAGE_HELP[page] || "regime");
+$("explainTab").onclick = () => exKey ? closeExplain() : openExplain(pageHelp(page));
 $("exClose").onclick = closeExplain;
 document.querySelectorAll("[data-help]").forEach(el => {
   const key = el.dataset.help; if(!HELP[key]) return;
@@ -1992,7 +1993,7 @@ const COMMANDS = [
   {code: "COPYNQ", desc: "Copy the NQ paste only", run: () => copyFrom(pineUrl("NQ"), "the scheduled update for NQ")},
   {code: "COPYES", desc: "Copy the ES paste only", run: () => copyFrom(pineUrl("ES"), "the scheduled update for ES")},
   {code: "CODE", desc: "Copy the indicator's source code", run: async () => { if(!ind) await loadIndicator(); copyCode(); }},
-  {code: "EXPLAIN", desc: "Explain this page", run: () => openExplain(PAGE_HELP[page] || "regime")},
+  {code: "EXPLAIN", desc: "Explain this page", run: () => openExplain(pageHelp(page))},
   {code: "REFRESH", desc: "Reload all data now", run: () => { load(); loadNews(); loadPosts(); toast("Refreshing data..."); }},
   {code: "HELP", desc: "Keyboard shortcuts", run: () => showKeys(true)},
   {code: "NOTES", desc: "Show or hide the notes under numbers", run: () => $("notesBtn").click()},
@@ -4998,7 +4999,7 @@ function sbxCards(){
     const own = h ? [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim() : "";
     const help = hk && !seen.has(hk.dataset.help) && HELP[hk.dataset.help];       // a help line once, on the first card that has it
     if(help) seen.add(hk.dataset.help);
-    return {card: c.dataset.card, page: pg, pageName: pageName(pg) || pg, title: c.dataset.cardTitle || own || pg,
+    return {card: c.dataset.card, page: pg, part: c.dataset.rc, pageName: pageName(pg) || pg, title: c.dataset.cardTitle || own || pg,
       tldr: help ? help.tldr.replace(/<[^>]+>/g, "") : "", free: SBX_NO_M.includes(pg), view: c.closest("[id$=View]").id, ci: c.dataset.ci};
   });
 }
@@ -5067,7 +5068,7 @@ function sbxTile(t){
     + `<span class="sbx-size" title="Drag to resize"></span>`;
   const tile = () => sbxTiles().find(x => sbxId(x) === id);
   el.querySelector("iframe").addEventListener("load", () => el.classList.add("ready"));
-  el.querySelector(".sbx-open").onclick = () => { if(t.m && t.m !== market) setMarket(t.m); setPage(c.page); };
+  el.querySelector(".sbx-open").onclick = () => { if(t.m && t.m !== market) setMarket(t.m); setPage(c.page, c.part); };
   el.querySelector(".sbx-fit").onclick = () => { const x = tile(); if(x && el._h){ delete x.fit; delete x.fixed; sbxSetH(x, sbxRows(el._h + SBX_STRIP)); } };
   el.querySelector(".sbx-x").onclick = () => sbxRemove(+el.dataset.i);
   el.querySelector(".sbx-strip").addEventListener("pointerdown", e => sbxDrag(e, el));

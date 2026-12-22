@@ -35,6 +35,14 @@ class TestReceipts(unittest.TestCase):
         self.assertIn('if(p === "backtest" && !EMBED) $("backtestView").dataset.part = part;', JS)
         self.assertIn('b.dataset.p === "track" ? ["track", "backtest"]', JS)
 
+    def test_a_past_levels_tile_opens_past_levels(self):
+        self.assertIn("return {card: c.dataset.card, page: pg, part: c.dataset.rc,", JS)
+        self.assertIn("setPage(c.page, c.part); };", JS)
+
+    def test_explain_follows_the_part(self):
+        self.assertIn('p === "backtest" && rcPart === "past" ? "pastes" : PAGE_HELP[p] || "regime"', JS)
+        self.assertEqual(JS.count("PAGE_HELP["), 1)                      # every way to Explain goes through pageHelp
+
     def test_no_text_names_the_old_tabs(self):
         for text in ("Track record page", "Backtesting page", "Backtesting tab", ">Backtesting<", ">Track record<"):
             self.assertNotIn(text, HTML + JS + (DASH / "assets" / "library.js").read_text(encoding="utf-8"), text)
