@@ -514,7 +514,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .lib-fig svg text{font-size:var(--fs-xs)}
 .lib-live{margin:var(--sp-4) 0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line2);border-top:2px solid var(--prompt);border-radius:var(--r-2);background:var(--sunk);min-height:120px}
 .lib-live figcaption{display:flex;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--ink3)}
-.lib-live svg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}.lib-live svg text{font:var(--fs-xs) var(--mono)}.lib-live svg text:not([fill]){fill:var(--ink3)}
+.lib-live svg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}.lib-live svg text{font:var(--fs-xs) var(--mono);fill:var(--ink3)}
 .lib-live svg.mc-curve{max-width:300px}
 .lib-live p{margin:var(--sp-2) 0 0;font-size:var(--fs-base);line-height:1.55;color:var(--ink2)}
 .lib-ex{margin:18px 0;padding:14px var(--sp-4);border-left:2px solid var(--mp);background:color-mix(in srgb,var(--mp) 6%,transparent);border-radius:0 var(--r-2) var(--r-2) 0}

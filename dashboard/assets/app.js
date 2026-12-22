@@ -2185,7 +2185,7 @@ function renderLibrary(){
 const LIVE = (() => {
   const W = 480, n0 = v => num(v, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const box = (h, label, inner) => `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${inner}</svg>`;
-  const T = (x, y, t, c = "", a = "middle") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${c ? ` fill="${c}"` : ""}>${esc(t)}</text>`;
+  const T = (x, y, t, c = "", a = "middle") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${c ? ` style="fill:${c}"` : ""}>${esc(t)}</text>`;
   const V = (x, a, b, c, dash) => `<line x1="${x.toFixed(1)}" y1="${a}" x2="${x.toFixed(1)}" y2="${b}" stroke="${c}" stroke-width="1.5"${dash ? ` stroke-dasharray="4 3"` : ""}/>`;
   const read = w => {
     const r = w && w.result, s = r && r.summary;
