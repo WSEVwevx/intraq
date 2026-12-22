@@ -83,13 +83,20 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 ### feeds
 | File | Owns |
 |---|---|
-| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
+| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning` `/api/macro`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` `macro.json` |
+| `feeds/auctions.py` | Treasury coupon auctions: next ones, last result against its 6-auction average |
 | `feeds/drivers.py` | Screener: the stocks that move NQ and ES; earnings dates from Robinhood and Nasdaq.com merged by `merge_earnings` ("est." until the company confirms); `HONEST`, the User-Agent every api.nasdaq.com request sends |
+| `feeds/fed.py` | FOMC meetings, blackout, last speech and release, this week's speakers |
 | `feeds/forexfactory.py` | the economic calendar |
 | `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts (`install()` refuses them at name lookup for every fetch once the app serves) |
+| `feeds/kept.py` | one source's last good copy, its time and its last error: what `macro.py` is made of |
+| `feeds/liquidity.py` | Fed assets less Treasury cash and reverse repo |
+| `feeds/macro.py` | the News page's backdrop: one payload from the parts, large names about to report; what this PC copies from the hosted build |
 | `feeds/positioning.py` | CFTC Traders in Financial Futures |
 | `feeds/quotes.py` | ticker quotes (Yahoo) |
+| `feeds/results.py` | a release's actual figure from Nasdaq.com's calendar, by an exact match or not at all |
 | `feeds/truthsocial.py` | Truth Social posts (refuses GitHub; see Data health) |
+| `feeds/vixcurve.py` | VIX9D / VIX / VIX3M ratios and VVIX |
 | `feeds/weekinfo.py` | what the weekly recap reads |
 
 ### briefings

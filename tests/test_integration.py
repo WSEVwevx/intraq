@@ -218,8 +218,8 @@ class TestAlerts(unittest.TestCase):
 
 
 class _Empty:
-    """Stand-in for every feed: calendar, posts, ticker quotes, screener (no network in tests)."""
-    def get(self):
+    """Stand-in for every feed: calendar, posts, ticker quotes, screener, positioning, macro (no network in tests)."""
+    def get(self, wait=False):
         return {"events": [], "posts": [], "quotes": [], "stocks": [], "totals": {}, "fetched_at": None}
 
     def charts(self, symbol=None):
@@ -227,7 +227,7 @@ class _Empty:
 
 
 def app(workers):
-    return [GexComponent.from_workers(workers), FeedsComponent(_Empty(), _Empty(), _Empty(), _Empty())]
+    return [GexComponent.from_workers(workers), FeedsComponent(*[_Empty() for _ in range(6)])]
 
 
 class TestService(unittest.TestCase):
@@ -413,7 +413,7 @@ class TestStaticSite(unittest.TestCase):
         # which would empty the history between the two builds once that date is a week behind
         with tempfile.TemporaryDirectory() as tmp, mock.patch("gexsys.component._prune"), mock.patch("gexsys.storage.SnapshotStore.prune"):
             out, state = Path(tmp) / "site", Path(tmp) / "state"
-            build = lambda: site.build([GexComponent([synth_cfg(tmp)]), FeedsComponent(_Empty(), _Empty(), _Empty(), _Empty())], out, state)
+            build = lambda: site.build([GexComponent([synth_cfg(tmp)]), FeedsComponent(*[_Empty() for _ in range(6)])], out, state)
             res = build()
             self.assertEqual(res["NQ-SYNTHETIC"][1], "OK")
             html = (out / "index.html").read_text(encoding="utf-8")

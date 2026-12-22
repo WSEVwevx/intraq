@@ -6,6 +6,15 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- News: a Backdrop card on top, five tiles, the key number first and each value with its own time or date. The VIX curve drawn (9-day, 30-day,
+  3-month, VVIX; normal or inverted), the next FOMC meeting with its blackout, speakers and last releases, Treasury
+  auctions (coming ones, and the last result against the average of the 6 before it), the companies of 1% or more
+  of either index that report next with what a 1% move is worth in NQ and ES points, and net liquidity (Fed assets
+  less Treasury cash and reverse repo) with what each term added or took in the week. (#316)
+- News: the actual figure beside each High- or Medium-impact US release, and how far it was from the forecast. It comes from
+  Nasdaq.com's calendar and is shown only when exactly one of its rows fits the release; otherwise the row says
+  why. This PC reads the hosted site's copy. (#316)
+- Data health: seven rows for the sources above. (#316)
 - Library: each lesson links both ways. Under the lesson: its terms in the glossary, the Explain panels that suggest
   it (each opens the panel), and for the 14 lessons that describe a formula, its section of docs/METHODOLOGY.md on
   GitHub. A test fails when a linked section is renamed or removed. (#314)

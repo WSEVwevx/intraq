@@ -1,0 +1,244 @@
+{
+"data": [
+{
+"record_date": "2026-12-17",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "924399",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-17",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "303895",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-17",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "325364",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-17",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "902930",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-16",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "935705",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-16",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "40402",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-16",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "51708",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-16",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "924399",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-15",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "847773",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-15",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "485963",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-15",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "398031",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-15",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "935705",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-14",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "811439",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-14",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "55370",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-14",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "19036",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-14",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "847773",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-11",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "805541",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-11",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "24456",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-11",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "18559",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-11",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "811439",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-10",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "823025",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-10",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "301840",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-10",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "319324",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-10",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "805541",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-09",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "860601",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-09",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "18532",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-09",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "56108",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-09",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "823025",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-08",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "885747",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-08",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "310303",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-08",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "335449",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-08",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "860601",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-07",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "871712",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-07",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "34978",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-07",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "20943",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-07",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "885747",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-04",
+"account_type": "Treasury General Account (TGA) Opening Balance",
+"open_today_bal": "888126",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-04",
+"account_type": "Total TGA Deposits (Table II)",
+"open_today_bal": "17689",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-04",
+"account_type": "Total TGA Withdrawals (Table II) (-)",
+"open_today_bal": "34103",
+"close_today_bal": "null"
+},
+{
+"record_date": "2026-12-04",
+"account_type": "Treasury General Account (TGA) Closing Balance",
+"open_today_bal": "871712",
+"close_today_bal": "null"
+}
+]
+}
