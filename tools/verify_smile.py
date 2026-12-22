@@ -435,13 +435,20 @@ def compare(raw, lse_rows, P, now):
         m = res.get("mapped")
         fac = ((m or {}).get("mapping") or {}).get("factor")
         if fac and p(s["zero_gamma"]) is not None and ind["zg"] is not None:
-            mine = round(ind["zg"] * fac / 0.25) * 0.25
+            mine = on_tick(ind["zg"], fac)
             ok = abs(p(m["zero_gamma"]) - mine) <= TOL["fut"]
             bad += not ok
             print(f"  {'OK  ' if ok else 'DIFF'} futures ZG        engine {p(m['zero_gamma'])!s:>24}   independent {mine!s:>24}"
                   f"   (x {fac:.6f}, tick 0.25)")
     print("\nALL MATCH" if not bad else f"\n{bad} DIFFERENCES")
     return bad
+
+
+def on_tick(price: float, fac: float) -> float:
+    """The published mapping rule: the index price to 2 decimals, times the factor, to the nearest 0.25 (a tie goes up).
+    Without the first step a level near the middle of two ticks came out one tick apart (21 Dec 2026: 27033.894 x
+    1.010569..., 27319.5 on the site, 27319.75 here)."""
+    return math.floor(round(price, 2) * fac / 0.25 + 0.5) * 0.25
 
 
 def main():

@@ -42,6 +42,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import monotonic
 from typing import Callable, Optional
 
 from .. import atomic, datachecks, marketcal
@@ -406,7 +407,7 @@ class TradierProvider:
         src, etf = SOURCES[source_key], ETF_FOR[source_key]
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
-        spot, spot_t, derived_note = index_reference(source_key, spot_q, now)
+        spot, spot_t, derived_note = index_reference(source_key, spot_q, now, self.yahoo)
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte)
@@ -585,7 +586,7 @@ class TradierProvider:
 
 
 def yahoo_price(sym: str) -> Optional[tuple]:
-    """(price, time) of the index from Yahoo's chart metadata, for V4 only; no Tradier key is ever sent there."""
+    """(price, time) of the index from Yahoo's chart metadata, for V4 and index_reference; no Tradier key is ever sent there."""
     from .occ import PRICE_URL, UA, YAHOO_SYM
     try:
         url = PRICE_URL.format(sym=urllib.parse.quote(YAHOO_SYM[sym]))
@@ -594,6 +595,17 @@ def yahoo_price(sym: str) -> Optional[tuple]:
         return float(m["regularMarketPrice"]), datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc)
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None
+
+
+_recent: dict = {}                          # symbol -> (read at, yahoo_price's answer)
+
+
+def yahoo_recent(sym: str, ttl: float = 300.0) -> Optional[tuple]:
+    """yahoo_price, asked at most every ttl seconds: for the Quant tab, which reads a pass again as its files arrive."""
+    hit = _recent.get(sym)
+    if not hit or monotonic() - hit[0] >= ttl:
+        hit = _recent[sym] = (monotonic(), yahoo_price(sym))
+    return hit[1]
 
 
 GTH_ROOTS = marketcal.GTH_ROOTS           # Cboe Global Trading Hours: these quotes can be new overnight
@@ -607,9 +619,14 @@ def quote_fields(q: dict) -> dict:
     return {"price": price, "prev": _f(q.get("prevclose")), "close": _f(q.get("close")), "time": _ms(q.get("trade_date"))}
 
 
-def index_reference(symbol: str, spot_q: dict, now: datetime) -> tuple[Optional[float], Optional[datetime], Optional[str]]:
+AT_CLOSE = timedelta(minutes=2)            # an index reading this near the bell, or later, is that day's close (NDX prints to it)
+MAX_YAHOO_GAP = 0.03                       # a reading further than this from Tradier's own estimate is a bad one
+
+
+def index_reference(symbol: str, spot_q: dict, now: datetime,
+                    yahoo: Optional[Callable[[str], Optional[tuple]]] = None) -> tuple[Optional[float], Optional[datetime], Optional[str]]:
     """(price, its time, note) of an index quote (quote_fields) read at `now`; the levels and the Quant tab's Options
-    panel use the same rule."""
+    panel use the same rule. yahoo(symbol) -> (price, time) is asked only between the close and Tradier posting it."""
     spot, spot_t, note = spot_q.get("price"), spot_q.get("time"), None
     if spot and spot_t is None and marketcal.session_state(now) != "RTH":
         # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
@@ -620,6 +637,24 @@ def index_reference(symbol: str, spot_q: dict, now: datetime) -> tuple[Optional[
         if ref:
             note = f"{symbol} outside cash hours: the last close {ref:,.2f} (Tradier's derived value {spot:,.2f} not used)"
             spot, spot_t = ref, marketcal.last_close(now)
+        elif closed_today:
+            # Tradier posts NDX's close between 5 and 6 PM ET. Its derived value until then was up to 214 points off the
+            # close (21 Dec 2026: 27,684.06 at 5:01 PM, close 27,897.92; 17 Dec 193, 14 Dec 179), and every NQ level with
+            # it. Yahoo's ^NDX reading is live (within 2-3 points of the same minute's bar, 398 readings of 17-21 Dec).
+            # Its stamp runs on past the bell (5:15:59 PM ET on 21 Dec) while the price stands, so any of that day's will do.
+            bell = marketcal.last_close(now)
+            try:
+                y = yahoo(symbol) if yahoo else None
+            except Exception:                  # noqa: BLE001 - a broken answer is no answer, never a pass without levels
+                y = None
+            if y and bell - AT_CLOSE <= y[1] and y[1].astimezone(marketcal.NY).date() == bell.astimezone(marketcal.NY).date() \
+                    and abs(y[0] / spot - 1) <= MAX_YAHOO_GAP:
+                note = (f"{symbol} outside cash hours: Yahoo's close {y[0]:,.2f} until Tradier posts its own "
+                        f"(Tradier's derived value {spot:,.2f} not used)")
+                spot, spot_t = y[0], min(y[1], bell)
+            else:
+                note = (f"{symbol} price is Tradier's derived value: the day's close is not posted yet and Yahoo gave none, "
+                        "so the levels can be off by up to about 1%")
     if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):
         spot_t = marketcal.last_close(now)   # an index prints nothing after its close: a later stamp (SPX read
         # Sunday 23:44 ET on 6 Dec) is not a new price, and the day range must count from the close as for NDX

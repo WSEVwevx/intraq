@@ -102,6 +102,9 @@ pull request on GitHub (WSEVwevx/intraq).
 - Data health checks the Heatmap's sources seconds after the first levels, not minutes later. (#158)
 
 ### Fixed
+- NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
+  Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
+  "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)
 - Backtesting: a study whose track record has stopped growing says "paused since <date>" (with the reason behind
   its ?) instead of a "~date" it could never reach; the Rule tester's "Have" counts the sessions it can use. (#164)
 - Indicator: alert cooldowns now hold on a live bar (they were reset between ticks, so a touch alert could
