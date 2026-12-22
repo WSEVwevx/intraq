@@ -38,7 +38,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin): verdicts at the Sidak level over every registered try; the band and pin session counters (also used by `tools/band_studies.py`) |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile (ours, Tradier's, LSE's trades), the straddle's Greeks, a one-day Taylor P&L and the parity gap, from the newest saved Tradier chain pass; local only |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute futures returns, fitted on earlier sessions, filtered probabilities only, and the Bayes switch chance after a big print |
-| `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`) run by the Backtesting runner, their statistics (Newey-West, Deflated Sharpe, half-Kelly) and the NDX-SPX Engle-Granger test |
+| `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`) run by the rule tester's runner, their statistics (Newey-West, Deflated Sharpe, half-Kelly) and the NDX-SPX Engle-Granger test |
 | `gexsys/quant/risk.py` | Quant tab: Risk: one contract's 1-day VaR and ES (historical, normal, GARCH, Cornish-Fisher where valid) and the Kupiec backtest |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far each level moves from one half-hour to the next, and the touch odds at each half-hour against what happened (the levels ledger and the archive's index 1-minute bars) |
@@ -147,7 +147,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/ledger.py` | the levels ledger (14 Dec 2026): one row per market, source and paste slot (`gexsys/publish.py` `slots_between`; a ledger day is the Globex day): the newest calculation at or before the slot within its age limit, every level in index and futures points, the mapping in force, the paste frozen for that slot; `%LOCALAPPDATA%/gexsys/ledger/{M}-{SOURCE}/{day}.jsonl`, append-only (OS file lock), a row or a reason for every slot from 15 Dec, backfilled before; each paste kept as published in `ledger/pastes/{M}/{day}.jsonl` (rows can wait for the cloud pull); finished Tradier days copied as `.jsonl.gz` to the PRIVATE repo's branch `ledger`; a Data health row per source; audit L13, L14. The hosted build (writer `hosted`, the OCC estimate) writes the same rows into its state on every build; the archive step adds each finished day to the public `archive` branch and prunes the state copy after 8 days; audit L15. The readers: `view` (the shown source's last 5 ledger days, the calculation only, no slot after now) at `/api/ledger` on this PC and `data/ledger-{M}.json` on the hosted site, for the Bias page's Regime by half-hour card; recounted by `tools/verify_ledger.py` |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; each day's contracts read again once after the next open (`settles`), when its chain window is complete; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
-| `gexpro/studies.py` | the Backtesting tab: route `/api/studies` (`?series=tradier` on this PC: the Tradier record, kept in `studies-tradier.json`, never built), hosted `studies.json` (main record); Edge lab "first verdict around" dates |
+| `gexpro/studies.py` | Receipts, Edge tests: route `/api/studies` (`?series=tradier` on this PC: the Tradier record, kept in `studies-tradier.json`, never built), hosted `studies.json` (main record); Edge lab "first verdict around" dates |
 | `gexpro/quant.py` | the Quant tab: route `/api/quant`, a pass a minute, local app only (Tradier data); 5-minute bars kept on this PC |
 | `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
@@ -155,7 +155,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
 | `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |
-| `gexpro/uncertainty.py` | intervals for the Backtesting rates |
+| `gexpro/uncertainty.py` | intervals for the Edge tests rates |
 
 `__init__.py` files hold only the package docstring.
 
@@ -175,7 +175,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`) and theme are saved in this browser |
 | Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
 | Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
-| Track record | `trackView` | `// ---------- Track record:` | `/api/trackrecord`, `/api/trackrecord-tradier` (local) |
+| Receipts: Live record | `trackView` | `// ---------- Track record:` (the parts: `RECEIPTS`) | `/api/trackrecord`, `/api/trackrecord-tradier` (local) |
 | Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
 | News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
 | Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |
@@ -183,7 +183,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
 | Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
 | Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
-| Backtesting | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/pastes` |
+| Receipts: Edge tests, Past levels | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/pastes` |
 
 Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,
 `// ---------- command line`, `// ---------- keyboard`, `// ---------- light / dark mode`,

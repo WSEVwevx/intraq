@@ -58,8 +58,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <button role="tab" data-p="screener" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 4h14l-5 6v6l-4-2v-4z"/></svg><span>Screener</span><kbd>SCRN</kbd></button>
     <div class="side-label">Insight</div>
     <button role="tab" data-p="bias" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M10 3v14M5 8l5-5 5 5"/></svg><span>Bias</span><kbd>BIAS</kbd></button>
-    <button role="tab" data-p="track" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 16h14M5 16V9M9 16V5M13 16v-5M17 16V7"/></svg><span>Track record</span><kbd>TRK</kbd></button>
-    <button role="tab" data-p="backtest" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M4 4v12h12M7 13l3-4 3 2 3-5"/><path d="M4 4l-1.5 1.5M4 4l1.5 1.5" opacity=".6"/></svg><span>Backtesting</span><kbd>BT</kbd></button>
+    <button role="tab" data-p="track" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 16h14M5 16V9M9 16V5M13 16v-5M17 16V7"/></svg><span>Receipts</span><kbd>RCPT</kbd></button>
     <button role="tab" data-p="quant" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 15c2.5 0 3-9 7-9s4.5 9 7 9"/><path d="M3 15h14" opacity=".45"/></svg><span>Quant</span><kbd>QNT</kbd></button>
     <button role="tab" data-p="briefings" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M5 3h10v14H5zM8 7h4M8 10h4M8 13h2"/></svg><span>Briefings</span><kbd>BRF</kbd></button>
     <button role="tab" data-p="news" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 5h11v11H3zM14 8h3v8h-3M6 8h5M6 11h5"/></svg><span>News</span><kbd>NEWS</kbd></button>
@@ -81,6 +80,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <div class="seg dens" id="density" role="group" aria-label="Detail"><button type="button" data-d="glance" aria-pressed="false" title="The price, the plan, the map and the paste">Glance</button><button type="button" data-d="work" aria-pressed="true" title="Today's full screen">Work</button><button type="button" data-d="study" aria-pressed="false" title="Everything, with history and the full numbers open">Study</button></div>
       <span class="phase-lab" id="phaseLab"></span>
       <div class="chips" id="status"></div>
+      <div class="seg" role="tablist" id="rcParts" aria-label="Receipts" hidden><button role="tab" aria-selected="false" data-r="record">Live record</button><button role="tab" aria-selected="false" data-r="tests">Edge tests</button><button role="tab" aria-selected="false" data-r="past">Past levels</button></div>
     </div>
     <div id="banner" data-reserve></div>
 
@@ -235,7 +235,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </section>
     </div>
 
-    <!-- TRACK RECORD -->
+    <!-- RECEIPTS, part 1, Live record: each plan graded after the close (page id "track") -->
     <div id="trackView" hidden>
       <section class="card trk-hero" data-help="track" data-card="track.main">
         <div class="head mb-0"><div class="eyebrow">Main record · full option chains from public sources</div><span class="spacer"></span>
@@ -383,7 +383,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </section>
     </div>
 
-    <!-- BACKTESTING: each past session's 9:30 AM paste -->
+    <!-- RECEIPTS, parts 2 and 3 (page id "backtest"): Edge tests, and Past levels (data-rc="past"): the archive and each
+         session's 9:30 AM paste. RECEIPTS in app.js shows one part at a time -->
     <div id="backtestView" hidden>
       <section class="card" data-help="studies" id="stCard" data-card="backtest.verdict">
         <div class="head"><h2>Verdict</h2><span class="sub" id="stSub"></span><span class="spacer"></span>
@@ -404,16 +405,16 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Rule tester</h2><span class="sub" id="stRuleSub"></span></div>
         <div id="stRule"></div>
       </section>
-      <section class="card mt-3" data-help="archive" id="archiveCard" data-card="backtest.archive">
+      <section class="card mt-3" data-help="archive" id="archiveCard" data-card="backtest.archive" data-rc="past">
         <div class="head"><h2>History archive</h2><span class="sub" id="arcSub"></span></div>
         <div class="trk-kpis" id="arcKpis"></div>
       </section>
-      <section class="card mt-3" data-help="pastes_week" data-card="backtest.weeks">
+      <section class="card mt-3" data-help="pastes_week" data-card="backtest.weeks" data-rc="past">
         <div class="head"><h2>Whole weeks</h2><span class="sub" id="weeksSub"></span></div>
         <div class="expl">A week's 9:30 AM levels in one paste: the indicator draws each day's levels across that day's session only (9:30 AM to 4:00 PM ET), so you can scroll through the whole week. Zero gamma, the walls, abs gamma and the top three call and put levels of each day.</div>
         <div id="weeksList"></div>
       </section>
-      <section class="card mt-3" data-help="pastes" id="pastesCard" data-card="backtest.pastes">
+      <section class="card mt-3" data-help="pastes" id="pastesCard" data-card="backtest.pastes" data-rc="past">
         <div class="head"><h2>9:30 AM pastes for backtesting</h2><span class="sub" id="pastesSub"></span></div>
         <div class="expl">The levels exactly as they stood at each past session's 9:30 AM ET open. Copy one, paste it into the indicator's <b>Levels payload</b>, and scroll your chart back to that day to see how price traded around them. The indicator shows "Backtest" with the date and turns its alerts off; click <b>Copy for TradingView</b> at the top to go back to live levels.</div>
         <div id="pastesList"></div>

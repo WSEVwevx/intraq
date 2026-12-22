@@ -191,6 +191,6 @@ class VixSpxComponent:
         for key, name in (("vix", "VIX daily history"), ("spx", "S&P 500 daily history")):
             s = st.get(key) or {}
             rows.append({"name": name, "provider": s.get("provider") or ("Cboe, backup Yahoo ^VIX" if key == "vix" else "Yahoo Finance ^GSPC"),
-                         "pages": ["Backtesting"], "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 30,
+                         "pages": ["Receipts"], "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 30,
                          "note": None if s else "fetched by the hosted build"})
         return rows

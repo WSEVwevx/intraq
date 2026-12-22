@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from briefings import morning
+from gexpro import context
 from gexsys import marketcal
 from tests.test_morning_brief import JS, SESSION, SLOT, compose, ctx, market
 from trackrecord import reach
@@ -172,6 +173,22 @@ class TestPrice(unittest.TestCase):
         m = self.brief(overnight=self.ON)
         self.assertEqual((m["price"], m["price_at"]), (28000.0, market()["asof"]))
         self.assertIsNotNone(self.brief(asof=(SLOT - timedelta(hours=5)).isoformat())["price_why"])
+
+    def test_a_quoted_chain_held_at_the_close_is_not_a_live_price(self):
+        # before the open NDX options do not trade: without futures bars the engine holds the close, stamped now
+        m = self.brief(at_close=True, overnight=self.ON)
+        self.assertEqual((m["price"], m["price_at"], m["at_close"]), (28150.0, self.ON["to"], True))
+        m = compose("nyam", ctx(market(at_close=True, overnight={"why": "no bars"})), SLOT, SESSION,
+                    reach=lambda *a: self.fail("not from a close"))["markets"][0]
+        self.assertEqual((m["price"], m["price_at"], m["price_why"]), (28000.0, None, "no bars"))
+        self.assertIn("no price from before the open", m["reach"]["why"])
+        # what the engine writes when it holds the close, and when the futures moved it
+        engine_py = (Path(__file__).resolve().parents[1] / "gexsys" / "engine.py").read_text(encoding="utf-8")
+        self.assertIn('f"quoted price (the market is closed and', engine_py)
+        for src, held in (("quoted price (the market is closed and NDXP options do not trade now)", True),
+                          ("NQ futures 26,401.50 (8:51 AM ET) / the close's basis 1.000618: these options are not trading", False), (None, False)):
+            self.assertEqual(context.at_close({"forward": {"reference_source": src}}), held)
+        self.assertFalse(context.at_close({}))
 
     def test_the_page_says_where_the_price_is_from(self):
         self.assertIn("the regime and the levels are the last close's", JS)

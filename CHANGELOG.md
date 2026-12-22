@@ -5,6 +5,11 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Changed
+- Track record and Backtesting are one tab, **Receipts**, in three parts: Live record (each session's levels graded
+  after the close), Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste).
+  Every card is still there, `TRK`, `BT` and `PASTES` still open their part, and saved Sandbox tiles keep working. (#320)
+
 ### Added
 - Briefings, NY AM: beside each of the three levels, how often sessions get that far ("78% of days go this far"),
   counted from the roughly 1,250 sessions since 2017 whose VXN or VIX was nearest to today's. The score's "A key level
@@ -108,7 +113,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - Briefings: a brief written on GitHub while this PC is off showed the last close as the price (21 Dec: NQ 28,119.83
   with the futures about 110 points higher). It now shows the futures' price with its time, and picks the nearest levels
-  from it; without a fresh one it says the price is the last close, and why. (#319)
+  from it; without a fresh one it says the price is the last close, and why. The same for an NQ brief written here when
+  no futures price could be read. (#319, #320)
 - NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
   Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
   "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)

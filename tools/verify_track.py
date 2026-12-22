@@ -141,6 +141,9 @@ if _rf.exists():
     def counted(mk, session, price, level, tol):
         bars, vol = (ndx, vxn) if mk == "NQ" else (spx, vix)
         days = sorted(x for x in bars if x < session)
+        if days[-1] not in vol:                                                 # said, not a crash
+            check(False, f"reach odds {mk}: Yahoo has no vol index close for {days[-1]} to recount with")
+            return -99, -99
         far = max(0.0, abs(level - price) - tol) / (price * vol[days[-1]])      # the /100 and sqrt(252) cancel
         now_, seen = vol[days[-1]], []
         for was, day in zip(days, days[1:]):

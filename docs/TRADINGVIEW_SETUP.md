@@ -106,7 +106,7 @@ from price is never drawn; a paste with two sources draws extra levels and the p
   only the three gamma levels nearest price. Alerts are the same in every view.
 * **Levels at the 9:30 open:** when C1, P1, Ab1 or the gamma flip has moved since the cash open, a faint dotted
   line marks where it stood at 9:30 ("C1 open  29,800"), so you can see how the map has shifted.
-* **Backtesting an earlier day:** the website's **Backtesting** page (under Insight) lists the 9:30 paste of every
+* **Backtesting an earlier day:** the website's **Receipts** page, **Past levels**, lists the 9:30 paste of every
   past session. Paste one into **Levels payload** and scroll back to that day: the panel's Data row reads
   `Backtest 11/04 9:30`, nothing is marked stale and alerts stay off. **Whole weeks** copies a week at once: each
   day's zero gamma, walls, abs gamma and top three call / put levels are drawn across that day's 9:30-16:00 ET
@@ -201,9 +201,9 @@ Record pass/fail for each item:
    TradingView's 200 / 200 limits (it silently deletes the oldest past them).
 8. Change the timeframe (1s, 1m, 5m, 1h, D) and try a tick chart. The levels stay the same, the factor stays
    consistent, and lines and labels sit right of price.
-9. Run Bar Replay with today's paste: the Data row adds `NEWER THAN CHART`. With a Backtesting paste of the
+9. Run Bar Replay with today's paste: the Data row adds `NEWER THAN CHART`. With a Past levels paste of the
    replayed day it does not.
-10. Copy a whole week from the Backtesting page onto NQ1!: each day's levels sit only over that day's session.
+10. Copy a whole week from Receipts, Past levels onto NQ1!: each day's levels sit only over that day's session.
 11. Set alerts and let a real-time approach or cross happen. Exactly one alert fires per cooldown
     window.
 12. Leave a paste un-updated for 90 minutes while the futures trade: the Data row reads `STALE` and the stale
