@@ -876,7 +876,12 @@ Beside each of the brief's three levels: the share of similar past sessions that
   sides, each session judged only on the ones before it. The worst of ten bands of stated odds was 4.8 points from what
   happened on NQ and 2.5 on ES. Measured from the open on about 1,750 sessions: 5.1 and 2.0. The formula used before,
   `2 * (1 - Phi(distance))`, missed by 23 and 27.
-- In a single volatile year the gap can be wider, and with few sessions a band is itself uncertain by 1 to 2 points.
+- A level within 0.15 units of the price says "at the level now" and has no odds: price can jump past it before the
+  open. On NQ such levels traded on 86 to 88% of days where the count said 94 to 97%.
+- Read it as typically within about 5 points. Single years were worse (2022: levels were reached more often than stated),
+  as were the calmest and wildest days. Matching by volatility halves the bias between calm and wild days; its gain in
+  overall accuracy is too small to be proven. The start year and the matching were chosen on these same sessions, so the
+  test that counts is the live score from 22 December 2026 on.
 - Version 1 used every session since 2014. Its independent recount showed that it read too high on calm days and too low
   on wild ones, and that briefs written on GitHub measured from the last close. It was never shown.
 - What it leaves out: early closes (counted as whole sessions) and anything about the level itself. It says how often

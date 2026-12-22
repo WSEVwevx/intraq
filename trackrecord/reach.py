@@ -8,6 +8,8 @@ The rule (v2, fixed 21 Dec 2026 before its result; docs/METHODOLOGY.md, "Reach o
              these units than wild ones
   distance   from the price at the brief to the level, less the touch tolerance of the grade (5% of the expected move)
   odds       the share of the similar sessions that went at least that far on the level's side
+  near       a level within 0.15 units of the price gets no odds: price can jump past it before the open, and on NQ
+             such levels traded 86 to 88% of the time where the count said 94 to 97%
 
 It replaces 2 * (1 - Phi(distance)), a random walk's odds, which were up to 27 points too high. v1 (all sessions since
 2014, whatever the volatility) was dropped after its independent recount, before it was ever shown.
@@ -26,6 +28,7 @@ NY = ZoneInfo("America/New_York")
 START = "2017-01-01"
 YEAR = 252
 MIN_SESSIONS = 500
+NEAR = 0.15
 SETTLE = timedelta(minutes=60)         # VIX and VXN settle about 15 minutes after the close; Yahoo's daily row later
 RETRY = timedelta(minutes=10)
 UNDER = {"NQ": ("NDX", "VXN"), "ES": ("SPX", "VIX")}
@@ -122,7 +125,8 @@ class Reach:
             self.history(market, nxt)
 
     def odds(self, market: str, session: date, price: float, level: float, tol: float) -> dict:
-        """{"p", "k", "n", "since", "vol", "vol_name", "vol_day"} for one level (index points), or {"why"}."""
+        """{"p", "k", "n", "since", "vol", "vol_name", "vol_day"} for one level (index points), or {"why"}. A level this
+        near to the price has "near" and no "p"."""
         h = self.history(market, session)
         if h.get("why"):
             return h
@@ -132,4 +136,5 @@ class Reach:
         k, n = share(similar(h["rows"], session.isoformat(), v), level >= price, max(0.0, abs(level - price) - tol) / unit)
         if n < MIN_SESSIONS:
             return {"why": f"only {n} similar past sessions are held ({MIN_SESSIONS} needed)"}
-        return {"p": round(k / n, 4), "k": k, "n": n, "since": h["rows"][0][0], "vol": v, "vol_name": h["vol_name"], "vol_day": need}
+        got = {"near": True} if abs(level - price) / unit < NEAR else {"p": round(k / n, 4), "k": k}
+        return {**got, "n": n, "since": h["rows"][0][0], "vol": v, "vol_name": h["vol_name"], "vol_day": need}

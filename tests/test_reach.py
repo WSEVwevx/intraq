@@ -77,6 +77,17 @@ class TestCount(unittest.TestCase):
             r = engine(Source(more, dict(vol, **{SESSION.isoformat(): 99.0})), tmp, SLOT.astimezone(timezone.utc))
             self.assertEqual(r.odds("NQ", SESSION, 100.0, 101.5, 0.0), o)
 
+    def test_a_level_at_the_price_has_no_odds(self):
+        bars, vol = made()
+        with tempfile.TemporaryDirectory() as tmp:
+            r = engine(Source(bars, vol), tmp, SLOT.astimezone(timezone.utc))
+            o = r.odds("NQ", SESSION, 100.0, 100.14, 0.0)
+            self.assertEqual((o["near"], o.get("p"), o["n"]), (True, None, 599))
+            self.assertIn("p", r.odds("NQ", SESSION, 100.0, 99.84, 0.0))
+        m = compose("nyam", ctx(), SLOT, SESSION, reach=lambda *a: o)["markets"][0]
+        self.assertEqual({(x.get("near"), x.get("reach")) for x in m["levels"]}, {(True, None)})
+        self.assertNotIn("level_reach", {g["type"] for g in morning.grade(m, {"high": 28190.0, "low": 27880.0, "close": 27920.0})})
+
     def test_unavailable_says_why(self):
         bars, vol = made()
         late = {d: v for d, v in vol.items() if d != "2026-11-13"}

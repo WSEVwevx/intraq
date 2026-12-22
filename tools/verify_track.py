@@ -159,6 +159,8 @@ if _rf.exists():
             continue
         ix = lambda p: (p - c_["offset"]) / c_["factor"]
         for lv in m["levels"]:
+            if lv.get("near"):
+                continue                                                         # price is at it: no odds were printed
             k_, n_ = counted(m["market"], b_["session"], ix(m["price"]), ix(lv["price"]), 0.05 * c_["em"] / c_["factor"])
             check(abs(n_ - r_["n"]) <= 3 and abs(k_ - lv["reach"] * r_["n"]) <= 3.5,
                   f"reach odds {b_['session']} {m['market']} {lv['price']}: mine {k_}/{n_}, brief {lv['reach']:.4f} of {r_['n']}")

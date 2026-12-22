@@ -179,7 +179,8 @@ def key_levels(m: dict, n: int = 3) -> list:
 
 
 def add_reach(levels: list, m: dict, session: date, reach) -> Optional[dict]:
-    """The measured odds of reaching each level this session, put on the level as "reach" (a share). Returns where they
+    """The measured odds of reaching each level this session, put on the level as "reach" (a share), or "near"
+    when price is at it already (not graded against odds). Returns where they
     come from, or {"why"} when there are none. The brief is written without them rather than not at all."""
     f, off, em = m.get("factor") or 1.0, m.get("offset") or 0.0, (m.get("em") or {}).get("daily")
     if not reach or not levels:
@@ -198,7 +199,7 @@ def add_reach(levels: list, m: dict, session: date, reach) -> Optional[dict]:
     if why:
         return {"why": why}
     for lv, g in zip(levels, got):
-        lv["reach"] = g["p"]
+        lv.update({"near": True} if g.get("near") else {"reach": g["p"]})
     return {k: got[0][k] for k in ("n", "since", "vol", "vol_name", "vol_day")}
 
 
