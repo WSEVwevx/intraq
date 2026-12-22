@@ -223,6 +223,32 @@ class LateTape(unittest.TestCase):
             got = [f.name for f in F.day_folders(Path(tmp), "NDX", date(2026, 12, 22))]
             self.assertEqual((got[0], got[-1]), ("20261222", "20261230"))      # 23, 24, 28, 29, 30 Dec: Christmas is closed
 
+    def test_lost_contracts_count_as_unclassified(self):
+        """14 Dec 2026: 4,672 contracts had expired before their trades were asked for."""
+        res, p = synthetic_pass()
+        near = [r.contract.symbol for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / p["spot"] - 1) <= .05][:2]
+        at = lambda h, m: datetime(2026, 12, 14, h, m, tzinfo=marketcal.NY).timestamp()
+        data = day(p, near[0], [(at(9, 46), 1.15, 10)], [(at(9, 45), 1.0, 1.2)], [(at(11, 0), p["spot"]), (at(16, 0), p["spot"])])
+        tape = {"want": {near[0]: ["NDX", 30], near[1]: ["NDX", 70]}, "done": {near[0]: [1, 30, 30], near[1]: [None, None, 70]}}
+        row = F.session(p, data, self.D, tape)
+        self.assertAlmostEqual(row["coverage"], 0.3)
+        self.assertEqual((row["qualifies"], row["why"]),
+                         (False, "30% of near-term volume classified (80% needed); trades saved for 30% of it"))
+        tape["done"][near[1]] = [4, 70, 70]
+        self.assertEqual((F.session(p, data, self.D, tape)["coverage"], F.session(p, data, self.D)["coverage"]), (1.0, 1.0))
+
+    def test_a_damaged_result_is_kept_and_the_other_days_go_on(self):
+        tape = {"days": {"2026-12-14": {"status": "done", "settled": True, "done": {"X": 1}, "want": {}}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            c = F.FlowStudy(Path(tmp), Path(tmp), lambda: tape, clock=lambda: datetime(2026, 12, 15, 3, 0, tzinfo=timezone.utc))
+            (Path(tmp) / "tradier_raw" / "NDX" / "20261214").mkdir(parents=True)
+            c.dir.mkdir(parents=True)
+            (c.dir / "2026-12-14_NQ.json").write_text('{"session": "2026-')
+            done = c.run_once()
+            self.assertIsNone(c.error)
+            self.assertIn("2026-12-14_ES.json", done)
+            self.assertEqual((c.dir / "2026-12-14_NQ.json").read_text(), '{"session": "2026-')
+
     def test_a_result_that_read_nothing_is_worked_out_again_once(self):
         zero, some = {"buy": 0.0, "sell": 0.0}, {"buy": 3.0, "sell": 0.0}
         tape = {"days": {"2026-12-14": {"status": "done", "settled": True, "done": {"X": 1}, "want": {}}}}

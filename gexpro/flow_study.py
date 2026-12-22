@@ -269,8 +269,35 @@ def adjust(p: dict, n: dict[str, float]) -> tuple[float, dict]:
 
 
 # ---------------------------------------------------------------- part 2, once the tape is final
-def session(p: dict, data: dict, d: date) -> dict:
-    """One session's flow result from its saved 11:00 pass and the day's quotes, ticks and index quotes."""
+def is_near(row: list, s: float) -> bool:
+    """A pass row that counts for coverage: 0-7 DTE, its index-scaled strike (QQQ, SPY: x the ratio) within 5% of s."""
+    return row[4] <= NEAR_DTE and abs(row[1] / s - 1.0) <= NEAR
+
+
+def tape_share(p: dict, tape: dict) -> float:
+    """The share of the near-term contracts' volume that day whose trades are on this PC. A tape fetched days late has
+    lost the contracts that expired meanwhile (4,672 of 14 Dec 2026's): unread volume is unclassified volume, so the
+    session's coverage is multiplied by this. 1 when the tape names no volume for them."""
+    want, done = tape.get("want") or {}, tape.get("done") or {}
+    vol = {r[0]: want[r[0]][1] or 0 for r in p["rows"] if r[0] in want and is_near(r, p["spot"])}
+    total = sum(vol.values())
+    return sum(v for k, v in vol.items() if (done.get(k) or [None])[0] is not None) / total if total else 1.0
+
+
+def load_row(f: Path) -> Optional[dict]:
+    """A saved result; {} when it cannot be read (kept as it is: one bad file must not stop the other days), None without one."""
+    if not f.exists():
+        return None
+    try:
+        row = json.loads(f.read_text(encoding="utf-8"))
+        return row if isinstance(row, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def session(p: dict, data: dict, d: date, tape: Optional[dict] = None) -> dict:
+    """One session's flow result from its saved 11:00 pass, the day's quotes, ticks and index quotes, and the tape's own
+    record of the day (what it asked for and what it got)."""
     out = {"session": p["session"], "market": p["market"], "roll_week": marketcal.roll_week(d), "qualifies": False}
     if p.get("why"):
         return dict(out, why=p["why"])
@@ -281,7 +308,8 @@ def session(p: dict, data: dict, d: date) -> dict:
     near_vol = near_cls = at_mid = 0.0
     n: dict[str, float] = {}
     calls_net = puts_net = 0.0
-    for sym, lk, side, _, dte, _, _, _ in p["rows"]:
+    for r in p["rows"]:
+        sym, side = r[0], r[2]
         tr = data["ticks"].get(sym) or []
         if not tr:
             continue
@@ -298,15 +326,16 @@ def session(p: dict, data: dict, d: date) -> dict:
             calls_net += n[sym]
         else:
             puts_net += n[sym]
-        if dte <= NEAR_DTE and abs(lk / s - 1.0) <= NEAR:      # the index-scaled strike (QQQ, SPY: x the ratio)
+        if is_near(r, s):
             near_vol += sum(cn.values())
             near_cls += flow.classified(cn)
             at_mid += cn["buy_tick"] + cn["sell_tick"]
     net_adj, bs = adjust(p, n)
     em = p.get("em")
-    cover = near_cls / near_vol if near_vol else None
+    share = tape_share(p, tape or {})
+    cover = share * near_cls / near_vol if near_vol else None
     out.update(asof=p["asof"], spot=s, scale=p["scale"], em=em, counts=tot, near_volume=near_vol,
-               near_classified=near_cls, near_at_mid=at_mid, coverage=cover,
+               near_classified=near_cls, near_at_mid=at_mid, coverage=cover, tape_share=share,
                customers_net={"calls": calls_net, "puts": puts_net}, contracts_with_flow=sum(1 for v in n.values() if v),
                net_oi=p["net"], net_adj=net_adj, walls_oi=p["walls_oi"], walls_adj=walls(bs, s))
     after = [(t, x) for t, x in data["index"] if c <= t <= close]
@@ -319,7 +348,8 @@ def session(p: dict, data: dict, d: date) -> dict:
                         "walls_adj": wall_outcomes(out["walls_adj"], s, em, hi, lo, last)}
     if cover is None or cover < QUALIFY:
         return dict(out, why="no trade of a near-term contract was read" if cover is None else
-                    f"{100 * cover:.0f}% of near-term volume classified ({100 * QUALIFY:.0f}% needed)")
+                    f"{100 * cover:.0f}% of near-term volume classified ({100 * QUALIFY:.0f}% needed)"
+                    + (f"; trades saved for {100 * share:.0f}% of it" if share < 0.995 else ""))
     return dict(out, qualifies=True, why=None)
 
 
@@ -510,13 +540,14 @@ class FlowStudy:
                         continue
                     for m, under, _ in MARKETS:
                         f, pf = self.dir / f"{d.isoformat()}_{m}.json", self.dir / "pass" / f"{d.isoformat()}_{m}.json"
-                        old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+                        old = load_row(f)
                         if not pf.exists() or (old is not None and not unread(old, self.tape_state())):
                             continue
                         p = json.loads(pf.read_text(encoding="utf-8"))
                         data = read_day(self.raw_root, under, d, datetime.combine(d, CUTOFF, marketcal.NY)) \
                             if not p.get("why") else {}
-                        row = dict(session(p, data, d), computed_at=self.clock().isoformat())
+                        tape = (self.tape_state().get("days") or {}).get(d.isoformat()) or {}
+                        row = dict(session(p, data, d, tape), computed_at=self.clock().isoformat())
                         row["why"] = cause(row, self.tape_state())
                         if old is not None:
                             row["again"] = f"the result of {old.get('computed_at')} had read none of the day's trades"
