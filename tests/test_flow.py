@@ -4,12 +4,13 @@ the bootstrap reproducible, nothing public (studies/positioning_v1.json)."""
 import json
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
 from gexsys import engine, flow, levels, marketcal
 from gexsys.extras import compute_extras
+from gexsys.providers import tradier_raw
 from gexsys.providers.synthetic import make_chain
 from gexpro import flow_study as F
 
@@ -115,6 +116,8 @@ class Session(unittest.TestCase):
         row = F.session(p, day(p, sym, [(self.t(10, 0), 1.15, 10)], [], idx), self.D)
         self.assertEqual((row["qualifies"], row["why"]), (False, "0% of near-term volume classified (80% needed)"))
         self.assertEqual(F.session({"session": "2026-12-14", "market": "ES", "why": "x"}, {}, self.D)["why"], "x")
+        row = F.session(p, day(p, sym, [], [], idx), self.D)                       # nothing read is not "0% classified"
+        self.assertEqual((row["coverage"], row["why"]), (None, "no trade of a near-term contract was read"))
 
 
 def mk(day_, market, net_oi, net_adj, range_em, held_oi, held_adj):
@@ -191,6 +194,61 @@ class Component(unittest.TestCase):
             now["t"] = datetime(2026, 12, 15, 3, 0, tzinfo=timezone.utc)
             self.assertEqual(c.run_once(), [])                                    # the tape is not final
             self.assertEqual(c.payload()["waiting_for_tape"], ["2026-12-14"])
+
+
+class LateTape(unittest.TestCase):
+    """14 Dec 2026's trades were fetched on 18 and 19 Dec; the study read the folders of 14 to 17 Dec only and saved
+    "0% of near-term volume classified" for good."""
+    D = date(2026, 12, 14)
+
+    def save(self, root, when, price=1.15):
+        start, _ = marketcal.option_trade_window(self.D)
+        body = {"series": {"data": [{"timestamp": 1000 * datetime(2026, 12, 14, 10, 0, tzinfo=marketcal.NY).timestamp(),
+                                     "price": price, "volume": 7}]}}
+        tradier_raw.RawStore(root).save("NDX", "/markets/timesales", {"symbol": "X", "start": start.strftime("%Y-%m-%d %H:%M")},
+                                        200, {}, json.dumps(body).encode(), now=when)
+
+    def test_trades_fetched_on_the_last_night_are_read(self):
+        cut = datetime(2026, 12, 14, 11, 0, tzinfo=marketcal.NY)
+        for day_ in (14, 15, 18, 19, 21):                             # 21 Dec: five sessions on, Tradier's last
+            with tempfile.TemporaryDirectory() as tmp:
+                self.save(Path(tmp), datetime(2026, 12, day_, 23, 0, tzinfo=marketcal.NY))
+                got = F.read_day(Path(tmp), "NDX", self.D, cut)["ticks"]
+                self.assertEqual([x[1:] for x in got.get("X", [])], [(1.15, 7.0)], day_)
+
+    def test_the_window_counts_sessions_over_a_holiday(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for i in range(20):
+                (Path(tmp) / "NDX" / (date(2026, 12, 22) + timedelta(days=i)).strftime("%Y%m%d")).mkdir(parents=True)
+            got = [f.name for f in F.day_folders(Path(tmp), "NDX", date(2026, 12, 22))]
+            self.assertEqual((got[0], got[-1]), ("20261222", "20261230"))      # 23, 24, 28, 29, 30 Dec: Christmas is closed
+
+    def test_a_result_that_read_nothing_is_worked_out_again_once(self):
+        zero, some = {"buy": 0.0, "sell": 0.0}, {"buy": 3.0, "sell": 0.0}
+        tape = {"days": {"2026-12-14": {"status": "done", "settled": True, "done": {"X": 1}, "want": {}}}}
+        row = {"session": "2026-12-14", "market": "NQ", "computed_at": "then", "counts": zero}
+        self.assertTrue(F.unread(row, tape))
+        self.assertFalse(F.unread(dict(row, counts=some), tape))
+        self.assertFalse(F.unread(row, {"days": {}}))                          # no trades on this PC: nothing to read
+        self.assertFalse(F.unread({"session": "2026-12-14", "why": "no pass"}, tape))
+        with tempfile.TemporaryDirectory() as tmp:
+            c = F.FlowStudy(Path(tmp), Path(tmp), lambda: tape, clock=lambda: datetime(2026, 12, 22, 3, 0, tzinfo=timezone.utc))
+            (Path(tmp) / "tradier_raw" / "NDX" / "20261214").mkdir(parents=True)
+            _, p = synthetic_pass()
+            c.dir.mkdir(parents=True)
+            (c.dir / "pass").mkdir()
+            for m, saved in (("NQ", row), ("ES", dict(row, market="ES", counts=some))):
+                (c.dir / "pass" / f"2026-12-14_{m}.json").write_text(json.dumps(dict(p, session="2026-12-14", market=m)))
+                (c.dir / f"2026-12-14_{m}.json").write_text(json.dumps(saved))
+            for d in ("15", "16", "17", "18", "21"):                           # their passes: not this test's
+                for m in ("NQ", "ES"):
+                    (c.dir / "pass" / f"2026-12-{d}_{m}.json").write_text(json.dumps({"session": f"2026-12-{d}", "market": m, "why": "x"}))
+            done = c.run_once()
+            self.assertIsNone(c.error)
+            self.assertEqual([x for x in done if "12-14" in x], ["2026-12-14_NQ.json"])       # ES had read trades: kept
+            new = json.loads((c.dir / "2026-12-14_NQ.json").read_text())
+            self.assertIn("then", new["again"])
+            self.assertEqual([x for x in c.run_once() if "12-14" in x], [])                   # once, never in a loop
 
 
 class AuditL12(unittest.TestCase):

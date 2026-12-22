@@ -25,6 +25,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Levels test "who bought, who sold": a day whose trades were downloaded more than three days later was counted as having
+  none (14 Dec, "0% classified"). It now reads the whole time Tradier serves them, and works that day out again. (#327)
 - The brief's "since the close" and the paste's past levels: NQ's closing levels came from a reading 14 seconds after the
   close, priced on Tradier's NDX, which carries no time and was 0.16% to 0.70% off on 14-21 Dec (a false +192 points on
   both walls on 21 Dec). They now come from that evening's first reading on the official close.

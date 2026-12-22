@@ -51,11 +51,23 @@ def definition() -> tuple[dict, str]:
 
 
 # ---------------------------------------------------------------- reading the saved responses
-def day_folders(raw_root: Path, under: str, d: date, ahead: int = 3) -> list[Path]:
-    """The ET-day folders that may hold day d's responses: d's own (chains, quotes) and the next few (its tape is
-    fetched after the close, settled after the next open)."""
-    out = [raw_root / under / (d + timedelta(days=i)).strftime("%Y%m%d") for i in range(ahead + 1)]
+def day_folders(raw_root: Path, under: str, d: date) -> list[Path]:
+    """The ET-day folders that may hold day d's responses: d's own (chains, quotes) and every one until Tradier stops
+    serving its trades, TAPE_DAYS sessions on (a tape is fetched on any night of that window). Three calendar days until
+    22 Dec 2026: 14 Dec's trades were fetched on 18 and 19 Dec, so none was read and the result said 0% classified."""
+    from .tradier_tape import TAPE_DAYS, next_session
+    last = d
+    for _ in range(TAPE_DAYS):
+        last = next_session(last)
+    out = [raw_root / under / (d + timedelta(days=i)).strftime("%Y%m%d") for i in range((last - d).days + 1)]
     return [f for f in out if f.is_dir()]
+
+
+def unread(row: dict, tape_state: dict) -> bool:
+    """A saved result that read no trade of a day whose trades are on this PC: a failed read, not a result (14 Dec 2026).
+    It is worked out again, once; every other result is written once and kept."""
+    tape = (tape_state.get("days") or {}).get(row.get("session")) or {}
+    return bool(tape.get("done")) and not any((row.get("counts") or {"": 1}).values()) and not row.get("again")
 
 
 def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
@@ -306,8 +318,8 @@ def session(p: dict, data: dict, d: date) -> dict:
                         "walls_oi": wall_outcomes(out["walls_oi"], s, em, hi, lo, last),
                         "walls_adj": wall_outcomes(out["walls_adj"], s, em, hi, lo, last)}
     if cover is None or cover < QUALIFY:
-        return dict(out, why=f"{0 if cover is None else 100 * cover:.0f}% of near-term volume classified "
-                    f"({100 * QUALIFY:.0f}% needed)")
+        return dict(out, why="no trade of a near-term contract was read" if cover is None else
+                    f"{100 * cover:.0f}% of near-term volume classified ({100 * QUALIFY:.0f}% needed)")
     return dict(out, qualifies=True, why=None)
 
 
@@ -479,7 +491,7 @@ class FlowStudy:
 
     def run_once(self, flow_part: bool = True) -> list[str]:
         """Part 1 for each day past 11:00 without a saved pass (no network: allowed in the session); part 2 for each
-        day whose tape is final and has a saved pass but no result. Each file is written once."""
+        day whose tape is final and has a saved pass but no result. Each file is written once (unread() excepted)."""
         done = []
         with self._lock:
             try:
@@ -498,13 +510,16 @@ class FlowStudy:
                         continue
                     for m, under, _ in MARKETS:
                         f, pf = self.dir / f"{d.isoformat()}_{m}.json", self.dir / "pass" / f"{d.isoformat()}_{m}.json"
-                        if f.exists() or not pf.exists():
+                        old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+                        if not pf.exists() or (old is not None and not unread(old, self.tape_state())):
                             continue
                         p = json.loads(pf.read_text(encoding="utf-8"))
                         data = read_day(self.raw_root, under, d, datetime.combine(d, CUTOFF, marketcal.NY)) \
                             if not p.get("why") else {}
                         row = dict(session(p, data, d), computed_at=self.clock().isoformat())
                         row["why"] = cause(row, self.tape_state())
+                        if old is not None:
+                            row["again"] = f"the result of {old.get('computed_at')} had read none of the day's trades"
                         self.dir.mkdir(parents=True, exist_ok=True)
                         atomic.write_text(f, json.dumps(row, sort_keys=True))
                         done.append(f.name)
