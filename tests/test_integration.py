@@ -15,6 +15,7 @@ from gexsys import engine as eng
 from gexsys.alerts import AlertConfig, AlertEngine
 from gexsys.export import parse_payload, pine_payload
 from gexsys.pipeline import run_once
+from gexsys.providers.base import ProviderUnavailable
 from gexsys.providers.synthetic import SyntheticProvider, make_chain
 from gexsys.replay import sensitivity, stability
 from feeds.component import FeedsComponent
@@ -387,6 +388,13 @@ class TestKeepLastGood(unittest.TestCase):
             w.step()
             self.assertIs(w.result, good)
             self.assertIn("unusable", w.health()["last_error"])
+            # a source that did not answer is one line in the log; a fault of ours keeps its traceback
+            for err, trace in ((ProviderUnavailable("HTTP 503 from x"), False), (KeyError("bug"), True)):
+                w.provider.fetch_snapshot = mock.Mock(side_effect=err)
+                with self.assertLogs("gexsys.service", "WARNING") as got:
+                    w.step()
+                self.assertEqual([bool(r.exc_info) for r in got.records if "refresh failed" in r.msg], [trace])
+                self.assertIs(w.result, good)
             w2 = MarketWorker(c)                 # restart: begins with the saved good result, marked
             self.assertEqual(w2.result["summary"]["status"], "OK")
             self.assertTrue(any("restored" in x for x in w2.result["summary"]["warnings"]))

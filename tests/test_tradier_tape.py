@@ -275,6 +275,13 @@ class Fetch(Base):
         self.tape.state["days"]["2026-11-20"] = {"status": "partial", "done": {}, "want": {"X": ["NDX", 1]}}
         st = self.tape.run_once(SUN)
         self.assertEqual(st["days"]["2026-11-20"]["status"], "missed")
+        # it asks for a look until a newer day is complete; after that nothing can be done, so it stays in the detail
+        self.tape.started = True
+        row = self.tape.sources()[0]
+        self.assertNotIn("missed", row["note"] or "")
+        self.assertIn("window): 2026-11-20", row["detail"])
+        del self.tape.state["days"]["2026-12-04"]
+        self.assertIn("window): 2026-11-20", self.tape.sources()[0]["note"])
 
 
 class Budget(unittest.TestCase):

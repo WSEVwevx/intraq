@@ -20,7 +20,7 @@ from .alerts import AlertEngine
 from .config import MarketConfig, make_provider
 from .models import to_jsonable
 from .pipeline import run_once
-from .providers.base import AuthError
+from .providers.base import AuthError, ProviderError
 from .storage import SnapshotStore
 from .why import why_points
 
@@ -296,7 +296,10 @@ class MarketWorker(threading.Thread):
             self.last_error, interval = f"REFUSED: {e}", AUTH_RETRY_S
             self.failures += 1
         except Exception as e:     # keep serving last good result; mark it stale via age
-            log.exception("refresh failed for %s", self.key)
+            if isinstance(e, ProviderError):         # a source that did not answer: one line, the traceback says no more
+                log.warning("refresh failed for %s: %s", self.key, e)
+            else:
+                log.exception("refresh failed for %s", self.key)
             self.failures += 1
             self.last_error = f"{type(e).__name__}: {e}"
             interval = min(900, 30 * 2 ** min(self.failures, 5))   # connection recovery backoff

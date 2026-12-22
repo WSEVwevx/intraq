@@ -9,7 +9,7 @@ Each row is a pre-registered study with one verdict:
 Rows:
   bias          the plan's Bullish/Bearish call against the cash close (the record's bias_hit), baseline 50%
   walls         the level-reaction study (studies/level_reaction/v2.json) for CW and PW: first-touch rejections
-                against random levels the same distance away; its own verdict (Benjamini-Hochberg, Backtesting tab)
+                against random levels the same distance away; its own verdict (Benjamini-Hochberg, Edge tests)
   band width    studies/band_width/v2.json: sessions collected so far (it is graded once it reaches its minimum)
   pin           studies/pin_forecast/v1.json: the same
 Power: sessions needed to see an effect p against p0 with 80% power, two-sided at the verdict's Sidak level a,
@@ -84,10 +84,10 @@ def bias_row(sessions: Sequence[dict], d: dict, n_tries: int) -> dict:
 
 
 def wall_rows(studies: Optional[dict], market: str) -> list:
-    """CW and PW from the Backtesting tab's saved level-reaction result (never recomputed here)."""
+    """CW and PW from the Edge tests' saved level-reaction result (never recomputed here)."""
     m = ((studies or {}).get("markets") or {}).get(market)
     if not m:
-        why = (studies or {}).get("unavailable") or "the Backtesting studies have not run on this PC yet"
+        why = (studies or {}).get("unavailable") or "the Edge tests have not run on this PC yet"
         return [{"key": k.lower(), "name": f"{k} holds (first touch)", "status": "unavailable", "verdict": "unavailable",
                  "why": why} for k in ("CW", "PW")]
     edge = " ".join(m.get("verdict", {}).get("edge") or [])
@@ -127,11 +127,11 @@ STRATEGY_NAMES = {"gamma_reversion": "Gamma-regime reversion", "opening_range": 
 
 
 def strategy_rows(studies: Optional[dict], market: str, pair: Optional[dict]) -> list:
-    """The hypothetical strategies: the Backtesting runner's saved rows (gexpro/studies.py; never recomputed here),
+    """The hypothetical strategies: the Edge tests' saved rows (gexpro/studies.py; never recomputed here),
     the wall-touch rule's own result (fade_first_touch, already registered: shown, not run again) and the NDX-SPX
     cointegration test."""
     m = ((studies or {}).get("markets") or {}).get(market)
-    why = (studies or {}).get("unavailable") or "the Backtesting studies have not run on this PC yet"
+    why = (studies or {}).get("unavailable") or "the Edge tests have not run on this PC yet"
     out = []
     st = (m or {}).get("strategies")
     for key, name in STRATEGY_NAMES.items():
@@ -152,7 +152,7 @@ def strategy_rows(studies: Optional[dict], market: str, pair: Optional[dict]) ->
                "study": "studies/rules/fade_first_touch_v1.json", "n": n, "min_n": 30, "needed": 30,
                "status": "edge" if named else ("none" if tested else "few"),
                "verdict": "edge" if named else ("no edge found" if tested else f"too few ({n})"),
-               "data_through": ru.get("data_through"), "note": "walk-forward over 8 grid points (Backtesting tab)"}
+               "data_through": ru.get("data_through"), "note": "walk-forward over 8 grid points (Alpha Ledger, Edge tests)"}
         if tested:
             per = (ru.get("per_trade") or {}).get("usd") or {}
             row.update(rate=ru.get("win_rate"), mean_usd=per.get("mean"), max_drawdown_usd=ru.get("max_drawdown_usd"))

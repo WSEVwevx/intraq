@@ -313,7 +313,7 @@ class LseClient:
         """The chain whose Greeks are for `session`: from disk once landed (never fetched again); otherwise one 1-row
         probe (at most every 15 minutes) reads which session LSE serves, and the whole chain (many pages) is fetched
         only when that is `session`. When LSE still serves an earlier session the cache lacks, that one is stored
-        too, so newest_landed() has it. None while `session` has not landed: the caller names what it uses instead."""
+        too, so cached() has it. None while `session` has not landed: the caller names what it uses instead."""
         have = self.cached(root, session)
         if have and have.get("landed"):
             return have
@@ -385,23 +385,6 @@ class LseClient:
             seen[k] = {"first_seen": datetime.fromtimestamp(self.clock(), timezone.utc).isoformat(),
                        "greeks_as_of": greeks_as_of}
             _atomic_write(f, seen)
-
-    def newest_landed(self, root: str, before: Optional[date] = None) -> Optional[dict]:
-        """The newest session chain on disk whose Greeks landed (before `before` when given)."""
-        folder = self.cache / "chains" if self.cache else None
-        if not folder or not folder.is_dir():
-            return None
-        best = None
-        for f in folder.glob(f"{root}_*.json"):
-            try:
-                d = date.fromisoformat(f.stem.split("_", 1)[1])
-            except ValueError:
-                continue
-            if (before is None or d < before) and (best is None or d > best[0]):
-                rec = self.cached(root, d)
-                if rec and rec.get("landed"):
-                    best = (d, rec)
-        return best[1] if best else None
 
     # ---------------------------------------------------------------- Data health
     def health_row(self, usage: Optional[dict] = None, pages: Optional[list] = None) -> dict:

@@ -42,19 +42,23 @@ class V1(unittest.TestCase):
         before_6 = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)        # 05:00 ET: OI not updated yet
         self.assertEqual(D.v1_open_interest(oi, oi, MON_1100, before_6)["status"], D.NC)
 
+    def test_occs_evening_file_may_be_the_next_days(self):
+        # 21 Dec 2026: restarted at 10:45 PM ET, OCC's new OI against Tradier's morning one "failed" at 89.7% equal
+        oi, night = {K(0): 1.0}, datetime(2026, 12, 8, 3, 45, tzinfo=timezone.utc)
+        for at, want in (("00:59", "pass"), ("01:00", D.NC), ("03:39", D.NC)):          # UTC: 7:59, 8:00, 10:39 PM ET
+            occ_at = datetime.fromisoformat(f"2026-12-08T{at}:00+00:00")
+            self.assertEqual(D.v1_open_interest(oi, oi, night, occ_at)["status"], want, at)
+
 
 class V2(unittest.TestCase):
     def test_todays_expiry_must_be_there_on_a_trading_day(self):
         r = D.v2_complete(1000, [date(2026, 12, 8)], {"contracts": 1000, "expiries": 1}, date(2026, 12, 7), MON_1100)
         self.assertEqual(r["status"], "fail")
 
-    def test_within_ten_percent_passes_outside_fails(self):
+    def test_nothing_to_compare_with_is_never_a_verdict(self):
         exps = [date(2026, 12, 7), date(2026, 12, 8)]
-        prev = {"contracts": 1000, "expiries": 2}
-        self.assertEqual(D.v2_complete(1050, exps, prev, date(2026, 12, 7), MON_1100)["status"], "pass")
-        self.assertEqual(D.v2_complete(800, exps, prev, date(2026, 12, 7), MON_1100)["status"], "fail")
-        self.assertEqual(D.v2_complete(800, exps, None, date(2026, 12, 7), MON_1100)["status"], D.NC)
-
+        for prev in (None, {"contracts": 1000, "expiries": 2}):                 # none, and a record with totals only
+            self.assertEqual(D.v2_complete(800, exps, prev, date(2026, 12, 7), MON_1100)["status"], D.NC)
 
     def test_expired_contracts_and_new_strikes_are_not_missing_data(self):
         # 21 Dec 2026, SPX: Friday's quarterly expiry gone, new strikes listed, and every total "failed"

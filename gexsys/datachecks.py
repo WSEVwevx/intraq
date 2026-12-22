@@ -5,14 +5,16 @@ the snapshot carries "check V# failed: why" and Data health shows it.
 
 V1  Tradier OI = OCC OI, same contracts, same as-of: >= 99% of contracts equal and |total difference| <= 0.1%.
     Both report the previous close's OI; they are compared only when both were fetched on the same trading day after
-    OI_FROM (OCC and Tradier update OI overnight), else "not comparable".
+    OI_FROM (OCC and Tradier update OI overnight) and OCC's before OCC_OI_UNTIL, else "not comparable". OCC posts the
+    day's new OI late the same evening, Tradier only by morning: on 17, 18 and 21 Dec 2026 the first pass after a late
+    restart compared the two and failed (50-90% equal) on correct data.
 V2  Chain complete: of the expiries the previous session listed that have not expired since, none is missing and none
     holds more than 10% fewer contracts; today's daily expiry present on a trading day (NDXP and SPXW list every
     trading day, checked 6 Dec 2026). Until 21 Dec 2026 it compared the two totals (+-10%), expired contracts and new
     strikes included: on the Monday after the December quarterly expiry it failed all 265 SPX passes of a complete
-    chain. Changed after seeing that, and said so: more contracts than before is no longer a failure, each expiry is
-    now judged on its own (a loss the total would have hidden fails), and on the 12 saved session pairs to that day
-    no surviving expiry ever shrank (lowest 1.000).
+    chain. Changed after seeing that, and said so: more contracts than before is no longer a failure, a record that
+    kept totals only (before 21 Dec) is "not comparable", each expiry is now judged on its own (a loss the total would
+    have hidden fails), and on the 12 saved session pairs to that day no surviving expiry ever shrank (lowest 1.000).
 V3  Quote age by the server's clock: median <= 120 s near the money in RTH, PC clock offset <= 2 s; outside RTH
     "not comparable". The server's Date header is cut to whole seconds, so a reading of m seconds means an offset
     between m and m + 1: the check fails when that whole range is more than 2 s out (21 Dec 2026: readings of -2.0
@@ -35,6 +37,7 @@ V2_BAND = 0.10
 V3_AGE_S, V3_OFFSET_S = 120.0, 2.0
 V4_FAIL, V4_MEDIAN, V4_SAME_TIME_S = 0.0015, 0.0005, 10.0
 OI_FROM = time(6, 0)            # ET: both sources carry the previous close's OI from early morning
+OCC_OI_UNTIL = time(20, 0)      # ET: OCC's file still had the morning's OI at 8:07 PM and the new OI at 10:18 PM (Dec 2026)
 NC = "not comparable"
 
 
@@ -42,17 +45,20 @@ def _r(cid: str, status: str, detail: str, n: int = 0) -> dict:
     return {"id": cid, "status": status, "detail": detail, "n": n}
 
 
-def _oi_day(t: Optional[datetime]) -> Optional[date]:
-    """The trading day whose morning this fetch belongs to, or None when it was fetched before OI_FROM."""
+def oi_day(t: Optional[datetime], until: Optional[time] = None) -> Optional[date]:
+    """The trading day whose morning this fetch belongs to, or None when it was fetched before OI_FROM (or from
+    `until` on: OCC_OI_UNTIL for OCC's file)."""
     if t is None:
         return None
     et = t.astimezone(marketcal.NY)
+    if until and et.time() >= until:
+        return None
     return et.date() if et.time() >= OI_FROM and marketcal.is_trading_day(et.date()) else None
 
 
 def v1_open_interest(tradier_oi: dict, occ_oi: dict, tradier_at: datetime, occ_at: Optional[datetime]) -> dict:
     """tradier_oi / occ_oi: {(root, expiry date, strike, "C"/"P"): OI}. Only contracts both list are compared."""
-    td, od = _oi_day(tradier_at), _oi_day(occ_at)
+    td, od = oi_day(tradier_at), oi_day(occ_at, OCC_OI_UNTIL)
     if occ_at is None:
         return _r("V1", NC, "no OCC file on this PC yet")
     if td is None or od is None or td != od:
@@ -76,7 +82,7 @@ def v1_open_interest(tradier_oi: dict, occ_oi: dict, tradier_at: datetime, occ_a
 
 def v2_complete(contracts: int, expiries: Iterable[date], prev: Optional[dict], today: date, now: datetime) -> dict:
     """expiries: one date per contract. prev: {"contracts", "expiries", "by_expiry": {ISO date: contracts}} of the
-    previous session's fetch, or None (by_expiry from 21 Dec 2026 on: older records give the totals only)."""
+    previous session's fetch, or None (by_expiry from 21 Dec 2026 on)."""
     count = Counter(expiries)
     exps = sorted(count)
     need_today = marketcal.is_trading_day(today) and now < marketcal.rth_close_dt(today)
@@ -84,23 +90,20 @@ def v2_complete(contracts: int, expiries: Iterable[date], prev: Optional[dict], 
         return _r("V2", "fail", f"today's expiry {today} missing", contracts)
     if not prev:
         return _r("V2", NC, f"{contracts} contracts, {len(exps)} expiries; no previous session to compare", contracts)
-    if prev.get("by_expiry"):
-        # today's expiry leaves the list at its close, so it counts only while it must still be there
-        alive = {d: n for k, n in prev["by_expiry"].items() if (d := date.fromisoformat(k)) > today or (d == today and need_today)}
-        gone = [d for d in sorted(alive) if d not in count]
-        short = [f"{d:%b} {d.day}: {count[d]} contracts, {n} then" for d, n in sorted(alive.items()) if count[d] < n * (1 - V2_BAND)]
-        if gone:
-            return _r("V2", "fail", f"{len(gone)} listed expir{'y' if len(gone) == 1 else 'ies'} missing: "
-                                    + ", ".join(f"{d:%b} {d.day}" for d in gone[:5]), contracts)
-        if short:
-            return _r("V2", "fail", "over 10% fewer than the previous session: " + "; ".join(short[:3]), contracts)
-        return _r("V2", "pass", f"{contracts} contracts, {len(exps)} expiries; all {len(alive)} still listed from the "
-                                "previous session are whole", contracts)
-    bad = [f"{name} {now_v} vs {prev[name]}" for name, now_v in (("contracts", contracts), ("expiries", len(exps)))
-           if prev.get(name) and abs(now_v / prev[name] - 1) > V2_BAND]
-    return _r("V2", "fail" if bad else "pass",
-              ("outside +-10% of the previous session: " + "; ".join(bad)) if bad else
-              f"{contracts} contracts, {len(exps)} expiries (previous {prev.get('contracts')}, {prev.get('expiries')})", contracts)
+    if not prev.get("by_expiry"):
+        return _r("V2", NC, f"{contracts} contracts, {len(exps)} expiries; the previous session's record has no count per expiry",
+                  contracts)
+    # today's expiry leaves the list at its close, so it counts only while it must still be there
+    alive = {d: n for k, n in prev["by_expiry"].items() if (d := date.fromisoformat(k)) > today or (d == today and need_today)}
+    gone = [d for d in sorted(alive) if d not in count]
+    short = [f"{d:%b} {d.day}: {count[d]} contracts, {n} then" for d, n in sorted(alive.items()) if count[d] < n * (1 - V2_BAND)]
+    if gone:
+        return _r("V2", "fail", f"{len(gone)} listed expir{'y' if len(gone) == 1 else 'ies'} missing: "
+                                + ", ".join(f"{d:%b} {d.day}" for d in gone[:5]), contracts)
+    if short:
+        return _r("V2", "fail", "over 10% fewer than the previous session: " + "; ".join(short[:3]), contracts)
+    return _r("V2", "pass", f"{contracts} contracts, {len(exps)} expiries; all {len(alive)} still listed from the "
+                            "previous session are whole", contracts)
 
 
 def v3_quote_age(age_s: Optional[float], offset_s: Optional[float], now: datetime) -> dict:

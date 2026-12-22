@@ -206,7 +206,7 @@ class SessionCache(unittest.TestCase):
             c = lse.LseClient(key=KEY, opener=op, clock=lambda: t[0], cache_dir=tmp)
             self.assertIsNone(c.session_chain("SPXW", wed))               # not landed yet: no wait, no guess
             self.assertRegex(op.reqs[0].full_url, r"[?&]limit=1(&|$)")                # a 1-row probe first, not every page
-            self.assertEqual(c.newest_landed("SPXW")["session"], "2026-11-24")     # the earlier session is kept
+            self.assertEqual(c.cached("SPXW", date(2026, 11, 24))["session"], "2026-11-24")     # the earlier session is kept
             self.assertIsNone(c.session_chain("SPXW", wed))               # asked again within 15 min: no request
             self.assertEqual(len(op.reqs), 2)
             t[0] += lse.REFETCH_S
@@ -217,8 +217,8 @@ class SessionCache(unittest.TestCase):
             self.assertEqual(len(op.reqs), 4)
             land = json.loads((Path(tmp) / "landing.json").read_text(encoding="utf-8"))
             self.assertEqual(land["SPXW 2026-11-25"]["greeks_as_of"], "2026-11-25 21:00:00")
-            self.assertEqual(c.newest_landed("SPXW")["session"], "2026-11-25")
-            self.assertEqual(c.newest_landed("SPXW", before=wed)["session"], "2026-11-24")
+            self.assertEqual(c.cached("SPXW", wed)["session"], "2026-11-25")
+            self.assertEqual(c.cached("SPXW", date(2026, 11, 24))["session"], "2026-11-24")
             self.assertIn("newest Greeks Nov 25 4:00 PM ET", c.health_row()["detail"])           # 21:00 UTC, shown in ET
 
     def test_a_feed_that_stopped_publishing_is_not_green(self):
@@ -266,7 +266,6 @@ class SessionCache(unittest.TestCase):
             with self.assertRaises(RateLimitError):                       # probe + page 1, then the minute's limit
                 c.session_chain("SPXW", wed, max_dte=10)
             self.assertIsNone(c.cached("SPXW", wed))                       # half a chain is never a landed session
-            self.assertIsNone(c.newest_landed("SPXW"))
             t[0] += 61
             got = c.session_chain("SPXW", wed, max_dte=10)
             self.assertEqual(len(got["rows"]), 5001)

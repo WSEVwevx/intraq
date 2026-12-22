@@ -77,7 +77,8 @@ class Backup(unittest.TestCase):
         (self.src / "snapshots/NQ-OCC/20261127/a.json").write_text('{"x": 1}', encoding="utf-8")
         (self.src / "trackrecord").mkdir()
         (self.src / "trackrecord/history.csv").write_text("session\n2026-11-27\n", encoding="utf-8")
-        (self.src / "studies.json").write_text("{}", encoding="utf-8")
+        (self.src / "trackrecord-tradier/sessions").mkdir(parents=True)          # the plans of every session since 7 Dec
+        (self.src / "trackrecord-tradier/sessions/a.json").write_text("{}", encoding="utf-8")
         (self.src / "lse").mkdir()
         (self.src / "lse/key-cache.json").write_text("secret-ish", encoding="utf-8")   # never in a backup
 
@@ -85,7 +86,13 @@ class Backup(unittest.TestCase):
         z = A.backup(self.tmp / "out", self.src, now=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc))
         self.assertEqual(z.name, "gexpro-backup-20261129-020000Z.zip")
         names = sorted(zipfile.ZipFile(z).namelist())
-        self.assertEqual(names, ["snapshots/NQ-OCC/20261127/a.json", "studies.json", "trackrecord/history.csv"])
+        self.assertEqual(names, ["snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json", "trackrecord/history.csv"])
+
+    def test_an_older_backup_still_restores(self):
+        old = self.tmp / "old.zip"
+        with zipfile.ZipFile(old, "w") as z:
+            z.writestr("studies.json", "{}")
+        self.assertEqual(A.restore(old, self.tmp / "dest3"), {"restored": 1, "kept": 0})
 
     def test_restore_fills_gaps_and_never_overwrites(self):
         z = A.backup(self.tmp / "out", self.src)

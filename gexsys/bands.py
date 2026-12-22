@@ -299,7 +299,6 @@ class Prep:
         lo, hi, n = s * (1 - cfg.grid_pct), s * (1 + cfg.grid_pct), cfg.grid_steps
         self.grid = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
         self.e0 = np.array([r.exposure for r in rows], dtype=float)
-        self.e0_list = [r.exposure for r in rows]
         self.oi0 = np.array([r.contract.open_interest for r in rows], dtype=float)
         self.sign = np.array([r.sign for r in rows], dtype=float)
         self.mult = np.array([r.contract.multiplier for r in rows], dtype=float)
