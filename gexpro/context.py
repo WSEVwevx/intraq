@@ -79,6 +79,12 @@ def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dic
             "last": None if got[2] and marketcal.roll_week(d) else bars[-1][4]}
 
 
+def at_close(s: dict) -> bool:
+    """This calculation's price is the index's last close although its time is newer: the market is closed and no
+    futures price could move it (gexsys/engine.py; an NDX chain before the open when Yahoo's bars fail)."""
+    return str((s.get("forward") or {}).get("reference_source", "")).startswith("quoted price (the market is closed")
+
+
 def market_snapshot(w) -> dict | None:
     r = w.result
     if not r or r["summary"].get("status") == "UNAVAILABLE":
@@ -106,6 +112,7 @@ def market_snapshot(w) -> dict | None:
         "delta": r.get("delta"),
         "backup": bool(s.get("backup")),              # an estimate from the OCC backup (gexsys/providers/occ.py)
         "chain": s.get("chain"),                       # tradier, or occ+vix / occ+lse: which estimate (the brief's data line)
+        "at_close": at_close(s),
         "held": heatmap.held(s),                       # these options were not trading: the close's quotes (NDX overnight)
     }
 
@@ -137,6 +144,7 @@ def saved_market(w, s: dict) -> dict:
         "bias": None, "delta": None,
         "backup": bool(s.get("backup")), "chain": s.get("chain"),
         "capture": s.get("capture"),                   # "cloud": the private repo's capture while this PC was off
+        "at_close": at_close(s),
         "held": heatmap.held(s),
     }
 

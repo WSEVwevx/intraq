@@ -103,12 +103,12 @@ FRESH = timedelta(minutes=90)
 
 def at_futures(m: dict, session: date, now: datetime) -> dict:
     """The market at the futures' price. An OCC estimate is calculated at the index's last close, so its "price" is
-    yesterday's while the futures trade (21 Dec 2026: NQ 28,119.83 in the brief, about 28,230 in the market): the price
-    becomes the end of the last overnight bar, when it is from the 90 minutes before the brief (or before the open, for
-    a brief rebuilt later). "price_at": when the price is from; "price_why": it is the last close, and why."""
+    yesterday's while the futures trade (21 Dec 2026: NQ 28,119.83 in the brief, about 28,230 in the market). So is a
+    quoted NDX chain's when no futures price could move it ("at_close"). Then the price becomes the end of the last
+    overnight bar, when it is from the 90 minutes before the brief (or before the open, for a brief rebuilt later). "price_at": when the price is from; "price_why": it is the last close, and why."""
     open_ = datetime.combine(session, CASH_OPEN, NY)
     by = min(now, open_) - FRESH
-    if not m.get("backup"):
+    if not m.get("backup") and not m.get("at_close"):
         t = m.get("asof")
         return dict(m, price_at=t) if t and _t(t) >= by else dict(m, price_why="this calculation is older than the brief")
     on = m.get("overnight") or {}
@@ -339,7 +339,7 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
             "sigma": reg["sigma"], "regime_line": reg["line"], "history": reg["history"], "history_n": reg["n"],
             "levels": levels, "reach": odds, "range": rng, "changes": changes,
             "yesterday": yesterday_block(m["market"], record, session), "data": data, "stale": stale,
-            "backup": bool(m.get("backup")), "price_at": m.get("price_at"), "price_why": m.get("price_why"),
+            "backup": bool(m.get("backup")), "at_close": bool(m.get("at_close")), "price_at": m.get("price_at"), "price_why": m.get("price_why"),
             # what the grade needs, frozen with the brief
             "claims": {"factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0, "em": em.get("daily"),
                        "range_ref": reg["range_ref"]}}
