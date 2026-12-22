@@ -1,4 +1,4 @@
-"""The Backtesting tab's studies (Phases 2-6) as one file: data/studies.json on the hosted site, /api/studies locally.
+"""The Alpha Ledger's Edge tests (Phases 2-6) as one file: data/studies.json on the hosted site, /api/studies locally.
 
 The three studies (gexpro/reaction_lab.py, gexpro/splits.py, gexpro/rules.py) take a few seconds together, and their
 inputs change at most a few times a day, so the result is recomputed only when a key changes: the track-record and
@@ -38,12 +38,15 @@ import os
 import subprocess
 import threading
 import time
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
 from gexsys import atomic, marketcal
 from gexsys.quant import strategies as Q
+from trackrecord import joined
+from trackrecord.tradier_series import rebuilt
 
 from . import reaction_lab as L
 from . import rules as R
@@ -60,12 +63,14 @@ SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
 FETCH_EVERY_S = 300        # 12 Dec 2026: every request ran `git fetch` (~0.6 s) and the first visitor after a new
 WARM_EVERY_S = 300         # commit waited 2-7 s for the recompute; now fetched at most every 5 min and recomputed
 _fetched = {"at": None}    # in the background, one run per series at a time
-_locks = {"main": threading.Lock(), "tradier": threading.Lock()}
+_locks: dict = {}
 PAUSE_AFTER = 5                                  # closed sessions with no grade before a series counts as stopped
-SERIES = "main track record"                     # the hosted site's studies read it (paused since 20 Nov 2026)
-# fix 5 (12 Dec 2026): locally the studies also run on the Tradier record (trackrecord/tradier_series.py), the same
-# folder layout as the track-record branch; its result never leaves this PC (never in build_static)
-SERIES_NAMES = {"main": SERIES, "tradier": "Tradier record (this PC)"}
+SERIES = "main track record"
+# 21 Dec 2026 (owner: one record, not split by source): the pages read the joined record, one plan per session and
+# market (trackrecord/joined.py). "joined" has this PC's Tradier plans and never leaves this PC; "joined-public" is the
+# public records only, what the hosted site shows. The single records stay for the command line (gexpro/slot_study.py)
+SERIES_NAMES = {"joined": "Alpha Ledger", "joined-public": "Alpha Ledger", "main": SERIES, "tradier": "Tradier record (this PC)"}
+WITH_TRADIER = ("joined", "tradier")
 SPLIT_LABEL = {"regime": "gamma regime", "zg_distance": "distance from zero gamma", "vol_tercile": "VIX / VXN third",
                "event_day": "event day", "weekday": "weekday", "opex_week": "opex week", "zero_dte_tercile": "0DTE share third"}
 
@@ -96,6 +101,21 @@ def record_files(series: str = "main") -> dict[str, bytes]:
     return read_folder(tradier_dir()) if series == "tradier" else L.read_branch(want=want)
 
 
+def read_series(series: str) -> tuple[dict[str, bytes], dict]:
+    """(the record's files, {(session, market): source}) of any series; a single record is its own only source."""
+    if not series.startswith("joined"):
+        files = record_files(series)
+        src = "tradier" if series == "tradier" else "cboe"
+        return files, {tuple(f[len("sessions/"):-len(".json")].split("_", 1)): src for f in files if f.startswith("sessions/")}
+    want = lambda f: f.removeprefix("occ/").startswith(("sessions/", "minutes/", "pastes/"))
+    public = L.read_branch(want=want)                    # one git process for both public records
+    recs = {"cboe": {f: b for f, b in public.items() if not f.startswith("occ/")},
+            "occ": {f[len("occ/"):]: b for f, b in public.items() if f.startswith("occ/")}}
+    if series == "joined":
+        recs["tradier"] = read_folder(tradier_dir())
+    return joined.join_files(recs)
+
+
 def key(series: str = "main") -> str:
     """Branch heads (or the Tradier record's files), the build's own commit (any code the studies call), definitions
     and study code: any change recomputes."""
@@ -106,12 +126,13 @@ def key(series: str = "main") -> str:
     h = hashlib.sha256(series.encode())
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
-    if series == "tradier":
+    if series in WITH_TRADIER:
         files = read_folder(tradier_dir())
         for name, b in files.items():
             h.update(name.encode() + hashlib.sha256(b).digest())
         h.update(SL.rows_key(ledger_dir(), [n[len("sessions/"):-len(".json")] for n in files if n.startswith("sessions/")]))
-    for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE)]:
+    for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE),
+              Path(joined.__file__)]:
         h.update(p.read_bytes())
     for p in sorted(R.BACKFILL.glob("*/*.json")):                 # backfilled bars (committed, so also in HEAD)
         h.update(p.name.encode() + p.read_bytes())
@@ -308,7 +329,7 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
 
 def compute(series: str = "main") -> dict:
     from trackrecord import prices
-    files = record_files(series)
+    files, source = read_series(series)
     sessions = L.load(files=files)
     if not sessions and series != "main":           # a new series: say so, never a crash on an empty sample
         return {"computed_at": datetime.now(timezone.utc).isoformat(), "hypothetical": True,
@@ -329,9 +350,10 @@ def compute(series: str = "main") -> dict:
     days = {m: sum(1 for (_, mm) in bars if mm == m) for m in R.MARKETS}
     st = Q.run(R.join(sessions, bars), {n: json.loads(p.read_bytes()) for n, p in STRAT_DEFS.items()}, R.tries())
     out = payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st, series_id=series)
-    out["series"]["rebuilt"] = rebuilt_count(files, sessions)
-    if series == "tradier":                          # Backtesting at any half-hour: the ledger is on this PC only
-        out["slots"] = SL.run(sessions, SL.rows_reader(ledger_dir()))
+    used = Counter(source[(s["session"], s["market"])] for s in sessions)
+    out["series"].update(rebuilt=rebuilt_count(files, sessions), sources=dict(used), names={k: joined.NAMES[k] for k in used})
+    if series in WITH_TRADIER:                       # any half-hour: the levels ledger is this PC's Tradier levels only
+        out["slots"] = SL.run([s for s in sessions if source[(s["session"], s["market"])] == "tradier"], SL.rows_reader(ledger_dir()))
         with_slot_edges(out)
     return out
 
@@ -352,7 +374,7 @@ def rebuilt_count(files: dict[str, bytes], sessions: list[dict]) -> int:
     n = 0
     for f in (x for x in files if x.startswith("sessions/")):
         s = json.loads(files[f])
-        n += (s.get("session"), s.get("market")) in used and bool((s.get("plan") or {}).get("rebuilt"))
+        n += (s.get("session"), s.get("market")) in used and rebuilt(s)
     return n
 
 
@@ -387,27 +409,22 @@ class StudiesComponent:
 
     def __init__(self, state: Optional[Path] = None, tradier: bool = False) -> None:
         self.state = state or Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "gexsys"
-        self.tradier = tradier                       # the Tradier series: local only (components.tradier_series_on)
+        # with this PC's Tradier plans (components.tradier_series_on), or the public records only
+        self.series = "joined" if tradier else "joined-public"
         self._stop = threading.Event()
 
     def warm(self) -> list[str]:
-        """Bring each series' saved result up to date, so a page finds it ready. Returns the series checked."""
+        """Bring the saved result up to date, so a page finds it ready. Returns the series checked."""
         done = []
-        for s in ("main", "tradier") if self.tradier else ("main",):
-            try:
-                current(self.state, s)
-                done.append(s)
-            except Exception:                          # noqa: BLE001 - current() keeps the last good result; retried
-                log.exception("studies warm-up failed (%s)", s)
+        try:
+            current(self.state, self.series)
+            done.append(self.series)
+        except Exception:                              # noqa: BLE001 - current() keeps the last good result; retried
+            log.exception("studies warm-up failed (%s)", self.series)
         return done
 
     def routes(self) -> dict:
-        def get(q):
-            s = ((q.get("series") or ["main"])[0] or "main").lower()
-            if s == "tradier" and not self.tradier:
-                return 404, {"unavailable": "the Tradier record runs on this PC only, with Tradier on"}
-            return 200, current(self.state, "tradier" if s == "tradier" else "main")
-        return {"/api/studies": get}
+        return {"/api/studies": lambda q: (200, current(self.state, self.series))}
 
     def start(self) -> None:
         def loop():
@@ -421,18 +438,18 @@ class StudiesComponent:
     def build_static(self, data: Path, state: Path) -> dict:
         self.state = state
         data.mkdir(parents=True, exist_ok=True)
-        (data / "studies.json").write_text(json.dumps(current(state)), encoding="utf-8")
+        (data / "studies.json").write_text(json.dumps(current(state, "joined-public")), encoding="utf-8")
         return {}
 
     def sources(self) -> list:
         """One Data health row, read from the saved result (never recomputed here)."""
         try:
-            x = json.loads((self.state / "studies.json").read_text(encoding="utf-8"))
+            x = json.loads((self.state / f"studies-{self.series}.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             x = None
-        row = {"name": "Edge tests (studies)", "provider": "INTRAQ (track record, archive, Yahoo VIX / VXN)",
-               "pages": ["Receipts"], "fresh_h": 72,
+        row = {"name": "Edge tests (studies)", "provider": "INTRAQ (the joined record, archive, Yahoo VIX / VXN)",
+               "pages": ["Alpha Ledger"], "fresh_h": 72,
                "detail": "recomputed when the track record, the archive or a study definition changes"}
         if not x:
-            return [dict(row, last_ok=None, error=None, note="runs the first time Receipts loads")]
+            return [dict(row, last_ok=None, error=None, note="runs the first time the Alpha Ledger loads")]
         return [dict(row, last_ok=x.get("computed_at"), error=x.get("error") or x.get("unavailable"))]

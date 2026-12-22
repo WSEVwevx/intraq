@@ -5,12 +5,14 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+import os
 import random
 import threading
 import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Callable, Optional
 
 from ..models import ChainSnapshot
@@ -34,6 +36,31 @@ class RateLimitError(ProviderError):
 
 class ProviderUnavailable(ProviderError):
     """Network failure / 5xx after all retries."""
+
+
+def clean_key(raw) -> Optional[str]:
+    """The key in a key file or variable, or None when there is no usable one. Reads what Windows editors write (a BOM,
+    PowerShell's UTF-16), takes the first line with text, and drops quotes or a pasted "Bearer ". Anything that is not
+    one run of printable ASCII is refused here: urllib would quote it, key and all, in its error message."""
+    if isinstance(raw, bytes):
+        enc = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+        raw = raw.decode(enc, errors="replace")
+    line = next((x.strip() for x in (raw or "").lstrip("\ufeff").splitlines() if x.strip()), "")
+    k = line.strip("\"'").strip()
+    if k[:7].lower() == "bearer ":
+        k = k[7:].strip()
+    return k if k and all("!" <= c <= "~" for c in k) else None
+
+
+def stored_key(env: str, filename: str) -> Optional[str]:
+    """$env, else the first line of %USERPROFILE%/filename, else None. Never logged."""
+    k = clean_key(os.environ.get(env, ""))
+    if k:
+        return k
+    try:
+        return clean_key((Path.home() / filename).read_bytes())
+    except OSError:
+        return None
 
 
 class RateLimiter:

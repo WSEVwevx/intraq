@@ -48,20 +48,18 @@ class OneRunAtATime(unittest.TestCase):
 
 
 class Warm(unittest.TestCase):
-    def test_warms_each_series_this_pc_serves(self):
+    def test_warms_the_series_the_page_reads(self):
         seen = []
         with mock.patch.object(studies, "current", lambda state, s="main": seen.append(s) or {}):
-            self.assertEqual(studies.StudiesComponent(Path("."), tradier=True).warm(), ["main", "tradier"])
-            self.assertEqual(studies.StudiesComponent(Path("."), tradier=False).warm(), ["main"])
-        self.assertEqual(seen, ["main", "tradier", "main"])
+            self.assertEqual(studies.StudiesComponent(Path("."), tradier=True).warm(), ["joined"])
+            self.assertEqual(studies.StudiesComponent(Path("."), tradier=False).warm(), ["joined-public"])
+        self.assertEqual(seen, ["joined", "joined-public"])
 
-    def test_a_failure_is_logged_and_the_next_series_still_runs(self):
+    def test_a_failure_is_logged_and_retried_later(self):
         def current(state, s="main"):
-            if s == "main":
-                raise RuntimeError("boom")
-            return {}
+            raise RuntimeError("boom")
         with mock.patch.object(studies, "current", current), self.assertLogs("gexpro.studies", "ERROR"):
-            self.assertEqual(studies.StudiesComponent(Path("."), tradier=True).warm(), ["tradier"])
+            self.assertEqual(studies.StudiesComponent(Path("."), tradier=True).warm(), [])
 
     def test_the_loop_runs_every_warm_interval(self):
         self.assertEqual(studies.WARM_EVERY_S, 300)

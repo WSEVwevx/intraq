@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import atomic, marketcal
+from ..livevol import rows_of
 from . import lse
 
 log = logging.getLogger(__name__)
@@ -486,6 +487,51 @@ def replay(cache: Path, day, until: Optional[datetime] = None) -> dict:
             break
         out.update(rec.get("ticks") or {})
     return out
+
+
+COVER_FROM, COVER_TO, COVER_GAP = timedelta(minutes=60), timedelta(minutes=2), timedelta(minutes=10)
+_sessions: dict = {}                    # (cache, session) -> (its saved minutes, {symbol: newest tick} or None)
+_SESSIONS_LOCK = threading.Lock()
+
+
+def _covered(folder: Path, day) -> Optional[int]:
+    """The number of saved minutes when they run through the session's last hour (the smile's window, gexsys/smile.py):
+    one saved by an hour before the close, one within 2 minutes of it or later, none more than 10 minutes apart."""
+    close = marketcal.rth_close_dt(day)
+    at = []
+    for f in sorted(folder.glob("*.json.gz")):
+        try:
+            at.append(datetime.combine(day, datetime.strptime(f.name[:6], "%H%M%S").time(), marketcal.NY))
+        except ValueError:
+            continue
+    late = [t for t in at if t <= close - COVER_FROM][-1:] + [t for t in at if t > close - COVER_FROM]
+    if not late or late[0] > close - COVER_FROM or late[-1] < close - COVER_TO:
+        return None
+    return len(at) if all(b - a <= COVER_GAP for a, b in zip(late, late[1:])) else None
+
+
+def session_rows(cache: Path, day, root: str, min_dte: int = 1, max_dte: int = 46, strike_min: float = 0,
+                 strike_max: float = float("inf")) -> Optional[list]:
+    """`root`'s contracts of session `day` in the shape of LSE's end-of-day chain rows, each from its last trade in the
+    minutes this PC saved: LSE computes that chain's IV from the same last trade (21 Dec 2026, six sessions with both:
+    the same trade's two IVs differ by a median of 0.003 to 0.017 vol points). None unless the minutes cover the last
+    hour. The filters are session_chain's. Local only."""
+    folder = Path(cache) / "stream" / f"{day}"
+    n = _covered(folder, day)
+    if n is None:
+        return None
+    with _SESSIONS_LOCK:
+        hit = _sessions.get((str(cache), day))
+        if not hit or hit[0] != n:
+            for k in list(_sessions)[:-3]:                  # today's and the session before it are all that is asked
+                del _sessions[k]
+            hit = _sessions[(str(cache), day)] = (n, replay(cache, day))
+    out = []
+    for exp, rows in rows_of(hit[1], (root,)).items():
+        ed = exp.astimezone(marketcal.NY).date()
+        if min_dte <= (ed - day).days <= max_dte:
+            out += [dict(r, expiry=ed.isoformat()) for r in rows if r["iv"] and strike_min <= r["strike"] <= strike_max]
+    return out or None
 
 
 _SHARED: Optional[LiveStream] = None

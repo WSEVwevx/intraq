@@ -520,7 +520,7 @@ class TrackRecordComponent:
         detail = (f"nothing to grade since {last}: {len(missed)} session(s) after it have no plan "
                   f"({missed[0]} to {missed[-1]})") if missed and last else None
         return [{"name": "Closing prices for grading", "provider": "Yahoo Finance (daily)",
-                 "pages": ["Receipts"], "last_ok": max(graded, default=None), "error": "; ".join(why) or None,
+                 "pages": ["Alpha Ledger"], "last_ok": max(graded, default=None), "error": "; ".join(why) or None,
                  "detail": detail,
                  # sessions with no plan to grade are a gap in the record, not a working source: amber, not green
                  "note": detail}]

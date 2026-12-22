@@ -234,6 +234,9 @@ class TestHealth(unittest.TestCase):
         ok = A.index_record({"2026-11-18": {"files": {"NQ-open.json": {}}, "missing": []}}, et(D, 18, 1))
         self.assertIsNone(A.health_row(today=D, idx=ok)["error"])
         self.assertEqual((ok["markets"]["NQ"]["sessions"], ok["markets"]["ES"]["sessions"]), (1, 0))
+        # days since 19 Nov hold only the OCC estimate: counted and named, never left out (the card stood at 20 Nov)
+        est = A.index_record({"2026-11-18": {"files": {"NQ-open.json": {}}}, "2026-11-25": {"files": {"NQ-open-estimate.json": {}}}}, et(D, 18, 1))
+        self.assertEqual(est["markets"]["NQ"], {"sessions": 2, "estimates": 1, "from": "2026-11-18", "through": "2026-11-25"})
         waiting = A.index_record({}, et(D, 18, 1), pending={"2026-11-18": ["NQ=F 1-minute bars: HTTPError 429"]})
         self.assertIn("2026-11-18 (NQ=F 1-minute bars: HTTPError 429)", A.health_row(today=D, idx=waiting)["error"])
         kept = ["ES open snapshot: no usable snapshot in the 30 hours before 9:30 AM ET" + A.KEPT + "ES-open-estimate.json",
@@ -301,7 +304,7 @@ class TestRunAgainstARealGitRemote(unittest.TestCase):
                 os.chdir(old)
             self.assertEqual((i1["error"], i1["wrote"]), (None, ["2026-11-18"]))
             self.assertEqual((i2["error"], i2["wrote"], i3["wrote"]), (None, ["2026-11-19"], []))
-            self.assertEqual(i2["markets"]["NQ"], {"sessions": 2, "from": "2026-11-18", "through": "2026-11-19"})
+            self.assertEqual(i2["markets"]["NQ"], {"sessions": 2, "estimates": 0, "from": "2026-11-18", "through": "2026-11-19"})
             second = git(tmp / "origin.git", "rev-parse", "archive").strip()
             diff = git(tmp / "origin.git", "diff", "--no-renames", "--name-status", first, second)
             self.assertEqual(A.append_only_violations(diff), [])

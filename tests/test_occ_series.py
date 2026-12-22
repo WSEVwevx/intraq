@@ -110,20 +110,14 @@ class Switch(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    def test_the_card_asks_only_locally_and_has_its_reserve(self):
+    def test_its_own_record_is_a_row_of_the_alpha_ledger(self):        # its card until 21 Dec 2026
         root = Path(__file__).resolve().parents[1]
         js = (root / "dashboard/assets/app.js").read_text(encoding="utf-8")
         html = (root / "dashboard/index.html").read_text(encoding="utf-8")
-        # on the hosted page too since 4 Dec 2026 (the owner: "github can grade the public estimate if thats needed")
-        self.assertIn('async function loadTrackOcc(){\n  try { const r = await fetchFresh(API.trackOcc)', js)
-        self.assertIn('trackOcc: "data/trackrecord-occ.json"', js)
-        self.assertIn('trackOcc: "/api/trackrecord-occ"', js)
-        self.assertIn('id="trkOcc" data-help="track_occ" hidden', html)
-        self.assertLess(html.index('id="trkSmile"'), html.index('id="trkOcc"'))
-        # the Tradier card (12 Dec) before the smile one; the lead cards' first-visit heights measured at 1366 px (18 Dec)
-        self.assertIn("trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320]", js)
-        self.assertIn("renderTrackSmile(); renderTrackOcc();", js)
-        self.assertIn("track_occ: {title:", js)
+        for gone in ("trackOcc", "trkOcc", "trkSmile", "trkTradier"):
+            self.assertNotIn(gone, js + html)
+        self.assertIn('data-help="track_sources" data-card="track.sources"', html)
+        self.assertIn("It keeps one call and one put level (C1 and P1)", js)
 
 
 if __name__ == "__main__":

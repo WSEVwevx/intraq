@@ -12,9 +12,14 @@ at one frozen clock. Tolerances (docs/decisions/005-gex-pro-1.0.md, fixed before
                                                      known smile (noise 0.002 and 0.02 both run by default)
   python tools/verify_smile.py capture                live OCC + Yahoo + the LSE chains landed on this PC -> a bundle
   python tools/verify_smile.py bundle <folder>        re-run a saved bundle
+  python tools/verify_smile.py saved [--base <gexsys data folder>]
+                                                     live OCC + Yahoo + the newest session's LSE trades this PC saved
+                                                     (what the app uses when LSE publishes no Greeks for a session),
+                                                     read from the raw minutes by this file's own code; SKIP without them
 
 Bundles hold LSE data, so they live only in %LOCALAPPDATA%/gexsys/verify_smile/ (LSE licence: never in the repo).
 Exit code = the number of differences."""
+import gzip
 import json
 import math
 import os
@@ -374,11 +379,47 @@ class StubLse:
         return self.session_chain(root, session)
 
 
-def engine(raw, lse_rows, P, now, cfg_path, idx):
+class SavedOnly:
+    """The engine's live stream with nothing live: only the folder of saved minutes (gexsys/providers/lse_stream.py)."""
+
+    def __init__(self, cache):
+        self.cache = cache
+
+    def start(self):
+        return self
+
+    def latest(self):
+        return {}, {"live": False, "reason": "the recount reads saved minutes only"}
+
+    def window(self, now):
+        return None
+
+
+def saved_rows(folder, P, spots):
+    """{root: rows} of session P from its raw minutes: each contract's last saved trade, its symbol taken apart here.
+    The app's bounds (docs/DATA_PROVIDERS.md): expiries 1 to 46 days after P, strikes within 25% of the index price."""
+    last = {}
+    for f in sorted(folder.glob("*.json.gz")):
+        last.update(json.loads(gzip.decompress(f.read_bytes()))["ticks"])
+    out = {}
+    for sym, t in last.items():
+        root, tail = sym[:-15], sym[-15:]
+        und = next((u for u, rs in ROOTS.items() if root in rs), None)
+        if not und or not t.get("iv"):
+            continue
+        d, k = date(2000 + int(tail[:2]), int(tail[2:4]), int(tail[4:6])), int(tail[7:]) / 1000
+        if 1 <= (d - P).days <= 46 and int(spots[und] * 0.75) <= k <= int(spots[und] * 1.25) + 1:
+            out.setdefault(root, []).append({"expiry": d.isoformat(), "strike": k, "contract_type": {"C": "call", "P": "put"}[tail[6]], "iv": t["iv"],
+                                             "greeks_underlying_price": t["underlying_price"], "last_trade_at": t["ts"].replace("T", " ").replace("+00:00", "")})
+    return out
+
+
+def engine(raw, lse_rows, P, now, cfg_path, idx, saved=None):
     from gexsys import config as cfgmod
     from gexsys.pipeline import run_once
     from gexsys.providers.occ import OccProvider
-    mk = lambda: OccProvider(cache_dir=None, opener=VM.opener_for(raw), clock=lambda: now.timestamp(), lse=StubLse(lse_rows, P))
+    mk = lambda: OccProvider(cache_dir=None, opener=VM.opener_for(raw), clock=lambda: now.timestamp(),
+                             lse=StubLse({} if saved else lse_rows, P), stream=SavedOnly(saved) if saved else None)
     snap = mk().fetch_snapshot(idx, 45, True)
     return run_once(cfgmod.load(cfg_path), mk()), snap
 
@@ -391,14 +432,14 @@ def ivfs(raw, now):
     return out, vd
 
 
-def compare(raw, lse_rows, P, now):
+def compare(raw, lse_rows, P, now, saved=None):
     ivf, vd = ivfs(raw, now)
     if vd != P:
         raise SystemExit(f"the LSE session {P} is not the vol date {vd}: the level rule a(T) is not covered by this tool yet")
     sm = smiles(lse_rows, P, now, ivf)
     bad = 0
     for cfg, idx, etf in (("configs/free_es.json", "SPX", "SPY"), ("configs/free_nq.json", "NDX", "QQQ")):
-        res, snap = engine(raw, lse_rows, P, now, cfg, idx)
+        res, snap = engine(raw, lse_rows, P, now, cfg, idx, saved)
         s = res["summary"]
         print(f"\n{idx}+{etf}  engine source {snap.source}  smile session {P}  asof {now:%Y-%m-%d %H:%M:%S}Z")
         if idx not in sm:
@@ -471,6 +512,18 @@ def main():
             print(f"=== synthetic LSE rows, seed {seed}, noise {nz}, session {vd}")
             bad += compare(raw, synthetic_rows(raw, vd, now, ivf, seed, nz), vd, now)
         return bad
+    if cmd == "saved":
+        base = Path(args[args.index("--base") + 1]) if "--base" in args else Path(os.environ["LOCALAPPDATA"]) / "gexsys"
+        folder = base / "lse" / "stream" / vd.isoformat()
+        at = sorted(f.name[:4] for f in folder.glob("*.json.gz"))
+        close = VM.expiry("SPXW", vd).astimezone(NY)
+        if not at or at[0] > f"{close - LAST_H:%H%M}" or at[-1] < f"{close - timedelta(minutes=2):%H%M}":
+            print(f"SKIP no saved LSE minutes through the last hour of {vd} on this PC")
+            return 0
+        spots = {u: json.loads(raw[VM.YSYM[u]])["chart"]["result"][0]["meta"]["regularMarketPrice"] for u in ROOTS}
+        rows = saved_rows(folder, vd, spots)
+        print(f"{len(at)} saved minutes of {vd}: " + ", ".join(f"{r} {len(x)}" for r, x in sorted(rows.items())))
+        return compare(raw, rows, vd, now, saved=base / "lse")
     if cmd == "capture":
         cache = Path(os.environ["LOCALAPPDATA"]) / "gexsys" / "lse" / "chains"
         lse_rows = {}

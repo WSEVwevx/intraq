@@ -23,7 +23,9 @@ RAW = synthetic_raw()
 
 
 def prov(opener=None, cache_dir=None, raw=RAW):
-    return OccProvider(cache_dir=cache_dir, opener=opener or V.VM.opener_for(raw), clock=lambda: NOW.timestamp())
+    p = OccProvider(cache_dir=cache_dir, opener=opener or V.VM.opener_for(raw), clock=lambda: NOW.timestamp())
+    p.sleep = lambda s: None                   # the waits between tries
+    return p
 
 
 def failing(code=None, exc=None):
@@ -53,8 +55,33 @@ class Get(unittest.TestCase):
             p.opener = failing(500)
             self.assertEqual(p._get(url, "k"), first)                          # within the hour: from disk
             p.clock = lambda: os.path.getmtime(Path(tmp) / "k.txt") + 3601     # an hour later: asked again
+            p._settled_at = lambda: os.path.getmtime(Path(tmp) / "k.txt") - 1  # the same settled day: its file stands in
+            self.assertEqual(p._get(url, "k"), first)
+            self.assertRegex(p.kept["k"], r"^HTTP 500 from marketdata.theocc.com: its file of .* ET is used$")
+            p.opener = V.VM.opener_for(RAW)
+            p._get(url, "k")
+            self.assertEqual(p.kept, {})                                       # answered again: nothing stands in
+            p.opener = failing(500)
+            p.clock = lambda: os.path.getmtime(Path(tmp) / "k.txt") + 3601
+            p._settled_at = lambda: os.path.getmtime(Path(tmp) / "k.txt") + 1  # a day has settled since: never yesterday's
             with self.assertRaises(ProviderUnavailable):
                 p._get(url, "k")
+
+    def test_a_server_error_or_a_cut_answer_is_tried_again_a_refusal_is_not(self):
+        import http.client
+        url, good = "https://marketdata.theocc.com/series-search?symbolType=U&symbol=SPX", V.VM.opener_for(RAW)
+        for first, waits in ((urllib.error.HTTPError(url, 520, "", {}, None), [1.0]), (http.client.IncompleteRead(b"x"), [1.0])):
+            n, slept = [0], []
+
+            def op(req, timeout=None):
+                n[0] += 1
+                if n[0] == 1:
+                    raise first
+                return good(req, timeout=timeout)
+            p = prov(op)
+            p.sleep = slept.append
+            self.assertTrue(p._get(url, "k").startswith("Series Search Results"))
+            self.assertEqual((n[0], slept), (2, waits))
         with tempfile.TemporaryDirectory() as tmp, mock.patch("os.replace", side_effect=OSError("disk full")):
             self.assertTrue(prov(cache_dir=tmp)._get(url, "k2").startswith("Series Search Results for SPX"))
 

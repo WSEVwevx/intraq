@@ -24,6 +24,7 @@ from feeds.component import FeedsComponent
 from gexsys import marketcal, publish
 from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
+from trackrecord.joined import AlphaLedger
 from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
 from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord, rebuilt as tradier_rebuilt
@@ -103,6 +104,10 @@ def default_components(gex_configs) -> list:
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the Tradier levels' own record (fix 1, 12 Dec 2026): this PC or the 9:20 AM cloud capture, copied to the private repo
     trad = tradier_record(gex, cloud, track) if tradier_series_on() else []
+    # the Alpha Ledger (21 Dec 2026): the records above read as one, a plan per session and market, never rewritten
+    # (trackrecord/joined.py); hosted, the public ones only. After them, so its build finds what theirs just wrote
+    alpha = AlphaLedger([("cboe", track), *([("tradier", trad[0])] if trad else []), *([("occ", occ[-1])] if occ else [])],
+                        close, compare=[("smile", s) for s in smile])
     # the levels ledger (14 Dec 2026): one row per market, source and paste slot, kept for good; this PC only here
     led = [ledger_component(gex, cloud)] if occ_series_on() else []
     # the hosted build's OCC estimate: its rows in the build's state, finished days added to the public archive branch
@@ -118,8 +123,8 @@ def default_components(gex_configs) -> list:
     math = MathCheckComponent(base=tradier_root(gex.configs))
     # the Levels chip: the newest Tradier pass of each market recounted by independent code every 5 minutes in the session
     pc = [PassCheck(base=tradier_root(gex.configs))] if tradier_series_on() else []
-    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, math, *pc,
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
+            AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 
 def ledger_component(gex, cloud: CloudCapture) -> Ledger:

@@ -227,9 +227,9 @@ class TestHealthRow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = ST.StudiesComponent(Path(tmp))
             self.assertEqual(status(c.sources()[0], now), "waiting")
-            (Path(tmp) / "studies.json").write_text(json.dumps({"computed_at": "2026-11-19T02:00:00+00:00"}))
+            (Path(tmp) / "studies-joined-public.json").write_text(json.dumps({"computed_at": "2026-11-19T02:00:00+00:00"}))
             self.assertEqual(status(c.sources()[0], now), "ok")
-            (Path(tmp) / "studies.json").write_text(json.dumps({"computed_at": "2026-11-15T02:00:00+00:00", "error": "OSError: x"}))
+            (Path(tmp) / "studies-joined-public.json").write_text(json.dumps({"computed_at": "2026-11-15T02:00:00+00:00", "error": "OSError: x"}))
             row = c.sources()[0]
             self.assertEqual((status(row, now), row["error"]), ("failing", "OSError: x"))
 

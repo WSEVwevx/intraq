@@ -276,16 +276,19 @@ def append_only_violations(name_status: str) -> list[str]:
 # ---------------------------------------------------------------- the build's summary (Data health, Backtesting tab)
 def index_record(days: dict[str, dict], now: datetime, error: Optional[str] = None, last_ok: Optional[str] = None,
                  pending: Optional[dict] = None) -> dict:
-    """What the site shows: depth per market (sessions with the 09:30 snapshot a study starts from), the newest day,
+    """What the site shows: depth per market (sessions with a 09:30 snapshot, a full chain's or the OCC estimate's: since
+    19 Nov 2026 every one is an estimate, so counting full chains only stopped the card at 20 Nov), the newest day,
     days missing past 18:00 ET. days = {date: manifest}; last_ok = the previous successful check, kept on a failure."""
     have = set(days)
-    depth = {m: sorted(d for d, man in days.items() if f"{m}-open.json" in man.get("files", {})) for m in MARKETS}
+    kept = lambda m, tail: {d for d, man in days.items() if f"{m}-open{tail}.json" in man.get("files", {})}
+    full = {m: kept(m, "") for m in MARKETS}
+    depth = {m: sorted(full[m] | kept(m, "-estimate")) for m in MARKETS}
     checked = now.astimezone(timezone.utc).isoformat()
     return {"checked": checked, "last_ok": last_ok if error else checked, "first_day": FIRST_DAY.isoformat(), "error": error,
             "pending": pending or {},
             "missing": missing_days(now, have),
             "gaps": {d: man.get("missing") for d, man in sorted(days.items()) if man.get("missing")},
-            "markets": {m: {"sessions": len(v), "from": v[0] if v else None, "through": v[-1] if v else None}
+            "markets": {m: {"sessions": len(v), "estimates": len(v) - len(full[m]), "from": v[0] if v else None, "through": v[-1] if v else None}
                         for m, v in depth.items()}}
 
 
@@ -293,7 +296,7 @@ LOST_AFTER_DAYS = 3                                    # a day still missing thi
 
 
 def health_row(idx: Optional[dict], today: Optional[date] = None) -> dict:
-    row = {"name": "History archive", "provider": "this site's own build (archive branch)", "pages": ["Receipts"],
+    row = {"name": "History archive", "provider": "this site's own build (archive branch)", "pages": ["Alpha Ledger"],
            "last_ok": None, "error": None, "note": None, "fresh_h": 2}
     if not idx:
         return dict(row, note="not checked yet in this build's saved state")

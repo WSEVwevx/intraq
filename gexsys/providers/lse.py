@@ -41,7 +41,7 @@ from typing import Callable, Optional
 
 from .. import marketcal
 from .. import atomic
-from .base import AuthError, ProviderError, ProviderUnavailable, RateLimitError
+from .base import AuthError, ProviderError, ProviderUnavailable, RateLimitError, stored_key
 
 log = logging.getLogger(__name__)
 HOST = "https://download.londonstrategicedge.com"
@@ -70,14 +70,10 @@ def _when(v) -> Optional[datetime]:
 
 def read_key() -> Optional[str]:
     """The key from $LSE_KEY, else %USERPROFILE%/.lse_key (first line), else None. Never logged."""
-    k = os.environ.get("LSE_KEY", "").strip()
-    if k:
-        return k
-    try:
-        k = (Path.home() / ".lse_key").read_text(encoding="utf-8").strip().splitlines()[0].strip()
-    except (OSError, IndexError):
-        return None
-    return k or None
+    return stored_key("LSE_KEY", ".lse_key")
+
+
+LATE_SESSIONS = 2          # a session's Greeks land the evening after it: two behind is late, one is normal
 
 
 def why_not_here() -> Optional[str]:
@@ -434,8 +430,25 @@ class LseClient:
         seen = _when(last.get("first_seen")) if last else None
         ok = max([t for t in (datetime.fromtimestamp(self.last_ok, timezone.utc) if self.last_ok else None, seen) if t],
                  default=None)
+        note = None if pages else "connected; no page uses it (START.bat sets GEX_LSE=1 for the OCC chain's smile)"
+        behind = self.sessions_behind(last.get("greeks_as_of"))
+        if pages and behind >= LATE_SESSIONS:
+            # 16 Dec 2026 was the last session LSE published; the row stayed green for five days
+            note = (f"LSE has published no end-of-day Greeks since the {session_of(last['greeks_as_of']):%b %d} session "
+                    f"({behind} sessions behind). The estimate's vols come from the LSE trades this PC saved instead, "
+                    "for the sessions it recorded")
         return {"name": "Option IVs (LSE)", "provider": "London Strategic Edge (local only)", "pages": pages or [],
                 "last_ok": ok.isoformat() if ok else None,
                 "error": why or (None if self._key else "unavailable: no LSE key") or self.last_error,
-                "detail": "; ".join(bits),
-                "note": None if pages else "connected; no page uses it (START.bat sets GEX_LSE=1 for the OCC chain's smile)"}
+                "detail": "; ".join(bits), "note": note}
+
+    def sessions_behind(self, greeks_as_of: Optional[str]) -> int:
+        """How many completed sessions are newer than the newest one LSE published Greeks for (0 when none was seen)."""
+        s = session_of(greeks_as_of)
+        if not s:
+            return 0
+        d = marketcal.last_close(datetime.fromtimestamp(self.clock(), timezone.utc)).astimezone(marketcal.NY).date()
+        n = 0
+        while d > s and n < 60:
+            n, d = n + 1, marketcal.previous_trading_day(d)
+        return n

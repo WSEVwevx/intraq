@@ -6,10 +6,17 @@ the snapshot carries "check V# failed: why" and Data health shows it.
 V1  Tradier OI = OCC OI, same contracts, same as-of: >= 99% of contracts equal and |total difference| <= 0.1%.
     Both report the previous close's OI; they are compared only when both were fetched on the same trading day after
     OI_FROM (OCC and Tradier update OI overnight), else "not comparable".
-V2  Chain complete: contracts and expiries within +-10% of the previous session's; today's daily expiry present on
-    a trading day (NDXP and SPXW list every trading day, checked 6 Dec 2026).
+V2  Chain complete: of the expiries the previous session listed that have not expired since, none is missing and none
+    holds more than 10% fewer contracts; today's daily expiry present on a trading day (NDXP and SPXW list every
+    trading day, checked 6 Dec 2026). Until 21 Dec 2026 it compared the two totals (+-10%), expired contracts and new
+    strikes included: on the Monday after the December quarterly expiry it failed all 265 SPX passes of a complete
+    chain. Changed after seeing that, and said so: more contracts than before is no longer a failure, each expiry is
+    now judged on its own (a loss the total would have hidden fails), and on the 12 saved session pairs to that day
+    no surviving expiry ever shrank (lowest 1.000).
 V3  Quote age by the server's clock: median <= 120 s near the money in RTH, PC clock offset <= 2 s; outside RTH
-    "not comparable".
+    "not comparable". The server's Date header is cut to whole seconds, so a reading of m seconds means an offset
+    between m and m + 1: the check fails when that whole range is more than 2 s out (21 Dec 2026: readings of -2.0
+    to -2.2 failed 64 passes of quotes 1-2 s old).
 V4  Spot: Tradier's index vs Yahoo's. Yahoo may be delayed, so a fetch fails only when the gap is > 0.15% and both
     prices are timed within 10 s of each other; the session median of the gaps must be <= 0.05% (step 2 adds the
     same-day parity forward F0).
@@ -17,6 +24,7 @@ V4  Spot: Tradier's index vs Yahoo's. Yahoo may be delayed, so a fetch fails onl
 from __future__ import annotations
 
 import statistics
+from collections import Counter
 from datetime import date, datetime, time
 from typing import Iterable, Optional
 
@@ -67,13 +75,27 @@ def v1_open_interest(tradier_oi: dict, occ_oi: dict, tradier_at: datetime, occ_a
 
 
 def v2_complete(contracts: int, expiries: Iterable[date], prev: Optional[dict], today: date, now: datetime) -> dict:
-    """prev: {"contracts", "expiries"} of the previous session's fetch, or None."""
-    exps = sorted(set(expiries))
+    """expiries: one date per contract. prev: {"contracts", "expiries", "by_expiry": {ISO date: contracts}} of the
+    previous session's fetch, or None (by_expiry from 21 Dec 2026 on: older records give the totals only)."""
+    count = Counter(expiries)
+    exps = sorted(count)
     need_today = marketcal.is_trading_day(today) and now < marketcal.rth_close_dt(today)
     if need_today and today not in exps:
         return _r("V2", "fail", f"today's expiry {today} missing", contracts)
     if not prev:
         return _r("V2", NC, f"{contracts} contracts, {len(exps)} expiries; no previous session to compare", contracts)
+    if prev.get("by_expiry"):
+        # today's expiry leaves the list at its close, so it counts only while it must still be there
+        alive = {d: n for k, n in prev["by_expiry"].items() if (d := date.fromisoformat(k)) > today or (d == today and need_today)}
+        gone = [d for d in sorted(alive) if d not in count]
+        short = [f"{d:%b} {d.day}: {count[d]} contracts, {n} then" for d, n in sorted(alive.items()) if count[d] < n * (1 - V2_BAND)]
+        if gone:
+            return _r("V2", "fail", f"{len(gone)} listed expir{'y' if len(gone) == 1 else 'ies'} missing: "
+                                    + ", ".join(f"{d:%b} {d.day}" for d in gone[:5]), contracts)
+        if short:
+            return _r("V2", "fail", "over 10% fewer than the previous session: " + "; ".join(short[:3]), contracts)
+        return _r("V2", "pass", f"{contracts} contracts, {len(exps)} expiries; all {len(alive)} still listed from the "
+                                "previous session are whole", contracts)
     bad = [f"{name} {now_v} vs {prev[name]}" for name, now_v in (("contracts", contracts), ("expiries", len(exps)))
            if prev.get(name) and abs(now_v / prev[name] - 1) > V2_BAND]
     return _r("V2", "fail" if bad else "pass",
@@ -90,7 +112,7 @@ def v3_quote_age(age_s: Optional[float], offset_s: Optional[float], now: datetim
     ok = age_s <= V3_AGE_S
     if offset_s is not None:
         bits.append(f"PC clock {offset_s:+.1f} s from the server's")
-        ok = ok and abs(offset_s) <= V3_OFFSET_S
+        ok = ok and max(offset_s, -(offset_s + 1.0), 0.0) <= V3_OFFSET_S      # the least the offset can be: see above
     else:
         bits.append("no server Date header")
     return _r("V3", "pass" if ok else "fail", "; ".join(bits), 1)

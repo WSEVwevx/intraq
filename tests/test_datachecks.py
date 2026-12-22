@@ -56,7 +56,28 @@ class V2(unittest.TestCase):
         self.assertEqual(D.v2_complete(800, exps, None, date(2026, 12, 7), MON_1100)["status"], D.NC)
 
 
+    def test_expired_contracts_and_new_strikes_are_not_missing_data(self):
+        # 21 Dec 2026, SPX: Friday's quarterly expiry gone, new strikes listed, and every total "failed"
+        mon, tue, jan = date(2026, 12, 7), date(2026, 12, 8), date(2027, 1, 15)
+        prev = {"contracts": 1000, "expiries": 4,
+                "by_expiry": {"2026-12-04": 600, "2026-12-07": 100, "2026-12-08": 100, "2027-01-15": 200}}
+        r = D.v2_complete(560, [mon] * 100 + [tue] * 250 + [jan] * 210, prev, mon, MON_1100)
+        self.assertEqual(r["status"], "pass", r)
+        r = D.v2_complete(560, [mon] * 100 + [tue] * 370 + [jan] * 179, prev, mon, MON_1100)     # hidden in the total
+        self.assertEqual((r["status"], "Jan 15: 179 contracts, 200 then" in r["detail"]), ("fail", True), r)
+        r = D.v2_complete(560, [mon] * 100 + [jan] * 460, prev, mon, MON_1100)
+        self.assertEqual((r["status"], r["detail"]), ("fail", "1 listed expiry missing: Dec 8"))
+        after = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)                                # 5 PM ET: today's is gone
+        self.assertEqual(D.v2_complete(400, [tue] * 100 + [jan] * 200, prev, mon, after)["status"], "pass")
+
+
 class V3(unittest.TestCase):
+    def test_the_servers_clock_reads_whole_seconds(self):
+        # a reading of -2.2 s is an offset between -2.2 and -1.2: not shown to be over 2 s (64 false failures, 21 Dec)
+        self.assertEqual(D.v3_quote_age(2, -2.2, MON_1100)["status"], "pass")
+        self.assertEqual(D.v3_quote_age(2, -3.1, MON_1100)["status"], "fail")
+        self.assertEqual(D.v3_quote_age(2, 2.1, MON_1100)["status"], "fail")
+
     def test_fresh_quotes_and_a_good_clock_pass(self):
         self.assertEqual(D.v3_quote_age(30, 0.4, MON_1100)["status"], "pass")
         self.assertEqual(D.v3_quote_age(300, 0.4, MON_1100)["status"], "fail")
@@ -114,10 +135,17 @@ class InTheProvider(unittest.TestCase):
             log = (Path(tmp) / "raw" / "NDX" / "20261207" / "checks.jsonl").read_text().splitlines()
             self.assertEqual(len(log), 1)
             self.assertEqual(len(json.loads(log[0])["checks"]), 4)
-            note = p.health_row()["note"]
-            self.assertIn("NDX: ", note)
-            self.assertIn("failed: open interest vs OCC", note)
-            self.assertNotIn("V1", note)
+            row = p.health_row()
+            self.assertIn("failed: open interest vs OCC", row["detail"])
+            self.assertTrue(row["note"].startswith("NDX open interest vs OCC: 50.0% of 2 contracts equal"), row["note"])
+            self.assertNotIn("V1", row["note"] + row["detail"])
+            # a failure is judged again once the OCC file is newer, and a clean chain leaves nothing to look at
+            (occ / "occ_NDX.txt").write_text("Series Search Results for NDX\nNDXP\tx\t2026\t12\t07\t26000\t000\tC P\t100\t100\t0\n")
+            os.utime(occ / "occ_NDX.txt", (t9, t9))
+            p.fetch_snapshot("NDX", 45, True)
+            self.assertIsNone(p.health_row()["note"])
+            kept = json.loads((Path(tmp) / "raw" / "NDX" / "sessions.json").read_text())["2026-12-07"]
+            self.assertEqual(sum(kept["by_expiry"].values()), kept["contracts"])
 
     def test_check_summary_in_words(self):
         res = [{"id": "V1", "status": "not comparable"}, {"id": "V2", "status": "pass"},

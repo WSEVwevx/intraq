@@ -151,7 +151,7 @@ a{color:var(--ink2)}
 .area>div[id$="View"]>:first-child{margin-top:6px}          /* every page starts the same distance under its title */
 .pagebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;align-content:flex-start;padding:10px 0 9px;background:var(--page);border-bottom:1px solid var(--line);margin-bottom:var(--sp-3)}
 #backtestView[data-part=tests] [data-rc=past],#backtestView[data-part=past]>:not([data-rc=past]){display:none}
-#backtestView[data-part=past] #archiveCard{margin-top:0}
+#backtestView[data-part=past] #pastesCard{margin-top:0}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
@@ -692,10 +692,29 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .card .trk-title{font-size:var(--fs-xl);text-transform:none;letter-spacing:-.005em;color:var(--ink);font-weight:650;margin:var(--sp-2) 0 0}
 .trk-tag{display:inline-block;font:600 var(--fs-xs) var(--mono);padding:1px 7px;border-radius:var(--r-1);border:1px solid var(--line2);color:var(--ink3);margin-left:var(--sp-1);white-space:nowrap}
 .trk-tag.good{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}.trk-tag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}.trk-tag.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
-.trk-table td .good,.trk-table td.good{color:var(--good)}.trk-table td .bad{color:var(--bad)}.trk-table .dim{color:var(--ink4)}
+.trk-table td .good,.trk-table td.good{color:var(--good)}.trk-table td .bad{color:var(--bad)}.trk-table td .warn:not(.trk-tag){color:var(--warn)}.trk-table .dim{color:var(--ink4)}
 .trk-table td{vertical-align:top}
-.paste-table{width:auto}.paste-table th,.paste-table td{text-align:left;padding-right:28px}.paste-table td{vertical-align:middle}.paste-table td:first-child{white-space:nowrap}
-@media(max-width:640px){.paste-table th,.paste-table td{padding-right:var(--sp-2)}.paste-table td:last-child,.paste-table th:last-child{padding-right:0}}
+/* Alpha Ledger: every session in one strip (a row per market, the option chain under it); it fills the card whatever the count */
+.al-strip{display:grid;grid-template-columns:28px repeat(var(--n,1),minmax(2px,1fr));gap:var(--sp-1) 2px;align-items:center;margin-top:var(--sp-3);min-height:68px}
+.al-m{font:600 var(--fs-xs) var(--mono);color:var(--ink3)}
+.al-c{display:block;height:22px;padding:0;border:0;border-radius:var(--r-1);background:var(--line2);cursor:pointer;min-width:0}
+.al-c.in{background:var(--pos)}.al-c.out{background:var(--warn)}
+.al-c.rb{background:transparent;box-shadow:inset 0 0 0 1px var(--pos)}.al-c.out.rb{box-shadow:inset 0 0 0 1px var(--warn)}
+.al-c.gap{background:linear-gradient(var(--line2),var(--line2)) center/100% 1px no-repeat}
+.al-c.wait{background:transparent;box-shadow:inset 0 0 0 1px var(--ink4)}
+.al-strip button.al-c:hover{outline:1px solid var(--ink);outline-offset:1px}
+.al-src{font:var(--fs-xs) var(--mono);color:var(--ink3);border-top:2px solid var(--line2);line-height:1.6;overflow:hidden;white-space:nowrap}
+.al-src.none{border-top-color:transparent}
+.al-key{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;margin-top:var(--sp-2);font-size:var(--fs-sm);color:var(--ink3);min-height:18px}
+.al-key span:not(.spacer){display:inline-flex;align-items:center;gap:var(--sp-2)}
+.al-key .al-c{width:10px;height:10px;cursor:default}
+/* Past levels: the date, then the day's two ladders side by side */
+.pd-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3)}
+.pd-bar .bsel{font-size:var(--fs-base);padding:var(--sp-2) var(--sp-3);min-width:210px;color:var(--ink)}
+.pd-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:var(--sp-3) var(--sp-5);margin-top:var(--sp-3)}
+.pd-top{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-1)}.pd-top>b{font-size:var(--fs-md)}
+.pd-table{margin-top:var(--sp-2)}.pd-table th:last-child,.pd-table td:last-child{text-align:left;padding-left:var(--sp-3);white-space:nowrap}
+.pd-open td{color:var(--ink3);border-top:1px dashed var(--line2);border-bottom:1px dashed var(--line2)}
 .rx-table{width:auto}.rx-table th,.rx-table td{padding-right:var(--sp-7)}
 .trk-kpis.st-one{grid-template-columns:minmax(0,1fr)}
 .st-eq{display:block;width:100%;height:120px;margin-top:var(--sp-3)}
@@ -703,7 +722,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 @media(max-width:640px){.rx-table td,.rx-table th{padding-left:var(--sp-1);padding-right:var(--sp-1)}.rx-table .trk-tag{white-space:normal}}
 .trk-table th:last-child{text-align:left}
 .trk-table .trk-mean{text-align:left;color:var(--ink3);max-width:46ch;line-height:1.45}
-.trk-log{overflow-x:auto}
+.trk-log{overflow:auto;max-height:640px}.trk-log th{position:sticky;top:0;background:var(--panel);z-index:1}
 #trkScore,#trkSplit,#btVol{overflow-x:auto}           /* tables wider than a phone scroll in their own card */
 .trk-log table{min-width:860px}
 .trk-log td:first-child{white-space:nowrap}   /* "Fri, Nov 20" on one line: rows of one height (sweep 13 Dec 2026) */
@@ -711,6 +730,8 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
    with narrower padding and wrapping headers, instead of scrolling sideways inside it (checked at 900 px: 638 of 638);
    the Levels page's Level history one step smaller (NQ's 9 price columns: 660 -> 638 of 638, 8 Dec 2026) */
 @media(min-width:821px) and (max-width:1180px){.trk-log table,.scr-wrap table{min-width:0}.trk-log th,.trk-log td,.scr-wrap th,.scr-wrap td{padding-left:var(--sp-1);padding-right:var(--sp-1)}.trk-log thead th,.scr-wrap thead th{white-space:normal}.ld-strip{flex-wrap:wrap}#lhTable td,#lhTable th{font-size:var(--fs-sm)}}
+@media(max-width:1180px){.trk-log td:last-child,.trk-log th:last-child{padding:0}.trk-ch,.pd-table th:nth-child(3),.pd-table td:nth-child(3){display:none}}   /* the strip names the chain; the paste is in futures */
+#arcKpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* the session log and the drivers table fit a 900 px window without scrolling inside their card (sweep L5/L6, 13 Dec */
 /* 2026: 689 px in 636 and 668 in 634): a size smaller, tags and earnings wrap, the weekday folds into the tooltip */
 @media(min-width:821px) and (max-width:1180px){.trk-log td,.trk-log th,.scr-wrap td,.scr-wrap th{font-size:var(--fs-sm)}.trk-log .trk-tag{white-space:normal;margin-left:0;padding:0 var(--sp-1)}.trk-log .trk-wd{display:none}.scr-wrap td:last-child{white-space:normal}}

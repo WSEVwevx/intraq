@@ -19,20 +19,18 @@ class Lean(unittest.TestCase):
             self.assertNotIn(gone, JS)
 
     def test_the_facts_stay_with_their_samples(self):
-        self.assertIn("Rebuilt, graded apart: ${r} morning${r === 1 ? \"\" : \"s\"}, close inside the expected move", JS)
-        self.assertIn("Missed: ${c.missed} session-market", JS)
+        self.assertIn("Rebuilt, counted apart: ${R.sessions} session${R.sessions === 1 ? \"\" : \"s\"}, close inside the expected move", JS)
         self.assertIn("paired session${P.n === 1 ? \"\" : \"s\"} of the ${P.min_pairs} needed.`", JS)     # the hash with the result
         self.assertIn("paired sessions (${P.definition} ${P.hash}): ", JS)
-        self.assertIn('$("trkOccNote").textContent = "Levels graded: C1 and P1 only."', JS)
         self.assertIn("A verdict needs ${need}+ touches.</div>", JS)
-        self.assertIn("Every plan and grade is committed to a public git branch as it happens", JS)
+        self.assertIn("Every public plan and grade is committed to a git branch as it happens", JS)
 
     def test_the_help_carries_the_method(self):
         rx = re.search(r"track_reactions: \{.*?watch:", JS, re.S).group(0)
         for s in ("a quarter of the move normally expected", "13-point edge typically takes about 120 sessions",
                   "errors are clustered by day"):
             self.assertIn(s, rx)
-        for k in ("track_tradier", "track_smile", "track_occ", "track"):
+        for k in ("track_sources", "track"):
             self.assertRegex(JS, r"\n  %s: \{title: " % k)
 
 

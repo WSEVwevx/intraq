@@ -32,6 +32,7 @@ points) the VIX-family curve is used, and the snapshot's warnings say why. Gamma
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import math
 import time
@@ -144,6 +145,9 @@ def vxn_scale(closes: dict[str, tuple[date, float]], hist: dict[str, dict[date, 
     raise ProviderUnavailable(f"no VXN and VIX close from one session ({vd:%b %d} or the one before) to scale the vol curve to NDX")
 
 
+RETRY_WAIT_S = (1.0, 3.0)      # as gexsys/providers/tradier.py
+
+
 class OccProvider:
     name = "occ"
     label = "OCC"
@@ -152,6 +156,8 @@ class OccProvider:
                  clock: Callable[[], float] = time.time, lse=None, stream=None):
         self.cache = Path(cache_dir) if cache_dir else None
         self.opener, self.clock = opener, clock
+        self.sleep = time.sleep             # between tries of a download (RETRY_WAIT_S)
+        self.kept: dict[str, str] = {}      # raw file -> why the day's earlier copy stands in for it
         self.vol_date: Optional[date] = None
         self.lse = lse                      # gexsys.providers.lse.LseClient, local only (gexsys/config.py decides)
         if lse is not None:
@@ -166,14 +172,16 @@ class OccProvider:
         if f and f.exists() and self.clock() - f.stat().st_mtime < CACHE_S and f.stat().st_mtime >= self._settled_at():
             return f.read_text(encoding="utf-8")
         try:
-            with self.opener(urllib.request.Request(url, headers=UA), timeout=30) as r:
-                text = r.read().decode("utf-8", errors="replace")
-        except urllib.error.HTTPError as e:
-            if e.code in (401, 403):
-                raise AuthError(f"HTTP {e.code}: {url.split('/')[2]} refused the request") from e
-            raise ProviderUnavailable(f"HTTP {e.code} from {url.split('/')[2]}") from e
-        except (OSError, ValueError) as e:
-            raise ProviderUnavailable(f"{url.split('/')[2]}: {e}") from e
+            text = self._download(url)
+        except ProviderUnavailable as e:
+            # the site is down (20 Dec 2026: 48 answers of 503 and 520 in a day cost every refresh of the estimate). The
+            # same settled day's own file holds the same end-of-day numbers: it is used, and the snapshot says from when
+            if f and f.exists() and f.stat().st_mtime >= self._settled_at():
+                at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
+                self.kept[key] = f"{e}: its file of {marketcal.clock(at)} ET is used"
+                return f.read_text(encoding="utf-8")
+            raise
+        self.kept.pop(key, None)
         if f:
             try:
                 atomic.write_text(f, text)       # NQ and ES fetch the same VIX-family files at once
@@ -181,6 +189,25 @@ class OccProvider:
                 pass
             self._keep(key, text)
         return text
+
+    def _download(self, url: str) -> str:
+        """The text at url. No answer, or a server error, is tried again after RETRY_WAIT_S; a refusal is final."""
+        host = url.split("/")[2]
+        for i in range(len(RETRY_WAIT_S) + 1):
+            if i:
+                self.sleep(RETRY_WAIT_S[i - 1])
+            try:
+                with self.opener(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                    return r.read().decode("utf-8", errors="replace")
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    raise AuthError(f"HTTP {e.code}: {host} refused the request") from e
+                err = ProviderUnavailable(f"HTTP {e.code} from {host}")
+                if e.code < 500:
+                    break
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                err = ProviderUnavailable(f"{host}: {e}")
+        raise err
 
     def _keep(self, key: str, text: str) -> None:
         """Every distinct version of a raw input, kept gzipped under raw/<UTC day>/ (launch audit P2, 8 Dec 2026): the
@@ -267,17 +294,28 @@ class OccProvider:
         scale = vxn_scale(closes, hist, pts, d)[0] if source_key == "NDX" else 1.0
         return lambda t: scale * curve_iv(pts, t * 365.0)
 
-    def _lse_rows(self, root: str, vd: date, prev: date, s0: float, max_dte: float) -> tuple[Optional[date], list]:
-        """(the session, its rows) for one root: the vol date's Greeks if landed, else the session before's from disk."""
+    def _lse_rows(self, root: str, vd: date, prev: date, s0: float, max_dte: float) -> tuple[Optional[date], list, bool]:
+        """(the session, its rows, from the saved trades?) for one root, the newest there is: the vol date's Greeks if
+        landed; else the vol date's own last trades as this PC saved them from LSE's stream (lse_stream.session_rows:
+        the same IV per last trade); else the session before's, in the same order."""
         filters = dict(min_dte=1, max_dte=int(max_dte) + 1, strike_min=int(s0 * (1 - STRIKE_BAND)),
                        strike_max=int(s0 * (1 + STRIKE_BAND)) + 1)
+        cache = getattr(self.stream, "cache", None)
+
+        def saved(d):
+            from . import lse_stream                    # local only, as the stream itself
+            return lse_stream.session_rows(cache, d, root, **filters) if cache else None
         rec = self.lse.session_chain(root, vd, **filters)
         if rec:
-            return vd, rec.get("rows") or []
+            return vd, rec.get("rows") or [], False
+        rows = saved(vd)
+        if rows:
+            return vd, rows, True
         rec = self.lse.cached(root, prev)
         if rec and rec.get("landed"):
-            return prev, rec.get("rows") or []
-        return None, []
+            return prev, rec.get("rows") or [], False
+        rows = saved(prev)
+        return (prev, rows, True) if rows else (None, [], False)
 
     def _smiles(self, source_key: str, etf: str, spot: float, now: datetime, vd: date, curve: Callable,
                 hist: dict, max_dte: float) -> tuple[dict, list]:
@@ -299,16 +337,17 @@ class OccProvider:
             except ProviderError as e:
                 why.append(f"{und}: {e}")
                 continue
-            sessions = {p for p, _ in got.values() if p}
+            sessions = {p for p, _, _ in got.values() if p}
             if not sessions:
                 why.append(f"{und}: no LSE Greeks for {vd:%b %d} or {prev:%b %d} yet")
                 continue
             p = max(sessions)                                   # one session per underlying: one level, one anchor
-            missing = [root for root, (pp, _) in got.items() if pp != p]
+            missing = [root for root, (pp, _, _) in got.items() if pp != p]
+            traded = [root for root, (pp, _, own) in got.items() if pp == p and own]
             o, c = marketcal.rth_open_dt(p), marketcal.rth_close_dt(p)
             r, q = risk_free_rate(), dividend_yield(und)
             groups: dict = {}
-            for root, (pp, rows) in got.items():
+            for root, (pp, rows, _) in got.items():
                 if pp != p:
                     continue
                 for row in rows:
@@ -345,10 +384,13 @@ class OccProvider:
                 anchor = (lambda t, old=old, new=new: new(t) / old(t))
             out[und] = SM.Surface(fits, r, q, anchor)
             used[und] = p
+            if traded:
+                self.smile_info.setdefault("saved_trades", {})[und] = traded
             if proxy:
                 self.smile_info.setdefault("proxy", {})[und] = proxy.strip(" ()")
             rms = sorted(f.rms for f in fits.values())
             stats.append(f"{und} {len(fits)} of {len(groups)} expiries fitted (median miss {rms[len(rms) // 2]:.2f} vol pts)"
+                         + (f", from {', '.join(traded)} trades this PC saved" if traded else "")
                          + (f", {thin} interpolated" if thin else "") + (f"; {', '.join(missing)} not landed" if missing else "")
                          + proxy)
             self.smile_info.setdefault("fits", {})[und] = [f.info() for f in sorted(fits.values(), key=lambda f: f.expiry)]
@@ -470,6 +512,7 @@ class OccProvider:
         missing = [n for n, _ in CURVE if n not in closes]
         if missing:
             warnings.append(f"occ: no {vd:%b %d} close for {', '.join(missing)}; the vol curve interpolates across it")
+        mine = {f"occ_{source_key}", f"occ_{etf}"} | {f"yvol_{n}" for n in hist}
         etf_ratio = None
         try:
             eq = self._price(etf)
@@ -491,6 +534,7 @@ class OccProvider:
             etf_ratio = r
         except ProviderError as e:
             warnings.append(f"occ: {etf} options not used ({e}); levels from {source_key} only")
+        warnings += [f"occ: {why}" for why in sorted({w for k, w in self.kept.items() if k in mine})]
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_q["time"], spot_quality=Quality.DELAYED,
                              contracts=contracts, source="occ+lse" if source_key in sm or source_key in live else "occ+vix", fetched_at=now,

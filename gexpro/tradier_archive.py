@@ -185,10 +185,23 @@ def names_repo(args: list) -> bool:
             or any(a.startswith(f"repos/{REPO}/") for a in args))
 
 
+READS = (["release", "list"], ["release", "view"], ["run", "list"], ["secret", "list"], ["repo", "view"])
+DROPPED = ("tls handshake timeout", "connection reset", "connection refused", "no such host", "i/o timeout", "unexpected eof",
+           "http 502", "http 503", "http 504")
+RETRY_WAIT_S = (2.0, 6.0)
+
+
+def only_reads(args: list) -> bool:
+    return args[:2] in READS or (args[:1] == ["api"] and not {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"} & set(args))
+
+
 class Gh:
-    """Every call names the private repo. run(args) -> stdout; raises RuntimeError on a non-zero exit."""
-    def __init__(self, run: Optional[Callable[[list], str]] = None):
+    """Every call names the private repo. run(args) -> stdout; raises RuntimeError on a non-zero exit. A call that only
+    reads is asked again when the connection dropped (21 Dec 2026: one TLS timeout turned the cloud row red); a call
+    that writes never is."""
+    def __init__(self, run: Optional[Callable[[list], str]] = None, sleep: Callable[[float], None] = time.sleep):
         self._run = run or self._subprocess
+        self._sleep = sleep
 
     @staticmethod
     def _subprocess(args: list) -> str:
@@ -204,6 +217,13 @@ class Gh:
     def run(self, args: list) -> str:
         if not names_repo(args):
             raise RuntimeError(f"refused: a gh call that does not name {REPO}")      # never the public repo
+        for wait in RETRY_WAIT_S if only_reads(args) else ():
+            try:
+                return self._run(args)
+            except RuntimeError as e:
+                if not any(x in str(e).lower() for x in DROPPED):
+                    raise
+                self._sleep(wait)
         return self._run(args)
 
     def private(self) -> bool:
