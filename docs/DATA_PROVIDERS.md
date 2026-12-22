@@ -24,6 +24,7 @@ Tradier data never reaches the public site, the archive or git (raw responses go
 | `/markets/options/expirations?includeAllRoots=true` | the expiry list (SPX + SPXW, NDX + NDXP) | once per ET day |
 | `/markets/options/chains?greeks=true` | bid, ask, `bid_date`, volume, open interest, ORATS `mid_iv` | 0-7 days: every refresh; later: every 5 min |
 | `/markets/timesales` (`gexpro/tradier_tape.py`) | every trade of every contract fetched | nightly, after the session |
+| `/markets/options/chains`, expiries past 45 days (`gexpro/far_chain.py`) | saved only: no level uses them | about hourly in the session, at most 8 a minute |
 
 **Timing.** In the session a refresh runs every 60 s (about 41 calls for NDX+QQQ and 44 for SPX+SPY; 90 a minute
 allowed of Tradier's 120). Outside it, every 30 minutes.

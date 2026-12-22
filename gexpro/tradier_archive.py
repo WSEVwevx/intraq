@@ -2,7 +2,8 @@
 "make sure this data never gets deleted ... either within my computer or within the cloud through GitHub").
 
 Outside the quiet hours (08:30 ET to the close + 15 min on a trading day) the app itself, never a scheduled task, takes every
-complete ET day of %LOCALAPPDATA%/gexsys/tradier_raw/{NDX|SPX}/{YYYYMMDD}/ that is not yet verified and:
+complete ET day of %LOCALAPPDATA%/gexsys/tradier_raw/{NDX|SPX}/{YYYYMMDD}/ that is not yet verified (and of
+tradier_raw_far/, the later expiries of gexpro/far_chain.py, as SYM = NDX_FAR and SPX_FAR) and:
   pack     {SYM}-{YYYYMMDD}-verbatim.tar     every saved response, byte for byte (plus checks.jsonl)
            {SYM}-{YYYYMMDD}-compact.jsonl.xz each response's header and the fields the app reads (layer 2); kept on
                                              this PC for good in tradier_compact/
@@ -45,6 +46,7 @@ REPO = "WSEVwevx/intraq-data"
 QUIET_FROM = dtime(8, 30)            # ET: no uploads and no tape from here to the close + 15 min on a trading day
 FLOOR_GB = 50.0                # V21: under this, Data health turns red; nothing is ever deleted for space
 EVERY_S = 1800
+RAW_FOLDERS = {"tradier_raw": "", "tradier_raw_far": "_FAR"}      # folder: what its days' names end in (gexpro/far_chain.py)
 PART_BYTES = 1_500_000_000      # a verbatim tar is split before this: GitHub refuses assets of 2 GiB and more
 OPTION_KEYS = ("symbol", "root_symbol", "option_type", "strike", "expiration_date", "contract_size", "bid", "ask",
                "bidsize", "asksize", "bid_date", "ask_date", "last", "trade_date", "volume", "open_interest",
@@ -317,13 +319,15 @@ class TradierArchive:
     def pending(self, now: datetime) -> list[tuple[str, str, Path]]:
         """(sym, YYYYMMDD, folder) of every complete ET day not yet verified, oldest first."""
         today = now.astimezone(marketcal.NY).strftime("%Y%m%d")
-        raw = self.base / "tradier_raw"
         out = []
-        for sym_dir in sorted(raw.iterdir()) if raw.exists() else []:
-            for d in sorted(sym_dir.iterdir()) if sym_dir.is_dir() else []:
-                if d.is_dir() and d.name.isdigit() and d.name < today \
-                        and not (self.state["days"].get(f"{sym_dir.name}-{d.name}") or {}).get("verified"):
-                    out.append((sym_dir.name, d.name, d))
+        for folder, tail in RAW_FOLDERS.items():
+            raw = self.base / folder
+            for sym_dir in sorted(raw.iterdir()) if raw.exists() else []:
+                name = sym_dir.name + tail
+                for d in sorted(sym_dir.iterdir()) if sym_dir.is_dir() else []:
+                    if d.is_dir() and d.name.isdigit() and d.name < today \
+                            and not (self.state["days"].get(f"{name}-{d.name}") or {}).get("verified"):
+                        out.append((name, d.name, d))
         return out
 
     def run_once(self, now: Optional[datetime] = None) -> dict:
@@ -456,8 +460,8 @@ class TradierArchive:
         if not want:
             raise RuntimeError(f"{sym} {day} is not in the archive")
         dest = Path(dest)
-        if (self.base / "tradier_raw").resolve() in [dest.resolve(), *dest.resolve().parents]:
-            raise RuntimeError("restore goes to its own folder, never into tradier_raw")
+        if any((self.base / x).resolve() in [dest.resolve(), *dest.resolve().parents] for x in RAW_FOLDERS):
+            raise RuntimeError("restore goes to its own folder, never into tradier_raw or tradier_raw_far")
         dest.mkdir(parents=True, exist_ok=True)
         out = []
         with tempfile.TemporaryDirectory() as tmp:
