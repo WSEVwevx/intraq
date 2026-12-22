@@ -104,6 +104,16 @@ class When(Base):
         self.make(FakeTradier()).sweep(at("09:40"))
         self.assertIsNone(self.make(FakeTradier()).due(at("10:00")))
 
+    def test_an_unfinished_sweep_is_started_again_a_few_times(self):
+        down = {(s, e): 99 for s in ("NDX", "QQQ", "SPX", "SPY") for e in FAR}
+        for now, n in (("09:40", 1), ("09:46", 2), ("09:52", 3)):
+            c = self.make(FakeTradier(down), now=now)              # each time a new process: a restart counts too
+            self.assertEqual(c.due(at(now)), at("09:40"))
+            self.assertEqual(c.sweep(at("09:40"))["tries"], n)
+            self.assertIsNone(c.due(at(now) + timedelta(minutes=4)))
+        self.assertIsNone(c.due(at("10:39")))
+        self.assertEqual(c.due(at("10:40")), at("10:40"))
+
 
 class Sweep(Base):
     def test_saves_exactly_what_the_levels_leave_out(self):
@@ -148,6 +158,56 @@ class Sweep(Base):
         self.assertIsNone(rec["finished"])
         self.assertIn("the Dec 22, 9:40 AM ET sweep stopped after 0 of 12", c.row(at("09:50"))["error"])
 
+    def test_expiries_that_never_answer_do_not_stop_the_rest(self):
+        down = {(s, FAR[i]): 99 for i in (0, 2) for s in ("NDX", "QQQ", "SPX", "SPY")}      # 8 of 12, never 5 in a row
+        rec = self.make(FakeTradier(down)).sweep(at("09:40"))
+        self.assertTrue(rec["finished"])
+        self.assertEqual((rec["saved"], len(rec["missing"])), (4, 8))
+
+    def test_a_failed_price_still_saves_the_chains(self):
+        fake = FakeTradier()
+
+        def opener(req, timeout=None):
+            if "/quotes" in req.full_url and "SPX" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 503, "x", {}, io.BytesIO(b"no"))
+            return fake(req, timeout)
+        rec = self.make(opener).sweep(at("09:40"))
+        self.assertEqual((rec["saved"], list(rec["missing"])), (12, ["SPX price"]))
+
+    def _list_down(self, times):
+        fake, left = FakeTradier(), [times]
+
+        def opener(req, timeout=None):
+            if "/expirations" in req.full_url and "symbol=SPX" in req.full_url and left[0]:
+                left[0] -= 1
+                raise urllib.error.HTTPError(req.full_url, 503, "x", {}, io.BytesIO(b"no"))
+            return fake(req, timeout)
+        return fake, self.make(opener).sweep(at("09:40"))
+
+    def test_a_failed_list_is_asked_again_at_the_end(self):
+        fake, rec = self._list_down(1)
+        self.assertEqual((rec["want"], rec["saved"], rec["missing"]), (12, 12, {}))
+        self.assertEqual(fake.chains()[-3:], [("SPX", e) for e in FAR])
+
+    def test_a_list_that_never_comes_is_named(self):
+        _, rec = self._list_down(9)
+        self.assertEqual((rec["want"], rec["saved"], list(rec["missing"])), (9, 9, ["SPX list of expirations"]))
+
+    def test_a_sweep_the_pc_slept_through_ends(self):
+        fake, t = FakeTradier(), [at("15:40").timestamp()]
+        c = self.make(fake)
+        c.clock = lambda: t[0]
+
+        def opener(req, timeout=None):
+            if len(fake.chains()) == 3:
+                t[0] += 13 * 3600                                  # asleep until 4:40 AM
+            return fake(req, timeout)
+        c.provider.opener = opener
+        rec = c.sweep(at("15:40"))
+        self.assertIsNone(rec["finished"])
+        self.assertIn("took too long", rec["error"])
+        self.assertEqual(rec["saved"], 4)                          # the one in flight, none after it
+
     def test_a_refused_key_ends_it_at_once(self):
         fake = FakeTradier({("NDX", FAR[0]): 9}, code=401)
         rec = self.make(fake).sweep(at("09:40"))
@@ -182,7 +242,7 @@ class Row(Base):
 
     def test_a_sweep_cut_off_by_a_crash_is_shown(self):
         c = self.make(FakeTradier())
-        c.state["days"][DAY.isoformat()] = {"09:40": {"started": "x", "finished": None, "want": 12, "saved": 3, "missing": {}}}
+        c.state["days"][DAY.isoformat()] = {"09:40": {"started": at("09:40").isoformat(), "finished": None, "want": 12, "saved": 3, "missing": {}}}
         self.assertIn("cut off after 3 of 12", c.row(at("09:50"))["note"])
 
 

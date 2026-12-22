@@ -8,13 +8,14 @@ reaches a level, a page or the paste. Checked 22 Dec 2026: 158 expirations liste
   when      marketcal: 10 minutes after the open, then hourly, the last one at least 15 minutes before the close
             (9:40 AM to 3:40 PM ET, 7 a day; 4 on a 1 PM close). An app started late takes the newest missed slot at once,
             and never an older one: the quotes would be today's, not that hour's.
-  pace      FAR_RATE a minute, on top of the shared 90 every Tradier caller waits for: the levels keep their minute.
-            A sweep takes about 10 minutes; each answer carries its own time, and each index its own quote at its start.
+  pace      FAR_RATE a minute, inside the shared 90 every Tradier caller queues for: a call here can hold one of the
+            levels' back by up to 0.7 s. A sweep takes about 10 minutes; each answer carries its own time, and each index its own quote at its start.
   where     tradier_raw_far/{NDX,SPX}/{ET day}/, byte for byte (tradier_raw.RawStore). Its own folder: the nightly tape asks
             for the trades of every contract it finds in tradier_raw/, and the replays take that folder for the levels' own
             passes. The nightly archive packs it as {NDX,SPX}_FAR (gexpro/tradier_archive.py).
   failures  one that does not answer is asked again at the end of the sweep; what is still missing is named in Data health
-            and stays missing. FAILS_IN_A_ROW or a refused key ends the sweep.
+            and stays missing. FAILS_IN_A_ROW, a refused key or MAX_SWEEP (the PC slept) ends the sweep; a sweep that did
+            not finish is started again after RETRY, TRIES times in all.
 Local only, when Tradier is on. Nothing here deletes anything.
 """
 from __future__ import annotations
@@ -43,6 +44,9 @@ FAILS_IN_A_ROW = 5                       # the network, not one expiry
 LATE = timedelta(minutes=30)             # a slot this old without a finished sweep is late in Data health
 KEEP_DAYS = 60                           # days of sweep records in the state file (the answers themselves are kept for good)
 TICK_S = 20
+RETRY = timedelta(minutes=5)             # an unfinished sweep (network, restart, sleep) is started again this long after it began
+TRIES = 3                                # sweeps started for one slot
+MAX_SWEEP = timedelta(minutes=45)        # the rest of a sweep this old (the PC slept) would not be that hour's quotes
 
 
 def slots(d: date) -> list[datetime]:
@@ -62,7 +66,7 @@ def later(listed: list[str], today: date, max_dte: float) -> list[str]:
 
 
 class _Pace:
-    """This component's own pace first, then the budget every Tradier caller shares: it yields to the levels."""
+    """This component's own pace first, then the queue every Tradier caller shares."""
     def __init__(self):
         self.own = RateLimiter(FAR_RATE)
 
@@ -104,12 +108,15 @@ class FarChain:
 
     # ------------------------------------------------------------------------------------------- when
     def due(self, now: datetime) -> Optional[datetime]:
-        """The newest slot at or before now with no sweep yet, while the session is open; else None."""
+        """The newest slot at or before now that has no finished sweep, while the session is open; else None."""
         if marketcal.session_state(now) != "RTH":
             return None
         d = now.astimezone(marketcal.NY).date()
         past = [t for t in slots(d) if t <= now]
-        if not past or f"{past[-1]:%H:%M}" in self.state["days"].get(d.isoformat(), {}):
+        if not past:
+            return None
+        r = self.state["days"].get(d.isoformat(), {}).get(f"{past[-1]:%H:%M}")
+        if r and (r.get("finished") or r.get("tries", 1) >= TRIES or now - datetime.fromisoformat(r["started"]) < RETRY):
             return None
         return past[-1]
 
@@ -141,14 +148,15 @@ class FarChain:
         """Every later expiry of both markets once. Returns the sweep's record, kept in the state file under its slot."""
         with self._lock:
             p, today = self._client(), slot.astimezone(marketcal.NY).date()
-            rec = {"started": self._now().isoformat(), "finished": None, "want": 0, "saved": 0, "contracts": 0, "missing": {}}
-            days = self.state["days"].setdefault(today.isoformat(), {})
-            days[f"{slot.astimezone(marketcal.NY):%H:%M}"] = rec           # begun: a crash does not start it over and over
+            days, hm = self.state["days"].setdefault(today.isoformat(), {}), f"{slot.astimezone(marketcal.NY):%H:%M}"
+            rec = {"started": self._now().isoformat(), "finished": None, "want": 0, "saved": 0, "contracts": 0, "missing": {},
+                   "tries": (days.get(hm) or {}).get("tries", 0) + 1}
+            days[hm] = rec                                # written before the first call: a crash counts as a try
             self._save()
             try:
                 self._run(p, today, rec)
                 rec["finished"] = self._now().isoformat()
-            except ProviderError as e:                    # the key, or no answers at all: the next slot tries again
+            except ProviderError as e:                    # the key, no answers, too slow: due() starts it again
                 rec["error"] = str(e)[:200]
             except Exception as e:                        # noqa: BLE001 - shown in Data health, never raised into the loop
                 log.exception("far chain sweep")
@@ -156,30 +164,50 @@ class FarChain:
             self._save()
             return rec
 
+    def _jobs(self, p: tradier.TradierProvider, under: str, sym: str, today: date, rec: dict) -> Optional[list]:
+        """What to ask for one symbol, counted in the record; None (and named as missing) when its list did not come."""
+        p._under, what = under, f"{sym} list of expirations"
+        try:
+            listed = self._kept(p, p.expirations, sym, self._now())
+            if not listed:
+                raise ProviderError("Tradier listed no expirations")
+        except AuthError:
+            raise
+        except ProviderError as e:                        # the other symbols are still saved
+            rec["missing"][what] = str(e)[:120]
+            return None
+        rec["missing"].pop(what, None)
+        out = [(under, sym, d) for d in later(listed, today, self.max_dte[under])]
+        rec["want"] += len(out)
+        return out
+
     def _run(self, p: tradier.TradierProvider, today: date, rec: dict) -> None:
-        again, row = [], 0
+        again, unlisted, row = [], [], 0
         jobs, symbols = [], [(u, s) for u in sorted(self.max_dte) for s in (u, ETF_FOR[u])]
         for under, sym in symbols:
             p._under = under
-            try:
-                if sym == under:                          # the prices these chains go with, in the same folder
+            if sym == under:                              # the prices these chains go with, in the same folder
+                try:
                     self._kept(p, p.quotes, under, ETF_FOR[under])
-                listed = self._kept(p, p.expirations, sym, self._now())
-                if not listed:
-                    raise ProviderError("Tradier listed no expirations")
-            except AuthError:
-                raise
-            except ProviderError as e:                    # the other symbols are still saved
-                rec["missing"][f"{sym} (its list or price)"] = str(e)[:120]
-                continue
-            jobs += [(under, sym, d) for d in later(listed, today, self.max_dte[under])]
-        rec["want"] = len(jobs)
+                except AuthError:
+                    raise
+                except ProviderError as e:                # the chains are worth saving without it: the levels save it too
+                    rec["missing"][f"{under} price"] = str(e)[:120]
+            new = self._jobs(p, under, sym, today, rec)
+            if new is None:
+                unlisted.append((under, sym))
+            else:
+                jobs += new
         if not jobs:
             raise ProviderError("no list of expirations: " + "; ".join(sorted(set(rec["missing"].values())))[:150])
         for last, todo in ((False, jobs), (True, again)):
+            for under, sym in unlisted if last else ():   # a list that did not come is asked again too
+                todo += self._jobs(p, under, sym, today, rec) or []
             for under, sym, exp in todo:
                 if self._stop.is_set():
                     raise ProviderError("the app stopped during the sweep")
+                if self._now() - datetime.fromisoformat(rec["started"]) > MAX_SWEEP:
+                    raise ProviderError("it took too long (this PC slept?)")
                 p._under = under
                 try:
                     n = self._ask(p, sym, exp)
@@ -188,7 +216,7 @@ class FarChain:
                 except ProviderError as e:
                     row += 1
                     rec["missing"][f"{sym} {exp}"] = str(e)[:120]
-                    if row == FAILS_IN_A_ROW:
+                    if row == FAILS_IN_A_ROW and not last:       # the second pass holds only the ones that failed
                         raise ProviderError(f"{FAILS_IN_A_ROW} expiries in a row did not answer ({e})") from e
                     if not last:
                         again.append((under, sym, exp))
