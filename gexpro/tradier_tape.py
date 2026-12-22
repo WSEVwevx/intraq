@@ -498,8 +498,8 @@ class TradierTape:
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None
         gone = {k: v["gone"] for k, v in sorted(days.items()) if v.get("gone")}
-        if gone:
-            note = "trades lost: " + ", ".join(f"{k} {n:,} contracts (expired before the tape reached them)" for k, n in gone.items())
+        if done and done[-1] in gone:        # the newest finished day lost trades: look. Older losses stay in the detail
+            note = f"trades lost: {done[-1]} {gone[done[-1]]:,} contracts (expired before the tape reached them)"
         elif missed:
             note = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
         elif last and last["share"] is not None and last["share"] < 0.99:

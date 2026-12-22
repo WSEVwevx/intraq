@@ -33,9 +33,11 @@ QQQ / SPY options are merged in index terms exactly as the OCC chain does (provi
 from __future__ import annotations
 
 import email.utils
+import http.client
 import json
 import os
 import statistics
+from collections import Counter
 from dataclasses import replace
 import urllib.error
 import urllib.parse
@@ -48,7 +50,7 @@ from typing import Callable, Optional
 from .. import atomic, datachecks, marketcal
 from ..mapping import SOURCES
 from ..models import ChainSnapshot, OptionContract, OptionType, Quality
-from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError
+from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError, stored_key
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, risk_free_rate
 
 BASE = "https://api.tradier.com/v1"
@@ -57,6 +59,7 @@ FRESH_S = 120                 # near-the-money quotes this fresh at fetch time, 
 NEAR = 0.02                   # "near the money": strikes within 2% of the price
 NEAR_DTE = 7                  # tiers: expiries this many calendar days out or fewer are fetched on every refresh
 FAR_S = 300                   # later expiries at most this often
+FAR_KEEP_S = 600              # one that does not answer keeps its last batch until it is this old
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 SOURCE, LABEL = "tradier", "TRADIER"
 # a dropped or refused connection, a timeout, or a gateway error (502/503/504) is tried again after these waits (13 Dec
@@ -64,6 +67,10 @@ SOURCE, LABEL = "tradier", "TRADIER"
 # the index options alone; 7 Dec 2026: two 504s from Tradier's gateway cost QQQ in one pass and ES its levels in another)
 RETRY_WAIT_S = (1.0, 3.0)
 RETRY_HTTP = (502, 503, 504)
+# 21 Dec 2026: one refusal right after Tradier accepted the same key (12 Dec, SPY left out of a pass) is asked once
+# more; a refusal that stands, or the first answer ever, is final. A rate limit that says when it ends is waited out once.
+ACCEPTED_S = 600.0
+QUOTA_WAIT_S = 61.0
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
@@ -79,14 +86,7 @@ def _fault(body: str) -> Optional[str]:
 
 def read_key() -> Optional[str]:
     """$TRADIER_KEY, else the first line of %USERPROFILE%/.tradier_key, else None. Never logged."""
-    k = os.environ.get("TRADIER_KEY", "").strip()
-    if k:
-        return k
-    try:
-        k = (Path.home() / ".tradier_key").read_text(encoding="utf-8").strip().splitlines()[0].strip()
-    except (OSError, IndexError):
-        return None
-    return k or None
+    return stored_key("TRADIER_KEY", ".tradier_key")
 
 
 CLOUD_REPO = "WSEVwevx/intraq-data"   # the PRIVATE repo: the nightly archive and the capture while this PC is off
@@ -170,9 +170,11 @@ class TradierProvider:
         self.yahoo = yahoo                  # (symbol) -> (price, time) or None: V4's second opinion, no key sent
         self.occ_cache = Path(occ_cache) if occ_cache else None   # the OCC worker's files: V1's open interest
         self.checks: dict[str, list] = {}   # underlying -> the last fetch's V1-V4 results
+        self.no_etf: dict[str, tuple] = {}  # underlying -> (ETF, why) while the last pass had to do without it
         self._v1: dict[str, tuple] = {}     # underlying -> (ET day, result) once V1 was comparable that day
         self._v4: dict[str, tuple] = {}     # underlying -> (ET day, [|gap|, ...]) this session
         self._age: Optional[float] = None
+        self._accepted: Optional[float] = None       # when Tradier last answered with this key (ACCEPTED_S)
         self.last_ok: Optional[datetime] = None
         self.last_error: Optional[str] = None
         self.last_quality: Optional[str] = None
@@ -191,16 +193,30 @@ class TradierProvider:
             raise AuthError(why)
         token = self._token or read_key()
         if not token:
-            raise AuthError("no Tradier key on this PC (%USERPROFILE%\\.tradier_key)")
+            raise AuthError("no usable Tradier key on this PC (%USERPROFILE%\\.tradier_key: missing, empty or not plain text)")
         waits = self.retry_wait_s
-        for attempt in range(len(waits) + 1):
-            if attempt:
-                self.sleep(waits[attempt - 1])
+        attempt, again = 0, set()
+        while True:
             try:
-                return self._get_once(path, params, token)
+                out = self._get_once(path, params, token)
+                self._accepted = self.clock()
+                return out
             except _Dropped as e:
                 if attempt == len(waits):
-                    raise ProviderUnavailable(f"{e}" + (f" (tried {attempt + 1} times)" if attempt else "")) from e.__cause__
+                    raise ProviderUnavailable(f"{e}" + (f" (tried {attempt + 1} times)" if attempt else "")) from None
+                self.sleep(waits[attempt])
+                attempt += 1
+            except AuthError as e:
+                if not waits or "key" in again or not str(e).startswith("HTTP 401") or self._accepted is None \
+                        or self.clock() - self._accepted > ACCEPTED_S:
+                    raise
+                again.add("key")
+                self.sleep(waits[-1])
+            except RateLimitError as e:
+                if not waits or "quota" in again or e.retry_after is None:
+                    raise
+                again.add("quota")
+                self.sleep(e.retry_after)
 
     def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
@@ -227,14 +243,24 @@ class TradierProvider:
                 fault = _fault(body)
                 raise AuthError(f"HTTP {e.code}: Tradier refused the key" + (f" ({fault})" if fault else "")) from e
             if e.code == 429 or (e.code == 400 and "quota" in body.lower()):
-                raise RateLimitError("Tradier rate limit (Quota Violation)") from e
+                raise RateLimitError("Tradier rate limit (Quota Violation)", self._quota_wait()) from e
             if e.code in RETRY_HTTP:                 # the gateway, not Tradier's answer: tried again
                 raise _Dropped(f"HTTP {e.code} from Tradier") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
-        except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
-            raise _Dropped(f"Tradier: {e}") from e
-        except ValueError as e:                      # an answer that is not JSON: not tried again
-            raise ProviderUnavailable(f"Tradier: {e}") from e
+        except json.JSONDecodeError as e:            # a cut-off or gateway page where JSON belongs: tried again
+            raise _Dropped("Tradier: the answer is not JSON") from e
+        except (OSError, http.client.HTTPException) as e:      # no answer, or one cut off part-way: tried again
+            raise _Dropped(f"Tradier: {str(e).replace(token, '[key]')}") from e
+        except ValueError as e:                      # e.g. a header urllib refuses: its message quotes the header
+            raise ProviderUnavailable(f"Tradier: {str(e).replace(token, '[key]')}") from None
+
+    def _quota_wait(self) -> Optional[float]:
+        """Seconds until the rate limit's own end (X-Ratelimit-Expiry, epoch ms), 1 to QUOTA_WAIT_S; None without one."""
+        t = _f((self.ratelimit or {}).get("x-ratelimit-expiry"))
+        if not t:
+            return None
+        left = t / 1000.0 - (self.server_now.timestamp() if self.server_now else self.clock()) + 1.0
+        return left if 1.0 <= left <= QUOTA_WAIT_S else None
 
     def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
         """Save the response (never the key: it is a header, not a parameter) and note the server's clock."""
@@ -335,8 +361,15 @@ class TradierProvider:
             if hit and 0 <= (now - hit[0]).total_seconds() < FAR_S:
                 at, rows = hit
             else:
-                at, rows = now, self._chain_rows(sym, d, mult, now)
-                if not near:
+                try:
+                    at, rows = now, self._chain_rows(sym, d, mult, now)
+                except ProviderUnavailable:
+                    # one later expiry unanswered: its last batch stands once more, with its own time shown (far_at),
+                    # rather than the whole chain giving way to the estimate; asked again on the next pass
+                    if not (hit and 0 <= (now - hit[0]).total_seconds() < FAR_KEEP_S):
+                        raise
+                    at, rows = hit
+                if not near and at is now:
                     self._far[(sym, d)] = (now, rows)
                     tier["far_fetched"] += 1
             # a chain that arrived at or after the expiry its pass still prices has no live quote: the 3:59:57 PM ET
@@ -464,7 +497,9 @@ class TradierProvider:
                                    asof=eq.get("time") or now, etf_q=dividend_yield(etf), index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
             etf_ratio = r
+            self.no_etf.pop(source_key, None)
         except ProviderError as e:
+            self.no_etf[source_key] = (etf, str(e))
             warnings.append(f"tradier: {etf} options not used ({e}); levels from {source_key} only")
         for sym, n in late.items():
             if n:
@@ -479,7 +514,7 @@ class TradierProvider:
         today = now.astimezone(marketcal.NY).date()
         exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
         prev = self._sessions(sym, today, len(contracts), len(set(exps)),
-                              record=marketcal.session_state(now) == "RTH")
+                              record=marketcal.session_state(now) == "RTH", by_expiry=Counter(d.isoformat() for d in exps))
         out = [self._v1_check(sym, contracts, now),
                datachecks.v2_complete(len(contracts), exps, prev, today, now),
                datachecks.v3_quote_age(self._age, self.clock_offset_s, now)]
@@ -524,11 +559,12 @@ class TradierProvider:
                  "C" if c.option_type == OptionType.CALL else "P"): c.open_interest
                 for c in contracts if c.open_interest is not None}
         r = datachecks.v1_open_interest(mine, occ_oi, now, occ_at)
-        if r["status"] != datachecks.NC:
+        if r["status"] == "pass":              # a failure is judged again: the OCC file is refreshed through the morning
             self._v1[sym] = (today, r)
         return r
 
-    def _sessions(self, sym: str, today, contracts: int, expiries: int, record: bool = True) -> Optional[dict]:
+    def _sessions(self, sym: str, today, contracts: int, expiries: int, record: bool = True,
+                  by_expiry: Optional[dict] = None) -> Optional[dict]:
         """The previous session's chain size for V2, and today's recorded (raw folder: sessions.json)."""
         if self.raw is None:
             return None
@@ -540,7 +576,8 @@ class TradierProvider:
         prev_days = sorted(d for d in seen if d < today.isoformat())
         prev = seen[prev_days[-1]] if prev_days else None
         if record and marketcal.is_trading_day(today):   # in the session only: after the close today's expiry may go
-            seen[today.isoformat()] = {"contracts": contracts, "expiries": expiries}
+            seen[today.isoformat()] = {"contracts": contracts, "expiries": expiries,
+                                       **({"by_expiry": dict(sorted(by_expiry.items()))} if by_expiry else {})}
             try:
                 atomic.write_text(f, json.dumps(seen, sort_keys=True))
             except OSError:
@@ -561,8 +598,12 @@ class TradierProvider:
 
     def health_row(self) -> dict:
         bits = [f"{self.calls} call{'' if self.calls == 1 else 's'} since the app started"]
+        # amber only for what needs a look (21 Dec 2026: every fact sat in the note, so a perfect chain read as partial)
+        look = []
         for sym, res in sorted(self.checks.items()):
             bits.append(check_summary(sym, res))
+            look += [f"{sym} {CHECK_NAMES.get(r['id'], r['id'])}: {r['detail']}" for r in res if r["status"] == "fail"]
+        look += [f"{etf} not in the last {sym} pass: {why}" for sym, (etf, why) in sorted(self.no_etf.items())]
         if self.last_quality:
             bits.append({"RT": "quotes measured real-time",
                          "DL": "quote times not confirmed real-time (measured in the cash session only)"}[self.last_quality])
@@ -581,7 +622,7 @@ class TradierProvider:
         return {"name": "Tradier options chain (this PC only)", "provider": "Tradier brokerage API (your account, read-only)",
                 "pages": ["Levels", "Live table", "Heatmap"], "fresh_h": 2,
                 "last_ok": self.last_ok.isoformat() if self.last_ok else None, "error": self.last_error,
-                "note": "; ".join(bits), "tiers": tiers,
+                "detail": "; ".join(bits), "note": "; ".join(look) or None, "tiers": tiers,
                 "ratelimit": {k[len("x-ratelimit-"):]: v for k, v in rl.items()} or None}
 
 

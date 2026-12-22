@@ -120,7 +120,7 @@ class HelpTextsByPlace(unittest.TestCase):
             self.assertNotIn(stale, self.js)
 
     def test_each_rewritten_sentence_names_tradier_off_the_static_site(self):
-        for lead in ("This site uses only free sources", "the public site's levels are an estimate", "Gamma: ${STATIC"):
+        for lead in ("This site uses only free sources", "a live plan before a rebuilt one, then ${STATIC", "Gamma: ${STATIC"):
             i = self.js.index(lead if lead.startswith("Gamma") else lead)
             window = self.js[max(0, i - 200):i + 400]
             self.assertIn("STATIC", window)

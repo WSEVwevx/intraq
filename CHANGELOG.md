@@ -6,9 +6,29 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Changed
-- Track record and Backtesting are one tab, **Receipts**, in three parts: Live record (each session's levels graded
-  after the close), Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste).
-  Every card is still there, `TRK`, `BT` and `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
+- The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
+  joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
+  before rebuilt, by a rule that never looks at the result. The headline, the Edge tests, the hit rates beside the
+  levels and the Levels page's history all read it, so nothing stops at 20 Nov any more. Rebuilt plans (22 of 82) are
+  counted apart. (#322)
+- Alpha Ledger, Live record: every session in one strip (inside or outside the band, which chain), and one table of
+  what each chain contributed, in place of three separate record cards. (#322)
+- Alpha Ledger, Past levels: one drop-down of dates for the 9:30 AM New York levels. Pick a day to see NQ and ES as
+  price ladders with the open, each level's first touch and what followed, and copy one or both. (#322)
+- Track record and Backtesting are one tab in three parts: Live record (each session's levels graded after the close),
+  Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste). `TRK`, `BT` and
+  `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
+
+### Fixed
+- Tradier: a key pasted with quotes, spaces or a stray character still works and never shows in an error; a dropped
+  connection is tried again, a full rate limit waits its turn, and one late expiry that does not answer no longer
+  costs the whole update. (#322)
+- Data health, Tradier: the completeness check no longer fails a whole chain after a big expiry, and the clock check
+  allows for the server's whole-second times. (#322)
+- OCC and LSE estimates: a failed download falls back to the same day's saved copy, and when LSE has not published a
+  session the vols come from the option trades this PC saved from its live stream, NQ and ES. (#322)
+- Data health: one dropped connection to GitHub no longer turns the cloud capture red; it is asked again first. (#322)
+- History archive: days that hold the OCC estimate are counted (it stood at 20 Nov). (#322)
 
 ### Added
 - Briefings, NY AM: beside each of the three levels, how often sessions get that far ("78% of days go this far"),

@@ -122,6 +122,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `trackrecord/occ_series.py` | the OCC estimate's own record: written on GitHub (`OccPublicRecord`, in the folder occ of branch `track-record`, hosted `trackrecord-occ.json` `pastes-occ.json`, from 25 Nov, backfilled from the archive); this PC's read-only copy from git (`OccMirror`, route `/api/trackrecord-occ`); late freezes are rebuilt |
 | `trackrecord/tradier_series.py` | the Tradier levels' own record (fix 1, 12 Dec 2026), route `/api/trackrecord-tradier`, local only: frozen from this PC or the 9:20 AM cloud capture (live when GitHub's upload time `cloud_seal` is within the live window), waits for the cloud pull (`defer`), rebuilt/backfilled apart, paired with the OCC record (`studies/tradier_vs_occ_v1.json`) |
 | `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
+| `trackrecord/joined.py` | the Alpha Ledger: the records above read as one, a plan per session and market (live before rebuilt, then Cboe, Tradier, OCC), never rewritten; routes `/api/alpha-ledger` `/api/alpha-pastes`, hosted `alpha-ledger.json` `alpha-pastes.json` (public records only); recounted by `tools/verify_alpha.py` |
 
 ### gexpro (the app shell)
 | File | Owns |
@@ -147,7 +148,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/ledger.py` | the levels ledger (14 Dec 2026): one row per market, source and paste slot (`gexsys/publish.py` `slots_between`; a ledger day is the Globex day): the newest calculation at or before the slot within its age limit, every level in index and futures points, the mapping in force, the paste frozen for that slot; `%LOCALAPPDATA%/gexsys/ledger/{M}-{SOURCE}/{day}.jsonl`, append-only (OS file lock), a row or a reason for every slot from 15 Dec, backfilled before; each paste kept as published in `ledger/pastes/{M}/{day}.jsonl` (rows can wait for the cloud pull); finished Tradier days copied as `.jsonl.gz` to the PRIVATE repo's branch `ledger`; a Data health row per source; audit L13, L14. The hosted build (writer `hosted`, the OCC estimate) writes the same rows into its state on every build; the archive step adds each finished day to the public `archive` branch and prunes the state copy after 8 days; audit L15. The readers: `view` (the shown source's last 5 ledger days, the calculation only, no slot after now) at `/api/ledger` on this PC and `data/ledger-{M}.json` on the hosted site, for the Bias page's Regime by half-hour card; recounted by `tools/verify_ledger.py` |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; each day's contracts read again once after the next open (`settles`), when its chain window is complete; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
-| `gexpro/studies.py` | Receipts, Edge tests: route `/api/studies` (`?series=tradier` on this PC: the Tradier record, kept in `studies-tradier.json`, never built), hosted `studies.json` (main record); Edge lab "first verdict around" dates |
+| `gexpro/studies.py` | Alpha Ledger, Edge tests: route `/api/studies` over the joined record (`trackrecord/joined.py`), kept in `studies-joined.json` on this PC and `studies-joined-public.json` in the build, hosted `studies.json` (public records only); Edge lab "first verdict around" dates |
 | `gexpro/quant.py` | the Quant tab: route `/api/quant`, a pass a minute, local app only (Tradier data); 5-minute bars kept on this PC |
 | `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
@@ -175,7 +176,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`) and theme are saved in this browser |
 | Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
 | Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
-| Receipts: Live record | `trackView` | `// ---------- Track record:` (the parts: `RECEIPTS`) | `/api/trackrecord`, `/api/trackrecord-tradier` (local) |
+| Alpha Ledger: Live record | `trackView` | `// ---------- Track record:` (the parts: `LEDGER_PARTS`) | `/api/alpha-ledger` |
 | Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
 | News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
 | Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |
@@ -183,7 +184,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
 | Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
 | Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
-| Receipts: Edge tests, Past levels | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/pastes` |
+| Alpha Ledger: Edge tests, Past levels | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
 
 Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,
 `// ---------- command line`, `// ---------- keyboard`, `// ---------- light / dark mode`,

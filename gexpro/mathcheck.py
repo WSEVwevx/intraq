@@ -9,6 +9,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   pricing   every pricing formula against finite differences and identities
   math      the OCC + VIX-family levels, from the raw OCC and Yahoo answers (tools/verify_math.py)
   smile     the smile path, LSE rows drawn from a known smile (tools/verify_smile.py synthetic; no LSE call)
+  smile-saved  the same on the newest session's LSE trades as this PC saved them (no LSE call either)
   audit     live data, levels and the TradingView paste end to end, NQ and ES
   track     every track-record plan and grade re-derived; the backtest recounted from raw files
   livevol   the LSE stream's newest saved day recounted
@@ -46,8 +47,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = (("Pricing formulas", "pricing"),
           ("Levels (OCC + VIX curve)", "math"),
           ("Smile path (synthetic LSE rows)", "smile"),
+          ("Smile path (LSE trades this PC saved)", "smile-saved"),
           ("Live data, levels and the TradingView paste", "audit"),
           ("Track record plans and grades", "track"),
+          ("Alpha Ledger (the records as one)", "alpha"),
           ("LSE live stream, newest day", "livevol"),
           ("Tradier pass", "tradier"),
           ("Quant tab", "quant"),

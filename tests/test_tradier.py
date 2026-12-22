@@ -484,7 +484,7 @@ class Tiers(unittest.TestCase):
         self.assertEqual((t["near_at"], t["far_at"], t["near_n"], t["far_n"]), ("11:01:00 AM", "11:00:00 AM", 1, 1))
         self.assertEqual(t["age_s"]["near"], 5.0)                           # quotes 5 s old at the server's clock
         self.assertEqual(row["ratelimit"], {"allowed": "120", "available": "101", "used": "3"})
-        self.assertIn("101 of 120 a minute left", row["note"])
+        self.assertIn("101 of 120 a minute left", row["detail"])
 
     def test_the_worker_refreshes_every_minute_in_the_session_only_while_tradier_answers(self):
         self.assertEqual(self.p.refresh_s(NOW), tradier.TIER_RTH_S)
@@ -634,3 +634,116 @@ class Dropped(unittest.TestCase):
             with self.assertRaises(tradier.AuthError):
                 p.fetch_snapshot("NDX", 45, True)
         self.assertEqual(p.calls, 1)
+
+
+class StrongKey(unittest.TestCase):
+    """21 Dec 2026 (owner: "make sure tradier api key/code is strong"): the key file as Windows editors write it, a key
+    that can never reach a message, one more try after a one-off refusal, and a rate limit waited out."""
+    KEY = "test-token-not-real"
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_the_file_is_read_however_windows_saved_it(self):
+        from gexsys.providers import base
+        for raw in (self.KEY, f"\ufeff{self.KEY}\r\n", f"\n  {self.KEY}  \nsecond line", f'"{self.KEY}"', f"Bearer {self.KEY}\n",
+                    self.KEY.encode("utf-8-sig"), self.KEY.encode("utf-16"), b"\xef\xbb\xbf" + self.KEY.encode() + b"\r\n"):
+            self.assertEqual(base.clean_key(raw), self.KEY, repr(raw))
+        for raw in ("", b"", "two words", "caf\u00e9", b"\x00\x01", "a\x00b", b"\xff\xfe"):
+            self.assertIsNone(base.clean_key(raw), repr(raw))
+
+    def test_the_file_and_the_variable(self):
+        from pathlib import Path
+        from gexsys.providers import tradier
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(Path, "home", return_value=Path(tmp)):
+            self.assertIsNone(tradier.read_key())
+            (Path(tmp) / ".tradier_key").write_bytes(self.KEY.encode("utf-16"))         # PowerShell 5: "key" > .tradier_key
+            self.assertEqual(tradier.read_key(), self.KEY)
+            with mock.patch.dict(os.environ, {"TRADIER_KEY": "from-the-env "}):
+                self.assertEqual(tradier.read_key(), "from-the-env")
+
+    def test_no_error_can_quote_the_key(self):
+        def op(req, timeout=None):
+            raise ValueError(f"Invalid header value {req.get_header('Authorization')!r}")
+        with self.assertRaises(ProviderError) as e:
+            provider(op)._get("/markets/quotes", symbols="NDX")
+        self.assertNotIn(self.KEY, str(e.exception))
+        self.assertIn("[key]", str(e.exception))
+
+    def answers(self, *errors):
+        """A provider whose next calls fail as given, then answer; (provider, the waits it took)."""
+        f, left, slept = Fake(), list(errors), []
+
+        def op(req, timeout=None):
+            x = left.pop(0) if left else None
+            if x is not None:
+                raise x
+            return f(req, timeout)
+        p = provider(op)
+        p.sleep = slept.append
+        return p, left, slept
+
+    @staticmethod
+    def http(code, body="", headers=None):
+        return urllib.error.HTTPError("https://api.tradier.com/v1/markets/quotes", code, "x", headers or {}, io.BytesIO(body.encode()))
+
+    def test_a_refusal_right_after_an_accepted_call_is_asked_once_more(self):
+        p, left, slept = self.answers(None, self.http(401))
+        p._get("/markets/quotes", symbols="NDX")
+        p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(slept, [3.0])
+        left += [self.http(401), self.http(401)]                                  # it stands: refused, and said
+        with self.assertRaises(AuthError):
+            p._get("/markets/quotes", symbols="NDX")
+        p, _, slept = self.answers(self.http(401))                                # the first answer ever is final
+        with self.assertRaises(AuthError):
+            p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(slept, [])
+
+    def test_a_rate_limit_that_says_when_it_ends_is_waited_out_once(self):
+        from gexsys.providers.base import RateLimitError
+        end = {"X-Ratelimit-Expiry": str(MS(NOW + timedelta(seconds=20)))}
+        p, _, slept = self.answers(self.http(400, "Quota Violation", end))
+        p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(slept, [21.0])
+        for heads in ({}, {"X-Ratelimit-Expiry": str(MS(NOW + timedelta(hours=1)))}, {"X-Ratelimit-Expiry": "soon"}):
+            p, _, slept = self.answers(self.http(429, "", heads))
+            with self.assertRaises(RateLimitError):
+                p._get("/markets/quotes", symbols="NDX")
+            self.assertEqual(slept, [], heads)
+
+    def test_an_answer_cut_off_part_way_is_tried_again(self):
+        import http.client
+        p, _, slept = self.answers(http.client.IncompleteRead(b"{"))
+        p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(slept, [1.0])
+        p = provider(lambda req, timeout=None: io.BytesIO(b"<html>bad gateway</html>"))
+        p.sleep = lambda s: None
+        with self.assertRaisesRegex(ProviderError, r"the answer is not JSON \(tried 3 times\)"):
+            p._get("/markets/quotes", symbols="NDX")
+
+
+class OneLaterExpiryUnanswered(unittest.TestCase):
+    def test_its_last_batch_stands_for_ten_minutes_then_the_chain_is_unavailable(self):
+        from gexsys.providers import tradier
+        now, down = [NOW], [False]
+        p = provider(Fake())
+        p.expirations = lambda sym, at=None: ["2026-12-07", "2026-12-30"]
+        row = lambda d: (SimpleNamespace(expiration=datetime(2026, 12, 30, 21, tzinfo=timezone.utc)), None, now[0])
+
+        def rows(sym, d, mult, at):
+            if down[0] and d == "2026-12-30":
+                raise tradier.ProviderUnavailable("HTTP 502 from Tradier")
+            return [row(d)]
+        p._chain_rows = rows
+        ask = lambda: p._chain("NDX", 100, now[0], 45, True)
+        ask()
+        down[0] = True
+        now[0] = NOW + timedelta(seconds=400)
+        self.assertEqual(len(ask()), 2)
+        self.assertEqual(p.tiers["NDX"]["far_at"], NOW)                           # its own time, never the pass's
+        now[0] = NOW + timedelta(seconds=601)
+        with self.assertRaises(tradier.ProviderUnavailable):
+            ask()

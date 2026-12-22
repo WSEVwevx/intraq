@@ -8,6 +8,7 @@
              same raw Yahoo bars (tools/verify_basis.py)
   smile      the smile path (occ+lse) re-derived with independent code: live OCC + Yahoo, LSE rows from a known smile
   audit      live data, levels and the TradingView paste end to end, NQ and ES
+  smile-saved  the same recount on the newest session's own LSE trades as this PC saved them (local; SKIP without them)
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
@@ -112,7 +113,8 @@ def site() -> tuple[bool, str]:
                 lines.append(line)
         checks = {"quotes.json": lambda d: len(d["quotes"]), "screener.json": lambda d: len(d["stocks"]),
                   "news.json": lambda d: len(d.get("events") or d.get("items") or d) if d else 0,
-                  "trackrecord.json": lambda d: 1 if d else 0, "sources.json": lambda d: len(d["sources"])}
+                  "trackrecord.json": lambda d: 1 if d else 0, "alpha-ledger.json": lambda d: len(d["sessions"]),
+                  "alpha-pastes.json": lambda d: len(d["pastes"]), "sources.json": lambda d: len(d["sources"])}
         for m in ("NQ", "ES"):
             checks[f"heatmap-{m}-5m.json"] = lambda d: len(d["candles"]) and len(d["columns"])
         for name, count in checks.items():
@@ -186,6 +188,14 @@ def ledger():
     return run(["tools/verify_ledger.py", "--root", str(base)], "ALL MATCH")
 
 
+def smile_saved():
+    """The estimate's vols from the LSE trades this PC saved, for a session LSE never published (21 Dec 2026)."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    if os.environ.get("GITHUB_ACTIONS") or not (base / "lse" / "stream").is_dir():
+        return None, "SKIP no saved LSE trades on this PC"
+    return skippable(["tools/verify_smile.py", "saved", "--base", str(base)], "ALL MATCH")
+
+
 def bands():
     """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
@@ -225,8 +235,10 @@ def main() -> int:
         steps += [("math", lambda: run(["tools/verify_math.py"], "ALL MATCH")),
                   ("basis", lambda: run(["tools/verify_basis.py"], "ALL MATCH")),
                   ("smile", lambda: run(["tools/verify_smile.py", "synthetic"], "ALL MATCH")),
+                  ("smile-saved", smile_saved),
                   ("audit", lambda: run(["-m", "gexsys", "audit"], "0 failed")),
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
+                  ("alpha", lambda: skippable(["tools/verify_alpha.py"], "ALL MATCH")),
                   ("livevol", livevol),
                   ("tradier", tradier),
                   ("quant", quant),

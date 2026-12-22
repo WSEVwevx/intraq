@@ -401,6 +401,11 @@ class Expired(Base):
         self.assertIsNone(row["error"])
         self.assertIn("2026-12-04: 3 contracts had expired and Tradier no longer serves their trades", row["detail"])
         self.assertEqual(row["note"], "trades lost: 2026-12-04 3 contracts (expired before the tape reached them)")
+        # a newer complete day: the loss stays in the detail for good, the row no longer asks for a look (21 Dec 2026)
+        self.tape.state["days"]["2026-12-07"] = {"status": "done", "check": {"n": 3, "ticks": 9, "share": 1.0}}
+        row = self.tape.sources()[0]
+        self.assertIsNone(row["note"])
+        self.assertIn("2026-12-04: 3 contracts had expired", row["detail"])
 
     def test_expiring_contracts_of_every_day_go_before_the_rest(self):
         # the review's case: an older day's live-expiry contracts must not hold a newer day's expiries

@@ -147,15 +147,15 @@ class NeverPublic(unittest.TestCase):
             c = archive.candidates(Path(tmp), D)
         self.assertEqual([(x["asof"][11:13], x["usable"], x["estimate"]) for x in c], [("13", False, False), ("14", False, True)])
 
-    def test_the_site_asks_only_locally_and_names_the_credit(self):
+    def test_the_ledger_compares_it_only_here_and_names_the_credit(self):
         root = Path(__file__).resolve().parents[1]
         js = (root / "dashboard/assets/app.js").read_text(encoding="utf-8")
-        self.assertIn('if(STATIC) return;\n  try { const r = await fetchFresh("/api/trackrecord-smile")', js)
-        self.assertIn("trkSmile.credit", js)                                  # the credit from the local data only
+        self.assertIn('${s.credit ? `<div class="dim">${esc(s.credit)}</div>` : ""}', js)     # the credit from the local data only
+        self.assertNotIn("London Strategic Edge", js[js.index("function renderTrackSources"):js.index("async function loadArchive")])
         from gexsys.providers.lse import CREDIT
-        from trackrecord import smile_series
+        from trackrecord import joined, smile_series
         self.assertEqual(smile_series.CREDIT, CREDIT)
-        self.assertIn('id="trkSmile" data-help="track_smile" hidden', (root / "dashboard/index.html").read_text(encoding="utf-8"))
+        self.assertNotIn("smile", joined.ORDER)                                # graded beside the ledger, never in it
 
 
 class Brief(unittest.TestCase):

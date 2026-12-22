@@ -166,7 +166,7 @@ class OccPublicRecord(OccTrackRecord):
         why += [f"{len(waiting)} session(s) past the close still waiting for a final price"] if waiting else []
         # 120 h: the longest gap between two gradings is the Christmas weekend (24 Dec 13:00 close to 28 Dec 16:00)
         return [{"name": "OCC estimate record", "provider": "INTRAQ on GitHub (track-record branch, occ/)",
-                 "pages": ["Receipts"], "last_ok": max(graded, default=None), "fresh_h": 120,
+                 "pages": ["Alpha Ledger"], "last_ok": max(graded, default=None), "fresh_h": 120,
                  "error": "; ".join(why) or None,
                  "detail": f"{len(graded)} graded since {FIRST_PUBLIC}; newest plan {newest or 'none yet'}"}]
 
@@ -229,6 +229,6 @@ class OccMirror(OccTrackRecord):
 
     def sources(self) -> list:
         return [{"name": "OCC estimate record (copy from GitHub)", "provider": "git: track-record branch, occ/",
-                 "pages": ["Receipts"], "last_ok": self.last["ok_at"], "error": self.last["error"], "fresh_h": 2,
+                 "pages": ["Alpha Ledger"], "last_ok": self.last["ok_at"], "error": self.last["error"], "fresh_h": 2,
                  "detail": f"newest session {self.last['newest'] or 'none yet'}; copied every {self.EVERY // 60} min "
                            "while the app runs"}]

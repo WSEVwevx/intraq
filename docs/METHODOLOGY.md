@@ -692,7 +692,28 @@ Any strategy study has to be pre-registered before it runs:
 - **Costs:** 1 tick of slippage per side plus commissions.
 - **Look-ahead control:** use only snapshots whose `asof` precedes the signal bar.
 
-### Backtesting studies (website: Receipts, Edge tests; `gexpro/studies.py`)
+### The Alpha Ledger: one plan per session (`trackrecord/joined.py`, 21 Dec 2026)
+
+Three records grade the same thing, the 9:30 plan, on different option chains: the main record (Cboe's full chain,
+21 Oct to 20 Nov 2026), the Tradier record (this PC, from 7 Dec) and the OCC estimate's public record (from 25 Nov).
+Their files are never rewritten or merged. The ledger reads them and uses one plan per session and market:
+
+1. a live plan before a rebuilt one. Live: frozen by 11:00 AM ET, or from a cloud capture GitHub had received by then.
+   Rebuilt: frozen later, from data saved before the open;
+2. then the source: Cboe full chain, Tradier chain, OCC estimate.
+
+The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
+kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
+chain's own record. The hosted site joins the two public records only. The smile estimate (LSE vols, this PC) is
+compared, never joined. First-touch reactions and the Edge tests use every session, rebuilt ones included.
+
+`tools/verify_alpha.py` recounts the pick, both headlines, and every 9:30 paste's levels, futures prices and first
+touches from the raw files with its own code; every number must be equal (21 Dec 2026: 82 graded plans, 66 pastes,
+564 levels, all equal).
+
+### Backtesting studies (website: Alpha Ledger, Edge tests; `gexpro/studies.py`)
+
+They run on the joined record. Its sessions come from more than one chain; the Verdict card shows how many from each.
 
 Each study is fixed in a definition file before any result; its SHA-256 is shown with the result, so any number can
 be rerun exactly. Every input is known before the session's 09:30 ET (`tools/stress/lookahead_audit.py` L7-L9).
@@ -711,9 +732,9 @@ at the current rate.
 
 **Each level's hit rate (Levels page, Levels near price).** Beside each level type the levels-vs-random study grades
 (ZG, CW, PW, Ab1, C1-C3, P1-P3), the study's own first-touch counts for that market: "held r of n", where r is the
-rejects and n the counted touches (reject + break + stall, as v2 defines them). This PC reads the Tradier record; the
-public site (and this PC with Tradier off) the main track record, which has not grown since 20 Nov 2026: the tip names
-the last session counted. Below 15 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
+rejects and n the counted touches (reject + break + stall, as v2 defines them). Both sites read the Alpha
+Ledger's joined sessions (above; the public site without Tradier's): the tip names the last session counted. Below 15
+touches only the counts are shown; from 15 the share too (`HIT_MIN` in
 `dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
 20-touch minimum. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
 

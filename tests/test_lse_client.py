@@ -10,7 +10,7 @@ import tempfile
 import traceback
 import unittest
 import urllib.error
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -220,6 +220,17 @@ class SessionCache(unittest.TestCase):
             self.assertEqual(c.newest_landed("SPXW")["session"], "2026-11-25")
             self.assertEqual(c.newest_landed("SPXW", before=wed)["session"], "2026-11-24")
             self.assertIn("newest Greeks Nov 25 4:00 PM ET", c.health_row()["detail"])           # 21:00 UTC, shown in ET
+
+    def test_a_feed_that_stopped_publishing_is_not_green(self):
+        # 16 Dec 2026 was LSE's last published session; on 21 Dec the row still read as working
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "landing.json").write_text(json.dumps({"SPXW 2026-12-16": {
+                "first_seen": "2026-12-17T02:00:00+00:00", "greeks_as_of": "2026-12-16 21:00:00"}}), encoding="utf-8")
+            at = lambda *a: lse.LseClient(key=KEY, clock=datetime(*a, tzinfo=timezone.utc).timestamp, cache_dir=tmp).health_row(pages=["Levels"])
+            self.assertIsNone(at(2026, 12, 18, 14)["note"])                   # Friday morning: Thursday's may still come
+            note = at(2026, 12, 21, 22)["note"]
+            self.assertIn("no end-of-day Greeks since the Dec 16 session (3 sessions behind)", note)
+            self.assertNotIn("Strategic", note)
 
     def test_a_probe_that_finds_nothing_new_costs_one_call(self):
         t = [0.0]

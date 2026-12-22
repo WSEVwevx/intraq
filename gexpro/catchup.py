@@ -262,7 +262,7 @@ class CatchUpComponent:
         detail += missed_lines({k: v for k, v in st["missed"].items() if k[:10] >= week_ago})
         detail.append(f"LSE calls for rebuilds: {st['lse_calls']}")
         return [{"name": "Morning catch-up (raw branch)", "provider": "GitHub: the raw branch (git fetch, no key)",
-                 "pages": ["Receipts"],
+                 "pages": ["Alpha Ledger"],
                  "last_ok": st["last_run"] if not st["fetch_error"] else None,
                  "error": st["fetch_error"], "detail": "rebuilds a morning this PC slept through from GitHub's save before "
                  "the open. " + "; ".join(detail),

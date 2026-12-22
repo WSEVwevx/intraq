@@ -265,6 +265,6 @@ class TradierTrackRecord(TrackRecordComponent):
                                     f"{len(b['refused'])} file(s) refused by the copy (a graded file changed: check by hand)")
                         if x) or None
         return [{"name": "Tradier record (this PC)", "provider": "Tradier chains (this PC, or the private repo's cloud "
-                 "capture), graded on Yahoo daily bars", "pages": ["Receipts"],
+                 "capture), graded on Yahoo daily bars", "pages": ["Alpha Ledger"],
                  "last_ok": max((x for x in stamps if x), default=None), "error": err, "detail": detail or None,
                  "note": None}]

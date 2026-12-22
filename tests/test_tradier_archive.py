@@ -314,5 +314,39 @@ class Health(Base):
         self.assertIn("Tradier archive", buf.getvalue())
 
 
+class DroppedConnections(unittest.TestCase):
+    """21 Dec 2026: one "TLS handshake timeout" on GitHub's run list turned the cloud capture row red."""
+    def gh(self, *answers):
+        from gexpro.tradier_archive import Gh
+        left, self.calls, self.waits = list(answers), [], []
+
+        def run(args):
+            self.calls.append(args)
+            x = left.pop(0)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        return Gh(run, sleep=self.waits.append)
+
+    def test_a_read_is_asked_again_and_a_write_never(self):
+        from gexpro.tradier_archive import REPO
+        drop = RuntimeError('Get "https://api.github.com/...": net/http: TLS handshake timeout')
+        self.assertEqual(self.gh(drop, drop, "ok").run(["run", "list", "-R", REPO, "-L", "5"]), "ok")
+        self.assertEqual((len(self.calls), self.waits), (3, [2.0, 6.0]))
+        with self.assertRaises(RuntimeError):
+            self.gh(drop, drop, drop).run(["release", "list", "-R", REPO, "-L", "5"])
+        for write in (["release", "upload", "t", "f", "-R", REPO], ["variable", "set", "X", "-R", REPO, "--body", "1"],
+                      ["api", "-X", "PUT", f"repos/{REPO}/contents/x"], ["api", f"repos/{REPO}/x", "-f", "a=b"]):
+            with self.assertRaises(RuntimeError):
+                self.gh(drop, "ok").run(write)
+            self.assertEqual(len(self.calls), 1, write)
+
+    def test_an_answer_that_is_an_error_is_not_asked_again(self):
+        from gexpro.tradier_archive import REPO
+        with self.assertRaises(RuntimeError):
+            self.gh(RuntimeError("HTTP 404: Not Found"), "ok").run(["release", "view", "t", "-R", REPO])
+        self.assertEqual(len(self.calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,16 +45,26 @@ class FirstVerdict(unittest.TestCase):
 
 
 class Route(unittest.TestCase):
-    def test_local_only_and_never_in_the_build(self):
+    def test_one_joined_series_here_and_the_public_one_in_the_build(self):
+        # the page has no series switch (21 Dec 2026); the hosted build never reads Tradier data, even asked for it
         with tempfile.TemporaryDirectory() as tmp:
-            off = ST.StudiesComponent(Path(tmp))
-            code, body = off.routes()["/api/studies"]({"series": ["tradier"]})
-            self.assertEqual(code, 404)
             seen = []
+            (Path(tmp) / "data").mkdir()
             with mock.patch.object(ST, "current", side_effect=lambda s, series="main": seen.append(series) or {}):
-                ST.StudiesComponent(Path(tmp), tradier=True).routes()["/api/studies"]({"series": ["tradier"]})
+                ST.StudiesComponent(Path(tmp), tradier=True).routes()["/api/studies"]({"series": ["main"]})
+                ST.StudiesComponent(Path(tmp)).routes()["/api/studies"]({"series": ["tradier"]})
                 ST.StudiesComponent(Path(tmp), tradier=True).build_static(Path(tmp) / "data", Path(tmp))
-            self.assertEqual(seen, ["tradier", "main"])
+            self.assertEqual(seen, ["joined", "joined-public", "joined-public"])
+
+    def test_only_the_joined_series_reads_the_tradier_folder(self):
+        ses = lambda d, m="NQ": json.dumps({"session": d, "market": m, "status": "graded", "plan": {"asof": "x"}}).encode()
+        public = {"sessions/2026-11-18_NQ.json": ses("2026-11-18"), "occ/sessions/2026-12-08_NQ.json": ses("2026-12-08"),
+                  "occ/sessions/2026-11-25_NQ.json": ses("2026-11-25")}
+        with mock.patch.object(ST.L, "read_branch", return_value=public), \
+                mock.patch.object(ST, "read_folder", return_value={"sessions/2026-12-08_NQ.json": ses("2026-12-08")}) as rf:
+            self.assertEqual(ST.read_series("joined-public")[1], {("2026-11-18", "NQ"): "cboe", ("2026-11-25", "NQ"): "occ", ("2026-12-08", "NQ"): "occ"})
+            rf.assert_not_called()
+            self.assertEqual(ST.read_series("joined")[1][("2026-12-08", "NQ")], "tradier")
 
     def test_each_series_keeps_its_own_file(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ST, "key", side_effect=lambda s="main": s), \
@@ -66,14 +76,13 @@ class Route(unittest.TestCase):
 
 
 class Quant(unittest.TestCase):
-    def test_edge_lab_prefers_the_growing_series(self):
+    def test_edge_lab_reads_the_joined_record_first(self):
         with tempfile.TemporaryDirectory() as tmp:
             q = QuantComponent.__new__(QuantComponent)
             q.state, q._count_started = Path(tmp), float("inf")
-            (Path(tmp) / "studies.json").write_text('{"series": {"name": "main track record"}}')
-            self.assertEqual(q.studies()["series"]["name"], "main track record")
-            (Path(tmp) / "studies-tradier.json").write_text('{"series": {"name": "Tradier record (this PC)"}}')
-            self.assertEqual(q.studies()["series"]["name"], "Tradier record (this PC)")
+            for f in ("studies.json", "studies-tradier.json", "studies-joined.json"):      # oldest first: each newer one wins
+                (Path(tmp) / f).write_text(json.dumps({"series": {"name": f}}))
+                self.assertEqual(q.studies()["series"]["name"], f)
 
 
 class Paused(unittest.TestCase):

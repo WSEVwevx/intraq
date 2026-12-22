@@ -122,7 +122,7 @@ class Times(unittest.TestCase):
         for sub in ("trkScoreSub", "trkMoveSub", "trkSplitSub"):
             line = next(l for l in JS.splitlines() if f'$("{sub}").textContent = ' in l and "trkSpan" in l)
             self.assertIn("${trkSpan}", line)
-        self.assertLess(JS.index("trkSpan = trk.started"), JS.index("renderTrackMoves(ss); renderTrackSplit(ss);"))
+        self.assertLess(JS.index("trkSpan = trk.started"), JS.index("renderTrackMoves(live); renderTrackSplit(live);"))
 
     def test_points_contribution_names_the_day(self):
         self.assertIn('scrLive ? "Points contribution today" : `Points contribution, ${lastDay}`', JS)

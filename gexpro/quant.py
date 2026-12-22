@@ -261,7 +261,7 @@ class QuantComponent:
         if time.monotonic() - self._count_started >= COUNT_EVERY_S:
             self._count_started = time.monotonic()
             threading.Thread(target=self.recount, daemon=True, name="quant-counts").start()
-        for name in ("studies-tradier.json", "studies.json"):      # the growing Tradier series first (fix 5), local
+        for name in ("studies-joined.json", "studies-tradier.json", "studies.json"):    # the joined record first; the older files only until it is written
             try:
                 return json.loads((self.state / name).read_text(encoding="utf-8"))
             except (OSError, ValueError):
