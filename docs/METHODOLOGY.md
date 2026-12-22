@@ -857,6 +857,34 @@ failed read keeps the last good copy with its time, and each source has a Data h
   ahead, else the next one. Points per 1% = weight x futures price x 1%. It is what a 1% move is worth, not a forecast of the move:
   no free source prices one. An earnings calendar that ends before that second session reads as unavailable, never as "none".
 
+### Reach odds in the NY AM brief (`trackrecord/reach.py`, v2, 21 Dec 2026)
+
+Beside each of the brief's three levels: the share of similar past sessions that got that far.
+
+- One unit is a session's implied move: `price * V / 100 / sqrt(252)`, `V` the previous session's close of VXN (NQ) or
+  VIX (ES).
+- History: every session since January 2017 and before the brief's own (about 2,500). For each, how far the index went
+  above and below its open, in that session's own unit. It does not start earlier because Yahoo's S&P 500 open is often
+  the previous close, wholly to 2007 and partly until 2016.
+- Of those, the half whose `V` was nearest to today's by ratio (about 1,250). In calm markets sessions travel a little
+  less, in these units, than in volatile ones.
+- The distance is from the price at the brief to the level, less the grade's touch tolerance (5% of the expected move),
+  in index points, over today's unit. The odds are the share of those sessions that went at least that far on that side.
+- The price at the brief is the futures' price at the end of the last 1-minute bar when the levels are an OCC estimate,
+  which is itself calculated at the last close; otherwise the calculation's own. Older than 90 minutes: no odds.
+- Test on real 9:00 AM ET futures prices, limit of 5 points set beforehand: about 580 sessions of two years, nine distances, both
+  sides, each session judged only on the ones before it. The worst of ten bands of stated odds was 4.8 points from what
+  happened on NQ and 2.5 on ES. Measured from the open on about 1,750 sessions: 5.1 and 2.0. The formula used before,
+  `2 * (1 - Phi(distance))`, missed by 23 and 27.
+- In a single volatile year the gap can be wider, and with few sessions a band is itself uncertain by 1 to 2 points.
+- Version 1 used every session since 2014. Its independent recount showed that it read too high on calm days and too low
+  on wild ones, and that briefs written on GitHub measured from the last close. It was never shown.
+- What it leaves out: early closes (counted as whole sessions) and anything about the level itself. It says how often
+  price goes that far, not that a level attracts it.
+- The score compares the levels reached with the odds printed beside them. Levels and markets of one day move
+  together, so the interval of the difference is clustered by session, and there is no verdict before 20 sessions.
+  Grades made with the old formula (30, from 5 sessions of November and December 2026) stay in the file and are not shown.
+
 ### In the session briefs (`briefings/backdrop.py`)
 
 Context, never graded, and left out of a brief rebuilt after the open (it would be newer than the levels it is built from).

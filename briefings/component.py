@@ -44,7 +44,8 @@ class BriefingsComponent:
                  store_dir: Optional[Path] = None, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  week_data: Optional[Callable] = None, record: Optional[Callable[[], list]] = None,
                  session_close: Optional[Callable] = None, record_name: Optional[Callable[[], str]] = None,
-                 before_open: Optional[Callable] = None, corrections: Optional[Callable[[], list]] = None):
+                 before_open: Optional[Callable] = None, corrections: Optional[Callable[[], list]] = None,
+                 reach: Optional[Callable] = None):
         self.context, self.is_trading_day, self.notify, self.clock = context, is_trading_day, notify, clock
         self.session_close = session_close     # date -> the session's close (ET, early closes included)
         self.record = record                   # the lead record's sessions: the brief's history and its grades
@@ -53,6 +54,8 @@ class BriefingsComponent:
         # snapshot_before_open): a NY AM brief written after the open never reads live, post-open data
         self.before_open = before_open
         self.corrections = corrections         # another record's sessions whose corrected closes regrade older briefs
+        # (market, session, price, level, tolerance), index points -> how often past sessions went that far, or {"why"}
+        self.reach = reach
         self.week_data = week_data
         self._week_try: Optional[datetime] = None
         self._why: dict = {}                   # slot id -> why its brief is not written (the Data health row says it)
@@ -161,7 +164,7 @@ class BriefingsComponent:
                         continue
                     try:
                         b = compose(kind, ctx, slot, session, record=self._record(), past=self.history(),
-                                    record_name=self.record_name() if self.record_name else None)
+                                    record_name=self.record_name() if self.record_name else None, reach=self.reach)
                     except ValueError as e:                # data stamped after the brief's own time: wait for a clean read
                         log.warning("briefing %s not written: %s", sid, e)
                         continue

@@ -114,6 +114,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 |---|---|
 | `trackrecord/component.py` | routes `/api/trackrecord` `/api/pastes`; hosted `trackrecord.json` `pastes.json`; plans and grades on branch `track-record` |
 | `trackrecord/backtest.py` | expected-move backtest from vol indexes |
+| `trackrecord/reach.py` | how often past sessions went as far as a level (the NY AM brief's odds); history in `reach.json`, recounted by `tools/verify_track.py` |
 | `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
 | `trackrecord/reactions.py` | first-touch reactions vs random strikes |
 | `trackrecord/score.py` | the plan and its grade |

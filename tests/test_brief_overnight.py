@@ -33,7 +33,7 @@ class TestRange(unittest.TestCase):
     def test_only_bars_ended_by_the_levels_time_since_the_reopen(self):
         on = context.overnight("NQ", ASOF.isoformat(), fetch=lambda m, tf: BARS)
         self.assertEqual(on, {"from": SUN_OPEN.astimezone(timezone.utc).isoformat(), "to": ASOF.astimezone(timezone.utc).isoformat(),
-                              "high": 120.0, "low": 100.0, "bars": 3, "continuous": False})
+                              "high": 120.0, "low": 100.0, "bars": 3, "continuous": False, "last": 115.0})
 
     def test_nothing_after_the_open_even_when_the_levels_are_later(self):
         late = datetime(2026, 12, 21, 10, 0, tzinfo=NY)

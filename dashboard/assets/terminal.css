@@ -424,6 +424,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .b2-lv span{font-size:var(--fs-base);font-weight:600;min-width:0}
 .b2-lv small{display:block;font-size:var(--fs-sm);font-weight:400;color:var(--ink3)}
 .b2-lv b{font:650 var(--fs-md) var(--mono);text-align:right}
+.b2-lv .b2-rch{font:600 var(--fs-sm) var(--mono);color:var(--ink2);text-align:left}
 .b2-lv em{display:block;font:normal var(--fs-sm) var(--mono);color:var(--ink3)}
 .b2-bar{position:relative;height:22px;margin-top:var(--sp-3);border-radius:var(--r-2);background:var(--panel2);border:1px solid var(--line)}
 .b2-band{position:absolute;top:0;bottom:0;background:rgba(var(--fg-rgb),.07);border-left:1px solid var(--line3);border-right:1px solid var(--line3)}

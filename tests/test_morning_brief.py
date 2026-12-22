@@ -194,10 +194,10 @@ class TestGrade(unittest.TestCase):
         self.assertEqual([(g["type"], g["hit"]) for g in got][:3], [("band", True), ("key_level", True), ("wall_holds", True)])
 
     def test_score_and_the_removal_flag(self):
-        rows = [{"type": "band", "hit": i < 4, "base": 0.6827} for i in range(20)] + [{"type": "key_level", "hit": True, "base": 0.6}] * 3
+        rows = [{"type": "band", "hit": i < 4, "base": 0.6827} for i in range(20)] + [{"type": "level_reach", "hit": True, "base": 0.6, "id": "a"}] * 3
         s = {r["type"]: r for r in morning.score(rows)}
         self.assertEqual((s["band"]["k"], s["band"]["n"], s["band"]["rate"], s["band"]["flagged"]), (4, 20, 0.2, True))
-        self.assertEqual((s["key_level"]["enough"], s["key_level"]["flagged"]), (False, False))
+        self.assertEqual((s["level_reach"]["enough"], s["level_reach"]["flagged"]), (False, False))
         self.assertEqual((s["wall_holds"]["n"], s["wall_holds"]["rate"]), (0, None))
 
 
@@ -221,7 +221,7 @@ class TestComponent(unittest.TestCase):
             p = c.payload()
             self.assertEqual(p["score"]["briefs"], 1)
             self.assertEqual({r["type"]: (r["k"], r["n"]) for r in p["score"]["rows"]},
-                             {"band": (1, 1), "regime_range": (0, 1), "key_level": (3, 3), "wall_holds": (2, 3)})
+                             {"band": (1, 1), "regime_range": (0, 1), "level_reach": (0, 0), "wall_holds": (2, 3)})
             self.assertEqual(p["latest"]["nyam"]["version"], 2)
             self.assertEqual([h["id"] for h in p["history"]], ["2026-11-16-nyam"])          # the score file is not a briefing
 
