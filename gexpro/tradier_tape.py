@@ -52,7 +52,9 @@ TRIES = 3                         # a contract that fails this often is recorded
 IN_A_ROW = 5                      # this many failures in a row end the run (the network, not one contract)
 TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
+FAMILY = {"NDX": ("NDX", "NDXP"), "QQQ": ("QQQ",), "SPX": ("SPX", "SPXW"), "SPY": ("SPY",)}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
+REREAD_S = 3600                   # a day read before its last chains were here is read again at most this often (90 s of disk)
 GONE_AFTER = 3                    # "symbol not found" answers for one expired expiry date before the rest are not asked
 _OCC = re.compile(r"^[A-Z]+(\d{2})(\d{2})(\d{2})[CP]")
 
@@ -91,6 +93,44 @@ def ticks(body: dict) -> list:
     return [] if d is None else d if isinstance(d, list) else [d]
 
 
+def day_volume(seen: dict, d: date) -> dict:
+    """What traded(seen=) noted, by product: {"SPX": {"volume", "zero": of it in contracts expiring on d, "through": the last
+    expiry, "at": when the older of its newest same-day and newest later chains was read ("": one of them never was)}}."""
+    of = {r: name for name, roots in FAMILY.items() for r in roots}
+    out = {name: {"volume": 0, "zero": 0, "through": d.isoformat(), "at": min(seen["at"].get((name, same), "") for same in (True, False))}
+           for name in FAMILY}
+    for sym, v in seen["vol"].items():
+        x, exp = out.get(of.get(re.match(r"[A-Z]*", sym).group())), expiry(sym)
+        if x is None or exp is None:
+            continue
+        x["volume"] += v
+        x["zero"] += v if exp == d else 0
+        x["through"] = max(x["through"], exp.isoformat())
+    return out
+
+
+def too_early(st: dict, d: date) -> list:
+    """The products without a chain of both kinds (expiring on d, and later) from after day d's close + 15 min (index and ETF
+    options trade to 16:15): their volumes are not the whole day's."""
+    need = (marketcal.rth_close_dt(d) + timedelta(minutes=15)).astimezone(timezone.utc).isoformat()
+    return [name for name in FAMILY if ((st.get("odte") or {}).get(name) or {}).get("at", "") < need]
+
+
+def zero_dte(st: Optional[dict], d: date) -> dict:
+    """The share of day d's option volume that was in contracts expiring that day, by product, in contracts:
+    {"day", "through": the last expiry counted, "roots": {"SPX": {"volume", "share"}, ...}}; {"day", "why"} when unknown.
+    A product whose last chains are from before the close is left out, never shown as the day."""
+    out, got = {"day": d.isoformat()}, (st or {}).get("odte")
+    if not got or not any(x["volume"] for x in got.values()):
+        return dict(out, why=(st or {}).get("why") or "that day's option volumes have not been read yet")
+    early = too_early(st, d)
+    rows = {n: x for n, x in got.items() if x["volume"] and n not in early}
+    if not rows:
+        return dict(out, why="not every option chain was saved again after that day's close, so its volumes are not complete")
+    return dict(out, through=max(x["through"] for x in rows.values()),
+                roots={n: {"volume": round(x["volume"]), "share": round(x["zero"] / x["volume"], 4)} for n, x in rows.items()})
+
+
 def next_session(d: date) -> date:
     x = d + timedelta(days=1)
     while not marketcal.is_trading_day(x):
@@ -98,12 +138,17 @@ def next_session(d: date) -> date:
     return x
 
 
-def traded(raw_root: Path, day: date) -> dict:
+def traded(raw_root: Path, day: date, seen: Optional[dict] = None) -> dict:
     """{option symbol: (underlying folder, chain volume)} for contracts with volume > 0 in the chain responses saved
     from that day's open to the next session's open: evening, night and weekend chains still carry that day's volume
     (the app first saved Tradier chains on Sunday 6 Dec, so Friday 4 Dec's volumes are in Sunday's folder). The
-    largest volume seen counts."""
+    largest volume seen counts.
+    From the next session's overnight open (20:15 ET the evening before it) a chain can already carry that session's
+    volume (SPXW 7390 call of 21 Dec 2026: 2,058 on Friday evening, 333 on Sunday night, 3,745 on Monday at 9:20). The
+    contract list keeps those chains, as it always has; `seen`, when given ({"vol": {}, "at": {}}, for day_volume()), stops
+    there: the largest volume of each contract and the newest chain's time by (product, expires that day)."""
     start, end = marketcal.rth_open_dt(day), marketcal.rth_open_dt(next_session(day))
+    overnight, of = marketcal.option_trade_window(next_session(day))[0], {r: name for name, roots in FAMILY.items() for r in roots}
     folders, x = [], day
     while x <= end.date():
         folders.append(x.strftime("%Y%m%d"))
@@ -123,6 +168,13 @@ def traded(raw_root: Path, day: date) -> dict:
                 if body is None or head.get("status") != 200 or not head.get("path", "").endswith("/options/chains")                         or not start <= at < end:
                     continue
                 rows = ((json.loads(body).get("options") or {}).get("option")) or []
+                for o in (rows if isinstance(rows, list) else [rows]) if seen is not None and at < overnight else []:
+                    exp = expiry(o["symbol"])
+                    if o.get("root_symbol") in ROOTS and exp:
+                        key = (of[o["root_symbol"]], exp == day)
+                        seen["at"][key] = max(seen["at"].get(key, ""), at.astimezone(timezone.utc).isoformat())
+                        if (o.get("volume") or 0) > seen["vol"].get(o["symbol"], 0):
+                            seen["vol"][o["symbol"]] = o["volume"]
                 for o in rows if isinstance(rows, list) else [rows]:
                     v = o.get("volume") or 0
                     if v > 0 and o.get("root_symbol") in ROOTS and v > out.get(o["symbol"], ("", 0))[1]:
@@ -239,13 +291,18 @@ class TradierTape:
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
                         self._requeue(st)
                     if "want" in st and not st.get("settled") and now >= settles(d) and st["status"] != "missed":
-                        self._settle(st, self._traded(d))
+                        self._settle(st, self._read(st, d))
                         if st["status"] == "no chain":
                             st["why"] = self._why_none(d)
+                    elif "want" in st and not st.get("settled") and d == self.window(now)[-1] and too_early(st, d) \
+                            and self.clock() - st.get("read_at", 0) >= REREAD_S:
+                        # the newest day was read before a chain from after its close was here (the PC was off at the
+                        # close, or the day was kept before "odte" was): its volumes are not the full day's yet
+                        self._settle(st, self._read(st, d), final=False)
                     if st["status"] in ("done", "missed", "no chain"):
                         continue
                     if "want" not in st:
-                        st["want"] = {s: [u, v] for s, (u, v) in self._traded(d).items()}
+                        st["want"] = {s: [u, v] for s, (u, v) in self._read(st, d).items()}
                         st["settled"] = now >= settles(d)
                     if not st["want"]:
                         st.update(status="no chain", why=self._why_none(d))
@@ -296,6 +353,10 @@ class TradierTape:
             self._save()
             return dict(self.state)
 
+    def zero_dte(self, d: date) -> dict:
+        """Day d's 0DTE share of the option volume, from the volumes this component already keeps."""
+        return zero_dte(self.state["days"].get(d.isoformat()), d)
+
     @staticmethod
     def _failed(st: dict, sym: str, vol: float, in_a_row: int, e: Exception) -> int:
         """One failed try: TRIES of them record the contract as failed; IN_A_ROW in a row end the run."""
@@ -308,11 +369,19 @@ class TradierTape:
             raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
         return in_a_row
 
-    def _traded(self, d: date) -> dict:
+    def _read(self, st: dict, d: date) -> dict:
+        """_traded(), noting the time and the day's volume by product."""
+        seen: dict = {"vol": {}, "at": {}}
+        st["read_at"] = self.clock()
+        out = self._traded(d, seen)
+        st["odte"] = day_volume(seen, d)
+        return out
+
+    def _traded(self, d: date, seen: Optional[dict] = None) -> dict:
         """traded() over this PC's own chains and the cloud captures' (the larger volume of a contract counts): a day
         the PC was off still gets its tape when the PC is back within TAPE_DAYS."""
-        out = traded(self.raw_root, d)
-        for s, (u, v) in traded(self.cloud_root, d).items():
+        out = traded(self.raw_root, d, seen)
+        for s, (u, v) in traded(self.cloud_root, d, seen).items():
             if v > out.get(s, ("", 0))[1]:
                 out[s] = (u, v)
         return out
@@ -321,16 +390,17 @@ class TradierTape:
         return ("Tradier refused the key that day, so no chain was saved" if refused(self.raw_root, d)
                 else "no Tradier chain was saved on this PC that day")
 
-    def _settle(self, st: dict, final: dict) -> None:
-        """The day's chain window is complete: add the contracts first seen since, and raise each chain volume to its
-        final value (a fetched contract's ticks were complete already: they are fetched after the close)."""
-        for s, (u, v) in final.items():
+    def _settle(self, st: dict, seen: dict, final: bool = True) -> None:
+        """The day's chain window is complete (final), or a later chain of it arrived: add the contracts first seen since,
+        and raise each chain volume to its final value (a fetched contract's ticks were complete already: they are
+        fetched after the close)."""
+        for s, (u, v) in seen.items():
             old = st["want"].get(s)
             if old is None or v > old[1]:
                 st["want"][s] = [u, v]
                 if s in st["done"] and st["done"][s][0] is not None:
                     st["done"][s][2] = v
-        st["settled"] = True
+        st["settled"] = st.get("settled") or final
         new = [s for s in st["want"] if s not in st["done"]]
         if new:
             st.pop("why", None)

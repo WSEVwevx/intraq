@@ -347,9 +347,22 @@ function briefMarket2(m, grades, kind, session){
     <ul class="b2-ul">${m.changes.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
     <div class="eyebrow b2-eb">${kind === "asia" || yGap(m.yesterday, session) ? "Last session, graded" : "Yesterday, graded"}</div>
     <p class="b2-p">${m.yesterday ? esc(m.yesterday.text) : "No earlier session in the track record yet."}</p>
+    ${briefPos(m.positioning)}
     ${g.length ? `<div class="eyebrow b2-eb">This brief, graded after the close</div><div class="b2-gr">${g.map(x => `<span class="trk-tag ${x.hit ? "good" : "bad"}">${x.hit ? "✓" : "✗"} ${B2_TAG[x.type] || esc(x.type)}</span>`).join("")}</div>` : ""}
     ${m.stale ? `<div class="expl c-warn">${esc(m.stale)}</div>` : ""}</section>`;
 }
+// who holds what (briefings/backdrop.py): each CFTC group's place in its own last 3 years, and how much of the last session's
+// option volume expired that day. Absent on a brief rebuilt after the open and on briefs written before 22 Dec 2026
+function briefPos(p){
+  if(!p) return "";
+  const c = p.cftc, z = p.zero_dte, bar = (cls, w, tip) => `<span class="b2-g ${cls}" title="${esc(tip)}"><i style="${w}"></i></span>`;
+  const whole = v => (v < 0 ? "−" : "+") + num(Math.abs(v), 0), th = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : {1: "st", 2: "nd", 3: "rd"}[n % 10] || "th");
+  const rows = !c ? "" : c.why ? `<div class="b2-why">CFTC report unavailable: ${esc(c.why)}</div>` : c.groups.map(g => `<div><span>${esc(g.name)}</span>${bar("at", `left:${g.rank}%`, `Net position higher than in ${g.rank}% of the ${c.weeks} weeks before it`)}<b>${whole(g.net)}<em>${whole(g.change)} wk · ${th(g.rank)} pct</em></b></div>`).join("");
+  const odte = !z ? "" : z.why ? `<div class="b2-why">0DTE share unavailable: ${esc(z.why)}</div>` : z.rows.map(r => `<div><span>${esc(r.root)} volume in 0DTE</span>${bar("fill", `width:${(100 * r.share).toFixed(1)}%`, `${num(r.volume, 0)} contracts traded`)}<b>${num(100 * r.share, 0)}%<em>of ${big(r.volume)}</em></b></div>`).join("");
+  const src = [c && !c.why ? `CFTC futures positions as of ${briefDay(c.asof)}, ranked against the ${c.weeks} weeks before` : "", z && !z.why ? `Option volume of ${briefDay(z.day)}, expiries through ${briefDay(z.through)} (Tradier)` : ""].filter(Boolean).map(esc).join("<br>");
+  return `<div class="eyebrow b2-eb">Positioning</div><div class="b2-pos">${rows}${odte}</div>${src ? `<div class="expl">${src}</div>` : ""}`;
+}
+const big = v => v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e3 ? num(v / 1e3, 0) + "K" : num(v, 0);
 // one line for where every number comes from: "NDX+QQQ (9:01 AM) and SPX+SPY (9:01 AM) options, 15-min delayed; ..."
 function briefData(ms){
   const p = ms.map(m => /^(.+) options, (.+), calculated (.+) ET; (.+)$/.exec(m.data || ""));
@@ -412,9 +425,10 @@ function renderBriefings(){
   $("briefCal").innerHTML = (b.calendar || []).map(c => c.unavailable || v2 && !(c.items || []).length   // an empty calendar is one line, not a section
     ? `<div class="expl" style="margin-top:${c === b.calendar[0] ? 0 : 10}px"><b class="c-ink2">${esc(c.title.replace(" (ET)", ""))}:</b> ${c.unavailable ? `unavailable: ${esc(c.unavailable)}.` : "no high- or medium-impact events."}</div>`
     : `<div class="head" style="margin:${c === b.calendar[0] ? 0 : 18}px 0 6px"><h2>${esc(c.title)}</h2></div>`
-    + ((c.items || []).map(e => `<div class="bev${oneDay ? " today" : ""}"><span class="tm">${oneDay ? "" : esc(e.day) + " "}${esc(e.clock)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span><span>${esc(e.title)} <span class="c-ink3 mono-sm">${esc(e.country)}</span></span><span class="fp">${esc(e.detail || "")}</span></div>`).join("")
+    + ((c.items || []).map(e => `<div class="bev${oneDay ? " today" : ""}"><span class="tm">${oneDay ? "" : esc(e.day) + " "}${esc(e.clock)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span><span>${esc(e.title)} <span class="c-ink3 mono-sm">${esc(e.country)}</span></span><span class="fp">${e.result ? `<span class="res">${actualHtml(e.result, true)}</span>` : ""}${esc(e.detail || "")}</span></div>`).join("")
        || `<div class="expl mt-0">No high- or medium-impact events.</div>`)
     + (c.history ? `<div class="expl">${esc(c.history)}</div>` : "")).join("")
+    + ((b.also || []).length ? `<div class="b2-also">${b.also.map(x => `<div><span class="eyebrow">${esc(x.label)}</span><p>${esc(x.text)}</p></div>`).join("")}</div>` : "")
     + (v2 ? `<div class="expl">${esc(briefData(b.markets))}</div>` : "");       // where the numbers come from, once
   $("briefPostsTitle").textContent = v2 ? "How the NY AM brief has scored" : (b.posts || {}).title || "Market-moving posts";
   $("briefPosts").innerHTML = v2 ? briefScore(brief.score) : ((b.posts || {}).items || []).map(x => `<div class="bpost"><div class="meta"><b class="c-ink2">${esc(x.clock)} ET</b>${x.tone ? `<span class="tone ${esc(x.tone)}">${esc(x.tone)}</span>` : ""}${(x.words || []).map(w => `<span class="mw">${esc(w)}</span>`).join("")}${x.url ? `<a href="${link(x.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>${esc(x.text)}</div>`).join("")
@@ -529,6 +543,7 @@ async function loadMacro(){
   catch(e) { macro = macro ? Object.assign(macro, {offline: true}) : {error: offline()}; }
   if(macro.refreshing && ++macroTries < 6) macroT = setTimeout(loadMacro, 4000); else macroTries = 0;    // read behind the page: ask again shortly
   if(page === "news") renderNews();
+  if(page === "library") drawLive();
 }
 const dayS = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
 const etStamp = iso => new Date(iso).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}) + " ET";
@@ -619,9 +634,15 @@ function resultOf(e){
 function resultHtml(e, now){
   if(e.country !== "USD" || !(e.impact === "High" || e.impact === "Medium") || !(e.forecast || e.previous) || Date.parse(e.time) > now || !macro || !macro.results) return "";
   const r = resultOf(e);
-  if(!r || r.status !== "matched") return `<i title="${esc(r ? r.why : macro.results.error || "not read since the release")}">${r && r.status === "unmatched" ? "result not matched" : "result pending"}</i> · `;
-  const s = r.surprise, show = s != null && r.forecast === (e.forecast || ""), dp = Math.max(...[r.actual, r.forecast].map(t => (String(t).split(".")[1] || "").replace(/\D/g, "").length));
-  return `A <b class="act">${esc(r.actual)}</b>${show ? ` <span title="actual less forecast">(${s === 0 ? "as forecast" : `${s > 0 ? "+" : s < 0 ? "−" : ""}${num(Math.abs(s), dp)}${esc(r.unit)} vs F`})</span>` : ""} · `;
+  if(!r || r.status !== "matched") return actualHtml({why: r ? r.why : macro.results.error || "not read since the release", unmatched: r && r.status === "unmatched"}) + " · ";
+  return actualHtml(Object.assign({}, r, {surprise: r.forecast === (e.forecast || "") ? r.surprise : null})) + " · ";
+}
+// r: {actual, surprise, unit, forecast} or {why, unmatched}. News and the briefs (briefings/backdrop.py) print it the same way
+// frozen: a brief keeps what it knew when it was written, so it never says "pending"
+function actualHtml(r, frozen){
+  if(r.actual == null) return `<i title="${esc(r.why)}">${frozen ? "no result when written" : r.unmatched ? "result not matched" : "result pending"}</i>`;
+  const s = r.surprise, dp = Math.max(...[r.actual, r.forecast].map(t => (String(t || "").split(".")[1] || "").replace(/\D/g, "").length));
+  return `A <b class="act">${esc(r.actual)}</b>${s != null ? ` <span title="actual less forecast">(${s === 0 ? "as forecast" : `${s > 0 ? "+" : "−"}${num(Math.abs(s), dp)}${esc(r.unit)} vs F`})</span>` : ""}`;
 }
 function renderNews(){
   const opt = (id, cur, items, key) => {
@@ -848,6 +869,7 @@ function render(){
   renderTicker();
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
+  if(page === "library"){ drawLive(); if(libLesson === "heatmap") libHeatmap(); }
   if(page === "cockpit"){ if(ckHm && ckHm._key === market) renderCockpit(); else { CKC.reset(); loadCockpit(); } }
   if(page === "heatmap" && HMC.key !== market + hmTf){ HMC.reset(); loadHeatmap(); }
   $("foot").innerHTML = `Model estimates from ${esc(provName(s.provider || w.provider))} ${opts} options (${liveVol(s) ? `each strike's implied vol from today's live option trades${s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.chain === "occ+lse" ? `each strike's implied vol from the previous session's smile${s.smile && s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.backup ? "VIX-family volatility, no option quotes" : s.chain === "tradier" ? `your Tradier quotes, ${s.ref_quality === "RT" ? "real-time" : "not shown to be real-time"}, IV solved from each quote` : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"}) and end-of-day open interest, assuming dealers are long calls and short puts.
@@ -1681,7 +1703,7 @@ const HELP = {
     body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. About one day in three, price leaves the cone.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
   briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
-    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close (with the futures' overnight high-low in expected moves, from Yahoo's 1-minute bars, which run about 10 minutes behind), the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's) and today's US releases. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
+    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close (with the futures' overnight high-low in expected moves, from Yahoo's 1-minute bars, which run about 10 minutes behind), the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's), who holds what, and today's US releases with the results already out, the auctions, the Fed and large reports. <b>Positioning</b>: the mark on each bar is the group's place among its own last 156 weeks (left = its shortest, right = its longest); "volume in 0DTE" is the share of the last session's option contracts that expired that same day, among the expiries the app reads (about 45 days); it needs this PC's Tradier chains. None of it is graded. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
   regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
@@ -2132,6 +2154,7 @@ function renderLibrary(){
     <h2 class="lib-title">${esc(L.title)}</h2>
     <div class="lib-one">${esc(L.oneLiner)}</div>
     <div class="lib-body">${body}</div>
+    ${LIVE[L.id] ? `<figure class="lib-live" id="libLive" data-l="${esc(L.id)}"></figure>` : ""}
     ${L.points ? `<div class="lib-key"><div class="eyebrow">Key points</div><ul>${L.points.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     ${L.example ? `<div class="lib-ex"><div class="eyebrow">Example</div><p>${esc(L.example)}</p></div>` : ""}
     ${L.gex ? `<button class="btn ghost lib-try" data-p="${esc(L.gex[0])}">Try it in INTRAQ: ${esc(L.gex[1])} →</button>` : ""}
@@ -2141,6 +2164,7 @@ function renderLibrary(){
     <div class="lib-nav">${prev ? `<button class="btn ghost" data-l="${esc(prev.id)}">← ${esc(prev.title)}</button>` : "<span></span>"}
       <button class="btn ghost" id="libMark">${libRead.has(L.id) ? "✓ Read" : "Mark as read"}</button>
       ${next ? `<button class="btn" data-l="${esc(next.id)}">${esc(next.title)} →</button>` : `<span></span>`}</div>`;
+  if(LIVE[L.id]){ drawLive(); if(L.id === "term-structure") loadMacro(); if(L.id === "heatmap") libHeatmap(); }
   [...$("libArticle").querySelectorAll(".lib-nav [data-l]")].forEach(b => b.onclick = () => { libRead.add(L.id); saveRead(); openLesson(b.dataset.l); });
   $("libMark").onclick = () => { libRead.has(L.id) ? libRead.delete(L.id) : libRead.add(L.id); saveRead(); renderLibrary(); };
   [...$("libArticle").querySelectorAll(".lib-links [data-g]")].forEach(b => b.onclick = () => openGlossary(b.dataset.g));
@@ -2155,6 +2179,113 @@ function renderLibrary(){
     const why = qz.querySelector(".why"); why.hidden = false; why.innerHTML = `<b>${right ? "Correct." : "Not quite."}</b> ${esc(L.quiz.why)}`;
     if(right){ libRead.add(L.id); saveRead(); libRight.add(L.id); saveRight(); $("libMark").textContent = "✓ Read"; renderLibHead(); }
   });
+}
+// ---------- Library: one live figure in six lessons (owner, STOP 2 B3, 19 Dec 2026), drawn from what the page already loaded
+// for the market shown, with its time. Each builder returns {svg, text, at} or {why}: never an example standing in for data.
+const LIVE = (() => {
+  const W = 480, n0 = v => num(v, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const box = (h, label, inner) => `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${inner}</svg>`;
+  const T = (x, y, t, c = "", a = "middle") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${c ? ` style="fill:${c}"` : ""}>${esc(t)}</text>`;
+  const V = (x, a, b, c, dash) => `<line x1="${x.toFixed(1)}" y1="${a}" x2="${x.toFixed(1)}" y2="${b}" stroke="${c}" stroke-width="1.5"${dash ? ` stroke-dasharray="4 3"` : ""}/>`;
+  const read = w => {
+    const r = w && w.result, s = r && r.summary;
+    if(!s || s.status === "UNAVAILABLE") return {why: w ? `${w.market}'s levels are not calculated yet` : "no levels are loaded yet"};
+    const L = r.mapped || s, mp = (r.mapped || {}).mapping || {}, f = mp.factor || 1, o = mp.offset || 0, p = v => v == null ? null : typeof v === "object" ? v.price : v;
+    const em = (L.extras || {}).expected_move || {};
+    return {r, s, L, em, fut: k => k * f + o, px: L.futures_equiv_of_ref != null ? L.futures_equiv_of_ref : s.ref_price * f + o, day: em.daily_points_fut || em.daily_points, zg: p(L.zero_gamma), cw: p(L.call_wall), pw: p(L.put_wall), at: s.asof};
+  };
+  // two labels closer than `gap` go to opposite sides of their lines
+  const pair = (xa, xb) => Math.abs(xa - xb) > 90 ? ["middle", "middle"] : xa <= xb ? ["end", "start"] : ["start", "end"];
+  const zero = w => {
+    const q = read(w); if(q.why) return q;
+    const P = (q.r.profile || []).map(x => [q.fut(x.price), x.net]);
+    if(P.length < 10) return {why: "the gamma curve was not saved with this calculation"};
+    if(q.zg == null) return {why: "there is no zero-gamma crossing near price now"};
+    const x0 = P[0][0], x1 = P[P.length - 1][0], mx = Math.max(...P.map(x => Math.abs(x[1]))) || 1, X = v => 10 + (W - 20) * (v - x0) / (x1 - x0), Y = v => 86 - 56 * v / mx;
+    const half = (sgn, c) => `<polygon points="${P.map(x => `${X(x[0]).toFixed(1)},${Y(sgn * x[1] > 0 ? x[1] : 0).toFixed(1)}`).join(" ")} ${X(x1)},86 ${X(x0)},86" fill="${c}" opacity=".22"/>`;
+    const a = X(clamp(q.zg, x0, x1)), b = X(clamp(q.px, x0, x1)), [sa, sb] = pair(a, b), d = q.px - q.zg, side = d >= 0 ? "above" : "below";
+    return {at: q.at, svg: box(172, `Gamma by price: zero gamma ${num(q.zg)}, price ${num(q.px)}`, half(1, "var(--pos)") + half(-1, "var(--neg)")
+        + `<line x1="10" y1="86" x2="${W - 10}" y2="86" stroke="var(--line3)"/><polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${P.map(x => `${X(x[0]).toFixed(1)},${Y(x[1]).toFixed(1)}`).join(" ")}"/>`
+        + V(a, 18, 146, "var(--zg)", true) + V(b, 18, 146, "var(--ink)") + T(a, 160, `zero gamma ${n0(q.zg)}`, "var(--zg)", sa) + T(b, 12, `price ${n0(q.px)}`, "var(--ink)", sb)),
+      text: `Zero gamma ${num(q.zg)}. Price ${num(q.px)} is ${q.day ? `${num(Math.abs(d) / q.day, 1)} expected moves` : `${n0(Math.abs(d))} pts`} ${side} it: ${{POSITIVE: "positive", NEGATIVE: "negative"}[q.s.regime] || "balanced"} gamma.`};
+  };
+  const walls = w => {
+    const q = read(w); if(q.why) return q;
+    if(q.cw == null && q.pw == null) return {why: "no wall stands out in this calculation"};
+    const near = [q.cw, q.pw, q.px].filter(v => v != null), pad = Math.max(q.day || 0, (Math.max(...near) - Math.min(...near)) * .15, q.px * .004), lo = Math.min(...near) - pad, hi = Math.max(...near) + pad;
+    // the index strikes and the ETF's mapped ones, summed into 48 equal price steps
+    const n = 48, B = Array.from({length: n}, () => [0, 0]);
+    for(const x of q.r.by_strike || []){ const i = Math.floor(n * (q.fut(x.strike) - lo) / (hi - lo)); if(i >= 0 && i < n){ B[i][0] += x.call; B[i][1] += x.put; } }
+    const mx = Math.max(...B.map(b => Math.max(b[0], -b[1])));
+    if(!(mx > 0)) return {why: "no strike near price carries gamma in this calculation"};
+    const X = v => 10 + (W - 20) * (v - lo) / (hi - lo), bw = (W - 20) / n, h = v => 54 * Math.abs(v) / mx, mark = (v, t, c, y) => v == null ? "" : V(X(v), 22, 150, c, true) + T(clamp(X(v), 60, W - 60), y, `${t} ${n0(v)}`, c);
+    return {at: q.at, svg: box(172, `Call gamma up, put gamma down, by strike: call wall ${num(q.cw)}, put wall ${num(q.pw)}`, B.map((b, i) => { const x = (10 + i * bw + .8).toFixed(1), z = (bw - 1.6).toFixed(1);
+        return `<rect x="${x}" y="${(86 - h(b[0])).toFixed(1)}" width="${z}" height="${h(b[0]).toFixed(1)}" fill="var(--pos)"/><rect x="${x}" y="86" width="${z}" height="${h(b[1]).toFixed(1)}" fill="var(--neg)"/>`; }).join("")
+        + `<line x1="10" y1="86" x2="${W - 10}" y2="86" stroke="var(--line3)"/>` + V(X(q.px), 22, 150, "var(--ink)") + mark(q.cw, "call wall", "var(--pos)", 14) + mark(q.pw, "put wall", "var(--neg)", 164)),
+      text: `${[q.cw == null ? "" : `Call wall ${num(q.cw)}, ${n0(Math.abs(q.cw - q.px))} pts ${q.cw >= q.px ? "above" : "below"} price`, q.pw == null ? "" : `put wall ${num(q.pw)}, ${n0(Math.abs(q.pw - q.px))} pts ${q.pw >= q.px ? "above" : "below"}`].filter(Boolean).join("; ")}. Price ${num(q.px)} is the solid line. Each bar adds the strikes in ${n0((hi - lo) / n)} points, so a wall, one strike, need not be the tallest bar.`};
+  };
+  const move = w => {
+    const q = read(w); if(q.why) return q;
+    const e = q.em, a = e.anchor_fut != null ? e.anchor_fut : e.anchor, wk = e.weekly_points_fut || e.weekly_points;
+    if(a == null || !q.day) return {why: "the expected move could not be calculated"};
+    const top = 1.15 * Math.max(wk || 0, q.day, Math.abs(q.px - a)), X = v => W / 2 + (W / 2 - 10) * (v - a) / top;
+    const bell = Array.from({length: 61}, (_, i) => { const z = -3 + i / 10; return [a + z * q.day, 96 - 70 * Math.exp(-z * z / 2)]; }).filter(p => Math.abs(p[0] - a) <= top);
+    const inside = bell.filter(p => Math.abs(p[0] - a) <= q.day * 1.0001), pts = L => L.map(p => `${X(p[0]).toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    const wkBar = wk ? `<line x1="${X(a - wk).toFixed(1)}" y1="132" x2="${X(a + wk).toFixed(1)}" y2="132" stroke="var(--ink3)" stroke-width="3"/>` + T(W / 2, 150, `to ${dayN(e.weekly_expiry)}: ±${n0(wk)} pts`, "var(--ink2)") : "";
+    return {at: q.at, svg: box(158, `Expected move ${num(a - q.day)} to ${num(a + q.day)}`, `<polygon points="${X(a - q.day).toFixed(1)},96 ${pts(inside)} ${X(a + q.day).toFixed(1)},96" fill="var(--pos)" opacity=".22"/><polyline points="${pts(bell)}" fill="none" stroke="var(--ink)" stroke-width="2"/><line x1="10" y1="96" x2="${W - 10}" y2="96" stroke="var(--line3)"/>`
+        + V(X(a - q.day), 50, 100, "var(--pos)", true) + V(X(a + q.day), 50, 100, "var(--pos)", true) + T(X(a - q.day), 114, n0(a - q.day), "var(--pos)") + T(X(a + q.day), 114, n0(a + q.day), "var(--pos)") + V(X(q.px), 14, 96, "var(--ink)") + T(clamp(X(q.px), 50, W - 50), 10, `price ${n0(q.px)}`, "var(--ink)") + wkBar),
+      text: `${e.session ? dayN(e.session) + ": " : ""}±${n0(q.day)} pts around ${num(a)} (${e.anchor_label || "the anchor"}), from ${num(100 * e.daily_iv, 1)}% implied volatility. The shaded part is one expected move each way.`};
+  };
+  const odte = w => {
+    const q = read(w); if(q.why) return q;
+    const b = q.L.by_dte_bucket || {}, K = ["0DTE", "1DTE", "2-7D", "8-30D", "31D+"], v = K.map(k => (b[k] || {}).abs || 0), sum = v.reduce((a, x) => a + x, 0);
+    if(!sum) return {why: "gamma by expiry was not saved with this calculation"};
+    const exp = Object.keys(q.L.by_expiry || {}).sort()[0], name = ["0DTE", "1 day", "2-7 days", "8-30 days", "over 30"], op = [1, .62, .44, .3, .18];
+    let x = 10;
+    const bars = v.map((a, i) => { const z = (W - 20) * a / sum, at = x; x += z;
+      return `<rect x="${at.toFixed(1)}" y="30" width="${Math.max(0, z - 1.5).toFixed(1)}" height="46" fill="var(--${i ? "ink2" : "prompt"})" opacity="${i ? op[i] : 1}"/>${z > 62 ? T(at + z / 2, 94, name[i], "var(--ink3)") + T(at + z / 2, 110, num(100 * a / sum, 0) + "%", "var(--ink)") : ""}`; }).join("");
+    return {at: q.at, svg: box(118, `Share of total gamma by days to expiry: 0DTE ${num(100 * v[0] / sum, 0)}%`, bars + T(10, 20, `0DTE ${num(100 * v[0] / sum, 1)}% of all gamma`, "var(--prompt)", "start")),
+      text: v[0] ? `Options expiring ${exp ? dayN(exp) : "in this session"} hold ${num(100 * v[0] / sum, 1)}% of the gamma counted, calls and puts added. It is a share of open positions, not of today's trading.` : "No contract in this calculation expires in this session."};
+  };
+  const curve = (w, mc) => {
+    const c = mc && mc.vix && mc.vix.curve, v = c && ["9D", "30D", "3M"].map(k => c.values[k] && c.values[k].value);
+    if(!c || v.some(x => x == null)) return {why: mc ? (mc.vix || {}).error || mc.error || "one of the three VIX indexes did not answer" : "reading the VIX indexes"};
+    const inv = [c.r_9d_30d, c.r_30d_3m].some(r => r && r.state === "inverted");
+    return {at: c.asof, svg: curveSvg(v, inv), src: "Yahoo, delayed", text: `S&P 500 implied volatility: ${num(v[0], 1)}% for 9 days, ${num(v[1], 1)}% for 30 days, ${num(v[2], 1)}% for 3 months. The curve is ${inv ? "inverted: the near term is priced as the riskier part" : "normal: later dates cost more"}.`};
+  };
+  const heat = (w, mc, h) => {
+    if(!h || h.why) return {why: h ? h.why : "reading the heatmap"};
+    const C = (h.columns || []).filter(c => !c.rel && c.v && c.v.length).slice(-48), K = h.candles || [];
+    if(C.length < 6 || !K.length) return {why: "fewer than 6 snapshots are saved for this chart"};
+    const f = c => c.f != null ? [c.f, c.o || 0] : [h.factor, h.offset || 0], bars = K.filter(k => k[0] >= C[0].t), last = (bars.length ? bars : K).slice(-1)[0][4];
+    const span = Math.max(last * .008, ...bars.map(k => Math.max(k[2] - last, last - k[3]) * 1.3)), lo = last - span, hi = last + span, y = p => 10 + 130 * (1 - (p - lo) / (2 * span)), cw = (W - 80) / C.length;
+    // every band at its own two price edges (base is the first band's centre, gexsys/ladder.py), with the mapping saved with its snapshot
+    const cell = C.flatMap((c, i) => { const [a, o] = f(c); return c.v.map((g, j) => [i, g, Math.max(lo, (c.base + (j - .5) * c.w) * a + o), Math.min(hi, (c.base + (j + .5) * c.w) * a + o)]).filter(q => q[1] && q[3] > q[2]); });
+    const mx = Math.max(...cell.map(q => Math.abs(q[1]))) || 1, x = t => { const i = C.findIndex(c => c.t > t), at = i < 0 ? C.length : i < 1 ? 0 : i - 1 + (t - C[i - 1].t) / (C[i].t - C[i - 1].t); return 10 + at * cw; };
+    return {at: new Date(C[C.length - 1].t * 1000).toISOString(), svg: box(160, `Dealer gamma by price and time, last ${C.length} snapshots`, cell.map(([i, g, p0, p1]) => `<rect x="${(10 + i * cw).toFixed(1)}" y="${y(p1).toFixed(1)}" width="${(cw + .3).toFixed(1)}" height="${(y(p0) - y(p1) + .3).toFixed(1)}" fill="var(--${g > 0 ? "pos" : "neg"})" opacity="${(.06 + .8 * Math.sqrt(Math.abs(g) / mx)).toFixed(2)}"/>`).join("")
+        + `<polyline fill="none" stroke="var(--ink)" stroke-width="1.8" points="${bars.map(k => `${x(k[0]).toFixed(1)},${y(k[4]).toFixed(1)}`).join(" ")}"/>` + T(W - 64, y(last) + 4, n0(last), "var(--ink)", "start") + T(10, 156, etStamp(new Date(C[0].t * 1000).toISOString()), "var(--ink3)", "start") + T(W - 70, 156, etStamp(new Date(C[C.length - 1].t * 1000).toISOString()), "var(--ink3)", "end")),
+      text: `The last ${C.length} snapshots around price ${num(last)}: blue bands are positive gamma (hedging slows price), orange bands negative (hedging adds to it).`};
+  };
+  return {"zero-gamma": zero, "walls": walls, "implied-volatility": move, "zero-dte": odte, "term-structure": curve, "heatmap": heat};
+})();
+let libHeat = null;            // {key, at, data}: the heatmap lesson's own read; the Heatmap page's data is only its first picture
+async function libHeatmap(){
+  const key = market + hmTf;
+  if(libHeat && libHeat.key === key && Date.now() - libHeat.at < 5 * 60 * 1000) return;
+  libHeat = {key, at: Date.now(), data: libHeat && libHeat.key === key ? libHeat.data : null};
+  let d = null, why = "";
+  try { const r = await fetchFresh(hmUrl()); if(r.ok) d = await r.json(); else why = `the heatmap answered HTTP ${r.status}`; } catch(e) { why = offline(); }
+  if(libHeat.key !== key) return;
+  // a failed read keeps the last good figure, whose time is shown, and is tried again at the next refresh
+  if(d) libHeat.data = d; else { libHeat.at = 0; if(!libHeat.data || libHeat.data.why) libHeat.data = {why}; }
+  drawLive();
+}
+function drawLive(){
+  const el = $("libLive");
+  if(!el || !LIVE[el.dataset.l]) return;
+  const id = el.dataset.l, key = market + hmTf;
+  const f = LIVE[id](data && data.workers.find(w => w.market === market && w.result) || (data ? {market} : null), macro, libHeat && libHeat.key === key && libHeat.data && !libHeat.data.why ? libHeat.data : hm && hm._key === key ? hm : libHeat && libHeat.key === key ? libHeat.data : null);
+  el.innerHTML = `<figcaption><span class="eyebrow">On the site now${id === "term-structure" ? "" : ` · ${esc(market)}`}</span><span>${f.why ? "" : esc(etStamp(f.at)) + (f.src ? ` · ${esc(f.src)}` : "")}</span></figcaption>${f.why ? `<p>Live figure unavailable: ${esc(f.why)}.</p>` : `${f.svg}<p>${esc(f.text)}</p>`}`;
 }
 $("libSearch").addEventListener("input", renderLibrary);
 
@@ -5217,7 +5348,7 @@ setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current
 setInterval(() => { if(page === "news") renderNews(); }, 60000);   // keep countdowns current
-setInterval(() => { if(page === "news") loadMacro(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
+setInterval(() => { if(page === "news" || (page === "library" && libLesson === "term-structure")) loadMacro(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
 setInterval(() => { if(page === "briefings") loadBriefings(); }, STATIC ? 5 * 60 * 1000 : 60000);
 setInterval(() => { if(page === "indicator") loadIndicator(); }, STATIC ? 5 * 60 * 1000 : 15000);   // pick up code edits
 window.addEventListener("resize", () => { if(data) render(); if(page === "track") renderTrack(); });

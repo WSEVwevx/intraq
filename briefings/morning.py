@@ -10,6 +10,8 @@ Five blocks, in this order:
                  trade overnight (NDX, QQQ), so the levels are the close's quotes
   4. events      today's scheduled US releases; how event days ranged, once enough of them are graded
   5. yesterday   the previous session's plan as the Track record graded it
+Beside them, as context and never graded (backdrop.py): today's results, auctions, the Fed and large reports under the
+events, and each market's positioning (CFTC groups, 0DTE share of the last session's volume).
 
 Rules fixed before any brief was graded:
   MIN = 20       a historical figure is printed only from 20 graded sessions (or touches); below that the brief
@@ -42,6 +44,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Optional
 
+from . import backdrop
 from .schedule import CASH_OPEN, NY, TITLES
 
 VERSION = 2
@@ -296,7 +299,10 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
     markets = [market_brief(m, record or [], sid, now, kind, record_name) for m in ctx.get("markets", []) if m.get("price")]
     sess = datetime.combine(session, datetime.min.time(), NY)
     ev = lambda a, b, cur: events_fn(ctx.get("events", []), a, b, cur) if events_fn else []
+    for mb in markets:
+        mb["positioning"] = backdrop.positioning(mb["market"], ctx)
     items = ev(sess, sess + timedelta(days=1), {"USD"})
+    backdrop.add_results(items, ctx.get("macro"), now)
     high = [e for e in items if e["impact"] == "High"]
     cal = {"title": "US releases today (ET)" if kind == "nyam" else f"US releases {session:%a %b} {session.day} (ET)", "items": items,
            "history": event_history(_graded(record or [], sid), [b for b in past or [] if b.get("session", "9") < sid]) if high else None}
@@ -312,7 +318,7 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
         head += f" {len(high)} high-impact release{'s' if len(high) > 1 else ''}: " + ", ".join(f"{e['title']} {e['clock']}" for e in high[:3]) + "."
     return {"kind": kind, "version": VERSION, "title": TITLES[kind], "slot": slot.isoformat(), "session": sid,
             "generated_at": now.isoformat(), "late": (now - slot).total_seconds() > 30 * 60, "headline": head, "rule": RULE,
-            "markets": markets, "calendar": cals,
+            "markets": markets, "calendar": cals, "also": backdrop.also(ctx.get("macro"), session),
             "note": "Computed from options positioning and graded sessions. Facts and their history, not predictions or advice."}
 
 

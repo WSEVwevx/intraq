@@ -856,3 +856,17 @@ failed read keeps the last good copy with its time, and each source has a Data h
 - **Big reports** (`feeds/macro.py` `big_reports`): names of at least 1% of the Nasdaq-100 or S&P 500 that report by the second session
   ahead, else the next one. Points per 1% = weight x futures price x 1%. It is what a 1% move is worth, not a forecast of the move:
   no free source prices one. An earnings calendar that ends before that second session reads as unavailable, never as "none".
+
+### In the session briefs (`briefings/backdrop.py`)
+
+Context, never graded, and left out of a brief rebuilt after the open (it would be newer than the levels it is built from).
+
+- **0DTE share of volume** (`gexpro/tradier_tape.py` `zero_dte`; this PC only): for the last closed session D, per product (NDX with
+  NDXP, QQQ, SPX with SPXW, SPY), contracts traded that expired on D / all contracts traded, in contracts. A contract's
+  volume is the largest one in the chains saved from D's open to 8:15 PM ET on the evening before the next session: from then
+  Cboe's overnight trades count in the next day. Only expiries the app reads count (about 45 days; the last one is named), so
+  the share of the whole market is lower. A product needs a chain expiring on D and a later one, both read after D's close +
+  15 minutes, or it has no figure. It is a share of trading; the Library's 0DTE figure is a share of gamma.
+- **CFTC groups**: net = long - short contracts in the E-mini; "pct" is how many of the 156 weeks before had a lower net position.
+- **Release results** are shown only for releases out before the brief was written, and compared with the forecast only when the
+  matched row's forecast is still the calendar's.
