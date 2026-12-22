@@ -77,6 +77,17 @@ class Live(unittest.TestCase):
         self.assertEqual((f["svg"].count('y="95.3"'), f["svg"].count('y="54.7"')), (8, 8))
         self.assertEqual(self.fig("heatmap", heat=dict(HEAT, columns=HEAT["columns"][:3]))["why"], "fewer than 6 snapshots are saved for this chart")
 
+    def test_the_heatmap_read(self):
+        """The Heatmap page's older data is only the first picture; a failed read keeps the last good one and says why otherwise."""
+        block = "let libHeat = null" + JS.split("let libHeat = null", 1)[1].split("\nfunction drawLive", 1)[0]
+        js = """let market = "NQ", hmTf = "5m", hm = {_key: "NQ5m", old: 1}, reply; const drawLive = () => {}, offline = () => "offline", hmUrl = () => "u";
+          const fetchFresh = async () => { if(!reply) throw 1; return reply; };\n""" + block + """
+          (async () => { const out = [], go = async r => { reply = r; await libHeatmap(); out.push([libHeat.data, libHeat.at > 0]); };
+            await go({ok: false, status: 500}); await go({ok: true, json: async () => ({n: 1})}); libHeat.at = 0; await go(null);
+            console.log(JSON.stringify(out)); })();"""
+        out = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(out, [[{"why": "the heatmap answered HTTP 500"}, False], [{"n": 1}, True], [{"n": 1}, False]])
+
     def test_no_data_says_why(self):
         for k in ("zero-gamma", "walls", "implied-volatility", "zero-dte"):
             self.assertEqual(self.fig(k, worker=None), {"why": "no levels are loaded yet"})
@@ -89,7 +100,7 @@ class Live(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class BriefRows(unittest.TestCase):
     def js(self, call):
-        fns = "function actualHtml(r){" + JS.split("function actualHtml(r){", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        fns = "function actualHtml(r, frozen){" + JS.split("function actualHtml(r, frozen){", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
         fns += "function briefPos(p){" + JS.split("function briefPos(p){", 1)[1].split("\n// one line for where", 1)[0]
         return json.loads(subprocess.run(["node"], input=STUBS + fns + f"\nconsole.log(JSON.stringify({call}))", capture_output=True, encoding="utf-8", check=True).stdout)
 
@@ -99,6 +110,7 @@ class BriefRows(unittest.TestCase):
         self.assertIn("(as forecast)", self.js('actualHtml({actual: "0.2%", surprise: 0, unit: "%", forecast: "0.2%"})'))
         self.assertNotIn("vs F", self.js('actualHtml({actual: "0.4%", surprise: null, unit: "%", forecast: ""})'))
         self.assertIn("result pending", self.js('actualHtml({why: "x", unmatched: false})'))
+        self.assertIn("no result when written", self.js('actualHtml({why: "x", unmatched: false}, true)'))
 
     def test_positioning_rows(self):
         p = {"cftc": {"asof": "2026-12-16", "weeks": 156, "groups": [{"name": "Leveraged funds", "net": -176284, "change": 17907, "rank": 92}]},

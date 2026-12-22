@@ -425,7 +425,7 @@ function renderBriefings(){
   $("briefCal").innerHTML = (b.calendar || []).map(c => c.unavailable || v2 && !(c.items || []).length   // an empty calendar is one line, not a section
     ? `<div class="expl" style="margin-top:${c === b.calendar[0] ? 0 : 10}px"><b class="c-ink2">${esc(c.title.replace(" (ET)", ""))}:</b> ${c.unavailable ? `unavailable: ${esc(c.unavailable)}.` : "no high- or medium-impact events."}</div>`
     : `<div class="head" style="margin:${c === b.calendar[0] ? 0 : 18}px 0 6px"><h2>${esc(c.title)}</h2></div>`
-    + ((c.items || []).map(e => `<div class="bev${oneDay ? " today" : ""}"><span class="tm">${oneDay ? "" : esc(e.day) + " "}${esc(e.clock)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span><span>${esc(e.title)} <span class="c-ink3 mono-sm">${esc(e.country)}</span></span><span class="fp">${e.result ? `<span class="res">${actualHtml(e.result)}</span>` : ""}${esc(e.detail || "")}</span></div>`).join("")
+    + ((c.items || []).map(e => `<div class="bev${oneDay ? " today" : ""}"><span class="tm">${oneDay ? "" : esc(e.day) + " "}${esc(e.clock)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span><span>${esc(e.title)} <span class="c-ink3 mono-sm">${esc(e.country)}</span></span><span class="fp">${e.result ? `<span class="res">${actualHtml(e.result, true)}</span>` : ""}${esc(e.detail || "")}</span></div>`).join("")
        || `<div class="expl mt-0">No high- or medium-impact events.</div>`)
     + (c.history ? `<div class="expl">${esc(c.history)}</div>` : "")).join("")
     + ((b.also || []).length ? `<div class="b2-also">${b.also.map(x => `<div><span class="eyebrow">${esc(x.label)}</span><p>${esc(x.text)}</p></div>`).join("")}</div>` : "")
@@ -638,8 +638,9 @@ function resultHtml(e, now){
   return actualHtml(Object.assign({}, r, {surprise: r.forecast === (e.forecast || "") ? r.surprise : null})) + " · ";
 }
 // r: {actual, surprise, unit, forecast} or {why, unmatched}. News and the briefs (briefings/backdrop.py) print it the same way
-function actualHtml(r){
-  if(r.actual == null) return `<i title="${esc(r.why)}">${r.unmatched ? "result not matched" : "result pending"}</i>`;
+// frozen: a brief keeps what it knew when it was written, so it never says "pending"
+function actualHtml(r, frozen){
+  if(r.actual == null) return `<i title="${esc(r.why)}">${frozen ? "no result when written" : r.unmatched ? "result not matched" : "result pending"}</i>`;
   const s = r.surprise, dp = Math.max(...[r.actual, r.forecast].map(t => (String(t || "").split(".")[1] || "").replace(/\D/g, "").length));
   return `A <b class="act">${esc(r.actual)}</b>${s != null ? ` <span title="actual less forecast">(${s === 0 ? "as forecast" : `${s > 0 ? "+" : "−"}${num(Math.abs(s), dp)}${esc(r.unit)} vs F`})</span>` : ""}`;
 }
@@ -1702,7 +1703,7 @@ const HELP = {
     body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. About one day in three, price leaves the cone.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
   briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
-    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close (with the futures' overnight high-low in expected moves, from Yahoo's 1-minute bars, which run about 10 minutes behind), the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's), who holds what, and today's US releases with the results already out, the auctions, the Fed and large reports. <b>Positioning</b>: the mark on each bar is the group's place among its own last 156 weeks (left = its shortest, right = its longest); "volume in 0DTE" is the share of the last session's option contracts that expired that same day. None of it is graded. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
+    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close (with the futures' overnight high-low in expected moves, from Yahoo's 1-minute bars, which run about 10 minutes behind), the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's), who holds what, and today's US releases with the results already out, the auctions, the Fed and large reports. <b>Positioning</b>: the mark on each bar is the group's place among its own last 156 weeks (left = its shortest, right = its longest); "volume in 0DTE" is the share of the last session's option contracts that expired that same day, among the expiries the app reads (about 45 days); it needs this PC's Tradier chains. None of it is graded. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
   regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
@@ -2163,7 +2164,7 @@ function renderLibrary(){
     <div class="lib-nav">${prev ? `<button class="btn ghost" data-l="${esc(prev.id)}">← ${esc(prev.title)}</button>` : "<span></span>"}
       <button class="btn ghost" id="libMark">${libRead.has(L.id) ? "✓ Read" : "Mark as read"}</button>
       ${next ? `<button class="btn" data-l="${esc(next.id)}">${esc(next.title)} →</button>` : `<span></span>`}</div>`;
-  if(LIVE[L.id]){ drawLive(); if(L.id === "term-structure" && !macro) loadMacro(); if(L.id === "heatmap") libHeatmap(); }
+  if(LIVE[L.id]){ drawLive(); if(L.id === "term-structure") loadMacro(); if(L.id === "heatmap") libHeatmap(); }
   [...$("libArticle").querySelectorAll(".lib-nav [data-l]")].forEach(b => b.onclick = () => { libRead.add(L.id); saveRead(); openLesson(b.dataset.l); });
   $("libMark").onclick = () => { libRead.has(L.id) ? libRead.delete(L.id) : libRead.add(L.id); saveRead(); renderLibrary(); };
   [...$("libArticle").querySelectorAll(".lib-links [data-g]")].forEach(b => b.onclick = () => openGlossary(b.dataset.g));
@@ -2184,7 +2185,7 @@ function renderLibrary(){
 const LIVE = (() => {
   const W = 480, n0 = v => num(v, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const box = (h, label, inner) => `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${inner}</svg>`;
-  const T = (x, y, t, c = "", a = "middle") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${c ? ` style="fill:${c}"` : ""}>${esc(t)}</text>`;
+  const T = (x, y, t, c = "", a = "middle") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${c ? ` fill="${c}"` : ""}>${esc(t)}</text>`;
   const V = (x, a, b, c, dash) => `<line x1="${x.toFixed(1)}" y1="${a}" x2="${x.toFixed(1)}" y2="${b}" stroke="${c}" stroke-width="1.5"${dash ? ` stroke-dasharray="4 3"` : ""}/>`;
   const read = w => {
     const r = w && w.result, s = r && r.summary;
@@ -2267,21 +2268,23 @@ const LIVE = (() => {
   };
   return {"zero-gamma": zero, "walls": walls, "implied-volatility": move, "zero-dte": odte, "term-structure": curve, "heatmap": heat};
 })();
-let libHeat = null;            // {key, at, data}: the heatmap lesson's own read, when the Heatmap page has not loaded this market
+let libHeat = null;            // {key, at, data}: the heatmap lesson's own read; the Heatmap page's data is only its first picture
 async function libHeatmap(){
   const key = market + hmTf;
-  if(hm && hm._key === key) return;
   if(libHeat && libHeat.key === key && Date.now() - libHeat.at < 5 * 60 * 1000) return;
   libHeat = {key, at: Date.now(), data: libHeat && libHeat.key === key ? libHeat.data : null};
-  let d;
-  try { d = await (await fetchFresh(hmUrl())).json(); } catch(e) { d = {why: offline()}; }
-  if(libHeat.key === key){ libHeat.data = d; drawLive(); }
+  let d = null, why = "";
+  try { const r = await fetchFresh(hmUrl()); if(r.ok) d = await r.json(); else why = `the heatmap answered HTTP ${r.status}`; } catch(e) { why = offline(); }
+  if(libHeat.key !== key) return;
+  // a failed read keeps the last good figure, whose time is shown, and is tried again at the next refresh
+  if(d) libHeat.data = d; else { libHeat.at = 0; if(!libHeat.data || libHeat.data.why) libHeat.data = {why}; }
+  drawLive();
 }
 function drawLive(){
   const el = $("libLive");
   if(!el || !LIVE[el.dataset.l]) return;
   const id = el.dataset.l, key = market + hmTf;
-  const f = LIVE[id](data && data.workers.find(w => w.market === market && w.result) || (data ? {market} : null), macro, hm && hm._key === key ? hm : libHeat && libHeat.key === key ? libHeat.data : null);
+  const f = LIVE[id](data && data.workers.find(w => w.market === market && w.result) || (data ? {market} : null), macro, libHeat && libHeat.key === key && libHeat.data && !libHeat.data.why ? libHeat.data : hm && hm._key === key ? hm : libHeat && libHeat.key === key ? libHeat.data : null);
   el.innerHTML = `<figcaption><span class="eyebrow">On the site now${id === "term-structure" ? "" : ` · ${esc(market)}`}</span><span>${f.why ? "" : esc(etStamp(f.at)) + (f.src ? ` · ${esc(f.src)}` : "")}</span></figcaption>${f.why ? `<p>Live figure unavailable: ${esc(f.why)}.</p>` : `${f.svg}<p>${esc(f.text)}</p>`}`;
 }
 $("libSearch").addEventListener("input", renderLibrary);
@@ -5345,7 +5348,7 @@ setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current
 setInterval(() => { if(page === "news") renderNews(); }, 60000);   // keep countdowns current
-setInterval(() => { if(page === "news") loadMacro(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
+setInterval(() => { if(page === "news" || (page === "library" && libLesson === "term-structure")) loadMacro(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
 setInterval(() => { if(page === "briefings") loadBriefings(); }, STATIC ? 5 * 60 * 1000 : 60000);
 setInterval(() => { if(page === "indicator") loadIndicator(); }, STATIC ? 5 * 60 * 1000 : 15000);   // pick up code edits
 window.addEventListener("resize", () => { if(data) render(); if(page === "track") renderTrack(); });

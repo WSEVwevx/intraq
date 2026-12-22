@@ -160,7 +160,7 @@ class Fetch(Base):
     def test_a_day_read_before_its_last_chains_is_read_again_within_the_evening(self):
         # the PC was off at the close: the only chain is from 15:00 ET, so the day's volumes are not complete yet
         day = self.tape.run_once(SUN)["days"]["2026-12-04"]
-        self.assertEqual(sorted(day["upto"]), ["NDXP", "QQQ"])
+        self.assertEqual((day["odte"]["NDX"]["volume"], day["odte"]["NDX"]["at"]), (11, ""))      # no chain expiring that day yet
         self.assertIn("why", self.tape.zero_dte(date(2026, 12, 4)))
         st = tradier_raw.RawStore(self.tmp / "tradier_raw")
         st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-07"}, 200, {},
@@ -174,6 +174,14 @@ class Fetch(Base):
         self.assertEqual((day["settled"], day["want"]["NDXP261207C2"], day["done"]["NDXP261204C5"][2]), (False, ["NDX", 9], 11))
         got = tape.zero_dte(date(2026, 12, 4))                                     # 11 of NDXP's 11 + 9 + 7; QQQ's chain is still Friday 15:00's
         self.assertEqual(got["roots"], {"NDX": {"volume": 27, "share": round(11 / 27, 4)}})
+        # Sunday 8:16 PM ET: Cboe's overnight session is open, so a larger volume can be Monday's: the list takes it, the day does not
+        at = datetime(2026, 12, 7, 1, 16, tzinfo=timezone.utc)
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-07"}, 200, {},
+                json.dumps({"options": {"option": [opt("NDXP261207C2", "NDXP", 99)]}}).encode(), now=at)
+        d = date(2026, 12, 4)
+        rec: dict = {}
+        self.assertEqual(tape._read(rec, d)["NDXP261207C2"], ("NDX", 99))
+        self.assertEqual(rec["odte"]["NDX"], dict(day["odte"]["NDX"], volume=27, zero=11))
 
     def test_after_the_next_open_the_day_is_read_again(self):
         # 7 Dec 2026: read only at the close, 455 traded contracts were never fetched and 416 volumes were short

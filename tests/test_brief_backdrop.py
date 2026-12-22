@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from briefings import backdrop
 from briefings.compose import compose
 from gexpro import context
-from gexpro.tradier_tape import too_early, zero_dte
+from gexpro.tradier_tape import day_volume, too_early, zero_dte
 from gexsys.marketcal import NY
 
 TUE = date(2026, 12, 22)
@@ -41,12 +41,19 @@ class Lines(unittest.TestCase):
         a["next"] = a["next"][:1]
         self.assertTrue(backdrop.auctions_line(macro(auctions=a), TUE).endswith("More may follow: see News."))
 
+    def test_a_list_read_over_a_day_ago_says_nothing_about_today(self):
+        old = dict(macro()["auctions"], next=[], read="2026-12-14T14:00:00+00:00", error="HTTP 503")
+        self.assertEqual(backdrop.auctions_line(macro(auctions=old, now="2026-12-22T14:00:00+00:00"), TUE), "Unavailable: last read Mon Dec 14, HTTP 503.")
+        kept = dict(old, read="2026-12-22T09:00:00+00:00")
+        self.assertEqual(backdrop.auctions_line(macro(auctions=kept, now="2026-12-22T14:00:00+00:00"), TUE), "No note, bond, TIPS or floating-rate auction.")
+
     def test_the_fed_before_in_and_after_the_blackout(self):
         say = lambda d: backdrop.fed_line(macro(), d)
         self.assertEqual(say(TUE), "Next FOMC Tue-Wed Jan 26-27, in 35 days; blackout from Sat Jan 16. Speaking: Waller 1:00 PM ET.")
         self.assertEqual(say(date(2027, 1, 25)), "Next FOMC Tue-Wed Jan 26-27, tomorrow; blackout through Thu Jan 28.")
         self.assertEqual(say(date(2027, 1, 26)), "FOMC meeting in session, decision Wed Jan 27; blackout through Thu Jan 28.")
         self.assertEqual(say(date(2027, 1, 27)), "FOMC decision day; blackout through Thu Jan 28.")
+        self.assertEqual(say(date(2027, 1, 28)), "The FOMC meeting ended Wed Jan 27; blackout through Thu Jan 28.")     # the Asia brief that evening
         off = backdrop.fed_line(macro(fed={"meeting": None, "meeting_error": "HTTP 500", "speakers": None}), TUE)
         self.assertEqual(off, "Next FOMC unavailable: HTTP 500. Speakers unavailable: the calendar has not loaded.")
 
@@ -88,33 +95,35 @@ class Results(unittest.TestCase):
 class ZeroDte(unittest.TestCase):
     D = date(2026, 12, 21)
 
-    def day(self, at="2026-12-21T21:16:00+00:00", **over):              # 4:16 PM ET
-        want = {"SPXW261221C07400000": ["SPX", 60], "SPXW261222P07400000": ["SPX", 30], "SPX270115C07000000": ["SPX", 10],
-                "SPY261221P00740000": ["SPX", 3], "SPY270201C00740000": ["SPX", 1], "NDXP261221C28000000": ["NDX", 5]}
-        return dict({"want": want, "upto": {r: at for r in ("SPX", "SPXW", "SPY", "NDXP", "QQQ")}}, **over)
+    def day(self, d=D, same="2026-12-21T21:16:00+00:00", later="2026-12-21T21:16:00+00:00"):          # 4:16 PM ET
+        vol = {"SPXW261221C07400000": 60, "SPXW261222P07400000": 30, "SPX270115C07000000": 10,
+               "SPY261221P00740000": 3, "SPY270201C00740000": 1, "NDXP261221C28000000": 5}
+        return {"odte": day_volume({"vol": vol, "at": {(p, s): same if s else later for p in ("SPX", "SPY", "NDX", "QQQ") for s in (True, False)}}, d)}
 
     def test_the_share_of_contracts_that_expired_that_day(self):
-        got = zero_dte(self.day(), self.D)
-        self.assertEqual(got, {"day": "2026-12-21", "through": "2027-02-01", "roots": {
+        self.assertEqual(zero_dte(self.day(), self.D), {"day": "2026-12-21", "through": "2027-02-01", "roots": {
             "NDX": {"volume": 5, "share": 1.0}, "SPX": {"volume": 100, "share": 0.6}, "SPY": {"volume": 4, "share": 0.75}}})
 
     def test_volumes_from_before_the_close_are_not_a_day(self):
-        early = zero_dte(self.day(at="2026-12-21T21:14:00+00:00"), self.D)       # 4:14 PM ET: these options trade to 4:15
-        self.assertNotIn("roots", early)
-        self.assertIn("after that day's close", early["why"])
+        before = "2026-12-21T21:14:00+00:00"                             # 4:14 PM ET: these options trade to 4:15
+        # 18 Dec 2026: the chains expiring that day were last read at 4:00 PM on this PC, the later ones until midnight
+        for st in (self.day(same=before), self.day(later=before), self.day(same="")):
+            early = zero_dte(st, self.D)
+            self.assertNotIn("roots", early)
+            self.assertIn("after that day's close", early["why"])
         day = self.day()
-        day["upto"].update(SPX="2026-12-21T15:00:00+00:00", SPXW="2026-12-21T15:00:00+00:00")
+        day["odte"]["SPX"]["at"] = before
         self.assertEqual(sorted(zero_dte(day, self.D)["roots"]), ["NDX", "SPY"])
         self.assertEqual(len(too_early({}, self.D)), 4)
 
     def test_an_early_close_has_its_own_time(self):
-        d = date(2026, 11, 27)                                                            # closes at 1:00 PM ET
-        st = {"want": {"SPY261127C00700000": ["SPX", 2]}, "upto": {"SPY": "2026-11-27T18:16:00+00:00"}}
+        d, at = date(2026, 11, 27), "2026-11-27T18:16:00+00:00"                          # closes at 1:00 PM ET
+        st = {"odte": day_volume({"vol": {"SPY261127C00700000": 2}, "at": {("SPY", True): at, ("SPY", False): at}}, d)}
         self.assertEqual(zero_dte(st, d)["roots"], {"SPY": {"volume": 2, "share": 1.0}})
 
     def test_no_volumes_says_why(self):
         self.assertEqual(zero_dte(None, self.D)["why"], "that day's option volumes have not been read yet")
-        self.assertEqual(zero_dte({"want": {}, "why": "no Tradier chain was saved on this PC that day"}, self.D)["why"],
+        self.assertEqual(zero_dte({"want": {}, "odte": day_volume({"vol": {}, "at": {}}, self.D), "why": "no Tradier chain was saved on this PC that day"}, self.D)["why"],
                          "no Tradier chain was saved on this PC that day")
 
 

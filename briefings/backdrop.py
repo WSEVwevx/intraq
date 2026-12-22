@@ -12,13 +12,14 @@ A missing source says "unavailable" and why.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from .schedule import NY
 
 ROOTS = {"NQ": ("NDX", "QQQ"), "ES": ("SPX", "SPY")}
 INDEX = {"nq": "NDX", "es": "SPX"}
+OLD = timedelta(hours=24)           # an auction list read longer ago than this can lack today's: it says nothing about today
 
 
 def _day(iso: str) -> str:
@@ -54,6 +55,10 @@ def auctions_line(macro: dict, session: date) -> str:
     a = macro.get("auctions") or {}
     if not a.get("ready"):
         return f"Unavailable: {a.get('error') or 'not read yet'}."
+    read, now = a.get("read"), macro.get("now")
+    if read and now and datetime.fromisoformat(now) - datetime.fromisoformat(read) > OLD:
+        t = datetime.fromisoformat(read).astimezone(NY)
+        return f"Unavailable: last read {_day(t.date().isoformat())}{', ' + a['error'] if a.get('error') else ''}."
     rows = [r for r in a.get("next") or [] if r["date"] == session.isoformat()]
     if not rows:
         return "No note, bond, TIPS or floating-rate auction."
@@ -83,6 +88,8 @@ def fed_line(macro: dict, session: date) -> str:
             lead += f", decision {_day(m['end'])}"
         elif b == session:
             lead = "FOMC decision day"
+        elif b < session:                                  # the evening it ended: the brief is for the next session
+            lead = f"The FOMC meeting ended {_day(m['end'])}"
         quiet = m["blackout_start"] <= session.isoformat() <= m["blackout_end"]
         out.append(lead + (f"; blackout through {_day(m['blackout_end'])}." if quiet else f"; blackout from {_day(m['blackout_start'])}."
                            if session.isoformat() < m["blackout_start"] else "."))
