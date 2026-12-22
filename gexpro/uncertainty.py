@@ -1,4 +1,4 @@
-"""Uncertainty for the Backtesting tab's rates and differences, stated correctly (standard library only).
+"""Uncertainty for the Edge tests' rates and differences, stated correctly (standard library only).
 
 Every rate or difference is compared with its baseline per session: the unit resampled is the whole session, never
 the touch (one day's touches share that day's tape and are not independent).

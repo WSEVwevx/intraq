@@ -8,7 +8,7 @@ Inputs, per market:
             changed once its 5 minutes are over), so the sample grows day by day
   sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
-  studies   the Backtesting tab's saved result (<state>/studies.json; never recomputed here) and the band and pin
+  studies   the Edge tests' saved result (<state>/studies-joined.json; never recomputed here) and the band and pin
             studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
   index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
             pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
@@ -108,7 +108,7 @@ class QuantComponent:
         self.local = local
         self.fetch = fetch
         self.history = DailyHistory(self.root, tradier, quiet)
-        self.state = Path(state) if state else None      # the app's data folder: studies.json, bands/, snapshots/
+        self.state = Path(state) if state else None      # the app's data folder: studies-joined.json, bands/, snapshots/
         self.counts: dict = {"bands": {}, "pins": {}, "at": None, "error": None}
         self._count_started = -1e18
         self.out: dict = {}
@@ -120,7 +120,7 @@ class QuantComponent:
         self.lse_dir = Path(lse_dir) if lse_dir else None      # the LSE stream's saved minutes (default: its own folder)
         self._options: dict = {}             # index -> {"sig": newest saved file, "res": the panel}
         self.options_status: dict = {"ok": None, "error": None, "detail": None}
-        self.studies_cached: Optional[dict] = None         # the last studies.json read (its strategy rows and time)
+        self.studies_cached: Optional[dict] = None         # the last studies file read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
         self.archive = archive or (lambda want: reaction_lab.read_branch(ARCHIVE, want))
         self._arc: dict = {}                 # index symbol -> {day: 1-minute bars}
@@ -261,7 +261,7 @@ class QuantComponent:
         if time.monotonic() - self._count_started >= COUNT_EVERY_S:
             self._count_started = time.monotonic()
             threading.Thread(target=self.recount, daemon=True, name="quant-counts").start()
-        for name in ("studies-joined.json", "studies-tradier.json", "studies.json"):    # the joined record first; the older files only until it is written
+        for name in ("studies-joined.json", "studies-joined-public.json"):      # the second on a PC without a Tradier key
             try:
                 return json.loads((self.state / name).read_text(encoding="utf-8"))
             except (OSError, ValueError):

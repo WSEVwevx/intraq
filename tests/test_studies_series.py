@@ -80,7 +80,7 @@ class Quant(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             q = QuantComponent.__new__(QuantComponent)
             q.state, q._count_started = Path(tmp), float("inf")
-            for f in ("studies.json", "studies-tradier.json", "studies-joined.json"):      # oldest first: each newer one wins
+            for f in ("studies-joined-public.json", "studies-joined.json"):      # with a Tradier key both exist: the second wins
                 (Path(tmp) / f).write_text(json.dumps({"series": {"name": f}}))
                 self.assertEqual(q.studies()["series"]["name"], f)
 

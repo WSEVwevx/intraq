@@ -40,7 +40,7 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 
 | ID | Check | 7 Dec 2026, first session |
 |---|---|---|
-| V1 | Tradier open interest = OCC's, same contracts, same as-of date | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
+| V1 | Tradier open interest = OCC's, same contracts, same as-of date (OCC's file from before 8 PM ET: it posts the next day's that evening) | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
 | V2 | every expiry the previous session listed that has not expired is still there, none over 10% smaller | rule of 21 Dec 2026: comparing totals failed whole chains after a big expiry; 12 saved session pairs, lowest ratio 1.000 |
 | V3 | near-the-money quote age by the server's clock ≤ 120 s | pass: median 1 s (NDX and SPX); the PC clock offset allows for the header's whole seconds (21 Dec) |
 | V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time (median +43 pts, +28.5 to +63.9; +0.16%), while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar (median +0.55). So the forward path uses F0 (PR 192) |

@@ -547,7 +547,7 @@ class Edge(unittest.TestCase):
 
     def test_the_component_reads_the_saved_studies_and_counts_in_a_thread(self):
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "studies.json").write_text(json.dumps({"unavailable": "test"}))
+            Path(tmp, "studies-joined.json").write_text(json.dumps({"unavailable": "test"}))
             c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
                                local=True, fetch=lambda m, tf: [], state=Path(tmp))
             first = c.edge_lab("NQ", [])

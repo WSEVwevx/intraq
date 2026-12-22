@@ -488,6 +488,7 @@ class TradierTape:
         no_chain = sorted(k for k, v in days.items() if v.get("status") == "no chain")
         part = {k: v for k, v in days.items() if v.get("status") == "partial"}
         last = days[done[-1]]["check"] if done else None
+        lost = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
         detail = (f"{len(done)} days complete" + (f"; last {done[-1]}: {last['n']} contracts, {last['ticks']} trades, "
                                                   f"tick sizes sum to the chain's volume for {last['share']:.1%}"
                                                   if last and last["share"] is not None else "")
@@ -495,13 +496,14 @@ class TradierTape:
                   + "".join(f"; {k}: {v['gone']:,} contracts had expired and Tradier no longer serves their trades"
                             for k, v in sorted(days.items()) if v.get("gone"))
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
+                  + (f"; {lost}" if missed else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None
         gone = {k: v["gone"] for k, v in sorted(days.items()) if v.get("gone")}
         if done and done[-1] in gone:        # the newest finished day lost trades: look. Older losses stay in the detail
             note = f"trades lost: {done[-1]} {gone[done[-1]]:,} contracts (expired before the tape reached them)"
-        elif missed:
-            note = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
+        elif missed and (not done or missed[-1] > done[-1]):
+            note = lost
         elif last and last["share"] is not None and last["share"] < 0.99:
             note = f"tick sizes match the chain's volume for only {last['share']:.1%} of contracts"
         return [{"name": "Tradier trade tape (nightly)", "provider": "Tradier /markets/timesales (your key, this PC only)",

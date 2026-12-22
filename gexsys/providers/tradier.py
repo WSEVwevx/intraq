@@ -547,7 +547,7 @@ class TradierProvider:
         from .occ import parse_series
         try:
             occ_at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
-            if datachecks._oi_day(occ_at) != datachecks._oi_day(now):     # not comparable: no need to read the file
+            if datachecks.oi_day(occ_at, datachecks.OCC_OI_UNTIL) != datachecks.oi_day(now):     # not comparable: no need to read the file
                 return datachecks.v1_open_interest({}, {}, now, occ_at)
             occ_oi = {}
             for prod, ed, k, c_oi, p_oi in parse_series(f.read_text(encoding="utf-8")):

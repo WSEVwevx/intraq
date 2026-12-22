@@ -273,7 +273,7 @@ def append_only_violations(name_status: str) -> list[str]:
     return [line for line in name_status.splitlines() if line.strip() and not line.startswith("A\t")]
 
 
-# ---------------------------------------------------------------- the build's summary (Data health, Backtesting tab)
+# ---------------------------------------------------------------- the build's summary (Data health, Alpha Ledger)
 def index_record(days: dict[str, dict], now: datetime, error: Optional[str] = None, last_ok: Optional[str] = None,
                  pending: Optional[dict] = None) -> dict:
     """What the site shows: depth per market (sessions with a 09:30 snapshot, a full chain's or the OCC estimate's: since
@@ -460,7 +460,7 @@ def load_index(state: Path) -> Optional[dict]:
 
 
 class ArchiveComponent:
-    """The site's view of the archive: data/archive.json (the Backtesting tab's depth) and the Data health row.
+    """The site's view of the archive: data/archive.json (the Alpha Ledger's depth) and the Data health row.
     Only the hosted build has an archive step; the local app says unavailable and why."""
     name = "archive"
     LOCAL = {"unavailable": "The archive is written by the hosted site's daily build; this copy of the app does not run it."}

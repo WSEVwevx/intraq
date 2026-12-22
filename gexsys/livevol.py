@@ -38,7 +38,6 @@ from . import marketcal, pricing
 from . import smile as SM
 
 ROOT_UNDERLYING = {"NDXP": "NDX", "NDX": "NDX", "SPXW": "SPX", "SPX": "SPX", "QQQ": "QQQ", "SPY": "SPY"}
-EUROPEAN = {"NDXP", "NDX", "SPXW", "SPX"}
 LIVE_WINDOW = timedelta(minutes=30)
 STALE = timedelta(minutes=30)
 MIN_LEFT = timedelta(minutes=15)

@@ -20,6 +20,12 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Data health: three warnings that were not problems are gone: Tradier's open interest checked late at night against the
+  next day's OCC file, its chain compared with a record too old to compare, and a trade tape day that can no longer be
+  fetched (still named in the details). (#323)
+- `python -m gexpro backup` now includes the Tradier and OCC track records and the levels ledger; it left them out. (#323)
+- Quant on a PC without a Tradier key reads the current Edge tests, not an old file. (#323)
+- The log gets one line when a source does not answer, not a page of code; that was half its size. (#323)
 - Tradier: a key pasted with quotes, spaces or a stray character still works and never shows in an error; a dropped
   connection is tried again, a full rate limit waits its turn, and one late expiry that does not answer no longer
   costs the whole update. (#322)

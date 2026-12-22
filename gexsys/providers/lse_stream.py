@@ -181,7 +181,7 @@ class LiveStream:
         self.down_since: Optional[datetime] = None
         self.reason: Optional[str] = "starting: connects with the first refresh"
         self.stopped_for_day: Optional[object] = None
-        self.tier, self.max_subs = None, None
+        self.tier = None
         self._recent: deque = deque()      # receive times of the last minute's ticks, oldest first
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -380,7 +380,7 @@ class LiveStream:
         if typ == "tick":
             self._tick(msg, now)
         elif typ == "authenticated":
-            self.tier, self.max_subs = msg.get("tier"), msg.get("max_subscriptions")
+            self.tier = msg.get("tier")
             for r in ROOTS:
                 ws.send(json.dumps({"action": "subscribe_options", "underlying": r}))
             with self._lock:

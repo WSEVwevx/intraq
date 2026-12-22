@@ -1,6 +1,6 @@
 """About INTRAQ (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
 
-  python -m gexpro backup [--out DIR]     zips the snapshots, both track records and the studies to a dated file
+  python -m gexpro backup [--out DIR]     zips the snapshots, every track record and the levels ledger to a dated file
   python -m gexpro restore FILE.zip       puts them back; a file that already exists is never overwritten (graded
                                           track-record files stay as they are), so a restore only fills gaps
 
@@ -27,7 +27,8 @@ from gexsys.logfmt import UtcFormatter
 from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "studies", "studies.json")
+BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger")
+OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
 LOG_BYTES, LOG_KEEP = 10 * 1024 * 1024, 5
 DISCLAIMER = "Not investment advice. Levels are estimates."
 
@@ -75,7 +76,7 @@ def backup(out: Optional[Path] = None, src: Optional[Path] = None, now: Optional
 
 
 def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
-    """{"restored": n, "kept": n}: only names under BACKED_UP, never outside dest, never over an existing file."""
+    """{"restored": n, "kept": n}: only names under BACKED_UP (or OLDER), never outside dest, never over an existing file."""
     dest = (dest or data_dir()).resolve()
     done = {"restored": 0, "kept": 0}
     with zipfile.ZipFile(zip_path) as z:
@@ -84,7 +85,7 @@ def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
                 continue
             name = info.filename
             target = (dest / name).resolve()
-            if name.split("/")[0] not in BACKED_UP or dest not in target.parents:
+            if name.split("/")[0] not in BACKED_UP + OLDER or dest not in target.parents:
                 raise ValueError(f"not a INTRAQ backup entry: {name}")
             if target.exists():
                 done["kept"] += 1
