@@ -74,7 +74,9 @@ def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dic
     utc = lambda s: datetime.fromtimestamp(s, timezone.utc).isoformat()
     bars, first, last = [b for _, b in bars], bars[0][0], bars[-1][0]
     return {"from": utc(first), "to": utc(last + 60), "high": max(b[2] for b in bars),
-            "low": min(b[3] for b in bars), "bars": len(bars), "continuous": got[2]}
+            "low": min(b[3] for b in bars), "bars": len(bars), "continuous": got[2],
+            # the futures' price at the end of the last bar; the continuous series can be the other contract in a roll week
+            "last": None if got[2] and marketcal.roll_week(d) else bars[-1][4]}
 
 
 def market_snapshot(w) -> dict | None:

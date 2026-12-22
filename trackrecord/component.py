@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
-from . import backtest, prices, reactions, weeks
+from . import backtest, prices, reach, reactions, weeks
 from .score import grade, make_plan, summarize
 
 log = logging.getLogger("trackrecord")
@@ -109,6 +109,13 @@ class TrackRecordComponent:
         # days whose every market has its plan (or "missed") and its paste on disk: nothing left to freeze, so tick
         # skips their pre-open read (it re-read every snapshot of 11 days on each page load: 2.3 s, 8 Dec 2026)
         self._frozen: set = set()
+        # how often price reaches a level this far away (the NY AM brief), cached beside the backtest: the main
+        # record's only (use_reach), so the other series do not each keep a copy
+        self.reach: Optional[reach.Reach] = None
+
+    def use_reach(self) -> "TrackRecordComponent":
+        self.reach = reach.Reach(self.src, lambda: self.cache_dir or self.dir, self.is_trading_day, self.session_close, self.clock)
+        return self
 
     # ---------------------------------------------------------------- storage
     def _path(self, d: date, market: str) -> Path:
@@ -535,6 +542,8 @@ class TrackRecordComponent:
                         self.mirror()
                     self.tick()
                     self.backtest()
+                    if self.reach:
+                        self.reach.refresh()
                 except Exception:
                     log.exception("track record check failed")
                 self._stop.wait(600)

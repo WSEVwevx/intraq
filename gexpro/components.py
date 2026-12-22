@@ -73,6 +73,7 @@ def default_components(gex_configs) -> list:
                                    record_name=lambda: brief_record(trad, occ, track)[1],
                                    # a close the main record corrected still regrades the older briefs graded on it
                                    corrections=lambda: track.sessions(),
+                                   reach=lambda *a: track.reach.odds(*a),
                                    # after the open, a late NY AM brief reads only what was saved before it
                                    before_open=lambda d: snapshot_before_open(gex, feeds, d))
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
@@ -81,7 +82,7 @@ def default_components(gex_configs) -> list:
                                  missed_why=lambda d, m: estimates_only(gex, d, m),
                                  # it grades full quoted chains from public sources only (owner, STOP 1, 14 Dec 2026)
                                  stopped={"after": "2026-11-20",          # its newest graded session
-                                          "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"})
+                                          "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"}).use_reach()
     arc = ArchiveComponent()
     st = StudiesComponent(tradier=tradier_series_on())
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,

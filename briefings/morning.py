@@ -21,12 +21,17 @@ Rules fixed before any brief was graded:
     band          the close ended inside the expected range              baseline 68.27% (what 1 sigma means)
     regime_range  a negative-gamma session ranged wider than the median graded session so far, a positive-gamma
                   one narrower (only once MIN sessions are graded)       baseline 50%
-    key_level     the session traded within 5% of an expected move of the level
-                                                                         baseline: a random walk reaching that
-                                                                         distance, 2 * (1 - Phi(distance))
+    level_reach   the session traded within 5% of an expected move of the level
+                                                                         baseline: the odds printed beside the level,
+                                                                         the share of past sessions that went that far
+                                                                         (trackrecord/reach.py), frozen with the brief
     wall_holds    a key wall that was touched closed on the side price started
                                                                          baseline 50%
   A statement type is flagged when, from MIN grades on, even the top of its 95% range is below its baseline.
+  level_reach is a comparison, not a call: from MIN sessions on (three levels of two markets on one day are not six
+  results), its line says whether the levels were reached more or less often than history, or as often.
+  key_level is its predecessor, for briefs without the odds (before 22 Dec 2026): the same touch against a random
+  walk's odds, 2 * (1 - Phi(distance)), which run up to 27 points too high. Its grades stay in the file, unshown.
 
 Inputs (from the app shell, see gexpro/context.py): the snapshot compose.py documents, where each market also has
   "factor", "offset"   futures = index * factor + offset (to grade futures levels on the index bar)
@@ -39,6 +44,7 @@ past:   earlier NY AM briefs (for which sessions had a high-impact release).
 """
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -47,6 +53,7 @@ from typing import Optional
 from . import backdrop
 from .schedule import CASH_OPEN, NY, TITLES
 
+log = logging.getLogger("briefings")
 VERSION = 2
 MIN = 20
 TOUCH = 0.05
@@ -57,7 +64,7 @@ ROLE = {"Call wall": "largest call gamma strike", "Put wall": "largest put gamma
         "Zero gamma": None, "Abs gamma": "most total gamma (calls and puts)"}
 BASE = {"band": 0.6827, "regime_range": 0.5, "wall_holds": 0.5}
 LABEL = {"band": "Close inside the expected range", "regime_range": "Regime called the range (wide or narrow)",
-         "key_level": "A key level was reached", "wall_holds": "A key wall held when touched"}
+         "level_reach": "A key level was reached", "wall_holds": "A key wall held when touched"}
 
 
 def _f(p) -> str:
@@ -89,6 +96,27 @@ def _rebuilt(r: dict) -> bool:
 
 def _n(k: int, word: str) -> str:
     return f"{k} {word}{'' if k == 1 else 's'}"
+
+
+FRESH = timedelta(minutes=90)
+
+
+def at_futures(m: dict, session: date, now: datetime) -> dict:
+    """The market at the futures' price. An OCC estimate is calculated at the index's last close, so its "price" is
+    yesterday's while the futures trade (21 Dec 2026: NQ 28,119.83 in the brief, about 28,230 in the market): the price
+    becomes the end of the last overnight bar, when it is from the 90 minutes before the brief (or before the open, for
+    a brief rebuilt later). "price_at": when the price is from; "price_why": it is the last close, and why."""
+    open_ = datetime.combine(session, CASH_OPEN, NY)
+    by = min(now, open_) - FRESH
+    if not m.get("backup"):
+        t = m.get("asof")
+        return dict(m, price_at=t) if t and _t(t) >= by else dict(m, price_why="this calculation is older than the brief")
+    on = m.get("overnight") or {}
+    if on.get("last") and _t(on["to"]) >= by:
+        return dict(m, price=on["last"], price_at=on["to"])
+    why = on.get("why") or ("the last futures bar is from " + _clock(_t(on["to"])) + " ET" if on.get("last") else
+                            "no futures price of this contract")
+    return dict(m, price_why=why)
 
 
 # ---------------------------------------------------------------- block 1: regime
@@ -148,6 +176,31 @@ def key_levels(m: dict, n: int = 3) -> list:
                     "side": "above" if p >= price else "below", "why": why,
                     "wall": "call" if "call wall" in first.lower() else "put" if "put wall" in first.lower() else None})
     return out
+
+
+def add_reach(levels: list, m: dict, session: date, reach) -> Optional[dict]:
+    """The measured odds of reaching each level this session, put on the level as "reach" (a share), or "near"
+    when price is at it already (not graded against odds). Returns where they
+    come from, or {"why"} when there are none. The brief is written without them rather than not at all."""
+    f, off, em = m.get("factor") or 1.0, m.get("offset") or 0.0, (m.get("em") or {}).get("daily")
+    if not reach or not levels:
+        return None
+    if m.get("price_why"):
+        return {"why": f"no price from before the open to measure from ({m['price_why']})"}
+    if not em:
+        return {"why": "no expected move"}
+    idx = lambda p: (p - off) / f
+    try:
+        got = [reach(m["market"], session, idx(m["price"]), idx(lv["price"]), TOUCH * em / f) for lv in levels]
+    except Exception as e:
+        log.warning("reach odds for %s failed", m["market"], exc_info=True)
+        return {"why": f"they could not be computed ({type(e).__name__})"}
+    why = next((g["why"] for g in got if g.get("why")), None)
+    if why:
+        return {"why": why}
+    for lv, g in zip(levels, got):
+        lv.update({"near": True} if g.get("near") else {"reach": g["p"]})
+    return {k: got[0][k] for k in ("n", "since", "vol", "vol_name", "vol_day")}
 
 
 # ---------------------------------------------------------------- block 3: what changed
@@ -253,8 +306,9 @@ def event_history(graded: list, past: list) -> Optional[str]:
 
 # ---------------------------------------------------------------- the brief
 def market_brief(m: dict, record: list, session: str, now: datetime, kind: str = "nyam",
-                 record_name: Optional[str] = None) -> dict:
+                 record_name: Optional[str] = None, reach=None) -> dict:
     graded = _graded(record, session)
+    m = at_futures(m, date.fromisoformat(session), now)
     reg = regime_block(m, graded, record_name)
     em = m.get("em") or {}
     rng = None
@@ -278,11 +332,14 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
         data = f"{m.get('options', '')} options, {feed}, calculated {_clock(t)} ET; open interest from the last close."
         if (now - t).total_seconds() > STALE_S:
             stale = f"Levels were last calculated {t:%a} {_clock(t)} ET: older than usual for a brief."
+    levels = key_levels(m)
+    # the odds are of the session's own travel from its open: not for the Asia brief, a night before it
+    odds = add_reach(levels, m, date.fromisoformat(session), reach) if kind == "nyam" else None
     return {"market": m["market"], "price": m["price"], "regime": m.get("regime"), "zero_gamma": m.get("zero_gamma"), "asof": m.get("asof"),
             "sigma": reg["sigma"], "regime_line": reg["line"], "history": reg["history"], "history_n": reg["n"],
-            "levels": key_levels(m), "range": rng, "changes": changes,
+            "levels": levels, "reach": odds, "range": rng, "changes": changes,
             "yesterday": yesterday_block(m["market"], record, session), "data": data, "stale": stale,
-            "backup": bool(m.get("backup")),
+            "backup": bool(m.get("backup")), "price_at": m.get("price_at"), "price_why": m.get("price_why"),
             # what the grade needs, frozen with the brief
             "claims": {"factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0, "em": em.get("daily"),
                        "range_ref": reg["range_ref"]}}
@@ -292,11 +349,11 @@ OVERNIGHT = {"JPY", "CNY", "AUD", "NZD", "EUR", "GBP", "CHF", "All"}
 
 
 def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: Optional[list] = None, past: Optional[list] = None,
-                  events_fn=None, record_name: Optional[str] = None) -> dict:
+                  events_fn=None, record_name: Optional[str] = None, reach=None) -> dict:
     """kind "nyam": written before `session`'s open. kind "asia": written the evening before it."""
     now = datetime.fromisoformat(ctx["now"]).astimezone(NY)
     sid = session.isoformat()
-    markets = [market_brief(m, record or [], sid, now, kind, record_name) for m in ctx.get("markets", []) if m.get("price")]
+    markets = [market_brief(m, record or [], sid, now, kind, record_name, reach) for m in ctx.get("markets", []) if m.get("price")]
     sess = datetime.combine(session, datetime.min.time(), NY)
     ev = lambda a, b, cur: events_fn(ctx.get("events", []), a, b, cur) if events_fn else []
     for mb in markets:
@@ -360,8 +417,11 @@ def grade(mb: dict, outcome: dict) -> list:
     for lv in mb.get("levels") or []:
         p, tol = idx(lv["price"]), TOUCH * em_i
         touched = lo - tol <= p <= hi + tol
-        d = max(0.0, abs(p - ref) / em_i - TOUCH)
-        out.append({"type": "key_level", "hit": touched, "base": round(min(1.0, 2 * (1 - _phi(d))), 4)})
+        if lv.get("reach") is not None:
+            out.append({"type": "level_reach", "hit": touched, "base": lv["reach"]})
+        else:
+            d = max(0.0, abs(p - ref) / em_i - TOUCH)
+            out.append({"type": "key_level", "hit": touched, "base": round(min(1.0, 2 * (1 - _phi(d))), 4)})
         if lv.get("wall") and touched and abs(p - ref) > tol:
             out.append({"type": "wall_holds", "hit": close <= p if p > ref else close >= p, "base": BASE["wall_holds"]})
     return out
@@ -374,14 +434,36 @@ def _wilson(k: int, n: int) -> list:
     return [round(max(0.0, mid - half), 4), round(min(1.0, mid + half), 4)]
 
 
+T95 = 2.09            # two-sided 95% of Student's t at 19 degrees of freedom: MIN sessions
+
+
+def reach_score(rows: list) -> dict:
+    """The reached levels against their own printed odds. The unit is the session: its levels and markets move together,
+    so the interval of the difference is a session-clustered one, and nothing is concluded below MIN sessions."""
+    n = len(rows)
+    by: dict = {}
+    for g in rows:
+        by.setdefault(g.get("id"), []).append(g["hit"] - g["base"])
+    S = len(by)
+    out = {"sessions": S, "enough": S >= MIN, "verdict": None}
+    if S >= MIN:
+        diff = sum(sum(v) for v in by.values()) / n
+        half = T95 * math.sqrt(S / (S - 1) * sum(sum(x - diff for x in v) ** 2 for v in by.values())) / n
+        out["diff"] = [round(diff - half, 4), round(diff + half, 4)]
+        out["verdict"] = "more" if diff - half > 0 else "less" if diff + half < 0 else "same"
+    return out
+
+
 def score(grades: list) -> list:
     """Running score per statement type from every stored grade row ({"type", "hit", "base"})."""
     out = []
-    for t in ("band", "regime_range", "key_level", "wall_holds"):
+    for t in ("band", "regime_range", "level_reach", "wall_holds"):
         rows = [g for g in grades if g.get("type") == t]
         n, k = len(rows), sum(1 for g in rows if g["hit"])
         base = round(sum(g["base"] for g in rows) / n, 4) if n else BASE.get(t)
         ci = _wilson(k, n) if n else None
         out.append({"type": t, "label": LABEL[t], "k": k, "n": n, "rate": round(k / n, 4) if n else None, "ci": ci,
                     "baseline": base, "enough": n >= MIN, "flagged": bool(n >= MIN and ci[1] < base)})
+        if t == "level_reach":
+            out[-1].update(reach_score(rows), flagged=False)
     return out

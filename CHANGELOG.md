@@ -6,6 +6,10 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Briefings, NY AM: beside each of the three levels, how often sessions get that far ("78% of days go this far"),
+  counted from the roughly 1,250 sessions since 2017 whose VXN or VIX was nearest to today's. The score's "A key level
+  was reached" line now compares the levels with those odds instead of a random-walk formula that was up to 27 points
+  too high, and it concludes nothing before 20 sessions. The math check recounts the odds. (#319)
 - Briefings: each market's card ends with a Positioning block. It shows leveraged funds' and asset managers' net futures
   positions (CFTC, weekly) with their place among their own last 156 weeks, and how much of the last session's option
   volume expired that same day, by product (this PC only: it comes from the Tradier chains kept here). (#317)
@@ -102,6 +106,9 @@ pull request on GitHub (WSEVwevx/intraq).
 - Data health checks the Heatmap's sources seconds after the first levels, not minutes later. (#158)
 
 ### Fixed
+- Briefings: a brief written on GitHub while this PC is off showed the last close as the price (21 Dec: NQ 28,119.83
+  with the futures about 110 points higher). It now shows the futures' price with its time, and picks the nearest levels
+  from it; without a fresh one it says the price is the last close, and why. (#319)
 - NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
   Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
   "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)

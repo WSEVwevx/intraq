@@ -129,5 +129,52 @@ bt = json.loads((TRACK / "backtest.json").read_text())["markets"]["ES"]["overall
 check(abs(n - bt["n"]) <= 5 and abs(k / n - bt["close_in"]["k"] / bt["n"]) < 0.001,
       f"backtest SPX/VIX: mine {k}/{n} = {k / n:.4f}, engine {bt['close_in']['k']}/{bt['n']} "
       f"= {bt['close_in']['k'] / bt['n']:.4f}: within 0.1%")
+
+# ---- reach odds (the brief's "N% of days go this far"): the newest brief that has them, else a level 0.5%
+# above and below the last close, counted again from the raw charts: exact k, or 3 sessions apart when Yahoo has since
+# revised a bar (fixed before the first run)
+_rf = TRACK / "reach.json"
+if _rf.exists():
+    vxn = {d: b[3] for d, b in _yahoo("%5EVXN").items()}
+    ndx = {d: b for d, b in _yahoo("%5ENDX").items() if b[0]}
+
+    def counted(mk, session, price, level, tol):
+        bars, vol = (ndx, vxn) if mk == "NQ" else (spx, vix)
+        days = sorted(x for x in bars if x < session)
+        far = max(0.0, abs(level - price) - tol) / (price * vol[days[-1]])      # the /100 and sqrt(252) cancel
+        now_, seen = vol[days[-1]], []
+        for was, day in zip(days, days[1:]):
+            if day >= "2017-01-01" and was in vol:
+                o_, h_, l_, _c = bars[day]
+                ratio = max(vol[was] / now_, now_ / vol[was])                   # the half with the nearest vol index
+                seen.append((round(ratio, 12), day, ((h_ - o_) if level >= price else (o_ - l_)) / (o_ * vol[was])))
+        half = sorted(seen)[:len(seen) // 2]
+        return sum(x[2] >= far - 1e-9 for x in half), len(half)
+
+    briefs = [json.loads(g.read_text(encoding="utf-8")) for g in sorted((TRACK.parent / "briefings").glob("*-nyam.json"), reverse=True)[:5]]
+    b_ = next((b for b in briefs if any((m.get("reach") or {}).get("n") for m in b["markets"])), None)
+    for m in (b_ or {}).get("markets", []):
+        c_, r_ = m["claims"], m.get("reach") or {}
+        if not r_.get("n"):
+            continue
+        ix = lambda p: (p - c_["offset"]) / c_["factor"]
+        for lv in m["levels"]:
+            if lv.get("near"):
+                continue                                                         # price is at it: no odds were printed
+            k_, n_ = counted(m["market"], b_["session"], ix(m["price"]), ix(lv["price"]), 0.05 * c_["em"] / c_["factor"])
+            check(abs(n_ - r_["n"]) <= 3 and abs(k_ - lv["reach"] * r_["n"]) <= 3.5,
+                  f"reach odds {b_['session']} {m['market']} {lv['price']}: mine {k_}/{n_}, brief {lv['reach']:.4f} of {r_['n']}")
+    saved = json.loads(_rf.read_text(encoding="utf-8"))
+    for mk, s_ in saved.items():
+        last = max(s_["vol"])
+        px = (ndx if mk == "NQ" else spx)[last][3]
+        nxt = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
+        for sign in (1, -1):
+            far = 0.005 * px / (px * s_["vol"][last] / 100 / math.sqrt(252))
+            mine, n_ = counted(mk, nxt, px, px * (1 + sign * 0.005), 0.0)
+            rows = sorted(s_["rows"], key=lambda r: abs(math.log(r[3] / s_["vol"][last])))[:len(s_["rows"]) // 2]
+            theirs = sum(r[1 if sign > 0 else 2] >= far for r in rows)
+            check(abs(mine - theirs) <= 3 and abs(n_ - len(rows)) <= 3,
+                  f"reach odds {mk}, 0.5% {'above' if sign > 0 else 'below'} the {last} close: mine {mine}/{n_}, saved {theirs}/{len(rows)}")
 print("ALL MATCH" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)
