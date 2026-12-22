@@ -109,6 +109,9 @@ def busy(components) -> bool:
     return any(c.busy() for c in components if hasattr(c, "busy"))
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
 def make_handler(components, beats: "Beats | None" = None):
     routes = collect_routes(components)
     actions = collect_actions(components)
@@ -117,6 +120,15 @@ def make_handler(components, beats: "Beats | None" = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             log.debug("http %s", fmt % args)
+
+        def _local(self) -> bool:
+            """Only a request addressed to this PC by name is answered. A web page elsewhere can point its own name at
+            127.0.0.1 (DNS rebinding) and read a local server from the browser; its Host header still says that name."""
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not host or host.rsplit(":", 1)[0] in LOCAL_HOSTS:       # no Host: not a browser
+                return True
+            self._send(403, b'{"error": "INTRAQ answers only on this computer"}', "application/json")
+            return False
 
         def _send(self, code: int, body: bytes, ctype: str):
             self.send_response(code)
@@ -128,6 +140,8 @@ def make_handler(components, beats: "Beats | None" = None):
             self.wfile.write(body)
 
         def do_GET(self):
+            if not self._local():
+                return None
             u = urlparse(self.path)
             if u.path in ("/", "/index.html"):
                 f = DASHBOARD / "index.html"           # read on every request: edits show up on reload
@@ -157,6 +171,8 @@ def make_handler(components, beats: "Beats | None" = None):
             return self._send(code, json.dumps(body, default=str).encode(), "application/json")
 
         def do_POST(self):
+            if not self._local():
+                return None
             u = urlparse(self.path)
             fn = actions.get(u.path)
             if fn is None:

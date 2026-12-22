@@ -1889,8 +1889,8 @@ const HELP = {
   ladder_activity: {title: "Chain activity", tldr: "Who is positioned, and what is trading today.",
     body: `<p>Put/call ratios over every strike of the selected expirations (with all selected, the same as the Levels page's): above 1 means more puts. Open interest is from yesterday's close; volume is today's. The most traded strike and the biggest net GEX strike are from the rows shown.</p>`},
   heatmap: {title: "GEX heatmap", tldr: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.", isnt: "Not an order book: each column is one saved model snapshot of dealer gamma.",
-    body: `<p>Behind the candles is the net dealer gamma from every INTRAQ snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 AM cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
-    watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
+    body: `<p>Behind the candles is the net dealer gamma from every INTRAQ snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (in the model, hedging leans against moves there; whether price really stalls is not proven); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 AM cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
+    watch: ["Price at a bright blue band = where the model puts positive gamma: see whether it slows, it often does not", "Price in orange = negative gamma in the model: moves may extend"]},
   settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
     body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.", isnt: "A model of dealer hedging, not advice.",
@@ -2892,7 +2892,7 @@ function renderTrack(){
   const rmx = x => x.mean == null ? `<span class="dim">none yet</span>` : `<b>${num(x.mean, 2)}×</b>`;
   const rp = (S.range_em || {}).positive || {}, rn = (S.range_em || {}).negative || {};
   // a verdict needs a few sessions on each side; one day proves nothing either way
-  const regimeVerdict = rp.n >= 5 && rn.n >= 5 ? (rn.mean > rp.mean ? `<span class="trk-tag good">as modeled</span>` : `<span class="trk-tag bad">not as modeled</span>`)
+  const regimeVerdict = rp.n >= 5 && rn.n >= 5 ? `<span class="trk-tag">not tested yet: averages only</span>`
     : rp.n && rn.n ? `<span class="trk-tag">too few sessions to judge</span>` : "";
   // plain verdicts: the band against its 68% target (by the 95% range), the bias against always picking the commoner direction
   const bandVerdict = !emc.ci ? "" : emc.ci[0] > emc.expected ? `<span class="trk-tag warn">band looks too wide</span>` : emc.ci[1] < emc.expected ? `<span class="trk-tag warn">band looks too narrow</span>` : `<span class="trk-tag good">in line with 68%</span>`;
@@ -4297,6 +4297,14 @@ function ckTouches(bars, open, levels, sigma, closeMin){
   }
   return out;
 }
+// the open's levels and their first touches, for the ladder of the levels now: a name keeps its touch only while its level is still
+// where it was at the open (within 3% of σ, the basis' drift). A level that moved, or tomorrow's expiry after the close, was
+// never touched at that time: the ladder said "C2 28,155: broke 9:54 AM" of a level first computed that evening (21 Dec 2026)
+function ckKept(touches, open, now, sigma){
+  const out = {}, was = Object.fromEntries(open);
+  for(const [name, L] of now) if(touches[name] && L != null && was[name] != null && Math.abs(L - was[name]) <= 0.03 * sigma) out[name] = touches[name];
+  return out;
+}
 // the ladder: each level with its distance from price in points and σ and its state; levels at one price merge ("P1 · PW")
 function ckLadder(levels, price, sigma, touches){
   const rows = [];
@@ -4701,12 +4709,14 @@ function ckRender(){
   const sz = k.price != null && k.zg != null && k.sigma ? (k.price - k.zg) / k.sigma : null;
   const reg = ckReplay != null ? (k.rpOk ? k.lv.regime : "") : k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || (ckReplay != null ? ["", STATIC ? "regime not saved for past times" : "regime loading", "zg"] : ["0γ", "balanced", "zg"]);
   // the touches: today's 1-minute bars from the cash open, in minutes after it
-  let touches = {}, tNote = ph.open ? `first touches from the ${tmET(Date.parse(ph.open))} open` : "first touches after the open";
+  let touches = {}, tNote = ph.open ? `first touches of the ${tmET(Date.parse(ph.open))} levels` : "first touches after the open";
   const cs = ckView && ckView._key === market ? ckView.candles : [];
   if(ph.open && (ph.key === "rth" || ph.key === "post")){
     const o = Date.parse(ph.open) / 1000, cm = (Date.parse(ph.close) - Date.parse(ph.open)) / 60000;
     const day = cs.filter(c => c[0] >= o && (c[0] - o) / 60 < cm), bars = day.map(c => [Math.floor((c[0] - o) / 60), c[2], c[3], c[4]]);
-    if(bars.length && bars[0][0] === 0) touches = ckTouches(bars, day[0][1], ckLevels(k.lv), k.sigma, cm);
+    const at0 = k.S && k.S.open ? ckLevels(k.S.open) : null;
+    if(!at0) tNote = `first touches unavailable: no levels saved at the ${tmET(Date.parse(ph.open))} open`;
+    else if(bars.length && bars[0][0] === 0) touches = ckKept(ckTouches(bars, day[0][1], at0, k.sigma, cm), at0, ckLevels(k.lv), k.sigma);
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
   let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, touches);

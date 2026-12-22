@@ -940,7 +940,7 @@ statTxt(Snap s, string kind) =>
             string b = array.get(f, 3)
             string who = kind == "flip" ? "0DTE flip" : kind
             int pct = n > 0 ? math.round(h * 100.0 / n) : 0
-            string verdict = pct >= 70 ? "reliable" : pct >= 50 ? "mixed" : "often breaks"
+            string verdict = n < 20 ? "too few touches to rely on" : pct >= 70 ? "held often" : pct >= 50 ? "mixed" : "often breaks"
             out := n < 3 ? "📊 " + who + ": " + str.tostring(n) + (n == 1 ? " touch" : " touches") + " in recent sessions, too few for a hold rate yet."
                  : "📊 " + who + " HOLD RATE " + str.tostring(pct) + "% (" + verdict + "): held " + str.tostring(h) + " of " + str.tostring(n) + " recent touches"
                  + (b != "" ? ", median bounce " + b + " pts" : "") + ".\n   A hold = no close through the level within the next hour."

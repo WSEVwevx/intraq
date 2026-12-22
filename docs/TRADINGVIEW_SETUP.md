@@ -93,9 +93,9 @@ from price is never drawn; a paste with two sources draws extra levels and the p
   Zone* (P1 to the flip: put-dominated, moves amplified) and *Negative Gamma Extension Zone* (P1 to the
   next put level down). A level on a zone edge says it is a boundary between two zones. "Shade gamma zones"
   draws them as a narrow column right of the last bar. For C1, P1, Ab1, the 0DTE flip, ZG, CW and PW the box
-  opens with its **hold rate**, e.g. `HOLD RATE 70% (reliable): held 7 of 10 recent touches, median bounce 18 pts`
-  (a hold = no close beyond the level within an hour; 70%+ reliable, 50-69% mixed, below 50% often breaks;
-  fewer than 3 touches is too few to judge).
+  opens with its **hold rate**, e.g. `HOLD RATE 70% (too few touches to rely on): held 7 of 10 recent touches, median bounce 18 pts`
+  (a hold = no close beyond the level within an hour; from 20 touches: 70%+ held often, 50-69% mixed, below 50%
+  often breaks; fewer than 3 touches shows no rate). A count of the past, not proof that a level works.
 * **Tag colours:** each name in a tag has its level's colour (C and CW blue, P and PW orange, Ab white, ZG grey,
   IV bands slate), on a dark plate, with the strength bar drawn as a slim line before them. Tags too close together
   to print apart sit side by side instead of on top of each other; the later one carries its own price.
