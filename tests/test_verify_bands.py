@@ -92,6 +92,16 @@ class Recount(unittest.TestCase):
     def test_the_recount_matches_the_engine(self):
         self.assertEqual(V.compare(self.claim, self.mine), [])
 
+    def test_a_ratio_group_off_on_both_sides_needs_no_numbers(self):
+        # 22 Dec 2026, 12:10 AM ET: one ratio seen on the date, so nothing drawn; the row gave only the reason
+        claim, mine = copy.deepcopy(self.claim), copy.deepcopy(self.mine)
+        claim["groups"]["ratio"] = {"on": False, "why": "one ETF ratio seen on this ET date so far"}
+        self.assertTrue(V.compare(claim, mine))                         # off against on is still a mismatch
+        mine["groups"]["ratio"] = {"on": False, "why": "lo = hi", "lo": 10.0, "hi": 10.0, "now": 10.0, "snapshots": 1}
+        self.assertEqual(V.compare(claim, mine), [])
+        claim["groups"]["ratio"]["now"] = 9.0                           # a number the row does give is still compared
+        self.assertTrue(V.compare(claim, mine))
+
     def test_a_changed_band_or_seed_is_caught(self):
         lvl = next(k for k, v in self.claim["levels"].items() if v.get("p10") is not None)
         bad = copy.deepcopy(self.claim)

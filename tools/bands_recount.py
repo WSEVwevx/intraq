@@ -637,8 +637,13 @@ def compare(claim: dict, mine: dict) -> list:
 
     for k in ("seed", "draws", "draws_per_group", "numpy", "roll_week"):
         ex(k, claim.get(k), mine.get(k))
+    # a ratio group that both sides have off drew nothing: the row then gives only the reason, and this recount's lo = hi
+    # says no more (the first pass after midnight ET: four false mismatches on 22 Dec 2026)
+    idle = not claim["groups"]["ratio"].get("on") and not mine["groups"]["ratio"].get("on")
     for g, keys in EXACT_GROUP.items():
         for k in keys:
+            if g == "ratio" and idle and k not in claim["groups"][g]:
+                continue
             ex(f"groups.{g}.{k}", claim["groups"][g].get(k), mine["groups"][g].get(k))
     for g, keys in REL9_GROUP.items():
         for k in keys:
