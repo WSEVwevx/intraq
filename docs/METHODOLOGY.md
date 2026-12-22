@@ -830,3 +830,29 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
 Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options.
+
+## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
+
+Context beside the levels. Nothing here changes a level, the bias or a grade. Each value carries its own time or date, a
+failed read keeps the last good copy with its time, and each source has a Data health row.
+
+- **VIX curve** (`feeds/vixcurve.py`; Yahoo, delayed): VIX9D / VIX and VIX / VIX3M. Above 1 is "inverted", at or below 1 "normal";
+  no other bands. VVIX is a level. When the four times are more than 15 minutes apart the tile says "not the same minute"
+  and shows each one. 18 Dec 2026: 14.29 / 17.39 = 0.8217, 17.39 / 20.29 = 0.8571.
+- **Release results** (`feeds/results.py`; Nasdaq.com's economic calendar, read on GitHub only): ForexFactory's feed has no
+  actual figures. A High- or Medium-impact USD release gets one only when exactly one Nasdaq row fits: it sits in the file of
+  the day after the release, at the same Eastern time, under a name in a fixed table, with the same "previous" in the same unit,
+  and its actual is filled. Two rows that fit are never told apart. Otherwise the reason is shown.
+  surprise = actual - forecast, in one unit only; not scaled, because the feed has no history.
+- **Auctions** (`feeds/auctions.py`; TreasuryDirect): bid-to-cover against the mean of the last 6 results of the same security type
+  (Note, Bond, TIPS, FRN) and original term before that auction, with n. Bills are left out. 10 Dec 2026, 30-year: 2.57 against
+  (2.36 + 2.54 + 2.61 + 2.39 + 2.44 + 2.33) / 6 = 2.445. No tail: it needs the when-issued yield, which is not free.
+- **Fed** (`feeds/fed.py`; federalreserve.gov): the blackout runs from the second Saturday before a meeting's first day through the
+  day after its last. Speakers come from ForexFactory's week and are left out when its copy is over a day old. 26-27 Jan 2027: Sat 16 Jan through Thu 28 Jan. A meeting page that no longer reads as the calendar is an
+  error, never old dates.
+- **Liquidity** (`feeds/liquidity.py`): net = Fed assets (FRED WALCL) - Treasury cash (TGA closing balance) - overnight reverse repo, in
+  $ billions, each at its newest date. The week's change uses each term's value 7 days before its own date (up to 4 days older
+  when that day has none); "adds" is that change by term, minus for a rise in Treasury cash or reverse repo. 18 Dec 2026: 6,749.679 - 902.930 - 0.468 = 5,846.281, change -90.909.
+- **Big reports** (`feeds/macro.py` `big_reports`): names of at least 1% of the Nasdaq-100 or S&P 500 that report by the second session
+  ahead, else the next one. Points per 1% = weight x futures price x 1%. It is what a 1% move is worth, not a forecast of the move:
+  no free source prices one. An earnings calendar that ends before that second session reads as unavailable, never as "none".

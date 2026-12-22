@@ -913,6 +913,28 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .w-100{width:100%!important}.nowrap{white-space:nowrap!important}.ta-l{text-align:left!important}
 .fs-base{font-size:var(--fs-base)!important}.fw-500{font-weight:500!important}.mono-sm{font:var(--fs-sm) var(--mono)!important}
 .mt-3{margin-top:var(--sp-3)!important}.dot-inl{display:inline-block;margin-right:6px}.banner.fatal{margin-top:var(--sp-8);font-size:var(--fs-lg);line-height:1.7}
+/* News: the backdrop, five instrument tiles: key number first, source and time last (owner, 21 Dec 2026) */
+.mc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);margin:0 calc(-1*var(--sp-4)) calc(-1*var(--sp-3))}
+.mc:has(>.skeleton,>.expl){display:block;background:none;margin:0}.mc:has(>.skeleton){min-height:250px}
+.mc-t{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0;padding:var(--sp-3) var(--sp-4);background:var(--panel);font-size:var(--fs-base);color:var(--ink2)}
+.mc-h{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);min-height:20px}
+.mc-w{font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink3);white-space:nowrap}.mc-w.on{color:var(--warn)}
+.mc-big{font:600 var(--fs-x2)/1.15 var(--mono);letter-spacing:-.02em;color:var(--ink)}.mc-big small{font:500 var(--fs-sm) var(--mono);letter-spacing:0;color:var(--ink2)}
+.mc-b{display:grid;gap:var(--sp-1);align-content:start}.mc-b b{color:var(--ink);font-weight:600}.mc-t i,.mc-t em,.ev .fp i{font-style:normal}.mc-t i,.ev .fp i{color:var(--ink3)}
+.mc-ln{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);min-width:0}.mc-ln.one{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-ln.top{margin-top:var(--sp-1);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.mc-src{margin-top:auto;color:var(--ink3);font-size:var(--fs-xs)}
+.mc-curve{display:block;width:100%;max-width:300px;height:auto}.mc-curve polyline{fill:none;stroke:var(--zg);stroke-width:2}.mc-curve circle{fill:var(--zg)}.mc-curve polygon{fill:color-mix(in srgb,var(--zg) 14%,transparent)}
+.mc-curve text{font:600 11px var(--mono);fill:var(--ink);text-anchor:middle}.mc-curve text.ax{font-weight:400;font-size:10px;fill:var(--ink3)}
+.mc-curve.inv polyline{stroke:var(--warn)}.mc-curve.inv circle{fill:var(--warn)}.mc-curve.inv polygon{fill:color-mix(in srgb,var(--warn) 14%,transparent)}
+.mc-bar{position:relative;height:var(--sp-2);margin:var(--sp-1) 0;border-radius:var(--r-1);background:var(--line2);overflow:hidden}
+.mc-bar i,.mc-bar b{position:absolute;top:0;bottom:0}.mc-bar i{background:color-mix(in srgb,var(--warn) 45%,transparent)}.mc-bar b{background:var(--ink)}
+.mc-tb{width:100%;border-collapse:collapse}.mc-tb td,.mc-tb th{padding:var(--sp-1) 0;text-align:right;white-space:nowrap;font-weight:400}.mc-tb th{color:var(--ink3);font-size:var(--fs-xs)}
+.mc-tb :is(td,th):first-child{text-align:left}.mc-tb tbody tr{border-top:1px solid var(--line)}
+.ev .fp b.act{color:var(--ink)}
+:root[data-ui="holo"] .mc-t{background:color-mix(in srgb,var(--page) 92%,var(--pos))}:root[data-ui="holo"] .mc{background:var(--holo)}
+@media(max-width:1600px){.mc{grid-template-columns:repeat(6,minmax(0,1fr))}.mc-t{grid-column:span 2}.mc-t:nth-child(n+4){grid-column:span 3}.mc:has(>.skeleton){min-height:467px}}
+@media(max-width:1000px){.mc{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-t,.mc-t:nth-child(n+4){grid-column:auto}.mc-t.vix{grid-column:1/-1}.mc:has(>.skeleton){min-height:690px}}
 /* News: the next high-impact US release and the week (owner, 3 Dec 2026) */
 .hedge-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-3);font-size:var(--fs-base);color:var(--ink2);min-height:42px}
 .hedge-line .today b{color:var(--warn)}

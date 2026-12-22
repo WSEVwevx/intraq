@@ -61,7 +61,8 @@ def default_components(gex_configs) -> list:
     briefings read the lead record (the brief's history and grades, brief_record: on the hosted site the OCC estimate's,
     from the folder its build points it at, so they come after it), and the Data health check runs last so it sees
     every source as this build left it."""
-    gex, feeds = GexComponent(gex_configs), FeedsComponent()
+    gex = GexComponent(gex_configs)
+    feeds = FeedsComponent(sessions=lambda d: marketcal.sessions_ahead(d, 3)[1:])      # the trading days from d on
     close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)       # early closes included
     briefings = BriefingsComponent(context=lambda: snapshot(gex, feeds), is_trading_day=marketcal.is_trading_day,
                                    session_close=close,

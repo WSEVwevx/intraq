@@ -326,7 +326,11 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 
     <!-- NEWS -->
     <div id="newsView" hidden>
-      <div class="grid2 wide-left">
+      <section class="card" data-help="macro" data-card="news.macro">
+        <div class="head"><h2>Backdrop</h2><span class="spacer"></span></div>
+        <div id="macro" class="mc"><div class="skeleton">Loading</div></div>
+      </section>
+      <div class="grid2 wide-left mt-3">
         <section class="card" data-help="calendar" data-card="news.calendar">
           <div class="head"><h2>Economic calendar</h2><span class="sub" id="newsNext"></span><span class="spacer"></span>
             <div class="filters" id="impactF" role="tablist" aria-label="Impact"></div>

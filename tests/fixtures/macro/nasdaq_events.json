@@ -1,0 +1,630 @@
+{
+"2026-12-11": [
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Algeria (Barrel)",
+"actual": "1.01M",
+"consensus": " ",
+"previous": "1.01M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Congo (Barrel)",
+"actual": "0.27M",
+"consensus": " ",
+"previous": "0.28M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Gabon (Barrel)",
+"actual": "0.21M",
+"consensus": " ",
+"previous": "0.21M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Guinea (Barrel)",
+"actual": "0.04M",
+"consensus": " ",
+"previous": "0.05M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude oil Production Iran (Barrel)",
+"actual": "1.75M",
+"consensus": " ",
+"previous": "1.75M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude oil Production Iraq (Barrel)",
+"actual": "4.58M",
+"consensus": " ",
+"previous": "4.40M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Kuwait (Barrel)",
+"actual": "2.15M",
+"consensus": " ",
+"previous": "2.10M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Libya (Barrel)",
+"actual": "1.20M",
+"consensus": " ",
+"previous": "1.20M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude Oil Production Nigeria (Barrel)",
+"actual": "1.72M",
+"consensus": " ",
+"previous": "1.70M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude oil Production Saudi Arabia (Barrel)",
+"actual": "9.00M",
+"consensus": " ",
+"previous": "9.00M",
+"country": "United States"
+},
+{
+"gmt": "06:59",
+"eventName": "OPEC Crude oil Production Venezuela (Barrel)",
+"actual": "1.12M",
+"consensus": " ",
+"previous": "1.17M",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Continuing Jobless Claims",
+"actual": "1,661K",
+"consensus": "1,720K",
+"previous": "1,712K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core CPI",
+"actual": "0.2%",
+"consensus": "0.2%",
+"previous": "0.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core CPI",
+"actual": "2.9%",
+"consensus": "2.9%",
+"previous": "2.6%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core CPI Index",
+"actual": "340.73",
+"consensus": " ",
+"previous": "339.90",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "CPI",
+"actual": "-0.1%",
+"consensus": "-0.1%",
+"previous": "0.4%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "CPI",
+"actual": "3.7%",
+"consensus": "3.7%",
+"previous": "3.7%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "CPI Index, n.s.a.",
+"actual": "336.04",
+"consensus": "335.89",
+"previous": "337.51",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "CPI Index, s.a",
+"actual": "337.20",
+"consensus": " ",
+"previous": "337.48",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "CPI, n.s.a",
+"actual": "-0.44%",
+"consensus": " ",
+"previous": "0.17%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Initial Jobless Claims",
+"actual": "193K",
+"consensus": "192K",
+"previous": "181K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Jobless Claims 4-Week Avg.",
+"actual": "191.75K",
+"consensus": " ",
+"previous": "194.00K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Real Earnings",
+"actual": "0.3%",
+"consensus": " ",
+"previous": "0.0%",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Natural Gas Storage",
+"actual": "-23B",
+"consensus": "-27B",
+"previous": "-24B",
+"country": "United States"
+},
+{
+"gmt": "11:00",
+"eventName": "Cleveland CPI",
+"actual": "0.3%",
+"consensus": " ",
+"previous": "0.3%",
+"country": "United States"
+},
+{
+"gmt": "11:30",
+"eventName": "4-Week Bill Auction",
+"actual": "4.105%",
+"consensus": " ",
+"previous": "4.100%",
+"country": "United States"
+},
+{
+"gmt": "11:30",
+"eventName": "8-Week Bill Auction",
+"actual": "4.200%",
+"consensus": " ",
+"previous": "4.160%",
+"country": "United States"
+},
+{
+"gmt": "12:00",
+"eventName": "WASDE Report",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "&nbsp;",
+"country": "United States"
+},
+{
+"gmt": "13:00",
+"eventName": "30-Year Bond Auction",
+"actual": "5.300%",
+"consensus": " ",
+"previous": "5.441%",
+"country": "United States"
+},
+{
+"gmt": "14:00",
+"eventName": "Federal Budget Balance",
+"actual": "-183.0B",
+"consensus": "-264.7B",
+"previous": "-404.0B",
+"country": "United States"
+},
+{
+"gmt": "16:30",
+"eventName": "Fed's Balance Sheet",
+"actual": "6,743B",
+"consensus": " ",
+"previous": "6,738B",
+"country": "United States"
+},
+{
+"gmt": "16:30",
+"eventName": "Reserve Balances with Federal Reserve Banks",
+"actual": "3.042T",
+"consensus": " ",
+"previous": "2.911T",
+"country": "United States"
+}
+],
+"2026-12-24": [
+{
+"gmt": "07:00",
+"eventName": "MBA 30-Year Mortgage Rate",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "7.32%",
+"country": "United States"
+},
+{
+"gmt": "07:00",
+"eventName": "MBA Mortgage Applications",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-0.9%",
+"country": "United States"
+},
+{
+"gmt": "07:00",
+"eventName": "MBA Purchase Index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "148.7",
+"country": "United States"
+},
+{
+"gmt": "07:00",
+"eventName": "Mortgage Market Index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "200.9",
+"country": "United States"
+},
+{
+"gmt": "07:00",
+"eventName": "Mortgage Refinance Index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "502.7",
+"country": "United States"
+},
+{
+"gmt": "08:00",
+"eventName": "Building Permits",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-8.2%",
+"country": "United States"
+},
+{
+"gmt": "08:00",
+"eventName": "Building Permits",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "1.191M",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Continuing Jobless Claims",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "1,683K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core Durable Goods Orders",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.5%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core PCE Price Index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core PCE Price Index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "3.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Core PCE Prices",
+"actual": "&nbsp;",
+"consensus": "2.50%",
+"previous": "2.50%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Corporate Profits",
+"actual": "&nbsp;",
+"consensus": "3.8%",
+"previous": "3.8%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Durable Goods Orders",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.2%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Durables Excluding Defense",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.4%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "GDP",
+"actual": "&nbsp;",
+"consensus": "4.3%",
+"previous": "4.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "GDP Price Index",
+"actual": "&nbsp;",
+"consensus": "1.8%",
+"previous": "1.8%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "GDP Sales",
+"actual": "&nbsp;",
+"consensus": "2.6%",
+"previous": "2.6%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Goods Orders Non Defense Ex Air",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "1.2%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Initial Jobless Claims",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "181K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Jobless Claims 4-Week Avg.",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "187.00K",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "PCE Price index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "3.8%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "PCE price index",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "PCE Prices",
+"actual": "&nbsp;",
+"consensus": "2.1%",
+"previous": "2.1%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Personal Income",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.7%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Personal Spending",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.3%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Real Consumer Spending",
+"actual": "&nbsp;",
+"consensus": "4.2%",
+"previous": "4.2%",
+"country": "United States"
+},
+{
+"gmt": "08:30",
+"eventName": "Real Personal Consumption",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.0%",
+"country": "United States"
+},
+{
+"gmt": "10:00",
+"eventName": "Dallas Fed PCE",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "2.80%",
+"country": "United States"
+},
+{
+"gmt": "10:00",
+"eventName": "New Home Sales",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "14.2%",
+"country": "United States"
+},
+{
+"gmt": "10:00",
+"eventName": "New Home Sales",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "701K",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Crude Oil Inventories",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-2.074M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "EIA Refinery Crude Runs ",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-0.272M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Crude Oil Imports",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-1.690M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Cushing Crude Oil Inventories",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-0.257M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Distillate Fuel Production",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.024M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "EIA Weekly Distillates Stocks",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.637M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Gasoline Production",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-0.022M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Heating Oil Stockpiles",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "0.159M",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "EIA Weekly Refinery Utilization Rates",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-0.8%",
+"country": "United States"
+},
+{
+"gmt": "10:30",
+"eventName": "Gasoline Inventories",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "3.109M",
+"country": "United States"
+},
+{
+"gmt": "11:30",
+"eventName": "Atlanta Fed GDPNow",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "&nbsp;",
+"country": "United States"
+},
+{
+"gmt": "12:00",
+"eventName": "Natural Gas Storage",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "-55B",
+"country": "United States"
+},
+{
+"gmt": "13:00",
+"eventName": "5-Year TIPS Auction",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "2.367%",
+"country": "United States"
+},
+{
+"gmt": "13:00",
+"eventName": "U.S. Baker Hughes Oil Rig Count",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "&nbsp;",
+"country": "United States"
+},
+{
+"gmt": "13:00",
+"eventName": "U.S. Baker Hughes Total Rig Count",
+"actual": "&nbsp;",
+"consensus": " ",
+"previous": "&nbsp;",
+"country": "United States"
+}
+]
+}

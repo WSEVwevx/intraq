@@ -16,8 +16,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", macro: "data/macro.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
+                   : {all: "/api/all", news: "/api/news", macro: "/api/macro", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -48,15 +48,15 @@ let data = null, market = (EMBED && EMBED.m) || store.get("gex.market", "NQ");
 
 // ---------- loading without jumps: each card keeps the height it had last time on this screen width, so the data
 // arriving moves nothing below it. Heights are remembered per card (and per market on the market pages).
-const HKEY = "gex.h." + Math.round(innerWidth / 40);
+const HKEY = "gex.h2." + Math.round(innerWidth / 40);
 let cardH = {};
 try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,596,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[215,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
-  narrow: {sandboxView:[60],levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563,680]}};
+const DEFAULT_H = {wide: {sandboxView:[60],levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,596,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[0,800,988],indicatorView:[217,217,217,67,369],libraryView:[215,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351,467]},
+  narrow: {sandboxView:[60],levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[0,936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563,680]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -238,7 +238,7 @@ function setPage(p){
   document.querySelectorAll("#botbar [data-p]").forEach(b => b.dataset.p === p ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("explain").classList.contains("open") && openExplain(PAGE_HELP[p] || "regime");
   if(p === "briefings") loadBriefings();
-  if(p === "news") renderNews();
+  if(p === "news"){ renderNews(); loadMacro(); }
   if(p === "indicator") loadIndicator();
   if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));
   if(p === "library") renderLibrary();
@@ -259,6 +259,7 @@ async function loadNews(){
   try { news = await (await fetchFresh(API.news)).json(); }
   catch(e) { news = news || {events: [], error: offline()}; }
   renderNews(); if(data) render();
+  if(page === "news") loadMacro();
 }
 const ET = {timeZone: "America/New_York"};
 const dur = ms => { const m = Math.max(0, Math.round(ms/60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m/60)}h ${m%60}m` : `${Math.floor(m/1440)}d ${Math.floor(m%1440/60)}h`; };
@@ -519,6 +520,109 @@ function newsHero(nh, now){
       ${move ? `<div class="nh-move"><span class="eyebrow">Priced in today (±1σ)</span><b class="m">${esc(move)}</b><span class="expl">a release can move price this far or more</span></div>` : ""}` : "";
   return hero || week ? `${hero}${week ? `<div class="nh-week" aria-label="This week's US releases">${week}</div>` : ""}` : "";
 }
+// ---------- News: the backdrop (feeds/macro.py). One tile per subject: the key number first, each value with its own time or
+// date; a source that did not answer says so in its tile. Everything is computed by the service, only the words are made here.
+let macro = null, macroT = 0, macroTries = 0;
+async function loadMacro(){
+  clearTimeout(macroT);
+  try { macro = await (await fetchFresh(API.macro)).json(); }
+  catch(e) { macro = macro ? Object.assign(macro, {offline: true}) : {error: offline()}; }
+  if(macro.refreshing && ++macroTries < 6) macroT = setTimeout(loadMacro, 4000); else macroTries = 0;    // read behind the page: ask again shortly
+  if(page === "news") renderNews();
+}
+const dayS = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
+const etStamp = iso => new Date(iso).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}) + " ET";
+const usdB = (v, d = 1) => (v < 0 ? "−" : "") + "$" + num(Math.abs(v), d) + "B";
+const clock12 = t => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const dayN = s => dayS(s).replace(",", "");                    // "Tue Dec 22"
+const signB = v => (v < 0 ? "−" : "+") + num(Math.abs(v), 1);
+// one tile: what it is, a state word, the key number, what it needs to be read, then its source and time
+const tile = (cls, name, tip, state, big, body, src, err) => `<div class="mc-t ${cls}"><div class="mc-h"><span class="eyebrow" title="${esc(tip)}">${name}</span>${state || ""}</div>
+  ${big ? `<div class="mc-big">${big}</div>` : ""}<div class="mc-b">${body}</div><div class="mc-src"${err ? ` title="${esc(err)}"` : ""}>${src}${err && big ? ` <b class="c-warn">last try failed</b>` : ""}</div></div>`;
+const mcWord = (t, warn) => `<span class="mc-w${warn ? " on" : ""}">${esc(t)}</span>`;
+// the curve itself: the three horizons with their values, higher = more volatility priced in
+function curveSvg(v, inv){
+  const lo = Math.min(...v), hi = Math.max(...v), X = [26, 120, 214], y = x => hi === lo ? 32 : 44 - 24 * (x - lo) / (hi - lo), P = v.map((x, i) => [X[i], +y(x).toFixed(1)]);
+  return `<svg class="mc-curve${inv ? " inv" : ""}" viewBox="0 0 240 72" role="img" aria-label="VIX curve: 9 days ${num(v[0])}, 30 days ${num(v[1])}, 3 months ${num(v[2])}"><polygon points="${P.map(p => p.join(",")).join(" ")} 214,54 26,54"/><polyline points="${P.map(p => p.join(",")).join(" ")}"/>${P.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="3"/><text x="${p[0]}" y="${p[1] - 8}">${num(v[i])}</text><text class="ax" x="${p[0]}" y="68">${["9 days", "30 days", "3 months"][i]}</text>`).join("")}</svg>`;
+}
+function vixTile(x){
+  const c = x.curve, tip = "Implied volatility for 9 days, 30 days and 3 months; VVIX is the volatility of VIX";
+  if(!c) return null;
+  const V = k => c.values[k], three = ["9D", "30D", "3M"].map(V), inv = [c.r_9d_30d, c.r_30d_3m].some(r => r && r.state === "inverted");
+  const r = (a, q) => `<span>${a} <b>${q ? num(q.ratio, Math.abs(q.ratio - 1) < 0.005 ? 3 : 2) : "-"}</b>${q ? ` <em${q.state === "inverted" ? ` class="c-warn"` : ""}>${q.state}</em>` : ""}</span>`;
+  const times = c.same_minute ? "" : `<div class="mc-ln"><i>${["9D", "30D", "3M", "VVIX"].filter(V).map(k => `${k} ${esc(etStamp(V(k).time))}`).join(" · ")}</i></div>`;
+  return tile("vix", "VIX curve", tip, c.r_9d_30d || c.r_30d_3m ? mcWord(inv ? "inverted" : "normal", inv) : "", V("30D") ? `${num(V("30D").value)} <small>VIX${V("VVIX") ? ` · VVIX ${num(V("VVIX").value, 1)}` : ""}</small>` : "-",
+    `${three.every(Boolean) ? curveSvg(three.map(v => v.value), inv) : `<div class="mc-ln"><i>${["9D", "30D", "3M"].filter(k => !V(k)).join(", ")} unavailable</i></div>`}<div class="mc-ln">${r("9D/30D", c.r_9d_30d)}${r("30D/3M", c.r_30d_3m)}</div>${times}`,
+    `Yahoo, delayed · ${c.same_minute ? esc(etStamp(c.asof)) : "not the same minute"}`, x.error);
+}
+function fedTile(f, now){
+  const m = f.meeting, tip = "The next FOMC meeting, the Fed's silent period around it, speakers and the last releases";
+  if(!m && !f.press && !f.speech) return null;
+  const item = (k, x) => x ? `<div class="mc-ln one"><i>${k} ${esc(new Date(x.time).toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}))}</i> ${x.url ? `<a href="${link(x.url)}" target="_blank" rel="noopener" title="${esc(x.title)}">${esc(x.title)}</a>` : esc(x.title)}</div>` : "";
+  const sp = !f.speakers ? "" : f.speakers.length ? `<div class="mc-ln">${f.speakers.slice(0, 2).map(s => `<span>${esc(s.title.replace(/^(FOMC Member|Fed) /, "").replace(/ (Speaks|Testifies)$/, ""))} <b>${esc(etStamp(s.time))}</b></span>`).join("")}${f.speakers.length > 2 ? `<span><i>+${f.speakers.length - 2} more</i></span>` : ""}</div>` : `<div class="mc-ln"><i>No Fed speakers left on this week's calendar</i></div>`;
+  let big = "", bar = "", word = "";
+  if(m){
+    const D = s => Date.parse(s + "T00:00:00Z") / 864e5, t = D(new Date(now).toLocaleDateString("en-CA", ET)), left = D(m.start) - t, last = D(m.end) + 1;
+    const a = dayN(m.start).split(" "), b = dayN(m.end).split(" "), when = m.start === m.end ? dayN(m.start) : `${a[0]}-${b[0]} ${a[1]} ${a[2]}-${a[1] === b[1] ? b[2] : b[1] + " " + b[2]}`;
+    big = `${left > 1 ? left + " days" : left === 1 ? "Tomorrow" : "Now"} <small>FOMC ${esc(when)}${m.projections ? " · projections" : ""}</small>`;
+    word = m.in_blackout ? mcWord("blackout", true) : "";
+    // today at the left end, the day after the meeting at the right: the shaded part is the silent period
+    const span = last - t, pc = d => Math.max(0, Math.min(100, 100 * (d - t) / span)).toFixed(1);
+    bar = span > 0 ? `<div class="mc-bar" aria-hidden="true"><i style="left:${pc(D(m.blackout_start))}%;right:0"></i><b style="left:${pc(D(m.start))}%;right:${(100 - pc(D(m.end) + 1)).toFixed(1)}%"></b></div>` : "";
+    bar += `<div class="mc-ln">${m.in_blackout ? `<span class="c-warn">Silent through ${esc(dayN(m.blackout_until))}</span>` : `<span>Blackout from <b>${esc(dayN(m.blackout_start))}</b></span>`}</div>`;
+  } else bar = `<div class="mc-ln"><i>Next FOMC unavailable${f.meeting_error ? ": " + esc(f.meeting_error) : ""}</i></div>`;
+  return tile("fed", "Fed", tip, word, big || "-", bar + sp + item("Release", f.press) + item("Speech", f.speech), "federalreserve.gov", f.error);
+}
+function auctionTile(a){
+  if(!a.ready && !(a.last || []).length) return null;
+  const nm = r => `${esc(r.term.replace("-Year", "-year").replace("-Month", "-month"))} ${esc(r.word)}`, amt = r => r.amount ? ` ${usdB(r.amount / 1e9, 0)}` : "";
+  const at = r => `${esc(dayN(r.date))}${r.time ? " " + clock12(r.time) : ""}`, n = a.next || [], h = n[0];
+  const cover = r => r.closed ? `<span class="c-warn">closed, result not out yet</span>` : r.avg ? `<span title="Mean bid-to-cover (bids for each dollar sold) of the last ${r.n} auctions of this kind"><i>usual cover ${num(r.avg, 2)}</i></span>` : "";
+  const last = (a.last || []).map(r => `<div class="mc-ln top"><span><i>Last, ${esc(dayN(r.date).split(" ").slice(1).join(" "))}</i> ${nm(r)}</span>${r.yield ? `<span><b>${num(r.yield, 3)}%</b>${r.type === "TIPS" ? " real" : ""}</span>` : ""}<span title="Bids for each dollar sold, against the mean of the ${r.n} before it${r.at_high ? `; ${num(r.at_high, 1)}% was sold at the high yield` : ""}">cover <b>${num(r.cover, 2)}</b>${r.avg ? ` <i>vs ${num(r.avg, 2)}</i>` : ""}</span></div>`).join("");
+  return tile("auc", "Treasury auctions", "US Treasury notes, bonds, TIPS and floating-rate notes; bills are left out", "", h ? `${at(h).replace(/^(\w+) \w+ \d+/, "$1")} <small>${nm(h)}${amt(h)}</small>` : a.ready ? `None <small>announced</small>` : "-",
+    (h ? `<div class="mc-ln"><span>${esc(dayN(h.date))}${h.reopening ? ", reopening" : ""}</span>${cover(h)}</div>` : a.ready ? "" : `<div class="mc-ln"><i>Coming auctions unavailable</i></div>`)
+    + n.slice(1).map(r => `<div class="mc-ln"><span><b>${at(r)}</b> ${nm(r)}${amt(r)}</span>${r.closed ? cover(r) : ""}</div>`).join("") + (a.more ? `<div class="mc-ln"><i>+${a.more} more announced</i></div>` : "") + last, "TreasuryDirect · times ET", a.error);
+}
+function reportsTile(e){
+  if(e.error) return null;
+  const pts = r => [r.pts_nq != null ? `<b>${num(r.pts_nq, 1)}</b> NQ` : "", r.pts_es != null ? `<b>${num(r.pts_es, 1)}</b> ES` : ""].filter(Boolean).join(" · ") || "-";
+  const w = r => [r.w_nq ? num(r.w_nq, 1) + "% of NDX" : "", r.w_es ? num(r.w_es, 1) + "% of SPX" : ""].filter(Boolean).join(", "), at = r => `${esc(dayN(r.date))}${r.when ? " " + esc(r.when) : ""}${r.status === "estimated" ? " (est.)" : ""}`;
+  const L = e.soon.length ? e.soon : e.next ? [e.next] : [], h = L[0], t = (e.futures_asof || {}).NQ || (e.futures_asof || {}).ES;
+  return tile("rep", "Big reports", "Names of at least 1% of the Nasdaq-100 or S&P 500: who reports by the second session ahead, else the next one", e.soon.length ? mcWord(`${e.soon.length} by ${dayN(e.through)}`, true) : mcWord(`none by ${dayN(e.through)}`),
+    h ? `${esc(h.symbol)} <small>${at(h)}</small>` : `None <small>listed</small>`,
+    (h ? `<div class="mc-ln"><span title="${esc(w(h))}: weight × futures price × 1%, not a forecast of the move">Each 1% it moves = ${pts(h)} pts</span></div><div class="mc-ln"><i>${w(h)}</i></div>` : "")
+    + L.slice(1, 4).map(r => `<div class="mc-ln"><span title="${esc(w(r))}"><b>${esc(r.symbol)}</b> ${at(r)}</span><span>${pts(r)}</span></div>`).join("") + (L.length > 4 ? `<div class="mc-ln"><i>+${L.length - 4} more: ${esc(L.slice(4).map(r => r.symbol).join(", "))}</i></div>` : "")
+    + ((e.unknown || []).length ? `<div class="mc-ln"><i>No date read for ${esc(e.unknown.join(", "))}</i></div>` : ""), `${t ? `futures ${esc(etStamp(t))} · ` : ""}weights ${e.weights_asof ? esc(etStamp(e.weights_asof)) : "-"}`);
+}
+function liqTile(l){
+  const T = l.terms;
+  if(!T || !(T.walcl || T.tga || T.rrp)) return null;
+  // each term's own week: more Treasury cash or reverse repo takes money out, so it is shown with the sign it adds to net
+  const t = (k, name, sign) => `<tr><td>${name}</td><td><b>${T[k] ? num(T[k].value, 1) : "-"}</b></td><td>${T[k] && T[k].prev != null ? signB(sign * (T[k].value - T[k].prev)) : "-"}</td><td><i>${T[k] ? esc(dayN(T[k].date).split(" ").slice(1).join(" ")) : "unavailable"}</i></td></tr>`;
+  return tile("liq", "Net liquidity", "Fed balance sheet less the Treasury's cash and the overnight reverse repo, in $ billions", l.change == null ? "" : mcWord(`${signB(l.change)}B on the week`),
+    l.net == null ? `- <small>a term is missing</small>` : `${usdB(l.net)}`,
+    `<table class="mc-tb"><thead><tr><th>$ billions</th><th>now</th><th title="What the term's own week added to net liquidity, or took from it">adds</th><th>as of</th></tr></thead><tbody>${t("walcl", "Fed assets", 1)}${t("tga", "− Treasury cash", -1)}${t("rrp", "− Reverse repo", -1)}</tbody></table>`,
+    `FRED${l.hosted ? " (hosted copy)" : ""}, Treasury, NY Fed`, l.error);
+}
+function macroHtml(x, now){
+  if(!x) return "";
+  if(x.error) return `<div class="expl">${esc(x.error)}</div>`;
+  const none = (cls, name, err) => tile(cls, name, name, "", "", `<div class="mc-ln"><i>${err ? "Unavailable: " + esc(err) : x.refreshing ? "Reading…" : "Unavailable"}</i></div>`, "");
+  return (vixTile(x.vix) || none("vix", "VIX curve", x.vix.error)) + (fedTile(x.fed, now) || none("fed", "Fed", x.fed.error)) + (auctionTile(x.auctions) || none("auc", "Treasury auctions", x.auctions.error))
+    + (reportsTile(x.earnings) || none("rep", "Big reports", x.earnings.error)) + (liqTile(x.liquidity) || none("liq", "Net liquidity", x.liquidity.error));
+}
+// the actual figure beside a release: only an exact match with Nasdaq.com's calendar, else the reason (feeds/results.py)
+function resultOf(e){
+  const R = macro && macro.results;
+  return R && (R.items || []).find(r => r.title === e.title && Date.parse(r.time) === Date.parse(e.time)) || null;
+}
+function resultHtml(e, now){
+  if(e.country !== "USD" || !(e.impact === "High" || e.impact === "Medium") || !(e.forecast || e.previous) || Date.parse(e.time) > now || !macro || !macro.results) return "";
+  const r = resultOf(e);
+  if(!r || r.status !== "matched") return `<i title="${esc(r ? r.why : macro.results.error || "not read since the release")}">${r && r.status === "unmatched" ? "result not matched" : "result pending"}</i> · `;
+  const s = r.surprise, show = s != null && r.forecast === (e.forecast || ""), dp = Math.max(...[r.actual, r.forecast].map(t => (String(t).split(".")[1] || "").replace(/\D/g, "").length));
+  return `A <b class="act">${esc(r.actual)}</b>${show ? ` <span title="actual less forecast">(${s === 0 ? "as forecast" : `${s > 0 ? "+" : s < 0 ? "−" : ""}${num(Math.abs(s), dp)}${esc(r.unit)} vs F`})</span>` : ""} · `;
+}
 function renderNews(){
   const opt = (id, cur, items, key) => {
     $(id).innerHTML = items.map(([k, t]) => `<button role="tab" aria-selected="${cur === k}" data-k="${k}">${t}</button>`).join("");
@@ -526,6 +630,7 @@ function renderNews(){
   };
   opt("impactF", impactF, [["high","High"],["med","High + Medium"],["all","All"]], "imp");
   opt("curF", curF, [["USD","USD"],["all","All currencies"]], "cur");
+  if(macro) $("macro").innerHTML = macroHtml(macro, Date.now());
   $("hedgeLine").innerHTML = hedgeLine(Date.now());          // from the rules: shown even when the calendar feed fails
   if(!news){ return; }
   const now = Date.now(), evs = (news.events || []).filter(newsFilter);
@@ -538,13 +643,13 @@ function renderNews(){
     html += `<div class="ev${t < now ? " past" : ""}${e === next ? " next" : ""}">
       <span class="tm">${allDay ? "All day" : etTime(e.time)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span>
       <span class="cur">${esc(e.country)}</span><span>${esc(e.title)}${e === next ? ` <span class="chip">in ${dur(t - now)}</span>` : ""}</span>
-      <span class="fp">${e.forecast ? `F <b>${esc(e.forecast)}</b>` : ""}${e.forecast && e.previous ? " · " : ""}${e.previous ? `P <b>${esc(e.previous)}</b>` : ""}</span></div>`;
+      <span class="fp">${resultHtml(e, now)}${e.forecast ? `F <b>${esc(e.forecast)}</b>` : ""}${e.forecast && e.previous ? " · " : ""}${e.previous ? `P <b>${esc(e.previous)}</b>` : ""}</span></div>`;
   }
   $("news").innerHTML = html || `<div class="expl">No ${impactF === "high" ? "high-impact " : impactF === "med" ? "high- or medium-impact " : ""}${curF === "all" ? "" : curF + " "}events this week. Try a wider filter above.</div>`;
   const nh = nextHighUSD();
   $("newsHero").innerHTML = newsHero(nh, now);
   $("newsNext").textContent = nh ? `Next ${nh.impact === "High" ? "high" : "medium"}-impact USD: ${nh.title}, ${new Date(nh.time).toLocaleDateString("en-US", {...ET, weekday:"short"})} ${etTime(nh.time)} ET (in ${dur(Date.parse(nh.time) - now)})` : "";
-  $("newsFoot").innerHTML = `Source: <a class="c-ink2" href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">ForexFactory calendar</a> (weekly export feed), checked every 30 min${news.fetched_at ? `, last updated ${ago(news.fetched_at)}` : ""}. Times in ET. F = forecast, P = previous; the feed has no actual results - see ForexFactory for those.${news.error ? ` <span class="c-warn">${esc(news.error)}</span>` : ""}`;
+  $("newsFoot").innerHTML = `Source: <a class="c-ink2" href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">ForexFactory calendar</a> (weekly export feed), checked every 30 min${news.fetched_at ? `, last updated ${ago(news.fetched_at)}` : ""}. Times in ET. A = actual, F = forecast, P = previous. Actuals: Nasdaq.com's calendar${macro && macro.results && macro.results.read ? `, read ${ago(macro.results.read)}${macro.results.hosted ? " by the hosted site" : ""}` : ""}, shown only when exactly one of its rows fits the release.${news.error ? ` <span class="c-warn">${esc(news.error)}</span>` : ""}`;
 }
 
 let stamp = null;
@@ -1583,6 +1688,13 @@ const HELP = {
     body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>
       <p><b>Hedging dates</b>: the next days on which a large block of options expires or resets, so dealer hedging and the levels change. Monthly options expire on the third Friday (in March, June, September and December that is quad witching, when the S&P 500 and Nasdaq-100 also rebalance at the close); VIX expires on the Wednesday 30 days before the next month's third Friday, at the 9:30 AM open; ES and NQ roll 8 days before the quarterly expiry; the JPMorgan Hedged Equity collar, a large SPX options position, resets on the last trading day of each quarter. All from exchange rules and the holiday calendar, nothing fetched; holidays move a date to the trading day before. Point at a date for its rule.</p>`,
     watch: ["Quad witching and the collar reset = the biggest one-day changes in positioning"]},
+  macro: {title: "Backdrop", tldr: "What sits behind the levels today: volatility, the Fed, Treasury supply, large reports and cash in the system.", isnt: "Context, not a signal: nothing here changes a level or the bias.",
+    body: `<p><b>VIX curve</b>: implied volatility for 9 days, 30 days and 3 months. A ratio above 1 is <b>inverted</b>: the near term is priced as the riskier part. VVIX is the volatility of VIX itself. Yahoo's values are delayed.</p>
+      <p><b>Fed</b>: the bar runs from today to the end of the next meeting; the shaded part is the blackout and the bright end the meeting itself. The blackout is the Fed's own rule, from the second Saturday before a meeting through the day after it; officials don't speak on policy then.</p>
+      <p><b>Auctions</b>: a high-yield figure and <b>bid-to-cover</b> (bids received for each dollar sold) against the mean of the last 6 auctions of the same kind. Bills are left out. The "tail" needs a price no free source gives, so it is not shown.</p>
+      <p><b>Big reports</b>: names worth at least 1% of either index. "Each 1% it moves" is weight × futures price × 1%: what each 1% in the stock is worth in points, not a forecast of the move.</p>
+      <p><b>Liquidity</b>: the Fed's assets less the Treasury's cash account and the overnight reverse repo. The three publish on different days, so each shows its own date. "Adds" is what each did to net liquidity in the week to its date: more Treasury cash or reverse repo takes money out.</p>`,
+    watch: ["The curve inverting = traders paying up for protection now", "A weak auction at 1:00 PM ET can move yields, and NQ with them"]},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",
     body: `<p>Yellow tags flag market words (tariffs, the Fed, China, oil). Bullish/bearish is a keyword guess, shown only when clear: read the post before acting.</p>`},
   indicator: {title: "INTRAQ indicator", tldr: "The TradingView script that draws these levels on your chart.",
@@ -5105,6 +5217,7 @@ setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current
 setInterval(() => { if(page === "news") renderNews(); }, 60000);   // keep countdowns current
+setInterval(() => { if(page === "news") loadMacro(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
 setInterval(() => { if(page === "briefings") loadBriefings(); }, STATIC ? 5 * 60 * 1000 : 60000);
 setInterval(() => { if(page === "indicator") loadIndicator(); }, STATIC ? 5 * 60 * 1000 : 15000);   // pick up code edits
 window.addEventListener("resize", () => { if(data) render(); if(page === "track") renderTrack(); });

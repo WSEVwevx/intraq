@@ -203,6 +203,7 @@ class Drivers:
         self._lock = threading.Lock()           # quick state (_out, _fetched, _charts, _refreshing)
         self._build_lock = threading.Lock()     # one build at a time
         self._refreshing = False
+        self._big: list = []                    # names of 1% or more outside the top `top`: their report dates only (News)
         self._slow = {"weights": None, "weights_at": 0.0, "earnings": {}, "earnings_at": 0.0, "daily": {}, "rh": {}, "rh_at": 0.0}
         self._prices: dict = {}
         self._out: Optional[dict] = None
@@ -264,7 +265,7 @@ class Drivers:
             else:
                 S["earnings_error"] = "Nasdaq.com did not answer"
         if symbols_hint and not hostswitch.why_off(EARNINGS):
-            self._refresh_robinhood(now, symbols_hint)
+            self._refresh_robinhood(now, symbols_hint + [b[0] for b in self._big])
         stale = [s for s in symbols_hint if now - (S["daily"].get(s) or {}).get("at", 0) >= 12 * 3600
                  or "bars" not in (S["daily"].get(s) or {})]            # copies cached before the charts had bars
         if stale:
@@ -328,7 +329,8 @@ class Drivers:
                 raise ValueError("it holds a copy itself, not Nasdaq.com's own answer")
             if not (isinstance(asof, str) and isinstance(through, str) and DAY.fullmatch(through) and isinstance(d.get("stocks"), list)):
                 raise ValueError("it carries no earnings calendar")
-            stocks = [s for s in d["stocks"] if isinstance(s, dict) and isinstance(s.get("symbol"), str)]
+            more = d.get("more") if isinstance(d.get("more"), list) else []
+            stocks = [s for s in d["stocks"] + more if isinstance(s, dict) and isinstance(s.get("symbol"), str)]
             # only well-formed entries reach the page: the hosted build has merged both sources already
             cal = {s["symbol"].replace("-", "."): e for s in stocks for e in [_entry(s.get("earnings"))] if e}
             rh_asof = d.get("earnings_rh_asof")
@@ -383,6 +385,22 @@ class Drivers:
             out.append((s.replace(".", "-"), name, nq.get(s, (None, 0.0))[1], es.get(s, (None, 0.0))[1]))
         return out
 
+    def big_names(self, shown: list) -> list:
+        """Names of at least 1% of either index that the page does not show: [(yahoo symbol, name, w_nq, w_es)]. The News
+        page's "who reports next" must not miss one because it is 16th by weight."""
+        W = self._slow["weights"] or {}
+        rows: dict = {}
+        for i, m in enumerate(("NQ", "ES")):
+            for s, n, w in W.get(m) or []:
+                rows.setdefault(s.replace(".", "-"), [unescape(n), 0.0, 0.0])[i + 1] = w
+        return [(s, n, a, b) for s, (n, a, b) in rows.items() if max(a, b) >= 1.0 and s not in shown]
+
+    def _earnings_of(self, sym: str) -> Optional[dict]:
+        cal, key = self._slow["earnings"], sym.replace("-", ".")
+        if self._slow.get("earnings_via") == "hosted":                  # merged by the hosted build
+            return _entry(cal.get(key) or cal.get(sym))
+        return merge_earnings(_entry(cal.get(key) or cal.get(sym)), (self._slow.get("rh") or {}).get(key))
+
     def get(self, wait: bool = False) -> dict:
         """The page, rebuilt at most every ttl_s. With background=True (the local app) an old page is served at once,
         marked "refreshing", while a new one is built behind it: a cold Screener open waited 2.15 s on ~32 Yahoo calls
@@ -420,6 +438,7 @@ class Drivers:
             self._refresh_slow(now, [])
             uni = self.universe()
             syms = [u[0] for u in uni]
+            self._big = self.big_names(syms)
             self._refresh_slow(now, syms)
             want = syms + list(FUTURES.values())
             with ThreadPoolExecutor(max_workers=6) as ex:
@@ -437,11 +456,7 @@ class Drivers:
                 if not p:
                     continue
                 d = self._slow["daily"].get(sym) or {}
-                cal, key = self._slow["earnings"], sym.replace("-", ".")
-                if self._slow.get("earnings_via") == "hosted":                  # merged by the hosted build
-                    e = _entry(cal.get(key) or cal.get(sym))
-                else:
-                    e = merge_earnings(_entry(cal.get(key) or cal.get(sym)), (self._slow.get("rh") or {}).get(key))
+                e = self._earnings_of(sym)
                 covered = self._slow.get("earnings_covered")
                 row = {"symbol": sym, "name": name, "price": p["price"], "pct": p["pct"], "change": p["price"] - p["prev"],
                        "ext": p["ext"], "volume": p["volume"], "avg_volume": d.get("avg_volume"),
@@ -481,7 +496,12 @@ class Drivers:
                                    + ((", read by the hosted site's build (this computer never asks Nasdaq.com)."
                                        if self._slow.get("earnings_via") == "hosted" else " (Nasdaq.com is switched off on this computer).")
                                       if hostswitch.why_off(EARNINGS) else "."),
-                         "totals": totals, "stocks": stocks}
+                         "totals": totals, "stocks": stocks,
+                         # not on the page (or without a price just now): the other names of 1% or more, for the News page's
+                         # reports line
+                         "more": [{"symbol": s, "name": n, "w_nq": a, "w_es": b, "earnings": self._earnings_of(s),
+                                   "earn_known": self._slow.get("earnings_covered") is None or s in self._slow["earnings_covered"]}
+                                  for s, n, a, b in self.big_names([r["symbol"] for r in stocks])]}
             return self._out
 
     def charts(self, symbol: Optional[str] = None) -> dict:

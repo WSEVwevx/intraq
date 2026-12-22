@@ -155,6 +155,11 @@ Multipliers: 50 for ES options, 20 for NQ, 5 and 2 for the micros. Timestamps ne
 | Nasdaq.com calendars | past earnings with the surprise, economic data with actual vs consensus; the Screener's next 30 days of report dates | `feeds/weekinfo.py`, `feeds/drivers.py` |
 | Robinhood earnings list (public, no key) | each Screener stock's next report date and whether the company confirmed it | `feeds/drivers.py` |
 | Google News RSS | headlines from the week's biggest days, shown with their source | `feeds/weekinfo.py` |
+| Nasdaq.com economic calendar | the actual figure beside a High- or Medium-impact US release; read on GitHub only, this PC copies the hosted build's matches | `feeds/results.py` |
+| Yahoo Finance `^VIX9D` `^VIX` `^VIX3M` `^VVIX` | the VIX curve on the News page, delayed | `feeds/vixcurve.py` |
+| TreasuryDirect | coupon auctions: coming ones and results | `feeds/auctions.py` |
+| federalreserve.gov | FOMC dates, monetary policy releases, speeches | `feeds/fed.py` |
+| FRED `WALCL`, Treasury Fiscal Data (TGA), NY Fed (reverse repo) | net liquidity; FRED refuses this PC (HTTP 403), so it copies the hosted build's value | `feeds/liquidity.py` |
 | CFTC Traders in Financial Futures | weekly E-mini positioning (Tuesday's data, published Friday) | `feeds/positioning.py` |
 
 Each one is optional: if a source fails, its sentence or card is left out and the rest still works.
