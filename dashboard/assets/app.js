@@ -1661,7 +1661,7 @@ const HELP = {
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
-    body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the INTRAQ levels (C / P / Ab, first expiry, gamma zones) and using INTRAQ day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser: the lessons read, the quick checks answered right, each chapter's count on the course path, and <b>Continue</b>, which opens the first lesson you have not read yet.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it.</p>`},
+    body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the INTRAQ levels (C / P / Ab, first expiry, gamma zones) and using INTRAQ day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser: the lessons read, the quick checks answered right, each chapter's count on the course path, and <b>Continue</b>, which opens the first lesson you have not read yet.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it. Each lesson links back: its terms in the glossary, the Explain panels that suggest it, and for a formula its section of the methodology (docs/METHODOLOGY.md on GitHub).</p>`},
   about: {title: "About", tldr: "Which version this is, where its data lives on this PC, and how to update.",
     body: `<p>INTRAQ never updates itself. When the About card says GitHub has newer commits, run <b>git pull</b> in the folder and start it again. Everything it keeps is in one folder on this PC (snapshots, both track records, studies, logs); <b>python -m gexpro backup</b> zips the parts worth keeping, and <b>python -m gexpro restore</b> puts them back without overwriting anything.</p><p>Not investment advice. Levels are estimates.</p>`,
     watch: ["A newer version on GitHub = git pull, then start it again"]},
@@ -1962,7 +1962,17 @@ document.addEventListener("keydown", e => {
 
 
 // ---------- Library: the beginner course (content in assets/library.js)
-const LIB = window.GEX_LIBRARY || {chapters: [], lessons: [], glossary: [], diagrams: {}, forHelp: {}};
+const LIB = window.GEX_LIBRARY || {chapters: [], lessons: [], glossary: [], diagrams: {}, forHelp: {}, methodFor: {}};
+// links both ways (owner, STOP 2: B4). A heading's anchor on GitHub: lower case, punctuation dropped, each space a
+// hyphen (checked against GitHub's own render of docs/METHODOLOGY.md, 20 Dec 2026; tests/test_library_links.py)
+const METHOD_URL = "https://github.com/WSEVwevx/intraq/blob/main/docs/METHODOLOGY.md";
+const ghSlug = h => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+// a lesson's links: the glossary terms that point to it, the Explain panels that suggest it, and its exact math
+function libLinks(L, lib, help){
+  return {terms: lib.glossary.filter(g => g[2] === L.id).map(g => g[0]),
+    panels: Object.keys(lib.forHelp || {}).filter(k => lib.forHelp[k] === L.id && help[k]).map(k => [k, help[k].title]),
+    method: ((lib.methodFor || {})[L.id] || []).map(h => [h, METHOD_URL + "#" + ghSlug(h)])};
+}
 let libLesson = store.get("gex.lib", LIB.lessons[0] ? LIB.lessons[0].id : ""), libTab = "course";
 const libRead = (() => { try { return new Set(JSON.parse(store.get("gex.libread", "[]"))); } catch(e){ return new Set(); } })();
 const saveRead = () => store.set("gex.libread", JSON.stringify([...libRead]));
@@ -2013,6 +2023,7 @@ function renderLibrary(){
     ${L.points ? `<div class="lib-key"><div class="eyebrow">Key points</div><ul>${L.points.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     ${L.example ? `<div class="lib-ex"><div class="eyebrow">Example</div><p>${esc(L.example)}</p></div>` : ""}
     ${L.gex ? `<button class="btn ghost lib-try" data-p="${esc(L.gex[0])}">Try it in INTRAQ: ${esc(L.gex[1])} →</button>` : ""}
+    ${(K => K.terms.length || K.panels.length || K.method.length ? `<div class="lib-links">${K.terms.length ? `<div><span class="eyebrow">In the glossary</span>${K.terms.map(t => `<button class="linkbtn" data-g="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}${K.panels.length ? `<div><span class="eyebrow">Explained on the site</span>${K.panels.map(([k, t]) => `<button class="linkbtn" data-k="${esc(k)}">${esc(t)} ?</button>`).join("")}</div>` : ""}${K.method.length ? `<div><span class="eyebrow">The exact math</span>${K.method.map(([h, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">METHODOLOGY: ${esc(h.replace(/`/g, ""))} ↗</a>`).join("")}</div>` : ""}</div>` : "")(libLinks(L, LIB, HELP))}
     ${L.quiz ? `<div class="lib-quiz" id="libQuiz"><div class="eyebrow">Quick check</div><p class="q">${esc(L.quiz.q)}</p>
       <div class="choices">${L.quiz.choices.map((c, k) => `<button data-k="${k}">${esc(c)}</button>`).join("")}</div><p class="why" hidden></p></div>` : ""}
     <div class="lib-nav">${prev ? `<button class="btn ghost" data-l="${esc(prev.id)}">← ${esc(prev.title)}</button>` : "<span></span>"}
@@ -2020,6 +2031,8 @@ function renderLibrary(){
       ${next ? `<button class="btn" data-l="${esc(next.id)}">${esc(next.title)} →</button>` : `<span></span>`}</div>`;
   [...$("libArticle").querySelectorAll(".lib-nav [data-l]")].forEach(b => b.onclick = () => { libRead.add(L.id); saveRead(); openLesson(b.dataset.l); });
   $("libMark").onclick = () => { libRead.has(L.id) ? libRead.delete(L.id) : libRead.add(L.id); saveRead(); renderLibrary(); };
+  [...$("libArticle").querySelectorAll(".lib-links [data-g]")].forEach(b => b.onclick = () => openGlossary(b.dataset.g));
+  [...$("libArticle").querySelectorAll(".lib-links [data-k]")].forEach(b => b.onclick = () => openExplain(b.dataset.k));
   const tryBtn = $("libArticle").querySelector(".lib-try");
   if(tryBtn) tryBtn.onclick = () => setPage(tryBtn.dataset.p);
   const qz = $("libQuiz");

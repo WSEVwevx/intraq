@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Library: each lesson links both ways. Under the lesson: its terms in the glossary, the Explain panels that suggest
+  it (each opens the panel), and for the 14 lessons that describe a formula, its section of docs/METHODOLOGY.md on
+  GitHub. A test fails when a linked section is renamed or removed. (#314)
 - Briefings, NY AM: the "since the close" list adds the futures' overnight high and low with its size in today's
   expected move and its times, from Yahoo's 1-minute bars that ended before the levels' own time (Yahoo runs about
   10 minutes behind, so the end time is shown). On NQ it also says that NDX and QQQ options do not trade overnight,

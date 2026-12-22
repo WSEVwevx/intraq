@@ -411,5 +411,24 @@ window.GEX_LIBRARY = (() => {
     bias_chart: "implied-volatility", factors: "vanna-charm", briefings: "daily-routine", calendar: "limits", posts: "limits",
     indicator: "indicator-setup", paste: "indicator-setup", heatmap: "heatmap", screener: "index-drivers", glossary: "what-is-gex"};
 
-  return {chapters, lessons, glossary, diagrams, forHelp};
+  // the lessons that describe a formula, and the docs/METHODOLOGY.md headings that hold its exact math (owner, STOP 2:
+  // B4). Each heading is written exactly as in the file; tests/test_library_links.py fails when one is renamed or gone.
+  const methodFor = {
+    "index-etf-futures": ["4a. ETF options in index terms", "11. Mapping to futures"],
+    "dealers": ["3. Positioning assumption (the dominant source of model risk)"],
+    "delta": ["4. Greeks"],
+    "gamma": ["4. Greeks", "2. Exposure per contract"],
+    "positive-negative-gamma": ["9. Regime"],
+    "vanna-charm": ["Second-order exposures (`extras.greek_exposures`)"],
+    "what-is-gex": ["2. Exposure per contract", "5. Aggregation"],
+    "zero-gamma": ["7. Zero gamma (estimate)"],
+    "walls": ["8. Levels", "Additional levels (`gexsys/extras.py`)"],
+    "zero-dte": ["6. Expiration basket", "Additional levels (`gexsys/extras.py`)"],
+    "max-pain": ["Additional levels (`gexsys/extras.py`)"],
+    "implied-volatility": ["8. Levels", "4b. Inputs and missing IV"],
+    "ranked-levels": ["Additional levels (`gexsys/extras.py`)"],
+    "first-expiry": ["Additional levels (`gexsys/extras.py`)"],
+  };
+
+  return {chapters, lessons, glossary, diagrams, forHelp, methodFor};
 })();
