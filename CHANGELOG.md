@@ -5,6 +5,11 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Added
+- Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
+  the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
+  each day's sweeps. (#326)
+
 ### Changed
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
   joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
