@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import date, datetime, timedelta, timezone
 
 from feeds import hostswitch, weekinfo
-from gexsys import bias, export, marketcal, session
+from gexsys import bias, export, heatmap, marketcal, session
 from gexsys.mapping import FUTURES, round_to_tick
 from trackrecord import prices
 
@@ -42,6 +43,40 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
     return None
 
 
+ON_TTL = 120                     # seconds: one Yahoo read per market while a brief waits for its levels
+_on_cache: dict = {}             # market -> (read at, 1-minute candles, Yahoo's continuous series stood in)
+
+
+def overnight(market: str, asof: str | None, fetch=None, clock=time.time) -> dict | None:
+    """The futures' high and low since the Globex reopen of the levels' trading day, from Yahoo's 1-minute candles,
+    up to the levels' own time: only bars that had ENDED by then, so the brief holds nothing newer than its levels.
+    {"why"} when no bar is usable; None without a time. Prices in the levels' contract (heatmap.fetch_candles), or
+    "continuous": True when Yahoo's continuous series stood in (its contract can be the other one in a roll week)."""
+    if not asof:
+        return None
+    t = datetime.fromisoformat(asof)
+    d = marketcal.globex_date(t)
+    start, end = marketcal.globex_day(d)[0], min(t, marketcal.rth_open_dt(d))
+    got = _on_cache.get(market)
+    try:
+        if not got or clock() - got[0] > ON_TTL:
+            bars = (fetch or heatmap.fetch_candles)(market, "1m")
+            # the stand-in flag of THIS read: the heatmap's own reads reset STOOD_IN while these bars are cached
+            got = _on_cache[market] = (clock(), bars, bool(heatmap.STOOD_IN.get(market)))
+    except Exception as e:
+        log.warning("briefing context: %s overnight candles failed: %s", market, e)
+        return {"why": f"Yahoo's 1-minute futures bars could not be read ({type(e).__name__})"}
+    # Yahoo stamps its newest bar at its last trade (03:44:15 for the 03:44 minute): each bar is its whole minute
+    mins = [(b[0] - b[0] % 60, b) for b in got[1]]
+    bars = [(t0, b) for t0, b in mins if t0 >= start.timestamp() and t0 + 60 <= end.timestamp()]
+    if not bars:
+        return {"why": "no 1-minute futures bars since the Globex reopen"}
+    utc = lambda s: datetime.fromtimestamp(s, timezone.utc).isoformat()
+    bars, first, last = [b for _, b in bars], bars[0][0], bars[-1][0]
+    return {"from": utc(first), "to": utc(last + 60), "high": max(b[2] for b in bars),
+            "low": min(b[3] for b in bars), "bars": len(bars), "continuous": got[2]}
+
+
 def market_snapshot(w) -> dict | None:
     r = w.result
     if not r or r["summary"].get("status") == "UNAVAILABLE":
@@ -69,6 +104,7 @@ def market_snapshot(w) -> dict | None:
         "delta": r.get("delta"),
         "backup": bool(s.get("backup")),              # an estimate from the OCC backup (gexsys/providers/occ.py)
         "chain": s.get("chain"),                       # tradier, or occ+vix / occ+lse: which estimate (the brief's data line)
+        "held": heatmap.held(s),                       # these options were not trading: the close's quotes (NDX overnight)
     }
 
 
@@ -99,6 +135,7 @@ def saved_market(w, s: dict) -> dict:
         "bias": None, "delta": None,
         "backup": bool(s.get("backup")), "chain": s.get("chain"),
         "capture": s.get("capture"),                   # "cloud": the private repo's capture while this PC was off
+        "held": heatmap.held(s),
     }
 
 
@@ -117,6 +154,8 @@ def snapshot_before_open(gex, feeds, d: date, now: datetime | None = None) -> di
         seen = sorted(_before_open(w, d), key=lambda ts: (not ts[1].get("backup"), ts[0]))
         if seen:
             ctx["markets"].append(saved_market(w, seen[-1][1]))
+    for m in ctx["markets"]:
+        m["overnight"] = overnight(m["market"], m.get("asof"))
     return ctx
 
 
@@ -124,6 +163,8 @@ def snapshot(gex, feeds, markets: list | None = None) -> dict:
     """gex: GexComponent (its workers), feeds: FeedsComponent. markets: given (snapshot_before_open), or the live ones."""
     if markets is None:
         markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
+        for m in markets:
+            m["overnight"] = overnight(m["market"], m.get("asof"))
     # an empty list must mean "nothing scheduled", never "the calendar did not load" (verify-all 3.3, 13 Dec 2026: the
     # brief said "no high- or medium-impact events" whatever the reason)
     cal_off = None

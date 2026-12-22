@@ -6,6 +6,11 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Briefings, NY AM: the "since the close" list adds the futures' overnight high and low with its size in today's
+  expected move and its times, from Yahoo's 1-minute bars that ended before the levels' own time (Yahoo runs about
+  10 minutes behind, so the end time is shown). On NQ it also says that NDX and QQQ options do not trade overnight,
+  so its levels and expected move are the last close's quotes until the open. The expected-move change shows its
+  percent. (#313)
 - Library: a course path under the title, one step per chapter with its count read ("Volatility 2/4"; a step opens
   that chapter's next lesson), a Continue button that opens the first lesson not read yet, and the quick checks
   answered right kept in this browser beside the lessons read ("12 of 26 read · 9 of 26 quick checks right"). (#312)
