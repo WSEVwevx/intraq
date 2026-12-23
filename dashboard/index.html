@@ -18,7 +18,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
   function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|network ?error|Load failed|ResizeObserver loop/i.test(e.message || e); }   /* a restart of the app, not a fault in the page */
   window.pageError = function(e, at){          /* true: a fault in the page or its data, not a lost connection */
     if(!here || usual(e)) return false;
-    var now = Math.floor(Date.now() / 60000); if(now !== minute){ minute = now; sent = 0; }
+    var t = Math.floor(Date.now() / 60000); if(t !== minute){ minute = t; sent = 0; }
     if(++sent > 20) return true;               /* a loop: 20 a minute say enough, and an error that lasts is still sent */
     var p = "start"; try { p = page; } catch(x) {}
     var w = at || (/[^\/\s(]+\.(js|html)[^\s)]*:\d+:\d+/.exec(e.stack || "") || [""])[0];
