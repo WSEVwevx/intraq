@@ -102,6 +102,19 @@ class Recount(unittest.TestCase):
         claim["groups"]["ratio"]["now"] = 9.0                           # a number the row does give is still compared
         self.assertTrue(V.compare(claim, mine))
 
+    def test_a_held_wall_is_recounted_and_a_wrong_largest_strike_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            snap, cfg, res, sm, occ, snaps = synthetic(Path(tmp))
+            top = sm["call_wall"]["price"]
+            sm = {**sm, "call_wall": {**sm["call_wall"], "price": top + 50, "top": top}}
+            claim = json.loads(json.dumps(B.compute(res, snap, cfg, sm, "ES", oi_hist=self.oi, ratio_range=self.rr)))
+            inp = json.loads(json.dumps(dict(V.inputs("ES", res, snap, cfg, sm, {"occ_raw": str(occ), "price_snapshots": str(snaps),
+                                                                                 "ratio_snapshots": str(snaps)}), chain="tradier")))
+            self.assertEqual(claim["levels"]["CW"]["point"], top + 50)
+            self.assertEqual(V.compare(claim, V.recount(copy.deepcopy(inp))), [])
+            inp["largest"]["CW"] = top + 5
+            self.assertTrue(any("CW.point(recomputed)" in p for p in V.compare(claim, V.recount(inp))))
+
     def test_a_changed_band_or_seed_is_caught(self):
         lvl = next(k for k, v in self.claim["levels"].items() if v.get("p10") is not None)
         bad = copy.deepcopy(self.claim)

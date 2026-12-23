@@ -122,7 +122,7 @@ def inputs(market: str, res, snap, cfg, summary, folders: dict) -> dict:
             "rate": snap.rate, "div_yield": snap.div_yield, "futures": snap.source_kind.value == "FUT",
             "etf_ratio": snap.etf_ratio, "fits": fits, "nearest_expiration": (ex.get("nearest") or {}).get("expiration"),
             "sigma": (ex.get("expected_move") or {}).get("daily_points"),
-            "points": _levels_of(summary), "rows": rows, **folders}
+            "points": _levels_of(summary), "largest": _levels_of(_largest(summary)), "rows": rows, **folders}
 
 
 def _levels_of(summary: dict) -> dict:
