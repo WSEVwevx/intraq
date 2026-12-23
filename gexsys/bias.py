@@ -58,7 +58,7 @@ def session_window(now: datetime) -> tuple[datetime, datetime, datetime, bool]:
 
 CHARM_WEIGHT = 0.25                       # sessions before CHARM_CONTEXT_FROM
 CHARM_CONTEXT_FROM = date(2026, 12, 21)   # study bias v1, D2: a standing tilt is listed as context, scored 0
-CHARM_TILT = "it pointed up on 17 of 17 NQ and 16 of 17 ES sessions in study bias v1, so it is context and not counted"
+CHARM_TILT = "not counted: it pointed up on 17 of 17 NQ and 16 of 17 ES sessions in study bias v1"
 
 
 def charm_weight(day: date) -> float:
@@ -95,8 +95,8 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         side = "positive" if sig > 0.3 else "negative" if sig < -0.3 else "pivot"
     add("Gamma side", 0.0,
         ("price is %.1f expected moves %s zero gamma: " % (abs(sig), "above" if sig >= 0 else "below") if sig is not None else "")
-        + {"positive": "positive gamma, so dealer hedging tends to dampen moves (range day)",
-           "negative": "negative gamma, so dealer hedging tends to add to moves (trend day)",
+        + {"positive": "positive gamma, modeled hedging leans against moves (range day)",
+           "negative": "negative gamma, modeled hedging follows moves (trend day)",
            "pivot": "right at the flip, so the day type depends on which side of zero gamma price holds"}[side])
 
     # ---- directional factors
@@ -105,25 +105,25 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         w = 1.0 if side == "positive" else 0.5
         add("Magnet strike", w * _clip((magnet - ref) / (0.5 * emd)),
             f"the {'biggest gamma (all expirations)' if magnet == ag else 'largest +GEX'} strike {magnet:,.2f} is {abs(magnet - ref):,.1f} pts {'above' if magnet >= ref else 'below'}; "
-            + ("in positive gamma price tends to drift toward it" if side == "positive" else "its pull is weaker outside positive gamma"))
+            + ("full weight in positive gamma" if side == "positive" else "half weight outside positive gamma"))
     flow = g.get("charm_flow_usd_per_day")
     if flow:
         cwt = charm_weight(o.date())
         add("Charm flow", (cwt if flow > 0 else -cwt) or 0.0,          # never -0.0
-            f"time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure today, "
-            "mostly in the last 2 hours; " + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
+            f"modeled time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure today; "
+            + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
             lean=1 if flow > 0 else -1)
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
-        add("Call wall overhead", -0.5, f"price is only {cw - ref:,.1f} pts under the call wall {cw:,.2f}; rallies often stall there")
+        add("Call wall overhead", -0.5, f"price is only {cw - ref:,.1f} pts under the call wall {cw:,.2f}")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:
-        add("Put wall below", 0.5, f"price is only {ref - pw:,.1f} pts over the put wall {pw:,.2f}; dips often find support there")
+        add("Put wall below", 0.5, f"price is only {ref - pw:,.1f} pts over the put wall {pw:,.2f}")
     v = g.get("vanna_usd_per_vol_pt")
     if v:
         # hedge flow for IV +1pt is -v; positive gamma days usually see IV ease (flow +v), negative gamma days see it rise (flow -v)
         f = v if side == "positive" else (-v if side == "negative" else 0.0)
         if f:
             add("Vanna", 0.5 if f > 0 else -0.5,
-                f"if implied vol {'eases' if side == 'positive' else 'rises'} as it usually does on a {side}-gamma day, "
+                f"if implied vol {'eases' if side == 'positive' else 'rises'} (assumed for a {side}-gamma day), "
                 f"dealers would {'buy' if f > 0 else 'sell'} to rebalance")
     near = ex.get("nearest") or {}
     mps = ex.get("max_pain") or []
@@ -131,7 +131,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         mp = mps[0]["price"]
         if abs(mp - ref) <= emd:
             add("0DTE max pain", 0.5 * _clip((mp - ref) / (0.5 * emd)),
-                f"today's max pain {mp:,.2f} is {abs(mp - ref):,.1f} pts {'above' if mp >= ref else 'below'}; expiring options can pull price toward it late in the day")
+                f"today's max pain {mp:,.2f} is {abs(mp - ref):,.1f} pts {'above' if mp >= ref else 'below'}")
 
     score = sum(f["score"] for f in factors)
     bias = "Bullish" if score >= 0.75 else "Bearish" if score <= -0.75 else "Neutral"
@@ -186,7 +186,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     summary = (f"{day}. Positioning {lead} ({conf.lower()} confidence): base case {target:,.2f} by the close, "
                f"expected range {lo:,.2f} to {hi:,.2f}.")
     if side == "pivot" and zg is not None:
-        summary += f" Holding above {zg:,.2f} favours a calmer, range-bound day; losing it favours a trending move."
+        summary += f" The model turns positive above {zg:,.2f} and negative below it."
     return {"bias": bias, "confidence": conf, "score": round(score, 2), "day_type": day, "side": side,
             "sigma_from_zero_gamma": None if sig is None else round(sig, 2), "target": round(target, 2),
             "range": [round(lo, 2), round(hi, 2)], "ref": ref, "expected_move": emd, "factors": factors,

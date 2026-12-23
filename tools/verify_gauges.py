@@ -2,10 +2,10 @@
 python tools/verify_gauges.py [--url http://127.0.0.1:8765]
 
 Shares only the raw input with the page: each market's newest calculation in /api/all (result.summary, the totals the
-gauges read, and result.mapped for the price and zero gamma). The page's own code (ckGauges and the num / money
-formatters, cut from dashboard/assets/app.js and run in node) is fed the same input; this file computes each gauge
+gauges read, and result.mapped for the price and zero gamma). The page's own code (ckGauges, the banner's ckZgText and the num /
+money formatters, cut from dashboard/assets/app.js and run in node) is fed the same input; this file computes each gauge
 again from the definition and compares:
-  sz     sigma to zero gamma = (price - zero gamma) / daily expected move; the arc fills |sz| / 3 (at most 1)
+  sz     sigma to zero gamma = (price - zero gamma) / daily expected move (the banner's number, no arc)
   pc     put / call gamma = |put_total| / call_total; the arc fills pc / 2; "neg" when above 1
   near   the nearest DTE bucket's |abs| / gross, as a percent with one decimal
   hedge  net, in $ billions with 2 decimals at or above $1B (else $ millions); the arc fills |net| / gross
@@ -30,14 +30,14 @@ TOL = 1e-12
 
 def page_code() -> str:
     js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
-    lines = [ln for ln in js.splitlines() if ln.startswith(("const num = ", "const money = "))]
+    lines = [ln for ln in js.splitlines() if ln.startswith(("const num = ", "const money = ", "const ckSg = ", "const ckZgText = "))]
     start = "function ckGauges("
     body = start + js.split(start, 1)[1].split("\n}", 1)[0] + "\n}"
     return "\n".join([*lines, body])
 
 
 def page_gauges(s: dict, sz) -> list:
-    src = page_code() + "\nconsole.log(JSON.stringify(ckGauges(" + json.dumps(s) + ", " + json.dumps(sz) + ")));"
+    src = page_code() + "\nconsole.log(JSON.stringify([{key: 'sz', text: ckZgText(" + json.dumps(sz) + "), frac: 0, tone: ''}, ...ckGauges(" + json.dumps(s) + ")]));"
     out = subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout
     return json.loads(out)
 
@@ -55,8 +55,7 @@ def expected(s: dict, sz) -> dict:
     if sz is None:
         out["sz"] = ("-", 0.0, "")
     else:
-        out["sz"] = (("+" if sz > 0 else "\u2212" if sz < 0 else "") + fmt(abs(sz), 2) + "\u03c3", min(1.0, abs(sz) / 3),
-                     "pos" if sz >= 0 else "neg")
+        out["sz"] = (("+" if sz > 0 else "\u2212" if sz < 0 else "") + fmt(abs(sz), 2) + "\u03c3", 0.0, "")
     c, p = s.get("call_total"), s.get("put_total")
     if c is not None and c > 0 and p is not None:
         pc = abs(p) / c

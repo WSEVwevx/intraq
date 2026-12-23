@@ -61,7 +61,7 @@ class Heatmap(unittest.TestCase):
 
     def test_the_axis_labels_are_not_called_now(self):
         self.assertNotIn("= now", HTML)
-        self.assertIn("labels on the price axis: the newest saved snapshot", HTML)
+        self.assertIn("at the newest saved snapshot", HTML)
 
 
 class Access(unittest.TestCase):

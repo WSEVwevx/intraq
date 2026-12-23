@@ -43,14 +43,13 @@ class Heights(unittest.TestCase):
                 self.assertGreaterEqual(len(got[view]), len(re.findall(r'class="card\b', HTML[s:e])), view)
 
     def test_the_heights_say_when_they_were_measured(self):
-        self.assertIn("every page re-measured 2026-11-20 after the redesign", JS)
+        self.assertIn("every page re-measured 2026-12-23", JS)
 
 
 class Contrast(unittest.TestCase):
     def test_small_coloured_labels_use_ink(self):
         self.assertIn(".plan-sc em{font-style:normal;font:700 var(--fs-xs) var(--mono);color:var(--ink2);", CSS)
         self.assertIn('<span class="tag" style="border-color:${R[2]}">', JS)
-        self.assertIn('<span class="tag" style="border-color:${col}">', JS)
         self.assertNotRegex(JS, r'class="tag" style="color:')
         self.assertIn("// ink: --em text read 4.4:1 in light", JS)
 

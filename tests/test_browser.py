@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tests import replay_fixture
 from tests.browser import Browser, find
-from tests.page_look import PAGES, go, problems
+from tests.page_look import PAGES, WORDS, go, look, problems, shut_folds
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
@@ -69,6 +69,39 @@ class EveryPage(unittest.TestCase):
         self.assertEqual(b.errors, [])
         row = next(r for r in MAIN.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
         self.assertEqual((row["status"], row["detail"]), ("ok", "no script error today"))
+
+    def test_no_page_grows_wordy(self):
+        """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
+        2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
+        size, an "as of" time or the reason a number is missing is never the thing to cut."""
+        cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+               "backtest": 428, "quant": 109, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 136,
+               "past levels": 179}
+        b, words = open_page(MAIN), {}
+        shut_folds(b)
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            for p in cut:
+                look(b, p)
+                words[p] = max(words.get(p, 0), b.js(WORDS))
+        self.assertEqual({p: (n, "limit", round(cut[p] * 1.1)) for p, n in words.items() if n > cut[p] * 1.1}, {})
+        self.assertEqual([p for p, n in words.items() if n < 40], [])       # an empty page is not a short one
+
+    def test_a_folded_card_opens_and_stays_open(self):
+        b = open_page(MAIN)
+        shut_folds(b)
+        go(b, "quant")
+        card = "document.querySelector('[data-card=\"quant.risk\"]')"
+        body = f"!!{card}.querySelector('#qtRisk').getClientRects().length"
+        self.assertFalse(b.js(body))
+        self.assertLess(b.js(f"{card}.getBoundingClientRect().height"), 80)       # no blank space kept for what is shut
+        b.js(f"{card}.querySelector('h2').click(), true")
+        self.assertTrue(b.js(body))
+        open_page(MAIN)
+        go(b, "quant")
+        self.assertTrue(b.js(body))                                               # this browser remembers it
+        self.assertEqual(b.js(f"{card}.querySelector('.foldbtn').getAttribute('aria-expanded')"), "true")
+        shut_folds(b)
 
     def test_no_page_is_wider_than_the_window_in_dark_or_light(self):
         b, bad = open_page(MAIN), []

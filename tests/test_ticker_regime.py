@@ -1,5 +1,5 @@
-"""The ticker names the balanced regime "~GAMMA" (8 Dec 2026): it said "FLIP", the Live table's name for the 0DTE
-flip level, so one word meant two things; the Levels card calls the same state "Balanced" with a "~" mark."""
+"""The middle regime is "No clear regime" everywhere (owner, 22 Dec 2026). Before, the ticker said "~GAMMA", the Levels card
+"Balanced" and the tables "indeterminate"; and never "FLIP", the Live table's name for the 0DTE flip level."""
 import unittest
 from pathlib import Path
 
@@ -8,8 +8,12 @@ JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").r
 
 class TickerRegime(unittest.TestCase):
     def test_the_three_states(self):
-        self.assertIn('const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "~GAMMA"}[s.regime] || "-";', JS)
-        self.assertIn('INDETERMINATE:["Balanced","~",', JS)                  # the card's name and mark for it
+        self.assertIn('const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR REGIME"}[s.regime] || "-";', JS)
+        self.assertIn('INDETERMINATE:["No clear regime","~","var(--ink3)"', JS)
+        self.assertIn('INDETERMINATE: "no clear regime"})[r]', JS)            # regWord: every other place
+        # the Cockpit's two-market view said "+γ" in blue for a market with no clear regime (fixed 23 Dec 2026)
+        self.assertNotIn('=== "NEGATIVE" ? "−γ" : "+γ"', JS)
+        self.assertNotRegex(JS, r'"Balanced"|balanced gamma|~GAMMA')
 
     def test_flip_means_only_the_0dte_flip(self):
         self.assertNotIn('INDETERMINATE: "FLIP"', JS)

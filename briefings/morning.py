@@ -59,7 +59,7 @@ MIN = 20
 TOUCH = 0.05
 STALE_S = 2 * 3600
 RULE = "The three named levels nearest to price, measured in expected moves."
-REGIME = {"POSITIVE": "positive gamma", "NEGATIVE": "negative gamma", "INDETERMINATE": "balanced gamma"}
+REGIME = {"POSITIVE": "positive gamma", "NEGATIVE": "negative gamma", "INDETERMINATE": "no clear regime"}
 ROLE = {"Call wall": "largest call gamma strike", "Put wall": "largest put gamma strike",
         "Zero gamma": None, "Abs gamma": "most total gamma (calls and puts)"}
 BASE = {"band": 0.6827, "regime_range": 0.5, "wall_holds": 0.5}
@@ -123,7 +123,7 @@ def at_futures(m: dict, session: date, now: datetime) -> dict:
 def regime_block(m: dict, graded: list, record_name: Optional[str] = None) -> dict:
     regime, zg, em = m.get("regime"), m.get("zero_gamma"), (m.get("em") or {}).get("daily")
     sig = None if zg is None or not em else (m["price"] - zg) / em
-    line = f"{m['market']} {_f(m['price'])} is in {REGIME.get(regime, 'no clear gamma regime')}"
+    line = f"{m['market']} {_f(m['price'])} {'has' if regime == 'INDETERMINATE' else 'is in'} {REGIME.get(regime, 'no clear regime')}"
     if sig is not None:
         line += f", {abs(sig):.1f}σ {'above' if sig >= 0 else 'below'} zero gamma {_f(zg)}"
     elif zg is None:

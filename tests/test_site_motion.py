@@ -110,7 +110,7 @@ class TestBiasPage(unittest.TestCase):
         self.assertIn("const whole = t =>", JS)
 
     def test_factors_are_bars_that_add_up_to_the_score(self):
-        for piece in ('class="fx-bar"', 'f.name === "Gamma side"', "The leans added up.", 'class="fx fx-sum"'):
+        for piece in ('class="fx-bar"', 'f.name === "Gamma side"', "or more is bullish", 'class="fx fx-sum"'):
             self.assertIn(piece, JS)
 
     def test_the_heatmap_says_when_its_data_is_from(self):
@@ -126,8 +126,8 @@ class TestBiasPage(unittest.TestCase):
         h = {"columns": [{"t": 1795060000}, {"t": 1795066948}], "candles": [[1795066200], [1795066500]]}   # 2026-11-19 05:42 / 05:35 UTC
         run = lambda x: subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'))"],
                                        capture_output=True, encoding="utf-8", check=True).stdout.strip()
-        self.assertEqual(run(h), "2 GEX snapshots, latest Thu, Nov 19, 12:42 AM ET · candles 5m, delayed, last Nov 19 12:35 AM ET")
-        self.assertEqual(run({"columns": [], "candles": []}), "0 GEX snapshots · candles 5m, delayed")
+        self.assertEqual(run(h), "5m candles, delayed, last Nov 19 12:35 AM ET · 2 GEX snapshots, latest Nov 19 12:42 AM ET")
+        self.assertEqual(run({"columns": [], "candles": []}), "5m candles, delayed · 0 GEX snapshots")
         self.assertIn('$("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;', JS)      # every snapshot is saved now
 
     def test_the_plan_marks_one_zone(self):
@@ -193,8 +193,8 @@ class TestBiasPage(unittest.TestCase):
         run0 = (src + "\nconst p0 = x => String(x);\nconst P = {C1: 110, P1: 101, flip: null, ZG: 100}, F = P.flip ?? P.ZG;\n"
                 + ck + "\nconsole.log(JSON.stringify(zones.map(z => [z[2], z[3]])))")
         self.assertEqual(json.loads(subprocess.run(["node", "-e", run0], capture_output=True, encoding="utf-8", check=True).stdout),
-                         [["Above C1 110", "positive-gamma extension: rallies tend to slow"],
-                          ["ZG 100 – C1 110", "positive gamma: two-way trade"], ["Below ZG 100", "hedging adds to selling"]])
+                         [["Above C1 110", "positive gamma, past C1"],
+                          ["ZG 100 – C1 110", "positive gamma: hedging leans against moves"], ["Below ZG 100", "negative gamma, past P1"]])
 
     def test_the_reference_price_says_when_it_is_from(self):
         """The reference price shows its own time (ref_time), so the 16:00 print never reads as a live quote."""
@@ -233,8 +233,8 @@ class TestBiasPage(unittest.TestCase):
         """Today's plan: the Regime row counts every expiry, the zones use the first expiry's flip; on 2026-11-19 NQ read
         "negative gamma" with price in a "positive gamma" zone. The zones now say 0DTE and the note says which is which."""
         self.assertIn('g0 = lv.flip != null ? "0DTE " : ""', JS)
-        self.assertIn("`positive ${g0}gamma: expect", JS)
-        self.assertIn("`negative ${g0}gamma: moves can extend`", JS)
+        self.assertIn("`positive ${g0}gamma: hedging leans against moves`", JS)
+        self.assertIn("`negative ${g0}gamma: hedging follows moves`", JS)
         self.assertIn("the regime counts every expiry.", JS)
 
     def test_a_gap_in_the_replay_is_not_an_alarm(self):

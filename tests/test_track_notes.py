@@ -23,7 +23,7 @@ class Lean(unittest.TestCase):
         self.assertIn("paired session${P.n === 1 ? \"\" : \"s\"} of the ${P.min_pairs} needed.`", JS)     # the hash with the result
         self.assertIn("paired sessions (${P.definition} ${P.hash}): ", JS)
         self.assertIn("A verdict needs ${need}+ touches.</div>", JS)
-        self.assertIn("Every public plan and grade is committed to a git branch as it happens", JS)
+        self.assertIn("Every public plan and grade, as it was committed", JS)
 
     def test_the_help_carries_the_method(self):
         rx = re.search(r"track_reactions: \{.*?watch:", JS, re.S).group(0)

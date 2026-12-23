@@ -55,7 +55,7 @@ class ReferenceFormula(unittest.TestCase):
         # NQ, 14 Dec 2026 1:21 AM ET: NDXP options do not trade overnight; the reference follows NQ 26,410.25
         s = {"ref_price": 26393.93, "forward": {"moved_at": "2026-12-14T06:21:00+00:00", "reference_source": "NQ futures 26,410.25"}}
         got = self.sub(s, {"method": "ratio", "factor": 1.000618}, market="NQ", source="NDX")
-        self.assertTrue(got.startswith("The live NQ future: NDX options are not trading"), got)
+        self.assertTrue(got.startswith("The live NQ future; levels keep the close's open interest"), got)
         self.assertNotIn("26,312", got)
 
     def test_an_offset_mapping_adds_its_basis(self):

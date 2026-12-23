@@ -80,7 +80,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.", JS)
         self.assertIn("C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.", JS)
         self.assertIn('tapeText(near ? near.k : "", v, ref, d).replace(" is ", " was ") + ` (the ${was} price)`', JS)
-        self.assertIn('${old ? `${esc(market)} · <b class="c-warn">an earlier session</b>`', JS)
+        self.assertIn('${old ? `<b class="c-warn">an earlier session</b>`', JS)
 
     def test_a_past_next_paste_is_not_shown(self):
         self.assertIn('h.next_publish_et && h.next_publish_et > etStampNow()', JS)

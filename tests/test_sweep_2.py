@@ -151,8 +151,8 @@ class Layout(unittest.TestCase):
         self.assertEqual(JS.count("<tr>${dayTd}<td>${esc(s.market)}</td>"), 2)
 
     def test_side_by_side_cards_end_on_one_line(self):
-        self.assertIn(".grid2.eq,.qt-grid.eq{align-items:stretch}", CSS)
-        for row in ('<section class="grid2 plan-row eq" id="planRow">', '<div class="grid2 drv-top eq">', '<div class="qt-grid eq">'):
+        self.assertIn(".grid2.eq{align-items:stretch}", CSS)
+        for row in ('<section class="grid2 plan-row eq" id="planRow">', '<div class="grid2 drv-top eq">', '<div class="grid2 eq mt-3">'):
             self.assertIn(row, HTML)
         self.assertRegex(HTML, r'<div class="grid2 mt-3 eq">\s*<section class="card" data-help="study_levels"[ >]')
 

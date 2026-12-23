@@ -50,7 +50,7 @@ class TestBiasScenarios(unittest.TestCase):
         self.assertEqual((b["side"], b["bias"]), ("pivot", "Neutral"))
         self.assertEqual(b["confidence"], "Low")
         self.assertEqual(b["target"], 19800.0)
-        self.assertIn("losing it", b["summary"])
+        self.assertIn("negative below it", b["summary"])
 
     def test_base_case_always_agrees_with_the_bias(self):
         # pivot day just above zero gamma, but put-wall support + a magnet above = bullish: path must not fall to ZG
@@ -78,7 +78,7 @@ class TestBiasScenarios(unittest.TestCase):
             f_new = {f["name"]: f for f in new["factors"]}["Charm flow"]
             self.assertEqual(f_new["score"], 0.0)
             self.assertNotEqual(str(f_new["score"]), "-0.0")
-            self.assertIn("context and not counted", f_new["why"])
+            self.assertIn("not counted: it pointed up on 17 of 17", f_new["why"])
             self.assertEqual((f_new["lean"], {f["name"]: f for f in old["factors"]}["Charm flow"]["lean"]),
                              (1, 1) if flow > 0 else (-1, -1))
             self.assertEqual({f["name"]: f["score"] for f in old["factors"]}["Charm flow"], 0.25 if flow > 0 else -0.25)

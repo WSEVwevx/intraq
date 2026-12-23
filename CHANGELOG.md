@@ -19,6 +19,16 @@ pull request on GitHub (WSEVwevx/intraq).
   browser on such a day, for NQ and ES, and fail when a card stays blank. (#331)
 
 ### Changed
+- Every page says less. Method text now sits behind "Notes" (key D) or "?", and the words a page opens with are held to a
+  limit by a test, so they cannot creep back. Sample sizes, "as of" times and the reason a number is missing all stay.
+  On the same night's data at 1920 px: Quant went from 3.5 screens to 1.6, Data health from 5.8 to 1.3, Levels from 3.2
+  to 2.4. No level and no other number changed.
+- Quant opens with Level odds, Options and Vol desk; the other six cards show their title and open on a click, and this
+  browser remembers which. Data health shows problems open on top and folds what works to one line each.
+- Bias leads with the type of day, not with "Bullish" or "Bearish". The direction lean is still there, in normal size,
+  beside its record (4 of 12 calls right for NQ to 22 Dec).
+- No text says a level holds, slows or pulls price any more, because the record has not shown it. One name for the
+  unclear state everywhere: "No clear regime", in grey (it was also "Balanced", "~GAMMA" and "indeterminate").
 - The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
   for 176 updates, so two copies of the app could not be told apart. (#332)
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are

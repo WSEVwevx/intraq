@@ -43,6 +43,21 @@ def go(b, page: str) -> None:
     b.js(f"""closeStockChart(), {OPEN.get(page) or f'setPage("{page}")'}, true""")
 
 
+# the words on the page as it opens: folded cards shut, the notes off (tests/test_browser.py, WordBudget)
+WORDS = """(() => { const m = document.querySelector("main.area"), w = document.createTreeWalker(m, NodeFilter.SHOW_TEXT); let n, t = 0;
+  while(n = w.nextNode()){ const e = n.parentElement; if(e.checkVisibility() && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden") t += (n.textContent.match(/\\S+/g) || []).length; }
+  return t; })()"""
+
+
+def shut_folds(b) -> None:
+    b.js("document.querySelectorAll('.card.fold.open .foldbtn').forEach(x => x.click()), setNotes(false), true")
+
+
+def open_folds(b) -> None:
+    """Every folded card open, so a card that draws nothing when it is opened is found too."""
+    b.js("document.querySelectorAll('.card.fold:not(.open) .foldbtn').forEach(x => x.click()), true")
+
+
 def look(b, page: str, seconds: float = 6.0) -> dict:
     """The page once it has settled: nothing loading any more, or `seconds` later as it stands."""
     import time
@@ -60,6 +75,7 @@ def look(b, page: str, seconds: float = 6.0) -> dict:
 def problems(b, page: str, parts: dict | None = None, seconds: float = 6.0) -> list[str]:
     parts = parts if parts is not None else json.loads(PARTS.read_text(encoding="utf-8"))
     before = len(b.errors)
+    open_folds(b)
     try:
         got = look(b, page, seconds)
     except AssertionError as e:                          # the page's own code would not even switch to it
@@ -91,6 +107,7 @@ def main() -> None:
             b.open(s.url)
             b.wait("typeof data !== 'undefined' && data && !document.documentElement.classList.contains('booting')")
             known, out = static_ids(), {}
+            open_folds(b)
             for p in PAGES:
                 nq = look(b, p)["parts"]
                 b.js('setMarket("ES"), true')
