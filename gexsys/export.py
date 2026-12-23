@@ -32,6 +32,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+from . import marketcal
 from .mapping import SOURCES
 
 FORMAT_VERSION = "6"          # bump when the paste gains fields the chart needs: the service republishes at once
@@ -47,6 +48,15 @@ def _p(lv) -> Optional[float]:
     if isinstance(lv, dict):
         return lv.get("src_price", lv.get("price"))
     return lv
+
+
+def part_day_from(em: dict) -> Optional[datetime]:
+    """When the daily move counts only what is left of the day: from when (the quotes' own time), else None. The website's
+    rule (dashboard/assets/app.js, emWindow): market closed, and the clock did not start at a session close."""
+    if not (em.get("daily_method") or "").startswith("variance to the next") or not em.get("variance_from"):
+        return None
+    t = datetime.fromisoformat(em["variance_from"])
+    return None if "13:00" <= f"{t.astimezone(marketcal.NY):%H:%M}" <= "16:20" else t
 
 
 def pine_payload(summary: dict, market: str, source_key: str, method: str,
@@ -142,6 +152,9 @@ def extras_tokens(ex: dict) -> dict:
         t["ema"] = _n(em["anchor"])
         if em.get("daily_points") is not None:
             t["emd"] = _n(em["daily_points"])
+            since = part_day_from(em)
+            if since:
+                t["emf"] = str(int(since.timestamp() * 1000))    # the day's move counts only from here (ES before the open)
         if em.get("weekly_points") is not None:
             t.update({"emw": _n(em["weekly_points"]), "emx": em["weekly_expiry"]})
         if em.get("monthly_points") is not None:

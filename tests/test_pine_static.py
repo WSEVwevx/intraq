@@ -231,7 +231,8 @@ class TestPineStatic(unittest.TestCase):
                               "vol_call": {"price": 1.0}, "vol_put": {"price": 1.0}, "oi_call": {"price": 1.0}, "oi_put": {"price": 1.0},
                               "max_pain": [{"expiration": "2026-10-20", "price": 1.0}],
                               "expected_move": {"anchor": 1.0, "daily_points": 1.0, "weekly_points": 1.0, "weekly_expiry": "2026-10-23",
-                                                "monthly_points": 1.0, "monthly_expiry": "2026-11-20", "daily_iv": 0.2, "weekly_iv": 0.2, "monthly_iv": 0.2},
+                                                "monthly_points": 1.0, "monthly_expiry": "2026-11-20", "daily_iv": 0.2, "daily_method": "variance to the next session's expiration",
+                                                "variance_from": "2026-10-20T07:30:00+00:00", "weekly_iv": 0.2, "monthly_iv": 0.2},
                               "greeks": {"vanna_usd_per_vol_pt": 1.0, "charm_usd_per_day": 1.0},
                               "profile": {"base": 1.0, "width": 1.0, "values": [1]}}}
         emitted = {kv.split("=", 1)[0] for kv in pine_payload(summary, "NQ", "NDX", "ratio", provider="OCC",
@@ -271,6 +272,12 @@ class TestAlertFixes(unittest.TestCase):
         for x in ("cw", "pw", "zg"):
             self.assertRegex(CODE, rf"x{x.upper()} = ta\.cross\(close, {x}F\) and math\.abs\({x}F - nz\({x}F\[1\], {x}F\)\) <= jumpTol")
 
+    def test_the_words_claim_nothing_the_record_does_not_show(self):
+        """The site dropped these on 23 Dec 2026; the script said them for longer."""
+        for w in ("magnet", "Balanced", "Calming", "Amplifying", "dampen", "speed up", "often breaks", "held often",
+                  "reaction zone", "strong confluence", "reduced hedging", "take over"):
+            self.assertNotIn(w, PINE)
+
     def test_the_tag_shows_stale_and_the_source(self):
         self.assertIn("array.push(tgName, short + tag)", CODE)
 
@@ -283,6 +290,35 @@ class TestAlertFixes(unittest.TestCase):
 
     def test_open_lines_only_against_the_first_expiry_ranking(self):
         self.assertIn("if so.opn != \"\" and soFirst and not soEtf", PINE)
+
+    def test_one_far_strike_never_blanks_the_chart(self):
+        """22 Dec 2026, NQ: a -GEX strike 9.3% away, hidden by default, turned a good paste into BLOCKED."""
+        body = CODE[CODE.index("slotOK("):CODE.index("okA = slotOK")]
+        self.assertEqual(body.count("sane("), 1)
+        self.assertIn("sane(mapP(na(s.ref) ? s.zg : s.ref, f, o))", body)
+
+    def test_a_zone_never_crosses_the_flip(self):
+        self.assertIn("if not na(cx) and (na(zFlip) or c1 > zFlip)", CODE)
+        self.assertIn("if not na(px) and (na(zFlip) or p1 < zFlip)", CODE)
+
+    def test_stale_needs_a_newer_paste_and_touches_need_price(self):
+        self.assertIn("(a > staleMin and (na(s.nx) or timenow >= s.nx))", CODE)
+        alerts = CODE[CODE.index("if alRank and"):CODE.index("if alStale and")]
+        self.assertNotIn("high >=", alerts)
+        self.assertEqual(alerts.count("math.abs(close - v) <= tolA"), 2)
+
+    def test_a_part_day_move_says_from_when(self):
+        from gexsys.export import part_day_from
+        em = {"daily_method": "variance to the next session's expiration", "variance_from": "2026-12-23T08:30:05+00:00"}
+        self.assertEqual(part_day_from(em).isoformat(), "2026-12-23T08:30:05+00:00")                      # ES, 3:30 AM ET
+        self.assertIsNone(part_day_from(dict(em, variance_from="2026-12-22T21:00:03+00:00")))             # NQ, from the close
+        self.assertIsNone(part_day_from(dict(em, daily_method="forward variance between session expirations")))
+        self.assertIsNone(part_day_from({}))
+
+    def test_a_week_paste_ranks_like_the_live_one(self):
+        from trackrecord.weeks import day_entry
+        self.assertEqual(day_entry("GEX1;bt=20261222;zg=1;cw=2;pw=3;ag=4;R=C27600.00:7,P27360.00:3;R0=C27860.00:9,P27300.00:4;END"),
+                         "20261222:1:2:3:4:27860.00:27300.00")
 
     def test_the_second_provider_keeps_its_newest_paste(self):
         self.assertIn("else if s.prov == sB.prov and nz(s.ts) > nz(sB.ts)", CODE)

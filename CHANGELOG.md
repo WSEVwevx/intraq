@@ -25,6 +25,17 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- The TradingView indicator no longer blanks itself when one far strike is more than 8% from price: on saved readings that
+  hid good levels about one time in ten. Its colour zones stay on their own side of the gamma flip, past sessions are
+  drawn at the ratio of their own day, closing levels say "at close", a part-day expected move says from when, and it no
+  longer calls a paste stale when no newer one exists. Touch alerts look at price now, not at the whole bar. It says once
+  that an alert keeps its old paste and must be created again. Its words match the site's ("No clear regime"). Copy the
+  script again to get this. (#334)
+- Bias: the chart is called "Today's range and levels". The direction lean has no colour until its record beats always
+  picking the more common direction, and the base case shows how often it beat "no change". No call changed. (#334)
+- "What changed" shows a level read at a new place once as a grey "one reading, not confirmed" line, so it no longer
+  disagrees with the levels beside it. Sandbox tiles say when their levels were worked out. Quant's session move names
+  the plan it uses. (#334)
 - Every page says less. Method text now sits behind "Notes" (key D) or "?", and a test holds the words 15 pages open with
   to today's count plus a tenth. Sample sizes and the reason a number is missing stay
   in sight, and so do the "as of" times of the Cockpit, the headline cards and the records. (#333)
