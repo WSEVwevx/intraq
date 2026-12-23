@@ -15,6 +15,18 @@ class Utc(unittest.TestCase):
         self.assertEqual(line, {"t": "2025-12-01T22:01:01.500Z", "lvl": "WARNING", "log": "gexsys.x",
                                 "msg": "refresh failed for NQ"})
 
+    def test_quotes_and_traces_stay_on_one_json_line(self):
+        try:
+            raise ValueError('a "quoted" reason')
+        except ValueError:
+            import sys
+            r = logging.LogRecord("gexsys.alerts", logging.WARNING, __file__, 1, 'ALERT {"type": "x"}', None, sys.exc_info())
+        text = UtcFormatter().format(r)
+        self.assertNotIn("\n", text)
+        line = json.loads(text)
+        self.assertEqual(line["msg"], 'ALERT {"type": "x"}')
+        self.assertTrue(line["exc"].endswith('ValueError: a "quoted" reason'))
+
     def test_every_entry_point_uses_it(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]

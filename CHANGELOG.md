@@ -25,6 +25,10 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- Bias: "Model range" is now "Expected range by the close": the plain ±1σ range around the price it was worked out at, with
+  how many closes it held. The old one was squeezed by the regime and the walls, did not fit the ± number beside it, and
+  over 78 graded market-days held 53 closes against 56 for the plain range. The plan and its grades are unchanged. (#336)
+- The app's log is one readable JSON object a line again: quotes in an alert and error traces used to break it. (#336)
 - The math check no longer turns red when Yahoo has listed the last session but not yet filled in its close: a day
   without its close is still a session, and what cannot be recounted yet is named as not checked. (#335)
 - NQ's overnight expected move is about 0.5% narrower: its clock now starts when the quotes behind it were made (4:15 PM

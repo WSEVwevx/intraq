@@ -290,7 +290,7 @@ svg text{fill:var(--ink3);font:var(--fs-xs) var(--mono)}
 /* Bias page: the verdict strip, its score gauge, and the factor bars */
 #biasSummary{max-width:none;margin:0 0 10px;color:var(--ink)}#biasSummary:empty{display:none}
 .bv-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px var(--sp-7);align-items:center;margin-top:var(--sp-1)}
-.bv-day{display:flex;gap:var(--sp-2);align-items:baseline;margin-top:var(--sp-2);font-size:var(--fs-base);color:var(--ink3)}.bv-day b{color:var(--ink);font-weight:600}
+.bv-day{display:flex;gap:var(--sp-2);align-items:baseline;margin-top:var(--sp-2);font-size:var(--fs-base);color:var(--ink3);flex-wrap:wrap}.bv-day>*{white-space:nowrap}.bv-day b{color:var(--ink);font-weight:600}
 .bv-ends{display:flex;justify-content:space-between;align-items:baseline;font-size:var(--fs-xs);color:var(--ink3)}
 .bv-ends b{font:600 var(--fs-base) var(--mono);color:var(--ink2)}.bv-ends em{font-style:normal;font-size:var(--fs-lg)}
 .bv-track{position:relative;height:8px;margin-top:7px;border-radius:var(--r-2);background:var(--raise)}
