@@ -468,6 +468,17 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 
     <!-- SETTINGS: the look of the whole site (owner, 9 Dec 2026), saved in this browser -->
     <div id="settingsView" hidden>
+      <section class="card" data-help="settings" data-card="settings.alerts">
+        <div class="head"><h2>Alerts</h2><span class="sub">all off until you switch one on · saved in this browser</span></div>
+        <div class="al-rows" id="alRows"></div>
+        <div class="chs al-opts">
+          <label class="chs-i"><span>Volume</span><input type="range" id="alVol" min="5" max="100" step="5"></label>
+          <label class="chs-i"><span>Pop-up size</span><select id="alSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
+          <label class="chs-i"><input type="checkbox" id="alDesk"><span>Also a Windows notification when INTRAQ is not in front</span></label>
+          <button class="btn ghost" id="alOff">All off</button>
+        </div>
+        <div class="expl" id="alNote"></div>
+      </section>
       <section class="card" data-help="settings" data-card="settings.look">
         <div class="head"><h2>Look</h2><span class="sub">the whole site · saved in this browser</span></div>
         <div class="ui-opts" role="radiogroup" aria-label="Look" id="uiOpts">
@@ -652,6 +663,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <div class="sbx-ask-b"><button class="btn ghost" id="sbxAskNo" type="button">Cancel</button><button class="btn" id="sbxAskOk" type="button">OK</button></div></div>
   </div>
 </div>
+<div class="al-box" id="alBox"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="assets/library.js"></script>
 <script src="assets/app.js"></script>
