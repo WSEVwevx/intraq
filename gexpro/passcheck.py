@@ -32,7 +32,7 @@ EVERY = timedelta(minutes=5)                   # per market; the far tier's own 
 AFTER_CLOSE = timedelta(minutes=20)            # the close's last passes are saved by then
 TICK_S = 30                                    # how often the app asks whether a recount is due
 TIMEOUT = 180.0                                # one recount; about 13 s on 19 Dec 2026
-CHECKS = 5                                     # verify_tradier.compare: reference, call_wall, put_wall, net, zero_gamma
+CHECKS = ("reference", "call_wall", "put_wall", "net", "zero_gamma")   # verify_tradier.compare prints these for every pass, and more on newer ones
 KEEP = 2000                                    # history rows kept (about 160 a trading day: two weeks)
 FRESH_H = 4 * 24                               # Data health calls it late after a long weekend without a recount
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
@@ -40,7 +40,7 @@ LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 
 def parse(market: str, code: int, out: str) -> dict:
     """{verdict, pass, checks, summary} from verify_tradier.py's own report for one market. verdict: match (the
-    pass and all CHECKS lines OK, exit 0) | mismatch (any FAIL line) | skipped (no pass to check) | did not finish."""
+    pass and a line for each of CHECKS, all OK, exit 0) | mismatch (any FAIL line) | skipped (no pass to check) | did not finish."""
     lines = out.splitlines()
     for i, line in enumerate(lines):
         if line.startswith(f"SKIP {market}: "):
@@ -60,10 +60,10 @@ def parse(market: str, code: int, out: str) -> dict:
             bad = [c for c in checks if c.startswith("FAIL")]
             if bad:
                 return {"verdict": "mismatch", "pass": asof, "checks": checks, "summary": "; ".join(bad)}
-            if code == 0 and len(checks) == CHECKS:
-                return {"verdict": "match", "pass": asof, "checks": checks, "summary": f"{CHECKS} of {CHECKS} within tolerance"}
+            if code == 0 and set(CHECKS) <= {c.split()[1].rstrip(":") for c in checks}:
+                return {"verdict": "match", "pass": asof, "checks": checks, "summary": f"{len(checks)} of {len(checks)} within tolerance"}
             return {"verdict": "did not finish", "pass": asof, "checks": checks,
-                    "summary": f"{len(checks)} of {CHECKS} checks printed, exit {code}"}
+                    "summary": f"{len(checks)} checks printed, at least {len(CHECKS)} expected, exit {code}"}
     tail = [l.strip() for l in lines if l.strip()]
     return {"verdict": "did not finish", "pass": None, "checks": [], "summary": tail[-1] if tail else f"exit {code}"}
 

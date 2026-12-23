@@ -245,6 +245,7 @@ def quant_component(gex, state=None) -> QuantComponent:
     from gexsys.providers import tradier, tradier_raw
     from trackrecord.occ_series import _default_dir as occ_dir
     from trackrecord.smile_series import _default_dir as smile_dir
+    from trackrecord.tradier_series import _default_dir as tradier_dir
     from .tradier_archive import quiet_hours
     base = tradier_root(gex.configs)
     made: dict = {}
@@ -256,7 +257,7 @@ def quant_component(gex, state=None) -> QuantComponent:
         if "p" not in made:
             made["p"] = tradier.TradierProvider(raw=tradier_raw.RawStore(base / "tradier_raw"))
         return made["p"]
-    return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider,
+    return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider, move_dir=tradier_dir(),
                           quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state)
 
 

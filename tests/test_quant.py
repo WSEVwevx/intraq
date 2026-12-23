@@ -200,6 +200,24 @@ class Desk(unittest.TestCase):
         rv = 100 * math.sqrt(252 * math.log(1.01) ** 2)
         self.assertAlmostEqual(out["mean"], 20 - rv, places=9)
 
+    def test_the_move_is_the_cockpits_when_the_tradier_plan_holds_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "trackrecord-tradier" / "sessions"
+            d.mkdir(parents=True)
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, move_dir=d.parent)
+            at = datetime(2026, 12, 24, 15, tzinfo=UTC)
+            plan = lambda em, **k: {"session": "2026-12-24", "plan": dict({"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": em}, **k)}
+            other, now = [plan(150.0)], {"price": 27900.0, "asof": "x"}
+            write = lambda p: d.joinpath("2026-12-24_NQ.json").write_text(json.dumps(p))
+            got = lambda: {k: c.move("NQ", other, "trackrecord-smile", at, now)[k] for k in ("em", "record", "sigma")}
+            write(plan(197.0))                                        # a plan from before the one move: the record's own stays
+            self.assertEqual(got(), {"em": 150.0, "record": "trackrecord-smile", "sigma": 100 / 150})
+            write(plan(197.0, em_def="close_v1"))
+            self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 100 / 197})
+            other[0]["session"] = "2026-12-28"                         # the PC was off for the newer one: never an older day's move
+            self.assertEqual(got()["record"], "trackrecord-smile")
+
     def test_session_move_final_and_live(self):
         s = [{"plan": self.plan("2026-12-11", "2026-12-11T06:00:00+00:00", ref=100, em=4),
               "outcome": {"close": 102}}]

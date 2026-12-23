@@ -96,7 +96,7 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[329,596,706,301,394,52,720,312,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52]},
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,125,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[329,596,706,301,394,52,720,312,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52]},
   narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286],trackView:[464,760,487,266,320,71,712,394,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[410,449,113,138],quantView:[290,404,272,516,455,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
@@ -2804,9 +2804,9 @@ function renderQuant(){
   const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null;
   k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${sgn(nl.dist, 0)} pts · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
             : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
-  k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: priced ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
+  k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: ${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} plan ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
-  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)} in the ${{"trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"}[Q.record] || "saved"} plan${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
+  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)}${mv.record === "one move" ? ", as on the Cockpit" : ` in the ${{"trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"}[mv.record] || "saved"} plan`}${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
              : qtK("move", "Session move", "-", "no plan yet", "dim"));
   k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
                            : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
@@ -2828,7 +2828,7 @@ function renderQuant(){
   $("qtDaySub").textContent = DY.status === "ok" ? `${DY.source === "TRADIER" ? "Tradier" : DY.source} levels ledger · ${Q.market} · ${Q.index} 1-minute bars · to ${sday(DY.last)}` : "";
   $("qtDay").innerHTML = qtDay(DY);
   // Vol desk
-  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "trackrecord-smile" ? "smile record" : "OCC record"} · bars: futures 5-min` : "no plan record";
+  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} record, not the Cockpit's · bars: futures 5-min` : "no plan record";
   const lv = V.live;
   const row = (w, live) => `<tr${live ? ' class="qt-live"' : ""}><td>${live ? "Now" : sday(w.session)}</td><td>±${num(w.implied, 1)}</td><td>${num(w.realized, 1)}</td><td>${num(w.parkinson, 1)}</td><td class="${w.diff >= 0 ? "pos" : "neg"}">${sgn(w.diff, 1)}</td><td>${w.gamma_pnl == null ? "-" : (w.gamma_pnl >= 0 ? "+" : "−") + "$" + num(Math.abs(w.gamma_pnl) / 1e6, 0) + "M"}</td></tr>`;
   const tbl = `<table class="qt-tbl"><thead><tr><th>Session</th><th>Implied</th><th>Realized</th><th>Parkinson</th><th>Impl − real</th><th>Dealer γ P&amp;L <span class="qt-dim">model</span></th></tr></thead><tbody>${lv ? row(lv, true) : ""}${ws.slice().reverse().map(w => row(w, false)).join("") || `<tr><td colspan="6" class="qt-na">no complete window yet</td></tr>`}</tbody></table>`;
@@ -4055,7 +4055,7 @@ function renderLevelHistory(){
   $("lhTable").innerHTML = `<table class="trk-table"><tr><th>Session</th><th>Regime</th><th>Zero gamma</th><th>Call wall</th><th>Put wall</th><th>Abs gamma</th><th>±1<i class="sg">σ</i> band</th><th>Range</th><th>Close</th></tr>${ss.map(s => {
     const p = s.plan, oc = s.outcome, reg = p.regime ? regWord(p.regime) : "", col = regInk(p.regime);
     return `<tr><td>${esc(day(s.session))}${tag(s)}</td><td><span style="color:${col}">${esc(reg || "-")}</span></td><td class="m">${px(p.zg)}</td>
-      <td class="m">${px(p.cw)} ${oc ? wl(oc.cw) : ""}</td><td class="m">${px(p.pw)} ${oc ? wl(oc.pw) : ""}</td><td class="m">${px(p.ag)}</td>
+      <td class="m">${px(p.cw)}<span class="lh-w">${oc ? wl(oc.cw) : ""}</span></td><td class="m">${px(p.pw)}<span class="lh-w">${oc ? wl(oc.pw) : ""}</span></td><td class="m">${px(p.ag)}</td>
       <td class="m">${p.ref && p.em ? `${px(p.ref - p.em)} – ${px(p.ref + p.em)}` : "-"}</td>
       <td class="m">${oc ? `${px(oc.low)} – ${px(oc.high)}` : `<span class="dim">${esc(s.status === "pending" ? "waiting for the close" : s.status)}</span>`}</td>
       <td class="m">${oc ? px(oc.close) : "-"}</td></tr>`; }).join("")}</table>`;
@@ -4493,18 +4493,18 @@ const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!
 const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
-let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
+let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay});
 async function loadCockpit(){
   if(data) renderCockpit();
-  if(!(await needCharts())){ $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; return; }
+  if(!(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
   const want = market;
   if(ckHm && ckHm._key !== want) CKC.hold();
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
-  try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; }
-  catch(e){ $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
+  try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; ckHmBad = null; }
+  catch(e){ if(want === market) ckHmBad = want; $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
   if(want === market && data) renderCockpit();
 }
 // the quote tape's futures last, or null
@@ -4531,7 +4531,7 @@ function ckState(){
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
-  const px = ckNewest([c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-minute candle, delayed"},
+  const px = ckNewest([c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"},
     ...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key)] : [])]) || {price: null, t: null};
   return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass,
     ph};
@@ -4630,7 +4630,8 @@ let ckReplay = null, ckMode = "", ckRpEnd = null;
 function ckRibEnd(nowS, state, lastBarS){
   return (state === "CLOSED" || state === "HOLIDAY") && lastBarS != null ? Math.min(nowS, lastBarS + 60) : nowS;
 }
-function ckRibbon(from, to, now, events, touches, openIso, line){       // to: the cash close when it is ahead, so coming releases show
+function ckRibbon(from, to, now, events, touches, openIso, line, loading){       // to: the cash close when it is ahead, so coming releases show
+  if(loading) return `<div class="ck-rib" role="status"><span class="ck-tag">loading the 1-minute bars</span></div>`;
   if(from == null || !(to > from)) return `<div class="expl">Ribbon unavailable: no session start in the loaded candles.</div>`;
   const W = 1000, X = t => ((t - from) / (to - from) * W).toFixed(1), o = openIso ? Date.parse(openIso) / 1000 : null;
   const ev = events.filter(e => { const t = Date.parse(e.time) / 1000; return t >= from && t <= to; });
@@ -4889,7 +4890,8 @@ function ckRender(){
     const o = Date.parse(ph.open) / 1000, cm = (Date.parse(ph.close) - Date.parse(ph.open)) / 60000;
     const day = cs.filter(c => c[0] >= o && (c[0] - o) / 60 < cm), bars = day.map(c => [Math.floor((c[0] - o) / 60), c[2], c[3], c[4]]);
     const at0 = k.S && k.S.open ? ckLevels(k.S.open) : null;
-    if(!at0) tNote = `first touches unavailable: no levels saved at the ${tmET(Date.parse(ph.open))} open`;
+    if(!(ckHm && ckHm._key === market) && ckHmBad !== market) tNote = "first touches loading";
+    else if(!at0) tNote = `first touches unavailable: no levels saved at the ${tmET(Date.parse(ph.open))} open`;
     else if(bars.length && bars[0][0] === 0) { touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma); }
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
@@ -4899,7 +4901,7 @@ function ckRender(){
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
   // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the regime line and the σ strip
   // from the current futures session's start, found in the candles (hmSessions), not a fixed time
-  const ok = ckView && ckView._key === market && ckView.candles.length;
+  const ok = ckView && ckView._key === market && ckView.candles.length, wait = !(ckHm && ckHm._key === market) && ckHmBad !== market;
   // a replayed view needs only its bar times and session starts here (the chart draws the whole day under a curtain)
   if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); ckView._starts = hmSessions(ckView._times).starts; } }
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
@@ -4911,7 +4913,7 @@ function ckRender(){
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
-    <div class="ck-wide"><span class="eyebrow">To zero gamma${from != null ? ` since ${esc(tmET(from * 1000))} ET` : ""}</span>${ckLineSvg(line)}</div>
+    <div class="ck-wide"><span class="eyebrow">To zero gamma${from != null ? ` since ${esc(tmET(from * 1000))} ET` : ""}</span>${ckLineSvg(line, wait)}</div>
     <div class="ck-wide">${ckStrip(rows, k)}</div>`;
   // the field ladder
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
@@ -4931,7 +4933,7 @@ function ckRender(){
     if(r.price) return gap + `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><svg class="ck-ring" viewBox="0 0 20 20" aria-label="${near ? `${Math.round(fill * 100)}% of the way to ${esc(near.name)} within 0.5σ` : ""}"><circle cx="10" cy="10" r="7" class="trk"/><circle cx="10" cy="10" r="7" class="fil" pathLength="100" stroke-dasharray="${(fill * 100).toFixed(0)} 100"/></svg><b class="ck-p">${num(r.p, 2)}</b></div>`;
     const g = gAt(r.p), wd = Math.max(3, Math.abs(g) / mx * 100);
     const grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0;
-    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
+    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${r.names.map(n => `<b class="${/^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : ""}">${esc(n)}</b>`).join(" · ")}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ${r.names.every(n => thin[n]) ? ` · <span title="${esc(r.names.map(n => thinTip(n, thin[n])).join(" "))}">thin</span>` : ""}</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
@@ -4961,7 +4963,7 @@ function ckRender(){
   // the ribbon and the slider end at ckRibEnd; during a replay at the end they had when it started, so the thumb stays put
   const end = ckReplay != null && ckRpEnd != null ? ckRpEnd
     : (ckRpEnd = ckRibEnd(Date.now() / 1000, stateAt(Date.now()), ckHm && ckHm._key === market && ckHm.candles.length ? ckHm.candles[ckHm.candles.length - 1][0] : null));
-  if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(end, ph.close ? Date.parse(ph.close) / 1000 : 0), end, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
+  if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(end, ph.close ? Date.parse(ph.close) / 1000 : 0), end, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line, wait);
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay)} : k.S;
   $("ckChg").innerHTML = ckChanges(chg);
@@ -4989,7 +4991,8 @@ function ckRender(){
     ckBandStripe(bands, rows);
   }
 }
-function ckLineSvg(line){
+function ckLineSvg(line, loading){
+  if(loading) return `<div class="ck-line" role="status"><span class="ck-tag">loading the 1-minute bars</span></div>`;
   if(line.length < 2) return `<div class="expl">Unavailable: fewer than two snapshots with a candle since the session start.</div>`;
   const W = 1000, H = 40, t0 = line[0][0], t1 = line[line.length - 1][0], mx = Math.max(1, ...line.map(x => Math.abs(x[1])));
   const X = t => ((t - t0) / Math.max(1, t1 - t0) * W).toFixed(1), Y = s => (H / 2 - s / mx * (H / 2 - 3)).toFixed(1);
