@@ -40,7 +40,7 @@ MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"},
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.005, 0.0005
-HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.10    # studies/wall_hold/v2.json
+HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.05    # studies/wall_hold/v2.json
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:

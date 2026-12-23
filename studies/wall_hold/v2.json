@@ -26,6 +26,6 @@
   "2026-12-23"
  ],
  "pass": "on the test days, back-and-forth jumps fall by at least 70% in NQ and in ES (the three levels together)",
- "limits": "it makes a level steadier. It says nothing about whether price reacts there. A held level can be a little smaller than the largest strike, never by more than the margin",
+ "limits": "it makes a level steadier. It says nothing about whether price reacts there. A held level can be smaller than the largest strike: by up to the margin, each strike counted with its neighbours one step away, or by any amount for up to 15 minutes while the largest is one step away",
  "replaces": "v1: a level never moved to a strike one listed step away, however big that strike was. On NQ 14 Dec the level stood one step off the largest in 144 to 172 of 299 calculations: mostly a QQQ strike changing its NDX slot for under a minute, but once for 65 minutes. The margin, the days, the measure and the pass mark are v1's"
 }

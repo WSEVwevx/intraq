@@ -50,6 +50,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
 | `gexsys/levels.py` | level selection from a GexResult |
+| `gexsys/steady.py` | holds a wall where it was until another strike is clearly bigger or price crosses it (`studies/wall_hold/v2.json`) |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
 | `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
 | `gexsys/models.py` | the typed data model |

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 VERSION = "wall_hold v2"
-MARGIN = 0.10
+MARGIN = 0.05
 KEEP = timedelta(hours=2)                     # how old the last calculation may be, as for the regime (gexsys/regime.py)
 SETTLE = timedelta(minutes=15)                # a largest strike one step away moves the level once it has lasted this long
 STEP = {"NDX": 10.0, "SPX": 5.0}              # the listed strike step near the money, index points; no step: nothing is held

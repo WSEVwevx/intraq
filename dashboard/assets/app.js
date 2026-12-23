@@ -1097,8 +1097,8 @@ function levels(L, X){
   const a = em.anchor_fut ?? em.anchor, d = em.daily_points_fut ?? em.daily_points, wk = em.weekly_points_fut ?? em.weekly_points;
   const out = [
     ["key","zg","Zero gamma (est.)", p(L.zero_gamma), "Where modeled dealer gamma changes sign: positive above, negative below."],
-    ["key","call","Call wall", p(L.call_wall), "Strike at or above price with the most call gamma."],
-    ["key","put","Put wall", p(L.put_wall), "Strike at or below price with the most put gamma."],
+    ["key","call","Call wall", p(L.call_wall), "Strike at or above price with the most call gamma. It stays until another strike has over 5% more, or price crosses it."],
+    ["key","put","Put wall", p(L.put_wall), "Strike at or below price with the most put gamma. It stays until another strike has over 5% more, or price crosses it."],
     ["key","call","Largest +GEX strike", p(L.max_positive), "Strike with the most positive net gamma."],
     ["key","put","Largest -GEX strike", p(L.max_negative), "Strike with the most negative net gamma."],
     ["key","ag","Absolute gamma strike", p(L.abs_gamma), "Strike with the most total gamma, calls plus puts. It needs no guess about who holds the options."],
