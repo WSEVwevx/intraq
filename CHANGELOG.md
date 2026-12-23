@@ -113,6 +113,9 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- The "Recounted" check now runs day and night, not only in the cash session. The first evening it checked, the NQ recount
+  itself was wrong: it priced the closed NDX options at the close, while the app prices their gamma where the futures are.
+  With that fixed, the NQ and ES evening passes match. No level changes. (#361)
 - Data health: "Morning catch-up" no longer turns red when two parts of the app fetch the same branch from GitHub in the
   same second. It asks once more. (#359)
 - Live option trades: for expiries after 14 March, when the clocks change, a trade counted as one hour newer than it was, so
