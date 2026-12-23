@@ -30,16 +30,18 @@ class HitText(unittest.TestCase):
     def test_counts_only_below_fifteen_then_the_share(self):
         p = payload([("P1", {"reject": 1, "break": 1, "stall": 0}), ("CW", {"reject": 9, "break": 4, "stall": 2}),
                      ("ZG", {"reject": 0, "break": 0, "stall": 0}), ("C1", {"reject": 2, "break": 1, "stall": 1})])
-        got = self.run_page(p, ["P1", "CW", "ZG", "C1", "Ab3"])
-        self.assertEqual([g and g["txt"] for g in got], ["held 1 of 2", "held 9 of 15 (60%)", "no touch yet", "held 2 of 4", None])
+        p["markets"]["NQ"]["level_reaction"].append(dict(type="PW", sessions=7, outcomes={"reject": 1, "break": 1, "stall": 0}))
+        got = self.run_page(p, ["PW", "CW", "ZG", "C1", "P1", "Ab1", "Ab3"])
+        # C1, P1 and Ab1: the study's are the all-expiry ranking's strikes, the page's the first expiry's (23 Dec 2026)
+        self.assertEqual([g and g["txt"] for g in got], ["held 1 of 2", "held 9 of 15 (60%)", "no touch yet", None, None, None, None])
         self.assertIn("the share shows from 15 touches", got[0]["tip"])
         self.assertNotIn("the share shows", got[1]["tip"])
         self.assertIn("7 sessions of the Tradier record (this PC), through Dec 18, 2026", got[1]["tip"])
         self.assertIn("A count, not a forecast", got[2]["tip"])
 
     def test_no_study_no_text(self):
-        self.assertEqual(self.run_page(None, ["P1"]), [None])
-        self.assertEqual(self.run_page({"markets": {}}, ["P1"]), [None])
+        self.assertEqual(self.run_page(None, ["PW"]), [None])
+        self.assertEqual(self.run_page({"markets": {}}, ["PW"]), [None])
 
 
 class Help(unittest.TestCase):
