@@ -77,13 +77,18 @@ def tests_verdict(runs: list, merge: str, descends: Callable[[str], bool]) -> Op
 
 
 def wait(what: str, check, timeout_s: int, every_s: int = 15):
-    end = time.monotonic() + timeout_s
+    """The first answer check() gives. A GitHub call that fails is tried again (one did on 23 Dec 2026, PR 353: merged, then
+    never deployed); the last failure is named if the time runs out."""
+    end, failed = time.monotonic() + timeout_s, ""
     while time.monotonic() < end:
-        got = check()
+        try:
+            got, failed = check(), ""
+        except subprocess.CalledProcessError as e:
+            got, failed = None, f"; the last GitHub call failed: {(e.stderr or '').strip()[:200]}"
         if got is not None:
             return got
         time.sleep(every_s)
-    raise SystemExit(f"timed out after {timeout_s // 60} min waiting for {what}")
+    raise SystemExit(f"timed out after {timeout_s // 60} min waiting for {what}{failed}")
 
 
 def main(argv: list[str] | None = None) -> int:
