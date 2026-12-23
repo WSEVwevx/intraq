@@ -232,6 +232,12 @@ def why_points(entry: dict, factor: float, offset: float = 0.0) -> dict:
     return out
 
 
+def latest(key: str) -> Optional[Pass]:
+    """The newest usable pass of a store key (NQ-TRADIER), with every contract's gamma; None before the first."""
+    with _LOCK:
+        return _PREV.get(key)
+
+
 def offer(key: str, res, snap, cfg, summary: dict) -> Optional[dict]:
     """Remember this pass (store key = market-source) and return {"prev", "unit", "px", "levels"} against the
     previous usable pass of the same key, or None (no previous pass in this app run, or no level moved)."""

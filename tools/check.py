@@ -13,6 +13,7 @@
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
+  em         the session's expected move: the median recounted, its middle pass priced again (tools/verify_em.py)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
   ledger     every levels-ledger row this PC wrote re-counted from the snapshot it names (tools/verify_ledger.py)
@@ -201,6 +202,15 @@ def smile_saved():
     return skippable(["tools/verify_smile.py", "saved", "--base", str(base)], "ALL MATCH")
 
 
+def em():
+    """The session's expected move recounted from the previous session's saved Tradier answers (tools/verify_em.py)."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
+        return None, "SKIP no Tradier responses saved on this PC"
+    ok, out = run(["tools/verify_em.py", "--base", str(base)], "ALL MATCH")
+    return (None, "SKIP " + out) if not ok and "NOTHING TO CHECK" in out else (ok, out)
+
+
 def bands():
     """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
@@ -246,6 +256,7 @@ def main() -> int:
                   ("alpha", lambda: skippable(["tools/verify_alpha.py"], "ALL MATCH")),
                   ("livevol", livevol),
                   ("tradier", tradier),
+                  ("em", em),
                   ("quant", quant),
                   ("heatmap", heatmap),
                   ("ledger", ledger),

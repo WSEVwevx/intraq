@@ -1,65 +1,35 @@
-"""Fix 2 (owner, 12 Dec 2026): who bought, who sold. The classifier (gexsys/flow.py) branch by branch, the adjusted
-GEX on a synthetic chain by hand, the walls equal to the engine's rule, the measures on fixtures with a known answer,
-the bootstrap reproducible, nothing public (studies/positioning_v1.json)."""
+"""Who bought, who sold: the live count and the adjusted GEX on a synthetic chain by hand, the walls equal to the engine's rule, the measures on fixtures with a known answer,
+the bootstrap reproducible, nothing public (studies/positioning_v2.json)."""
 import json
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest import mock
 
-from gexsys import engine, flow, levels, marketcal
-from gexsys.extras import compute_extras
+from gexsys import engine, levels, marketcal
 from gexsys.providers import tradier_raw
 from gexsys.providers.synthetic import make_chain
 from gexpro import flow_study as F
 
-Q = [(100.0, 1.00, 1.20)]                      # one quote at t=100: bid 1.00, ask 1.20, mid 1.10
+START = F.START                                    # the study's own; the tests below play December days before it
 
 
-class Classify(unittest.TestCase):
-    def lab(self, trades, quotes=Q, root="NDXP"):
-        return flow.classify(trades, quotes, root)
+def setUpModule():
+    F.START = date(2026, 12, 1)
 
-    def test_each_branch(self):
-        self.assertEqual(self.lab([(110, 1.15, 1)]), ["buy"])
-        self.assertEqual(self.lab([(110, 1.05, 1)]), ["sell"])
-        self.assertEqual(self.lab([(110, 1.10, 1)]), ["unsigned"])                 # at the mid, nothing before
-        self.assertEqual(self.lab([(105, 1.05, 1), (110, 1.10, 1)]), ["sell", "buy_tick"])   # up from 1.05
-        self.assertEqual(self.lab([(105, 1.15, 1), (110, 1.10, 1)]), ["buy", "sell_tick"])   # down from 1.15
-        self.assertEqual(self.lab([(105, 1.05, 1), (107, 1.10, 1), (110, 1.10, 1)]),
-                         ["sell", "buy_tick", "buy_tick"])                           # the previous DIFFERENT price
-        self.assertEqual(self.lab([(110, 0.94, 1)]), ["outside"])                    # below bid - 0.05
-        self.assertEqual(self.lab([(110, 0.95, 1)]), ["sell"])                       # bid - 1 tick: still in
-        self.assertEqual(self.lab([(110, 1.25, 1)]), ["buy"])                        # ask + 1 tick: still in
-        self.assertEqual(self.lab([(99, 1.15, 1)]), ["no_quote"])                    # no quote before it
-        self.assertEqual(self.lab([(110, 1.15, 1)], [(100.0, None, 1.2)]), ["no_quote"])   # one-sided quote
 
-    def test_the_90_second_limit(self):
-        self.assertEqual(self.lab([(190.0, 1.15, 1)]), ["buy"])
-        self.assertEqual(self.lab([(190.001, 1.15, 1)]), ["no_quote"])
+def tearDownModule():
+    F.START = START
 
-    def test_ticks(self):
-        self.assertEqual((flow.tick_size("NDXP", 2.99), flow.tick_size("SPXW", 3.0), flow.tick_size("QQQ", 5)),
-                         (0.05, 0.10, 0.01))
-        self.assertEqual(self.lab([(110, 1.22, 1)], root="QQQ"), ["outside"])         # ETF: one cent
-        self.assertEqual(flow.root_of("NDXP261207C13000000"), "NDXP")
-
-    def test_net_and_counts(self):
-        tr = [(110, 1.15, 3), (111, 1.05, 2), (112, 0.5, 7), (113, 1.10, 4)]
-        lab = self.lab(tr)
-        self.assertEqual(lab, ["buy", "sell", "outside", "buy_tick"])                  # 1.10 after 0.5: up
-        self.assertEqual(flow.net(tr, lab), 3 - 2 + 4)
-        c = flow.counts(tr, lab)
-        self.assertEqual((c["outside"], flow.classified(c)), (7, 9))
 
 
 def synthetic_pass():
     snap = make_chain("SPX", dtes=(0, 1, 3, 7, 14), n_strikes=30)
     cfg = engine.EngineConfig(recompute_greeks="always")
     res = engine.compute(snap, cfg)
-    res.extras_em = compute_extras(snap, cfg, res)["expected_move"]["daily_points"]
-    return res, F.pass_dict({"session": "2026-12-14", "market": "ES"}, res, res.totals["net"])
+    return res, F.pass_dict({"session": "2026-12-14", "market": "ES"}, res, res.totals["net"], 55.0)
 
 
 class Adjusted(unittest.TestCase):
@@ -84,8 +54,8 @@ class Adjusted(unittest.TestCase):
         self.assertEqual(F.adjust(p, {}), (p["net"], p["by_strike"]))
 
 
-def day(p, sym, ticks, quotes, index):
-    return {"ticks": {sym: ticks}, "quotes": {sym: quotes}, "index": index}
+def day(p, sym, ticks, stream, index):
+    return {"ticks": {sym: ticks}, "stream": {sym: stream} if stream else {}, "index": index}
 
 
 class Session(unittest.TestCase):
@@ -98,11 +68,10 @@ class Session(unittest.TestCase):
         res, p = synthetic_pass()
         near = [r for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / p["spot"] - 1) <= 0.05]
         sym = near[0].contract.symbol
-        q = [(self.t(9, 45), 1.0, 1.2)]
-        ticks = [(self.t(9, 29, 59), 1.15, 50),               # before the open: tick-test history only
+        ticks = [(self.t(9, 29, 59), 1.15, 50),               # before the open: out
                  (self.t(9, 45, 30), 1.15, 10), (self.t(9, 46), 1.05, 4), (self.t(11, 0), 1.15, 99)]   # 11:00: out
         idx = [(self.t(11, 0), p["spot"]), (self.t(13, 0), p["spot"] + 10), (self.t(16, 0), p["spot"] - 5)]
-        row = F.session(p, day(p, sym, ticks, q, idx), self.D)
+        row = F.session(p, day(p, sym, ticks, [10, 4, 0], idx), self.D)
         self.assertEqual(row["counts"]["buy"] + row["counts"]["sell"], 14)
         self.assertEqual((row["coverage"], row["qualifies"], row["why"]), (1.0, True, None))
         self.assertEqual(row["customers_net"]["calls" if near[0].contract.option_type.name == "CALL" else "puts"], 6)
@@ -113,11 +82,89 @@ class Session(unittest.TestCase):
         res, p = synthetic_pass()
         sym = next(r.contract.symbol for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / p["spot"] - 1) <= .05)
         idx = [(self.t(11, 0), p["spot"]), (self.t(16, 0), p["spot"])]
-        row = F.session(p, day(p, sym, [(self.t(10, 0), 1.15, 10)], [], idx), self.D)
-        self.assertEqual((row["qualifies"], row["why"]), (False, "0% of near-term volume classified (80% needed)"))
+        row = F.session(p, day(p, sym, [(self.t(10, 0), 1.15, 10)], [3, 2, 1], idx), self.D)
+        self.assertEqual((row["qualifies"], row["why"]), (False, "50% of near-term volume has a side (80% needed)"))      # 4 traded unstreamed, 1 at the middle
         self.assertEqual(F.session({"session": "2026-12-14", "market": "ES", "why": "x"}, {}, self.D)["why"], "x")
         row = F.session(p, day(p, sym, [], [], idx), self.D)                       # nothing read is not "0% classified"
         self.assertEqual((row["coverage"], row["why"]), (None, "no trade of a near-term contract was read"))
+
+
+class EtfShare(unittest.TestCase):
+    """Until 23 Dec 2026 no QQQ or SPY trade was counted: the pass names them QQQ...@NDX, the trades QQQ..."""
+    def test_an_etf_contract_counts_as_its_open_interest_does(self):
+        _, p = synthetic_pass()
+        self.assertEqual(F.traded("QQQ261214C00700000@NDX"), "QQQ261214C00700000")
+        sym, k = "QQQ261214C00700000@NDX", 700.0 * 41.0                          # as the pass holds it: strike x ratio
+        row = [sym, k, "call", k, 0.1, 0.002, 100.0, 0.0]
+        q = dict(p, rows=[row], by_strike={str(k): {"call": 0.0, "put": 0.0}}, net=0.0)
+        net, _ = F.adjust(q, {sym: 41.0})                                        # 41 QQQ contracts = 1 index contract
+        self.assertAlmostEqual(net, -1.0 * 0.002 * 100.0 * p["scale"], places=3)
+        self.assertEqual(F.etf_ratio("SPXW261214P07400000", 7400.0), 1.0)
+
+
+class Today(unittest.TestCase):
+    def test_the_other_side_of_the_day_s_trades_by_hand(self):
+        res, _ = synthetic_pass()
+        d = res.asof.astimezone(marketcal.NY).date()
+        p = NS(asof=res.asof.isoformat(), spot=res.spot, rows=res.rows, snap=NS(contracts=[x.contract for x in res.rows]), cfg=NS(unit=res.unit))
+        x = next(r for r in res.rows if r.contract.option_type.name == "PUT" and r.dte <= 7 and abs(r.contract.level_strike / res.spot - 1) <= .05)
+        total = sum(c.volume or 0 for c in p.snap.contracts)
+        counts = {"to": 1.0, "all": {x.contract.symbol: [100.0, 400.0, 0.0]}}
+        got = F.today(counts, p, d)
+        self.assertEqual(got["customers"]["all"]["put"], [100.0, 400.0])
+        self.assertAlmostEqual(got["gamma"]["trades"], 300.0 * x.gamma * x.contract.multiplier * res.spot ** 2 * 0.01, places=2)   # dealers bought 300
+        self.assertAlmostEqual(got["gamma"]["assumed"], res.totals["net"], delta=1e-6 * abs(res.totals["gross"]))
+        if not total:
+            self.assertEqual((got["coverage"], got["enough"]), (1.0, True))
+
+    def test_no_pass_or_an_old_one_says_why(self):
+        self.assertIn("app started", F.today({"all": {}, "to": None}, None, date(2026, 12, 24))["why"])
+        old = NS(asof="2026-12-23T20:59:00+00:00")
+        self.assertIn("since the session opened", F.today({"all": {}, "to": None}, old, date(2026, 12, 24))["why"])
+
+
+class AfterTheClose(unittest.TestCase):
+    D = date(2026, 12, 14)
+
+    def test_the_evening_shows_the_session_s_count_not_what_is_left_of_it(self):
+        res, _ = synthetic_pass()
+        rows = [r for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / res.spot - 1) <= .05][:2]
+        at = lambda h, m: datetime(2026, 12, 14, h, m, tzinfo=marketcal.NY)
+        p = lambda t, rr: NS(asof=t.astimezone(timezone.utc).isoformat(), spot=res.spot, rows=rr, snap=NS(contracts=[x.contract for x in rr]), cfg=NS(unit=res.unit))
+        now = [at(15, 58)]
+        with tempfile.TemporaryDirectory() as tmp:
+            new = lambda: F.FlowStudy(Path(tmp), Path(tmp), lambda: {}, clock=lambda: now[0])
+            f = Path(tmp) / "flow" / "stream" / "2026-12-14.json"
+            f.parent.mkdir(parents=True)
+            put = lambda n: f.write_text(json.dumps({"day": "2026-12-14", "to": 1.0, "to11": {}, "all": {r.contract.symbol: [n, 0, 0] for r in rows}}))
+            put(5.0)
+            c, last = new(), {"NQ-TRADIER": p(at(15, 58), rows)}
+            bought = lambda x: sum(v[0] for v in x["NQ"]["customers"]["all"].values())
+            with mock.patch.object(F.why_moved, "latest", last.get):
+                c.keep()
+                self.assertEqual(bought(c.live()), 10.0)
+                put(7.0)
+                now[0], last["NQ-TRADIER"] = at(16, 1), p(at(16, 1), rows[:1])        # the options of the day are gone
+                c.keep()                                                          # too early: the last minute is not on the disk
+                self.assertEqual(bought(c.live()), 10.0)
+                now[0] = at(16, 3)
+                c.keep()
+                self.assertEqual(bought(c.live()), 14.0)
+                now[0], again = at(20, 0), new()                                  # a restart in the evening
+                again.keep()
+                self.assertEqual((bought(again.live()), again.live()["NQ"]["session"]), (14.0, "2026-12-14"))
+                self.assertIn("no count was saved", again.live()["ES"]["why"])
+
+
+class ExpectedMove(unittest.TestCase):
+    def test_the_move_is_the_one_saved_with_the_pass(self):
+        t = datetime(2026, 12, 14, 15, 59, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "NQ-TRADIER" / "20261214" / "155900_000000.json"
+            f.parent.mkdir(parents=True)
+            f.write_text(json.dumps({"chain": "tradier", "asof": t.isoformat(), "net": 3.0, "extras": {"expected_move": {"daily_points": 313.0, "daily_now": 194.0}}}))
+            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t), (3.0, 313.0))
+            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t + timedelta(minutes=1)), (None, None))
 
 
 def mk(day_, market, net_oi, net_adj, range_em, held_oi, held_adj):
@@ -156,8 +203,9 @@ class Measures(unittest.TestCase):
     def test_definition(self):
         d, h = F.definition()
         self.assertTrue(d["written_before_any_result"])
-        self.assertEqual((d["classification"]["max_quote_age_s"], d["test"]["sessions"], len(h)), (90, 60, 12))
-        self.assertEqual((flow.MAX_AGE_S, F.QUALIFY, F.NEAR, F.NEAR_DTE), (90.0, 0.80, 0.05, 7.0))
+        self.assertEqual((d["version"], d["test"]["sessions"], len(h)), (2, 60, 12))
+        self.assertEqual((F.QUALIFY, F.NEAR, F.NEAR_DTE, START.isoformat()), (0.80, 0.05, 7.0, "2026-12-24"))
+        self.assertIn(START.isoformat(), d["qualifies"])
 
 
 class Component(unittest.TestCase):
@@ -173,10 +221,10 @@ class Component(unittest.TestCase):
             self.assertEqual(c.run_once(), ["pass/2026-12-07_NQ.json", "pass/2026-12-07_ES.json",
                                             "2026-12-07_NQ.json", "2026-12-07_ES.json"])
             self.assertEqual(c.run_once(), [])
-            row = json.loads((Path(tmp) / "flow" / "2026-12-07_NQ.json").read_text())
+            row = json.loads((Path(tmp) / "flow" / "v2" / "2026-12-07_NQ.json").read_text())
             self.assertEqual((row["qualifies"], row["why"]),
                              (False, "no complete calculation pass was saved between 10:55 and 11:00 AM ET"))
-            self.assertFalse((Path(tmp) / "flow" / "2026-12-04_NQ.json").exists())   # before Tradier: not a session
+            self.assertFalse((Path(tmp) / "flow" / "v2" / "2026-12-04_NQ.json").exists())   # before Tradier: not a session
             p = c.payload()
             self.assertEqual((p["measures"]["status"], p["measures"]["qualifying"], p["waiting_for_tape"]),
                              ("unproven", 0, []))
@@ -228,12 +276,12 @@ class LateTape(unittest.TestCase):
         res, p = synthetic_pass()
         near = [r.contract.symbol for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / p["spot"] - 1) <= .05][:2]
         at = lambda h, m: datetime(2026, 12, 14, h, m, tzinfo=marketcal.NY).timestamp()
-        data = day(p, near[0], [(at(9, 46), 1.15, 10)], [(at(9, 45), 1.0, 1.2)], [(at(11, 0), p["spot"]), (at(16, 0), p["spot"])])
+        data = day(p, near[0], [(at(9, 46), 1.15, 10)], [10, 0, 0], [(at(11, 0), p["spot"]), (at(16, 0), p["spot"])])
         tape = {"want": {near[0]: ["NDX", 30], near[1]: ["NDX", 70]}, "done": {near[0]: [1, 30, 30], near[1]: [None, None, 70]}}
         row = F.session(p, data, self.D, tape)
         self.assertAlmostEqual(row["coverage"], 0.3)
         self.assertEqual((row["qualifies"], row["why"]),
-                         (False, "30% of near-term volume classified (80% needed); trades saved for 30% of it"))
+                         (False, "30% of near-term volume has a side (80% needed); trades saved for 30% of it"))
         tape["done"][near[1]] = [4, 70, 70]
         self.assertEqual((F.session(p, data, self.D, tape)["coverage"], F.session(p, data, self.D)["coverage"]), (1.0, 1.0))
 
@@ -242,12 +290,12 @@ class LateTape(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: tape, clock=lambda: datetime(2026, 12, 15, 3, 0, tzinfo=timezone.utc))
             (Path(tmp) / "tradier_raw" / "NDX" / "20261214").mkdir(parents=True)
-            c.dir.mkdir(parents=True)
-            (c.dir / "2026-12-14_NQ.json").write_text('{"session": "2026-')
+            c.results.mkdir(parents=True)
+            (c.results / "2026-12-14_NQ.json").write_text('{"session": "2026-')
             done = c.run_once()
             self.assertIsNone(c.error)
             self.assertIn("2026-12-14_ES.json", done)
-            self.assertEqual((c.dir / "2026-12-14_NQ.json").read_text(), '{"session": "2026-')
+            self.assertEqual((c.results / "2026-12-14_NQ.json").read_text(), '{"session": "2026-')
 
     def test_a_result_that_read_nothing_is_worked_out_again_once(self):
         zero, some = {"buy": 0.0, "sell": 0.0}, {"buy": 3.0, "sell": 0.0}
@@ -261,18 +309,18 @@ class LateTape(unittest.TestCase):
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: tape, clock=lambda: datetime(2026, 12, 22, 3, 0, tzinfo=timezone.utc))
             (Path(tmp) / "tradier_raw" / "NDX" / "20261214").mkdir(parents=True)
             _, p = synthetic_pass()
-            c.dir.mkdir(parents=True)
+            c.results.mkdir(parents=True)
             (c.dir / "pass").mkdir()
             for m, saved in (("NQ", row), ("ES", dict(row, market="ES", counts=some))):
                 (c.dir / "pass" / f"2026-12-14_{m}.json").write_text(json.dumps(dict(p, session="2026-12-14", market=m)))
-                (c.dir / f"2026-12-14_{m}.json").write_text(json.dumps(saved))
+                (c.results / f"2026-12-14_{m}.json").write_text(json.dumps(saved))
             for d in ("15", "16", "17", "18", "21"):                           # their passes: not this test's
                 for m in ("NQ", "ES"):
                     (c.dir / "pass" / f"2026-12-{d}_{m}.json").write_text(json.dumps({"session": f"2026-12-{d}", "market": m, "why": "x"}))
             done = c.run_once()
             self.assertIsNone(c.error)
             self.assertEqual([x for x in done if "12-14" in x], ["2026-12-14_NQ.json"])       # ES had read trades: kept
-            new = json.loads((c.dir / "2026-12-14_NQ.json").read_text())
+            new = json.loads((c.results / "2026-12-14_NQ.json").read_text())
             self.assertIn("then", new["again"])
             self.assertEqual([x for x in c.run_once() if "12-14" in x], [])                   # once, never in a loop
 
@@ -371,7 +419,7 @@ class Days(unittest.TestCase):
                            "2026-12-10": {"status": "no chain", "want": {}}}}           # never settled
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))
             c.run_once()
-            self.assertEqual(json.loads((Path(tmp) / "flow" / "2026-12-09_NQ.json").read_text())["why"], why)
+            self.assertEqual(json.loads((Path(tmp) / "flow" / "v2" / "2026-12-09_NQ.json").read_text())["why"], why)
             self.assertTrue(c.final(date(2026, 12, 10)))         # out of Tradier's 5-day window: nothing can change
             self.assertNotIn("2026-12-10", c.payload()["waiting_for_tape"])   # 14-18 Dec still wait: in the window
             self.assertFalse(F.FlowStudy(Path(tmp), Path(tmp), lambda: st,
@@ -384,11 +432,11 @@ class Days(unittest.TestCase):
         st = {"days": {"2026-12-08": {"status": "no chain", "why": why}, "2026-12-07": {"status": "done"}}}
         with tempfile.TemporaryDirectory() as tmp:
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))
-            c.dir.mkdir(parents=True, exist_ok=True)
+            c.results.mkdir(parents=True)
             old = "no complete calculation pass was saved between 10:55 and 11:00 AM ET"
             for d in ("2026-12-08", "2026-12-07"):
-                (c.dir / f"{d}_NQ.json").write_text(json.dumps({"session": d, "market": "NQ", "qualifies": False, "why": old}))
+                (c.results / f"{d}_NQ.json").write_text(json.dumps({"session": d, "market": "NQ", "qualifies": False, "why": old}))
             got = {r["session"]: r["why"] for r in c.payload()["sessions"]}
             self.assertEqual(got, {"2026-12-08": why, "2026-12-07": old})
-            self.assertEqual(json.loads((c.dir / "2026-12-08_NQ.json").read_text())["why"], old)     # the file is untouched
+            self.assertEqual(json.loads((c.results / "2026-12-08_NQ.json").read_text())["why"], old)     # the file is untouched
         self.assertIsNone(F.cause({"session": "2026-12-08", "qualifies": True, "why": None}, st))

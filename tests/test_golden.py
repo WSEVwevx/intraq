@@ -72,7 +72,10 @@ class Golden(unittest.TestCase):
 
     def test_zero_gamma_and_regime(self):
         self.near(self.s["zero_gamma"]["price"], self.exp["zero_gamma"], "zero gamma")
-        self.assertEqual(self.s["regime"], self.exp["regime"])
+        v = self.s["regime_vote"]                        # section 9: the engine's rule, then the five guesses
+        self.assertEqual(v["engine"], self.exp["regime"])
+        self.near(v["strength"], 1 - abs(self.exp["put_total"]) / self.exp["call_total"], "regime strength")
+        self.assertEqual((self.s["regime"], v["why"]), ("INDETERMINATE", "weak"))       # 14.9%: under the line of 25%
 
     def test_walls_and_strikes(self):
         self.level(self.s["call_wall"], self.exp["call_wall"], "call wall", oi=True)

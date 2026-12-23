@@ -262,6 +262,8 @@ def plan_input(market: str, s: dict, bias: dict | None) -> dict:
     return {"market": market, "underlying": s.get("underlying"), "asof": s.get("asof"), "ref": s.get("ref_price"),
             "em": em.get("daily_points"), "em_iv": em.get("daily_iv"), "regime": s.get("regime"), "net": s.get("net"),
             "zg": _p(s.get("zero_gamma")), "cw": _p(s.get("call_wall")), "pw": _p(s.get("put_wall")),
+            "em_def": em.get("daily_def"), "regime_def": (s.get("regime_vote") or {}).get("version"),
+            "regime_standard": (s.get("regime_vote") or {}).get("engine"),
             "ag": _p(s.get("abs_gamma")), "bias": bias, **({"rebuilt": s["rebuilt"]} if s.get("rebuilt") else {})}
 
 

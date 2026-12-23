@@ -494,6 +494,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 | OI walls | Strike within ±5% of S with the most raw call (put) open interest. |
 | Max pain (per expiration) | argmin over that expiration's strikes K* of Σ calls OI·max(0, K*−K) + Σ puts OI·max(0, K−K*). A popular statistic, not a price target. |
 | Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: one full session of forward variance, (w(e₂) − w(e₁)) ÷ n, with e₁ < e₂ the first two session closes that have an expiration with an IV (normally today's and the next session's, n = 1) and n the sessions after e₁ through e₂ (until 13 Dec 2026, with no next-session expiration or no IV for today's, the variance from now was divided by the sessions left, which counted today's remaining hours as a whole session). Only one expiration: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
+| Session's expected move, as shown and saved with the plan (`gexsys/session_move.py`, from 24 Dec 2026) | One number per session, NQ and ES alike: the move from the previous cash close to this session's close. It is the median of the daily expected moves (row above, market open: forward variance from that close to the next) saved in the last 15 minutes before the previous close; none there, the last one after 9:45 AM ET; none at all, the row above as it is, marked `daily_def: now`. Held until this session's close, centred on the previous close. A median because NQ's quotes widen around the close (21 Dec 2026: 264 points at 3:59:54 PM ET, 290 at 4:00:14). Before this, ES counted from the present minute overnight and both showed the *next* session's move in the session: 23 Dec, NQ read 186 at 2:15 PM ET with 313 priced for the day. Weekly and monthly: the day's variance inside them is replaced by the held one. ATM IV: the index's own options, an ETF's only without them. Recount: `tools/verify_em.py`. |
 | Weekly expected move | anchor ± S·√V, V = w(this week's last expiration), never less than the daily V; during RTH today's full-session variance + w(week) − w(today). |
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |
@@ -592,7 +593,19 @@ The regime is `INDETERMINATE` when either:
 - \|net\| / gross < `regime_band` (5%), or
 - S is within `zero_gamma_band_pct` (0.15%) of the zero-gamma estimate.
 
-Otherwise the regime is `POSITIVE` or `NEGATIVE` by the sign of net. A modeled regime does not
+Otherwise the engine's side is `POSITIVE` or `NEGATIVE` by the sign of net.
+
+**The five guesses** (`gexsys/regime.py`, `studies/regime_vote/v1.json`, from 24 Dec 2026). The sign of net rests on a guess:
+dealers own every call (C) and are short every put (P). The side is shown only when it survives four others: calls count
+25% less (0.75C − P), puts count 25% less (C − 0.75P), without the options that expire today, without the ETF's options.
+The first two are one number, strength = 1 − min(C, P) / max(C, P): how much less the bigger side would have to count for
+the sign to turn. A side needs 25% to be named and, once named, stays down to 15% (the previous reading at most 2 hours
+old), because with one line the label changed 12 to 13 times in the session of 21 Dec 2026. Otherwise the regime is
+`INDETERMINATE` and the reason is shown. Over 63 rebuilt readings of nine sessions the old rule named a side in 57; in 13
+of those the five guesses split. The engine's own side stays beside it (`regime_vote.engine`; `regime_standard` in the
+plans), so the two can be compared later. Recount: `tools/verify_tradier.py`.
+
+It shows the side does not hang on these guesses. It does not measure what dealers hold, and a modeled regime does not
 guarantee any price behaviour.
 
 ## 10. Snapshot changes

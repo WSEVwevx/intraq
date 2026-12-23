@@ -152,5 +152,25 @@ class TestClustersAndBaseline(unittest.TestCase):
         self.assertEqual((c["reject"], c["baseline"]), (0.5, 0.25))
         self.assertAlmostEqual(c["difference"], c["reject"] - c["baseline"])
 
+class Pooled(unittest.TestCase):
+    """studies/level_reaction/pooled_v1.json on a hand-worked sample."""
+    def rows(self, spec, day="2026-12-01"):
+        return [{"session": day, "market": m, "type": t, "cat": "touch", "outcome": o} for m, t, o in spec]
+
+    def test_each_touch_is_measured_against_its_own_type_s_random_rate(self):
+        rand = self.rows([("NQ", "ZG", "reject"), ("NQ", "ZG", "break"), ("ES", "CW", "break"), ("ES", "CW", "stall")])      # 50%, 0%
+        real = self.rows([("NQ", "ZG", "reject"), ("NQ", "ZG", "break")]) + self.rows([("ES", "CW", "reject")], "2026-12-02")
+        real.append(dict(real[0], dependent=True))                         # a clustered level is not counted twice
+        p = L.pooled(real, rand, 1000, 1)
+        self.assertEqual((p["days"], p["touches"]), (2, 3))
+        self.assertAlmostEqual(p["reject"], 2 / 3)
+        self.assertAlmostEqual(p["random"], 1 / 3)
+        self.assertAlmostEqual(p["difference"], 1 / 3)
+        self.assertEqual([round(x, 6) for x in p["interval"]], [0.0, 1.0])     # one day drawn twice, or the other
+
+    def test_no_touches_is_no_number(self):
+        self.assertNotIn("reject", L.pooled([], [], 1000, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

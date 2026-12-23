@@ -3,8 +3,8 @@
 INTRAQ assumes dealers own the calls and are short the puts. To measure that, each trade needs the quote of its moment.
 The saved chains are up to 90 s old: on 21 Dec 2026 they could sign 28% (NDX, QQQ) and 38% (SPX, SPY) of the volume. The
 stream's `timesale` event carries bid and ask itself. One minute of 120 contracts, 22 Dec 2026, 3:49 PM ET: 80% (QQQ)
-to 93% (SPXW) of the volume traded off the middle of its own quote, so its side is clear. Only saved here: no level,
-page or study reads it yet.
+to 93% (SPXW) of the volume traded off the middle of its own quote, so its side is clear. No level reads it: the
+session's count per contract goes to the flow test and its card (gexpro/flow_study.py).
 
   source    POST /v1/markets/events/session, then wss://ws.tradier.com/v1/markets/events with the session's id (docs.tradier.com
             /docs/streaming, read 22 Dec 2026). Its shape (made-up numbers): {"type":"timesale","symbol":"SPXW260102C05000000",
@@ -31,12 +31,11 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
-from gexsys.flow import root_of
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.lse_stream import WebSocket
 
@@ -61,11 +60,20 @@ GOOD_S = 60                              # a connection that lasted this long wo
 WAITS = (2.0, 5.0, 15.0, 60.0)           # between tries to connect
 REFUSED_S = 900.0
 KEEP_DAYS = 60                           # days of counts in the state file (the trades themselves are kept for good)
+CUT = dtime(11, 0)                       # the flow test's cutoff (studies/positioning_v2.json)
 LATE = timedelta(minutes=5)              # in the session without a stream this long: an error in Data health
 
 
 class Refused(Exception):
     """Tradier refused the key for the stream."""
+
+
+def root_of(symbol: str) -> str:
+    """The OCC root: the letters before the date (NDXP261207C13000000 -> NDXP)."""
+    i = 0
+    while i < len(symbol) and symbol[i].isalpha():
+        i += 1
+    return symbol[:i]
 
 
 def trade_day(now: datetime) -> Optional[date]:
@@ -135,6 +143,21 @@ def side(e: dict) -> str:
     return "buy" if p > mid + 1e-9 else "sell" if p < mid - 1e-9 else "mid"
 
 
+def counts_file(base: Path, d: date) -> Path:
+    return Path(base) / "flow" / "stream" / f"{d.isoformat()}.json"
+
+
+def load_counts(base: Path, d: date) -> dict:
+    """{"day", "to": epoch s of the newest trade, "all" and "to11": {symbol: [bought, sold, no side]}} of a session."""
+    try:
+        got = json.loads(counts_file(base, d).read_text(encoding="utf-8"))
+        if isinstance(got.get("all"), dict) and isinstance(got.get("to11"), dict):
+            return got
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"day": d.isoformat(), "to": None, "all": {}, "to11": {}}
+
+
 class TradeStream:
     name = "trade_stream"
 
@@ -156,6 +179,7 @@ class TradeStream:
         self.unsaved = False                         # the last flush left lines it could not write
         self.lasted = 0.0                            # seconds the last connection worked
         self.started = False
+        self.flow: dict = {}                         # the session's count per contract (count()), saved with each minute
         self._stop = threading.Event()
 
     def _load(self) -> dict:
@@ -240,6 +264,20 @@ class TradeStream:
             k = side(e)
             v[k] = v.get(k, 0) + (tradier._f(e.get("size")) or 0)
             day["trades"] += 1
+            self.count(e, k, d)
+
+    def count(self, e: dict, k: str, d: date) -> None:
+        """Who bought, who sold, per contract, from the cash open: [bought, sold, no side], to 11:00 AM ET and to the close
+        (studies/positioning_v2.json). Kept in flow/stream/<day>.json, so a restart goes on from the last saved minute."""
+        if self.flow.get("day") != d.isoformat():
+            self.flow = load_counts(self.base, d)
+        t = (tradier._f(e.get("date")) or 0) / 1000
+        if not marketcal.rth_open_dt(d).timestamp() <= t < marketcal.rth_close_dt(d).timestamp():
+            return
+        for part in ("all", "to11") if t < datetime.combine(d, CUT, marketcal.NY).timestamp() else ("all",):
+            row = self.flow[part].setdefault(e["symbol"], [0, 0, 0])
+            row[{"buy": 0, "sell": 1}.get(k, 2)] += tradier._f(e.get("size")) or 0
+        self.flow["to"] = max(self.flow["to"] or 0, t)
 
     def flush(self, d: date, now: datetime) -> None:
         """The minute's lines to disk; lines that could not be written stay for the next try."""
@@ -249,6 +287,8 @@ class TradeStream:
                                        ("\n".join(lines) + "\n").encode("utf-8"), now) is not None:
                 self.buf[m] = []
         self.unsaved = any(self.buf.values())
+        if self.flow.get("all"):
+            atomic.write_text(counts_file(self.base, date.fromisoformat(self.flow["day"])), json.dumps(self.flow, separators=(",", ":")))
         day = self._day(d)
         if self.connected and day["on"]:
             day["on"][-1][1] = self.alive.isoformat()      # not `now`: the time asleep or cut off is a gap

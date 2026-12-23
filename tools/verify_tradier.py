@@ -40,6 +40,7 @@ MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"},
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.005, 0.0005
+TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
 # 18 Dec 2026, the smile's own IV solved only from a two-sided quote (bid above zero, as this file and the provider's
@@ -270,6 +271,7 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
         net += v
         d = calls if x[1] else puts
         d[strike_of(x[2])] = d.get(strike_of(x[2]), 0.0) + v
+    split = votes([(x[1], x[5].astimezone(marketcal.NY).date() == today, x[0] == etf, abs(expo(x, s))) for x in use])
     cw = max((k for k in calls if k >= s), key=lambda k: abs(calls[k]), default=None)
     pw = max((k for k in puts if k <= s), key=lambda k: abs(puts[k]), default=None)
     grid = [s * (1 - GRID_PCT) + i * 2 * GRID_PCT * s / (GRID_N - 1) for i in range(GRID_N)]
@@ -278,7 +280,45 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - s)) if cross else None
     return {"ref": s, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed,
-            "contracts": len(use), "quotes_file": qf}
+            "contracts": len(use), "quotes_file": qf, "vote": split}
+
+
+def votes(parts: list) -> dict:
+    """Call and put gamma under the two "leave some out" guesses of studies/regime_vote/v1.json, from
+    [(call?, expires today?, ETF?, |gamma|)]."""
+    t = lambda call, keep: math.fsum(g for c, d, e, g in parts if c == call and keep(d, e))
+    return {name: (t(True, keep), t(False, keep)) for name, keep in
+            (("all", lambda d, e: True), ("no_same_day", lambda d, e: not d), ("index_only", lambda d, e: not e))}
+
+
+def at_the_money(rows: list, ref: float) -> dict:
+    """{expiry: implied variance left} at the strike closest to the reference that has a call and a put with an IV (docs/METHODOLOGY.md,
+    Daily expected move: the index's own options, an ETF's only without them): the mean IV there, squared, times the time its quotes had left (tools/verify_em.py)."""
+    out = {}
+    for exp in {x["exp"] for x in rows}:
+        at: dict = {}
+        for x in rows:
+            if x["exp"] == exp and x["iv"] is not None:
+                at.setdefault(round(x["k"], 6), []).append(x)
+        both = [k for k, v in at.items() if len({x["call"] for x in v}) == 2]
+        if both:
+            v = at[min(both, key=lambda k: abs(k - ref))]
+            left = sorted(x.get("tq", x["t"]) for x in v)
+            out[exp] = (sum(x["iv"] for x in v) / len(v)) ** 2 * left[len(left) // 2]
+    return out
+
+
+def regime_of(mine: dict) -> tuple[set, float]:
+    """(the labels studies/regime_vote/v1.json allows for this recount, the strength). Two are allowed only between the two
+    lines, where the label depends on the reading before, or within TOL_STRENGTH of a line."""
+    (c, p), ref, zg = mine["vote"]["all"], mine["ref"], mine["zero_gamma"]
+    weak = 1 - min(c, p) / max(c, p)
+    if abs(c - p) < 0.05 * (c + p) or (zg is not None and abs(ref - zg) < 0.0015 * ref):
+        return {"INDETERMINATE"}, weak
+    side = "POSITIVE" if c > p else "NEGATIVE"
+    if any((a or b) and ((a > b) != (c > p) or a == b) for a, b in (mine["vote"]["no_same_day"], mine["vote"]["index_only"])):
+        return {"INDETERMINATE"}, weak
+    return ({side} if weak >= 0.25 + TOL_STRENGTH else {"INDETERMINATE"} if weak < 0.15 - TOL_STRENGTH else {side, "INDETERMINATE"}), weak
 
 
 def black(call: bool, f, k, t, df, v) -> float:
@@ -533,6 +573,8 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
         net += v
         d = calls if x["call"] else puts
         d[strike_of(x["k"])] = d.get(strike_of(x["k"]), 0.0) + v
+    split = votes([(x["call"], x["exp"].astimezone(marketcal.NY).date() == asof.astimezone(marketcal.NY).date(), x["sym"] != index,
+                    abs(expo(x, ref))) for x in use])
     cw = max((k for k in calls if k >= ref), key=lambda k: abs(calls[k]), default=None)
     pw = max((k for k in puts if k <= ref), key=lambda k: abs(puts[k]), default=None)
     grid = [ref * (1 - GRID_PCT) + i * 2 * GRID_PCT * ref / (GRID_N - 1) for i in range(GRID_N)]
@@ -541,7 +583,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
-            "contracts": len(use), "quotes_file": qf, "fits": len(fits)}
+            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "atm": at_the_money([x for x in use if x["sym"] == index] or use, ref)}
 
 
 def latest_session_snapshot(folder: Path, night: bool = False):
@@ -573,6 +615,11 @@ def compare(app: dict, mine: dict) -> list:
     a, b = _p(app.get("zero_gamma")), mine["zero_gamma"]
     ok = (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= TOL_ZG * mine["ref"])
     out.append(("zero_gamma", ok, f"app {a} recount {b}"))
+    v = app.get("regime_vote")
+    if v and mine.get("vote"):
+        may, weak = regime_of(mine)
+        out.append(("regime", app["regime"] in may and abs(v["strength"] - weak) <= TOL_STRENGTH,
+                    f"app {app['regime']} at {v['strength']:.1%} recount {' or '.join(sorted(may))} at {weak:.1%}"))
     return out
 
 

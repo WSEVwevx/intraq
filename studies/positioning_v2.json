@@ -1,0 +1,57 @@
+{
+ "name": "positioning",
+ "version": 2,
+ "written": "2026-12-23",
+ "written_before_any_result": true,
+ "question": "Does netting the morning's classified customer option flow into dealer gamma (instead of assuming dealers are long calls and short puts by open interest alone) describe the afternoon better?",
+ "assumption_tested": "the engine's sign rule (dealers long call open interest, short put open interest); the alternative adds today's flow with market makers on the other side of every classified customer trade",
+ "data": {
+  "trades": "Tradier's live stream of trades near the money, each with the bid and ask it met (gexpro/trade_stream.py), counted per contract as they arrive and saved a file a minute",
+  "pass_11": "the last complete calculation pass that starts after the open and ends at or before 11:00 AM ET, at most 5 minutes before it (else the session is excluded and named), rebuilt the same day by the code that made the day's snapshots from the saved responses through the Tradier provider and gexsys/engine.py compute, dated at the saved snapshot's as-of time (the clock the live pass took just before its first response; clarified 12 Dec 2026, before any qualifying session: dated at that first response instead, a real pass was 6e-7 off); its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
+  "afternoon": "the index's last price in each saved /markets/quotes response from 11:00 AM ET to the close (index points, no futures mapping)",
+  "volume": "the same contracts' trades in the nightly tape (gexpro/tradier_tape.py), open to 11:00 AM ET: what the stream is measured against"
+ },
+ "classification": {
+  "window": "trades from the regular session's open to 11:00 AM ET, the end excluded, by the trade's own time",
+  "rule": "price above the middle of the trade's own bid and ask: customer buy; below: customer sell; at the middle, or without a usable quote: no side",
+  "left_out": "cancelled and corrected trades"
+ },
+ "formula": {
+  "N_c": "customer buys - sells of contract c in index contracts: a QQQ or SPY contract counts 1 / ETF ratio, as its open interest does in the engine",
+  "GEX_adj": "GEX_OI + sum over c of (-N_c) x gamma_c x multiplier_c x scale, scale the engine's unit at the pass (usd_per_1pct: S x S x 0.01), gamma_c the engine's own row gamma",
+  "walls": "gexsys/levels.py's rule (largest |call| or |put| exposure strike, on its side of spot when wall_side_filter) on the per-strike exposures, OI-only and adjusted"
+ },
+ "qualifies": "sessions from 2026-12-24 on; at least 80% of the tape's volume of 0-7 DTE contracts whose index-scaled strike is within 5% of the 11:00 spot has a side; the others are listed with their coverage; roll weeks are flagged and counted",
+ "measures": [
+  {
+   "name": "M1",
+   "what": "Spearman rho over sessions, per market, between net GEX at 11:00 and (high - low from 11:00 to the close) / the expected move saved with the 11:00 pass (the session's, priced at the last close); the statistic is the mean over the two markets of Fisher z(rho_adjusted) - z(rho_OI_only)",
+   "better": "lower"
+  },
+  {
+   "name": "M2",
+   "what": "share of walls (call and put) touched after 11:00 that held (touched within 0.05 of the same expected move; held when the close stays on the near side), adjusted walls - OI-only walls",
+   "better": "higher"
+  }
+ ],
+ "null": "OI-only gamma: the same sessions, the same rules",
+ "bootstrap": {
+  "B": 10000,
+  "seed": 20261212,
+  "unit": "session day, both markets together",
+  "p": "two-sided: 2 x the smaller share of draws at or below 0 and at or above 0, capped at 1"
+ },
+ "test": {
+  "sessions": 60,
+  "test_half": "qualifying sessions 31 to 60 (oldest first); 1 to 30 are for looking only",
+  "alpha": 0.05,
+  "correction": "Holm over M1 and M2",
+  "ci": "1 - alpha/2",
+  "before": "descriptive only, labelled unproven, with N",
+  "after": "it passes, or the flow layer is removed"
+ },
+ "replaces": "v1, which could never qualify: Tradier's chains are asked for about once a minute, so on 21 Dec 2026 a saved quote could sign 28% (NQ) and 38% (ES) of the volume. v1 also missed every QQQ and SPY trade: the engine names those options in index terms (QQQ...@NDX) and v1 looked them up by that name. v2 counts them, divided by the ETF ratio",
+ "looked_at": "23 Dec 2026, the stream's first session: counts of buys and sells only, no afternoon outcome",
+ "live": "the page also shows the count so far today and the dealer gamma it implies, beside the assumed one. No level or regime uses it unless the test passes",
+ "limits": "a trade above the middle is taken as a customer buying from a market maker. Trades between customers, spreads and hedges are signed the same way, and nobody publishes who was on each side"
+}

@@ -248,6 +248,30 @@ def cell(real: list[dict], rand: list[dict], st: dict, seed: int, reps: int) -> 
     return out
 
 
+POOLED = DEFINITION.with_name("pooled_v1.json")
+
+
+def pooled(real: list[dict], rand: list[dict], reps: int, seed: int) -> dict:
+    """All levels together against random ones (studies/level_reaction/pooled_v1.json): the mean over touches of
+    (rejected or not) minus the random reject rate of that market and type; 95% interval from resampled days."""
+    base = {k: rate([r for r in rand if (r["market"], r["type"]) == k]) for k in {(r["market"], r["type"]) for r in real}}
+    days: dict = {}
+    for r in counted(real):
+        b = base[(r["market"], r["type"])]
+        if b is not None:
+            d = days.setdefault(r["session"], [0, 0, 0.0])
+            d[0], d[1], d[2] = d[0] + 1, d[1] + (r["outcome"] == "reject"), d[2] + b
+    n = sum(d[0] for d in days.values())
+    out = {"definition_sha256": hashlib.sha256(POOLED.read_bytes()).hexdigest(), "days": len(days), "touches": n, "seed": seed}
+    if not n:
+        return out
+    diff = lambda ds: sum(d[1] - d[2] for d in ds) / sum(d[0] for d in ds)
+    rows, rng = [days[k] for k in sorted(days)], random.Random(seed)
+    draws = sorted(diff(rng.choices(rows, k=len(rows))) for _ in range(reps))
+    return dict(out, reject=sum(d[1] for d in rows) / n, random=sum(d[2] for d in rows) / n, difference=diff(rows),
+                interval=[draws[int(0.025 * reps)], draws[min(int(0.975 * reps), reps - 1)]])
+
+
 def run(sessions: list[dict], shift_pts: Optional[dict] = None, reps: Optional[int] = None,
         skipped: Optional[list] = None) -> dict:
     """The whole study (and, with shift_pts {market: points}, the shifted-levels robustness run)."""
@@ -275,7 +299,7 @@ def run(sessions: list[dict], shift_pts: Optional[dict] = None, reps: Optional[i
     return {"study": d["study"], "version": d["version"], "definition_sha256": sha, "seed": seed, "baseline_per_type": n,
             "bootstrap_reps": reps, "shift_pts": shift_pts or {}, "sessions": len(sessions),
             "data_from": min(s["session"] for s in sessions), "data_through": max(s["session"] for s in sessions),
-            "roll_week_sessions": sum(s["roll_week"] for s in sessions), "skipped": skipped or [], "table": table,
+            "roll_week_sessions": sum(s["roll_week"] for s in sessions), "skipped": skipped or [], "table": table, "pooled": pooled(real, rand, reps, seed),
             "levels": real}
 
 

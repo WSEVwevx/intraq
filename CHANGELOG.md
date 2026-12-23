@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Alerts, in Settings: the regime changes, price reaches a level, big US news in 5 minutes, the levels stop updating. Each has
+  its own sound and pop-up switch, with a volume, a pop-up size and an optional Windows notification. All off until switched
+  on; they use only what the page already loads. (#353)
 - Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
   the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
   each day's sweeps. (#326)
@@ -25,6 +28,24 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- **Regime: a side is named only when five guesses about the dealers agree.** The model assumes dealers own the calls and
+  are short the puts. It now also tries calls counted 25% less, puts counted 25% less, no same-day options and no ETF
+  options. If any of them turns the side, it says "No clear regime" and which one. A named side shows how wrong the guess
+  would have to be: "holds unless calls count 32% less". Of 57 past readings with a side, 13 would now have none. The
+  rule was written before its results (`studies/regime_vote/v1.json`). (#353)
+- **One expected move a session, for NQ and ES alike.** It is what the options priced at the previous close for close to
+  close, and it stands still until this session's close. Before, both showed the next session's move from 9:30 AM (NQ on
+  23 Dec: 186 at 2:15 PM ET, 313 priced for the day) and ES's shrank all night. Distances in σ use it everywhere. Saved
+  plans keep the numbers they were graded with; new ones say which rule they used. (#353)
+- **Quant, "Who bought, who sold": counted live.** Each option trade near the money is set against the bid and ask it met,
+  so the card shows what customers bought and sold today and the gamma that leaves dealers with, beside the one the levels
+  assume. The old card could never fill: it had quotes for about a third of the volume and missed QQQ and SPY trades. No
+  level uses it; its test needs 60 sessions (`studies/positioning_v2.json`). (#353)
+- Cockpit: today's expected range is in the top row, in prices, with a warning when price is outside it. The readouts line
+  up, and small capitals no longer turn σ into Σ. (#353)
+- Alpha Ledger, "Levels vs random": all levels are now also tested together, not only type by type, where every sample is
+  too small to say anything. To 22 Dec they turned price back at 46% of 98 touches, random levels at 39%; the 95% range
+  of the difference, −5 to +19 points, includes zero: no proven edge yet. (#353)
 - Quant: "Session move" names the price it counts from. Its plan can start from the last close while the Alpha Ledger's
   starts from the price before the open: on 22 Dec NQ that read -1.27σ on one page and -0.14σ on the other, both right. (#338)
 - Indicator, "held N of M recent touches": each past level is now priced with the futures ratio of its own time, not

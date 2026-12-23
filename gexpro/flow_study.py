@@ -1,18 +1,22 @@
-"""Who bought, who sold: the dealer-sign test (fix 2, notes/prompts/fix-1245.md PR 4; studies/positioning_v1.json,
-written before any result). Local only: it reads Tradier's saved responses (never public).
+"""Who bought, who sold: the dealer-sign test (studies/positioning_v2.json, written before any result; v1 could never
+qualify and stays with its files in flow/). Local only: it reads Tradier's saved responses (never public).
 
-For each session whose tape is final (gexpro/tradier_tape.py), per market:
+The levels assume dealers own the calls and are short the puts. Every trade near the money arrives with the bid and ask it
+met (gexpro/trade_stream.py): above the middle a customer bought, below it a customer sold, and the market maker holds the
+other side.
+  live     the count so far today, and the dealer gamma it adds: sum (-N_c) x gamma_c x multiplier_c x scale over the newest
+           pass's contracts (gexsys/why.py keeps it). Shown beside the assumed gamma; no level or regime uses it.
+  the test, for each session whose tape is final (gexpro/tradier_tape.py), per market:
   1. the 11:00 AM ET pass: the last calculation pass that ends at or before 11:00, rebuilt from the saved responses
      through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's within 1e-9
      relative, else the session is excluded and named;
-  2. every trade of the pass's contracts from the open to 11:00, classified against the newest quote of the same
-     contract saved at or before it, at most 90 s old (gexsys/flow.py); N_c = buys - sells;
+  2. N_c = customers' buys - sells from the open to 11:00, in index contracts (a QQQ or SPY contract is 1 / ETF ratio);
   3. GEX_adj = GEX_OI + sum (-N_c) x gamma_c x multiplier_c x scale, and walls from the engine's own rule on each;
   4. the afternoon from the index quotes saved with each pass, 11:00 to the close (index points).
-A session qualifies when >= 80% of the 0-7 DTE volume within 5% of the 11:00 spot is classified.
+A session qualifies when >= 80% of the tape's 0-7 DTE volume within 5% of the 11:00 spot has a side.
 Measures M1 (Spearman of net GEX vs range / EM, Fisher z, adjusted - OI) and M2 (walls held, adjusted - OI): one
 confirmatory test at 60 qualifying sessions (31-60 the test half), Holm at 0.05; before that descriptive, "unproven".
-Results per session are written once, when the session's tape is final, to <base>/flow/<day>_<market>.json.
+Results per session are written once, when the session's tape is final, to <base>/flow/v2/<day>_<market>.json.
 """
 from __future__ import annotations
 
@@ -26,23 +30,26 @@ from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, config as gconfig, engine, flow, levels, marketcal
+from gexsys import atomic, config as gconfig, engine, levels, marketcal, why as why_moved
 from gexsys.models import OptionType
-from gexsys.extras import compute_extras
 from gexsys.normalize import normalize
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.tradier_replay import Opener, load
 
+from .trade_stream import load_counts
+
 log = logging.getLogger("gexpro.flow_study")
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFINITION = ROOT / "studies" / "positioning_v1.json"
+DEFINITION = ROOT / "studies" / "positioning_v2.json"
+START = date(2026, 12, 24)            # the first session v2 counts
 CUTOFF = dtime(11, 0)
 MARKETS = (("NQ", "NDX", "free_nq.json"), ("ES", "SPX", "free_es.json"))
 NEAR, NEAR_DTE, QUALIFY = 0.05, 7.0, 0.80
 NET_TOL = 1e-9
 MAX_PASS_AGE = timedelta(minutes=5)   # the pass ends within 5 minutes before 11:00 (and starts after the open)
 EVERY_S = 10 * 60
+SETTLE = timedelta(minutes=2)         # after the close the stream's last minute is on the disk
 
 
 def definition() -> tuple[dict, str]:
@@ -52,7 +59,7 @@ def definition() -> tuple[dict, str]:
 
 # ---------------------------------------------------------------- reading the saved responses
 def day_folders(raw_root: Path, under: str, d: date) -> list[Path]:
-    """The ET-day folders that may hold day d's responses: d's own (chains, quotes) and every one until Tradier stops
+    """The ET-day folders that may hold day d's responses: d's own (index quotes) and every one until Tradier stops
     serving its trades, TAPE_DAYS sessions on (a tape is fetched on any night of that window). Three calendar days until
     22 Dec 2026: 14 Dec's trades were fetched on 18 and 19 Dec, so none was read and the result said 0% classified."""
     from .tradier_tape import TAPE_DAYS, next_session
@@ -71,11 +78,10 @@ def unread(row: dict, tape_state: dict) -> bool:
 
 
 def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
-    """{"quotes": {symbol: [(t, bid, ask)]} up to the cutoff, "ticks": {symbol: [(t, price, size)]} of d's trade
+    """{"ticks": {symbol: [(t, price, size)]} of d's trade
     window up to the cutoff, "index": [(t, last)] for the whole of d}. Times: epoch seconds."""
     start, _ = marketcal.option_trade_window(d)
     want = (start.strftime("%Y-%m-%d %H:%M"))
-    quotes: dict = {}
     ticks: dict = {}
     index: list = []
     c = cutoff.timestamp()
@@ -104,21 +110,15 @@ def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
                 if old is None or len(got) > len(old):          # a settled refetch is complete: the longer wins
                     ticks[params.get("symbol")] = sorted(got)
                 continue
-            if i:                                               # chains and quotes: day d's own folder only
+            if i:                                               # the index quotes: day d's own folder only
                 continue
-            if path == "/markets/options/chains" and t <= c:
-                opts = ((json.loads(body).get("options") or {}) or {}).get("option") or []
-                for o in opts if isinstance(opts, list) else [opts]:
-                    quotes.setdefault(o["symbol"], []).append((t, o.get("bid"), o.get("ask")))
-            elif path == "/markets/quotes" and params.get("symbols", "").split(",")[0] == under:
+            if path == "/markets/quotes" and params.get("symbols", "").split(",")[0] == under:
                 q = ((json.loads(body).get("quotes") or {}).get("quote"))
                 q = q[0] if isinstance(q, list) else q
                 if q and q.get("last") is not None:
                     index.append((t, float(q["last"])))
-    for v in quotes.values():
-        v.sort(key=lambda x: x[0])
     index.sort()
-    return {"quotes": quotes, "ticks": ticks, "index": index}
+    return {"ticks": ticks, "index": index}
 
 
 def cause(row: dict, tape_state: dict) -> Optional[str]:
@@ -156,7 +156,6 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     if snap.fetched_at > cutoff:
         return None, "the rebuilt pass is dated after 11:00 AM ET", (t0, t1)
     res = engine.compute(snap, cfg, snap.fetched_at)
-    res.extras_em = (compute_extras(snap, cfg, res).get("expected_move") or {}).get("daily_points")   # the site's EM
     return res, "", (t0, t1)
 
 
@@ -180,8 +179,8 @@ def saved_asof(snap_root: Path, market: str, t0: datetime) -> Optional[datetime]
     return best
 
 
-def saved_net(snap_root: Path, market: str, asof: datetime) -> Optional[float]:
-    """The saved Tradier snapshot of the same pass (same asof, within 1 s): its net."""
+def saved_pass(snap_root: Path, market: str, asof: datetime) -> tuple[Optional[float], Optional[float]]:
+    """(net, the session's expected move) of the saved Tradier snapshot of the same pass (same asof, within 1 s)."""
     folder = snap_root / f"{market}-TRADIER" / asof.astimezone(timezone.utc).strftime("%Y%m%d")
     for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         if f.name.endswith(".chain.json"):
@@ -192,8 +191,8 @@ def saved_net(snap_root: Path, market: str, asof: datetime) -> Optional[float]:
             continue
         if s.get("chain") == "tradier" and not s.get("backup") and s.get("asof") and \
                 abs(datetime.fromisoformat(s["asof"]).timestamp() - asof.timestamp()) <= 1.0:
-            return s.get("net")
-    return None
+            return s.get("net"), ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
+    return None, None
 
 
 def walls(by_strike: dict, spot: float, side_filter: bool = True) -> dict:
@@ -234,20 +233,20 @@ def capture_pass(raw_root: Path, snap_root: Path, d: date, market: str, under: s
         return dict(out, why="the 11:00 AM ET pass has no usable contracts")
     if not scale_ok(res):
         return dict(out, why="the engine's exposures do not follow its own unit rule at this pass")
-    sv = saved_net(snap_root, market, res.asof)
+    sv, em = saved_pass(snap_root, market, res.asof)
     if sv is None:
         return dict(out, why="no saved snapshot of the 11:00 AM ET pass to check the rebuild against")
     if abs(res.totals["net"] - sv) > NET_TOL * max(1.0, abs(sv)):
         return dict(out, why=f"the rebuilt net {res.totals['net']:.6g} differs from the saved {sv:.6g}")
-    return pass_dict(out, res, sv)
+    return pass_dict(out, res, sv, em)
 
 
-def pass_dict(out: dict, res: engine.GexResult, saved: Optional[float]) -> dict:
+def pass_dict(out: dict, res: engine.GexResult, saved: Optional[float], em: Optional[float]) -> dict:
     """What part 2 needs from a checked pass: per contract [symbol, level strike, side, strike, dte, gamma,
     multiplier, exposure], per strike call and put exposure, and the OI-only walls from levels.summarize."""
     summ = levels.summarize(res)
     return dict(out, why=None, saved_net=saved, asof=res.asof.isoformat(), spot=res.spot, unit=res.unit, scale=engine.unit_scale(res.unit, res.spot),
-                em=getattr(res, "extras_em", None), net=res.totals["net"],
+                em=em, net=res.totals["net"],
                 walls_oi={k: (summ.get(k) or {}).get("price") for k in ("call_wall", "put_wall")},
                 by_strike={str(k): {"call": v["call"], "put": v["put"]} for k, v in res.by_strike.items()},
                 rows=[[r.contract.symbol, r.contract.level_strike,
@@ -255,13 +254,25 @@ def pass_dict(out: dict, res: engine.GexResult, saved: Optional[float]) -> dict:
                        r.gamma, r.contract.multiplier, r.exposure] for r in res.rows])
 
 
+def traded(symbol: str) -> str:
+    """The symbol a contract trades under: the pass names an ETF option in index terms QQQ261214C00700000@NDX."""
+    return symbol.split("@")[0]
+
+
+def etf_ratio(symbol: str, strike: float) -> float:
+    """Index points per ETF point, from the contract itself: its strike in the pass over the one in its symbol (1 for an
+    index option). The pass holds an ETF option in index terms (strike x ratio, open interest / ratio, gamma / ratio), so
+    a count of its trades is divided by the ratio too."""
+    return strike / (int(traded(symbol)[-8:]) / 1000.0)
+
+
 def adjust(p: dict, n: dict[str, float]) -> tuple[float, dict]:
     """(net, {strike: {"call", "put"}}) with today's flow: each contract's exposure + (-N_c) x gamma x multiplier x
     scale."""
     bs = {k: dict(v) for k, v in p["by_strike"].items()}
     net = p["net"]
-    for sym, lk, side, _, _, gamma, mult, _ in p["rows"]:
-        add = -(n.get(sym) or 0.0) * gamma * mult * p["scale"]
+    for sym, lk, side, strike, _, gamma, mult, _ in p["rows"]:
+        add = -(n.get(sym) or 0.0) / etf_ratio(sym, strike) * gamma * mult * p["scale"]
         if add:
             bs[str(lk)][side] += add
             net += add
@@ -279,7 +290,7 @@ def tape_share(p: dict, tape: dict) -> float:
     lost the contracts that expired meanwhile (4,672 of 14 Dec 2026's): unread volume is unclassified volume, so the
     session's coverage is multiplied by this. 1 when the tape names no volume for them."""
     want, done = tape.get("want") or {}, tape.get("done") or {}
-    vol = {r[0]: want[r[0]][1] or 0 for r in p["rows"] if r[0] in want and is_near(r, p["spot"])}
+    vol = {k: want[k][1] or 0 for k in (traded(r[0]) for r in p["rows"] if is_near(r, p["spot"])) if k in want}
     total = sum(vol.values())
     return sum(v for k, v in vol.items() if (done.get(k) or [None])[0] is not None) / total if total else 1.0
 
@@ -296,7 +307,7 @@ def load_row(f: Path) -> Optional[dict]:
 
 
 def session(p: dict, data: dict, d: date, tape: Optional[dict] = None) -> dict:
-    """One session's flow result from its saved 11:00 pass, the day's quotes, ticks and index quotes, and the tape's own
+    """One session's flow result from its saved 11:00 pass, the stream's counts, the tape's ticks, the index quotes, and the tape's own
     record of the day (what it asked for and what it got)."""
     out = {"session": p["session"], "market": p["market"], "roll_week": marketcal.roll_week(d), "qualifies": False}
     if p.get("why"):
@@ -304,38 +315,35 @@ def session(p: dict, data: dict, d: date, tape: Optional[dict] = None) -> dict:
     o = marketcal.rth_open_dt(d).timestamp()
     c, close = datetime.combine(d, CUTOFF, marketcal.NY).timestamp(), marketcal.rth_close_dt(d).timestamp()
     s = p["spot"]
-    tot = {k: 0.0 for k in flow.LABELS}
+    tot = {"buy": 0.0, "sell": 0.0, "no_side": 0.0, "not_streamed": 0.0}
     near_vol = near_cls = at_mid = 0.0
     n: dict[str, float] = {}
     calls_net = puts_net = 0.0
     for r in p["rows"]:
         sym, side = r[0], r[2]
-        tr = data["ticks"].get(sym) or []
-        if not tr:
+        vol = sum(x[2] for x in data["ticks"].get(traded(sym)) or [] if o <= x[0] < c)       # the tape: every trade of it
+        bought, sold, none = data["stream"].get(traded(sym)) or (0, 0, 0)
+        if not vol and not bought + sold + none:
             continue
-        labels = flow.classify(tr, data["quotes"].get(sym) or [], flow.root_of(sym))
-        keep = [(x, lab) for x, lab in zip(tr, labels) if o <= x[0] < c]
-        if not keep:
-            continue
-        tt, ll = [x for x, _ in keep], [lab for _, lab in keep]
-        cn = flow.counts(tt, ll)
-        for k, v in cn.items():
-            tot[k] += v
-        n[sym] = flow.net(tt, ll)
+        tot["buy"] += bought
+        tot["sell"] += sold
+        tot["no_side"] += none
+        tot["not_streamed"] += max(0.0, vol - bought - sold - none)
+        n[sym] = bought - sold
         if side == "call":
             calls_net += n[sym]
         else:
             puts_net += n[sym]
         if is_near(r, s):
-            near_vol += sum(cn.values())
-            near_cls += flow.classified(cn)
-            at_mid += cn["buy_tick"] + cn["sell_tick"]
+            near_vol += max(vol, bought + sold + none)
+            near_cls += bought + sold
+            at_mid += none
     net_adj, bs = adjust(p, n)
     em = p.get("em")
     share = tape_share(p, tape or {})
     cover = share * near_cls / near_vol if near_vol else None
     out.update(asof=p["asof"], spot=s, scale=p["scale"], em=em, counts=tot, near_volume=near_vol,
-               near_classified=near_cls, near_at_mid=at_mid, coverage=cover, tape_share=share,
+               near_classified=near_cls, near_no_side=at_mid, coverage=cover, tape_share=share,
                customers_net={"calls": calls_net, "puts": puts_net}, contracts_with_flow=sum(1 for v in n.values() if v),
                net_oi=p["net"], net_adj=net_adj, walls_oi=p["walls_oi"], walls_adj=walls(bs, s))
     after = [(t, x) for t, x in data["index"] if c <= t <= close]
@@ -348,7 +356,7 @@ def session(p: dict, data: dict, d: date, tape: Optional[dict] = None) -> dict:
                         "walls_adj": wall_outcomes(out["walls_adj"], s, em, hi, lo, last)}
     if cover is None or cover < QUALIFY:
         return dict(out, why="no trade of a near-term contract was read" if cover is None else
-                    f"{100 * cover:.0f}% of near-term volume classified ({100 * QUALIFY:.0f}% needed)"
+                    f"{100 * cover:.0f}% of near-term volume has a side ({100 * QUALIFY:.0f}% needed)"
                     + (f"; trades saved for {100 * share:.0f}% of it" if share < 0.995 else ""))
     return dict(out, qualifies=True, why=None)
 
@@ -367,6 +375,40 @@ def wall_outcomes(walls: dict, s: float, em: float, hi: float, lo: float, close:
         beyond = close > lv if above else close < lv
         out[k] = {"level": lv, "touched": touched, "held": touched and not beyond}
     return out
+
+
+def today(counts: dict, p, d: date) -> dict:
+    """The session so far for one market: what customers bought and sold (in index contracts), and the gamma the other
+    side of it gives market makers at the newest pass, in all and for the options that expire that day."""
+    if p is None:
+        return {"why": "no calculation since the app started"}
+    if p.asof[:10] < d.isoformat():
+        return {"why": "no calculation since the session opened"}
+    day = lambda c: c.expiration.astimezone(marketcal.NY).date() == d
+    vol = sided = 0.0
+    side = {k: {"call": [0.0, 0.0], "put": [0.0, 0.0]} for k in ("all", "same_day")}
+    for c in p.snap.contracts:
+        k = etf_ratio(c.symbol, c.strike)
+        bought, sold, none = counts["all"].get(traded(c.symbol)) or (0.0, 0.0, 0.0)
+        kind = "call" if c.option_type == OptionType.CALL else "put"
+        for part in ("all", "same_day") if day(c) else ("all",):
+            side[part][kind][0] += bought / k
+            side[part][kind][1] += sold / k
+        if abs(c.level_strike / p.spot - 1.0) <= NEAR and (c.expiration - datetime.fromisoformat(p.asof)).total_seconds() <= NEAR_DTE * 86400:
+            vol += max((c.volume or 0.0) * k, bought + sold + none)
+            sided += bought + sold
+    scale = engine.unit_scale(p.cfg.unit, p.spot)
+    got = {k: 0.0 for k in ("trades", "trades_same_day", "assumed", "assumed_same_day")}
+    for r in p.rows:
+        bought, sold, _ = counts["all"].get(traded(r.contract.symbol)) or (0.0, 0.0, 0.0)
+        g = (sold - bought) / etf_ratio(r.contract.symbol, r.contract.strike) * r.gamma * r.contract.multiplier * scale
+        for k, v in (("trades", g), ("assumed", r.exposure)):
+            got[k] += v
+            if day(r.contract):
+                got[k + "_same_day"] += v
+    cover = sided / vol if vol else None
+    return {"why": None if cover else "no trade counted yet", "asof": p.asof, "to": counts["to"], "coverage": cover,
+            "enough": bool(cover and cover >= QUALIFY), "customers": side, "gamma": got}
 
 
 # ---------------------------------------------------------------- the measures
@@ -471,12 +513,15 @@ class FlowStudy:
         self.raw_root = self.base / "tradier_raw"
         self.snap_root = Path(snap_root)
         self.dir = self.base / "flow"
+        self.results = self.dir / "v2"
         self.tape_state = tape_state
         self.clock = clock
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.error: Optional[str] = None
         self.last_ok: Optional[str] = None
+        self.passes: dict = {}                      # {market: the newest pass made while its session was open}
+        self.kept: Optional[datetime] = None        # when keep() last wrote
 
     def final(self, d: date) -> bool:
         """The day's tape will not change: finished and settled, or out of Tradier's tick window (nothing more can be
@@ -536,22 +581,23 @@ class FlowStudy:
                             atomic.write_text(f, json.dumps(p, separators=(",", ":")))
                             done.append("pass/" + f.name)
                 for d in self.days() if flow_part else []:
-                    if not self.final(d):
+                    if d < START or not self.final(d):
                         continue
                     for m, under, _ in MARKETS:
-                        f, pf = self.dir / f"{d.isoformat()}_{m}.json", self.dir / "pass" / f"{d.isoformat()}_{m}.json"
+                        f, pf = self.results / f"{d.isoformat()}_{m}.json", self.dir / "pass" / f"{d.isoformat()}_{m}.json"
                         old = load_row(f)
                         if not pf.exists() or (old is not None and not unread(old, self.tape_state())):
                             continue
                         p = json.loads(pf.read_text(encoding="utf-8"))
                         data = read_day(self.raw_root, under, d, datetime.combine(d, CUTOFF, marketcal.NY)) \
                             if not p.get("why") else {}
+                        data["stream"] = load_counts(self.base, d)["to11"]
                         tape = (self.tape_state().get("days") or {}).get(d.isoformat()) or {}
                         row = dict(session(p, data, d, tape), computed_at=self.clock().isoformat())
                         row["why"] = cause(row, self.tape_state())
                         if old is not None:
                             row["again"] = f"the result of {old.get('computed_at')} had read none of the day's trades"
-                        self.dir.mkdir(parents=True, exist_ok=True)
+                        self.results.mkdir(parents=True, exist_ok=True)
                         atomic.write_text(f, json.dumps(row, sort_keys=True))
                         done.append(f.name)
                 self.last_ok, self.error = self.clock().isoformat(), None
@@ -562,25 +608,70 @@ class FlowStudy:
 
     def rows(self) -> list[dict]:
         out = []
-        for f in sorted(self.dir.glob("*.json")) if self.dir.is_dir() else []:
+        for f in sorted(self.results.glob("*.json")) if self.results.is_dir() else []:
             try:
                 out.append(json.loads(f.read_text(encoding="utf-8")))
             except (OSError, ValueError):
                 continue
         return out
 
+    def newest(self) -> tuple[date, bool]:
+        """(the newest session that has opened, whether it still runs)"""
+        now, d = self.clock(), self.clock().astimezone(marketcal.NY).date()
+        if not marketcal.is_trading_day(d) or now < marketcal.rth_open_dt(d):
+            d = marketcal.previous_trading_day(d)
+        return d, now < marketcal.rth_close_dt(d)
+
+    def count(self, d: date) -> dict:
+        """{market: today()} from the stream's counts and the newest pass made while the session was open."""
+        counts, o, c = load_counts(self.base, d), marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+        for m, _, _ in MARKETS:
+            p = why_moved.latest(f"{m}-TRADIER")
+            if p is not None and o <= datetime.fromisoformat(p.asof) < c:
+                self.passes[m] = p
+        return {m: dict(today(counts, self.passes.get(m), d), session=d.isoformat()) for m, _, _ in MARKETS}
+
+    def day_file(self, d: date) -> Path:
+        return self.dir / "today" / f"{d.isoformat()}.json"
+
+    def keep(self) -> None:
+        """The session's count to disk, every 10 minutes and once after the close. A later pass no longer holds the options
+        that expired that day, most of what traded, so after the close the page shows this file."""
+        (d, runs), now = self.newest(), self.clock()
+        end = marketcal.rth_close_dt(d) + SETTLE
+        if self.kept and (now - self.kept < timedelta(seconds=EVERY_S) if runs else now < end or self.kept >= end):
+            return
+        got = {m: r for m, r in self.count(d).items() if r.get("coverage")}
+        if got and (runs or now >= end):
+            self.day_file(d).parent.mkdir(parents=True, exist_ok=True)
+            atomic.write_text(self.day_file(d), json.dumps(dict(self.saved(d), **got), sort_keys=True))
+            self.kept = now
+
+    def saved(self, d: date) -> dict:
+        try:
+            got = json.loads(self.day_file(d).read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def live(self) -> dict:
+        """{market: today()} of the newest session that has opened: counted now while it runs, then as keep() saved it."""
+        d, runs = self.newest()
+        got = self.count(d) if runs else self.saved(d)
+        return {m: got.get(m) or {"why": "no count was saved for the last session", "session": d.isoformat()} for m, _, _ in MARKETS}
+
     def payload(self) -> dict:
         defn, h = definition()
         tape = self.tape_state()
         rows = [dict(r, why=cause(r, tape)) for r in self.rows()]        # rows written before #254 too (12 Dec 2026)
-        waiting = [d.isoformat() for d in self.days() if not self.final(d)]
+        waiting = [d.isoformat() for d in self.days() if d >= START and not self.final(d)]
         newest = max((r for r in rows if r.get("qualifies")), key=lambda r: (r["session"], r["market"] == "NQ"),
                      default=None)
         return {"now": self.clock().isoformat(), "definition": DEFINITION.name, "hash": h,
                 "measures": measures(rows, defn), "newest": newest,
                 "sessions": [{k: r.get(k) for k in ("session", "market", "qualifies", "why", "coverage", "roll_week")}
                              for r in sorted(rows, key=lambda r: (r["session"], r["market"]), reverse=True)],
-                "waiting_for_tape": waiting, "error": self.error}
+                "live": self.live(), "waiting_for_tape": waiting, "error": self.error}
 
     def routes(self) -> dict:
         return {"/api/flow": lambda q: (200, self.payload())}
@@ -590,8 +681,15 @@ class FlowStudy:
 
     def start(self) -> None:
         def loop():
-            while not self._stop.wait(EVERY_S if self.last_ok else 120):
-                self.run_once(flow_part=not tradier_quiet(self.clock()))   # reading the tape: outside the session
+            due = self.clock() + timedelta(seconds=120)
+            while not self._stop.wait(60):
+                try:
+                    self.keep()
+                except Exception:                  # noqa: BLE001 - the study goes on; the page shows the count's own time
+                    log.exception("keeping the session's count")
+                if self.clock() >= due:
+                    self.run_once(flow_part=not tradier_quiet(self.clock()))   # reading the tape: outside the session
+                    due = self.clock() + timedelta(seconds=EVERY_S if self.last_ok else 120)
         threading.Thread(target=loop, daemon=True, name="flow-study").start()
 
     def stop(self) -> None:
@@ -603,7 +701,7 @@ class FlowStudy:
     def sources(self) -> list:
         rows = self.rows()
         q = sum(1 for r in rows if r.get("qualifies"))
-        return [{"name": "Who bought, who sold (flow test)", "provider": "Tradier trades and quotes saved on this PC",
+        return [{"name": "Who bought, who sold (flow test)", "provider": "Tradier's live trades, chains and nightly tape saved on this PC",
                  "pages": ["Quant"], "last_ok": self.last_ok, "error": self.error,
                  "detail": f"{q} qualifying session-market(s) of {len(rows)} computed; the test needs 60 days",
                  "note": None}]

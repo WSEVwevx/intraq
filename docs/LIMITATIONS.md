@@ -21,7 +21,9 @@ level as a *modeled concentration of option gamma*.
 
 ## Main sources of error
 
-1. **Positioning sign.** This is the largest effect. Run `sensitivity` to see how much the levels move.
+1. **Positioning sign.** This is the largest effect. Run `sensitivity` to see how much the levels move. The regime names
+   a side only when five guesses about that sign agree (METHODOLOGY section 9). All five could still be wrong together:
+   nobody publishes what dealers hold.
 2. **Stale OI.** 0DTE positions opened today are invisible until tomorrow's OI, and 0DTE volume
    often dwarfs OI. The live smile gives today's expiry a vol, but its positions are still yesterday's OI.
 3. **Vendor Greeks are stale relative to spot.** They were computed at the vendor's timestamp.
