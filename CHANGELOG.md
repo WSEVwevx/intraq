@@ -78,6 +78,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Cockpit and Heatmap: after a switch between NQ and ES, the other market's chart stayed on screen until the new one had
+  loaded, up to several seconds, beside the new market's numbers. "Loading NQ" now stands there instead. (#346)
 - Website and indicator, first 15 minutes of the session: levels in futures prices jumped with the futures / index
   ratio of one or two opening minutes. On 23 Dec at 9:41 AM ET that moved NQ's levels by 26 points and ES's by 5, though
   no level had changed in index prices. The last session's ratio now stands until today's has its 15 minutes. The

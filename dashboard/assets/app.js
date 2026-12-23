@@ -3312,6 +3312,7 @@ const LC_FAIL = "The chart library could not load. Check your connection and ref
 async function loadHeatmap(){
   if(!(await needCharts())){ $("hmMsg").textContent = LC_FAIL; $("hmMsg").hidden = false; return; }
   const want = market + hmTf;
+  if(hm && hm._key !== want){ HMC.hold(`Loading ${market}`); for(const id of ["hmSub", "hmNote", "hmScale"]) $(id).textContent = ""; }
   let got;
   try { got = await okJson(await fetchFresh(hmUrl())); }
   catch(e){ $("hmMsg").textContent = offline(e); $("hmMsg").hidden = false; return; }
@@ -3652,6 +3653,7 @@ function heatChart(el, tip, msg, cfg){
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
   function draw(){
   const LC = window.LightweightCharts, hm = cfg.data();
+    el.classList.remove("hm-wait");
     const fresh = !hmChart;
     if(fresh){
       hmChart = LC.createChart(el, Object.assign({autoSize: true, handleScale: {axisPressedMouseMove: true}}, hmColors()));
@@ -3738,6 +3740,8 @@ function heatChart(el, tip, msg, cfg){
     tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
   }
   return {draw, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
+    // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
+    hold: text => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.textContent = text; msg.hidden = false; } },
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
@@ -3748,7 +3752,7 @@ function renderHeatmap(){
   $("hmTf").innerHTML = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"]].map(([k, t]) => `<button role="tab" aria-selected="${hmTf === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmTf").children].forEach(b => b.onclick = () => { hmTf = b.dataset.k; store.set("gex.hmtf", hmTf); HMC.reset(); loadHeatmap(); });
   $("hmOpacity").value = hmOpacity; $("hmLevels").checked = hmShowLv; $("hmVwap").checked = hmShowVw;
-  if(!hm || !window.LightweightCharts) return;
+  if(!hm || hm._key !== market + hmTf || !window.LightweightCharts) return;       // not the data asked for: it is loading
   if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
   $("hmMsg").hidden = true;
   hmPrep(hm);
@@ -4444,6 +4448,7 @@ async function loadCockpit(){
   if(data) renderCockpit();
   if(!(await needCharts())){ $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; return; }
   const want = market;
+  if(ckHm && ckHm._key !== want) CKC.hold(`Loading ${want}`);
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; }
   catch(e){ $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }

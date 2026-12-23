@@ -855,6 +855,7 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 .hm-chart{position:relative;height:calc(100vh - 290px);min-height:460px;border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
 .hm-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:var(--fs-base);z-index:10}
 .hm-msg[hidden]{display:none}
+.hm-wait>:not(.hm-msg){visibility:hidden}
 .hm-tip{z-index:10;white-space:normal;max-width:300px}
 .hm-note{color:var(--ink4)}
 .hm-scale{display:inline-flex;align-items:center;gap:6px}
