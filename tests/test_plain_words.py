@@ -26,7 +26,7 @@ class Claims(unittest.TestCase):
 
     def test_the_bias_page_leads_with_the_type_of_day_and_its_record(self):
         body = JS.split("function renderBias(w){", 1)[1].split("function drawReplay", 1)[0]
-        self.assertIn('<div class="regime"><span style="color:${clear ? side : "var(--ink3)"}">${esc(dayWord)}</span></div>', body)
+        self.assertIn('<div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>', body)
         self.assertIn("No proven record yet.", body)
         self.assertIn("biasRecord()", body)
 

@@ -262,6 +262,17 @@ class WhenThingsFail(unittest.TestCase):
         self.assertEqual(b.js("news.events.length"), rows)
         self.assertIn("HTTP 500", b.js("document.querySelector('#newsFoot').textContent"))
 
+    def test_a_missing_calendar_is_never_a_quiet_day(self):
+        b = open_page(MAIN)
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/news') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), news = null, loadNews().then(() => true))")
+        for page, where in (("news", "#news"), ("cockpit", "#ckRib"), ("levels", "#planCard")):
+            with self.subTest(page):
+                go(b, page)
+                b.js("render(), true")
+                b.wait(f"/calendar unavailable/i.test(document.querySelector('{where}').textContent)")
+                self.assertNotIn("0 high-impact", b.js(f"document.querySelector('{where}').textContent"))
+        self.assertNotIn("Showing the", b.js("document.querySelector('#news').textContent + document.querySelector('#newsFoot').textContent"))
+
     def test_every_kept_copy_says_its_last_refresh_failed(self):
         b = open_page(MAIN)
         kept = {"macro": ("news", "loadMacro", "#macroSub", "#macro"), "alpha-ledger": ("track", "loadTrack", "#trkAsof", "#trkScore"),

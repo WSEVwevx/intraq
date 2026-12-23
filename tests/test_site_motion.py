@@ -234,7 +234,7 @@ class TestBiasPage(unittest.TestCase):
         "negative gamma" with price in a "positive gamma" zone. The zones now say 0DTE and the note says which is which."""
         self.assertIn('g0 = lv.flip != null ? "0DTE " : ""', JS)
         self.assertIn("`positive ${g0}gamma: modeled hedging leans against moves`", JS)
-        self.assertIn("`negative ${g0}gamma: hedging follows moves`", JS)
+        self.assertIn("`negative ${g0}gamma: modeled hedging follows moves`", JS)
         self.assertIn("Zones: first expiry. Regime: every expiry.", JS)
 
     def test_a_gap_in_the_replay_is_not_an_alarm(self):

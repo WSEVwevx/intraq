@@ -44,10 +44,14 @@ if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) =
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 // (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
 // after a fault the newest data may be loaded but not drawn, so its time is not claimed for what is on screen
-const offline = e => e && e.said ? `${e.said} ${lastGood() ? `Showing the ${lastGood()} ET numbers. ` : ""}Retrying by itself.` : e && window.pageError && pageError(e)
+// (all: the levels themselves failed, so the time of the numbers still on screen belongs in the sentence; a single card
+// has a time of its own or nothing at all, and never claims the levels' time)
+const offline = (e, all) => e && e.said ? `${e.said} ${all && lastGood() ? `Showing the ${lastGood()} ET numbers. ` : ""}Retrying by itself.` : e && window.pageError && pageError(e)
   ? `Drawing this failed, not the connection (${String(e.message || e).slice(0, 80)}). What is on screen may be old. Retrying by itself.`
   : (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
-  + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
+  + (!all ? "" : lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
+// no calendar is not a quiet day: every place that lists releases says which of the two it is
+const noCal = () => !!(news && news.error && !(news.events || []).length);
 // an answer that says it failed (HTTP 500, 503) has none of the numbers a card reads: taken for data it left a card
 // loading for good, or threw. The card's own catch now gets the service's reason (22 Dec 2026)
 // a refresh failed and the last good copy is still on screen: the card says so, with the reason on hover
@@ -76,8 +80,8 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[643,643,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[260,121,110],quantView:[188,253,307,428,52,52,52,52,52,52]},
-  narrow: {sandboxView:[102],levelsView:[597,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,778,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[449,113,138],quantView:[290,404,496,455,71,44,44,44,44,71]}};
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[260,121,110],quantView:[188,253,327,428,52,52,52,52,52,52]},
+  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,760,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[449,113,138],quantView:[290,404,516,455,71,44,44,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -358,7 +362,7 @@ function renderPosts(){
       ${media && media.preview ? `<img loading="lazy" src="${esc(media.preview)}" alt="${media.type === "video" ? "video preview" : "image"} from the post" referrerpolicy="no-referrer">` : ""}
       ${p.link && p.link.url ? `<a class="fs-base" href="${link(p.link.url)}" target="_blank" rel="noopener">${esc(p.link.title || p.link.url)}</a>` : ""}
       ${hot ? `<div class="tags">${p.tone ? `<span class="tone ${p.tone}" title="Keyword guess at what this post means for stocks, not a forecast">${p.tone}</span>` : ""}${p.market_words.map(w => `<span class="mw">${esc(w)}</span>`).join("")}</div>` : ""}
-    </div>`; }).join("") || `<div class="expl">${postF === "market" ? "No recent posts mention market topics." : "No posts available."}</div>`;
+    </div>`; }).join("") || `<div class="expl">${postF === "market" ? "No recent posts mention market topics." : posts.error ? esc("Posts unavailable. " + posts.error) : "No posts available."}</div>`;
   $("postsFoot").innerHTML = `Source: ${esc(posts.source || "-")}${posts.fetched_at ? `, updated ${ago(posts.fetched_at)}` : ""}. Bullish / Bearish tags are a keyword guess.<span class="note"> Checked every 5 min. Yellow tags flag market topics (tariffs, the Fed, China, oil...); the lean for stocks is shown only when it is clear. Posts can move futures quickly, and nothing here predicts how.</span>${posts.error ? ` <span class="c-warn">${esc(posts.error)}</span>` : ""}`;
 }
 
@@ -736,7 +740,7 @@ function renderNews(){
       <span class="cur">${esc(e.country)}</span><span>${esc(e.title)}${e === next ? ` <span class="chip">in ${dur(t - now)}</span>` : ""}</span>
       <span class="fp">${resultHtml(e, now)}${e.forecast ? `F <b>${esc(e.forecast)}</b>` : ""}${e.forecast && e.previous ? " · " : ""}${e.previous ? `P <b>${esc(e.previous)}</b>` : ""}</span></div>`;
   }
-  $("news").innerHTML = html || `<div class="expl">No ${impactF === "high" ? "high-impact " : impactF === "med" ? "high- or medium-impact " : ""}${curF === "all" ? "" : curF + " "}events this week. Try a wider filter above.</div>`;
+  $("news").innerHTML = html || (noCal() ? `<div class="expl">Calendar unavailable, so this is not a quiet week. ${esc(news.error)}</div>` : "") || `<div class="expl">No ${impactF === "high" ? "high-impact " : impactF === "med" ? "high- or medium-impact " : ""}${curF === "all" ? "" : curF + " "}events this week. Try a wider filter above.</div>`;
   const nh = nextHighUSD();
   $("newsHero").innerHTML = newsHero(nh, now);
   $("newsFoot").innerHTML = `Source: <a class="c-ink2" href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">ForexFactory calendar</a>${news.fetched_at ? `, updated ${ago(news.fetched_at)}` : ""}. Actuals: Nasdaq.com's calendar${macro && macro.results && macro.results.read ? `, read ${ago(macro.results.read)}${macro.results.hosted ? " by the hosted site" : ""}` : ""}.<span class="note"> Checked every 30 min. Times in ET. A = actual, F = forecast, P = previous. An actual is shown only when exactly one of its rows fits the release.</span>${news.error ? ` <span class="c-warn">${esc(news.error)}</span>` : ""}`;
@@ -777,7 +781,7 @@ async function load(){
     render(); if(page === "indicator") renderIndicator();
     if(TILE) tileTell({ok: true});
   }
-  catch(e){ $("banner").innerHTML = `<div class="banner bad">${esc(offline(e))}</div>`; if(TILE) tileTell({ok: false}); }
+  catch(e){ $("banner").innerHTML = `<div class="banner bad">${esc(offline(e, true))}</div>`; if(TILE) tileTell({ok: false}); }
 }
 
 // ---------- data health: every outside source, when it last worked, whether its last try failed
@@ -925,7 +929,7 @@ function render(){
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip" title="Every number on this page is from this calculation">Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>`) : ""}${pcChip(market, s)}
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
-    ${(() => { const e = nextHighUSD(); return e ? `<span class="chip chip-ev" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
+    ${(() => { const e = nextHighUSD(); return e ? `<span class="chip chip-ev" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : noCal() ? `<span class="chip chip-ev" title="${esc(news.error)}"><i class="dot warn"></i>Calendar unavailable</span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
@@ -1045,7 +1049,7 @@ function renderHero(w, s, L, X, ref){
   const sigTxt = sig == null ? "" : `<div class="kv mt-3"><span>Price vs zero gamma</span><b>${num(Math.abs(sig), 1)}σ ${sig >= 0 ? "above" : "below"}</b></div>
     <div class="expl mt-1">${Math.abs(sig) < 0.3 ? "At the flip: a small move can change the regime." : Math.abs(sig) < 1 ? "Within one expected move of the flip." : "More than one expected move from the flip."}</div>`;
   const rc = {POSITIVE: "c-pos", NEGATIVE: "c-neg", INDETERMINATE: "c-ink3"}[s.regime] || "c-ink3";
-  const says = {POSITIVE: "hedging leans against moves", NEGATIVE: "hedging follows moves", INDETERMINATE: "the model does not call a side"}[s.regime] || "no usable estimate";
+  const says = {POSITIVE: "modeled hedging leans against moves", NEGATIVE: "modeled hedging follows moves", INDETERMINATE: "the model does not call a side"}[s.regime] || "no usable estimate";
   const mp = w.result.mapped && w.result.mapped.mapping;     // the headline is the index converted with the frozen basis
   const pOld = oldDay(s.ref_time), rOld = oldDay(s.asof);
   $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${refSub(s, w, mp)}</div>` : ""}${srcBadge(s)}</div>
@@ -1257,11 +1261,12 @@ function renderBias(w){
   const side = {positive: "var(--pos)", negative: "var(--neg)"}[b.side] || "var(--ink3)";
   // the type of day counts only the distance to zero gamma, the regime also the size of net gamma: named only when both agree
   const clear = !!b.side && String(b.side).toUpperCase() === w.result.summary.regime, pivot = !b.side || b.side === "pivot",
-    dayWord = clear || pivot && w.result.summary.regime !== "INDETERMINATE" ? b.day_type : "No clear regime";
+    reg = w.result.summary.regime, near = !clear && pivot && (reg === "POSITIVE" || reg === "NEGATIVE"),
+    dayWord = clear ? b.day_type : near ? (reg === "POSITIVE" ? "Positive" : "Negative") + " gamma" : "No clear regime";
   $("biasCard").innerHTML = `<div class="eyebrow">${dayLab} (positioning model)${esc(refAt(w.result.summary.asof))}</div>
     <div class="bv-top">
-      <div class="bv-call"><div class="regime"><span style="color:${clear ? side : "var(--ink3)"}">${esc(dayWord)}</span></div>
-        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : dayWord === b.day_type ? `Price is within 0.3 expected moves of zero gamma. The regime by net gamma: ${esc(regWord(w.result.summary.regime))}.` : "The net gamma and the distance to zero gamma do not both point one way."}</div>
+      <div class="bv-call"><div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>
+        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : near ? "Price is within 0.3 expected moves of zero gamma, so the type of day is open." : "The net gamma and the distance to zero gamma do not both point one way."}</div>
         <div class="bv-day"><span>Direction lean</span><b style="color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"} ${b.bias}</b><span>${esc(String(b.confidence).toLowerCase())} confidence</span></div>
         ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(biasRecord())}</div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">
@@ -2713,7 +2718,7 @@ function qtOpt(P){
   const gh = (n, ours, theirs) => `<tr><td>${n}</td><td>${ours}</td><td class="qt-dim">${theirs}</td></tr>`;
   const miv = TR.mid_iv || [], trIv = miv[0] != null && miv[1] != null ? `${num(50 * (miv[0] + miv[1]), 1)}% <span class="qt-dim">${num(100 * miv[0], 1)} / ${num(100 * miv[1], 1)}</span>` : `<span title="${esc(noTr || "Tradier's answer has no mid IV for both sides")}">unavailable</span>`;
   const trAt = TR.updated_at ? Date.parse(String(TR.updated_at).replace(" ", "T") + "Z") : NaN;
-  const greeks = `<table class="qt-tbl qt-otbl"><tr><th>ATM straddle ${num(A.strike, 0)}, one contract</th><th>Ours</th><th title="Tradier's Greeks use its own spot price, not ours">Tradier${isFinite(trAt) ? ` <span class="qt-dim">${esc(tmET(trAt))} ET</span>` : ""}</th></tr>${gh("Price", usd(A.price), `<span title="Tradier gives Greeks and implied vols, not a model price">n/a</span>`)}${gh("IV (call / put)", `${num(100 * A.iv, 1)}% <span class="qt-dim">${num(100 * A.iv_call, 1)} / ${num(100 * A.iv_put, 1)}</span>`, trIv)}${g("Delta per point", num(A.delta, 2), TR.delta, 2)}${g("Gamma per point²", num(A.gamma, 3), TR.gamma, 3)}${g("Theta, 1 day", usd(A.theta), TR.theta, 0)}${g("Vega, 1 vol point", usd(A.vega), TR.vega, 0)}</table>`;
+  const greeks = `<table class="qt-tbl qt-otbl"><tr><th>ATM straddle ${num(A.strike, 0)}, one contract</th><th>Ours</th><th title="Tradier's Greeks use its own spot price, not ours">Tradier${isFinite(trAt) ? ` <span class="qt-dim">${esc(tmET(trAt))} ET</span>` : ""}</th></tr>${gh("Price", usd(A.price), `<span title="Tradier gives Greeks and implied vols, not a model price">n/a</span>`)}${gh("IV (call / put)", `${num(100 * A.iv, 1)}% <span class="qt-dim">${num(100 * A.iv_call, 1)} / ${num(100 * A.iv_put, 1)}</span>`, trIv)}${g("Delta per point", num(A.delta, 2), TR.delta, 2)}${g("Gamma per point²", num(A.gamma, 3), TR.gamma, 3)}${g("Theta, 1 day", usd(A.theta), TR.theta, 0)}${g("Vega, 1 vol point", usd(A.vega), TR.vega, 0)}</table><div class="qt-meta">Tradier: its own spot and time.</div>`;
   const ty = (n, s) => `<tr><td>${n} ${num(Math.abs(s.dF), 0)} pts</td><td>${usd(s.taylor)}</td><td>${usd(s.exact)}</td><td>${usd(s.error)}</td></tr>`;
   const taylor = `<table class="qt-tbl qt-otbl"><tr><th>Next day, forward ±1σ</th><th>Δ·dS + ½Γ·dS² + Θ</th><th>Full repricing</th><th>Taylor error</th></tr>${ty("Up", T.up)}${ty("Down", T.down)}</table>`;
   const worst = R.reduce((a, r) => Math.abs(r.parity_gap) > Math.abs(a.parity_gap) ? r : a, R[0]);
@@ -2931,9 +2936,11 @@ function renderTrack(){
   const lastGraded = trk.sessions ? trk.sessions.filter(s => s.status === "graded" && (trkM === "ALL" || s.market === trkM)).map(s => s.session).sort().pop() : null;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
   // every card's numbers name the sessions they come from (site sweep, 13 Dec 2026: the range was only in the top card)
-  trkSpan = trk.started && lastGraded ? ` · ${sday(trk.started)} – ${sday(lastGraded)}` : "";
+  // (from the first live one: the rebuilt sessions before it are counted apart, 23 Dec 2026)
+  const firstLive = (trk.sessions || []).filter(s => s.status === "graded" && !s.rebuilt && (trkM === "ALL" || s.market === trkM)).map(s => s.session).sort()[0] || trk.started;
+  trkSpan = firstLive && lastGraded ? ` · ${sday(firstLive)} – ${sday(lastGraded)}` : "";
   $("trkKpis").innerHTML =
-    kpi("Sessions graded live", num(n, 0), trk.started ? `${esc(sday(trk.started))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
+    kpi("Sessions graded live", num(n, 0), firstLive ? `${esc(sday(firstLive))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
@@ -2971,7 +2978,7 @@ function renderTrack(){
     ${row("Call wall held when touched", S.call_wall.held, `Reached on ${S.call_wall.touched.k} of ${S.call_wall.touched.n} sessions with a wall above.`)}
     ${row("Put wall held when touched", S.put_wall.held, `Reached on ${S.put_wall.touched.k} of ${S.put_wall.touched.n} sessions with a wall below.`)}
     ${row("Walls held vs plain levels", wh, !wb && wh.n ? "plain levels unavailable" : wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.")}
-    ${row("Walls held to within 5%", ws, !sb && ws && ws.n ? "plain levels unavailable" : sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. A strict test: any price level rarely passes<span class="note">. Held = at its worst, price went no more than 5% of the expected move past the wall, all session. The row above asks only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.")}
+    ${row("Walls held to within 5% of the expected move", ws, !sb && ws && ws.n ? "plain levels unavailable" : sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. A strict test: any price level rarely passes<span class="note">. Held = at its worst, price went no more than 5% of the expected move past the wall, all session. The row above asks only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.")}
     ${row("Traded through zero gamma", S.zg_crossed, "")}
     ${row("Bias direction right", S.bias, `${biasVerdict} always picking the more common direction: ${pct(bi.baseline)}<span class="note"> Neutral days are not graded.</span>`)}
     ${row("Base case beat \"no change\"", S.target_beat, `<span class="note">The close was nearer the base-case target than to the price the plan was made at.</span>`)}
@@ -2991,7 +2998,7 @@ function renderTrack(){
     return `<span title="${at}: ${w.held ? "closed on the plan's side" : "closed beyond it"}${x == null ? "" : `; at worst ${num(100 * x, 1)}% of the expected move through it`}"><span class="${w.held ? "good" : "bad"}">${w.held ? "held" : "broke"}</span>${past}</span>`; };
   const yes = (v, a = "yes", b = "no") => v == null ? `<span class="dim">-</span>` : v ? `<span class="good">${a}</span>` : `<span class="bad">${b}</span>`;
   const srcTd = s => `<td class="dim trk-ch" title="${esc(trk.names[s.source] || s.source)}">${esc((trk.names[s.source] || s.source).split(" ")[0])}</td>`;
-  $("trkLog").innerHTML = ss.length ? `<table class="trk-table"><tr><th>Session</th><th>Mkt</th><th>Plan</th><th>Ref</th><th>±EM</th><th>Close</th><th>In band</th><th title="Held or broke at the close; then the furthest price went through it, in % of the expected move">Call wall</th><th title="Held or broke at the close; then the furthest price went through it, in % of the expected move">Put wall</th><th>Bias</th><th class="trk-ch">Chain</th><th></th></tr>${ss.map(s => {
+  $("trkLog").innerHTML = ss.length ? `<table class="trk-table"><tr><th>Session</th><th>Mkt</th><th>Plan</th><th>Ref</th><th>±EM</th><th>Close</th><th>In band</th><th title="Held or broke at the close; then the furthest price went through it, in % of the expected move">Call wall, at close</th><th title="Held or broke at the close; then the furthest price went through it, in % of the expected move">Put wall, at close</th><th>Bias</th><th class="trk-ch">Chain</th><th></th></tr>${ss.map(s => {
     const p = s.plan, o = s.outcome, day = new Date(s.session + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
     // the weekday folds away in a narrow window (900 px: the log was 689 px in 636, sweep L6); the date stays
     const dayTd = `<td title="${esc(day)}"><span class="trk-wd">${esc(day.split(", ")[0])}, </span>${esc(day.split(", ").slice(1).join(", "))}</td>`;
@@ -4258,7 +4265,7 @@ function renderPlan(w){
   const rows = [
     C1 != null && [`Above ${top}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1` + (C2o != null ? `; next call level ${p(C2o)}` : ""), here === "above"],
     C1 != null && F != null && C1 > F && [`Between ${fl} ${p(F)} and C1 ${p(C1)}`, `positive ${g0}gamma: modeled hedging leans against moves`, here === "upper"],
-    P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: hedging follows moves` + (P2 != null ? `; next below P1 ${p(P2)}` : ""), here === "lower"],
+    P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: modeled hedging follows moves` + (P2 != null ? `; next below P1 ${p(P2)}` : ""), here === "lower"],
     P1 != null && [`Below ${bot}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1` + (P2o != null ? `; next put level ${p(P2o)}` : ""), here === "below"],
   ].filter(Boolean);
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
@@ -4281,7 +4288,7 @@ function renderPlan(w){
     <div class="plan-kv"><span>Regime</span><b style="color:${R[1]}">${R[0]}</b><span>Price${refAt(s.ref_time)}</span><b class="m">${num(ref, 2)}</b>
       <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1, most gamma${(X.nearest || {}).label ? " " + esc(X.nearest.label) : ""}</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
     <div class="plan-sc">${rows.map(([when, what, here]) => `<div class="${here ? "here" : ""}"><b>${esc(when)}</b><span>${esc(what)}</span>${here ? `<em>price ${old || review ? "was" : "is"} here</em>` : ""}</div>`).join("")}</div>
-    ${usd.length ? `<div class="plan-ev"><span class="eyebrow">Data today (ET)</span>${usd.map(e => `<span class="${e.impact === "High" ? "hi" : ""}">${esc(new Date(e.time).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"}))} ${esc(e.title)}</span>`).join("")}</div>` : ""}
+    ${usd.length ? `<div class="plan-ev"><span class="eyebrow">Data today (ET)</span>${usd.map(e => `<span class="${e.impact === "High" ? "hi" : ""}">${esc(new Date(e.time).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"}))} ${esc(e.title)}</span>`).join("")}</div>` : !old && noCal() ? `<div class="plan-ev"><span class="eyebrow">Data today (ET)</span><span>calendar unavailable</span></div>` : ""}
     ${earn.length ? `<div class="plan-ev"><span class="eyebrow">Earnings ahead</span>${earn.map(r => `<span>${esc(r.symbol)} ${esc(earnTxt(r.earnings))}: ±${num(r.earn_move.pct, 1)}% ≈ ±${num(Math.abs(r["earn_pts_" + k]), 0)} ${esc(market)} pts</span>`).join("")}</div>` : ""}
     ${P1 != null && P1 > ref ? `<div class="expl">${old || review ? `P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.` : `P1 ${p(P1)} is above the price: the first expiry's most negative-gamma strike is now above it.`}</div>` : ""}${C1 != null && C1 < ref ? `<div class="expl">${old || review ? `C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.` : `C1 ${p(C1)} is below the price: the first expiry's most positive-gamma strike is now below it.`}</div>` : ""}
     ${nearLevels(w, ref)}
@@ -4418,7 +4425,7 @@ async function loadCockpit(){
   const want = market;
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; }
-  catch(e){ $("ckMsg").textContent = "Chart unavailable: " + offline(e); $("ckMsg").hidden = false; }
+  catch(e){ $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
   if(want === market && data) renderCockpit();
 }
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
@@ -4554,7 +4561,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line){       // to: t
     ${fl.map(x => mk(x[0], "rg", `${tmET(x[0] * 1000)} ET price crossed zero gamma (${x[1] > 0 ? "above" : "below"})`)).join("")}</svg>
     <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time; arrow keys step a minute, Shift 15 minutes">
       <span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost${ckReplay == null ? " ck-off" : ""}" id="ckLive">Back to live</button>
-      <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
+      <span class="ck-tag">${noCal() ? "calendar unavailable" : `${ev.length} high-impact release${ev.length === 1 ? "" : "s"}`} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
 }
 let ckRpRaf = 0;
 function ckWire(){
@@ -4606,7 +4613,7 @@ function ckMission(){
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `quote, delayed · ${esc(tmET(Date.parse(q.time)))} ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big">${num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"} ${sz == null ? "" : ckSg(sz, 2) + "σ"}</b></div>
       ${rows.map(x => `<div class="ck-row ${x.state}"><span class="ck-n">${esc(x.name)}</span><span class="ck-d">${ckSg(x.pts, 0)} pts · ${ckSg(x.sig, 2)}σ</span><b class="ck-p">${num(x.p, 0)}</b></div>`).join("")}
-      <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET</span></div>`;
+      <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET${emWindow(em) ? " · σ " + emWindow(em) : ""}</span></div>`;
   }).join("");
 }
 
@@ -4838,7 +4845,7 @@ function ckRender(){
   const [hiE, loE] = planEdges(P.C1, P.P1, F), fl = P.flip != null ? "Flip" : "ZG", g0 = P.flip != null ? "0DTE " : "";
   const zones = [[P.C1 != null, "above", `Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1`],
     [P.C1 != null && F != null && P.C1 > F, "upper", `${fl} ${p0(F)} – C1 ${p0(P.C1)}`, `positive ${g0}gamma: modeled hedging leans against moves`],
-    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: hedging follows moves`],
+    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: modeled hedging follows moves`],
     [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1`]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
       <span class="sub">${fr ? "the levels the track record grades" : `latest reading, ${asof} ET`}</span></div>

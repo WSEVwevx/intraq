@@ -119,11 +119,11 @@ class Times(unittest.TestCase):
         self.assertIn('Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>', JS)
 
     def test_track_record_cards_name_their_sessions(self):
-        self.assertIn('trkSpan = trk.started && lastGraded ? ` · ${sday(trk.started)} – ${sday(lastGraded)}` : "";', JS)
+        self.assertIn('trkSpan = firstLive && lastGraded ? ` · ${sday(firstLive)} – ${sday(lastGraded)}` : "";', JS)
         for sub in ("trkScoreSub", "trkMoveSub", "trkSplitSub"):
             line = next(l for l in JS.splitlines() if f'$("{sub}").textContent = ' in l and "trkSpan" in l)
             self.assertIn("${trkSpan}", line)
-        self.assertLess(JS.index("trkSpan = trk.started"), JS.index("renderTrackMoves(live); renderTrackSplit(live);"))
+        self.assertLess(JS.index("trkSpan = firstLive"), JS.index("renderTrackMoves(live); renderTrackSplit(live);"))
 
     def test_points_contribution_names_the_day(self):
         self.assertIn('scrLive ? "Points contribution today" : `Points contribution, ${lastDay}`', JS)

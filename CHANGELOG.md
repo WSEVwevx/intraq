@@ -59,6 +59,12 @@ pull request on GitHub (WSEVwevx/intraq).
 - When one source failed, its page could throw an error (Indicator), show nine empty cards (Alpha Ledger) or lose the last
   good copy (News, Posts). Now the good copy stays and the card says its last refresh failed; the macro cards, Alpha Ledger
   and Briefings kept an old copy without a word before. (#333)
+- With no calendar, News said "No events this week" and the Cockpit "0 high-impact releases". Both, and the plan on Levels,
+  now say the calendar is unavailable. (#333)
+- A failed card said "Showing the 1:48 AM ET numbers" with nothing to show. Only the levels' own banner says that now. (#333)
+- Alpha Ledger: "Sessions graded live" gave the date of the first rebuilt session (21 Oct); it now gives the first live one,
+  27 Oct for NQ. (#333)
+- Big trader positioning called a net short "very long for them" when it was only smaller than usual. (#333)
 - The Cockpit threw an error in the first moments after a start, before the first levels. (#333)
 - Live table, "Key levels": the price row was squashed at the bottom; it is back in its place between the levels. (#333)
 - Cockpit with both markets side by side showed "+γ" in blue for a market with no clear regime. (#333)

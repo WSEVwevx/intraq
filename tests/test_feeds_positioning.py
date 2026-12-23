@@ -26,7 +26,7 @@ class TestPositioning(unittest.TestCase):
         s = pos.summarize("ES", pos.parse_rows(rows(nets)))
         lev, asset = s["groups"]
         self.assertEqual(s["asof"], "2026-10-27")
-        self.assertEqual((lev["net"], lev["change"], lev["rank"], lev["label"]), (-461, 1, 100, "very long for them"))
+        self.assertEqual((lev["net"], lev["change"], lev["rank"], lev["label"]), (-461, 1, 100, "much less short than usual"))
         self.assertEqual((asset["net"], asset["rank"], asset["label"]), (461, 0, "very short for them"))
         self.assertEqual(lev["pct_oi"], -46.1)
 
