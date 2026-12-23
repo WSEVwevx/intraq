@@ -208,7 +208,7 @@ class Page(unittest.TestCase):
 
     def test_unavailable_says_why(self):
         self.assertIn("Unavailable: ${esc(k.why)}.", CK)
-        self.assertIn("Chart unavailable: ", CK)
+        self.assertIn('"Chart: " + offline(e)', CK)
 
 class ClockCard(unittest.TestCase):
     """The charm clock card: in the page, rendered from the mapped clock, its height reserved, its help written."""

@@ -96,12 +96,13 @@ class Page(unittest.TestCase):
         at = JS.index("const offline =")
         run = "const STATIC = false, lastGood = () => '2:15 PM'; globalThis.window = globalThis;" \
               "globalThis.pageError = e => e.message !== 'Failed to fetch';" + JS[at:JS.index('Retrying by itself.";', at) + 21] + \
-              "console.log(offline(new Error('d is null'))); console.log(offline(new Error('Failed to fetch'))); console.log(offline());"
+              "console.log(offline(new Error('d is null'))); console.log(offline(new Error('Failed to fetch'), true)); console.log(offline(null, true)); console.log(offline(new Error('Failed to fetch')));"
         got = subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertIn("(d is null). What is on screen may be old.", got[0])
         self.assertNotIn("2:15", got[0])
         self.assertIn("Showing the 2:15 PM ET numbers.", got[1])
         self.assertEqual(got[1], got[2])
+        self.assertNotIn("2:15", got[3])                    # one card failed: the levels' time says nothing about it
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_what_is_sent_and_what_is_not(self):
