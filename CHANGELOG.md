@@ -17,7 +17,7 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ### Changed
 - The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
-  for 176 updates, so two copies of the app could not be told apart. (#333)
+  for 176 updates, so two copies of the app could not be told apart. (#332)
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
   joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
   before rebuilt, by a rule that never looks at the result. The headline, the Edge tests, the hit rates beside the
