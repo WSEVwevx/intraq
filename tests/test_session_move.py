@@ -3,7 +3,7 @@ import json
 import math
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from gexsys import marketcal, session_move
