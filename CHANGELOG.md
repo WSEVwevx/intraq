@@ -89,6 +89,7 @@ pull request on GitHub (WSEVwevx/intraq).
 - Quant, Level odds (definition v11): the live chances use the same move. At 1:44 PM ET NQ's 27,975 read 21% to be touched
   by the close; today's options gave 1%. The odds at the plan and the record are unchanged; "Levels through the day" still
   tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
+- Live table, light theme: the largest net-gamma number and the level chips read below 4.5:1 on tinted rows. (#351)
 - Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
   engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from
   Christmas Eve's half day, while the 9:30 AM plan had ±315. The calculation is unchanged. (#349)
