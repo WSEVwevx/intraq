@@ -60,6 +60,15 @@ class Recorder(unittest.TestCase):
         again.record(q())
         self.assertEqual(len(self.lines()), 1)
 
+    def test_a_line_cut_off_by_a_power_loss_hides_no_other(self):
+        self.p.record(q("one"))
+        with open(self.dir / "page-errors.jsonl", "a", encoding="utf-8") as f:
+            f.write('[1]\n{"day": "2026-12-2')
+        self.p.record(q("two"))
+        got = self.make().sources()[0]["detail"]
+        self.assertIn("2 different today", got)
+        self.assertIn("two", got)
+
     def test_a_loop_cannot_fill_the_disk_and_a_long_text_is_cut(self):
         for i in range(MAX_A_DAY + 20):
             self.p.record(q(m=f"e{i}\n" + "y" * 5000))
@@ -81,7 +90,18 @@ class Page(unittest.TestCase):
     def test_every_card_that_catches_a_failure_reports_it(self):
         bad = [x.strip()[:90] for x in JS.splitlines() if re.search(r"catch\(e\).*\boffline\(\)", x)]
         self.assertEqual(bad, [])
-        self.assertIn("pageError(e)", JS[JS.index("const offline ="):][:200])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_fault_never_claims_a_time_for_the_screen(self):
+        at = JS.index("const offline =")
+        run = "const STATIC = false, lastGood = () => '2:15 PM'; globalThis.window = globalThis;" \
+              "globalThis.pageError = e => e.message !== 'Failed to fetch';" + JS[at:JS.index('Retrying by itself.";', at) + 21] + \
+              "console.log(offline(new Error('d is null'))); console.log(offline(new Error('Failed to fetch'))); console.log(offline());"
+        got = subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertIn("(d is null). What is on screen may be old.", got[0])
+        self.assertNotIn("2:15", got[0])
+        self.assertIn("Showing the 2:15 PM ET numbers.", got[1])
+        self.assertEqual(got[1], got[2])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_what_is_sent_and_what_is_not(self):
@@ -95,13 +115,16 @@ globalThis.fetch = (u, o) => { sent.push([decodeURIComponent(u), o.method, o.hea
 on.error({message: "x is not defined", filename: "http://127.0.0.1:8765/assets/app.js", lineno: 7, colno: 3, target: window});
 on.error({target: {tagName: "SCRIPT", getAttribute: k => k === "src" ? "assets/app.js" : null}});
 on.unhandledrejection({reason: new TypeError("Failed to fetch")});
+on.unhandledrejection({reason: new TypeError("network error")});
 on.unhandledrejection({reason: Object.assign(new Error("stopped"), {name: "AbortError"})});
 on.error({message: "ResizeObserver loop completed with undelivered notifications.", target: window});
 const e = new TypeError("d is null"); e.stack = "TypeError: d is null\\n at f (http://127.0.0.1:8765/assets/app.js:99:12)"; pageError(e);
-const said = [pageError(new TypeError("Failed to fetch")), pageError(null), host === "127.0.0.1" || pageError(e)];
-if(said.join() !== "false,false,true") throw new Error("said " + said);
+const said = [pageError(new TypeError("Failed to fetch")), pageError(null)];
+if(said.join() !== "false,false") throw new Error("said " + said);
 console.log(JSON.stringify(sent));
-for(let i = 0; i < 100; i++) pageError(new Error("loop" + i)); console.log(sent.length);
+const t0 = Date.now(); let t = Math.ceil(t0 / 60000) * 60000; Date.now = () => t; sent.length = 0;
+for(let i = 0; i < 100; i++) pageError(new Error("loop" + i));
+t += 60000; pageError(new Error("still broken")); console.log(sent.length);
 """
         out = lambda host: subprocess.run(["node", "-e", run, host], capture_output=True, text=True, check=True).stdout.split("\n")
         got = out("127.0.0.1")
@@ -109,7 +132,7 @@ for(let i = 0; i < 100; i++) pageError(new Error("loop" + i)); console.log(sent.
             ["/api/page-error?m=x is not defined&at=app.js:7:3&page=levels", "POST", "1"],
             ["/api/page-error?m=could not load assets/app.js&at=&page=levels", "POST", "1"],
             ["/api/page-error?m=d is null&at=app.js:99:12&page=levels", "POST", "1"]])
-        self.assertEqual(got[1], "50")                                       # a page in a loop stops sending
+        self.assertEqual(got[1], "21")                    # a loop sends 20 a minute; one that lasts is sent again
         self.assertEqual(out("wsevwevx.github.io")[:2], ["[]", "0"])          # the hosted page never sends
 
 

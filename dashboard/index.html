@@ -14,12 +14,12 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 </script>
 <script>/* a script error is recorded on this PC only (gexpro/page_errors.py); before every other file, to see it fail */
 (function(){
-  var sent = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|NetworkError|Load failed|ResizeObserver loop/.test(e.message || e); }   /* a restart of the app, not a fault in the page */
+  var sent = 0, minute = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|network ?error|Load failed|ResizeObserver loop/i.test(e.message || e); }   /* a restart of the app, not a fault in the page */
   window.pageError = function(e, at){          /* true: a fault in the page or its data, not a lost connection */
-    if(usual(e)) return false;
-    if(!here || sent >= 50) return true;
-    sent++;
+    if(!here || usual(e)) return false;
+    var now = Math.floor(Date.now() / 60000); if(now !== minute){ minute = now; sent = 0; }
+    if(++sent > 20) return true;               /* a loop: 20 a minute say enough, and an error that lasts is still sent */
     var p = "start"; try { p = page; } catch(x) {}
     var w = at || (/[^\/\s(]+\.(js|html)[^\s)]*:\d+:\d+/.exec(e.stack || "") || [""])[0];
     fetch("/api/page-error?m=" + encodeURIComponent(String(e.message || e).slice(0, 300)) + "&at=" + encodeURIComponent(w.slice(0, 120)) + "&page=" + encodeURIComponent(p),

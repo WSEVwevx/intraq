@@ -34,8 +34,10 @@ if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) =
 // a failure says what failed, what is still on screen, and that the page is retrying
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 // (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
-const offline = e => (e && window.pageError && pageError(e) ? `This card failed, not the connection (${String(e.message || e).slice(0, 80)}). `
-  : STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
+// after a fault the newest data may be loaded but not drawn, so its time is not claimed for what is on screen
+const offline = e => e && window.pageError && pageError(e)
+  ? `Drawing this failed, not the connection (${String(e.message || e).slice(0, 80)}). What is on screen may be old. Retrying by itself.`
+  : (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
 const stateHtml = (kind, title, text) => `<div class="state ${kind}"><i></i><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
 

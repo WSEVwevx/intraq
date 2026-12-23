@@ -46,15 +46,20 @@ class PageErrors:
         if day != self.day:
             self.day, self.seen = day, {}
             try:
-                for line in self.path.read_text(encoding="utf-8").splitlines():
+                lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except FileNotFoundError:
+                lines = []
+            except OSError as e:
+                lines = []
+                log.warning("page errors: the file could not be read (%s)", e)
+            for line in lines:
+                try:
                     r = json.loads(line)
-                    if r.get("day") == day:
+                    if r["day"] == day:
                         t = datetime.fromisoformat(r["at"])
                         self.seen[(r["message"], r["where"])] = [1, t, t, r["page"]]
-            except FileNotFoundError:
-                pass
-            except (OSError, ValueError, KeyError, TypeError) as e:
-                log.warning("page errors: the file could not be read (%s)", e)
+                except (ValueError, KeyError, TypeError):       # a line cut off by a power loss
+                    continue
         return day
 
     def record(self, q: dict) -> tuple[int, dict]:
@@ -74,8 +79,9 @@ class PageErrors:
             log.warning("page error on %s: %s (%s)", page or "?", m, at or "?")
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
+                cut = self.path.exists() and not self.path.read_bytes().endswith(b"\n")
                 with open(self.path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"day": day, "at": now.isoformat(), "page": page, "message": m, "where": at}) + "\n")
+                    f.write(("\n" if cut else "") + json.dumps({"day": day, "at": now.isoformat(), "page": page, "message": m, "where": at}) + "\n")
                 self.failed = None
             except OSError as e:
                 self.failed = f"{type(e).__name__}: {e}"[:120]
