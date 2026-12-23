@@ -1,4 +1,5 @@
 """tools/merge_deploy.py (decision 001, C4): the quiet window, the next lane and the built commit. No gh calls."""
+import subprocess
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -28,6 +29,25 @@ class QuietWindow(unittest.TestCase):
     def test_no_window_on_closed_days(self):
         self.assertFalse(md.in_quiet_window(et("2026-11-26T11:00")))   # Thanksgiving
         self.assertFalse(md.in_quiet_window(et("2026-11-28T11:00")))   # Saturday
+
+
+class Waiting(unittest.TestCase):
+    def test_a_failed_github_call_is_tried_again(self):
+        answers = [subprocess.CalledProcessError(1, "gh", stderr="HTTP 502"), None, "success"]
+
+        def check():
+            got = answers.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            return got
+        self.assertEqual(md.wait("x", check, 60, 0), "success")
+        self.assertEqual(answers, [])
+
+    def test_a_failure_that_lasts_is_named(self):
+        def check():
+            raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 502")
+        with self.assertRaisesRegex(SystemExit, "waiting for x; the last GitHub call failed: HTTP 502"):
+            md.wait("x", check, 0.05, 0)
 
 
 class Lanes(unittest.TestCase):
