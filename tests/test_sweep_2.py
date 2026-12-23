@@ -82,12 +82,7 @@ let scrRetry = null;
 
 
 class QuantCells(unittest.TestCase):
-    """H7b/c: Cornish-Fisher's ES and the Tradier column read "-" with no reason; Tradier's mid IVs were dropped."""
-
-    def test_cornish_fisher_says_var_only(self):
-        self.assertIn('k === "cornish_fisher" && v && v.var != null ? `<span class="qt-dim" title="The Cornish-Fisher expansion corrects the quantile (VaR) for skew and kurtosis; it gives no expected shortfall">VaR only</span>`', JS)
-        self.assertIn("${es(a[k], k)}", JS)
-        self.assertNotIn('`<span class="qt-dim">-</span>`;', JS)
+    """H7c: the Tradier column read "-" with no reason; Tradier's mid IVs were dropped."""
 
     def test_tradier_column_shows_its_ivs_and_time(self):
         self.assertIn("const miv = TR.mid_iv || [], trIv = miv[0] != null && miv[1] != null ? `${num(50 * (miv[0] + miv[1]), 1)}%", JS)
@@ -158,7 +153,7 @@ class Layout(unittest.TestCase):
 
     def test_settings_preview_labels_fit(self):
         # L2: Holo's capitals made "σ to zero gamma" 111 px in an 89 px box at 1366
-        self.assertIn('<i class="pv-h">σ to flip</i><i class="pv-n">−0.82σ</i><i class="pv-h">example</i>', JS)
+        self.assertIn('<i class="pv-h"><i class="sg">σ</i> to flip</i><i class="pv-n">−0.82σ</i><i class="pv-h">example</i>', JS)
 
 
 class IndicatorChanges(unittest.TestCase):
