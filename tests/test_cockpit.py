@@ -76,6 +76,12 @@ class NewestPrice(unittest.TestCase):
         self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "true")}, "rth")])')["price"], 27898.46)
         self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "false")}, "rth")])')["price"], 7368.5)
 
+    def test_mission_control_without_a_dated_price_stays_in_futures_prices(self):
+        # the index price measured against levels in futures prices would be off by the whole basis (about 290 NQ points)
+        js = (Path(__file__).resolve().parent.parent / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        body = js[js.index("function ckMission("):]
+        self.assertIn("px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;", body[:body.index("\n}")])
+
     def test_nothing_on_hand_and_no_mapping(self):
         self.assertIsNone(run('ckNewest([null, undefined, {price: null, t: 5}, {price: 3, t: NaN}])'))
         self.assertIsNone(run('ckNewest([ckPassPrice({mapped: null, summary: {ref_time: "2026-12-23T14:40:03Z"}}, "rth")])'))
