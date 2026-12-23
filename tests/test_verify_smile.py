@@ -179,5 +179,15 @@ class EndToEnd(unittest.TestCase):
         self.assertGreater(bad, 0)
 
 
+class LastSession(unittest.TestCase):
+    def test_a_day_yahoo_lists_without_its_close_is_still_a_session(self):
+        """23 Dec 2026, 3 AM: Yahoo listed 22 Dec with an empty close, so the recount used 21 Dec and cried differences."""
+        raw = json.loads(chart({date(2026, 12, 21): 7349.16, date(2026, 12, 22): 7318.07}))
+        raw["chart"]["result"][0]["indicators"]["quote"][0]["close"][-1] = None
+        raw = json.dumps(raw).encode()
+        self.assertEqual(V.VM.sessions_in(raw), [date(2026, 12, 21), date(2026, 12, 22)])
+        self.assertEqual(list(V.VM.bars(raw)), [date(2026, 12, 21)])
+
+
 if __name__ == "__main__":
     unittest.main()

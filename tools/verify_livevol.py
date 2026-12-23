@@ -239,7 +239,7 @@ def engine(raw, ticks, now, cfg_path, idx):
 
 
 def compare(raw, ticks, now):
-    sessions = sorted(VM.bars(raw["^GSPC_1mo"]))
+    sessions = VM.sessions_in(raw["^GSPC_1mo"])
     ivf = {idx: VM.vols(raw, idx, sessions, now)[0] for idx in ("SPX", "NDX")}
     live, stats = live_smiles(ticks, now, ivf)
     bad = 0

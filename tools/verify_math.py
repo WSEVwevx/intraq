@@ -63,6 +63,14 @@ def bars(raw):
     return {datetime.fromtimestamp(t, z).date(): round(c, 2) for t, c in zip(r["timestamp"], r["indicators"]["quote"][0]["close"]) if c}
 
 
+def sessions_in(raw):
+    """The days a Yahoo daily chart lists, a day whose close is still empty included: overnight Yahoo can list the last
+    session without its close for hours (22 Dec 2026), and it was a session all the same."""
+    r = json.loads(raw)["chart"]["result"][0]
+    z = ZoneInfo(r["meta"]["exchangeTimezoneName"])
+    return sorted({datetime.fromtimestamp(t, z).date() for t in r["timestamp"]})
+
+
 def close_at(d):
     return datetime.combine(d, EARLY.get(d, time(16, 0)), NY)
 
@@ -141,7 +149,7 @@ def legs_of(text, key, now, ivf):
 
 
 def independent(raw, idx, etf, now):
-    sessions = sorted(bars(raw["^GSPC_1mo"]))
+    sessions = sessions_in(raw["^GSPC_1mo"])
     ivf, vd = vols(raw, idx, sessions, now)
     S = json.loads(raw[YSYM[idx]])["chart"]["result"][0]["meta"]["regularMarketPrice"]
     Se = json.loads(raw[YSYM[etf]])["chart"]["result"][0]["meta"]["regularMarketPrice"]
