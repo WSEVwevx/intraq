@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from gexpro import health, trade_stream as ts, tradier_archive
+from gexpro import trade_stream as ts, tradier_archive
 from gexsys import marketcal
 from gexsys.providers import tradier_raw
 
@@ -198,19 +198,44 @@ class Stream(Base):
 
     def test_a_silent_stream_in_the_session_is_dropped_but_not_at_night(self):
         self.saved_chain()
-        s = self.make([trade(), ts.QUIET_S + 1, None, trade()])
+        s = self.make([trade()] + [x for _ in range(10) for x in (10, None)] + [trade()])
         s.turn(0)
         self.assertIn("no message", s.why)
         self.clock.t = at("03:00:00").timestamp()
         self.saved_chain(at("02:50:00"))
-        s = self.make([ts.QUIET_S + 1, None, trade()])
+        s = self.make([x for _ in range(12) for x in (10, None)] + [trade()])
         s.turn(0)
-        self.assertIn("ConnectionResetError", s.why)                         # read on until the script ended
+        self.assertIn("ConnectionResetError", s.why)                         # two quiet minutes: read on until the script ended
+        self.saved_chain(at("03:00:00"))
+        s = self.make([x for _ in range(91) for x in (10, None)] + [trade()])
+        s.turn(0)
+        self.assertIn("no message for 900 s", s.why)
+        self.assertEqual(s.state["days"]["2026-12-22"]["on"][-1][1], s.state["days"]["2026-12-22"]["on"][-1][0])   # nothing heard
+
+    def test_time_asleep_is_a_gap_and_connects_again(self):
+        self.saved_chain()
+        s = self.make([30, trade(), 3600, None, trade()])
+        s.turn(0)
+        self.assertIn("slept", s.why)
+        self.assertEqual(len(self.lines()), 1)
+        a, b = (datetime.fromisoformat(x) for x in s.state["days"]["2026-12-22"]["on"][-1])
+        self.assertEqual((b - a).total_seconds(), 30)                        # not the hour asleep
+        self.clock.t = at("10:00:00").timestamp()
+        s = self.make([30, trade(), 3600, ConnectionResetError("gone")])     # the server's reset comes first
+        s.turn(0)
+        a, b = (datetime.fromisoformat(x) for x in s.state["days"]["2026-12-22"]["on"][-1])
+        self.assertEqual((b - a).total_seconds(), 30)
+
+    def test_waits_start_over_after_a_connection_that_lasted(self):
+        self.saved_chain()
+        self.assertEqual(self.make([50, trade(), 50, trade()]).turn(5), (1, ts.WAITS[0]))
+        self.clock.t = at("10:00:00").timestamp()
+        self.assertEqual(self.make([trade()]).turn(5), (6, ts.WAITS[-1]))
 
     def test_it_ends_with_the_option_day(self):
         self.clock.t = at("16:59:30").timestamp()
         self.saved_chain(at("16:30:00"))
-        s = self.make([trade(), 61, None])
+        s = self.make([trade()] + [x for _ in range(7) for x in (10, None)])
         self.assertEqual(s.turn(0), (0, 1.0))
         self.assertEqual(len(self.lines()), 1)
         self.assertEqual(s.turn(0), (0, 30.0))                               # and nothing is asked for afterwards
@@ -223,8 +248,12 @@ class Stream(Base):
         with mock.patch.object(s.raw, "save", return_value=None):
             s.flush(DAY, self.clock_now())
         self.assertEqual(self.lines(), [])
+        self.assertIn("could not be saved", s.row(self.clock_now())["error"])
         s.flush(DAY, self.clock_now())
         self.assertEqual(self.lines(), [trade()])
+        s.raw.failed = 1                                                     # it counts up for good; the row must not
+        s.handle(trade(), DAY, self.clock_now())
+        self.assertIsNone(s.row(self.clock_now())["error"])
 
     def clock_now(self):
         return datetime.fromtimestamp(self.clock.t, timezone.utc)
@@ -256,17 +285,15 @@ class Stream(Base):
 
 class Health(Base):
     def row(self, s, now):
-        r = s.row(now)
-        self.assertTrue(health.row_status(r, now) if hasattr(health, "row_status") else True)
-        return r
+        return s.row(now)
 
     def test_the_row_counts_trades_side_and_session_minutes(self):
         self.saved_chain()
-        s = self.make([trade(), trade(last="1.1"), 600, None])
+        s = self.make([trade()] + [60, trade(last="1.1")] * 10)
         s.turn(0)
         now = at("10:10:00")
         r = self.row(s, now)
-        self.assertIn("2 trades, side clear for 50% of their volume", r["detail"])
+        self.assertIn("11 trades, side clear for 9% of their volume", r["detail"])
         self.assertIn("10 of 40 session minutes connected", r["detail"])     # connected 10:00 to 10:10; open since 9:30
         self.assertIsNone(r["error"])                                        # down for seconds: a note
         self.assertIn("not connected", r["note"])

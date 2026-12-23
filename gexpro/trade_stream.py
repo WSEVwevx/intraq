@@ -38,7 +38,6 @@ from typing import Callable, Optional
 from gexsys import atomic, marketcal
 from gexsys.flow import root_of
 from gexsys.providers import tradier, tradier_raw
-from gexsys.providers.common import ETF_FOR
 from gexsys.providers.lse_stream import WebSocket
 
 log = logging.getLogger("gexpro.trade_stream")
@@ -56,7 +55,9 @@ PICK_S = 300
 FLUSH_S = 60
 AFTER_CLOSE = timedelta(hours=1)         # index options trade to 15 minutes after the close, SPX to an hour after
 LOOK_RTH, LOOK = timedelta(minutes=8), timedelta(minutes=75)     # how old a saved chain may be to choose from
-QUIET_S = 90                             # in the session: no message this long means the stream is dead
+QUIET_S, QUIET_NIGHT_S = 90, 900          # no message this long means the stream is dead: in the session, outside it
+ASLEEP_S = 60                            # a read returns within 10 s: a gap this long means the PC slept, and the connection with it
+GOOD_S = 60                              # a connection that lasted this long worked: the waits start over
 WAITS = (2.0, 5.0, 15.0, 60.0)           # between tries to connect
 REFUSED_S = 900.0
 KEEP_DAYS = 60                           # days of counts in the state file (the trades themselves are kept for good)
@@ -151,6 +152,9 @@ class TradeStream:
         self.down_since: Optional[datetime] = None
         self.why: Optional[str] = None
         self.last_event: Optional[datetime] = None
+        self.alive: Optional[datetime] = None        # when the open connection was last known to work
+        self.unsaved = False                         # the last flush left lines it could not write
+        self.lasted = 0.0                            # seconds the last connection worked
         self.started = False
         self._stop = threading.Event()
 
@@ -244,16 +248,17 @@ class TradeStream:
             if lines and self.raw.save(m, PATH, {"filter": "timesale", "lines": len(lines)}, 200, {},
                                        ("\n".join(lines) + "\n").encode("utf-8"), now) is not None:
                 self.buf[m] = []
+        self.unsaved = any(self.buf.values())
         day = self._day(d)
         if self.connected and day["on"]:
-            day["on"][-1][1] = now.isoformat()
+            day["on"][-1][1] = self.alive.isoformat()      # not `now`: the time asleep or cut off is a gap
         day["last"] = self.last_event.isoformat() if self.last_event else day["last"]
         self._save()
 
     # ------------------------------------------------------------------------------------------- the stream
     def stream(self, d: date) -> None:
         """One connection, until the option day ends, the app stops or it drops (then it raises)."""
-        now = self._now()
+        self.lasted, now = 0.0, self._now()
         self._pick(d, now)
         if not any(self.symbols.values()):
             raise OSError("no saved chain to choose the contracts from yet")
@@ -261,17 +266,23 @@ class TradeStream:
         ws = self.connect(STREAM_URL)
         try:
             self._subscribe(ws, sid, now)
-            self.connected, self.down_since, self.why = now, None, None
+            now = self._now()
+            self.connected, self.down_since, self.why, self.alive = now, None, None, now
             self._day(d)["on"].append([now.isoformat(), now.isoformat()])
-            heard = flushed = picked = now
+            heard = flushed = picked = looked = now
             while not self._stop.is_set():
                 text = ws.recv()
                 now = self._now()
+                quiet = QUIET_S if marketcal.session_state(now) == "RTH" else QUIET_NIGHT_S
                 if text is not None:
                     heard = now
                     self.handle(text, d, now)
-                elif marketcal.session_state(now) == "RTH" and (now - heard).total_seconds() > QUIET_S:
-                    raise OSError(f"no message for {QUIET_S} s in the session")
+                elif (now - looked).total_seconds() > ASLEEP_S:
+                    raise OSError("this PC slept")
+                elif (now - heard).total_seconds() > quiet:
+                    self.alive = heard
+                    raise OSError(f"no message for {quiet} s")
+                looked = self.alive = now
                 if (now - flushed).total_seconds() >= FLUSH_S:
                     self.flush(d, now)
                     flushed = now
@@ -281,8 +292,10 @@ class TradeStream:
                     picked = now
                     if self._pick(d, now):
                         self._subscribe(ws, sid, now)
+                    looked = self._now()                   # choosing took a moment: not a sleep
         finally:
             try:
+                self.lasted = (self.alive - self.connected).total_seconds() if self.connected else 0.0
                 self.flush(d, now)
             finally:
                 self.connected = None
@@ -306,6 +319,7 @@ class TradeStream:
         except Exception as e:                             # noqa: BLE001 - any drop connects again
             self.why = f"{type(e).__name__}: {e}"[:160]
             log.warning("trade stream: %s", self.why)
+            fails = 0 if self.lasted >= GOOD_S else fails
             return fails + 1, WAITS[min(fails, len(WAITS) - 1)]
 
     # ------------------------------------------------------------------------------------------- app component
@@ -353,7 +367,7 @@ class TradeStream:
         d = trade_day(now)
         rth = marketcal.session_state(now) == "RTH"
         error = note = None
-        if self.raw.failed and any(self.buf.values()):
+        if self.unsaved:
             error = f"trades could not be saved: {self.raw.last_error}"
         elif d and not self.connected:
             what = f"not connected: {self.why or 'connecting'}"
@@ -366,12 +380,12 @@ class TradeStream:
         detail = []
         if self.connected:
             detail.append(f"connected since {marketcal.clock(self.connected)} ET, {sum(map(len, self.symbols.values()))} contracts")
-        days = sorted(k for k, x in self.state["days"].items() if x["trades"])
+        days = sorted(k for k, x in dict(self.state["days"]).items() if x["trades"])      # copies: the stream's thread writes these
         if days:
             x = self.state["days"][days[-1]]
             tot: Counter = Counter()
-            for v in x["volume"].values():
-                tot.update(v)
+            for v in dict(x["volume"]).values():
+                tot.update(dict(v))
             clear = (tot["buy"] + tot["sell"]) / (sum(tot.values()) or 1)
             detail.append(f"{date.fromisoformat(days[-1]):%b %d}: {x['trades']:,} trades, side clear for {clear:.0%} of their volume")
             c = self.covered(date.fromisoformat(days[-1]), now)

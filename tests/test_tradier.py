@@ -523,6 +523,10 @@ class Tiers(unittest.TestCase):
         self.assertEqual(asked, [1000.0, 1305.0, 1610.0])
         down[0] = False
         self.assertEqual((both.fetch_snapshot("NDX").warnings, both.last_label), ([], "TRADIER"))
+        down[0] = True
+        t[0] += 61
+        both.fetch_snapshot("NDX")
+        self.assertEqual(asked[3:], [t[0]])                                 # not the backup from before Tradier's pass
 
     def test_the_worker_takes_the_providers_cadence(self):
         from tests.test_integration import synth_cfg

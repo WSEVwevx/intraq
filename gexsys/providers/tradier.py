@@ -730,6 +730,7 @@ class WithFallback:
         try:
             snap = self.primary.fetch_snapshot(source_key, max_dte, include_0dte)
             self.last_label, self.smile_info = LABEL, {}
+            self._backup.clear()                     # older than this pass now: the next failure asks for a new one
             return snap
         except ProviderError as e:
             call, t = (source_key, max_dte, include_0dte), self.clock()
