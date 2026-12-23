@@ -171,7 +171,7 @@ your browser, and the first visit follows your system setting.
 * **Quant** (`QNT`, this PC only): the odds of each level being touched, what 11 index option trades cost now, forecast
   against implied volatility, and the history behind them, each with its sample size.
 * **Sandbox** (`SBX`): your own screen, built from any card of the other pages.
-* **Settings** (`SET`): the look of the whole site.
+* **Settings** (`SET`): sound and pop-up alerts (`ALERTS`), and the look of the whole site.
 * **Market tape:** a scrolling strip across the top with real quotes for ES, NQ, SPX, NDX, Dow, Russell,
   VIX, the dollar index, the 10-year yield, gold, oil, BTC, ETH, SOL, NVDA, AAPL, MSFT and TSLA: price
   and change from the previous close (Yahoo Finance's public data; exchange prices delayed). Hover to
