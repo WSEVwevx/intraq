@@ -1458,13 +1458,15 @@ btMode       = (hasA and sA.bt != "") or (hasB and sB.bt != "")
 
 if barstate.isrealtime and not btMode
     if alApproach and approaching and cool(lastAp)
-        alert(syminfo.ticker + " within " + str.tostring(alApproachTicks) + " ticks of a GEX level (call " + ps(cwF) + " / put " + ps(pwF) + " / ZG " + ps(zgF) + ").", alert.freq_once_per_bar)
+        string an = math.abs(close - cwF) == nearest ? "the call wall " + ps(cwF) : math.abs(close - pwF) == nearest ? "the put wall " + ps(pwF) : "estimated zero gamma " + ps(zgF)
+        alert(syminfo.ticker + " is within " + str.tostring(alApproachTicks) + " ticks of " + an + " (price " + ps(close) + ").", alert.freq_once_per_bar)
         lastAp := timenow
     if alCross and crossedMajor and cool(lastCr)
-        alert(syminfo.ticker + " crossed a GEX wall (call " + ps(cwF) + " / put " + ps(pwF) + ").", alert.freq_once_per_bar)
+        float wl = xCW ? cwF : pwF
+        alert(syminfo.ticker + " crossed " + (close > wl ? "above" : "below") + " the " + (xCW ? "call" : "put") + " wall " + ps(wl) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
         lastCr := timenow
     if alZG and crossedZG and cool(lastZg)
-        alert(syminfo.ticker + " crossed estimated zero gamma " + ps(zgF) + ".", alert.freq_once_per_bar)
+        alert(syminfo.ticker + " crossed " + (close > zgF ? "above" : "below") + " estimated zero gamma " + ps(zgF) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
         lastZg := timenow
     // C1 / P1 / Ab1 touched, a new gamma zone, an IV band tagged
     float tolA = alApproachTicks * syminfo.mintick

@@ -33,6 +33,8 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- Indicator: an alert names the one level and what happened: "crossed above the call wall 28,266 (price 28,270)". It said
+  "crossed a GEX wall" and listed both. Paste the script again to get it. (#357)
 - Cockpit: the gauges are one slim strip under the chart, so the chart is about a quarter wider at 1920 px. The ladder's
   prices are larger and its calls and puts keep their colours. Level history: the wall prices line up. Quant: the large
   numbers are plain ink, since blue means positive gamma. (#356)

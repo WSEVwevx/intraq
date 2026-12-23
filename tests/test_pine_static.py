@@ -266,6 +266,11 @@ class TestAlertFixes(unittest.TestCase):
     display settings, open lines against another ranking, a second provider pasted twice."""
 
     def test_stale_levels_raise_only_the_stale_alert(self):
+        # each alert names its one level, the side price is now on and the price: never "a wall (call X / put Y)"
+        for text in ('" crossed " + (close > wl ? "above" : "below") + " the " + (xCW ? "call" : "put") + " wall " + ps(wl)',
+                     '" crossed " + (close > zgF ? "above" : "below") + " estimated zero gamma " + ps(zgF)', '" ticks of " + an + " (price "'):
+            self.assertIn(text, CODE)
+        self.assertNotIn("a GEX wall (call", CODE)
         for name in ("crossedMajor", "crossedZG", "approaching"):
             line = next(l for l in CODE.splitlines() if l.startswith(name))
             self.assertIn("not anyStale", line, name)
