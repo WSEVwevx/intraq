@@ -262,6 +262,24 @@ class WhenThingsFail(unittest.TestCase):
         self.assertEqual(b.js("news.events.length"), rows)
         self.assertIn("HTTP 500", b.js("document.querySelector('#newsFoot').textContent"))
 
+    def test_every_kept_copy_says_its_last_refresh_failed(self):
+        b = open_page(MAIN)
+        kept = {"macro": ("news", "loadMacro", "#macroSub", "#macro"), "alpha-ledger": ("track", "loadTrack", "#trkAsof", "#trkScore"),
+                "briefings": ("briefings", "loadBriefings", "#briefMeta", "#briefTitle")}
+        b.js("(window.asked = window.fetch, true)")
+        for route, (page, load, says, holds) in kept.items():
+            with self.subTest(route):
+                b.js("(window.fetch = asked, true)")
+                go(b, page)
+                b.js(f"{load}().then(() => true)")
+                before = b.js(f"document.querySelector('{holds}').textContent")
+                self.assertNotIn("refresh failed", b.js(f"document.querySelector('{says}').textContent"))
+                b.js(f"(window.fetch = u => String(u).startsWith('/api/{route}') ? Promise.resolve(new Response('{{}}', {{status: 500}})) : asked(u), {load}().then(() => true))")
+                self.assertIn("last refresh failed", b.js(f"document.querySelector('{says}').textContent"))
+                self.assertEqual(b.js(f"document.querySelector('{holds}').textContent"), before)
+                b.js(f"(window.fetch = asked, {load}().then(() => true))")
+                self.assertNotIn("refresh failed", b.js(f"document.querySelector('{says}').textContent"))
+
     def test_a_dead_service_is_said_and_the_last_numbers_stay(self):
         s = replay_fixture.Server(DAY, "--start", "09:55")
         self.addCleanup(s.close)

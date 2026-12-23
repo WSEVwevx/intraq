@@ -50,6 +50,8 @@ const offline = e => e && e.said ? `${e.said} ${lastGood() ? `Showing the ${last
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
 // an answer that says it failed (HTTP 500, 503) has none of the numbers a card reads: taken for data it left a card
 // loading for good, or threw. The card's own catch now gets the service's reason (22 Dec 2026)
+// a refresh failed and the last good copy is still on screen: the card says so, with the reason on hover
+const oldCopy = why => why ? `<b class="c-warn" title="${esc(why)}">last refresh failed, this is the copy before it</b>` : "";
 const okJson = async r => {
   if(r.ok) return r.json();
   const j = await r.json().catch(() => null), why = j && typeof j.why === "string" ? j.why.replace(/\.$/, "") : `the service answered with an error (HTTP ${r.status})`;
@@ -364,7 +366,7 @@ function renderPosts(){
 let brief = null, briefPick = "";                          // "" = the newest briefing
 async function loadBriefings(){
   try { brief = await okJson(await fetchFresh(API.briefings)); }
-  catch(e){ if(brief) return; $("briefSides").hidden = true; $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(e); return; }
+  catch(e){ if(brief){ brief = {...brief, offline: offline(e)}; renderBriefings(); return; } $("briefSides").hidden = true; $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(e); return; }
   $("briefSides").hidden = false;
   renderBriefings();
 }
@@ -471,6 +473,7 @@ function renderBriefings(){
     + (b.rebuilt ? `<span class="chip"><i class="dot warn"></i>Rebuilt after the open · not graded</span>`
       : b.late ? `<span class="chip" title="The app wasn't running at the scheduled time, so this was written when it started"><i class="dot warn"></i>Written late</span>` : "") + nxt
     + (b.indexes || []).map(x => `<span class="chip">${esc(x.name)} <b style="color:${x.pct > 0 ? "var(--good)" : x.pct < 0 ? "var(--bad)" : "inherit"}">${signed(x.pct, 1)}%</b></span>`).join("");
+  if(brief.offline) $("briefMeta").insertAdjacentHTML("beforeend", `<span class="chip">${oldCopy(brief.offline)}</span>`);
   if(b.sections) $("briefLead").innerHTML = b.sections.map(x => `<div class="bsec"><div class="eyebrow">${esc(x.title)}</div><p>${esc(x.text)}</p></div>`).join("");
   else if(isBrief2(b)) $("briefLead").textContent = b.rebuilt ? b.rebuilt.text : "";      // the cards and the calendar say it once
   else $("briefLead").textContent = nowWord(b.headline);
@@ -607,7 +610,7 @@ let macro = null, macroT = 0, macroTries = 0;
 async function loadMacro(){
   clearTimeout(macroT);
   try { macro = await okJson(await fetchFresh(API.macro)); }
-  catch(e) { macro = macro ? Object.assign(macro, {offline: true}) : {error: offline(e)}; }
+  catch(e) { macro = macro && !macro.error ? Object.assign(macro, {offline: offline(e)}) : {error: offline(e)}; }
   if(macro.refreshing && ++macroTries < 6) macroT = setTimeout(loadMacro, 4000); else macroTries = 0;    // read behind the page: ask again shortly
   if(page === "news") renderNews();
   if(page === "library") drawLive();
@@ -718,7 +721,7 @@ function renderNews(){
   };
   opt("impactF", impactF, [["high","High"],["med","High + Medium"],["all","All"]], "imp");
   opt("curF", curF, [["USD","USD"],["all","All currencies"]], "cur");
-  if(macro) $("macro").innerHTML = macroHtml(macro, Date.now());
+  if(macro){ $("macro").innerHTML = macroHtml(macro, Date.now()); $("macroSub").innerHTML = oldCopy(macro.offline); }
   $("hedgeLine").innerHTML = hedgeLine(Date.now());          // from the rules: shown even when the calendar feed fails
   if(!news){ return; }
   const now = Date.now(), evs = (news.events || []).filter(newsFilter);
@@ -1253,11 +1256,12 @@ function renderBias(w){
   const drift = b.target - ref, win = emWindow(((w.result.mapped || w.result.summary).extras || {}).expected_move);
   const side = {positive: "var(--pos)", negative: "var(--neg)"}[b.side] || "var(--ink3)";
   // the type of day counts only the distance to zero gamma, the regime also the size of net gamma: named only when both agree
-  const clear = !!b.side && String(b.side).toUpperCase() === w.result.summary.regime, dayWord = clear ? b.day_type : "No clear regime";
+  const clear = !!b.side && String(b.side).toUpperCase() === w.result.summary.regime, pivot = !b.side || b.side === "pivot",
+    dayWord = clear || pivot && w.result.summary.regime !== "INDETERMINATE" ? b.day_type : "No clear regime";
   $("biasCard").innerHTML = `<div class="eyebrow">${dayLab} (positioning model)${esc(refAt(w.result.summary.asof))}</div>
     <div class="bv-top">
       <div class="bv-call"><div class="regime"><span style="color:${clear ? side : "var(--ink3)"}">${esc(dayWord)}</span></div>
-        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : "The net gamma and the distance to zero gamma do not both point one way."}</div>
+        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : dayWord === b.day_type ? `Price is within 0.3 expected moves of zero gamma. The regime by net gamma: ${esc(regWord(w.result.summary.regime))}.` : "The net gamma and the distance to zero gamma do not both point one way."}</div>
         <div class="bv-day"><span>Direction lean</span><b style="color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"} ${b.bias}</b><span>${esc(String(b.confidence).toLowerCase())} confidence</span></div>
         ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(biasRecord())}</div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">
@@ -1897,7 +1901,7 @@ const HELP = {
     body: `<p>At every session, the levels from the <b>last calculation timestamped before 9:30 AM ET</b> are frozen as that day's plan: expected move, regime, walls, zero gamma, bias. After the close, the plan is graded against the index's open, high, low and close, and never changed.</p><p><b>One plan per session.</b> The option chain behind the plans has changed over time, so each session uses one plan by a fixed order, never by its result: a live plan before a rebuilt one, then ${STATIC ? "the first full chain, then the OCC estimate" : "the first full chain, then Tradier's, then the OCC estimate"}. The bar under the days shows which.</p><p><b>Rebuilt</b> plans were frozen late, from data saved before the open. They are counted apart, never in the headline figures.</p><p>Everything is in index points (NDX for NQ, SPX for ES), so the futures basis can't flatter or hurt the result. Small samples lie: the 95% range shows how uncertain each rate still is.</p>`,
     watch: ["The 95% range narrows as sessions add up", "Click a day in the strip for its 9:30 levels and what price did at each"]},
   track_scorecard: {title: "Scorecard", tldr: "Each claim the model makes, and how often it came true.",
-    body: `<p><b>Expected move:</b> a fair one-sigma band should contain the close about 68% of the time. Much more means the band is too wide; much less, too narrow.</p><p><b>Regime:</b> the model says negative-gamma sessions should range wider than positive-gamma ones, measured in expected moves.</p><p><b>Walls:</b> a wall is <i>touched</i> when price trades within 5% of an expected move of it, and <i>held</i> when the close stays on the near side.</p><p><b>Plain levels:</b> the same test on price levels with no options meaning, run on every session in the backtest history (SPX from 1990, NDX from 2009) at the same distances from price as the walls actually touched. A real wall should beat this. History uses the previous close and the 30-day vol index, so it is a close match, not an exact one.</p><p><b>Bias:</b> only Bullish and Bearish calls are graded, against the close vs the plan's price. Compare it with the baseline, which always picks the more common direction.</p>`},
+    body: `<p><b>Expected move:</b> a fair one-sigma band should contain the close about 68% of the time. Much more means the band is too wide; much less, too narrow.</p><p><b>Regime:</b> the model says negative-gamma sessions should range wider than positive-gamma ones, measured in expected moves.</p><p><b>Walls:</b> a wall is <i>touched</i> when price trades within 5% of an expected move of it, and <i>held</i> when the close stays on the near side. <b>Held to within 5%</b> is stricter: price may never go further past the wall than 5% of an expected move, at any time in the session. "64% past" in the table below is that furthest point.</p><p><b>Plain levels:</b> the same test on price levels with no options meaning, run on every session in the backtest history (SPX from 1990, NDX from 2001) at the same distances from price as the walls actually touched. A real wall should beat this. History uses the previous close and the 30-day vol index, so it is a close match, not an exact one.</p><p><b>Bias:</b> only Bullish and Bearish calls are graded, against the close vs the plan's price. Compare it with the baseline, which always picks the more common direction.</p>`},
   positioning: {title: "Big trader positioning", tldr: "How large funds were positioned in the E-minis, compared with their own last 3 years.", isnt: "Not dealer positioning: large funds in the CFTC's weekly report, which is days old when it comes out.",
     body: `<p>From the CFTC's weekly Traders in Financial Futures report. <b>Leveraged funds</b> are hedge funds and similar traders. <b>Asset managers</b> are pensions, mutual funds and insurers.</p><p><b>Net</b> is long contracts minus short contracts. <b>3-year rank</b> is the share of the last 3 years' reports with a lower net position: 90% means longer than 90% of the time. Read the rank, not the sign. Leveraged funds are often short ES as part of hedged trades, so a big short can be completely normal.</p><p>Extreme readings show how crowded a position is, not when it will turn. Positions are from Tuesday and published Friday.</p>`},
   track_moves: {title: "Daily move vs the expected band", tldr: "How far each session moved, measured in expected moves.",
@@ -1912,7 +1916,7 @@ const HELP = {
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.", isnt: "Not a test of the GEX levels: it grades the implied-volatility band, which has decades of history.",
-    body: `<p>Free history of option open interest doesn't exist, so the gamma levels can only be graded from the day INTRAQ started saving them. Implied volatility history does exist: <b>VIX</b> (S&P 500, since 1990) and <b>VXN</b> (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options.</p><p>Each session's band is: previous close × IV × √(calendar days ÷ 365), the same convention INTRAQ uses for its daily expected move.</p><p>It's a proxy. INTRAQ's own band uses the same-day expiration's IV, which is usually different from the 30-day VIX; free history of that IV does not exist. The Live record uses INTRAQ's actual band.</p><p><b>Why the band usually holds more than 68%</b>: option sellers are paid for taking risk, so implied moves tend to run larger than realized ones. When breaks lean down, falls were bigger than rises more often. The band counts calendar days, so a weekend counts as three days of risk; a band that holds more often after weekends means that count overstates weekend risk.</p>`},
+    body: `<p>Free history of option open interest doesn't exist, so the gamma levels can only be graded from the day INTRAQ started saving them. Implied volatility history does exist: <b>VIX</b> (S&P 500, since 1990) and <b>VXN</b> (Nasdaq-100, since 2001) are the 30-day implied vols of the same index options.</p><p>Each session's band is: previous close × IV × √(calendar days ÷ 365), the same convention INTRAQ uses for its daily expected move.</p><p>It's a proxy. INTRAQ's own band uses the same-day expiration's IV, which is usually different from the 30-day VIX; free history of that IV does not exist. The Live record uses INTRAQ's actual band.</p><p><b>Why the band usually holds more than 68%</b>: option sellers are paid for taking risk, so implied moves tend to run larger than realized ones. When breaks lean down, falls were bigger than rises more often. The band counts calendar days, so a weekend counts as three days of risk; a band that holds more often after weekends means that count overstates weekend risk.</p>`},
   backtest_year: {title: "Close inside the band, by year", tldr: "How often the next close stayed within one expected move, year by year.",
     body: `<p>The dashed line is 68.3%, what a perfectly fair one-sigma forecast would give. Bars above it are years where implied vol overstated the moves, which is the usual case. Dips mark stressed years, when realized moves caught up with implied ones. Faded bars are partial years (the first and the current one).</p>`},
   backtest_dist: {title: "Size of the daily move", tldr: "Every day's close-to-close move measured in expected moves.",
@@ -2392,7 +2396,7 @@ $("libSearch").addEventListener("input", renderLibrary);
 let trk = null, trkM = (EMBED && EMBED.m) || store.get("gex.trkm", "ALL"), btM = (EMBED && EMBED.m) || store.get("gex.btm", "ES");
 async function loadTrack(){
   try { trk = await okJson(await fetchFresh(API.track)); }
-  catch(e){ trk = trk || {error: offline(e)}; }
+  catch(e){ trk = trk && trk.stats ? {...trk, offline: offline(e)} : {error: offline(e)}; }
   renderTrack();
 }
 setInterval(() => {                      // left open all day: today's plan, then its grade, appear by themselves
@@ -2935,6 +2939,7 @@ function renderTrack(){
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const R = (trk.stats_rebuilt || {})[trkM] || {}, re = R.em_close || {}, pend = trk.sessions.filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM));
   $("trkAsof").textContent = `newest grade ${lastGraded ? dayName(lastGraded) : "none yet"} · checked ${new Date(trk.now).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET`;
+  if(trk.offline) $("trkAsof").insertAdjacentHTML("beforeend", " · " + oldCopy(trk.offline));
   $("trkNote").innerHTML = [S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}; the numbers need about ${trk.rules.min_sample} before they mean much, and 100+ to be convincing.` : "",
     pend.length ? `${pend.length} plan${pend.length === 1 ? "" : "s"} waiting for the close.` : "",
     R.sessions ? `Rebuilt, counted apart: ${R.sessions} session${R.sessions === 1 ? "" : "s"}, close inside the expected move ${pct(re.rate)} (${re.k} of ${re.n}).` : "",
@@ -2965,8 +2970,8 @@ function renderTrack(){
       <td class="trk-mean">${regimeVerdict}<span class="note"> Session range in expected moves. The model says negative gamma runs wider.</span></td></tr>
     ${row("Call wall held when touched", S.call_wall.held, `Reached on ${S.call_wall.touched.k} of ${S.call_wall.touched.n} sessions with a wall above.`)}
     ${row("Put wall held when touched", S.put_wall.held, `Reached on ${S.put_wall.touched.k} of ${S.put_wall.touched.n} sessions with a wall below.`)}
-    ${row("Walls held vs plain levels", wh, wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.")}
-    ${row("Walls held, 5% slip allowed", ws, sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. Price never went further through the wall than 5% of the expected move<span class="note">, at any time in the cash session. The rows above ask only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.")}
+    ${row("Walls held vs plain levels", wh, !wb && wh.n ? "plain levels unavailable" : wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.")}
+    ${row("Walls held to within 5%", ws, !sb && ws && ws.n ? "plain levels unavailable" : sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. A strict test: any price level rarely passes<span class="note">. Held = at its worst, price went no more than 5% of the expected move past the wall, all session. The row above asks only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.")}
     ${row("Traded through zero gamma", S.zg_crossed, "")}
     ${row("Bias direction right", S.bias, `${biasVerdict} always picking the more common direction: ${pct(bi.baseline)}<span class="note"> Neutral days are not graded.</span>`)}
     ${row("Base case beat \"no change\"", S.target_beat, `<span class="note">The close was nearer the base-case target than to the price the plan was made at.</span>`)}
@@ -2982,7 +2987,7 @@ function renderTrack(){
   // slip the second rule allows (trackrecord/wall_slip.py)
   const wall = (w, x) => { if(!w) return `<span class="dim">-</span>`;
     const at = num(w.level, 2); if(!w.touched) return `<span class="dim" title="${at}">not reached</span>`;
-    const past = x == null ? "" : ` <span class="dim">${num(100 * x, 0)}%</span>`;
+    const past = x == null ? "" : `<br><span class="dim">${num(100 * x, x < 0.1 ? 1 : 0)}% past</span>`;
     return `<span title="${at}: ${w.held ? "closed on the plan's side" : "closed beyond it"}${x == null ? "" : `; at worst ${num(100 * x, 1)}% of the expected move through it`}"><span class="${w.held ? "good" : "bad"}">${w.held ? "held" : "broke"}</span>${past}</span>`; };
   const yes = (v, a = "yes", b = "no") => v == null ? `<span class="dim">-</span>` : v ? `<span class="good">${a}</span>` : `<span class="bad">${b}</span>`;
   const srcTd = s => `<td class="dim trk-ch" title="${esc(trk.names[s.source] || s.source)}">${esc((trk.names[s.source] || s.source).split(" ")[0])}</td>`;
@@ -5070,7 +5075,7 @@ function sbxTile(t){
   el.innerHTML = `<div class="sbx-strip">`
     + `<button class="sbx-grip" type="button" title="Drag to move" aria-label="Move ${esc(lab)}: arrow keys move it, Shift and arrow keys resize it, Delete removes it"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h.01M8 2.5h.01M4 6h.01M8 6h.01M4 9.5h.01M8 9.5h.01"/></svg></button>`
     + (t.m ? `<span class="sbx-m">${t.m}</span>` : "") + `<span class="sbx-t">${esc(c.title)}</span>`
-    + `<span class="sbx-at" title="When this tile last got its data. Each number's own time is on the card."></span><span class="spacer"></span>`
+    + `<span class="sbx-at" title="When this tile last got its data, not when its numbers were worked out: the Cockpit has that time."></span><span class="spacer"></span>`
     + `<button class="sbx-b sbx-open" type="button" title="Open the ${esc(c.pageName)} page${t.m ? " for " + t.m : ""}">${esc(c.pageName)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3h4.5v4.5M9 3L3.5 8.5"/></svg></button>`
     + `<button class="sbx-b sbx-fit" type="button" title="Fit the height to the card" aria-label="Fit the height of ${esc(lab)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M3.5 4L6 1.5 8.5 4M3.5 8L6 10.5 8.5 8"/></svg></button>`
     + `<button class="sbx-b sbx-x" type="button" title="Remove" aria-label="Remove ${esc(lab)}">×</button></div>`

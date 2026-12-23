@@ -2,7 +2,7 @@
 
 The live track record can only start on the day INTRAQ began saving its levels, because free
 historical option open interest does not exist. Implied volatility history does: VIX (S&P 500, since
-1990) and VXN (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options INTRAQ
+1990) and VXN (Nasdaq-100, since 2001) are the 30-day implied vols of the same index options INTRAQ
 reads. So the expected-move band is tested on every day since then, with the same convention INTRAQ
 uses: em = previous close x IV x sqrt(calendar days to the session's close / 365).
 
