@@ -34,7 +34,9 @@ class BiasRecord(unittest.TestCase):
                                     "always picking the more common direction: 68%")
 
     def test_shown_on_the_bias_card_and_briefing(self):
-        self.assertEqual(JS.count("(biasRecord())"), 2)
+        self.assertEqual(JS.count("(biasRecord())"), 1)
+        self.assertIn('const rec = biasRecord(), col = rec && rec.proven ? BIAS_COLOR[b.bias] : "var(--ink2)"', JS)     # no colour before proof
+        self.assertIn('beat "no change" ${tb.k} of ${tb.n} times', JS)
 
 
 class StaleInSession(unittest.TestCase):

@@ -159,6 +159,26 @@ def changes(snaps: Iterable[dict], limit: int = 40) -> list:
     return out[:limit]
 
 
+def unconfirmed(snaps: Iterable[dict]) -> list:
+    """[{t, what, frm, to, map}] of the newest snapshot: a strike level (or the regime) that differs from its last steady
+    value and has been read only once, so changes() does not list it yet while the page already shows it. The two zero
+    gamma crossings are left out: they move a little on every pass."""
+    snaps = list(snaps)
+    if not snaps:
+        return []
+    now, out = key_levels(snaps[-1]), []
+    for k in WATCH + ("regime",):
+        if k in ("flip", "ZG") or now.get(k) is None:
+            continue
+        cur, vals = None, [key_levels(s).get(k) for s in snaps[:-1]]        # cur: the steady value, as changes() keeps it
+        for i, v in enumerate(vals):
+            if v is not None and (cur is None or (v != cur and i + 1 < len(vals) and vals[i + 1] == v)):
+                cur = v
+        if cur is not None and now[k] != cur and now[k] != vals[-1]:
+            out.append({"t": snaps[-1]["asof"], "what": k, "frm": cur, "to": now[k], "map": snaps[-1].get("futures_map")})
+    return out
+
+
 def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
     """Levels at today's cash open (the first snapshot within an hour after the open), from the open until the
     evening session change; None outside that window or if no snapshot was taken near the open. `map` is the

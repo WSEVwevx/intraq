@@ -271,6 +271,12 @@ class TestAlertFixes(unittest.TestCase):
         for x in ("cw", "pw", "zg"):
             self.assertRegex(CODE, rf"x{x.upper()} = ta\.cross\(close, {x}F\) and math\.abs\({x}F - nz\({x}F\[1\], {x}F\)\) <= jumpTol")
 
+    def test_the_words_claim_nothing_the_record_does_not_show(self):
+        """The site dropped these on 23 Dec 2026; the script said them for longer."""
+        for w in ("magnet", "Balanced", "Calming", "Amplifying", "dampen", "speed up", "often breaks", "held often",
+                  "reaction zone", "strong confluence", "reduced hedging", "take over"):
+            self.assertNotIn(w, PINE)
+
     def test_the_tag_shows_stale_and_the_source(self):
         self.assertIn("array.push(tgName, short + tag)", CODE)
 

@@ -233,9 +233,9 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <div id="biasView" hidden>
       <section class="card bv mt-2" data-help="bias" data-card="bias.verdict"><div id="biasCard"><div class="eyebrow">Today's bias (positioning model)</div><div class="skeleton">Loading</div></div></section>
       <section class="card mt-3" data-help="bias_chart" data-card="bias.scenarios">
-        <div class="head"><h2>One possible path (model)</h2><span class="spacer"></span><span class="sub" id="biasWhen"></span></div>
+        <div class="head"><h2>Today's range and levels (model)</h2><span class="spacer"></span><span class="sub" id="biasWhen"></span></div>
         <div class="expl" id="biasSummary"></div>
-        <div class="chartwrap" id="biasWrap"><svg id="biasChart" role="img" aria-label="Illustrative path for the session with expected-move cone and key levels"></svg><div class="tip" id="biasTip"></div></div>
+        <div class="chartwrap" id="biasWrap"><svg id="biasChart" role="img" aria-label="The session's expected-move cone and key levels, with the model's base case"></svg><div class="tip" id="biasTip"></div></div>
         <div class="rp" id="biasReplay">
           <button class="rp-live" id="rpLive" type="button" aria-pressed="true" title="Back to now (End)"><i></i>Live</button>
           <div class="rp-track"><div class="rp-marks" id="rpMarks" aria-hidden="true"></div><input type="range" id="rpSlider" min="0" max="390" step="1" value="390" aria-label="Replay the session: the levels as they were at each minute" aria-valuetext="Live"></div>

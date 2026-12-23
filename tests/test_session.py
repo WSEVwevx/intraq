@@ -86,6 +86,21 @@ class TestSession(unittest.TestCase):
         self.assertEqual([(c["what"], c["frm"], c["to"]) for c in ch],
                          [("regime", "POSITIVE", "NEGATIVE"), ("C1", 100.0, 120), ("C2", 105.0, 125), ("Ab1", 100.0, 120)])
 
+    def test_a_level_read_once_is_named_as_unconfirmed(self):
+        """23 Dec 2026: the Cockpit showed C2 at its new strike while What changed still ended at the old one."""
+        s = [snap(T0), snap(T0 + timedelta(minutes=5)), snap(T0 + timedelta(minutes=10), c1=104, zg=97)]
+        self.assertEqual(session.changes(s), [])
+        got = session.unconfirmed(s)
+        self.assertEqual([(c["what"], c["frm"], c["to"]) for c in got], [("C1", 100.0, 104), ("C2", 105.0, 109), ("Ab1", 100.0, 104)])
+        self.assertEqual(got[0]["t"], s[-1]["asof"])
+        s.append(snap(T0 + timedelta(minutes=15), c1=104))                  # read again: a change now, no longer unconfirmed
+        self.assertEqual(session.unconfirmed(s), [])
+        self.assertEqual({c["what"] for c in session.changes(s)}, {"C1", "C2", "Ab1"})
+        s.append(snap(T0 + timedelta(minutes=20)))                          # and back once: measured from the steady 104
+        self.assertEqual([(c["frm"], c["to"]) for c in session.unconfirmed(s) if c["what"] == "C1"], [(104, 100.0)])
+        self.assertEqual(session.unconfirmed([]), [])
+        self.assertEqual(session.unconfirmed(s[:1]), [])
+
     def test_open_levels_window(self):
         s = [snap(T0), snap(datetime(2026, 10, 27, 9, 33, tzinfo=NY), c1=101)]
         self.assertEqual(session.open_levels(s, datetime(2026, 10, 27, 11, 0, tzinfo=NY))["C1"], 101)

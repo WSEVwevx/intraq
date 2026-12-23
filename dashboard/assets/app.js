@@ -1247,13 +1247,16 @@ function biasRecord(){
   const below = bi.baseline != null && bi.rate <= bi.baseline;
   // study bias v1 (19 Dec 2026, rule D3): no factor has a proven edge yet, so the call never reads as a proven record
   const ci = Array.isArray(bi.ci) ? `, 95% range ${pct(bi.ci[0])}–${pct(bi.ci[1])}` : "";
-  return {below, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
+  // proven: the whole 95% range above always picking the more common direction. Until then the lean carries no colour
+  const proven = !below && Array.isArray(bi.ci) && bi.baseline != null && bi.ci[0] > bi.baseline;
+  return {below, proven, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
 }
 function renderBias(w){
   loadCot(); renderCot();
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
-  const col = BIAS_COLOR[b.bias], ref = b.ref;
+  const rec = biasRecord(), col = rec && rec.proven ? BIAS_COLOR[b.bias] : "var(--ink2)", ref = b.ref;
+  const tb = ((trk && trk.stats && (trk.stats[market] || trk.stats.ALL)) || {}).target_beat, tbTxt = tb && tb.n ? ` · beat "no change" ${tb.k} of ${tb.n} times` : "";
   const tm = iso => new Date(iso).toLocaleTimeString("en-US", {...ET, hour:"numeric", minute:"2-digit"});
   const card = $("biasCard").parentElement; card.classList.add("accent"); card.style.setProperty("--accent", {positive: "var(--pos)", negative: "var(--neg)"}[b.side] || "var(--ink3)");
   const sg = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + num(Math.abs(v)), at = v => 50 + 50 * Math.max(-1, Math.min(1, v / GAUGE_MAX));
@@ -1268,15 +1271,15 @@ function renderBias(w){
       <div class="bv-call"><div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>
         <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : near ? "Price is within 0.3 expected moves of zero gamma, so the type of day is open." : "The net gamma and the distance to zero gamma do not both point one way."}</div>
         <div class="bv-day"><span>Direction lean</span><b style="color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"} ${b.bias}</b><span>${esc(String(b.confidence).toLowerCase())} confidence</span></div>
-        ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(biasRecord())}</div>
+        ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(rec)}</div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">
         <div class="bv-ends"><span>Bearish</span><b>Score <em style="color:${col}">${sg(b.score)}</em></b><span>Bullish</span></div>
         <div class="bv-track"><i class="neg" style="width:${at(-BIAS_FLIP)}%"></i><i class="pos" style="left:${at(BIAS_FLIP)}%"></i><u></u><b style="left:${at(b.score)}%;background:${col}"></b></div>
         <div class="bv-scale"><span style="left:${at(-BIAS_FLIP)}%">${sg(-BIAS_FLIP)}</span><span style="left:50%">0</span><span style="left:${at(BIAS_FLIP)}%">${sg(BIAS_FLIP)}</span></div>
       </div>
     </div>
-    <div class="bv-facts"><div><span>Base case by the close</span><b>${num(b.target, 0)}</b><em>${Math.abs(drift) < 0.5 ? "no drift expected" : signed(drift, 0) + " pts from " + num(ref, 0)}</em></div>
-      <div><span>Model range</span><b>${num(b.range[0], 0)} – ${num(b.range[1], 0)}</b><em>±${num(b.expected_move, 0)} pts (1σ)${win ? " · " + win : ""}<span class="note">, scaled for the gamma side</span></em></div></div>`;
+    <div class="bv-facts"><div><span>Model range</span><b>${num(b.range[0], 0)} – ${num(b.range[1], 0)}</b><em>±${num(b.expected_move, 0)} pts (1σ)${win ? " · " + win : ""}<span class="note">, scaled for the gamma side</span></em></div>
+      <div><span>Base case by the close</span><b>${num(b.target, 0)}</b><em>${Math.abs(drift) < 0.5 ? "no drift expected" : signed(drift, 0) + " pts from " + num(ref, 0)}${tbTxt}</em></div></div>`;
   $("biasSummary").textContent = "";                                    // the strip above says it; replay puts its own hint here
   const asofTxt = new Date(w.result.summary.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + " ET";
   $("biasWhen").textContent = old ? `From the ${old} reading (${asofTxt}): not the current session's`
@@ -1796,8 +1799,8 @@ const HELP = {
     body: `<p>Adds up a few positioning factors (the most-gamma strike, walls, vanna and 0DTE max pain) into a score. With no real lean it says Neutral rather than guess. The gamma side decides the <b>day type</b> (range, trend or pivot), not the direction.</p>
       <p><b>Charm flow</b> is listed as context only: it pointed up on 17 of 17 NQ and 16 of 17 ES sessions, so from the 21 Dec 2026 session it no longer counts toward the score.</p>
       <p><b>Is it right?</b> Study bias v1 replayed every session from 25 Nov to 18 Dec 2026 from its 9:30 AM ET snapshot (17 a market): no factor called the direction better than chance, and 17 sessions can prove only a large edge. Treat the lean as a scenario until the record shows more.</p>`},
-  bias_chart: {title: "Session path", tldr: "An illustration of how the day could unfold.",
-    body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. Options price about one close in three outside it; during the day price leaves it more often.</p>`},
+  bias_chart: {title: "Range and levels", tldr: "How far the day usually gets, with the levels inside it.",
+    body: `<p>The cone is the ±1σ expected move growing through the session. Options price about one close in three outside it; during the day price leaves it more often. The line leads to the model's base case for the close, which so far has done worse than assuming no change: its count is in the card above.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
   briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
     body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels with how often past sessions got that far (counted from the sessions since 2017 with a similar VXN or VIX, on the level's side of the open), the expected range, what changed since the last close (with the futures' overnight high-low in expected moves, from Yahoo's 1-minute bars, which run about 10 minutes behind), the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's), who holds what, and today's US releases with the results already out, the auctions, the Fed and large reports. <b>Positioning</b>: the mark on each bar is the group's place among its own last 156 weeks (left = its shortest, right = its longest); "volume in 0DTE" is the share of the last session's option contracts that expired that same day, among the expiries the app reads (about 45 days); it needs this PC's Tradier chains. None of it is graded. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
@@ -1885,7 +1888,7 @@ const HELP = {
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives the distance in points and in expected moves (σ). A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
   changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
-    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>
+    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots: C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. A grey line is a level read at a new place once: it is confirmed, or gone, at the next reading. The TradingView indicator draws those open levels as faint ghosts.</p>
       <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into five parts that add up to the whole. They are taken one at a time in a fixed order: <b>contracts in or out</b> first for the ones that left (an expiry that ended, open interest gone: taken out at the old price, so they never count as price), then <b>open interest</b> (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), then the contracts that joined (a new listing, added to <b>contracts in or out</b>), and last <b>IV and time</b> (the remaining contracts' new IV, time to expiry and forward). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
       <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points; their price part is always near zero, because the crossing is found over a range of prices from the positions themselves, not from where price stands. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
     watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Contracts in or out = an expiry ended or a listing was added", "Open interest unchanged = the move came from price, IV and time"]},
@@ -2741,7 +2744,7 @@ function renderQuant(){
             : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
   k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: priced ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
-  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts vs ±${num(mv.em, 1)} priced${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
+  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts vs ±${num(mv.em, 1)} in the ${{"trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"}[Q.record] || "saved"} plan${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
              : qtK("move", "Session move", "-", "no plan yet", "dim"));
   k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
                            : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
@@ -4295,16 +4298,17 @@ function renderPlan(w){
     <div class="expl">Zones: first expiry. Regime: every expiry.<span class="note"> The zones use the same C / P / Ab as the indicator. A plan, not a prediction.</span></div>`;
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
-  const ch = S.changes || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why).length;
+  const ch = S.changes || [], un = S.unconfirmed || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why).length;
   const at = x => tmET(Date.parse(x));
   const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 AM open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
+    + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">one reading, not confirmed</span></div>`).join("")
     + (ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
-          <span class="m">${reg ? esc(regWord(c.frm)) + " → " + esc(regWord(c.to)) : p(c.frm) + " → " + p(c.to)}</span>
+          <span class="m">${chgPair(c)}</span>
           ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}${whyText(c) ? `<span class="chg-why m">${esc(whyText(c))}</span>` : ""}</div>`; }).join("")
       + (nosplit ? `<div class="chg-why-na">${nosplit} of ${ch.filter(c => c.what !== "regime").length} level changes have no split: the pass before them is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level held another value, or none, in the snapshot just before.</div>` : "")
-      : `<div class="expl">No level has moved since ${esc(since)}.</div>`);
+      : un.length ? "" : `<div class="expl">No level has moved and held for two readings since ${esc(since)}.</div>`);
   $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
 }
 
@@ -4588,12 +4592,13 @@ function ckWire(){
   const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
 }
 // what changed since the session start, newest first (the engine's session.changes)
+const chgPair = c => c.what === "regime" ? esc(regWord(c.frm)) + " → " + esc(regWord(c.to)) : num(c.frm, 0) + " → " + num(c.to, 0);
 function ckChanges(S){
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
-  const ch = [...(S && S.changes || [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)), p = x => num(x, 0);
-  return ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
-    return `<div class="ck-chg"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(regWord(c.frm)) + " → " + esc(regWord(c.to)) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
-    : `<div class="expl">No level has moved since the session start.</div>`;
+  const ch = [...(S && S.changes || [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)), un = S && S.unconfirmed || [];
+  return un.map(c => `<div class="ck-chg dim"><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${chgPair(c)} · one reading, not confirmed</span><span></span></div>`).join("") + (ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
+    return `<div class="ck-chg"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${chgPair(c)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+    : un.length ? "" : `<div class="expl">No level has moved and held for two readings since the session start.</div>`);
 }
 function ckSetMode(m){
   ckMode = ckMode === m ? "" : m;
@@ -5082,7 +5087,7 @@ function sbxTile(t){
   el.innerHTML = `<div class="sbx-strip">`
     + `<button class="sbx-grip" type="button" title="Drag to move" aria-label="Move ${esc(lab)}: arrow keys move it, Shift and arrow keys resize it, Delete removes it"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h.01M8 2.5h.01M4 6h.01M8 6h.01M4 9.5h.01M8 9.5h.01"/></svg></button>`
     + (t.m ? `<span class="sbx-m">${t.m}</span>` : "") + `<span class="sbx-t">${esc(c.title)}</span>`
-    + `<span class="sbx-at" title="When this tile last got its data, not when its numbers were worked out: the Cockpit has that time."></span><span class="spacer"></span>`
+    + `<span class="sbx-at" ></span><span class="spacer"></span>`
     + `<button class="sbx-b sbx-open" type="button" title="Open the ${esc(c.pageName)} page${t.m ? " for " + t.m : ""}">${esc(c.pageName)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3h4.5v4.5M9 3L3.5 8.5"/></svg></button>`
     + `<button class="sbx-b sbx-fit" type="button" title="Fit the height to the card" aria-label="Fit the height of ${esc(lab)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M3.5 4L6 1.5 8.5 4M3.5 8L6 10.5 8.5 8"/></svg></button>`
     + `<button class="sbx-b sbx-x" type="button" title="Remove" aria-label="Remove ${esc(lab)}">×</button></div>`
@@ -5103,7 +5108,8 @@ function sbxTile(t){
 function sbxReport(frame, o){
   const el = [...sbxFrames.values()].find(x => x.querySelector("iframe") === frame); if(!el || !sbx) return;
   if(o.h) el._h = o.h;
-  if(o.ok != null){ el._ok = el._ok || o.ok; const at = el.querySelector(".sbx-at"); at.textContent = o.ok ? (o.asof ? etTime(o.asof) : "") : "offline, retrying"; at.classList.toggle("c-warn", !o.ok); }
+  if(o.ok != null){ el._ok = el._ok || o.ok; const at = el.querySelector(".sbx-at"); at.textContent = o.ok ? (o.calc ? "as of " + etTime(o.calc) + " ET" : o.asof ? "checked " + etTime(o.asof) + " ET" : "") : "offline, retrying";
+    at.title = o.ok ? (o.calc ? "When these levels were worked out (ET)." : "When this tile last asked for its data (ET), not when its numbers were worked out.") : ""; at.classList.toggle("c-warn", !o.ok); }
   // a new tile fits its card once the card has its data; after that it only grows (a part that loads later, a longer
   // list), never shrinks, until you size it yourself. Fit goes back to fitting. A card that fills its tile (the heatmap's
   // chart takes the tile's height) never fits.
@@ -5320,12 +5326,17 @@ if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport, shown: (
   lesson: id => openLesson(id), glossary: t => openGlossary(t), key: k => onKeys(Object.assign({preventDefault(){}}, k))};
 // ---------- Sandbox: inside a tile (?embed=): the card alone
 let emCard = null, emQuiet = null;
+const EM_CALC = ["levels", "ladder", "cockpit", "bias"];        // pages drawn from the market's calculation: their tiles name its time
 const EM_FILL = ["heatmap.heatmap"];       // cards whose chart height follows the window: in a tile it follows the tile
+function emCalc(){
+  const w = EM_CALC.includes(EMBED.page) && data && (data.workers || []).find(x => x.market === market && x.result);
+  return w ? w.result.summary.asof : null;
+}
 function tileTell(o){
   if(!TILE || !emCard) return;
   const off = emCard.hidden || !!emCard.closest(".em-path[hidden]");       // hidden by its page, itself or a part around it
   try { TILE.report(window.frameElement, Object.assign({h: Math.ceil((off ? emQuiet : emCard).getBoundingClientRect().height), fill: emCard.classList.contains("em-fill"),
-    busy: [...emCard.querySelectorAll(".skeleton")].some(k => k.offsetParent), asof: data && data.now}, o)); } catch(e){}
+    busy: [...emCard.querySelectorAll(".skeleton")].some(k => k.offsetParent), asof: data && data.now, calc: emCalc()}, o)); } catch(e){}
 }
 function embedStart(){
   document.documentElement.classList.add("embed");

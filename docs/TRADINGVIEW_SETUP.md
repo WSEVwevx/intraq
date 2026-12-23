@@ -86,16 +86,16 @@ from price is never drawn; a paste with two sources draws extra levels and the p
   The bar's length is the level's share of gamma, relative to the strongest. `••` dots mark confluence
   (that many levels at or within 0.10% of the price).
 * **Hover a tag** for its analysis, laid out like this: the expiry it comes from; the price and its
-  distance from price; the confluence count and strength; each level stacked there with its rank and
+  distance from price; how many levels sit within 0.1% of it; each level stacked there with its rank and
   meaning; the **zone context**; and the regime, data age and how to refresh. Zones, measured from the
-  gamma flip and the ranked levels: *Positive Gamma Zone* (flip to C1: call-dominated, moves dampened),
-  *Positive Gamma Extension Zone* (C1 to the next call level up: reduced hedging pressure), *Negative Gamma
-  Zone* (P1 to the flip: put-dominated, moves amplified) and *Negative Gamma Extension Zone* (P1 to the
+  gamma flip and the ranked levels: *Positive Gamma Zone* (flip to C1: modeled hedging leans against moves),
+  *Positive Gamma Extension Zone* (C1 to the next call level up), *Negative Gamma
+  Zone* (P1 to the flip: modeled hedging follows moves) and *Negative Gamma Extension Zone* (P1 to the
   next put level down). A level on a zone edge says it is a boundary between two zones. "Shade gamma zones"
   draws them as a narrow column right of the last bar. For C1, P1, Ab1, the 0DTE flip, ZG, CW and PW the box
-  opens with its **hold rate**, e.g. `HOLD RATE 70% (too few touches to rely on): held 7 of 10 recent touches, median bounce 18 pts`
-  (a hold = no close beyond the level within an hour; from 20 touches: 70%+ held often, 50-69% mixed, below 50%
-  often breaks; fewer than 3 touches shows no rate). A count of the past, not proof that a level works.
+  opens with its record, e.g. `held 7 of 10 recent touches (70%), too few to rely on, median bounce 18 pts` (held = no
+  close beyond the level within an hour; under 20 touches it says too few, under 3 it shows no rate). A count of the
+  past, not compared with ordinary prices, so not proof that a level works.
 * **Tag colours:** each name in a tag has its level's colour (C and CW blue, P and PW orange, Ab white, ZG grey,
   IV bands slate), on a dark plate, with the strength bar drawn as a slim line before them. Tags too close together
   to print apart sit side by side instead of on top of each other; the later one carries its own price.
@@ -116,8 +116,8 @@ from price is never drawn; a paste with two sources draws extra levels and the p
   of each earlier session, as faint dotted lines across that day's 9:30-16:00 ET session ("CW 29,793"). They come
   in the paste (field `H`) and are converted with today's basis, so they line up with a back-adjusted continuous
   chart (NQ1! / ES1!).
-* **Pressure** (info panel): a small five-block meter, e.g. `▰▰▰▱▱ Calming`. Above the gamma flip modeled dealer
-  hedging leans calming, below it amplifying; each block is 0.2 daily expected moves from the flip, and within 0.1
+* **Pressure** (info panel): a small five-block meter, e.g. `▰▰▰▱▱ Against moves`. Above the gamma flip modeled dealer
+  hedging leans against moves, below it follows them; each block is 0.2 daily expected moves from the flip, and within 0.1
   it reads Neutral. It is an estimate from price and the flip, not measured flow.
 * **Merged levels:** levels within 0.03% of each other (about 9 NQ / 2 ES points) share one line and one tag,
   e.g. P1 from QQQ and the put wall from NDX converting 3 points apart.

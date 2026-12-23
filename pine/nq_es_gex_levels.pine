@@ -61,7 +61,7 @@ styPW = input.string("────", "", options = ["────", "╌╌╌�
 wPWPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "pw", group = G2, display = display.none)
 wPW = pxOf(wPWPick)
 showAG   = input.bool(true, "Absolute gamma", inline = "ag", group = G2, display = display.none)
-cAGin    = input.color(#e6e6e6, "", inline = "ag", group = G2, tooltip = "Strike with the most TOTAL gamma (calls + puts). Often acts like a magnet. Doesn't depend on any dealer-positioning assumption.", display = display.none)
+cAGin    = input.color(#e6e6e6, "", inline = "ag", group = G2, tooltip = "Strike with the most TOTAL gamma (calls + puts). Doesn't depend on any dealer-positioning assumption.", display = display.none)
 styAG = input.string("────", "", options = ["────", "╌╌╌╌", "┈┈┈┈"], inline = "ag", group = G2, display = display.none)
 wAGPick = input.string("───", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "ag", group = G2, display = display.none)
 wAG = pxOf(wAGPick)
@@ -730,7 +730,7 @@ drawKey(Snap s, float f, float o, bool isSecond) =>
     int tr = isSecond ? T_SECOND : 0
     [rks, scope, first, etfOnly] = rankedOf(s)
     if showZG
-        drawLevel(mapP(s.zg, f, o), nm("ZG", "Zero gamma"), tag, color.new(cZG, tr), wZG, lnStyle(styZG), na, "all-expiry gamma flip (estimate): above it dealer hedging calms moves, below it adds to them", "◇")
+        drawLevel(mapP(s.zg, f, o), nm("ZG", "Zero gamma"), tag, color.new(cZG, tr), wZG, lnStyle(styZG), na, "all-expiry gamma flip (estimate): above it modeled hedging leans against moves, below it follows them", "◇")
     if showCW
         drawLevel(mapP(s.cw, f, o), nm("CW", "Call wall"), tag, color.new(cPos, tr), wCW, lnStyle(styCW), na, "the strike above price with the most call gamma, all expiries", "🔵")
     if showPW
@@ -769,21 +769,21 @@ drawKey(Snap s, float f, float o, bool isSecond) =>
                     if firstSrc and sane(rp)
                         array.push(zC, rp)
                     drawLevel(rp, "C" + r + "|Call level #" + r, tag, color.new(cPos, tr2(tr, nC <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nC == 1 ? "highest positive net GEX: the main call-side concentration. If price moves beyond it, the next call level may take over" : ordinal(nC) + " highest positive net GEX") + shTxt, "🔵", true, showRank)
+                         (nC == 1 ? "highest positive net GEX: the main call-side concentration" : ordinal(nC) + " highest positive net GEX") + shTxt, "🔵", true, showRank)
                 else if kind == "P" and nP < maxP
                     nP += 1
                     string r = str.tostring(nP)
                     if firstSrc and sane(rp)
                         array.push(zP, rp)
                     drawLevel(rp, "P" + r + "|Put level #" + r, tag, color.new(cNeg, tr2(tr, nP <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nP == 1 ? "most negative net GEX: the main put-side concentration. Below it dealer hedging can speed up selling" : ordinal(nP) + " most negative net GEX") + shTxt, "🟠", true, showRank)
+                         (nP == 1 ? "most negative net GEX: the main put-side concentration" : ordinal(nP) + " most negative net GEX") + shTxt, "🟠", true, showRank)
                 else if kind == "A" and nA < maxA
                     nA += 1
                     string r = str.tostring(nA)
                     if firstSrc and sane(rp)
                         array.push(zA, rp)
                     drawLevel(rp, "Ab" + r + "|Absolute GEX #" + r, tag, color.new(cAG, tr2(tr, nA <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nA == 1 ? "greatest total gamma exposure (call + put GEX combined): often a magnet" : ordinal(nA) + " highest total gamma exposure") + shTxt, "◻", true, showRank)
+                         (nA == 1 ? "greatest total gamma exposure (call + put GEX combined)" : ordinal(nA) + " highest total gamma exposure") + shTxt, "◻", true, showRank)
     true
 
 // One IV horizon: ±1σ (and ±2σ) around the anchor, e.g. tags D+1σ / D-2σ, with what the band means on hover
@@ -867,9 +867,9 @@ drawProfile(Snap s, float f, float o) =>
     true
 
 // Gamma zones, measured from the gamma flip (zFlip) and the ranked call / put levels (zC, zP in rank order):
-//   Positive Gamma Zone            flip .. C1         call-dominated gamma: dealer hedging dampens moves
-//   Positive Gamma Extension Zone  C1 .. next C up    above C1: reduced hedging pressure
-//   Negative Gamma Zone            P1 .. flip         put-dominated gamma: hedging adds to moves
+//   Positive Gamma Zone            flip .. C1         call-dominated gamma: modeled hedging leans against moves
+//   Positive Gamma Extension Zone  C1 .. next C up    above C1, still positive gamma
+//   Negative Gamma Zone            P1 .. flip         put-dominated gamma: modeled hedging follows moves
 //   Negative Gamma Extension Zone  next P down .. P1
 // A zone whose bound is missing (or on the wrong side of the flip) is left out.
 type Zone
@@ -900,16 +900,16 @@ zones() =>
     float p1 = array.size(zP) > 0 ? array.get(zP, 0) : na
     if not na(c1)
         if not na(zFlip) and c1 > zFlip
-            array.push(zs, Zone.new("Positive Gamma Zone", zFlip, c1, "Call-dominated gamma: dealer hedging dampens moves. From the gamma flip up to C1.", true, false))
+            array.push(zs, Zone.new("Positive Gamma Zone", zFlip, c1, "Call-dominated gamma: modeled hedging leans against moves. From the gamma flip up to C1.", true, false))
         float cx = nextAbove(zC, c1)
         if not na(cx)
-            array.push(zs, Zone.new("Positive Gamma Extension Zone", c1, cx, "Above C1: reduced hedging pressure. Extends to the nearest call level above C1.", true, true))
+            array.push(zs, Zone.new("Positive Gamma Extension Zone", c1, cx, "Above C1, still positive gamma. Extends to the nearest call level above C1.", true, true))
     if not na(p1)
         if not na(zFlip) and p1 < zFlip
-            array.push(zs, Zone.new("Negative Gamma Zone", p1, zFlip, "Put-dominated gamma: dealer hedging adds to moves. From P1 up to the gamma flip.", false, false))
+            array.push(zs, Zone.new("Negative Gamma Zone", p1, zFlip, "Put-dominated gamma: modeled hedging follows moves. From P1 up to the gamma flip.", false, false))
         float px = nextBelow(zP, p1)
         if not na(px)
-            array.push(zs, Zone.new("Negative Gamma Extension Zone", px, p1, "Below P1: hedging adds to selling. Extends to the nearest put level below P1.", false, true))
+            array.push(zs, Zone.new("Negative Gamma Extension Zone", px, p1, "Below P1, still negative gamma. Extends to the nearest put level below P1.", false, true))
     zs
 
 zoneTxt(array<Zone> zs, float p) =>
@@ -940,10 +940,9 @@ statTxt(Snap s, string kind) =>
             string b = array.get(f, 3)
             string who = kind == "flip" ? "0DTE flip" : kind
             int pct = n > 0 ? math.round(h * 100.0 / n) : 0
-            string verdict = n < 20 ? "too few touches to rely on" : pct >= 70 ? "held often" : pct >= 50 ? "mixed" : "often breaks"
             out := n < 3 ? "📊 " + who + ": " + str.tostring(n) + (n == 1 ? " touch" : " touches") + " in recent sessions, too few for a hold rate yet."
-                 : "📊 " + who + " HOLD RATE " + str.tostring(pct) + "% (" + verdict + "): held " + str.tostring(h) + " of " + str.tostring(n) + " recent touches"
-                 + (b != "" ? ", median bounce " + b + " pts" : "") + ".\n   A hold = no close through the level within the next hour."
+                 : "📊 " + who + " held " + str.tostring(h) + " of " + str.tostring(n) + " recent touches (" + str.tostring(pct) + "%)" + (n < 20 ? ", too few to rely on" : "")
+                 + (b != "" ? ", median bounce " + b + " pts" : "") + ".\n   Held = no close through the level within the next hour. Not compared with ordinary prices."
     out
 
 // each tag name in its level's colour (the visual system at the top of this file)
@@ -951,9 +950,6 @@ nameCol(string n, color dflt) =>
     str.startswith(n, "Ab") or n == "AG" ? cAG : str.contains(n, "ZG") ? cZG : str.contains(n, "CW") ? cPos : str.contains(n, "PW") ? cNeg
      : str.contains(n, "σ") or str.startswith(n, "EM") ? cEM : str.startswith(n, "MP") ? cMP : str.startswith(n, "VOL") ? cVol : str.startswith(n, "OI") ? cOI
      : str.startswith(n, "C") or str.startswith(n, "+") ? cPos : str.startswith(n, "P") or str.startswith(n, "-") ? cNeg : dflt
-
-confWord(int n) =>
-    n >= 4 ? "very strong confluence" : n == 3 ? "strong confluence" : "moderate confluence"
 
 renderTags() =>
     Snap s = okA ? sA : sB
@@ -971,7 +967,7 @@ renderTags() =>
         string ageS = na(a) ? "?" : a < 60 ? str.tostring(math.round(a)) + "m" : str.tostring(math.floor(a / 60)) + "h " + str.tostring(math.round(a % 60)) + "m"
         foot := (s.bt != "" ? "🗓 Backtest: the levels at the 9:30 open on " + btDay(s) + ". Alerts are off; paste a current update to trade live."
              : "⏳ Updated " + ageS + " ago " + (staleOf(s) ? "⚠ STALE: copy a fresh paste from the INTRAQ website." : "✓"))
-             + "\nRegime: " + (s.reg == "POS" ? "positive" : s.reg == "NEG" ? "negative" : "mixed") + " gamma" + (na(s.net) ? "." : ", net " + (s.net >= 0 ? "+$" : "-$") + str.tostring(math.abs(s.net), "0.00") + "B per 1% move.")
+             + "\nRegime: " + (s.reg == "POS" ? "positive gamma" : s.reg == "NEG" ? "negative gamma" : "no clear regime") + (na(s.net) ? "." : ", net " + (s.net >= 0 ? "+$" : "-$") + str.tostring(math.abs(s.net), "0.00") + "B per 1% move.")
              + "\n" + s.prov + " " + s.src + (s.etf != "" ? "+" + s.etf : "") + (s.prov == "TRADIER" ? " options, your Tradier quotes." : " options, 15-min delayed.") + " The website publishes a new paste every 30 minutes, plus 9:45 ET; paste it again for fresher levels."
     string rule = "\n━━━━━━━━━━━━━━━━━━━━\n"
     // lowest price first, so a tag knows the one just below it
@@ -1004,7 +1000,7 @@ renderTags() =>
                     hist += "\n" + ln
         string tip = hdr + rule + "📍 " + fmtPx(p) + " LEVEL ANALYSIS (" + where + ")" + rule
              + (hist != "" ? str.substring(hist, 1) + "\n\n" : "")
-             + (nConf > 1 ? "🔗 Confluence " + str.repeat("●", math.min(nConf, 5)) + "\n" + str.tostring(nConf) + " levels converge: " + confWord(nConf) + ". Potential reaction zone.\n" : "")
+             + (nConf > 1 ? "🔗 " + str.tostring(nConf) + " levels within " + str.tostring(confPct) + "% of each other\n" : "")
              + array.get(tgFull, i) + near
              + rule + "🧭 ZONE CONTEXT" + rule + zoneTxt(zs, p)
              + (foot != "" ? rule + foot : "")
@@ -1289,7 +1285,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
     else
         switch k
             "reg" =>
-                t := s.reg == "POS" ? "● Positive" : s.reg == "NEG" ? "● Negative" : s.reg == "IND" ? "● Balanced" : "-"
+                t := s.reg == "POS" ? "● Positive" : s.reg == "NEG" ? "● Negative" : s.reg == "IND" ? "● No clear regime" : "-"
                 t := t + (s.preg != "" and s.preg != s.reg ? " (new)" : "")
                 c := s.reg == "POS" ? cPos : s.reg == "NEG" ? cNeg : cTxt
             "prs" =>
@@ -1301,7 +1297,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
                     float away = math.abs(close - fp) / (s.emd * f)
                     int blocks = math.min(5, math.max(1, math.round(away * 5)))
                     bool flat = away < 0.1
-                    t := str.repeat("▰", blocks) + str.repeat("▱", 5 - blocks) + " " + (flat ? "Neutral" : close >= fp ? "Calming" : "Amplifying")
+                    t := str.repeat("▰", blocks) + str.repeat("▱", 5 - blocks) + " " + (flat ? "Neutral" : close >= fp ? "Against moves" : "With moves")
                     c := flat ? cZG : close >= fp ? cPos : cNeg
             "net" =>
                 t := na(s.net) ? "-" : (s.net >= 0 ? "+" : "") + str.tostring(s.net, "#.#") + "B"
@@ -1320,7 +1316,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
                 // dollars of dealer hedging per 1% move, as contracts of THIS chart (NQ, MNQ, ES or MES)
                 if not na(s.net)
                     float n = s.net * 1e9 / (close * syminfo.pointvalue)
-                    t := str.tostring(math.abs(n), "#,###") + " " + syminfo.root + (s.net >= 0 ? " dampening" : " amplifying")
+                    t := str.tostring(math.abs(n), "#,###") + " " + syminfo.root + (s.net >= 0 ? " against moves" : " with moves")
                     c := s.net >= 0 ? cPos : cNeg
             "charm" =>
                 // time decay shifts dealer delta by chm $M/day; staying hedged means trading the opposite way
