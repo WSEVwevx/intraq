@@ -810,7 +810,7 @@ The system makes no predictive claim; a study that finds nothing says so.
 ## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v12.json`)
 
 "Session move" is measured against the one expected move the Cockpit shows (`gexsys/session_move.py`), from the Tradier plan of
-the same session. Without that plan it uses the record's own and names it. The Vol desk and the Level odds keep the OCC + LSE
+the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds keep the OCC + LSE
 record, the one with enough sessions to count.
 
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,

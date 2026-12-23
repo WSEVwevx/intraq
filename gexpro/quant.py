@@ -346,7 +346,8 @@ class QuantComponent:
         """The session's move against the one expected move the Cockpit shows (gexsys/session_move.py), saved with the Tradier
         plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant said 287 and the
         Cockpit 313 for the same day."""
-        held = [s for s in read_sessions([self.move_dir] if self.move_dir else [], market)[0] if s["plan"].get("em_def") == session_move.DEF]
+        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in read_sessions([self.move_dir] if self.move_dir else [], market)[0]
+                if (p := s["plan"]).get("em_def") == session_move.DEF and p.get("em_anchor")]      # from the last close, never the plan's 9:20 price
         if held and held[-1]["session"] >= max((s.get("session") or "" for s in sessions), default=""):
             sessions, record = held, "one move"
         got = desk.session_move(sessions, now, index_now)

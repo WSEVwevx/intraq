@@ -92,5 +92,15 @@ class Held(unittest.TestCase):
         self.assertEqual((em["daily_points"], em["daily_iv"]), (55.0, 0.2))
 
 
+class Plan(unittest.TestCase):
+    def test_the_plan_keeps_the_close_its_move_counts_from(self):
+        from gexpro.context import plan_input
+        from trackrecord.score import make_plan
+        em = {"daily_points": 197.0, "daily_def": session_move.DEF, "anchor": 27865.0, "anchor_kind": "last close"}
+        plan = lambda e: make_plan(plan_input("NQ", {"asof": "x", "ref_price": 27485.3, "extras": {"expected_move": e}}, None), "2026-12-24", "x")
+        self.assertEqual((plan(em)["em_anchor"], plan(em)["ref"]), (27865.0, 27485.3))
+        self.assertNotIn("em_anchor", plan(dict(em, anchor_kind="price")))
+
+
 if __name__ == "__main__":
     unittest.main()

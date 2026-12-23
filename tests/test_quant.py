@@ -213,8 +213,10 @@ class Desk(unittest.TestCase):
             got = lambda: {k: c.move("NQ", other, "trackrecord-smile", at, now)[k] for k in ("em", "record", "sigma")}
             write(plan(197.0))                                        # a plan from before the one move: the record's own stays
             self.assertEqual(got(), {"em": 150.0, "record": "trackrecord-smile", "sigma": 100 / 150})
-            write(plan(197.0, em_def="close_v1"))
-            self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 100 / 197})
+            write(plan(197.0, em_def="close_v1"))                     # no close saved with it: its 9:20 price is not one
+            self.assertEqual(got()["record"], "trackrecord-smile")
+            write(plan(197.0, em_def="close_v1", em_anchor=27750.0))
+            self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 150 / 197})      # from the close, overnight included
             other[0]["session"] = "2026-12-28"                         # the PC was off for the newer one: never an older day's move
             self.assertEqual(got()["record"], "trackrecord-smile")
 
