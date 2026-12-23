@@ -163,7 +163,7 @@ class CatchUpComponent:
     def __init__(self, workers: Callable[[], dict], raw: Optional[RawBranch] = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), fetch: bool = True):
         self.workers, self.raw, self.clock, self.do_fetch = workers, raw or RawBranch(), clock, fetch
-        self.state = {"last_run": None, "fetched": [], "fetch_error": None, "built": [], "missed": {}, "lse_calls": 0}
+        self.state = {"last_run": None, "fetched": [], "fetched_at": None, "fetch_error": None, "built": [], "missed": {}, "lse_calls": 0}
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -176,6 +176,7 @@ class CatchUpComponent:
             if self.do_fetch:
                 try:
                     self.state["fetched"], self.state["fetch_error"] = self.raw.fetch(), None
+                    self.state["fetched_at"] = now.isoformat()
                 except (OSError, subprocess.TimeoutExpired) as e:
                     self.state["fetch_error"] = f"git fetch failed: {e}"[:300]
             today = now.astimezone(marketcal.NY).date()
@@ -263,7 +264,7 @@ class CatchUpComponent:
         detail.append(f"LSE calls for rebuilds: {st['lse_calls']}")
         return [{"name": "Morning catch-up (raw branch)", "provider": "GitHub: the raw branch (git fetch, no key)",
                  "pages": ["Alpha Ledger"],
-                 "last_ok": st["last_run"] if not st["fetch_error"] else None,
+                 "last_ok": st["fetched_at"] if st["fetch_error"] else st["last_run"],
                  "error": st["fetch_error"], "detail": "rebuilds a morning this PC slept through from GitHub's save before "
                  "the open. " + "; ".join(detail),
                  "note": None}]               # past mornings without a save are history: listed in the detail

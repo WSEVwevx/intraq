@@ -82,6 +82,9 @@ pull request on GitHub (WSEVwevx/intraq).
   changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
   were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
   Those are left out, with a line that counts them by level. No level changed. (#349)
+- Data health: "Morning catch-up" read "down", as if it had never worked, after one dropped connection. It keeps its last good
+  time now and reads "failing" until the next try, 10 minutes later. (#352)
+- Bias: in the session the base case can no longer lie beyond the range today's options price for the time left. (#352)
 - Bias: in the session "Expected range by the close" and the cone are now what today's own options price for the time left.
   They were a clock share of the next session's move: on 23 Dec at 1:41 PM ET NDX read ±113 where the 0DTE options priced
   ±73 (straddle 58.50), SPX ±21 against ±14. The graded 9:30 AM plan is untouched, and the record beside the range now

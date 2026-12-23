@@ -119,6 +119,9 @@ class TestPathAndSession(unittest.TestCase):
         self.assertEqual((b["cone_from"], b["cone"][0], b["cone"][-1]), ("0dte", [90, 20000.0, 20000.0], [390, 19880.0, 20120.0]))
         mid = next(c for c in b["cone"] if c[0] == 240)                              # half of the time left: sigma x sqrt(1/2)
         self.assertAlmostEqual(mid[2] - 20000.0, 120 / math.sqrt(2), places=1)
+        self.assertEqual((b["target"], b["path"][-1]), (20100.0, [390, 20100.0]))    # inside the 120 points: as it was
+        near = compute(dict(levels(), expected_move=dict(x, one_sigma_points_fut=60.0)), TUE_1100)
+        self.assertEqual((near["target"], near["path"][-1], near["cone"][-1][2]), (20060.0, [390, 20060.0], 20060.0))   # never past it
         plain = compute(levels(), TUE_1100)
         self.assertEqual({k: v for k, v in b.items() if k not in ("cone", "cone_from")},      # nothing else of the Bias moves
                          {k: v for k, v in plain.items() if k not in ("cone", "cone_from")})

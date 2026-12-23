@@ -192,6 +192,8 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
     x, rest = L.get("expected_move") or {}, None
     if live and not L.get("backup") and x.get("expiration") == c.date().isoformat() and x.get("atm_iv") and x.get("t_years"):
         rest = L["ref_price"] * x["atm_iv"] * math.sqrt(x["t_years"]) * ((L.get("mapping") or {}).get("factor") or 1.0)
+        target = min(ref + rest, max(ref - rest, target))           # the base case stays inside that move
+        trace["target_unrounded"] = target
     path, cone = [], []
     m = m0
     while True:

@@ -179,6 +179,8 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     m0 = (start - o).total_seconds() / 60.0
     span = max(1.0, total - m0)
     rest = rest_of_day(L, c.date()) if live else None
+    if rest:                                       # the base case never lies beyond what is priced for the time left
+        target = min(max(target, ref - rest), ref + rest)
     path, cone = [], []
     m = m0
     while True:

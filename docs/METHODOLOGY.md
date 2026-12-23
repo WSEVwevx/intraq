@@ -552,7 +552,8 @@ reason is shown.
   min(|score|/3, 1) × 0.4σ.
 
 **The chart:**
-- An eased path from now (or the 09:30 open) to the base case.
+- An eased path from now (or the 09:30 open) to the base case. In the session the base case is kept inside the 1σ that
+  today's own options price for the time left (23 Dec 2026).
 - Before the open, a ±1σ·√(elapsed/session) cone of the daily expected move. In the session, the cone starts at the price
   now and ends at ± S·IV·√T of today's own expiration (section 5's Expected move: at-the-money IV, time left), growing with
   √(elapsed/time left): the daily move is the next session's then, and a clock share of it is not today's (23 Dec 2026,
