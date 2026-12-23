@@ -1,4 +1,4 @@
-"""A wall is held until another strike is clearly bigger (gexsys/steady.py, studies/wall_hold/v1.json)."""
+"""A wall is held until another strike is clearly bigger (gexsys/steady.py, studies/wall_hold/v2.json)."""
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -60,6 +60,21 @@ class Hold(unittest.TestCase):
         moved = one({**strikes(s27800=0.5), **strikes(s27860=0.9)}, prev=first)["call_wall"]
         self.assertEqual((moved["price"], moved["top"], moved["value"]), (27850.0, 27860.0, 0.9e9))
 
+    def test_a_strike_one_step_away_moves_it_after_15_minutes(self):
+        prev, seen = one(strikes(s27800=0.5, s27850=0.9)), []
+        for i in range(1, 19):
+            prev = one(strikes(s27800=0.5, s27850=0.2, s27860=0.9), prev=prev, at=AT + timedelta(minutes=i))
+            seen.append(prev["call_wall"]["price"])
+        self.assertEqual(seen, [27850.0] * 15 + [27860.0] * 3)
+        self.assertNotIn("beside", prev["call_wall"])
+
+    def test_a_slot_that_changes_back_starts_the_clock_again(self):
+        prev = one(strikes(s27850=0.9))
+        for i in range(1, 60):
+            by = strikes(s27850=0.9) if i % 10 == 0 else strikes(s27860=0.9)
+            prev = one(by, prev=prev, at=AT + timedelta(minutes=i))
+            self.assertEqual((prev["call_wall"]["price"], prev["call_wall"]["value"]), (27850.0, 0.9e9))
+
     def test_a_reading_too_old_or_unreadable_holds_nothing(self):
         first, by = one(strikes(s27770=1.0, s27970=0.99)), strikes(s27770=0.99, s27970=1.0)
         self.assertEqual(one(by, prev=first, at=AT + steady.KEEP)["call_wall"]["price"], 27770.0)
@@ -78,7 +93,7 @@ class Hold(unittest.TestCase):
 
 class Definition(unittest.TestCase):
     def test_the_code_and_the_recount_use_the_written_definition(self):
-        d = json.loads((ROOT / "studies" / "wall_hold" / "v1.json").read_text(encoding="utf-8"))
+        d = json.loads((ROOT / "studies" / "wall_hold" / "v2.json").read_text(encoding="utf-8"))
         self.assertEqual(steady.VERSION, f"wall_hold v{d['version']}")
         self.assertEqual((V.HOLD_MARGIN, V.HOLD_STEP), (steady.MARGIN, steady.STEP))
         self.assertIn(f"{steady.MARGIN:.0%}", d["margin"])
@@ -86,7 +101,7 @@ class Definition(unittest.TestCase):
     def test_the_plan_says_which_rule_its_walls_came_from(self):
         from trackrecord import score
         plan = score.make_plan({"market": "NQ", "ref": 27700.0, "em": 200.0, "cw": 27770.0, "wall_def": steady.VERSION}, "2026-12-24", "x")
-        self.assertEqual(plan["wall_def"], "wall_hold v1")
+        self.assertEqual(plan["wall_def"], "wall_hold v2")
 
 
 class Recount(unittest.TestCase):
@@ -101,7 +116,7 @@ class Recount(unittest.TestCase):
         import random
         rnd, prev, held = random.Random(7), None, 0
         for i in range(300):
-            by = strikes(**{f"s{k}": rnd.uniform(.8, 1.2) for k in range(27500, 28001, 50)})
+            by = strikes(**{f"s{k}": rnd.uniform(.8, 1.2) for k in range(27500 + 10 * (i // 9 % 3), 28031, 50)})
             app = one(by, spot=27690.0 + rnd.uniform(-60, 60), prev=prev, at=AT + timedelta(minutes=i))
             self.assertEqual(set(self.check(app, by, prev).values()), {True}, i)
             held += app["call_wall"]["price"] != app["call_wall"]["top"]

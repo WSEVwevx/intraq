@@ -1,0 +1,31 @@
+{
+ "study": "wall_hold",
+ "version": 2,
+ "written": "2026-12-23, after v1 was run on three of the days the margin is chosen on (NQ 7 and 14 Dec, ES 7 Dec) and before either was run on any test day",
+ "question": "Does holding a wall until another strike is clearly bigger stop it jumping back and forth, without hiding a real move?",
+ "why": "on 23 Dec 2026 the NQ call wall changed 53 times between two strikes 200 points apart whose gamma was within 20% of each other; a QQQ strike also changes the NDX strike it is grouped at when the QQQ to NDX ratio moves a point",
+ "rule": {
+  "levels": "call wall, put wall, absolute gamma, each on its own",
+  "strength": "a strike's gamma plus that of the strikes within one listed step of it (NDX 10, SPX 5 points near the money), so a regrouped ETF strike does not count as lost",
+  "held": "the level the previous saved calculation of the same source showed, when that calculation is at most 2 hours old",
+  "moves": "to the strike the unchanged definition picks (the largest): at once when there is no held level, when price has crossed the held one (the call wall is at or above price, the put wall at or below), or when the largest is more than MARGIN stronger than the held one and more than one step away; one step away, when it has been the largest in every saved calculation for 15 minutes",
+  "shown_gamma": "that of the biggest strike within one step of the level"
+ },
+ "margin": "the smallest of 5%, 10%, 15%, 20%, 25% that cuts back-and-forth jumps (a level that returns to where it was within 15 minutes) by at least 80% in total on the days it is chosen on",
+ "chosen_on": [
+  "2026-12-07",
+  "2026-12-14",
+  "2026-12-15"
+ ],
+ "tested_on": [
+  "2026-12-16",
+  "2026-12-17",
+  "2026-12-18",
+  "2026-12-21",
+  "2026-12-22",
+  "2026-12-23"
+ ],
+ "pass": "on the test days, back-and-forth jumps fall by at least 70% in NQ and in ES (the three levels together)",
+ "limits": "it makes a level steadier. It says nothing about whether price reacts there. A held level can be a little smaller than the largest strike, never by more than the margin",
+ "replaces": "v1: a level never moved to a strike one listed step away, however big that strike was. On NQ 14 Dec the level stood one step off the largest in 144 to 172 of 299 calculations: mostly a QQQ strike changing its NDX slot for under a minute, but once for 65 minutes. The margin, the days, the measure and the pass mark are v1's"
+}

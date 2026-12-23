@@ -130,6 +130,12 @@ def _levels_of(summary: dict) -> dict:
     return {k: v for k, v in key_levels(summary).items() if k != "regime"}
 
 
+def _largest(summary: dict) -> dict:
+    """The summary with each wall at the largest strike, before gexsys/steady.py held it: what one pass alone gives."""
+    return {**summary, **{k: {**summary[k], "price": summary[k].get("top", summary[k]["price"])}
+                          for k in ("call_wall", "put_wall") if summary.get(k)}}
+
+
 def _saved(snaps: Path, market: str, asof: datetime):
     f = snaps / f"{market}-TRADIER" / asof.astimezone(timezone.utc).strftime("%Y%m%d") / \
         (asof.astimezone(timezone.utc).strftime("%H%M%S_%f") + ".json")
@@ -185,16 +191,18 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
             res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
                                                      saved.get("forward") or {})
-        if res.asof != asof or _levels_of(saved) != _levels_of(summary):
+        if res.asof != asof or _levels_of(_largest(saved)) != _levels_of(_largest(summary)):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)
             print(f"SKIP {market} {row['asof']}: its calculation does not rebuild on today's code (the key levels differ "
                   f"from the saved snapshot: made by older code, or from an input that was not saved), so its bands "
                   f"cannot be recounted")
             continue
-        inp = inputs(market, res, snap, cfg, summary, {"occ_raw": str(root / "occ_cache" / "raw"),
-                                                       "price_snapshots": str(root / "snapshots"),
-                                                       "ratio_snapshots": str(root / "snapshots")})
+        # the saved calculation, not the rebuilt one: the expected move and a held wall come from passes before this one,
+        # which the empty folder does not have (23 Dec 2026: every pass after the close differed, by the session's move)
+        inp = inputs(market, res, snap, cfg, saved, {"occ_raw": str(root / "occ_cache" / "raw"),
+                                                     "price_snapshots": str(root / "snapshots"),
+                                                     "ratio_snapshots": str(root / "snapshots")})
         problems = compare(row, recount(inp))
         if row.get("inputs_by") is None or datetime.fromisoformat(row["inputs_by"]) < last:
             problems.append(f"inputs_by {row.get('inputs_by')} is before the pass's last saved answer {last.isoformat()}")

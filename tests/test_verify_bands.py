@@ -156,6 +156,16 @@ class Harness(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(V._clock_at(t)(), timezone.utc), t)
 
 
+class AHeldWall(unittest.TestCase):
+    def test_a_pass_rebuilt_alone_is_compared_with_the_largest_strike(self):
+        # the rebuild has no earlier pass to hold a wall from: every held wall was skipped as "made by older code"
+        alone = {"call_wall": {"price": 27970.0}, "put_wall": {"price": 27360.0}}
+        live = {"call_wall": {"price": 27770.0, "top": 27970.0}, "put_wall": {"price": 27360.0, "top": 27360.0}}
+        self.assertNotEqual(V._levels_of(live), V._levels_of(alone))
+        self.assertEqual(V._levels_of(V._largest(live)), V._levels_of(V._largest(alone)))
+        self.assertEqual(live["call_wall"]["price"], 27770.0)
+
+
 class ANightPass(unittest.TestCase):
     """NQ after the close: the recount prices the pass on the futures bar the app used, from the saved snapshot, never on
     one asked for later (22 Dec 2026: every NQ pass after the close was skipped as "made by older code")."""

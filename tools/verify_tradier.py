@@ -40,7 +40,7 @@ MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"},
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.005, 0.0005
-HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.10    # studies/wall_hold/v1.json
+HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.10    # studies/wall_hold/v2.json
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
@@ -624,7 +624,7 @@ def by_side(calls: dict, puts: dict, s: float) -> tuple:
 
 
 def held_ok(app: dict, before: dict | None, key: str, mine: dict) -> bool:
-    """studies/wall_hold/v1.json, recounted: is the level shown the one the rule allows, given the pass saved before it?
+    """studies/wall_hold/v2.json, recounted: is the level shown the one the rule allows, given the pass saved before it?
     A strength within TOL_NET of the margin may go either way, as net gamma may."""
     d, a, top = mine["sides"][key], _p(app[key]), app[key]["top"]
     gather = lambda k: math.fsum(v for j, v in d.items() if abs(j - k) < HOLD_STEP[app["underlying"]] + 0.01)
@@ -635,7 +635,12 @@ def held_ok(app: dict, before: dict | None, key: str, mine: dict) -> bool:
         if minutes > 120 or gone or gather(was) == 0:
             was = None
     if was is None or abs(top - was) < HOLD_STEP[app["underlying"]] + 0.01:
-        return a == (top if was is None else was)
+        if was in (None, top):
+            return a == top and "beside" not in app[key]
+        beside = before[key].get("beside") or {}               # one step away: the largest since when?
+        since = beside["since"] if beside.get("price") == top else app["asof"]
+        settled = (datetime.fromisoformat(app["asof"]) - datetime.fromisoformat(since)).total_seconds() >= 15 * 60
+        return a == (top if settled else was) and app[key].get("beside") == (None if settled else {"price": top, "since": since})
     lead = gather(top) / gather(was) - 1
     return a == (top if lead > HOLD_MARGIN else was) or (abs(lead - HOLD_MARGIN) <= 2 * TOL_NET and a in (top, was))
 

@@ -1,16 +1,18 @@
-"""A wall stays where it was until another strike is clearly bigger, or price crosses it (studies/wall_hold/v1.json).
+"""A wall stays where it was until another strike is clearly bigger, or price crosses it (studies/wall_hold/v2.json).
 
 gexsys/levels.py picks the strike with the most gamma. When two strikes are almost tied, that pick jumps between them on
 nothing: on 23 Dec 2026 the NQ call wall changed 53 times in one session. So the level the last saved calculation
-showed is kept unless the new pick has more than MARGIN more gamma. Pure functions; gexsys/pipeline.py calls apply()."""
+showed is kept unless the new pick has more than MARGIN more gamma. A pick one step away is usually the same QQQ or SPY
+contracts in the next slot, so it counts once it has lasted SETTLE. Pure functions; gexsys/pipeline.py calls apply()."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Optional
 
-VERSION = "wall_hold v1"
+VERSION = "wall_hold v2"
 MARGIN = 0.10
 KEEP = timedelta(hours=2)                     # how old the last calculation may be, as for the regime (gexsys/regime.py)
+SETTLE = timedelta(minutes=15)                # a largest strike one step away moves the level once it has lasted this long
 STEP = {"NDX": 10.0, "SPX": 5.0}              # the listed strike step near the money, index points; no step: nothing is held
 LEVELS = (("call_wall", "call", True), ("put_wall", "put", False), ("abs_gamma", "abs", None))
 
@@ -58,10 +60,18 @@ def apply(summary: dict, by_strike: dict, asof: datetime, prev: Optional[dict]) 
         if not now:
             continue
         g = side_of(by_strike, side, spot, above)
-        k = choose(g, held_before(prev, key, asof, spot, above), step)
-        now["top"] = now["price"]
-        if k != now["price"]:
-            v = by_strike[k if k in g else min(g, key=lambda j: abs(j - k))]      # an ETF strike moved one step: its new place
+        held = held_before(prev, key, asof, spot, above)
+        k, top = choose(g, held, step), now["price"]
+        now["top"] = top
+        if k != top and abs(top - k) <= step + 1e-6:
+            was = prev[key].get("beside") or {}                                   # the strike beside it that was the largest
+            since = was["since"] if was.get("price") == top else asof.isoformat()
+            if asof - datetime.fromisoformat(since) >= SETTLE:
+                k = top
+            else:
+                now["beside"] = {"price": top, "since": since}
+        if k != top:
+            v = by_strike[max((j for j in g if abs(j - k) <= step + 1e-6), key=g.get)]      # its gamma, in the slot it is in now
             now.update(price=k, value=abs(v[side]))
             if "oi" in now:
                 now["oi"] = v[side + "_oi"]
