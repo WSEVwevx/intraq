@@ -135,7 +135,7 @@ def replacement(session: str, market: str) -> Optional[dict]:
 
 def corrected(rec: Optional[dict]) -> Optional[dict]:
     """A saved minutes record, or a copy of it with its replacement's bars and ratio when the session has one."""
-    fix = replacement(rec["session"], rec["market"]) if rec else None
+    fix = replacement(rec.get("session"), rec.get("market")) if rec else None
     if not fix:
         return rec
     return {**rec, "ratio": round(fix["bars"][0][1] / rec["index_open"], 6), "contract": fix["contract"],
