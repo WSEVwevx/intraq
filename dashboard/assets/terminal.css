@@ -856,6 +856,7 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 .hm-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:var(--fs-base);z-index:10}
 .hm-msg[hidden]{display:none}
 .hm-wait>:not(.hm-msg){visibility:hidden}
+.qt-wait .card>:not(.head),.qt-wait .head .sub:not(#qtSub){visibility:hidden}   /* the cards keep their height */
 .hm-tip{z-index:10;white-space:normal;max-width:300px}
 .hm-note{color:var(--ink4)}
 .hm-scale{display:inline-flex;align-items:center;gap:6px}

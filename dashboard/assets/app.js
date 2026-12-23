@@ -2539,8 +2539,15 @@ let quant = null, quantPrev = {};
 async function loadQuant(){
   loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
-  try { quant = await okJson(await fetchFresh(`${API.quant}?market=${encodeURIComponent(market)}`)); }
-  catch(e){ quant = {status: "unavailable", why: e.said ? e.said.replace(/^Unavailable: /, "") : offline(e)}; }
+  const want = market;
+  // the other market's odds and dollars must not stand under this one's name while its own are on their way
+  if(quant && quant._market !== want){ $("quantView").classList.add("qt-wait"); $("qtSub").innerHTML = `<span class="skeleton sk-line">Loading</span>`; }
+  let got;
+  try { got = await okJson(await fetchFresh(`${API.quant}?market=${encodeURIComponent(want)}`)); }
+  catch(e){ got = {status: "unavailable", why: e.said ? e.said.replace(/^Unavailable: /, "") : offline(e)}; }
+  if(want !== market) return;                              // switched meanwhile: that market's own answer is coming
+  quant = got; quant._market = want;
+  $("quantView").classList.remove("qt-wait");
   renderQuant();
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
