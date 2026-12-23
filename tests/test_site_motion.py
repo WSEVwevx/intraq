@@ -216,12 +216,13 @@ class TestBiasPage(unittest.TestCase):
 
     def test_one_centre_for_the_1_sigma_range(self):
         """Levels' key strip and Today's plan centre the 1σ range on the same anchor (they differed by a point), and
-        the Bias card's wider or narrower range is labelled as the model's, not as the 1σ range."""
+        the Bias card's 1σ range, around the price it was worked out at, names that price."""
         self.assertIn("const emc = em.anchor_fut ?? fut;", JS)
         self.assertIn("`${num(emc - emd, 0)} – ${num(emc + emd, 0)} ${em.anchor_label ? ", JS)      # the centre is now named
         self.assertIn("a = em.anchor_fut ?? em.anchor", JS)                    # the plan's centre
-        self.assertIn("<span>Model range</span>", JS)
-        self.assertNotIn("<span>Expected range</span><b>${num(b.range[0]", JS)
+        self.assertIn("<span>Expected range by the close</span>", JS)
+        self.assertIn("pts (1σ) around ${num(ref, 0)}", JS)
+        self.assertNotIn("b.range", JS)                                    # the squeezed range is no longer shown
 
     def test_phone_status_chips_keep_one_height(self):
         """On a phone the status chips take 64 px with the next-event chip and 40.5 px without it: the space stays

@@ -4,17 +4,20 @@ Found 1 Dec 2026: the lines carried the PC's local time with no zone. This PC ru
 event read as "16:01" and misled a diagnosis by an hour."""
 from __future__ import annotations
 
+import json
 import logging
 import time
-
-FORMAT = '{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}'
-
 
 class UtcFormatter(logging.Formatter):
     converter = time.gmtime
 
-    def __init__(self) -> None:
-        super().__init__(FORMAT)
+    def format(self, record) -> str:
+        """One JSON object a line. Until 23 Dec 2026 the text was pasted in as it was: a quote in an alert, or an error's
+        trace on the lines below, left more than half of the log unreadable as JSON."""
+        out = {"t": self.formatTime(record), "lvl": record.levelname, "log": record.name, "msg": record.getMessage()}
+        if record.exc_info:
+            out["exc"] = self.formatException(record.exc_info)
+        return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
     def formatTime(self, record, datefmt=None) -> str:     # noqa: N802 - logging's own name
         del datefmt                                         # logging passes it; this format is fixed (UTC, ms, Z)

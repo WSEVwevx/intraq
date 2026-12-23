@@ -1256,7 +1256,11 @@ function renderBias(w){
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
   const rec = biasRecord(), col = rec && rec.proven ? BIAS_COLOR[b.bias] : "var(--ink2)", ref = b.ref;
-  const tb = ((trk && trk.stats && (trk.stats[market] || trk.stats.ALL)) || {}).target_beat, tbTxt = tb && tb.n ? ` · beat "no change" ${tb.k} of ${tb.n} times` : "";
+  // the plain 1 sigma range, not one squeezed by regime and walls: over 78 graded market-days the squeezed one held 53
+  // closes and the plain one 56 (23 Dec 2026). In the session it is what is left of the day: the cone's own end
+  const T0 = (trk && trk.stats && (trk.stats[market] || trk.stats.ALL)) || {}, emc = T0.em_close, end = b.cone[b.cone.length - 1];
+  const emTxt = emc && emc.n ? ` · held ${emc.k} of ${emc.n} closes (68% expected)` : "";
+  const tb = T0.target_beat, tbTxt = tb && tb.n ? ` · beat "no change" ${tb.k} of ${tb.n} times` : "";
   const tm = iso => new Date(iso).toLocaleTimeString("en-US", {...ET, hour:"numeric", minute:"2-digit"});
   const card = $("biasCard").parentElement; card.classList.add("accent"); card.style.setProperty("--accent", {positive: "var(--pos)", negative: "var(--neg)"}[b.side] || "var(--ink3)");
   const sg = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + num(Math.abs(v)), at = v => 50 + 50 * Math.max(-1, Math.min(1, v / GAUGE_MAX));
@@ -1278,7 +1282,7 @@ function renderBias(w){
         <div class="bv-scale"><span style="left:${at(-BIAS_FLIP)}%">${sg(-BIAS_FLIP)}</span><span style="left:50%">0</span><span style="left:${at(BIAS_FLIP)}%">${sg(BIAS_FLIP)}</span></div>
       </div>
     </div>
-    <div class="bv-facts"><div><span>Model range</span><b>${num(b.range[0], 0)} – ${num(b.range[1], 0)}</b><em>±${num(b.expected_move, 0)} pts (1σ)${win ? " · " + win : ""}<span class="note">, scaled for the gamma side</span></em></div>
+    <div class="bv-facts"><div><span>Expected range by the close</span><b>${num(end[1], 0)} – ${num(end[2], 0)}</b><em>±${num((end[2] - end[1]) / 2, 0)} pts (1σ) around ${num(ref, 0)}${win ? " · " + win : ""}${emTxt}</em></div>
       <div><span>Base case by the close</span><b>${num(b.target, 0)}</b><em>${Math.abs(drift) < 0.5 ? "no drift expected" : signed(drift, 0) + " pts from " + num(ref, 0)}${tbTxt}</em></div></div>`;
   $("biasSummary").textContent = "";                                    // the strip above says it; replay puts its own hint here
   const asofTxt = new Date(w.result.summary.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + " ET";
@@ -1301,7 +1305,7 @@ function drawBias(b, col){
   const SHORT = BIAS_SHORT;
   const nm = n => narrow ? SHORT[n] || n : n;
   const lv = Object.entries(b.levels || {}).filter(([, p]) => Math.abs(p - b.ref) <= 1.6 * b.expected_move);
-  const ys = [...b.cone.flatMap(c => [c[1], c[2]]), ...b.path.map(p => p[1]), ...b.range, ...lv.map(([, p]) => p)];
+  const ys = [...b.cone.flatMap(c => [c[1], c[2]]), ...b.path.map(p => p[1]), ...lv.map(([, p]) => p)];
   const lo = Math.min(...ys) - b.expected_move * 0.08, hi = Math.max(...ys) + b.expected_move * 0.08, T = b.session.minutes;
   const x = m => padL + m / T * (W - padL - padR), y = p => padT + (hi - p) / (hi - lo) * (H - padT - padB);
   const open = new Date(b.session.open);
@@ -1310,8 +1314,7 @@ function drawBias(b, col){
   for(let i = 0; i <= 6; i++){ const p = lo + (hi - lo) * i / 6; g += `<line x1="${padL}" x2="${W-padR}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${padL-8}" y="${y(p)+4}" text-anchor="end">${num(p,0)}</text>`; }
   const every = [60, 120, 180].find(s => (W - padL - padR) * s / T >= (narrow ? 44 : 64)) || 180;     // ticks that never collide
   for(let m = 30; m <= T; m += every){ g += `<line x1="${x(m)}" x2="${x(m)}" y1="${padT}" y2="${H-padB}" stroke="var(--line)"/><text x="${x(m)}" y="${H-10}" text-anchor="middle">${narrow ? clock(m).replace(":00", "") : clock(m)}</text>`; }
-  // range band and cone
-  g += `<rect x="${x(b.session.start_minute)}" y="${y(b.range[1])}" width="${x(T) - x(b.session.start_minute)}" height="${y(b.range[0]) - y(b.range[1])}" fill="${col}" opacity=".06"/>`;
+  // the cone
   g += `<polygon points="${b.cone.map(c => `${x(c[0])},${y(c[2])}`).join(" ")} ${b.cone.slice().reverse().map(c => `${x(c[0])},${y(c[1])}`).join(" ")}" fill="${col}" fill-opacity=".1" stroke="${col}" stroke-opacity=".5" stroke-width="1"/>`;
   // key levels with collision-free labels
   const LC = BIAS_LC;
