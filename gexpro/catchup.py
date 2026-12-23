@@ -128,7 +128,7 @@ class _Labelled:
     """A snapshot store that labels every summary it saves as rebuilt (the live store underneath)."""
 
     def __init__(self, store, built_at: str, save_at: str):
-        self.store, self.label = store, {"rebuilt": {"built_at": built_at, "from_save": save_at}}
+        self.store, self.root, self.label = store, store.root, {"rebuilt": {"built_at": built_at, "from_save": save_at}}
 
     def latest(self, *a, **k):
         return self.store.latest(*a, **k)

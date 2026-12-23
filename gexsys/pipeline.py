@@ -131,6 +131,14 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         log.warning("%s levels held at the close: %s", cfg.market, held_why)
         summary["warnings"].append(f"levels held at the close: {held_why}")
     summary["extras"] = compute_extras(snap, ecfg, res)
+    summary["chain"] = snap.source
+    summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())
+    store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
+    # compare with the last USABLE result: one blanked refresh must not make the next good one look like
+    # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
+    prev = store.latest(store_key, usable=True) if store else None
+    regime.apply(summary, res.rows, snap.fetched_at, prev)               # a side only when five sign guesses agree
+    session_move.apply(summary, store.root / store_key if store else None, snap.fetched_at)   # one expected move a session
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
     summary["clock"] = _clock(res, snap, ecfg, summary)    # the charm clock: today's chain at later times (model)
     from . import bands
@@ -147,7 +155,6 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
                              + ("" if live["zero_dte"] else " (no 0DTE smile yet)") if live else
                              "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
         summary["smile"] = info
-    summary["chain"] = snap.source
     summary["etf_ratio"] = snap.etf_ratio                  # exact, for the level bands' ratio range (gexsys/bands.py)
     summary["market"] = cfg.market
     summary["options_source"] = cfg.source
@@ -161,13 +168,6 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         summary["ref_time"] = snap.fetched_at.isoformat()
 
     summary["etf"] = next((c.root for c in snap.contracts if c.group_strike is not None), None)
-    summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())
-    store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
-    # compare with the last USABLE result: one blanked refresh must not make the next good one look like
-    # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
-    prev = store.latest(store_key, usable=True) if store else None
-    regime.apply(summary, res.rows, snap.fetched_at, prev)               # a side only when five sign guesses agree
-    session_move.apply(summary, store.root / store_key if store else None, snap.fetched_at)   # one expected move a session
     mapped, map_note = None, ""
     fprice, ftime, fmode, sprice, stime = _futures_ref(cfg, snap, futures_ref, provider)
     method = cfg.method

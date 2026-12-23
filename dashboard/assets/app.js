@@ -8,12 +8,23 @@ const signed = (x, d=2) => x == null || !isFinite(x) ? "" : (Math.abs(x) < 0.5 *
 // price outside the prior-close band, in band widths (engine spot_sigma, decision 001 C1); "" while inside or unknown
 // a saved regime value in the words every page uses (owner, 22 Dec 2026: a weak reading is grey "No clear regime")
 const regWord = r => ({POSITIVE: "positive gamma", NEGATIVE: "negative gamma", INDETERMINATE: "no clear regime"})[r] || String(r || "").toLowerCase();
+// why a side is or is not named (gexsys/regime.py): v = the reading's regime_vote; "" for a reading saved before the rule
+const regWhy = (v, etf) => { if(!v || !v.version) return "";
+  const p = Math.round(100 * v.strength);
+  return v.why === "balanced" ? "calls and puts nearly cancel, or price is at zero gamma" : v.why === "weak" ? `${v.bigger} counted ${p}% less would turn it`
+    : v.why === "no_same_day" ? "only today's options decide the side" : v.why === "index_only" ? `only the ${etf || "ETF"} options decide the side`
+    : v.why ? "" : `holds unless ${v.bigger} count ${p}% less`; };
 const regInk = r => r === "POSITIVE" ? "var(--pos)" : r === "NEGATIVE" ? "var(--neg)" : "var(--ink3)";
 // outside the cash session the day's move counts from the quotes' own time: ES options trade overnight, so its move is only
 // what is left of the day while NQ's is the whole day. Says so when the two differ (23 Dec 2026: one tile, two windows)
 // In the session the engine takes one full session between today's and the next session's expirations, so what is priced is
 // the next session: 23 Dec 2026, 1:45 PM ET, NQ read "today ±194" from Thursday's half day, where the 9:30 AM plan had ±315
-const emWindow = em => { const fw = em && /^forward variance/.test(em.daily_method || "") && em.daily_iv_expiry;
+// From 24 Dec 2026 both markets hold one move, read at the last close, to this session's close (gexsys/session_move.py): it
+// needs a note only when that session is not today
+const emWindow = em => { if(em && em.daily_def === "close_v1"){
+    const d = em.daily_iv_expiry, half = typeof data !== "undefined" && data && data.calendar && (data.calendar.early_closes || []).includes(d);
+    return d === new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}) ? (half ? "half session" : "") : `${new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short"})}'s ${half ? "half " : ""}session`; }
+  const fw = em && /^forward variance/.test(em.daily_method || "") && em.daily_iv_expiry;
   if(fw) return `priced from ${new Date(fw + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short"})}'s ${
     typeof data !== "undefined" && data && data.calendar && (data.calendar.early_closes || []).includes(fw) ? "half " : ""}session`;
   const t = em && /^variance to the next/.test(em.daily_method || "") && em.variance_from ? new Date(em.variance_from) : null;
@@ -1045,7 +1056,7 @@ function refSub(s, w, mp){
 function renderHero(w, s, L, X, ref){
   const R = {POSITIVE:["Positive gamma","+","var(--pos)","Modeled dealers are long gamma, so their hedging leans against moves."],
              NEGATIVE:["Negative gamma","-","var(--neg)","Modeled dealers are short gamma, so their hedging follows the move."],
-             INDETERMINATE:["No clear regime","~","var(--ink3)","Modeled gamma is close to balanced, or price sits at zero gamma, so the model does not call a side."]}[s.regime]
+             INDETERMINATE:["No clear regime","~","var(--ink3)","The side depends on the guess about what dealers hold, so none is named."]}[s.regime]
              || [s.regime, "?", "var(--ink3)", "No usable estimate right now."];
   const changed = w.result.delta && w.result.delta.regime_changed;
   // distance to zero gamma measured in today's expected moves: < 0.3 means price sits right at the flip
@@ -1059,14 +1070,14 @@ function renderHero(w, s, L, X, ref){
   const pOld = oldDay(s.ref_time), rOld = oldDay(s.asof);
   $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${refSub(s, w, mp)}</div>` : ""}${srcBadge(s)}</div>
     <div class="lvh-rg"><div class="eyebrow"><span class="wide-only">Gamma </span>regime (model)</div><div class="lvh-regime ${rc}">${R[0]}</div>
-      <div class="lvh-sub">${sig == null ? "" : `${num(Math.abs(sig), 1)}σ ${sig >= 0 ? "above" : "below"} zero gamma · `}${says}</div></div>
+      <div class="lvh-sub">${sig == null ? "" : `${num(Math.abs(sig), 1)}σ ${sig >= 0 ? "above" : "below"} zero gamma · `}${esc(s.regime === "INDETERMINATE" && regWhy(s.regime_vote, s.etf) || says)}</div></div>
     <div class="lvh-net"><div class="eyebrow">Net gamma, all expiries</div><div class="lvh-mid ${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</div><div class="lvh-sub">per 1% move</div></div>
     <p class="lvh-say" id="lvSay">${esc(stateSentence({m: market, regime: s.regime, ref, zg: zgp, zgStatus: L.zero_gamma_status || s.zero_gamma_status,
       emd, cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), backup: !!s.backup, past: rOld}))}</p>`;
   $("regimeCard").parentElement.classList.add("accent"); $("regimeCard").parentElement.style.setProperty("--accent", R[2]);
   $("regimeCard").innerHTML = `<div class="eyebrow">Gamma regime (model)</div>
     <div class="regime"><span class="tag" style="border-color:${R[2]}">${R[1]}</span><span style="color:${R[2]}">${R[0]}</span>${changed ? '<span class="chip">changed since last update</span>' : ""}</div>
-    <div class="expl">${R[3]}</div>${sigTxt}`;
+    <div class="expl">${R[3]}</div>${s.regime_vote ? `<div class="kv mt-3"><span>${s.regime_vote.why ? "Why" : "How sure of the side"}</span><b>${esc(regWhy(s.regime_vote, s.etf))}</b></div>` : ""}${sigTxt}`;
   const fop = /_FOP$/.test(w.source);                 // levels straight from CME options on the future
   $("priceCard").innerHTML = `<div class="eyebrow">Reference price${refAt(s.ref_time)}</div>
     <div class="big">${num(ref)}</div>
@@ -1215,7 +1226,7 @@ function renderStats(w, s, L, X){
     tile("Zero gamma moved", !d || d.zero_gamma == null ? "-" : signed(d.zero_gamma * f) + " pts", `since the previous update${!d || d.net_change == null ? "" : "; net GEX " + money(d.net_change)}`, !d || d.zero_gamma == null ? "" : d.zero_gamma >= 0 ? "var(--pos)" : "var(--neg)"),
     tile("Put / call OI", r.pc_oi == null ? "-" : num(r.pc_oi), "open puts per open call"),
     tile("Put / call volume", r.pc_volume == null ? "-" : num(r.pc_volume), "puts traded per call today"),
-    tile("ATM implied vol", em.daily_iv == null ? "-" : num(em.daily_iv * 100, 1) + "%", "annualized, next expiration"),
+    tile("ATM implied vol", (em.iv_now ?? em.daily_iv) == null ? "-" : num((em.iv_now ?? em.daily_iv) * 100, 1) + "%", "annualized, next expiration"),
     tile(`${esc(lab)} share of gamma`, near && s.gross ? num(100 * near.abs / s.gross, 0) + "%" : "-", "of all gamma expires next"),
   ].join("");
 }
@@ -1788,7 +1799,7 @@ function setMarket(m){
 // ---------- explain drawer: plain-English help for every module
 const HELP = {
   regime: {title: "Gamma regime", tldr: "Does modeled dealer hedging lean against moves, or follow them?", isnt: "Not a direction call, and a model: the dealer side is assumed, not observed.",
-    body: `<p>Options dealers hedge what they sell. When they hold <b>positive gamma</b>, their hedging buys dips and sells rips: it <b>leans against moves</b>.</p><p>With <b>negative gamma</b> they sell into drops and buy into rallies: it <b>follows moves</b>.</p><p><b>No clear regime</b>: modeled gamma is close to balanced, or price sits at zero gamma, so the model does not call a side.</p><p>Whether days really differ by regime is what the Alpha Ledger counts; there are too few positive days so far to say.</p><p>The <b>σ distance</b> says how many of today's expected moves price sits from zero gamma. Under 0.3σ means the regime could change with a small move.</p>`,
+    body: `<p>Options dealers hedge what they sell. When they hold <b>positive gamma</b>, their hedging buys dips and sells rips: it <b>leans against moves</b>.</p><p>With <b>negative gamma</b> they sell into drops and buy into rallies: it <b>follows moves</b>.</p><p>Nobody publishes which side dealers hold. The model assumes they own the calls and are short the puts, then tries four other guesses: calls count 25% less, puts count 25% less, today's options left out, the ETF's options left out. A side is named only when all five agree (once named, it stays until 15% less would turn it, so the label does not flicker). If not, it says <b>No clear regime</b> and why.</p><p><b>Holds unless calls count 32% less</b>: how wrong the guess would have to be for the side to turn. Bigger is safer.</p><p>Whether days really differ by regime is what the Alpha Ledger counts; there are too few positive days so far to say.</p><p>The <b>σ distance</b> says how many of today's expected moves price sits from zero gamma. Under 0.3σ means the regime could change with a small move.</p>`,
     live: (w, s, L) => `Regime: ${regWord(s.regime)}\nZero gamma: ${num(pickP(L.zero_gamma))}\nPrice: ${num(L.futures_equiv_of_ref ?? s.ref_price)}`},
   reference: {title: "Reference price", tldr: "The price every level here is measured against.",
     body: `<p>Levels are computed from <b>index and ETF options</b> (SPX + SPY for ES, NDX + QQQ for NQ). The big number is the <b>futures-equivalent</b> price, converted with the measured futures / index basis, so the levels sit in futures prices.</p><p>Open interest is <b>from the last close</b>${STATIC ? " (OCC), with one implied vol per expiry from the VIX-family closes" : ", from your Tradier chain on this PC; each option's implied vol comes from its own Tradier quote (solved from the bid/ask mid, or Tradier's own greeks when only one side is quoted)"}. TradingView re-maps every level to your live chart, so the indicator lines stay aligned in real time.</p><p>The <b>expected move</b> is the 1-standard-deviation range implied by option prices for the session: options price about a 68% chance the close ends inside it. The Alpha Ledger shows how often it actually has.</p><p>With the market closed it is one trading session at VIX1D (scaled by VXN for NQ), whatever the calendar gap: over 230 weekends that fitted better than counting calendar days (Backtest study weekend_move v1).</p>`},
@@ -1845,8 +1856,8 @@ const HELP = {
   quant_odds: {title: "Level odds", tldr: "Each level of this session's frozen plan as a chance of being reached before the close, beside how often that kind of level really was.",
     body: `<p><b>Touch by close</b> (a model): the price as a martingale whose move over the window is the plan's implied move; the chance of reaching a level H from S is the first-passage probability Φ((m−b)/s) + (S/H)·Φ((−b−m)/s) above (mirrored below), b = ln(H/S), s = implied move / price, m = −s²/2. Before the open it uses the plan's price and its whole move; in the cash session the index now and the move today's own options price for the time left (without them, the plan's move by the share of the session left). A level the session has already reached says <b>touched</b>.</p><p><b>First</b>: for the nearest level above and below, the chance the upper one is reached first, (S−L)/(U−L).</p><p><b>Record</b>, beside it: over the graded sessions before this one, how often that kind of level was touched (the level between the plan's price and the cash session's range) and, once touched, how often the close stayed on the plan's side (held), with 95% Wilson intervals and n. <b>Model at plan</b> is the model's average chance over the same sessions: if it sits far from the touch rate, the model is miscalibrated.</p>`,
     watch: ["The nearest level's chance above 50% with a record that agrees", "Model at plan far from the touch rate: trust the record over the model"]},
-  quant_flow: {title: "Who bought, who sold", tldr: "Is the dealer-sign assumption right? Today's classified customer flow, added to the open-interest gamma, tested against the afternoon.", isnt: "Not a live layer: it runs from the nightly tape. Hypothetical; not advice.",
-    body: `<p>The levels assume market makers are long the calls and short the puts in open interest. This card tests that. Each trade from 9:30 AM to 11:00 AM ET is compared with the contract's newest saved quote, at most 90 seconds older: above the mid a customer bought, below the mid a customer sold. At the mid the price move from the previous trade decides. Outside the quote, or with no recent quote, the trade is not counted. Market makers are assumed to take the other side.</p><p>The 11:00 AM ET calculation is rebuilt the same day from the saved responses and checked against the saved levels. The flow is added to it per contract, and both versions are compared from 11:00 AM ET to the close: does more dealer gamma mean a quieter afternoon, and do the walls hold more often?</p><p>A session counts when at least 80% of near-term volume close to the money was classified. One test at 60 sessions (study positioning v1, written before any result); until then the card says unproven. A live one needs a live trade feed.</p>`},
+  quant_flow: {title: "Who bought, who sold", tldr: "Which side customers took in today's option trades, and what that leaves dealers holding.", isnt: "Not used by any level or the regime. Not advice.",
+    body: `<p>Nobody publishes what dealers hold, so the levels assume they own the calls and are short the puts. This card counts instead. Every trade near the money arrives with the bid and ask it met: above the middle, a customer bought; below it, a customer sold. The dealer took the other side.</p><p><b>From today's trades</b>: the gamma dealers picked up since 9:30 AM ET. <b>The levels assume</b>: the gamma from yesterday's open interest and the usual guess. Opposite signs mean today's trades are working against the regime shown.</p><p>QQQ and SPY contracts are converted to index size. A trade between two customers, or one leg of a spread, is counted the same way, so this is an estimate too. A test written down beforehand compares both numbers with the afternoon's range; it needs 60 sessions.</p>`},
   quant_edge: {title: "Edge lab", tldr: "Does each system signal beat its baseline? One pre-registered study per row, with a plain verdict.",
     body: `<p>Each row is a study written down before its result. <b>Too few (n)</b>: below the study's minimum sample, so no test is run. <b>Edge</b>: the hit rate's Wilson interval, widened for every test ever run (the Šidák level 1 − 0.95<sup>1/N</sup>, N from <b>studies/rules/tries.json</b>), clears the baseline. Otherwise <b>no edge found</b>, a valid result.</p><p>The ring is sessions collected against sessions needed: the study's minimum, or the sample that would show the effect written in the study with 80% power at the same Šidák level the verdict uses. The interval shown beside a rate is the usual 95% one; the verdict uses the wider Šidák interval, so a 95% interval that clears the baseline can still read "no edge found". <b>Chance at least one is luck</b> = 1 − 0.95<sup>N</sup>: exact if the tests were independent; they are not (a rule's grid points move together), so read it as an upper-bound style figure.</p><p>The wall rows come from the level-reaction study on Alpha Ledger, Edge tests, with that study's own verdict.</p><p><b>Hypothetical strategies</b>: each rule is written down in <b>studies/rules/</b> before its first run and registered as one more try. A trade row's verdict needs at least 30 trades, a Šidák-level hit-rate interval above 50% and a <b>Deflated Sharpe</b> above 95% (the Sharpe ratio discounted for the number of tries). <b>Per trade</b>: average dollars for one contract with its Newey-West standard error. <b>Half-Kelly</b>: half the Kelly fraction from the lower end of the hit-rate interval. The pair row is a cointegration test only: no pair rule is registered while the two indices are not cointegrated. Everything here is hypothetical, not advice.</p>`,
     watch: ["A ring filling up: a verdict is coming", "\"No edge found\" with a full ring is an answer, not a failure"]},
@@ -1909,7 +1920,7 @@ const HELP = {
     body: `<p>INTRAQ never updates itself. When the About card says GitHub has newer commits, run <b>git pull</b> in the folder and start it again. Everything it keeps is in one folder on this PC (snapshots, both track records, studies, logs); <b>python -m gexpro backup</b> zips the parts worth keeping, and <b>python -m gexpro restore</b> puts them back without overwriting anything.</p><p>Not investment advice. Levels are estimates.</p>`,
     watch: ["A newer version on GitHub = git pull, then start it again"]},
   mathcheck: {title: "Math check", tldr: "Re-derives the numbers with code that shares nothing with the engine, after every cash close, and says whether every one matches.", isnt: "A check of the arithmetic, not of the market: a difference is a bug to look at, not a market signal.",
-    body: `<p>Fifteen independent recounts run on this computer, one after the other, in about twelve minutes: the pricing formulas, the OCC + VIX-curve levels from the raw OCC and Yahoo answers, the smile path (from made-up rows and from the LSE trades this PC saved), the live data and the TradingView paste end to end, the track record's plans and grades, the Alpha Ledger's joined count, 9:30 levels and first touches, the LSE stream, the newest Tradier pass, the Quant tab, every Heatmap column, every levels-ledger row, the Daily Bias, the Cockpit gauges and the level bands. Each shares only the raw inputs with the engine (tools/check.py).</p><p>It runs by itself after every cash close (outside the session and the hour before it; again 2 hours later if a step could not finish), and when you press Run. The last result is kept across restarts. "All match" means every number agreed within its tolerance, fixed before the first run; "skipped" is not a pass (e.g. no saved data yet). Only on this computer: the hosted site never runs it.</p>`,
+    body: `<p>Sixteen independent recounts run on this computer, one after the other, in about thirteen minutes: the pricing formulas, the session's expected move from the raw answers it was read from, the OCC + VIX-curve levels from the raw OCC and Yahoo answers, the smile path (from made-up rows and from the LSE trades this PC saved), the live data and the TradingView paste end to end, the track record's plans and grades, the Alpha Ledger's joined count, 9:30 levels and first touches, the LSE stream, the newest Tradier pass, the Quant tab, every Heatmap column, every levels-ledger row, the Daily Bias, the Cockpit gauges and the level bands. Each shares only the raw inputs with the engine (tools/check.py).</p><p>It runs by itself after every cash close (outside the session and the hour before it; again 2 hours later if a step could not finish), and when you press Run. The last result is kept across restarts. "All match" means every number agreed within its tolerance, fixed before the first run; "skipped" is not a pass (e.g. no saved data yet). Only on this computer: the hosted site never runs it.</p>`,
     watch: ["All match = every number agreed", "Skipped (amber) is not a pass", "A difference names the number and both values (show the output)"]},
   health: {title: "Data health", tldr: "Every outside source, when it last worked and whether its last try failed.",
     body: `<p>${STATIC ? "This site uses only free sources: OCC open interest for the options chains" : "On this PC the options chains are your Tradier account's full quoted chains (read-only), checked against OCC open interest and LSE's implied vols, with the free OCC estimate as the backup"}, Yahoo Finance for prices, candles and the VIX family, ForexFactory for the calendar, Truth Social for posts, slickcharts for index weights and the CFTC for positioning. When one fails, its page keeps the <b>last good copy</b> instead of going blank, so a failure is easy to miss. This page shows each one.</p><p><b>Green</b> = working. <b>Amber</b> = late (no new data for longer than usual) or working only partly, e.g. on a backup source. <b>Red</b> = the last try failed. A red dot on <b>Data health</b> in the menu means something failed.</p>`,
@@ -2568,25 +2579,21 @@ function renderFlow(){
   const F = flowRes;
   $("qtFlowCard").hidden = !F;
   if(!F) return;
-  const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", B = x => x == null ? "-" : `${x < 0 ? "−" : ""}${num(Math.abs(x) / 1e9, 1)}B`;
-  $("qtFlowSub").textContent = `${M.status === "tested" ? "tested" : "unproven"} · ${M.qualifying_days || 0} of ${M.need || 60} sessions · ${defVer(F.definition)} ${F.hash}`;
-  const own = (F.sessions || []).filter(s => s.market === mk);
-  const N = F.newest && F.newest.market === mk ? F.newest : null;
+  const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", L = (F.live || {})[mk] || {};
+  const B = x => `${x < 0 ? "−" : "+"}$${num(Math.abs(x) / 1e9, 1)}B`, n0 = x => num(x, 0), sg = x => `${x < 0 ? "−" : "+"}${n0(Math.abs(x))}`;
+  $("qtFlowSub").textContent = L.to ? `${sday(L.session)} to ${etTime(new Date(L.to * 1000).toISOString())} ET · ${qtPc(L.coverage)} of near-term volume has a side` : "";
   let html = "";
-  if(N){
-    const c = N.counts || {}, tot = Object.values(c).reduce((a, b) => a + b, 0);
-    html += `<div class="qt-meta"><b>${sday(N.session)}, 9:30-11:00 AM ET</b>: ${num(100 * N.coverage, 0)}% of near-term volume classified (${num(tot ? 100 * ((c.buy_tick || 0) + (c.sell_tick || 0)) / tot : 0, 0)}% at the mid, by the tick test)</div>`
-      + `<div class="qt-meta">customers net ${N.customers_net.calls >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.calls), 0)} calls, ${N.customers_net.puts >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.puts), 0)} puts</div>`
-      + `<div class="qt-meta">dealer gamma at 11:00 AM ET: OI only ${B(N.net_oi)} · with the morning's flow ${B(N.net_adj)} ($ per 1% move)</div>`;
-  } else {
-    html += `<div class="qt-na">No qualifying ${mk} session yet: it needs Tradier's quotes from 9:30 AM to 11:00 AM ET (this PC on) and the night's tape.</div>`;
+  if(!L.enough) html = `<div class="qt-na">${esc(L.why || `Only ${qtPc(L.coverage)} of near-term volume has a side (80% needed): the stream missed part of the session.`)}</div>`;
+  else {
+    const row = (k, name) => { const [b, s] = L.customers.all[k]; return `<tr><td>${name}</td><td class="m">${n0(b)}</td><td class="m">${n0(s)}</td><td class="m"><b>${sg(b - s)}</b></td></tr>`; };
+    const g = L.gamma, same = g.trades * g.assumed > 0;
+    html = `<table class="trk-table rx-table"><tr><th>Customers, ${mk === "ES" ? "SPX" : "NDX"} contracts</th><th>Bought</th><th>Sold</th><th>Net</th></tr>${row("call", "Calls")}${row("put", "Puts")}</table>
+      <div class="kv mt-3"><span>Dealer gamma from today's trades</span><b class="${g.trades >= 0 ? "c-pos" : "c-neg"}">${B(g.trades)}</b></div>
+      <div class="kv"><span>Dealer gamma the levels assume</span><b class="${g.assumed >= 0 ? "c-pos" : "c-neg"}">${B(g.assumed)}</b></div>
+      <div class="expl mt-1">Today's trades put dealers on the ${same ? "same side as" : "opposite side to"} the model. $ per 1% move, at the ${etTime(L.asof)} ET calculation.</div>`;
   }
-  const recent = own.slice(0, 5).map(s => `${sday(s.session)}: ${s.qualifies ? "qualifies" : esc(s.why || "-")}`).join(" · ");
-  if(recent) html += `<div class="qt-meta">${recent}</div>`;
-  if((F.waiting_for_tape || []).length) html += `<div class="qt-meta">waiting for the tape: ${F.waiting_for_tape.map(sday).join(", ")}</div>`;
-  if(M.status === "tested") html += `<div class="qt-meta">test (sessions 31-60): ${Object.entries(M.test || {}).map(([k, v]) => `${k} ${esc(v.verdict || "-")}`).join(" · ")}</div>`;
-  if(F.error) html += `<div class="qt-meta">last run failed: ${esc(F.error)}</div>`;
-  $("qtFlow").innerHTML = html + `<div class="qt-meta">as of ${qtWhen(F.now)}</div>`;
+  $("qtFlow").innerHTML = html + `<div class="qt-meta">${M.status === "tested" ? `test (sessions 31-60): ${Object.entries(M.test || {}).map(([k, v]) => `${k} ${esc(v.verdict || "-")}`).join(" · ")}`
+    : `does it describe afternoons better? ${M.qualifying_days || 0} of ${M.need || 60} sessions so far`} · ${defVer(F.definition)} ${F.hash}</div>${F.error ? `<div class="qt-meta">last run failed: ${esc(F.error)}</div>` : ""}`;
 }
 const defVer = p => { const m = /_v(\d+)\.json$/.exec(p || ""); return m ? `v${m[1]}` : (p || ""); };     // studies/rules/x_v1.json -> v1 (the path on hover)
 const qtWhen = iso => iso ? `${sday(new Date(iso).toLocaleDateString("en-CA", ET))} ${etTime(iso)} ET` : "-";
@@ -2894,7 +2901,9 @@ function renderStudies(){
       + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w)}: ${ds.join(", ")}.`).join("")}</div>`;
   } else {
   $("stLvlSub").textContent = `${SLs.length ? "from 9:30 AM ET · " : ""}${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
-  $("stLvl").innerHTML = `${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table><div class="expl note">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}.</div><div class="expl">Roll-week sessions: ${M.roll_week_sessions}.</div>`;
+  const P = X.pooled, pts = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(100 * v), 0)}`;
+  const all = !P || !P.touches ? "" : `<p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.</p>`;
+  $("stLvl").innerHTML = `${all}${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table><div class="expl note">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}.</div><div class="expl">Roll-week sessions: ${M.roll_week_sessions}.</div>`;
   }
   // splits
   const SP = St.splits;
@@ -4877,7 +4886,7 @@ function ckRender(){
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
-  $("ckBan").innerHTML = `<div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">all expiries · as of ${esc(asof)} ET${dayOld}</span></div>
+  $("ckBan").innerHTML = `<div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">${ckReplay == null && regWhy(k.s.regime_vote, k.s.etf) ? esc(regWhy(k.s.regime_vote, k.s.etf)) + " · " : ""}as of ${esc(asof)} ET${dayOld}</span></div>
     <div class="ck-ro"><span class="eyebrow">σ to zero gamma</span><b class="ck-big">${ckZgText(sz)}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)} · σ ${num(k.sigma, 0)}${k.win ? " " + k.win : ""}` : "unavailable: no price"}</span></div>
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>

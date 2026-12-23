@@ -46,7 +46,7 @@ def make_plan(inp: dict, session: str, frozen_at: str) -> Optional[dict]:
         "bias": b.get("bias"), "confidence": b.get("confidence"), "day_type": b.get("day_type"),
         "side": b.get("side"), "target": _r(b.get("target")),
         # from 24 Dec 2026: the rules the expected move and the regime came from (gexsys/session_move.py, gexsys/regime.py)
-        **{k: inp[k] for k in ("em_def", "regime_def") if inp.get(k)},
+        **{k: inp[k] for k in ("em_def", "regime_def", "regime_standard") if inp.get(k)},
         **({"chain": inp["chain"]} if inp.get("chain") else {}),     # the smile series' plans say which estimate
         **({"rebuilt": inp["rebuilt"]} if inp.get("rebuilt") else {}),   # rebuilt from GitHub's morning save (catch-up)
         **({"early_close": True} if inp.get("early_close") else {}),     # the OCC series flags short sessions (13:00 close)

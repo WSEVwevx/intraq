@@ -55,7 +55,8 @@ from . import splits as S
 
 log = logging.getLogger("gexpro.studies")
 CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py"]
-DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION}
+DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION,
+        "level_reaction_pooled": L.POOLED}
 STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
 STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
@@ -279,7 +280,7 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
     out = {"computed_at": now.isoformat(), "hypothetical": True,
            "definitions": {"level_reaction": main["definition_sha256"], "splits": splits["definition_sha256"],
                            "rules": rules["definition_sha256"]},
-           "seed": main["seed"], "markets": {},
+           "seed": main["seed"], "markets": {}, "pooled": main.get("pooled"),
            "series": {"id": series_id, "name": name, "sessions": len(sessions), "rebuilt": 0,
                       "data_from": min((s["session"] for s in sessions), default=None),
                       "data_through": max((s["session"] for s in sessions), default=None)}}
