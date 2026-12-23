@@ -4431,8 +4431,10 @@ const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!
 // the price a calculation was made at, in futures (its index price through the levels' own mapping). In the session it is
 // minutes newer than Yahoo's candle: 23 Dec 2026, 9:40 AM, ES read "positive gamma" and 5 points below zero gamma from a
 // 9:31 candle, with the levels' own price 16 points above it. Only in the cash session: after the bell the index's
-// time stamp runs on for over an hour while its price stands (gexsys/providers/tradier.py)
-const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, t: Date.parse(r.summary.ref_time), pass: true,
+// time stamp runs on for over an hour while its price stands (gexsys/providers/tradier.py). NDX's price has no stamp of
+// its own: read from live option quotes, it is as old as the calculation
+const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
+  t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;

@@ -69,6 +69,13 @@ class NewestPrice(unittest.TestCase):
         for phase in ("pre", "post", "closed", "unknown"):          # its stamp runs on after the bell, its price does not
             self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({self.R}, "{phase}")])')["price"], 7368.5)
 
+    def test_a_price_without_a_stamp_is_as_old_as_its_live_quotes(self):
+        # NDX: Tradier derives it and gives no time; the levels read it from NDXP's live quotes
+        r = ('{mapped: {futures_equiv_of_ref: 27898.46}, summary: {ref_time: null, asof: "2026-12-23T14:41:55+00:00", '
+             'options_source: "NDX", market: "NQ", forward: {options_live: LIVE}}}')
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "true")}, "rth")])')["price"], 27898.46)
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "false")}, "rth")])')["price"], 7368.5)
+
     def test_nothing_on_hand_and_no_mapping(self):
         self.assertIsNone(run('ckNewest([null, undefined, {price: null, t: 5}, {price: 3, t: NaN}])'))
         self.assertIsNone(run('ckNewest([ckPassPrice({mapped: null, summary: {ref_time: "2026-12-23T14:40:03Z"}}, "rth")])'))
