@@ -33,6 +33,10 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
+  crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed 53
+  times, 200 points apart. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
+  sessions are never rewritten. (`studies/wall_hold/v2.json`, #360)
 - Indicator: an alert names the one level and what happened: "crossed above the call wall 28,266 (price 28,270)". It said
   "crossed a GEX wall" and listed both. Paste the script again to get it. (#357)
 - Cockpit: the gauges are one slim strip under the chart, so the chart is about a quarter wider at 1920 px. The ladder's
