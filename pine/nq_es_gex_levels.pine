@@ -133,7 +133,7 @@ zoneShade = input.bool(true, "Shade gamma zones next to price", group = G4,
 showOpen = input.bool(true, "Levels at the 9:30 open", group = G4, display = display.none,
      tooltip = "When C1, P1, Ab1 or the gamma flip has moved since the 9:30 ET cash open, a faint dotted line marks where it stood at the open, so you can see how the map has shifted.")
 prevDays = input.int(3, "Past sessions' levels (days)", minval = 0, maxval = 5, group = G4, display = display.none,
-     tooltip = "Where zero gamma and the call and put walls stood at the close of each of the last few sessions: a faint dotted line across that day's 9:30-16:00 ET session. 0 = off. The Standard view shows the last session only; Full shows as many as set.")
+     tooltip = "Where zero gamma and the call and put walls stood at the close of each of the last few sessions: a faint dotted line across that day's 9:30-16:00 ET session. They were known only at that close, not during the day. 0 = off. The Standard view shows the last session only; Full shows as many as set.")
 
 // ---------- 5 - GEX profile
 G5 = "5 - GEX profile"
@@ -163,7 +163,7 @@ alCooldownMin   = input.int(15, "Alert cooldown (min)", minval = 0, group = G7, 
 alRank          = input.bool(true, "Touch of C1 / P1 / Ab1", group = G7, display = display.none)
 alZone          = input.bool(true, "Gamma zone change", group = G7, display = display.none)
 alBand          = input.bool(true, "IV band touch (±1σ / ±2σ)", inline = "a5", group = G7, display = display.none,
-     tooltip = "Touches use the 'within ticks' distance above; every alert type has its own cooldown. Create one TradingView alert with 'Any alert() function call' to receive them all.")
+     tooltip = "Touches use the 'within ticks' distance above; every alert type has its own cooldown. Create one TradingView alert with 'Any alert() function call' to receive them all. An alert keeps the paste it was created with: after a new paste, delete the alert and create it again.")
 
 // ---------- 8 - Advanced
 G8 = "8 - Advanced"
@@ -253,6 +253,7 @@ type Snap
     string xp = ""
     float  ema = na
     float  emd = na
+    float  emf = na
     float  emw = na
     string emx = ""
     float  emm = na
@@ -303,7 +304,7 @@ parseOne(string txt) =>
              dzg = numOf(m, "dzg"), preg = strOf(m, "preg"), lv = strOf(m, "L"),
              x0 = strOf(m, "x0"), z0 = numOf(m, "z0"), c0 = numOf(m, "c0"), p0 = numOf(m, "p0"),
              vc = numOf(m, "vc"), vp = numOf(m, "vp"), oc = numOf(m, "oc"), op = numOf(m, "op"), xp = strOf(m, "xp"),
-             ema = numOf(m, "ema"), emd = numOf(m, "emd"), emw = numOf(m, "emw"), emx = strOf(m, "emx"), emm = numOf(m, "emm"), emmx = strOf(m, "emmx"),
+             ema = numOf(m, "ema"), emd = numOf(m, "emd"), emf = numOf(m, "emf"), emw = numOf(m, "emw"), emx = strOf(m, "emx"), emm = numOf(m, "emm"), emmx = strOf(m, "emmx"),
              ivd = numOf(m, "ivd"), ivw = numOf(m, "ivw"), ivm = numOf(m, "ivm"),
              prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), bt = strOf(m, "bt"), wk = strOf(m, "W"), nx = numOf(m, "nx"), complete = str.trim(array.get(toks, array.size(toks) - 1)) == "END")
     s
@@ -481,6 +482,15 @@ mapInfo(Snap s, float lf, float lo, bool live, string sym, bool txt) =>
 [facA, offA, mstA] = mapInfo(sA, lfA, loA, liveA, symA, barstate.islast)
 [facB, offB, mstB] = mapInfo(sB, lfB, loB, liveB, symB, barstate.islast)
 
+// the live ratio each ET day ended with, so an earlier day's levels are drawn at that day's basis, not today's (across
+// a futures roll today's is about 1% off); a day without one (chart history too short) uses today's
+var map<int, float> dayFac = map.new<int, float>()
+if hasA and liveA and not na(lfA) and mapMode == "Live reference"
+    map.put(dayFac, year(time, "America/New_York") * 10000 + month(time, "America/New_York") * 100 + dayofmonth(time, "America/New_York"), lfA)
+facOn(string day, float dflt) =>
+    int k = int(nz(str.tonumber(day)))
+    map.contains(dayFac, k) ? map.get(dayFac, k) : dflt
+
 // index price -> this chart's price, rounded per "Level prices"
 roundStep = roundTo == "5 points" ? 5.0 : roundTo == "Whole points" ? 1.0 : 0.0
 mapP(float p, float f, float o) =>
@@ -493,7 +503,9 @@ sane(float p) =>
 slotOK(Snap s, float f, float o) =>
     bool ok = false
     if not na(s)
-        ok := not na(f) and s.st != "UNAVAILABLE" and sane(mapP(s.zg, f, o)) and sane(mapP(s.cw, f, o)) and sane(mapP(s.pw, f, o)) and sane(mapP(s.mp, f, o)) and sane(mapP(s.mn, f, o))
+        // the paste's own index price must land near this chart's price. One far strike never blanks the rest: each level
+        // is checked by itself when it is drawn (until 23 Dec 2026 a far +/-GEX strike, hidden by default, hid them all)
+        ok := not na(f) and s.st != "UNAVAILABLE" and sane(mapP(na(s.ref) ? s.zg : s.ref, f, o))
     ok
 
 okA = slotOK(sA, facA, offA)
@@ -517,7 +529,8 @@ ageOf(Snap s) =>
 // a backtest paste (bt=yyyymmdd, from the website's 9:30 pastes) is old on purpose: never stale
 staleOf(Snap s) =>
     float a = ageOf(s)
-    s.bt != "" ? false : na(a) or a > staleMin
+    // old only when a newer paste exists: from Friday's last paste to Sunday evening there is none
+    s.bt != "" ? false : na(a) or (a > staleMin and (na(s.nx) or timenow >= s.nx))
 
 btDay(Snap s) =>
     str.length(s.bt) == 8 ? str.substring(s.bt, 4, 6) + "/" + str.substring(s.bt, 6, 8) : ""
@@ -532,7 +545,7 @@ wkSpan(Snap s) =>
 // the paste is from a later day than the chart's last bar (bar replay, or a backtest paste for a day still ahead)
 aheadOf(Snap s) =>
     int barDay = year(time, "America/New_York") * 10000 + month(time, "America/New_York") * 100 + dayofmonth(time, "America/New_York")
-    s.bt != "" ? nz(str.tonumber(s.bt)) > barDay : not na(s.ts) and not na(time_close) and s.ts > time_close + 86400000
+    s.bt != "" ? nz(str.tonumber(s.bt)) > barDay : not na(s.ts) and not na(time_close) and s.ts > time_close + 7200000
 
 // Primary (alerts, data window): first drawable source. If-blocks so a missing slot's fields are never read.
 float zgF = na
@@ -833,7 +846,7 @@ drawMore(Snap s, float f, float o, bool isSecond) =>
             k += 1
     if not na(s.ema)          // registered even when hidden, so the IV band alert does not depend on the view
         if ivD and not na(s.emd)
-            ivBand(s, f, o, tag, tr, "D", "today's session", s.emd, s.ivd, "", showEM)
+            ivBand(s, f, o, tag, tr, "D", na(s.emf) ? "today's session" : "today's session (counted only from " + str.format_time(int(s.emf), "h:mm a", "America/New_York") + " ET)", s.emd, s.ivd, "", showEM)
         if ivW and not na(s.emw)
             ivBand(s, f, o, tag, tr + 10, "W", "the week", s.emw, s.ivw, s.emx, showEM and isFull)
         if ivM and not na(s.emm)
@@ -902,13 +915,13 @@ zones() =>
         if not na(zFlip) and c1 > zFlip
             array.push(zs, Zone.new("Positive Gamma Zone", zFlip, c1, "Call-dominated gamma: modeled hedging leans against moves. From the gamma flip up to C1.", true, false))
         float cx = nextAbove(zC, c1)
-        if not na(cx)
+        if not na(cx) and (na(zFlip) or c1 > zFlip)
             array.push(zs, Zone.new("Positive Gamma Extension Zone", c1, cx, "Above C1, still positive gamma. Extends to the nearest call level above C1.", true, true))
     if not na(p1)
         if not na(zFlip) and p1 < zFlip
             array.push(zs, Zone.new("Negative Gamma Zone", p1, zFlip, "Put-dominated gamma: modeled hedging follows moves. From P1 up to the gamma flip.", false, false))
         float px = nextBelow(zP, p1)
-        if not na(px)
+        if not na(px) and (na(zFlip) or p1 < zFlip)
             array.push(zs, Zone.new("Negative Gamma Extension Zone", px, p1, "Below P1, still negative gamma. Extends to the nearest put level below P1.", false, true))
     zs
 
@@ -1145,7 +1158,7 @@ if barstate.islast
                         array.push(gLabels, label.new(ts0, pOpen, lbl((kd == "flip" ? "flip" : kd) + " open", pOpen), xloc = xloc.bar_time, style = label.style_label_lower_left,
                              color = lblBgCol, textcolor = gc, size = size.tiny))
     // each past session's zero gamma and walls at its close, across that day's 9:30-16:00 ET (paste field H,
-    // newest first: "yyyymmdd:zg:cw:pw"), mapped with today's basis like every level
+    // newest first: "yyyymmdd:zg:cw:pw"), mapped with that day's own basis
     if pastN > 0 and (okA or okB)
         Snap sh = okA ? sA : sB
         float fh = okA ? facA : facB
@@ -1163,14 +1176,14 @@ if barstate.islast
                     int t0 = timestamp("America/New_York", yy, mm, dd, 9, 30)
                     int t1 = timestamp("America/New_York", yy, mm, dd, 16, 0)
                     for k = 1 to 3
-                        float ph = mapP(str.tonumber(array.get(f, k)), fh, oh)
+                        float ph = mapP(str.tonumber(array.get(f, k)), okA and sh.mapm == "ratio" ? facOn(ds, fh) : fh, oh)
                         if not na(ph) and sane(ph)
                             color hc = color.new(k == 1 ? cZG : k == 2 ? cPos : cNeg, T_EARLIER)
                             array.push(gLines, line.new(t0, ph, t1, ph, xloc = xloc.bar_time, color = hc, width = 1, style = line.style_dotted))
-                            array.push(gLabels, label.new(t1, ph, lbl(k == 1 ? "ZG" : k == 2 ? "CW" : "PW", ph), xloc = xloc.bar_time,
+                            array.push(gLabels, label.new(t1, ph, lbl((k == 1 ? "ZG" : k == 2 ? "CW" : "PW") + " at close", ph), xloc = xloc.bar_time,
                                  style = label.style_label_left, color = lblBgCol, textcolor = hc, size = size.tiny))
     // a backtest week (paste field W, from the website's Backtesting page): each day's 9:30 levels across that
-    // day's 09:30-16:00 ET only, "yyyymmdd:zg:cw:pw:ag:C1/C2/C3:P1/P2/P3", mapped with today's basis
+    // day's 09:30-16:00 ET only, "yyyymmdd:zg:cw:pw:ag:C1/C2/C3:P1/P2/P3", mapped with that day's own basis
     if okA or okB
         Snap sw = okA ? sA : sB
         float fw = okA ? facA : facB
@@ -1188,7 +1201,7 @@ if barstate.islast
                     array<float> done = array.new<float>()
                     for k = 1 to 6
                         for [j, v] in str.split(array.get(f, k), "/")
-                            float pw2 = mapP(str.tonumber(v), fw, ow)
+                            float pw2 = mapP(str.tonumber(v), okA and sw.mapm == "ratio" ? facOn(ds, fw) : fw, ow)
                             if not na(pw2) and sane(pw2) and not array.includes(done, pw2)
                                 array.push(done, pw2)
                                 string wn = k == 1 ? "ZG" : k == 2 ? "CW" : k == 3 ? "PW" : k == 4 ? "Ab" : (k == 5 ? "C" : "P") + str.tostring(j + 1)
@@ -1353,7 +1366,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
                     float e1 = s.emd * f
                     int pu = math.round(math.max(0.0, dayHi - anc) / e1 * 100)
                     int pd = math.round(math.max(0.0, anc - dayLo) / e1 * 100)
-                    t := "▲ " + str.tostring(pu) + "%   ▼ " + str.tostring(pd) + "%"
+                    t := "▲ " + str.tostring(pu) + "%   ▼ " + str.tostring(pd) + "%" + (na(s.emf) ? "" : "  σ from " + str.format_time(int(s.emf), "h:mm a", "America/New_York"))
                     c := math.max(pu, pd) >= 100 ? cWarn : cTxt
             "mx" =>
                 t := ps(mapP(s.mp, f, o)) + " / " + ps(mapP(s.mn, f, o))
@@ -1403,7 +1416,7 @@ if showTab and barstate.islast
 varip int lastAp = 0
 varip int lastCr = 0
 varip int lastZg = 0
-varip int lastSt = 0
+varip bool saidStale = false
 varip int lastRk = 0
 varip int lastZn = 0
 varip int lastBd = 0
@@ -1445,7 +1458,7 @@ if barstate.isrealtime and not btMode
         array<float> lv = array.from(array.size(zC) > 0 ? array.get(zC, 0) : na, array.size(zP) > 0 ? array.get(zP, 0) : na, array.size(zA) > 0 ? array.get(zA, 0) : na)
         array<string> ln = array.from("C1", "P1", "Ab1")
         for [k, v] in lv
-            if not na(v) and high >= v - tolA and low <= v + tolA and cool(lastRk)
+            if not na(v) and math.abs(close - v) <= tolA and cool(lastRk)
                 alert(syminfo.ticker + " touched " + array.get(ln, k) + " " + ps(v) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
                 lastRk := timenow
     if alZone and not anyStale
@@ -1460,12 +1473,13 @@ if barstate.isrealtime and not btMode
             lastZone := zn
     if alBand and not anyStale and cool(lastBd)
         for [k, v] in ivP
-            if high >= v - tolA and low <= v + tolA and cool(lastBd)
+            if math.abs(close - v) <= tolA and cool(lastBd)
                 alert(syminfo.ticker + " touched the " + array.get(ivN, k) + " IV band " + ps(v) + ".", alert.freq_once_per_bar)
                 lastBd := timenow
-    if alStale and anyStale and cool(lastSt)
-        alert("GEX update for " + syminfo.ticker + " is stale - paste a fresh one from the website.", alert.freq_once_per_bar)
-        lastSt := timenow
+    // an alert keeps the paste it was created with, so this can only be fixed by a new alert: said once
+    if alStale and anyStale and not saidStale
+        alert("The levels in this " + syminfo.ticker + " alert are stale. Paste a fresh update, then delete this alert and create it again.", alert.freq_once_per_bar)
+        saidStale := true
 
 alertcondition(crossedZG, "GEX: zero-gamma cross", "{{ticker}} crossed the estimated zero-gamma level")
 alertcondition(crossedMajor, "GEX: wall cross", "{{ticker}} crossed a GEX call or put wall")

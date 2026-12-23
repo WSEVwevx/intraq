@@ -113,9 +113,9 @@ from price is never drawn; a paste with two sources draws extra levels and the p
   session only, and the Data row reads `Backtest week 11/02-11/06`. Click Copy for TradingView to return to live
   levels. During Bar Replay, a paste from a later day than the replayed bar reads `NEWER THAN CHART`.
 * **Past sessions' levels** (Standard shows the last session; Full as many as set, up to 5; 0 = off): zero gamma and the call and put walls at the close
-  of each earlier session, as faint dotted lines across that day's 9:30-16:00 ET session ("CW 29,793"). They come
-  in the paste (field `H`) and are converted with today's basis, so they line up with a back-adjusted continuous
-  chart (NQ1! / ES1!).
+  of each earlier session, as faint dotted lines across that day's 9:30-16:00 ET session ("CW at close 29,793"): known only at that close, not
+  during the day. They come in the paste (field `H`) and are converted with the ratio the chart itself had that day, or
+  today's when the chart does not reach back that far.
 * **Pressure** (info panel): a small five-block meter, e.g. `▰▰▰▱▱ Against moves`. Above the gamma flip modeled dealer
   hedging leans against moves, below it follows them; each block is 0.2 daily expected moves from the flip, and within 0.1
   it reads Neutral. It is an estimate from price and the flip, not measured flow.
@@ -172,7 +172,8 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 * Create an alert on the indicator and choose **"Any alert() function call"**. That gives the
   approach, wall-cross, zero-gamma-cross, stale-snapshot, C1 / P1 / Ab1 touch, gamma-zone change and IV-band
   touch alerts, each with a per-type cooldown,
-  on real-time bars only.
+  on real-time bars only. **An alert keeps the paste it was created with**: after pasting a new update, delete the
+  alert and create it again. An alert whose levels have gone stale says so once.
 * Two `alertcondition`s are also available: zero-gamma cross and wall cross.
 * Webhooks: TradingView can POST alert messages to a URL on plans that support it. **Alerts can be
   delayed, missed, duplicated, or triggered by changing conditions. They are informational and

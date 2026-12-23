@@ -30,8 +30,9 @@ def _ranked(r: str, side: str, n: int = 3) -> str:
 
 def day_entry(text: str) -> str:
     t = _tokens(text)
+    r = t.get("R0") or t.get("R", "")            # the first expiry's ranking, as the live and one-day pastes draw C1 / P1
     return ":".join([t.get("bt", ""), t.get("zg", ""), t.get("cw", ""), t.get("pw", ""), t.get("ag", ""),
-                     _ranked(t.get("R", ""), "C"), _ranked(t.get("R", ""), "P")])
+                     _ranked(r, "C"), _ranked(r, "P")])
 
 
 def week_paste(texts: Iterable[str]) -> str:
