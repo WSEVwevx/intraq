@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import math
+import urllib.error
 import urllib.request
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -145,13 +146,21 @@ def corrected(rec: Optional[dict]) -> Optional[dict]:
 def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:
     """Yahoo keeps 1-minute bars for about 30 days, so each session is saved soon after its close."""
     o = int(datetime.combine(d, time(9, 0), NY).timestamp())
-    url = YAHOO.format(sym=contract(market, d), p1=o, p2=o + 8 * 3600)
+    url = lambda sym: YAHOO.format(sym=sym, p1=o, p2=o + 8 * 3600)
     if get is None:
         def get(u):
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (INTRAQ track record)"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
-    return parse_minutes(get(url), d, end)
+    try:
+        raw = get(url(contract(market, d)))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        # Yahoo drops a contract once it expires. Its sessions were before the roll date, when the continuous series
+        # showed that same contract and still does
+        raw = get(url(f"{FUTURES[market]}%3DF"))
+    return parse_minutes(raw, d, end)
 
 
 def minutes_record(session: dict, bars: list[list], end: int = 390) -> Optional[dict]:

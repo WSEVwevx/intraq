@@ -1,6 +1,7 @@
 """Level reaction study: touch / outcome rules on synthetic days with known answers, and the random baseline."""
 import json
 import unittest
+import urllib.error
 from datetime import date, datetime
 
 from trackrecord import reactions as R
@@ -128,6 +129,19 @@ class TestStudy(unittest.TestCase):
         r = R.minutes_record({"session": "2026-11-04", "market": "NQ", "plan": {"em": 50.0, "underlying": "NDX"},
                               "outcome": {"open": 2000.0}}, bars)
         self.assertEqual((r["ratio"], r["bars"][0]), (1.001, [0, 2004.0, 2001.0, 2003.0]))
+
+    def test_an_expired_contract_s_session_comes_from_the_continuous_series(self):
+        raw, asked = json.dumps({"chart": {"result": [{"indicators": {"quote": [{}]}}]}}).encode(), []
+
+        def get(url, code=404):
+            asked.append(url.split("/chart/")[1].split("?")[0])
+            if asked[-1].endswith(".CME"):
+                raise urllib.error.HTTPError(url, code, "", None, None)
+            return raw
+        self.assertEqual(R.fetch_minutes("NQ", date(2026, 12, 8), get=get), [])
+        self.assertEqual(asked, ["NQZ26.CME", "NQ%3DF"])
+        with self.assertRaises(urllib.error.HTTPError):                   # any other failure waits for the next try
+            R.fetch_minutes("NQ", date(2026, 12, 14), get=lambda u: get(u, 500))
 
     def test_a_session_saved_on_another_contract_is_read_through_its_replacement(self):
         saved = {"session": "2026-12-14", "market": "NQ", "index_open": 26349.0, "ratio": 1.000579, "em": 300.0, "close_min": 390,
