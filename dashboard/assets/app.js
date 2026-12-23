@@ -2056,7 +2056,7 @@ function alertEvents(x, prev){
     const reg = S && (S.changes || []).filter(c => c.what === "regime").sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
     if(reg && x.now - Date.parse(reg.t) < 900e3) out.push({kind: "regime", key: `regime|${m}|${reg.t}`, title: `${m}: ${regWord(reg.to)}`, line: `It was ${regWord(reg.frm)} until ${tmET(Date.parse(reg.t))} ET. A model reading.`});
     const M = r.mapped || s, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, px = x.price(w);
-    const lv = S && (rth ? S.open : S.levels);          // in the session the levels frozen at the open, else the latest
+    const lv = S && (rth && S.open || S.levels);        // in the session the levels frozen at the open; without them, or outside it, the latest
     if(!lv || !px || !sg || ph.old || x.now - px.t > 1200e3) continue;
     next[m] = px.price;
     const was = prev[m], byP = {};
@@ -2121,6 +2121,7 @@ function alertsSettings(){
     : "They work while INTRAQ is open. After a restart, click once in the page to let the browser play sound.";
 }
 function alertsSave(){ store.set("intraq.alerts", JSON.stringify(alSet)); alertsSettings(); }
+addEventListener("storage", e => { if(e.key === "intraq.alerts"){ alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}); alertsSettings(); } });   // set in another window
 if($("alRows")){
   $("alRows").onchange = e => { const t = e.target; if(!t.dataset.al) return; alSet.on[t.dataset.al] = {...alSet.on[t.dataset.al], [t.dataset.way]: t.checked}; alertsSave(); };
   $("alRows").onclick = e => { const k = e.target.dataset && e.target.dataset.altry; if(!k) return;
@@ -2664,7 +2665,7 @@ async function loadQuant(){
   renderQuant();
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
-// Who bought, who sold (gexpro/flow_study.py, studies/positioning_v1.json): this PC only; a 404 hides the card
+// Who bought, who sold (gexpro/flow_study.py, studies/positioning_v2.json): this PC only
 let flowRes = null;
 async function loadFlow(){
   if(STATIC){ $("qtFlowCard").hidden = true; return; }
@@ -2673,8 +2674,7 @@ async function loadFlow(){
 }
 function renderFlow(){
   const F = flowRes;
-  $("qtFlowCard").hidden = !F;
-  if(!F) return;
+  if(!F){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">Unavailable: INTRAQ's own server did not answer.</div>`; return; }
   const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", L = (F.live || {})[mk] || {};
   const B = x => `${x < 0 ? "−" : "+"}$${num(Math.abs(x) / 1e9, 1)}B`, n0 = x => num(x, 0), sg = x => `${x < 0 ? "−" : "+"}${n0(Math.abs(x))}`;
   $("qtFlowSub").textContent = L.to ? `${sday(L.session)} to ${etTime(new Date(L.to * 1000).toISOString())} ET · ${qtPc(L.coverage)} of near-term volume has a side` : "";

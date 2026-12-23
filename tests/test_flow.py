@@ -9,7 +9,6 @@ from types import SimpleNamespace as NS
 from unittest import mock
 
 from gexsys import engine, levels, marketcal
-from gexsys.extras import compute_extras
 from gexsys.providers import tradier_raw
 from gexsys.providers.synthetic import make_chain
 from gexpro import flow_study as F
@@ -30,8 +29,7 @@ def synthetic_pass():
     snap = make_chain("SPX", dtes=(0, 1, 3, 7, 14), n_strikes=30)
     cfg = engine.EngineConfig(recompute_greeks="always")
     res = engine.compute(snap, cfg)
-    res.extras_em = compute_extras(snap, cfg, res)["expected_move"]["daily_points"]
-    return res, F.pass_dict({"session": "2026-12-14", "market": "ES"}, res, res.totals["net"])
+    return res, F.pass_dict({"session": "2026-12-14", "market": "ES"}, res, res.totals["net"], 55.0)
 
 
 class Adjusted(unittest.TestCase):
@@ -123,6 +121,50 @@ class Today(unittest.TestCase):
         self.assertIn("app started", F.today({"all": {}, "to": None}, None, date(2026, 12, 24))["why"])
         old = NS(asof="2026-12-23T20:59:00+00:00")
         self.assertIn("since the session opened", F.today({"all": {}, "to": None}, old, date(2026, 12, 24))["why"])
+
+
+class AfterTheClose(unittest.TestCase):
+    D = date(2026, 12, 14)
+
+    def test_the_evening_shows_the_session_s_count_not_what_is_left_of_it(self):
+        res, _ = synthetic_pass()
+        rows = [r for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / res.spot - 1) <= .05][:2]
+        at = lambda h, m: datetime(2026, 12, 14, h, m, tzinfo=marketcal.NY)
+        p = lambda t, rr: NS(asof=t.astimezone(timezone.utc).isoformat(), spot=res.spot, rows=rr, snap=NS(contracts=[x.contract for x in rr]), cfg=NS(unit=res.unit))
+        now = [at(15, 58)]
+        with tempfile.TemporaryDirectory() as tmp:
+            new = lambda: F.FlowStudy(Path(tmp), Path(tmp), lambda: {}, clock=lambda: now[0])
+            f = Path(tmp) / "flow" / "stream" / "2026-12-14.json"
+            f.parent.mkdir(parents=True)
+            put = lambda n: f.write_text(json.dumps({"day": "2026-12-14", "to": 1.0, "to11": {}, "all": {r.contract.symbol: [n, 0, 0] for r in rows}}))
+            put(5.0)
+            c, last = new(), {"NQ-TRADIER": p(at(15, 58), rows)}
+            bought = lambda x: sum(v[0] for v in x["NQ"]["customers"]["all"].values())
+            with mock.patch.object(F.why_moved, "latest", last.get):
+                c.keep()
+                self.assertEqual(bought(c.live()), 10.0)
+                put(7.0)
+                now[0], last["NQ-TRADIER"] = at(16, 1), p(at(16, 1), rows[:1])        # the options of the day are gone
+                c.keep()                                                          # too early: the last minute is not on the disk
+                self.assertEqual(bought(c.live()), 10.0)
+                now[0] = at(16, 3)
+                c.keep()
+                self.assertEqual(bought(c.live()), 14.0)
+                now[0], again = at(20, 0), new()                                  # a restart in the evening
+                again.keep()
+                self.assertEqual((bought(again.live()), again.live()["NQ"]["session"]), (14.0, "2026-12-14"))
+                self.assertIn("no count was saved", again.live()["ES"]["why"])
+
+
+class ExpectedMove(unittest.TestCase):
+    def test_the_move_is_the_one_saved_with_the_pass(self):
+        t = datetime(2026, 12, 14, 15, 59, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "NQ-TRADIER" / "20261214" / "155900_000000.json"
+            f.parent.mkdir(parents=True)
+            f.write_text(json.dumps({"chain": "tradier", "asof": t.isoformat(), "net": 3.0, "extras": {"expected_move": {"daily_points": 313.0, "daily_now": 194.0}}}))
+            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t), (3.0, 313.0))
+            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t + timedelta(minutes=1)), (None, None))
 
 
 def mk(day_, market, net_oi, net_adj, range_em, held_oi, held_adj):
