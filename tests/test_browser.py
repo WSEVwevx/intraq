@@ -150,6 +150,13 @@ class WhenThingsFail(unittest.TestCase):
         after = b.wait(f"!{state}.old && {state}", what="the page to be current again")
         self.assertEqual((after["banner"], after["dot"]), ("", "dot ok"))
 
+    def test_an_error_answer_for_the_levels_says_which_numbers_are_on_screen(self):
+        b = open_page(MAIN)
+        go(b, "levels")
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/all') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), load().then(() => true))")
+        self.assertIn("answered with an error (HTTP 500). Showing the 9:41 AM ET numbers.", b.js("document.querySelector('#banner').textContent"))
+        self.assertTrue(b.js("!!document.querySelector('#keyStrip .stat')"))
+
     def test_a_part_that_answers_with_an_error_says_so_and_nothing_loads_for_good(self):
         # as a real day's replay, which has no Alpha Ledger, briefings, studies or stock prices: those routes answer 503
         (DAY / "none.json").write_text("{}", encoding="utf-8")

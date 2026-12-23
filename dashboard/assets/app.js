@@ -35,12 +35,12 @@ if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) =
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 // (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
 // after a fault the newest data may be loaded but not drawn, so its time is not claimed for what is on screen
-const offline = e => e && e.said ? `${e.said} Retrying by itself.` : e && window.pageError && pageError(e)
+const offline = e => e && e.said ? `${e.said} ${lastGood() ? `Showing the ${lastGood()} ET numbers. ` : ""}Retrying by itself.` : e && window.pageError && pageError(e)
   ? `Drawing this failed, not the connection (${String(e.message || e).slice(0, 80)}). What is on screen may be old. Retrying by itself.`
   : (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
-// an answer that says it failed (HTTP 500, 503) has none of the numbers a card reads: taken for data it left a card on
-// "Loading" for good, or threw. The card's own catch now gets the service's reason (22 Dec 2026)
+// an answer that says it failed (HTTP 500, 503) has none of the numbers a card reads: taken for data it left a card
+// loading for good, or threw. The card's own catch now gets the service's reason (22 Dec 2026)
 const okJson = async r => {
   if(r.ok) return r.json();
   const j = await r.json().catch(() => null), why = j && typeof j.why === "string" ? j.why.replace(/\.$/, "") : `the service answered with an error (HTTP ${r.status})`;

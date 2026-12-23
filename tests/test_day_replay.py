@@ -115,6 +115,14 @@ class NothingFromLater(unittest.TestCase):
         self.assertEqual(idx["meta"]["chartPreviousClose"], 90.5)
         self.assertEqual(fut["timestamp"][-1], T - 660)
 
+    def test_the_futures_close_before_is_the_last_evenings(self):
+        fri, mon, tue = ([[int(T - d * 86400 + s + 60 * i), p, p, p, p, 1] for i in range(3)] for d, s, p in
+                         ((4, 23000, 90.0), (1, 23000, 95.0), (1, 23000 + 3780, 96.0)))      # Mon 5 PM, then Mon 6 PM on
+        c = R.Clock()
+        c.set(T)
+        p = R.Prices({"NQF": fri + mon + tue}, c)
+        self.assertEqual(self.chart(p, "NQ%3DF")["meta"]["chartPreviousClose"], 95.0)
+
     def test_five_minute_bars_add_up_the_minutes(self):
         r = self.chart(self.prices(T), "%5ENDX", "interval=5m&range=5d")
         q = r["indicators"]["quote"][0]

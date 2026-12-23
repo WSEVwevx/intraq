@@ -245,8 +245,9 @@ class Prices:
         bars, now = self._series(sym)
         if not bars:
             raise urllib.error.URLError(f"replay: no saved price for {sym}")
-        # the close before: the last bar more than 5 hours older than one that follows it (a night, or a weekend)
-        prev = next((a[4] for a, b in zip(bars[-2::-1], bars[:0:-1]) if b[0] - a[0] > 5 * 3600), bars[0][4])
+        # the close before: the last bar ahead of a night or a weekend; futures stop for one hour a day (5 to 6 PM ET)
+        gap = 5 * 3600 if sym.startswith("^") else 50 * 60
+        prev = next((a[4] for a, b in zip(bars[-2::-1], bars[:0:-1]) if b[0] - a[0] > gap), bars[0][4])
         meta = {"symbol": sym, "regularMarketPrice": bars[-1][4], "regularMarketTime": int(bars[-1][0]) + 60, "chartPreviousClose": prev}
         step = {"1m": 60, "5m": 300, "15m": 900}.get(q.get("interval", ""), 60)
         first = float(q["period1"]) if "period1" in q else now - int(q.get("range", "1d")[:-1] or 1) * 7 / 5 * 86400 - 86400
