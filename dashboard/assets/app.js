@@ -96,8 +96,8 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[260,121,110],quantView:[188,253,327,428,52,52,52,52,52,52]},
-  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,760,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[449,113,138],quantView:[290,404,516,455,71,44,44,44,44,71]}};
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,327,428,52,52,52,52,52,52]},
+  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,760,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[451,449,113,138],quantView:[290,404,516,455,71,44,44,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1965,8 +1965,8 @@ const HELP = {
   heatmap: {title: "GEX heatmap", tldr: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.", isnt: "Not an order book: each column is one saved model snapshot of dealer gamma.",
     body: `<p>Behind the candles is the net dealer gamma from every INTRAQ snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (in the model, hedging leans against moves there; whether price really stalls is not proven); <b>orange</b> = negative gamma (it follows them). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 AM cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price at a bright band = where the model puts the most gamma: watch what price does, the model does not know"]},
-  settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
-    body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
+  settings: {title: "Settings", tldr: "Alerts, the look of the whole site and the theme, saved in this browser.",
+    body: "Alerts: a level alert uses the levels frozen at the 9:30 AM open (outside the session, the latest ones) and the newest price INTRAQ has: about a minute old in the session, 10 minutes outside it. Each level is reported once a session. Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.", isnt: "A model of dealer hedging, not advice.",
     body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC's file for each session, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol, QQQ and SPY options on their own quotes (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. An IV with neither is held: hover a band for the share of gamma held. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen today (from the saved snapshots, so a restart keeps it). "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. <b>↑ or ↓</b>: the whole band lies above or below its level. Open interest near the price usually grows a lot during a session (options expiring that day, within half a σ of the price: 7 to 14 times, the medians of 15 sessions, 1 to 22 Dec 2026), today's shows only tomorrow, and the draws include that growth: the level may lag. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. <b>thin</b>: a C or P level with under 5% of the first expiry's strongest one behind it; expect it to jump. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is the newest one on hand, with its source and time: in the session, the index price the levels were calculated at, in futures prices; otherwise Yahoo's delayed futures candle or quote. The chart draws the delayed candles. Levels are in futures prices with the mapping frozen at the open.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
@@ -2036,6 +2036,101 @@ document.querySelectorAll(".card.fold").forEach(el => {
   head.prepend(b); set(!!EMBED || store.get(key, "0") === "1");
 });
 
+// ---------- alerts (owner, 22 and 23 Dec 2026): four events, each with its own sound and pop-up switch, all off until
+// switched on in Settings. They read what the page already loads and ask no source for anything
+const AL_KINDS = [["regime", "Regime changes", "once the new reading has held for two calculations"],
+  ["level", "Price reaches a level", "zero gamma, a wall, C1 or P1; each once a session, within 5% of the expected move"],
+  ["news", "Big news in 5 minutes", "high-impact US releases on the calendar"],
+  ["data", "Levels stop updating", "in the cash session, once the newest calculation is 10 minutes old"]];
+const AL_DEF = {on: {}, vol: 50, size: "m", desk: false}, AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
+const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
+let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alCtx = null;
+// the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
+function alertEvents(x, prev){
+  const out = [], next = {};
+  for(const w of x.workers){
+    const r = w.result, s = r && r.summary, S = r && r.session, m = w.market; if(!s) continue;
+    const ph = ckPhase(x.now, x.calendar, s.asof), rth = ph.key === "rth", asof = Date.parse(s.asof);
+    if(rth && x.now - Math.max(asof, Date.parse(ph.open)) >= 600e3)
+      out.push({kind: "data", key: `data|${m}|${s.asof}`, title: `${m}: levels stopped updating`, line: `The newest calculation is from ${tmET(asof)} ET. See Data health.`});
+    const reg = S && (S.changes || []).filter(c => c.what === "regime").sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+    if(reg && x.now - Date.parse(reg.t) < 900e3) out.push({kind: "regime", key: `regime|${m}|${reg.t}`, title: `${m}: ${regWord(reg.to)}`, line: `It was ${regWord(reg.frm)} until ${tmET(Date.parse(reg.t))} ET. A model reading.`});
+    const M = r.mapped || s, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, px = x.price(w);
+    const lv = S && (rth ? S.open : S.levels);          // in the session the levels frozen at the open, else the latest
+    if(!lv || !px || !sg || ph.old || x.now - px.t > 1200e3) continue;
+    next[m] = px.price;
+    const was = prev[m], byP = {};
+    for(const n of Object.keys(AL_LEVELS)) if(lv[n] != null) (byP[lv[n]] = byP[lv[n]] || []).push(n);
+    for(const [p0, ns] of Object.entries(byP)){
+      const p = Number(p0), near = Math.abs(px.price - p) <= 0.05 * sg, crossed = was != null && (was - p) * (px.price - p) < 0;
+      if(near || crossed) out.push({kind: "level", key: `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|${ns.join("+")}`,
+        title: `${m} ${near ? "at" : "through"} ${ns.map(n => AL_LEVELS[n]).join(" and ")} ${num(p, 0)}`, line: `Price ${num(px.price, 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
+    }
+  }
+  const soon = (x.news || []).filter(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > x.now && Date.parse(e.time) - x.now <= 300e3);
+  if(soon.length) out.push({kind: "news", key: `news|${soon[0].time}`, title: `Big news at ${tmET(Date.parse(soon[0].time))} ET`, line: soon.filter(e => e.time === soon[0].time).map(e => e.title).join(", ")});
+  return {out, next};
+}
+// what is already true when the page opens is not news: the first look only notes it. The list of what was reported is
+// kept in this browser, so a reload or a second window does not report it again
+function alertsRun(){
+  if(TILE || EMBED || !data) return;
+  const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar,
+    price: w => ckNewest([ckQuote(w.market), ckPassPrice(w.result, ckPhase(Date.now(), data.calendar, w.result.summary.asof).key)])}, alPrev);
+  alPrev = got.next;
+  const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
+  const fresh = got.out.filter(e => !seen[e.key]);
+  if(fresh.length){
+    fresh.forEach(e => { seen[e.key] = now; });
+    store.set("intraq.alerts.seen", JSON.stringify(Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < day))));
+    // the page's own first look; news and stopped data are worth saying even then
+    fresh.filter(e => alPrimed || e.kind === "news" || e.kind === "data").forEach((e, i) => alertTell(e, i));
+  }
+  alPrimed = true;
+}
+function alertTell(e, i = 0){
+  const on = alSet.on[e.kind] || {};
+  if(on.sound) alertSound(e.kind, i * 0.9);
+  if(!on.pop) return;
+  const c = document.createElement("div"); c.className = `al-pop ${alSet.size}`; c.setAttribute("role", "alert");
+  c.innerHTML = `<b>${esc(e.title)}</b><span>${esc(e.line)}</span><button class="al-x" aria-label="Close">×</button>`;
+  c.querySelector(".al-x").onclick = () => c.remove(); setTimeout(() => c.remove(), 30000);
+  const box = $("alBox"); box.appendChild(c); while(box.children.length > 4) box.firstChild.remove();
+  if(alSet.desk && !document.hasFocus() && window.Notification && Notification.permission === "granted")
+    try { new Notification(e.title, {body: e.line, tag: e.key || e.kind, silent: true}); } catch(err) {}
+}
+// one short figure per event, told apart by ear: a level rises, the regime falls, news repeats, stopped data is low
+const AL_NOTES = {level: [660, 880], regime: [784, 587, 440], news: [988, 988, 988], data: [220, 196]};
+function alertSound(kind, wait = 0){
+  const A = window.AudioContext || window.webkitAudioContext; if(!A) return;
+  alCtx = alCtx || new A(); if(alCtx.state === "suspended") alCtx.resume();
+  AL_NOTES[kind].forEach((f, i) => { const o = alCtx.createOscillator(), g = alCtx.createGain(), t = alCtx.currentTime + 0.05 + wait + i * 0.17;
+    o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(alCtx.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * alSet.vol / 100, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.start(t); o.stop(t + 0.32); });
+}
+// a browser lets a page make sound only after a click or a key on it: the first one after a reload wakes the sound
+["pointerdown", "keydown"].forEach(k => document.addEventListener(k, () => { if(Object.values(alSet.on).some(x => x.sound)){ const A = window.AudioContext || window.webkitAudioContext; if(A){ alCtx = alCtx || new A(); if(alCtx.state === "suspended") alCtx.resume(); } } }, {once: true}));
+function alertsSettings(){
+  const box = $("alRows"); if(!box) return;
+  const sw = (k, w, name) => `<label class="al-sw"><input type="checkbox" data-al="${k}" data-way="${w}"${(alSet.on[k] || {})[w] ? " checked" : ""} aria-label="${esc(name)}: ${w === "pop" ? "pop-up" : "sound"}"></label>`;
+  box.innerHTML = `<span></span><span class="eyebrow">Sound</span><span class="eyebrow">Pop-up</span><span></span>` + AL_KINDS.map(([k, name, when]) =>
+    `<span><b>${esc(name)}</b><small>${esc(when)}</small></span>${sw(k, "sound", name)}${sw(k, "pop", name)}<button class="btn ghost" data-altry="${k}" aria-label="Try ${esc(name)}">Try</button>`).join("");
+  $("alVol").value = alSet.vol; $("alSize").value = alSet.size; $("alDesk").checked = !!alSet.desk;
+  $("alNote").textContent = alSet.desk && window.Notification && Notification.permission === "denied" ? "This browser blocks desktop notifications for this address; allow them in its site settings."
+    : "They work while INTRAQ is open. After a restart, click once in the page to let the browser play sound.";
+}
+function alertsSave(){ store.set("intraq.alerts", JSON.stringify(alSet)); alertsSettings(); }
+if($("alRows")){
+  $("alRows").onchange = e => { const t = e.target; if(!t.dataset.al) return; alSet.on[t.dataset.al] = {...alSet.on[t.dataset.al], [t.dataset.way]: t.checked}; alertsSave(); };
+  $("alRows").onclick = e => { const k = e.target.dataset && e.target.dataset.altry; if(!k) return;
+    const was = alSet.on; alSet.on = {[k]: {sound: true, pop: true}}; alertTell({kind: k, title: `${AL_KINDS.find(x => x[0] === k)[1]} (a try)`, line: "This is how it looks and sounds."}); alSet.on = was; };
+  $("alVol").onchange = e => { alSet.vol = Number(e.target.value); alertsSave(); alertSound("level"); };
+  $("alSize").onchange = e => { alSet.size = e.target.value; alertsSave(); };
+  $("alDesk").onchange = async e => { alSet.desk = e.target.checked; if(alSet.desk && window.Notification && Notification.permission === "default") await Notification.requestPermission(); alertsSave(); };
+  $("alOff").onclick = () => { alSet.on = {}; alertsSave(); };
+  alertsSettings();
+}
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
 // the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field or σ-space, on <html data-ui>
 // the chart's own settings (Settings > Chart, owner 11 Dec 2026): empty means the look's colour; saved in this browser
@@ -2115,6 +2210,7 @@ const COMMANDS = [
   {code: "BT", desc: "Alpha Ledger, Edge tests: do the levels beat random ones (was Backtesting)", run: () => setPage("backtest")},
   {code: "PASTES", desc: "Alpha Ledger, Past levels: any day's 9:30 AM New York levels, ready to paste", run: () => showPastes()},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
+  {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
@@ -5473,6 +5569,7 @@ if(TILE) window.tileWake = () => { tickClock(); if(Date.now() - lastPull > 30000
 setInterval(loadQuotes, STATIC ? 5 * 60 * 1000 : 60 * 1000);   // the hosted copy refreshes with each site build
 setInterval(load, STATIC ? 60000 : 20000);
 { const draw = render; render = function(){ if(!data) return; draw(); showChanges(); settle(); }; }      // every render: what changed, then the heights
+setInterval(alertsRun, 10000);                              // reads only what is already loaded
 setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself re-fetches at most every 5 min
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current

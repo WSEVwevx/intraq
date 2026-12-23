@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Alerts, in Settings: the regime changes, price reaches a level, big US news in 5 minutes, the levels stop updating. Each has
+  its own sound and pop-up switch, with a volume, a pop-up size and an optional Windows notification. All off until switched
+  on; they use only what the page already loads. (#353)
 - Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
   the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
   each day's sweeps. (#326)
