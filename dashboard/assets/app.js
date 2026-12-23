@@ -35,10 +35,17 @@ if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) =
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 // (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
 // after a fault the newest data may be loaded but not drawn, so its time is not claimed for what is on screen
-const offline = e => e && window.pageError && pageError(e)
+const offline = e => e && e.said ? `${e.said} Retrying by itself.` : e && window.pageError && pageError(e)
   ? `Drawing this failed, not the connection (${String(e.message || e).slice(0, 80)}). What is on screen may be old. Retrying by itself.`
   : (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
+// an answer that says it failed (HTTP 500, 503) has none of the numbers a card reads: taken for data it left a card on
+// "Loading" for good, or threw. The card's own catch now gets the service's reason (22 Dec 2026)
+const okJson = async r => {
+  if(r.ok) return r.json();
+  const j = await r.json().catch(() => null), why = j && typeof j.why === "string" ? j.why.replace(/\.$/, "") : `the service answered with an error (HTTP ${r.status})`;
+  throw Object.assign(new Error("HTTP " + r.status), {said: `Unavailable: ${why}.`});
+};
 const stateHtml = (kind, title, text) => `<div class="state ${kind}"><i></i><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
 
 if (location.protocol === "file:" && !STATIC) {
@@ -347,8 +354,8 @@ function renderPosts(){
 // ---------- Briefings page: NY AM and Asia session write-ups
 let brief = null, briefPick = "";                          // "" = the newest briefing
 async function loadBriefings(){
-  try { brief = await (await fetchFresh(API.briefings)).json(); }
-  catch(e){ $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(e); return; }
+  try { brief = await okJson(await fetchFresh(API.briefings)); }
+  catch(e){ if(brief) return; $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(e); return; }
   renderBriefings();
 }
 const BKIND = {nyam: "NY AM", asia: "Asia", weekly: "Weekly"};
@@ -749,7 +756,7 @@ async function load(){
     // hosted: the site rebuilds every few minutes, so check its build stamp (a few bytes) before the full data file
     const st = STATIC ? await fetchFresh("data/stamp.txt").then(r => r.ok ? r.text() : null).catch(() => null) : null;
     if(!st || st !== stamp || !data){
-      data = await (await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : fetchFresh(API.all))).json();
+      data = await okJson(await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : fetchFresh(API.all)));
       stamp = st;
     }
     if(data.calendar && data.calendar.sessions) store.set("gex.cal", JSON.stringify({sessions: data.calendar.sessions}));   // the next visit orders Levels by it
@@ -2734,7 +2741,7 @@ function renderQuant(){
   settle();
 }
 async function loadStudies(){
-  try { studies = await (await fetchFresh(API.studies)).json(); }
+  try { studies = await okJson(await fetchFresh(API.studies)); }
   catch(e){ studies = {unavailable: offline(e)}; }
   renderStudies();
 }
@@ -3710,12 +3717,13 @@ const SCR_COLS = [["symbol", "Stock"], ["spark", "20 days"], ["price", "Price"],
 let scrRetry = null;
 async function loadScreener(){
   let got = null;
-  try { got = await (await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")).json(); }
+  try { got = await okJson(await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")); }
   catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline(e))}</td></tr>`; }
   if(got && got.stocks && got.stocks.length) scr = got;
   // an old page served while the app builds a new one behind it: ask again shortly
   if(got && got.refreshing && !scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 4000);
   if(!(scr && scr.stocks && scr.stocks.length)){
+    if(got) document.querySelectorAll("#screenerView .skeleton").forEach(e => { e.className = "expl"; e.textContent = "Unavailable: Yahoo gave no stock prices. Retrying by itself."; });
     if(!scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 5000);
     return;
   }
@@ -3924,7 +3932,7 @@ let lhAt = 0;
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
   lhAt = Date.now();
-  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
+  fetchFresh(API.track).then(okJson).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
     .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){

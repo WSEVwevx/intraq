@@ -193,6 +193,9 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
     """One server per port. Python's default (SO_REUSEADDR) lets a second copy bind the same port on
     Windows without any error, and the browser then silently keeps talking to the OLD copy."""
     allow_reuse_address = False
+    # Python's default lets 5 connections wait: a window with Sandbox tiles opens more at once, and while a pass is being
+    # worked out Windows refused the rest ("Can't reach the INTRAQ service") or made them try again half a second later
+    request_queue_size = 128
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):                      # Windows

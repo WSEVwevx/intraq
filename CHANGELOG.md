@@ -14,6 +14,9 @@ pull request on GitHub (WSEVwevx/intraq).
   trades", counts them and the session minutes covered. (#328)
 - An error in the page itself is now recorded on this PC and shown in Data health, "Page errors (this PC)". Before, a
   card could stay blank, or say the service was not answering, and leave no trace. (#329)
+- Replay mode: a saved Tradier day played through the real app, faster than real time, in its own window and temporary
+  folder. Every page is marked REPLAY and nothing in it can reach the live app. The tests now open every page in a real
+  browser on such a day, for NQ and ES, and fail when a card stays blank. (#331)
 
 ### Changed
 - The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
@@ -37,6 +40,10 @@ pull request on GitHub (WSEVwevx/intraq).
   Yahoo's daily bars, and shows a dash when that close is missing. No level used it. (#332)
 - Math check, "Level bands": NQ was skipped after every close, with a message that blamed older code. It is now recounted
   on the futures price the app itself used for that pass. (#332)
+- With several cards or windows open, the page could say "Can't reach the INTRAQ service" or wait half a second while
+  the service was running: it let only 5 connections wait. It now lets 128. (#331)
+- Briefings, Screener, the Edge tests and the level history said "Loading" for good, or drew nothing, when their data
+  came back as an error. They now say it is unavailable and why. (#331)
 - Math check, "Level bands": the recount could name the wrong Ab1 and report a difference that was its own mistake
   (22 Dec, ES). It now adds up neighbouring strikes before it ranks them, as the app does; no level changed. (#330)
 - When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is
