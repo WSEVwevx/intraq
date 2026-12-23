@@ -3312,7 +3312,7 @@ const LC_FAIL = "The chart library could not load. Check your connection and ref
 async function loadHeatmap(){
   if(!(await needCharts())){ $("hmMsg").textContent = LC_FAIL; $("hmMsg").hidden = false; return; }
   const want = market + hmTf;
-  if(hm && hm._key !== want){ HMC.hold(`Loading ${market}`); for(const id of ["hmSub", "hmNote", "hmScale"]) $(id).textContent = ""; }
+  if(hm && hm._key !== want){ HMC.hold(); for(const id of ["hmSub", "hmNote", "hmScale"]) $(id).textContent = ""; }
   let got;
   try { got = await okJson(await fetchFresh(hmUrl())); }
   catch(e){ $("hmMsg").textContent = offline(e); $("hmMsg").hidden = false; return; }
@@ -3741,7 +3741,7 @@ function heatChart(el, tip, msg, cfg){
   }
   return {draw, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
-    hold: text => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.textContent = text; msg.hidden = false; } },
+    hold: () => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.innerHTML = `<span class="skeleton sk-line">Loading the chart</span>`; msg.hidden = false; } },
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
@@ -4448,7 +4448,7 @@ async function loadCockpit(){
   if(data) renderCockpit();
   if(!(await needCharts())){ $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; return; }
   const want = market;
-  if(ckHm && ckHm._key !== want) CKC.hold(`Loading ${want}`);
+  if(ckHm && ckHm._key !== want) CKC.hold();
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; }
   catch(e){ $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
