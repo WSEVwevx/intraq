@@ -364,7 +364,7 @@ class Component(unittest.TestCase):
             got = c._get({"market": ["NQ"]})[1]
             self.assertEqual(got["status"], "ok")
             self.assertEqual(got["vol"]["n"], 1)
-            self.assertTrue(got["move"]["final"])
+            self.assertEqual((got["move"]["final"], got["move"]["points"]), (False, 100.0))       # not graded yet: the index price now
             self.assertEqual(got["odds"]["status"], "ok")
             self.assertEqual(got["regime"]["status"], "unavailable")              # too few bars before the session
             self.assertEqual(got["vol"]["garch"]["status"], "unavailable")         # no daily history in a fixture
@@ -590,7 +590,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-p="quant"', self.HTML)
         self.assertIn('<div id="quantView" hidden>', self.HTML)
         self.assertIn('"quant", "Quant", "QNT"', self.JS)
-        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+\]")   # ten cards: Levels through the day (19 Dec)
+        self.assertRegex(self.JS, r"quantView:\[(\d+,){7}\d+\]")   # eight cards
 
     def test_the_hosted_site_says_local_only(self):
         self.assertIn('if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}', self.JS)
