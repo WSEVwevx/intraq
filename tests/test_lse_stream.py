@@ -4,6 +4,7 @@ import json
 import os
 import struct
 import tempfile
+import threading
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -376,6 +377,31 @@ class Local(unittest.TestCase):
                 s.start()
                 self.assertIsNone(s._thread)
                 self.assertIn("local only", s.latest()[1]["reason"])
+
+    def test_two_first_passes_at_once_open_one_connection(self):
+        # 23 Dec 2026: NQ's and ES's first passes each started a thread; LSE refused the second connection, and that
+        # refusal marked the working stream as down for the day
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(LS.lse, "why_not_here", return_value=None):
+            s, _, _ = stream(tmp)
+            both, ran, end = threading.Barrier(2), [], threading.Event()
+
+            def run():
+                ran.append(1)
+                end.wait(10)
+
+            def pass_():
+                both.wait(10)
+                s.start()
+
+            s.run, s.reseed = run, lambda now: end.wait(0.2)         # reading the saved minutes takes a moment
+            passes = [threading.Thread(target=pass_) for _ in range(2)]
+            for t in passes:
+                t.start()
+            for t in passes:
+                t.join(10)
+            end.set()
+            s._thread.join(10)
+            self.assertEqual(len(ran), 1)
 
     def test_building_the_shared_stream_does_not_connect(self):
         with mock.patch.object(LS, "_SHARED", None), mock.patch.object(LS.LiveStream, "start") as start:

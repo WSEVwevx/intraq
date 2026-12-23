@@ -78,6 +78,9 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Data health, "Live option vol (LSE stream)": NQ and ES could each open the stream at start-up. LSE allows one, so the
+  refused one marked the working one as down for the whole day (23 Dec), and the OCC estimate went back to the evening
+  before's volatility. Now only one is opened. Tradier's levels do not use it. (#343)
 - Levels, "Levels near price": "held 1 of 3" beside C1-P3 and Ab1 was the record of other strikes (the study ranks every
   expiry, this list the first one), so it is gone there. Zero gamma and the walls keep theirs. (#342)
 - ES levels outside the session: SPY's strikes were turned into ES prices at the overnight price over SPY's last close, so
