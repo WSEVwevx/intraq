@@ -98,8 +98,6 @@ class TestBacktest(unittest.TestCase):
         gap = (date.fromisoformat(first["date"]) - date.fromisoformat(prev)).days
         self.assertAlmostEqual(first["em"], bars[prev]["close"] * 0.365 * math.sqrt(gap / 365))   # IV x sqrt(days/365)
         self.assertEqual(r["overall"]["n"], 59)
-        self.assertEqual(sum(r["hist"]["counts"]), 59)
-        self.assertAlmostEqual(sum(r["hist"]["normal"]), 59, places=0)
         self.assertEqual(r["overall"]["close_in"]["rate"], 1.0)        # +/-1 moves against a ~1.9-point band
         self.assertEqual(r["after_gap"]["weekend_or_holiday"]["n"] + r["after_gap"]["one_day"]["n"], 59)
 

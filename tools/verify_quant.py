@@ -11,7 +11,6 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   live     the live odds' move and chances at the plan session's newest saved Tradier calculation in cash hours: its own
            at-the-money IV and years left, a minute later (the tab: gexsys.bias.rest_of_day and odds.move_left)
   edge     the bias row's graded calls and its Wilson interval
-  risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
   regime   the filtered chance of stormy at the last bar, given the fitted parameters
   day      Levels through the day: from the levels ledger's day files (<root>/ledger/<M>-TRADIER, else -OCCLSE) and
            the archive branch's index 1-minute bars (read with git show), every finished session: the half-hour
@@ -162,16 +161,6 @@ def main() -> int:
                     rows.append(x - 100 * math.sqrt(252 * sum(y * y for y in seg) / 21))
             rows = rows[-504:]
             check(f"{m} VIX premium mean", sum(rows) / len(rows), v["vrp"]["mean"])
-        # distribution
-        _, r = my_returns(bars, gap=300)                 # the Distribution: exactly one bar apart
-        mu = sum(r) / len(r)
-        m2 = sum((x - mu) ** 2 for x in r) / len(r)
-        d = desk.distribution(bars, sessions, now, None)
-        check(f"{m} excess kurtosis", sum((x - mu) ** 4 for x in r) / len(r) / m2 ** 2 - 3, d["kurt"])
-        check(f"{m} skew", sum((x - mu) ** 3 for x in r) / len(r) / m2 ** 1.5, d["skew"])
-        for c in d["coverage"]:
-            share = sum(1 for x in r if abs(x - mu) <= c["k"] * math.sqrt(m2)) / len(r)
-            check(f"{m} within {c['k']} sigma", share, c["share"])
         # level odds: the plan's chance of each level by this file's own first passage, and the record's counts
         lo = odds.level_odds(sessions, now, None, None)
         if lo.get("status") == "ok":
@@ -241,29 +230,6 @@ def main() -> int:
             half = z * math.sqrt(ph * (1 - ph) / n_ + z * z / (4 * n_ * n_)) / (1 + z * z / n_)
             check(f"{m} bias Wilson low", max(0.0, mid - half), row["ci"][0])
             check(f"{m} bias Wilson high", min(1.0, mid + half), row["ci"][1])
-        # risk: the 99% normal and historical VaR and the backtest's breach counts, by this file's own code
-        if sym in hist and len(hist[sym]) > 800:
-            from gexsys.quant import risk as risk_mod
-            cl_ = hist[sym]
-            rr_ = [math.log(y[1] / x[1]) for x, y in zip(cl_, cl_[1:])]
-            got = risk_mod.risk(cl_, m, None)
-            w_ = rr_[-252:]
-            mu_ = sum(w_) / 252
-            sd_ = math.sqrt(sum((x - mu_) ** 2 for x in w_) / 251)
-            check(f"{m} normal VaR 99%", 2.3263478740408408 * sd_ - mu_, got["rows"][1]["normal"]["var"])
-            ls = sorted(-x for x in w_)
-            h_ = 251 * 0.99
-            q_ = ls[int(h_)] + (h_ - int(h_)) * (ls[int(h_) + 1] - ls[int(h_)])
-            check(f"{m} historical VaR 99%", q_, got["rows"][1]["historical"]["var"])
-            nt = got["backtest"]["n"]
-            for lv, z in ((0.95, 1.6448536269514722), (0.99, 2.3263478740408408)):
-                x_ = 0
-                for tt in range(len(rr_) - nt, len(rr_)):
-                    ww = rr_[tt - 252:tt]
-                    mm = sum(ww) / 252
-                    ss = math.sqrt(sum((x - mm) ** 2 for x in ww) / 251)
-                    x_ += -rr_[tt] > z * ss - mm
-                check(f"{m} normal VaR {lv} breaches", x_, got["backtest"]["levels"][str(lv)]["normal"]["x"])
         # regime: given the fitted parameters, the filtered chance of stormy at the last bar, by this file's own loop
         if bars:
             from gexsys.quant import regime as reg_mod

@@ -38,7 +38,7 @@ Today's components, in the order `gexpro/components.py` `default_components()` s
 | Component | Routes | Runs |
 |---|---|---|
 | `gexsys.component.GexComponent` | `/health`, `/api/all`, `/api/markets`, `/api/levels`, `/api/pine`, `/api/pine/all`, `/api/indicator`, `/api/heatmap`, `/api/bias-history` | everywhere |
-| `feeds.component.FeedsComponent` | `/api/news`, `/api/posts`, `/api/quotes`, `/api/positioning`, `/api/macro`, `/api/screener`, `/api/screener/chart` | everywhere |
+| `feeds.component.FeedsComponent` | `/api/news`, `/api/posts`, `/api/quotes`, `/api/macro`, `/api/screener`, `/api/screener/chart` | everywhere |
 | `gexpro.catchup.CatchUpComponent` | none: rebuilds a missed morning from GitHub's save | this PC |
 | `trackrecord.component.TrackRecordComponent` | `/api/trackrecord`, `/api/pastes` | everywhere (sessions in `$GEXPRO_TRACK_DIR`, the `track-record` branch, on GitHub) |
 | `briefings.component.BriefingsComponent` | `/api/briefings` | everywhere |

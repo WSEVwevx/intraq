@@ -36,7 +36,7 @@ class TestAlphaLedger(unittest.TestCase):
         self.assertEqual({c for c, p in cards.items() if p}, {"backtest.archive", "backtest.weeks", "backtest.pastes"})
         self.assertEqual({c for c, p in cards.items() if not p}, {"backtest.verdict", "backtest.sample", "backtest.levels-vs-random",
                                                                   "backtest.splits", "backtest.rules", "backtest.vix-spx"})
-        self.assertEqual(len(re.findall(r'data-card="track\.', HTML)), 11)
+        self.assertEqual(len(re.findall(r'data-card="track\.', HTML)), 10)
         # three record cards became one row each of "Where the plans come from": a tile saved under an old name opens it
         self.assertIn('const SBX_NOW = {"track.tradier": "track.sources", "track.smile": "track.sources", "track.occ": "track.sources"};', JS)
         self.assertIn("card = sbxHas(SBX_NOW, was) ? SBX_NOW[was] : was", JS)

@@ -77,7 +77,7 @@ class KeptApart(unittest.TestCase):
         routes = set(re.findall(r'"(/api/[a-z/-]+)": ?(?:lambda|self\.|get\b|fn\b)', text))
         self.assertGreater(len(routes), 25)
         real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at",
-                "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/positioning", "/api/macro",
+                "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/macro",
                 "/api/about", "/api/ledger", "/api/sources", "/api/page-error"}
         actions = {"/api/mathcheck/run", "/api/about/open-folder"}
         self.assertEqual(routes - real - actions, set(R.NOT_HERE))

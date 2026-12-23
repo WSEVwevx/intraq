@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 
 from gexsys import bands, publish
-from gexsys.quant import risk
 from gexpro import splits
 from trackrecord import reactions, score
 
@@ -143,11 +142,6 @@ class NumbersFromTheirSource(unittest.TestCase):
         n, perms = one(r"every group has (\d+) sessions, by shuffling whole sessions between groups ([\d,]+) times")
         self.assertEqual((int(n), int(perms.replace(",", ""))), (splits.MIN_GROUP, splits.PERMS))
         self.assertEqual(int(one(r"the split closest to testable needs (\d+) sessions")), splits.MIN_GROUP)
-
-    def test_the_risk_windows(self):
-        self.assertEqual(int(one(r"daily returns \(the last (\d+) sessions\)")), risk.WINDOW)
-        bt, win = one(r"each of the last (\d+) sessions against the VaR made from the (\d+) sessions before it")
-        self.assertEqual((int(bt), int(win)), (risk.BACKTEST, risk.WINDOW))
 
 
 if __name__ == "__main__":

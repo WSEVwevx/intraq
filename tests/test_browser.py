@@ -101,8 +101,8 @@ class EveryPage(unittest.TestCase):
         b = open_page(MAIN)
         shut_folds(b)
         go(b, "quant")
-        card = "document.querySelector('[data-card=\"quant.risk\"]')"
-        body = f"!!{card}.querySelector('#qtRisk').getClientRects().length"
+        card = "document.querySelector('[data-card=\"quant.regime\"]')"
+        body = f"!!{card}.querySelector('#qtReg').getClientRects().length"
         self.assertFalse(b.js(body))
         self.assertLess(b.js(f"{card}.getBoundingClientRect().height"), 80)       # no blank space kept for what is shut
         b.js(f"{card}.querySelector('h2').click(), true")
@@ -331,7 +331,7 @@ class BrokenOnPurpose(unittest.TestCase):
 
     def test_a_card_that_quietly_draws_nothing_is_noticed(self):
         for fn, page, part in (("renderLevelMap", "levels", "levels.level-map is still loading"), ("renderMaxPain", "levels", "#maxpain is empty"),
-                               ("renderExpiry", "levels", "#byExpiry is empty"), ("renderCot", "bias", "#cotBody is empty")):
+                               ("renderExpiry", "levels", "#byExpiry is empty"), ("renderFlow", "quant", "quant.flow is still loading")):
             with self.subTest(fn):
                 b = self.broken(self.first_line(fn, " return;"))
                 b.wait(STARTED)
