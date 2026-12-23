@@ -1,0 +1,26 @@
+{
+ "study": "first_expiry_levels",
+ "version": 1,
+ "status": "registered, not run. It runs once per market, when the minimum below is reached",
+ "written": "2026-12-23, before any of the sessions it will use",
+ "question": "When price first reaches one of the first expiry's C1 to C3 or P1 to P3 (the levels drawn on the chart), does it hold more often than a plain strike the same distance from the open?",
+ "why": "studies/level_reaction reads the ranking of all expiries (the paste's R). The chart draws the first expiry's (R0), which no study has measured",
+ "sessions": "cash sessions from 2026-12-28 on that have a Tradier plan frozen live (not rebuilt), its 9:30 AM ET paste and its 1-minute record, NQ and ES each on its own; early closes left out and counted; roll weeks (8 days before the quarterly expiry, gexsys/marketcal.py) kept and also shown apart",
+ "record": "no new file: the plan, the paste and the minutes are already saved every session in trackrecord-tradier (sessions, pastes, minutes) and are never rewritten",
+ "levels": "the first three C and the first three P entries of the paste's R0, in the order written, index points. A price listed twice counts once",
+ "mapping": "futures = index x the ratio in the session's 1-minute record (9:30 AM ET). One ratio a session, never a later one",
+ "yardstick": "em = the expected move frozen with the plan (em_def close_v1) x that ratio",
+ "touch": "the first 1-minute bar whose high (level above the open) or low (below) comes within 0.01 x em of the level. A level within 0.01 x em of the open has no side and is left out. A touch with less than 60 minutes to the close is left out and counted",
+ "held": "from the touching bar through the 60 minutes after it, no bar's high (level above) or low (below) goes more than 0.05 x em past the level: the owner's rule of 22 Dec 2026, a slip up to 5% is fine",
+ "baseline": "plain strikes: each touched or untouched level's distance from the open, in em, is placed on every other session of the same market, rounded to the listed step (NDX 10, SPX 5); dropped when it is within 0.01 x em of the open or of one of that session's own C1 to C3 or P1 to P3; touched and held by the same rules",
+ "test": {
+  "statistic": "share held of the real touches minus share held of the plain touches, the six levels of a market together",
+  "interval": "10,000 resamples of whole sessions, seed 20261226: a session brings its real touches and the plain touches measured on it",
+  "p": "one-sided: (1 + resamples with a difference at or below 0) / 10,001",
+  "pass": "p < 0.0125 in a market",
+  "family": "4 tests written together on 23 Dec 2026 (this one and regime_half_hour, NQ and ES each): 5% / 4"
+ },
+ "minimum": "40 sessions and 60 real touches in the market. Until then: counts only, never a rate or a verdict",
+ "shown": "both shares, their touches, the difference and its 95% interval, C and P apart without a verdict of their own, left-out touches, roll weeks apart, this file's SHA-256",
+ "limits": "one touch a level a session, on delayed 1-minute bars. A held level can still have been a poor trade: nothing here counts entries, stops or costs"
+}

@@ -1,0 +1,28 @@
+{
+ "study": "regime_half_hour",
+ "version": 1,
+ "status": "registered, not run. It runs once per market, when the minimum below is reached",
+ "written": "2026-12-23, before any of the sessions it will use",
+ "question": "Does the gamma regime on screen say how far the next 30 minutes will range, beyond what the time of day and the last 30 minutes already say?",
+ "why": "studies/regime_range asks about the whole day. A trade held 30 minutes to 3 hours needs the next half hour, and the clock and the tape already predict much of that",
+ "sessions": "cash sessions from 2026-12-28 on, NQ and ES each on its own; early closes left out and counted; the week before a quarterly roll (8 days, gexsys/marketcal.py) kept and also shown apart",
+ "windows": "each half hour from 10:00 AM ET, the last one starting 3:30 PM ET: 12 a session",
+ "inputs_known_at_the_start": {
+  "regime": "the newest usable saved Tradier calculation whose as-of time is 3 to 15 minutes before the window's start (the as-of time is when a calculation starts; its last quotes arrive up to about a minute later, so 3 minutes keeps every quote before the start): POSITIVE or NEGATIVE under regime_vote v1; no clear regime or no such calculation: left out and counted",
+  "slot": "the window's start time",
+  "last": "ln((high - low) / em) of the futures' 1-minute bars in the 30 minutes before the start",
+  "em": "the expected move frozen with that session's Tradier plan (em_def close_v1), in futures points by the ratio frozen with the session's 1-minute record"
+ },
+ "outcome": "one: next = ln((high - low) / em) over the 30 minutes from the start, from the same 1-minute record (trackrecord-tradier/minutes). A window with fewer than 25 bars, or the 30 minutes before it with fewer than 25, is left out and counted",
+ "baseline": "next = a_slot + b x last, least squares over every window of the market that has both ranges, whatever its regime, each session predicted by a fit that leaves that session out",
+ "test": {
+  "statistic": "mean of (next - baseline) in negative windows minus the same in positive windows",
+  "null": "the labels carry nothing: each session's row of 12 labels is handed whole to another session (10,000 random orders, seed 20261224), one-sided, because the model says negative ranges wider",
+  "p": "(1 + orders at least as large as the real one) / 10,001",
+  "pass": "p < 0.0125 in a market",
+  "family": "4 tests written together on 23 Dec 2026 (this one and first_expiry_levels, NQ and ES each): 5% / 4"
+ },
+ "minimum": "40 sessions, of which at least 15 have a negative window and at least 15 a positive one. Until then: counts only, never a rate or a verdict",
+ "shown": "the statistic as a percentage of range, its 95% interval from 10,000 resamples of whole sessions (seed 20261225), sessions, windows, windows left out by reason, roll weeks apart, this file's SHA-256",
+ "limits": "a pass says the label sorts half hours by range after the clock and the last half hour. It says nothing about direction, nor that dealers cause it. Stormy weeks come together, so handing labels across weeks can make p look a little better than it is: the volatility index's median for each label is shown beside it"
+}
