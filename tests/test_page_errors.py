@@ -75,9 +75,8 @@ class Recorder(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    def test_the_handler_comes_before_every_other_script(self):
-        self.assertLess(HTML.index("window.pageError"), HTML.index("theme before first paint"))
-        self.assertLess(HTML.index("window.pageError"), HTML.index('src="assets/app.js"'))
+    def test_the_handler_comes_before_every_file_that_can_fail(self):
+        self.assertLess(HTML.index("window.pageError"), min(m.start() for m in re.finditer(r"<script src=|rel=.stylesheet", HTML)))
 
     def test_every_card_that_catches_a_failure_reports_it(self):
         bad = [x.strip()[:90] for x in JS.splitlines() if re.search(r"catch\(e\).*\boffline\(\)", x)]
