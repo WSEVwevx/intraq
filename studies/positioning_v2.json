@@ -25,12 +25,12 @@
  "measures": [
   {
    "name": "M1",
-   "what": "Spearman rho over sessions, per market, between net GEX at 11:00 and (high - low from 11:00 to the close) / the 11:00 expected move (daily points); the statistic is the mean over the two markets of Fisher z(rho_adjusted) - z(rho_OI_only)",
+   "what": "Spearman rho over sessions, per market, between net GEX at 11:00 and (high - low from 11:00 to the close) / the expected move saved with the 11:00 pass (the session's, priced at the last close); the statistic is the mean over the two markets of Fisher z(rho_adjusted) - z(rho_OI_only)",
    "better": "lower"
   },
   {
    "name": "M2",
-   "what": "share of walls (call and put) touched after 11:00 that held (touched within 0.05 of the 11:00 expected move; held when the close stays on the near side), adjusted walls - OI-only walls",
+   "what": "share of walls (call and put) touched after 11:00 that held (touched within 0.05 of the same expected move; held when the close stays on the near side), adjusted walls - OI-only walls",
    "better": "higher"
   }
  ],

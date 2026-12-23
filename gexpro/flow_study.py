@@ -32,7 +32,6 @@ from typing import Callable, Optional
 
 from gexsys import atomic, config as gconfig, engine, levels, marketcal, why as why_moved
 from gexsys.models import OptionType
-from gexsys.extras import compute_extras
 from gexsys.normalize import normalize
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.tradier_replay import Opener, load
@@ -50,6 +49,7 @@ NEAR, NEAR_DTE, QUALIFY = 0.05, 7.0, 0.80
 NET_TOL = 1e-9
 MAX_PASS_AGE = timedelta(minutes=5)   # the pass ends within 5 minutes before 11:00 (and starts after the open)
 EVERY_S = 10 * 60
+SETTLE = timedelta(minutes=2)         # after the close the stream's last minute is on the disk
 
 
 def definition() -> tuple[dict, str]:
@@ -156,7 +156,6 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     if snap.fetched_at > cutoff:
         return None, "the rebuilt pass is dated after 11:00 AM ET", (t0, t1)
     res = engine.compute(snap, cfg, snap.fetched_at)
-    res.extras_em = (compute_extras(snap, cfg, res).get("expected_move") or {}).get("daily_points")   # the site's EM
     return res, "", (t0, t1)
 
 
@@ -180,8 +179,8 @@ def saved_asof(snap_root: Path, market: str, t0: datetime) -> Optional[datetime]
     return best
 
 
-def saved_net(snap_root: Path, market: str, asof: datetime) -> Optional[float]:
-    """The saved Tradier snapshot of the same pass (same asof, within 1 s): its net."""
+def saved_pass(snap_root: Path, market: str, asof: datetime) -> tuple[Optional[float], Optional[float]]:
+    """(net, the session's expected move) of the saved Tradier snapshot of the same pass (same asof, within 1 s)."""
     folder = snap_root / f"{market}-TRADIER" / asof.astimezone(timezone.utc).strftime("%Y%m%d")
     for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         if f.name.endswith(".chain.json"):
@@ -192,8 +191,8 @@ def saved_net(snap_root: Path, market: str, asof: datetime) -> Optional[float]:
             continue
         if s.get("chain") == "tradier" and not s.get("backup") and s.get("asof") and \
                 abs(datetime.fromisoformat(s["asof"]).timestamp() - asof.timestamp()) <= 1.0:
-            return s.get("net")
-    return None
+            return s.get("net"), ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
+    return None, None
 
 
 def walls(by_strike: dict, spot: float, side_filter: bool = True) -> dict:
@@ -234,20 +233,20 @@ def capture_pass(raw_root: Path, snap_root: Path, d: date, market: str, under: s
         return dict(out, why="the 11:00 AM ET pass has no usable contracts")
     if not scale_ok(res):
         return dict(out, why="the engine's exposures do not follow its own unit rule at this pass")
-    sv = saved_net(snap_root, market, res.asof)
+    sv, em = saved_pass(snap_root, market, res.asof)
     if sv is None:
         return dict(out, why="no saved snapshot of the 11:00 AM ET pass to check the rebuild against")
     if abs(res.totals["net"] - sv) > NET_TOL * max(1.0, abs(sv)):
         return dict(out, why=f"the rebuilt net {res.totals['net']:.6g} differs from the saved {sv:.6g}")
-    return pass_dict(out, res, sv)
+    return pass_dict(out, res, sv, em)
 
 
-def pass_dict(out: dict, res: engine.GexResult, saved: Optional[float]) -> dict:
+def pass_dict(out: dict, res: engine.GexResult, saved: Optional[float], em: Optional[float]) -> dict:
     """What part 2 needs from a checked pass: per contract [symbol, level strike, side, strike, dte, gamma,
     multiplier, exposure], per strike call and put exposure, and the OI-only walls from levels.summarize."""
     summ = levels.summarize(res)
     return dict(out, why=None, saved_net=saved, asof=res.asof.isoformat(), spot=res.spot, unit=res.unit, scale=engine.unit_scale(res.unit, res.spot),
-                em=getattr(res, "extras_em", None), net=res.totals["net"],
+                em=em, net=res.totals["net"],
                 walls_oi={k: (summ.get(k) or {}).get("price") for k in ("call_wall", "put_wall")},
                 by_strike={str(k): {"call": v["call"], "put": v["put"]} for k, v in res.by_strike.items()},
                 rows=[[r.contract.symbol, r.contract.level_strike,
@@ -521,6 +520,8 @@ class FlowStudy:
         self._lock = threading.Lock()
         self.error: Optional[str] = None
         self.last_ok: Optional[str] = None
+        self.passes: dict = {}                      # {market: the newest pass made while its session was open}
+        self.kept: Optional[datetime] = None        # when keep() last wrote
 
     def final(self, d: date) -> bool:
         """The day's tape will not change: finished and settled, or out of Tradier's tick window (nothing more can be
@@ -614,13 +615,50 @@ class FlowStudy:
                 continue
         return out
 
-    def live(self) -> dict:
-        """{market: today()} of the newest session that has opened, from the stream's counts and the newest pass."""
+    def newest(self) -> tuple[date, bool]:
+        """(the newest session that has opened, whether it still runs)"""
         now, d = self.clock(), self.clock().astimezone(marketcal.NY).date()
         if not marketcal.is_trading_day(d) or now < marketcal.rth_open_dt(d):
             d = marketcal.previous_trading_day(d)
-        counts = load_counts(self.base, d)
-        return {m: dict(today(counts, why_moved.latest(f"{m}-TRADIER"), d), session=d.isoformat()) for m, _, _ in MARKETS}
+        return d, now < marketcal.rth_close_dt(d)
+
+    def count(self, d: date) -> dict:
+        """{market: today()} from the stream's counts and the newest pass made while the session was open."""
+        counts, o, c = load_counts(self.base, d), marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+        for m, _, _ in MARKETS:
+            p = why_moved.latest(f"{m}-TRADIER")
+            if p is not None and o <= datetime.fromisoformat(p.asof) < c:
+                self.passes[m] = p
+        return {m: dict(today(counts, self.passes.get(m), d), session=d.isoformat()) for m, _, _ in MARKETS}
+
+    def day_file(self, d: date) -> Path:
+        return self.dir / "today" / f"{d.isoformat()}.json"
+
+    def keep(self) -> None:
+        """The session's count to disk, every 10 minutes and once after the close. A later pass no longer holds the options
+        that expired that day, most of what traded, so after the close the page shows this file."""
+        (d, runs), now = self.newest(), self.clock()
+        end = marketcal.rth_close_dt(d) + SETTLE
+        if self.kept and (now - self.kept < timedelta(seconds=EVERY_S) if runs else now < end or self.kept >= end):
+            return
+        got = {m: r for m, r in self.count(d).items() if r.get("coverage")}
+        if got and (runs or now >= end):
+            self.day_file(d).parent.mkdir(parents=True, exist_ok=True)
+            atomic.write_text(self.day_file(d), json.dumps(dict(self.saved(d), **got), sort_keys=True))
+            self.kept = now
+
+    def saved(self, d: date) -> dict:
+        try:
+            got = json.loads(self.day_file(d).read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def live(self) -> dict:
+        """{market: today()} of the newest session that has opened: counted now while it runs, then as keep() saved it."""
+        d, runs = self.newest()
+        got = self.count(d) if runs else self.saved(d)
+        return {m: got.get(m) or {"why": "no count was saved for the last session", "session": d.isoformat()} for m, _, _ in MARKETS}
 
     def payload(self) -> dict:
         defn, h = definition()
@@ -643,8 +681,15 @@ class FlowStudy:
 
     def start(self) -> None:
         def loop():
-            while not self._stop.wait(EVERY_S if self.last_ok else 120):
-                self.run_once(flow_part=not tradier_quiet(self.clock()))   # reading the tape: outside the session
+            due = self.clock() + timedelta(seconds=120)
+            while not self._stop.wait(60):
+                try:
+                    self.keep()
+                except Exception:                  # noqa: BLE001 - the study goes on; the page shows the count's own time
+                    log.exception("keeping the session's count")
+                if self.clock() >= due:
+                    self.run_once(flow_part=not tradier_quiet(self.clock()))   # reading the tape: outside the session
+                    due = self.clock() + timedelta(seconds=EVERY_S if self.last_ok else 120)
         threading.Thread(target=loop, daemon=True, name="flow-study").start()
 
     def stop(self) -> None:

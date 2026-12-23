@@ -18,7 +18,7 @@ const ckPhase = (now, cal, asof) => ({key: cal.key, open: cal.open, old: cal.old
 """ + FN + """
 const T = Date.parse("2026-12-23T16:00:00Z"), iso = m => new Date(T - m * 60000).toISOString();
 const w = (o = {}) => ({market: "NQ", result: {summary: {asof: iso(o.age ?? 1), extras: {expected_move: {daily_points: 200}}},
-  session: {since: "2026-12-22T23:00:00Z", open: {CW: 28100, PW: 27600, ZG: 27700, C1: 28100, P1: 27500}, levels: {CW: 28300, ZG: 27710}, changes: o.changes || []}}});
+  session: {since: "2026-12-22T23:00:00Z", open: o.noOpen ? null : {CW: 28100, PW: 27600, ZG: 27700, C1: 28100, P1: 27500}, levels: {CW: 28300, ZG: 27710}, changes: o.changes || []}}});
 const run = (px, o = {}, prev = {}) => alertEvents({now: T, workers: [w(o)], news: o.news || [], price: () => px == null ? null : {price: px, t: T - (o.pxAge ?? 1) * 60000, pass: true},
   calendar: {key: o.key || "rth", open: "2026-12-23T14:30:00Z", old: o.old}}, prev);
 """
@@ -45,6 +45,7 @@ class Events(unittest.TestCase):
     def test_the_session_uses_the_open_s_levels_and_the_evening_the_latest(self):
         self.assertEqual(self.titles("run(28300)"), [])
         self.assertEqual(self.titles("run(28300, {key: 'post'})"), ["NQ at call wall 28300"])
+        self.assertEqual(self.titles("run(28300, {noOpen: true})"), ["NQ at call wall 28300"])     # nothing saved at the open
         a, b = (self.run_js(f"run(27705, {{key: '{k}'}})")["out"][0]["key"] for k in ("rth", "post"))
         self.assertNotEqual(a, b)
 
@@ -76,6 +77,9 @@ class Settings(unittest.TestCase):
 
     def test_the_alerts_ask_no_source_for_anything(self):
         self.assertNotRegex(BLOCK, r"\bfetch|XMLHttp|okJson")
+
+    def test_a_switch_set_in_one_window_reaches_the_others(self):
+        self.assertIn('addEventListener("storage", e => { if(e.key === "intraq.alerts"){ alSet = alRead(', BLOCK)
 
     def test_a_sandbox_tile_never_alerts(self):
         self.assertIn("if(TILE || EMBED || !data) return;", BLOCK)
