@@ -779,7 +779,7 @@ function pcChip(m, s){
   const t = Date.parse(r.pass), a = Date.parse(s.asof);
   if(!(t <= a) || etDay(new Date(t)) !== etDay(new Date(a))) return "";
   const at = new Date(t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"});
-  const tip = `An independent recount of the Tradier pass of ${at} ET (tools/verify_tradier.py: its own math, none of the engine's), from the raw responses saved for that pass: reference price exact, walls exact, net within 0.5%, zero gamma within 0.05% of price. It runs every ${pc.every_min || 5} minutes in the cash session, so it names the pass it checked.`;
+  const tip = `An independent recount of the Tradier pass of ${at} ET (tools/verify_tradier.py: its own math, none of the engine's), from the raw responses saved for that pass: reference price exact, walls exact, net within 0.5%, zero gamma within 0.05% of price. It runs every ${pc.every_min || 5} minutes at most, day and night, so it names the pass it checked.`;
   return r.verdict === "match" ? `<span class="chip" title="${esc(tip)}">Recounted <b class="c-good">${esc(tmET(t))} ET: match</b></span>`
     : `<span class="chip" title="${esc(tip + (r.summary ? " Differences: " + r.summary : ""))}">Recount <b class="c-warn">${esc(tmET(t))} ET: mismatch, see Data health</b></span>`;
 }

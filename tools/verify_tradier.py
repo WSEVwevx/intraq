@@ -426,19 +426,25 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
     return fits, rr
 
 
-def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
+def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None = None) -> dict:
     """The forward path (engine forward_math, docs/METHODOLOGY.md 4a): each index (root, expiry) priced on its own
     parity forward and discount; the reference is today's forward (else the nearest, carried back); ETF options in
     index terms at ratio = reference / ETF price (index close / ETF close outside the cash session), with IVs solved at the ETF's own price; an index contract without
     a fit, and every ETF option, on the old BSM path at the reference. IV: the quote's (fitted expiries: V5 quotes
     only), on a fitted expiry else the other type's quote IV at the same strike, else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
-    the old path), else the nearest strike's of the same expiry date."""
+    the old path), else the nearest strike's of the same expiry date.
+    While these options do not trade (NDX all night, SPX 5 to 8:15 PM ET), the IVs are the close's, solved at the close, and gamma
+    is priced where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file."""
     index, roots, etf = MARKETS[market]
     qf, chains = pass_files(folder, asof)
     if qf is None:
         raise LookupError(f"no saved quotes call within 5 s of {asof.isoformat()}")
     qs = {q["symbol"]: q for q in json.loads(body(folder, qf))["quotes"]["quote"]}
     s, e = float(qs[index]["last"]), float(qs[etf]["last"])
+    night = (app or {}).get("forward") or {}
+    asleep = night.get("options_live") is False and marketcal.session_state(asof) != "RTH"
+    if asleep:                                # Tradier's own close once it is posted (its last keeps moving), else Yahoo's, as saved
+        s = float(qs[index].get("close") or night["quoted_price"])
     r, today = rate(), asof.astimezone(marketcal.NY).date()
     rows = []
     no_etf = failed_legs(chains, index, etf)
@@ -488,7 +494,9 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
                 0.5 * (x["bid"] + x["ask"]), x["ask"] - x["bid"])
     fits, _ = forward_fits(legs, tof, s, r)
     same = sorted((k for k in fits if k[1].astimezone(marketcal.NY).date() == today), key=lambda k: tof[k])
-    if same:
+    if asleep:
+        ref = s
+    elif same:
         ref = fits[same[0]][0]
     elif fits:
         k = min(fits, key=lambda k: tof[k])
@@ -547,11 +555,14 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
             borrowed += x["iv"] is not None and x["oi"] > 0
 
     use = [x for x in rows if x["iv"] is not None and x["oi"] > 0]
+    held = ref
+    if asleep and night.get("moved_futures"):
+        ref = night["moved_futures"] / night["moved_basis"]
 
     def expo(x, p):
         sv = x["iv"] * math.sqrt(x["t"])
         if x["fit"]:
-            cc = x["fit"][0] / ref
+            cc = x["fit"][0] / held
             f = cc * p
             d1 = (math.log(f / x["k"]) + 0.5 * sv * sv) / sv
             g = x["fit"][1] * math.exp(-0.5 * d1 * d1) / (SQ2PI * f * sv) * cc * cc
@@ -698,7 +709,7 @@ def main(argv=None) -> int:
             continue
         folder = (Path(a.raw) if a.raw else base / "tradier_raw") / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
         try:
-            mine = (recount_forward if app.get("forward") else recount)(folder, m, asof)
+            mine = recount_forward(folder, m, asof, app) if app.get("forward") else recount(folder, m, asof)
         except (LookupError, OSError, ValueError, KeyError) as e:
             print(f"FAIL {m} {asof.isoformat()}: {type(e).__name__}: {e}")
             bad += 1

@@ -1,6 +1,6 @@
 """The "Recounted" chip on the Levels page (gexpro/passcheck.py; Phase 5 item 1, the owner's yes at STOP 2, 19 Dec 2026):
-the newest Tradier pass of each market recounted by tools/verify_tradier.py in its own process, every 5 minutes in the
-cash session, the result kept beside the snapshots, a Data health row, and a chip that names the pass it checked."""
+the newest Tradier pass of each market recounted by tools/verify_tradier.py in its own process, every 5 minutes at
+most, day and night, the result kept beside the snapshots, a Data health row, and a chip that names the pass it checked."""
 import json
 import re
 import shutil
@@ -77,22 +77,6 @@ class Newest(unittest.TestCase):
             self.assertIsNone(pc.newest(f / "missing"))
 
 
-class Window(unittest.TestCase):
-    def test_the_session_and_twenty_minutes_after_the_close(self):
-        self.assertTrue(pc.in_window(OPEN + timedelta(minutes=1)))
-        self.assertTrue(pc.in_window(CLOSE - timedelta(minutes=1)))
-        self.assertTrue(pc.in_window(CLOSE + pc.AFTER_CLOSE - timedelta(minutes=1)))
-        self.assertFalse(pc.in_window(CLOSE + pc.AFTER_CLOSE + timedelta(minutes=1)))
-        self.assertFalse(pc.in_window(OPEN - timedelta(minutes=1)))
-        self.assertFalse(pc.in_window(OPEN + timedelta(days=1, hours=2)))          # Saturday
-
-    def test_an_early_close(self):
-        d = next(d for d in sorted(marketcal.early_closes(2026)) if marketcal.is_trading_day(d))
-        close = marketcal.rth_close_dt(d)
-        self.assertTrue(pc.in_window(close + timedelta(minutes=10)))
-        self.assertFalse(pc.in_window(close + pc.AFTER_CLOSE + timedelta(minutes=1)))
-
-
 class Runner(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -133,11 +117,6 @@ class Runner(unittest.TestCase):
         self.assertEqual(p.tick(), ["NQ"])
         self.assertEqual(self.calls, ["NQ", "ES", "NQ", "NQ"])
 
-    def test_nothing_outside_the_window(self):
-        self.now = CLOSE + timedelta(hours=2)
-        self.assertEqual(self.make().tick(), [])
-        self.assertEqual(self.calls, [])
-
     def test_kept_across_a_restart(self):
         p = self.make()
         p.tick()
@@ -154,6 +133,16 @@ class Runner(unittest.TestCase):
         self.assertIn("no python", p.last["NQ"]["summary"])
         self.assertIsNone(p.running)
 
+    def test_an_evening_pass_is_recounted_too(self):
+        # ES's overnight net gamma was up to 9% off until 23 Dec 2026 while only the cash session was recounted
+        p = self.make()
+        p.tick()
+        self.now = CLOSE + timedelta(hours=5)
+        self.save("ES", "210000_1.json")
+        self.assertEqual(p.tick(), ["ES"])
+        self.now += timedelta(days=1)                                 # Saturday: nothing new, nothing run
+        self.assertEqual(p.tick(), [])
+
     def test_the_history_is_capped(self):
         p = self.make()
         p.history = [{"m": "NQ", "pass": PASS, "verdict": "match", "ran": self.now.isoformat()}] * pc.KEEP
@@ -169,7 +158,7 @@ class Runner(unittest.TestCase):
         row = p.sources()[0]
         self.assertIn("ES pass of Fri 18 Dec 3:59:37 PM ET: FAIL net", row["error"])
         self.assertEqual(row["last_ok"], p.last["NQ"]["ran"])
-        self.assertIn("every 5 minutes in the cash session", row["detail"])
+        self.assertIn("every 5 minutes at most, day and night", row["detail"])
         self.assertIsNone(row["note"])
         self.assertEqual(p.build_static(None, None), {})
 
@@ -204,7 +193,7 @@ class Process(unittest.TestCase):
             code, out = pc.PassCheck(Path("C:/data"))._subprocess("NQ")
         self.assertEqual(code, 0)
         self.assertEqual(Path(seen["args"][1]).relative_to(ROOT).as_posix(), "tools/verify_tradier.py")
-        self.assertEqual(seen["args"][2:], ["--market", "NQ", "--base", str(Path("C:/data"))])
+        self.assertEqual(seen["args"][2:], ["--market", "NQ", "--night", "--base", str(Path("C:/data"))])
         self.assertEqual(seen["env"]["GEX_TRADIER"], "0")
         self.assertEqual(seen["timeout"], pc.TIMEOUT)
         self.assertTrue(seen["creationflags"] & pc.LOW == pc.LOW)

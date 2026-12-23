@@ -166,6 +166,36 @@ class ForwardPass(unittest.TestCase):
         self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-6)
 
 
+class AsleepOptions(unittest.TestCase):
+    """NDX options do not trade at night: the close's IVs, gamma priced where the futures are (23 Dec 2026, 6:31 PM ET)."""
+
+    def recount(self, forward, close=27000.0):
+        from gexsys import marketcal
+        asof = datetime(2026, 12, 8, 0, 0, 0, tzinfo=UTC)            # Monday 7 PM ET
+        exp = marketcal.option_expiry_time(datetime(2026, 12, 11).date(), "NDXP")
+        self.t = (exp - asof).total_seconds() / V.YEAR
+        opt = {"root_symbol": "NDXP", "option_type": "call", "strike": 27100.0, "expiration_date": "2026-12-11", "open_interest": 50,
+               "contract_size": 100, "bid": None, "ask": None, "greeks": {"mid_iv": 0.2}}
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            save(d, "a.gz", asof, "/v1/markets/quotes", {"symbols": "NDX,QQQ"},
+                 {"quotes": {"quote": [{"symbol": "NDX", "last": 26800.0, "close": close}, {"symbol": "QQQ", "last": 650.0}]}})
+            save(d, "b.gz", asof, "/v1/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-11"},
+                 {"options": {"option": [opt]}})
+            return V.recount_forward(d, "NQ", asof, {"forward": forward})
+
+    def test_gamma_is_priced_at_the_futures_with_the_closes_vol(self):
+        out = self.recount({"options_live": False, "quoted_price": 27000.0, "moved_futures": 27540.0, "moved_basis": 1.01})
+        at = 27540.0 / 1.01
+        self.assertAlmostEqual(out["ref"], at, places=9)
+        want = 50 * V.gamma(at, 27100.0, self.t, V.rate(), V.div("NDX"), 0.2) * 100 * at * at * 0.01
+        self.assertAlmostEqual(out["net"], want, delta=want * 1e-9)
+
+    def test_without_a_futures_price_it_stays_at_the_close(self):
+        self.assertEqual(self.recount({"options_live": False, "quoted_price": 26999.0})["ref"], 27000.0)      # Tradier's own close
+        self.assertEqual(self.recount({"options_live": False, "quoted_price": 26999.0}, close=None)["ref"], 26999.0)     # not posted yet
+
+
 class SecondsBeforeExpiry(unittest.TestCase):
     """The IV order of docs/METHODOLOGY.md on the forward path's old (BSM) leg, 3 s before a 0DTE expiry (T floored
     at 60 s), where many quoted mids cannot pin a vol: a refused solve borrows linearly in strike from the same root

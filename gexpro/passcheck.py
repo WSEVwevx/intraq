@@ -6,11 +6,11 @@ nothing of the engine's, from the raw responses the app saved for that pass, wit
 exact, walls exact, net within 0.5%, zero gamma within 0.05% of price). The chip names the pass it checked:
 "Recounted 10:30 AM ET: match", or "Recount 10:30 AM ET: mismatch, see Data health", whose row has the lines.
 
-When: in the cash session and for AFTER_CLOSE after it (the day's last passes), for a market whose newest saved pass
-is not the one recounted last, at most once every EVERY. One recount took about 10 s of CPU (NQ, 19 Dec 2026); after
+When: at any hour, for a market whose newest saved pass is not the one recounted last, at most once every EVERY. (Until
+23 Dec 2026 only in the cash session: ES's overnight net gamma was up to 9% off for days and nothing here said so.) One recount took about 10 s of CPU (NQ, 19 Dec 2026); after
 every 60-second pass both markets would keep a third of a core busy all session, so it runs every 5 minutes (the far
 tier's own cycle), one market at a time, below normal priority. verify_tradier.py picks the newest pass itself and
-prints which one it recounted; a pass saved before its RULES_SINCE, or none in the session, is a skip (no chip).
+prints which one it recounted; a pass saved before its RULES_SINCE is a skip (no chip).
 The results are kept in passcheck.json beside the snapshots, so a restart shows the last one with its time."""
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ from gexsys import atomic, marketcal
 ROOT = Path(__file__).resolve().parents[1]
 MARKETS = ("NQ", "ES")
 EVERY = timedelta(minutes=5)                   # per market; the far tier's own cycle (gexsys/providers/tradier.py)
-AFTER_CLOSE = timedelta(minutes=20)            # the close's last passes are saved by then
 TICK_S = 30                                    # how often the app asks whether a recount is due
 TIMEOUT = 180.0                                # one recount; about 13 s on 19 Dec 2026
 CHECKS = ("reference", "call_wall", "put_wall", "net", "zero_gamma")   # verify_tradier.compare prints these for every pass, and more on newer ones
@@ -83,14 +82,6 @@ def newest(folder: Path) -> Optional[str]:
     return None
 
 
-def in_window(now: datetime) -> bool:
-    """The cash session, and AFTER_CLOSE after a close."""
-    if marketcal.session_state(now) == "RTH":
-        return True
-    close = marketcal.last_close(now)
-    return close <= now and now - close <= AFTER_CLOSE and close.astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
-
-
 class PassCheck:
     name = "passcheck"
 
@@ -125,7 +116,7 @@ class PassCheck:
 
     # ---------------------------------------------------------------- running
     def _subprocess(self, market: str) -> tuple[int, str]:
-        args = [sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market, "--base", str(self.base)]
+        args = [sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market, "--night", "--base", str(self.base)]
         p = subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              env=dict(os.environ, GEX_TRADIER="0", PYTHONIOENCODING="utf-8"),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | LOW)
@@ -139,8 +130,6 @@ class PassCheck:
 
     def due(self, market: str, now: datetime) -> Optional[str]:
         """The newest snapshot's marker when this market's recount is due, else None."""
-        if not in_window(now):
-            return None
         mark = newest(self.base / "snapshots" / f"{market}-TRADIER")
         last = self.last.get(market) or {}
         if not mark or mark == last.get("marker"):
@@ -225,7 +214,7 @@ class PassCheck:
         return [{"name": "Tradier pass recount (the Levels chip)", "provider": "this PC: tools/verify_tradier.py",
                  "pages": ["Levels"], "last_ok": max(ok) if ok else None, "fresh_h": FRESH_H,
                  "detail": (f"the newest Tradier pass of each market recounted by independent code from the saved raw "
-                            f"responses, every {int(EVERY.total_seconds() // 60)} minutes in the cash session; "
+                            f"responses, every {int(EVERY.total_seconds() // 60)} minutes at most, day and night; "
                             + "; ".join(bits)),
                  "error": "mismatch: " + " | ".join(bad) if bad else None,
                  "note": " | ".join(notes) if notes else None}]
