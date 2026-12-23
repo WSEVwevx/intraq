@@ -151,18 +151,23 @@ def max_pain_by_expiry(snap: ChainSnapshot, basket: list[str]) -> list[dict]:
     return out
 
 
-def atm_iv(contracts: list[OptionContract], expiry: str, spot: float) -> Optional[float]:
+def atm_pair(contracts: list[OptionContract], expiry: str, spot: float) -> list[OptionContract]:
+    """The at-the-money contracts of one expiry: atm_iv averages their IVs, quote_clock takes their time."""
     cs = [c for c in contracts if c.expiration.date().isoformat() == expiry and c.iv]
     own = [c for c in cs if c.group_strike is None]     # the index's own options; converted ETF ones only as fallback
     cs = own or cs
     if not cs:
-        return None
+        return []
     # nearest strike quoted on both sides: a lone call or put IV is skewed whenever the vendor prices
     # off spot instead of the forward (seen on NDX: 20.9% call vs 17.2% put at the same strike)
     both = {c.strike for c in cs if c.option_type == OptionType.CALL} & {c.strike for c in cs if c.option_type == OptionType.PUT}
     k = min(both or {c.strike for c in cs}, key=lambda x: abs(x - spot))
-    ivs = [c.iv for c in cs if c.strike == k]
-    return sum(ivs) / len(ivs)
+    return [c for c in cs if c.strike == k]
+
+
+def atm_iv(contracts: list[OptionContract], expiry: str, spot: float) -> Optional[float]:
+    ivs = [c.iv for c in atm_pair(contracts, expiry, spot)]
+    return sum(ivs) / len(ivs) if ivs else None
 
 
 def session_date(asof: datetime) -> date:
@@ -189,12 +194,14 @@ def _sessions(first: date, last: date) -> int:
 SESSIONS_A_YEAR = 252       # as in the VIX1D methodology (v2.0)
 
 
-def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof: datetime) -> datetime:
+def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof: datetime, spot: float) -> datetime:
     """Where expiry e's implied variance is counted from: the time its IVs were solved at. A provider that stamps
     quotes off hours (Tradier: greeks_time, the quote's own time, later than the close only for Cboe GTH roots) gives
-    the median stamp of that expiry's contracts; otherwise t0. 7 Dec 2026 overnight: SPXW quotes from the overnight
+    the stamp of the at-the-money contracts whose IV is used; otherwise t0 (until 23 Dec 2026 the median of all the
+    expiry's: QQQ's 4:00 PM stamps then set the clock of NDX quotes solved at 4:15, a band 0.5% too wide). 7 Dec 2026 overnight: SPXW quotes from the overnight
     session counted from Friday's close made a 175-197 point ES "daily" band, three calendar days of variance."""
-    ts = sorted(c.greeks_time for c in contracts if c.expiration == e and c.iv and c.greeks_time is not None)
+    atm = atm_pair([c for c in contracts if c.expiration == e], e.date().isoformat(), spot)
+    ts = sorted(c.greeks_time for c in atm if c.greeks_time is not None)
     if not ts:
         return t0
     return min(max(ts[len(ts) // 2], t0), asof)
@@ -227,7 +234,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         if iv and snap.vol_points and t0 < asof:
             iv = curve_iv(snap.vol_points, (e - t0).total_seconds() / 86400)
         if iv:
-            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof)).total_seconds() / eng.YEAR_SECONDS, iv
+            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof, snap.spot)).total_seconds() / eng.YEAR_SECONDS, iv
     if not w or not days:
         return None                     # no usable IV for the session's expirations: no band (not a centre alone)
     nxt = sd + timedelta(days=1)
@@ -263,7 +270,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         dvar, day_iv, method = one * one / SESSIONS_A_YEAR, one, "one session at VIX1D (backup, market closed)"
     out.update(daily_points=snap.spot * math.sqrt(dvar), daily_iv=day_iv,
                daily_iv_expiry=used.date().isoformat(), daily_method=method,
-               variance_from=quote_clock(ivs_from, used, t0, asof).isoformat())
+               variance_from=quote_clock(ivs_from, used, t0, asof, snap.spot).isoformat())
     # where price sits in the prior-close band, in band widths (decision 001, C1). Only while the band is centred on
     # the prior close (RTH); elsewhere it is centred on price and the figure would always be 0. NQ 2026-11-23 17:39 UTC:
     # +1.99 after a +7% day, which the page did not say. Unitless, so the futures mapping leaves it unchanged.

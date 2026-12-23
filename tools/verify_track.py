@@ -103,11 +103,15 @@ for f in sorted((TRACK / "sessions").glob("*.json")):
         check(same, f"{f.stem}: hand grade {mine} matches")
 
 # ---- backtest, S&P 500 with VIX, from raw files (Yahoo's ^GSPC and ^VIX daily charts, read with my own parser)
+EMPTY, unchecked = {}, 0            # symbol -> the days Yahoo lists without a close
+
+
 def _yahoo(sym):
     r = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1=631152000&period2="
                        f"{int(datetime.now().timestamp()) + 86400}"))["chart"]["result"][0]
     z = ZoneInfo(r["meta"]["exchangeTimezoneName"])
     q = r["indicators"]["quote"][0]
+    EMPTY[sym] = {datetime.fromtimestamp(t, z).date().isoformat() for i, t in enumerate(r["timestamp"]) if not q["close"][i]}
     return {datetime.fromtimestamp(t, z).date().isoformat(): (q["open"][i], q["high"][i], q["low"][i], q["close"][i])
             for i, t in enumerate(r["timestamp"]) if q["close"][i]}
 
@@ -191,7 +195,11 @@ if _rf.exists():
     for mk, s_ in saved.items():
         last = max(s_["vol"])
         if last not in (ndx if mk == "NQ" else spx):
-            check(False, f"reach odds {mk}: Yahoo has no finished daily bar for {last} to recount with")
+            if last in EMPTY.get("%5ENDX" if mk == "NQ" else "%5EGSPC", ()):       # listed, not filled in yet: not a difference
+                print(f"---- reach odds {mk} from the {last} close not checked: Yahoo lists that day without its prices so far")
+                unchecked += 1
+            else:
+                check(False, f"reach odds {mk}: Yahoo has no finished daily bar for {last} to recount with")
             continue
         px = (ndx if mk == "NQ" else spx)[last][3]
         nxt = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
@@ -202,5 +210,5 @@ if _rf.exists():
             theirs = sum(r[1 if sign > 0 else 2] >= far for r in rows)
             check(abs(mine - theirs) <= 3 and abs(n_ - len(rows)) <= 3,
                   f"reach odds {mk}, 0.5% {'above' if sign > 0 else 'below'} the {last} close: mine {mine}/{n_}, saved {theirs}/{len(rows)}")
-print("ALL MATCH" if not bad else f"{bad} FAILED")
+print((f"{unchecked} not checked, the rest: " if unchecked else "") + "ALL MATCH" if not bad else f"{bad} FAILED")
 sys.exit(1 if bad else 0)

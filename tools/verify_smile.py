@@ -425,7 +425,7 @@ def engine(raw, lse_rows, P, now, cfg_path, idx, saved=None):
 
 
 def ivfs(raw, now):
-    sessions = sorted(VM.bars(raw["^GSPC_1mo"]))
+    sessions = VM.sessions_in(raw["^GSPC_1mo"])
     out = {}
     for idx in ("SPX", "NDX"):
         out[idx], vd = VM.vols(raw, idx, sessions, now)

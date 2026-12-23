@@ -25,6 +25,10 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- The math check no longer turns red when Yahoo has listed the last session but not yet filled in its close: a day
+  without its close is still a session, and what cannot be recounted yet is named as not checked. (#335)
+- NQ's overnight expected move is about 0.5% narrower: its clock now starts when the quotes behind it were made (4:15 PM
+  ET), not at QQQ's 4:00 PM. The cash session is unchanged. (#335)
 - The TradingView indicator no longer blanks itself when one far strike is more than 8% from price: on saved readings that
   hid good levels about one time in ten. Its colour zones stay on their own side of the gamma flip, past sessions are
   drawn at the ratio of their own day, closing levels say "at close", a part-day expected move says from when, and it no
