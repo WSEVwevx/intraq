@@ -78,6 +78,12 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Levels and Cockpit, "What changed": the list was cut at 40 but said it reached back to 6:00 PM. On 23 Dec NQ had 118
+  changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
+  were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
+  Those are left out, with a line that counts them by level. No level changed. (#349)
+- Cockpit: a band that lies wholly above or below its level now says so (↑ or ↓) and why: open interest near the price
+  grows during a session and today's shows only tomorrow, so the level may lag. It looked like a mistake. (#349)
 - Top ticker: no index or stock showed its change on 23 Dec, because Yahoo's daily bar for the day before stayed empty all
   session. The ticker then takes Yahoo's own previous close, only when its percent change agrees and it is not an older
   day's. The Screener's 20-day lines no longer leave out yesterday when they were read before the open. (#348)
