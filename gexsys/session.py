@@ -199,10 +199,15 @@ def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.
     A touch: a bar reaching within tol of the level in force at that time (the latest snapshot before the
     bar), at least `gap` bars after the previous touch of that kind. Held: no close beyond the level by
     break_pct within `horizon` bars (an hour on 5-minute bars). Bounce: the furthest price then moved back
-    away from the level on the side it came from, in futures points. Median bounce over held touches."""
+    away from the level on the side it came from, in futures points. Median bounce over held touches.
+
+    Each level is priced with the futures mapping saved with its own snapshot; `factor` and `offset` (now's) serve only a
+    snapshot without one. Until 23 Dec 2026 now's ratio priced every past level: the ratio moves more than a touch's
+    0.02% from day to day, and by about 1% at a roll, so touches were counted at prices the level never had."""
     if not snaps or not candles or not factor:
         return {}
-    seq = [(datetime.fromisoformat(s["asof"]).timestamp(), key_levels(s)) for s in snaps]
+    own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if fm and fm.get("factor") else (factor, offset)
+    seq = [(datetime.fromisoformat(s["asof"]).timestamp(), key_levels(s), own(s.get("futures_map"))) for s in snaps]
     res: dict = {k: {"n": 0, "held": 0, "b": []} for k in STAT_KINDS}
     last_touch = {k: -10 ** 9 for k in STAT_KINDS}
     j = -1
@@ -216,7 +221,7 @@ def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.
             v = seq[j][1].get(k)
             if v is None:
                 continue
-            lv = v * factor + offset
+            lv = v * seq[j][2][0] + seq[j][2][1]
             tol, brk = lv * tol_pct, lv * break_pct
             if not (lo <= lv + tol and h >= lv - tol) or i - last_touch[k] < gap:
                 continue
