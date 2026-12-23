@@ -9,7 +9,7 @@ from typing import Optional
 
 from . import clock as clk
 from . import engine as eng
-from . import regime, session_move
+from . import regime, session_move, steady
 from .alerts import AlertEngine
 from .config import MarketConfig
 from .export import pine_payload
@@ -138,6 +138,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
     prev = store.latest(store_key, usable=True) if store else None
     regime.apply(summary, res.rows, snap.fetched_at, prev)               # a side only when five sign guesses agree
+    steady.apply(summary, res.by_strike, snap.fetched_at, prev)          # a wall stays until another strike is clearly bigger
     session_move.apply(summary, store.root / store_key if store else None, snap.fetched_at)   # one expected move a session
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
     summary["clock"] = _clock(res, snap, ecfg, summary)    # the charm clock: today's chain at later times (model)

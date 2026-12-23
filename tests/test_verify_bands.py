@@ -102,6 +102,19 @@ class Recount(unittest.TestCase):
         claim["groups"]["ratio"]["now"] = 9.0                           # a number the row does give is still compared
         self.assertTrue(V.compare(claim, mine))
 
+    def test_a_held_wall_is_recounted_and_a_wrong_largest_strike_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            snap, cfg, res, sm, occ, snaps = synthetic(Path(tmp))
+            top = sm["call_wall"]["price"]
+            sm = {**sm, "call_wall": {**sm["call_wall"], "price": top + 50, "top": top}}
+            claim = json.loads(json.dumps(B.compute(res, snap, cfg, sm, "ES", oi_hist=self.oi, ratio_range=self.rr)))
+            inp = json.loads(json.dumps(dict(V.inputs("ES", res, snap, cfg, sm, {"occ_raw": str(occ), "price_snapshots": str(snaps),
+                                                                                 "ratio_snapshots": str(snaps)}), chain="tradier")))
+            self.assertEqual(claim["levels"]["CW"]["point"], top + 50)
+            self.assertEqual(V.compare(claim, V.recount(copy.deepcopy(inp))), [])
+            inp["largest"]["CW"] = top + 5
+            self.assertTrue(any("CW.point(recomputed)" in p for p in V.compare(claim, V.recount(inp))))
+
     def test_a_changed_band_or_seed_is_caught(self):
         lvl = next(k for k, v in self.claim["levels"].items() if v.get("p10") is not None)
         bad = copy.deepcopy(self.claim)
@@ -156,6 +169,16 @@ class Harness(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(V._clock_at(t)(), timezone.utc), t)
 
 
+class AHeldWall(unittest.TestCase):
+    def test_a_pass_rebuilt_alone_is_compared_with_the_largest_strike(self):
+        # the rebuild has no earlier pass to hold a wall from: every held wall was skipped as "made by older code"
+        alone = {"call_wall": {"price": 27970.0}, "put_wall": {"price": 27360.0}}
+        live = {"call_wall": {"price": 27770.0, "top": 27970.0}, "put_wall": {"price": 27360.0, "top": 27360.0}}
+        self.assertNotEqual(V._levels_of(live), V._levels_of(alone))
+        self.assertEqual(V._levels_of(V._largest(live)), V._levels_of(V._largest(alone)))
+        self.assertEqual(live["call_wall"]["price"], 27770.0)
+
+
 class ANightPass(unittest.TestCase):
     """NQ after the close: the recount prices the pass on the futures bar the app used, from the saved snapshot, never on
     one asked for later (22 Dec 2026: every NQ pass after the close was skipped as "made by older code")."""
@@ -171,6 +194,15 @@ class ANightPass(unittest.TestCase):
     def test_a_pass_not_priced_on_the_futures_is_not_moved(self):
         for fwd in ({}, {"reference": 27000.0, "moved_at": None}, dict(self.FWD, moved_futures=None)):
             self.assertEqual(set(V._night_move(fwd)), {"why"})
+
+    def test_yahoos_close_is_the_one_the_live_pass_had(self):
+        # 23 Dec 2026, 5:02 PM ET: priced at Tradier's 27,836.27 instead of 27,865.04, so NQ was skipped every evening
+        s = {"asof": "2026-12-23T22:02:25+00:00", "forward": {"quoted_price": 27865.043},
+             "warnings": ["NDX outside cash hours: Yahoo's close 27,865.04 until Tradier posts its own"]}
+        price, at = V._yahoo_close(s, "NDX")("NDX")
+        self.assertEqual((price, at), (27865.043, datetime(2026, 12, 23, 21, 0, tzinfo=timezone.utc)))
+        self.assertIsNone(V._yahoo_close(dict(s, warnings=[]), "NDX"))
+        self.assertIsNone(V._yahoo_close(s, "SPX"))
 
     def test_a_saved_reference_that_is_not_its_futures_price_fails(self):
         with self.assertRaises(ValueError):

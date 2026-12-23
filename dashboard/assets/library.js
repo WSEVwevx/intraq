@@ -181,7 +181,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "walls", chapter: "gex", title: "Call wall, put wall and absolute gamma", minutes: 4,
       oneLiner: "The strikes holding the most call gamma, put gamma and total gamma.",
       body: `{{d:walls}}<ul><li><b>Call wall</b>: the strike above price with the most call gamma. Often watched as resistance.</li><li><b>Put wall</b>: the strike below price with the most put gamma. Often watched as support.</li><li><b>Absolute gamma strike</b>: the strike with the most total gamma, calls and puts combined. Because it ignores the sign, it does not depend on the positioning assumption.</li></ul><p>Being watched is not the same as working: the Alpha Ledger counts how often each one held, beside random levels at the same distance.</p>
-        <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move. A wall is always searched on its own side of price, so when price crosses the call wall, the next strike above takes over.</p>`,
+        <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move. A wall is always searched on its own side of price, so when price crosses the call wall, the next strike above takes over. Otherwise it stays until another strike has over 5% more gamma, so two near-equal strikes do not trade places.</p>`,
       points: ["Call wall: most call gamma above price.", "Put wall: most put gamma below price.", "Absolute gamma: most gamma of both kinds, sign ignored."],
       example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: the put wall is 50 points below, the call wall 350 points above.`,
       gex: ["levels", "All walls are on the Levels page"],

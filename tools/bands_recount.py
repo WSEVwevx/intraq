@@ -568,7 +568,7 @@ def recount(inp: dict) -> dict:
         if pt is None:
             continue
         vals = [d[name] for d in comb if d[name] is not None]
-        row = {"point": pt, "point_recomputed": point_check[name]}
+        row = {"point": pt, "largest": (inp.get("largest") or {}).get(name, pt), "point_recomputed": point_check[name]}
         if vals:
             pc = np.percentile(np.array(vals, float), [10, 25, 50, 75, 90])
             row.update({k: float(v) for k, v in zip(("p10", "p25", "p50", "p75", "p90"), pc)})
@@ -657,8 +657,8 @@ def compare(claim: dict, mine: dict) -> list:
                 ex(f"levels.{name}.{k}", c.get(k), m.get(k))
             else:
                 rel(f"levels.{name}.{k}", c.get(k), m.get(k), 1e-6)
-        if strike:
-            ex(f"levels.{name}.point(recomputed)", c.get("point"), m.get("point_recomputed"))
+        if strike:                                   # a held wall (gexsys/steady.py) is not the largest strike: its `top` is
+            ex(f"levels.{name}.point(recomputed)", m.get("largest"), m.get("point_recomputed"))
         else:
             rel(f"levels.{name}.point(recomputed)", c.get("point"), m.get("point_recomputed"), 1e-6)
         ex(f"levels.{name}.n", c.get("n"), m.get("n"))

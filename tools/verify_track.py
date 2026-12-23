@@ -184,6 +184,11 @@ if _rf.exists():
         c_, r_ = m["claims"], m.get("reach") or {}
         if not r_.get("n"):
             continue
+        if r_["vol_day"] not in (ndx if m["market"] == "NQ" else spx) and \
+                r_["vol_day"] in EMPTY["%5ENDX" if m["market"] == "NQ" else "%5EGSPC"]:           # as for the saved odds below
+            print(f"---- reach odds {b_['session']} {m['market']} not checked: Yahoo lists {r_['vol_day']} without its prices so far")
+            unchecked += 1
+            continue
         ix = lambda p: (p - c_["offset"]) / c_["factor"]
         for lv in m["levels"]:
             if lv.get("near"):

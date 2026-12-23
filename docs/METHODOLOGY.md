@@ -185,7 +185,7 @@ interest, positioning sign and the price it was priced at (sticky strike, as `ga
   * A contract on its own forward keeps its carry rates: c_T(h) = c_T^(T_h/T), DF(h) = DF^(T_h/T).
 * **Outputs per horizon:**
   * zero gamma (the engine's crossing rule);
-  * the walls (the largest call / put exposure at or above / below the price);
+  * the walls (the largest call / put exposure at or above / below the price, held as in section 8);
   * each named level's strength change: CW, PW, C1-C3, P1-P3 and Ab1, as total |exposure| of the strikes within
     half a band width, `ladder.band_width`. Sign is ignored, so a percentage stays meaningful.
 * **Pin candidate:** the strike with the largest |net exposure| within 0.5 sigma of the price at the close - 15 min.
@@ -484,6 +484,25 @@ Walls use the magnitude of *gamma exposure*, not raw OI, and they do not depend 
 By default (`wall_side_filter=true`) the call wall is searched at or above S and the put wall at or
 below S. Without the filter, deep in-the-money calls with large OI can put the "call wall" below price.
 Set `"levels": {"wall_side_filter": false}` to search all strikes.
+
+**A wall is held until another strike is clearly bigger** (`gexsys/steady.py`, `studies/wall_hold/v2.json`, sessions from
+24 Dec 2026; the call wall, put wall and absolute gamma strike, NDX and SPX). Two strikes with almost the same gamma traded
+places on nothing: on 23 Dec 2026 the NQ call wall changed 53 times between strikes 200 points apart. The level of the last
+saved calculation of the same source now stays, unless:
+- price has crossed it, or that calculation is more than 2 hours old: the largest strike is taken;
+- the largest strike is more than one listed step away (NDX 10, SPX 5) and has more than 5% more gamma. Each strike's gamma
+  is counted with its neighbours' one step away, because a QQQ or SPY strike changes index strike when the ratio moves a point;
+- the largest strike is one step away and has been the largest in every saved calculation for 15 minutes. Shorter than that
+  it is nearly always the same QQQ or SPY contracts in the next slot.
+
+So a wall can be up to 5% smaller than the largest strike, or one step from it for up to 15 minutes. The largest is
+saved beside it (`top`). Calculations saved before this rule are never rewritten: a replay of an older session still
+jumps. The confidence bands (section 4f) redraw the largest strike without the hold.
+
+Result (definition SHA-256 `e986b47c`…, saved cash sessions recalculated on today's code): the 5% was chosen on 7, 14 and 15
+Dec 2026. On the six test days, 16-18 and 21-23 Dec, jumps that came back within 15 minutes fell from 426 to 45 in NQ and
+from 70 to 8 in ES, 89% each (at least 70% was needed), over about 890 calculations a market. That is steadiness only: it
+says nothing about whether price reacts at a wall.
 
 ### Additional levels (`gexsys/extras.py`)
 

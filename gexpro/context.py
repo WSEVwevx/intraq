@@ -263,7 +263,7 @@ def plan_input(market: str, s: dict, bias: dict | None) -> dict:
             "em": em.get("daily_points"), "em_iv": em.get("daily_iv"), "regime": s.get("regime"), "net": s.get("net"),
             "zg": _p(s.get("zero_gamma")), "cw": _p(s.get("call_wall")), "pw": _p(s.get("put_wall")),
             "em_def": em.get("daily_def"), "em_anchor": em.get("anchor") if em.get("anchor_kind") == "last close" else None, "regime_def": (s.get("regime_vote") or {}).get("version"),
-            "regime_standard": (s.get("regime_vote") or {}).get("engine"),
+            "regime_standard": (s.get("regime_vote") or {}).get("engine"), "wall_def": s.get("wall_hold"),
             "ag": _p(s.get("abs_gamma")), "bias": bias, **({"rebuilt": s["rebuilt"]} if s.get("rebuilt") else {})}
 
 

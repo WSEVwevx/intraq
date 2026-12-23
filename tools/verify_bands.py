@@ -72,7 +72,19 @@ def _night_move(fwd: dict) -> dict:
             "basis": fwd["moved_basis"], "label": fwd["reference_source"]}
 
 
-def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None):
+def _yahoo_close(saved: dict, sym: str):
+    """Yahoo's close as the live pass had it, for the index between the close and Tradier posting its own
+    (providers/tradier.py index_reference): its answer is not among Tradier's saved files, and without it the rebuild was
+    priced at Tradier's rougher value and blamed older code (23 Dec 2026, 5:02 PM ET). None when the pass did not use it."""
+    fwd = saved.get("forward") or {}
+    if not fwd.get("quoted_price") or not any(f"{sym} outside cash hours: Yahoo's close" in w for w in saved.get("warnings") or ()):
+        return None
+    at = marketcal.last_close(datetime.fromisoformat(saved["asof"]))
+    return lambda symbol: (fwd["quoted_price"], at) if symbol == sym else None
+
+
+def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None,
+             yahoo=None):
     """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary).
     `fwd`: the live pass's saved `forward`, for the futures price it used overnight."""
     from unittest import mock
@@ -85,7 +97,7 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
     t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
     cfg = gconfig.load(ROOT / "configs" / MARKETS[market][1])
     op = Opener(calls, t0, t1, faithful=True)
-    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait())
+    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait(), yahoo=yahoo)
     p.sleep = lambda s: None
     with bands._LOCK:
         bands._INPUTS.pop((market, "tradier"), None)
@@ -122,12 +134,18 @@ def inputs(market: str, res, snap, cfg, summary, folders: dict) -> dict:
             "rate": snap.rate, "div_yield": snap.div_yield, "futures": snap.source_kind.value == "FUT",
             "etf_ratio": snap.etf_ratio, "fits": fits, "nearest_expiration": (ex.get("nearest") or {}).get("expiration"),
             "sigma": (ex.get("expected_move") or {}).get("daily_points"),
-            "points": _levels_of(summary), "rows": rows, **folders}
+            "points": _levels_of(summary), "largest": _levels_of(_largest(summary)), "rows": rows, **folders}
 
 
 def _levels_of(summary: dict) -> dict:
     from gexsys.session import key_levels
     return {k: v for k, v in key_levels(summary).items() if k != "regime"}
+
+
+def _largest(summary: dict) -> dict:
+    """The summary with each wall at the largest strike, before gexsys/steady.py held it: what one pass alone gives."""
+    return {**summary, **{k: {**summary[k], "price": summary[k].get("top", summary[k]["price"])}
+                          for k in ("call_wall", "put_wall") if summary.get(k)}}
 
 
 def _saved(snaps: Path, market: str, asof: datetime):
@@ -184,17 +202,19 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
             continue
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
             res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
-                                                     saved.get("forward") or {})
-        if res.asof != asof or _levels_of(saved) != _levels_of(summary):
+                                                     saved.get("forward") or {}, _yahoo_close(saved, sym))
+        if res.asof != asof or _levels_of(_largest(saved)) != _levels_of(_largest(summary)):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)
             print(f"SKIP {market} {row['asof']}: its calculation does not rebuild on today's code (the key levels differ "
                   f"from the saved snapshot: made by older code, or from an input that was not saved), so its bands "
                   f"cannot be recounted")
             continue
-        inp = inputs(market, res, snap, cfg, summary, {"occ_raw": str(root / "occ_cache" / "raw"),
-                                                       "price_snapshots": str(root / "snapshots"),
-                                                       "ratio_snapshots": str(root / "snapshots")})
+        # the saved calculation, not the rebuilt one: the expected move and a held wall come from passes before this one,
+        # which the empty folder does not have (23 Dec 2026: every pass after the close differed, by the session's move)
+        inp = inputs(market, res, snap, cfg, saved, {"occ_raw": str(root / "occ_cache" / "raw"),
+                                                     "price_snapshots": str(root / "snapshots"),
+                                                     "ratio_snapshots": str(root / "snapshots")})
         problems = compare(row, recount(inp))
         if row.get("inputs_by") is None or datetime.fromisoformat(row["inputs_by"]) < last:
             problems.append(f"inputs_by {row.get('inputs_by')} is before the pass's last saved answer {last.isoformat()}")

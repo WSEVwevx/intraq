@@ -21,7 +21,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Optional
 
-from . import marketcal, pricing
+from . import marketcal, pricing, steady
 from .ladder import band_width
 from .engine import (YEAR_SECONDS, ContractExposure, EngineConfig, GexResult, _contract_gamma_at, _is_futures,
                      contract_q, find_crossings, gamma_profile, unit_scale)
@@ -112,9 +112,9 @@ def _by_strike(rows: list[ContractExposure]) -> dict:
     return bs
 
 
-def _wall(bs: dict, side: str, s: float, above: bool) -> Optional[float]:
-    c = [(k, v[side]) for k, v in bs.items() if v[side] != 0 and (k >= s if above else k <= s)]
-    return max(c, key=lambda kv: abs(kv[1]))[0] if c else None
+def _wall(bs: dict, side: str, s: float, above: bool, held: Optional[float], step: Optional[float]) -> Optional[float]:
+    """The wall at that time by the live rule (gexsys/steady.py): the one before it, until another strike is clearly bigger."""
+    return steady.choose(steady.side_of(bs, side, s, above), held, step)
 
 
 def _strength(rows: list[ContractExposure], k: float, w: float) -> float:
@@ -155,15 +155,17 @@ def clock(res: GexResult, snap: ChainSnapshot, cfg: EngineConfig, levels: Option
     w = band_width(s)
     lv = {n: float(k) for n, k in (levels or {}).items() if k is not None}
     g0 = {n: _strength(res.rows, k, w) for n, k in lv.items()}
-    out = []
+    out, step = [], steady.STEP.get(res.underlying)
+    cw, pw = lv.get("CW"), lv.get("PW")
     for h in hs:
         rows = rows_at(res, snap, cfg, h)
         bs, zg = _state(rows, snap, cfg, s)
         flow = sum(r.sign * r.contract.open_interest * r.contract.multiplier * s * charm_at(r, s, r.t_years, snap)
                    for r in rows) * 3600.0 / YEAR_SECONDS
+        cw, pw = _wall(bs, "call", s, True, cw, step), _wall(bs, "put", s, False, pw, step)
         out.append({
             "t": h.isoformat(), "contracts": len(rows), "zero_gamma": zg,
-            "call_wall": _wall(bs, "call", s, True), "put_wall": _wall(bs, "put", s, False),
+            "call_wall": cw, "put_wall": pw,
             "net": sum(r.exposure for r in rows),
             "levels": {n: (None if not g0[n] else _strength(rows, k, w) / g0[n] - 1.0) for n, k in lv.items()},
             "flow_per_hour": flow,
