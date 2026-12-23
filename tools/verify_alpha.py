@@ -8,7 +8,8 @@ written from the rules in docs/METHODOLOGY.md. The app's code is asked only for 
    right, each worked out again from the plan's numbers and the session's high, low and close. A session graded on the
    3:59 PM minute bar (source "Cboe 1-minute", until 17 Nov 2026) counts on the official close: the reference of the next
    session's plan in the same record, when that plan was made before that session's open.
-3. Every 9:30 paste: the ten levels, their futures price at that morning's ratio (nearest 0.25), the minute of the first
+3. Every 9:30 paste: the ten levels (the strikes of the first expiry's ranking, R0, as the chart draws them; R in a paste
+   without one), their futures price at that morning's ratio (nearest 0.25), the minute of the first
    touch and what price had done 15 minutes later.
 
 Tolerances, fixed before the first run: none. Every count, price and minute must be equal. The two readings of the rules
@@ -133,7 +134,7 @@ def my_slips(raw, picks, market, rebuilt):
 def my_levels(text):
     one = lambda k: re.search(r"(?:^|;)%s=([-\d.]+)" % k, text)
     got = [(n, float(one(k).group(1))) for n, k in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag")) if one(k)]
-    ranked = re.search(r"(?:^|;)R=([^;]*)", text)
+    ranked = re.search(r"(?:^|;)R0=([^;]+)", text) or re.search(r"(?:^|;)R=([^;]*)", text)
     for side in "CP":
         hits = re.findall(r"(?:^|,)%s([\d.]+):" % side, ranked.group(1) if ranked else "")
         got += [(f"{side}{i}", float(x)) for i, x in enumerate(hits[:3], 1)]
@@ -216,6 +217,10 @@ def compare(raw, base, ledger, pastes):
         text = (folder / "pastes" / f"{name}.txt").read_text(encoding="utf-8").strip()
         f = folder / "minutes" / f"{name}.json"
         rec = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+        swap = ROOT / "trackrecord" / "corrected_minutes" / f"{name}.json"       # sessions saved on another contract
+        if rec and swap.exists():
+            new = json.loads(swap.read_text(encoding="utf-8"))
+            rec["bars"], rec["ratio"] = new["bars"], round(new["open"] / rec["index_open"], 6)
         if p["paste"] != text or p["source"] != picks[k][0]:
             bad.append(f"{k}: another paste than the picked record's")
         mine = []

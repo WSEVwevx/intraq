@@ -7,8 +7,9 @@ result was looked at; nothing is tuned to make the levels look good.
 Levels      the 09:30 plan (zero gamma, call wall, put wall, abs gamma; every session since the record began)
             plus, where the 09:30 paste was saved, the ranked call / put levels, the 0DTE levels, the
             expected-move edges and the volume / open-interest walls. Index points, as computed.
-Prices      1-minute futures bars (NQ=F / ES=F, Yahoo, free), 09:30-16:00 ET. Levels are converted to
-            futures with that morning's ratio (futures open / index open at 09:30), as the indicator does.
+Prices      1-minute bars of the futures contract NQ1! / ES1! shows (NQH27.CME, Yahoo, free), 09:30-16:00 ET.
+            Levels are converted to futures with that morning's ratio (futures open / index open at 09:30).
+            Sessions saved from Yahoo's continuous series on another contract are read through CORRECTED.
 Touch       a level above the open is tested from below, one below from above; the first bar that trades
             within TOUCH (1%) of the daily expected move of it. Levels that close to the open are skipped.
 Outcome     h = 5, 15 and 60 minutes after the touch bar: price past the level by at least
@@ -30,7 +31,8 @@ from __future__ import annotations
 import json
 import math
 import urllib.request
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
@@ -43,7 +45,10 @@ TOUCH = 0.01            # a touch: within 1% of the daily expected move (well in
 MOVE = 0.25             # a bounce or break: a quarter of the move expected over the horizon
 MIN_TOUCHES = 15        # below this the page says "too few touches" whatever the numbers
 GRID = {"NDX": 10.0, "SPX": 5.0}                     # index strike spacing near the money
-FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}
+FUTURES = {"NQ": "NQ", "ES": "ES"}                    # market -> the futures' root
+# replacement minutes for sessions whose saved file is on another contract than the chart's (Yahoo's continuous NQ=F
+# changed contract at 11:30 ET inside 14 Dec 2026). The saved files are never touched: these are read in their place
+CORRECTED = Path(__file__).resolve().parent / "corrected_minutes"
 TYPES = [("zg", "Zero gamma"), ("cw", "Call wall"), ("pw", "Put wall"), ("ag", "Abs gamma"),
          ("calls", "Other call levels"), ("puts", "Other put levels"), ("odte", "0DTE levels"),
          ("em", "Expected-move edges"), ("flow", "Volume / OI walls")]
@@ -110,10 +115,29 @@ def parse_minutes(raw: bytes, d: date, end: int = 390) -> list[list]:
     return out
 
 
+def contract(market: str, d: date) -> str:
+    """Yahoo's symbol for the quarterly NQ1! / ES1! shows in session d: the next one from the roll date, 8 days before
+    the third Friday. This package may not import gexsys; tests/test_one_calendar.py proves it equals gexsys.basis's."""
+    y, m = d.year, ((d.month - 1) // 3 + 1) * 3
+    first = date(y, m, 1)
+    if d >= first + timedelta(days=(4 - first.weekday()) % 7 + 14 - 8):
+        y, m = (y + 1, 3) if m == 12 else (y, m + 3)
+    return f"{FUTURES[market]}{'HMUZ'[m // 3 - 1]}{y % 100:02d}.CME"
+
+
+def corrected(rec: Optional[dict]) -> Optional[dict]:
+    """A saved minutes record, or its replacement's bars and ratio when the session has one in CORRECTED."""
+    try:
+        fix = json.loads((CORRECTED / f"{rec['session']}_{rec['market']}.json").read_text(encoding="utf-8"))
+    except (OSError, KeyError, TypeError):
+        return rec
+    return {**rec, "ratio": round(fix["open"] / rec["index_open"], 6), "bars": fix["bars"], "contract": fix["contract"]}
+
+
 def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:
     """Yahoo keeps 1-minute bars for about 30 days, so each session is saved soon after its close."""
     o = int(datetime.combine(d, time(9, 0), NY).timestamp())
-    url = YAHOO.format(sym=FUTURES[market].replace("=", "%3D"), p1=o, p2=o + 8 * 3600)
+    url = YAHOO.format(sym=contract(market, d), p1=o, p2=o + 8 * 3600)
     if get is None:
         def get(u):
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (INTRAQ track record)"})

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import marketcal
+from trackrecord import reactions
 
 from . import uncertainty
 
@@ -111,7 +112,7 @@ def load(branch: str = BRANCH, files: Optional[dict] = None, skipped: Optional[l
         if prev is None:
             skipped.append(f"{name}: the previous trading day has no graded close (levels counted as no_prior_close)")
         paste = files[f"pastes/{name}.txt"].decode() if f"pastes/{name}.txt" in files else None
-        out.append(session_input(s, json.loads(files[f"minutes/{name}.json"]), paste,
+        out.append(session_input(s, reactions.corrected(json.loads(files[f"minutes/{name}.json"])), paste,
                                  prev["outcome"]["close"] if prev else None))
     return out
 

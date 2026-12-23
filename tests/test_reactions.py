@@ -129,6 +129,30 @@ class TestStudy(unittest.TestCase):
                               "outcome": {"open": 2000.0}}, bars)
         self.assertEqual((r["ratio"], r["bars"][0]), (1.001, [0, 2004.0, 2001.0, 2003.0]))
 
+    def test_a_session_saved_on_another_contract_is_read_through_its_replacement(self):
+        saved = {"session": "2026-12-14", "market": "NQ", "index_open": 26349.0, "ratio": 1.000579, "em": 300.0, "close_min": 390,
+                 "bars": [[0, 26370.0, 26360.0, 26364.25]]}
+        got = R.corrected(saved)
+        self.assertEqual((got["contract"], got["ratio"], got["em"]), ("NQH27.CME", round(26642.25 / 26349.0, 6), 300.0))
+        self.assertEqual(saved["ratio"], 1.000579)                        # the saved record itself is not changed
+        other = {**saved, "session": "2026-12-15"}
+        self.assertIs(R.corrected(other), other)
+        self.assertIsNone(R.corrected(None))
+
+    def test_the_replacements_are_whole_sessions_on_one_contract(self):
+        files = sorted(R.CORRECTED.glob("*.json"))
+        self.assertEqual(len(files), 5)
+        for f in files:
+            r = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual(f.stem, f"{r['session']}_{r['market']}")
+            self.assertEqual(r["contract"], R.contract(r["market"], date.fromisoformat(r["session"])))
+            mins = [b[0] for b in r["bars"]]
+            self.assertEqual((mins[0], mins[-1], mins == sorted(set(mins))), (0, 389, True))
+            self.assertGreaterEqual(len(mins), 386)
+            self.assertTrue(all(lo <= c <= h for _, h, lo, c in r["bars"]))
+            steps = [abs(b[3] / a[3] - 1) for a, b in zip(r["bars"], r["bars"][1:])]
+            self.assertLess(max(steps), 0.005, f.stem)                    # a contract change is a 1% step
+
 
 if __name__ == "__main__":
     unittest.main()

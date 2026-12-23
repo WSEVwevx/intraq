@@ -431,7 +431,7 @@ class TrackRecordComponent:
         recs, levels = [], {}
         plans = {(s["session"], s["market"]): s["plan"] for s in self.sessions() if s.get("plan")}
         for f in files:
-            rec = self._read(f)
+            rec = reactions.corrected(self._read(f))
             key = (rec or {}).get("session"), (rec or {}).get("market")
             if not rec or key not in plans:
                 continue

@@ -4,11 +4,11 @@ code may not spell 09:30 or 16:00 anywhere else. trackrecord and briefings may n
 The independent recounts in tools/ keep their own calendars on purpose (they share nothing with gexsys)."""
 import re
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from briefings import schedule
-from gexsys import marketcal
+from gexsys import basis, marketcal
 from trackrecord import component, reactions
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +42,13 @@ class OneCalendar(unittest.TestCase):
         self.assertEqual(component.OPEN, marketcal.RTH_OPEN)
         self.assertEqual(schedule.CASH_OPEN, marketcal.RTH_OPEN)
         self.assertEqual(schedule.CASH_CLOSE, marketcal.rth_close(regular))
+
+    def test_the_records_bars_are_the_chart_s_contract(self):
+        d = date(2026, 9, 1)
+        for _ in range(500):                                            # six rolls, a year end
+            d += timedelta(days=1)
+            for m in ("NQ", "ES"):
+                self.assertEqual(reactions.contract(m, d), basis.yahoo_contract(m, marketcal.rth_open_dt(d)), d)
 
     def test_the_scan_sees_each_spelling(self):
         for s in ("time(9, 30)", "time(09,30)", "time(16, 0)", "time(16)", "x.replace(hour=9, minute=30)",

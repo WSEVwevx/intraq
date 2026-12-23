@@ -72,6 +72,15 @@ class Files(unittest.TestCase):
         self.assertEqual(out["history.csv"].decode().splitlines(), ["session,market,status,note", "2026-11-25,NQ,graded,", f"{d},NQ,graded,"])
 
 
+class Levels(unittest.TestCase):
+    def test_the_listed_strikes_are_the_first_expiry_s_as_the_indicator_draws_them(self):
+        two = PASTE + ";R0=C26150.00:6.0,C26200.00:4.0,P25800.00:7.0"
+        self.assertEqual(J.day_levels({}, two)[4:], [("C1", 26150.0), ("C2", 26200.0), ("P1", 25800.0)])
+        day = J.weeks.day_entry("bt=20261208;" + two.split(";", 1)[1]).split(":")
+        self.assertEqual(day[5:], ["26150.00/26200.00", "25800.00"])      # the week's paste carries the same strikes
+        self.assertEqual(J.day_levels({}, PASTE)[4], ("C1", 26300.0))     # an older paste without R0
+
+
 class Ledger(unittest.TestCase):
     def ledger(self, tmp, **recs):
         close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)

@@ -84,6 +84,12 @@ pull request on GitHub (WSEVwevx/intraq).
 - Quant, 5-minute bars: they came from Yahoo's continuous chart, which changed contract in the middle of 14 Dec (a 279-point
   NQ "jump" that never traded), and 4 in 10 were saved before they were finished. Now they are the levels' own contract's,
   completed. The return distribution and the volatility state start again from the 10 Dec roll. (#339)
+- Alpha Ledger, "Past levels": C1-C3 and P1-P3 are now the strikes the indicator drew that morning (the first expiry's).
+  Before, the page listed the all-expiries ranking, so its C1 was usually not the C1 on the chart. (#340)
+- Alpha Ledger, futures prices and first touches of 10, 11 and 14 Dec: Yahoo's continuous chart was still on the December
+  contract, and NQ changed to March in the middle of 14 Dec. Those sessions are now read on the March contract NQ1! /
+  ES1! showed, and later sessions are saved on the right contract. NQ first reached its 14 Dec put wall at 11:46 AM ET,
+  not 3:55 PM. The saved files are unchanged and no grade moves. (#340)
 - ES overnight: its expected move counts only the rest of the day while NQ's covers the whole day. The Levels, Cockpit and
   Bias pages now say so beside the number. The number itself is unchanged. (#333)
 - When one source failed, its page could throw an error (Indicator), show nine empty cards (Alpha Ledger) or lose the last
