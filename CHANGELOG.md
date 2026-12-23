@@ -12,6 +12,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Every option trade near the money is now saved live on this PC with the bid and ask it met, so later work can measure
   who bought and who sold instead of assuming it. No level uses it, so no level moves. Data health, "Tradier live option
   trades", counts them and the session minutes covered. (#328)
+- An error in the page itself is now recorded on this PC and shown in Data health, "Page errors (this PC)". Before, a
+  card could stay blank, or say the service was not answering, and leave no trace. (#329)
 
 ### Changed
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are

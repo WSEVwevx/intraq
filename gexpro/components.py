@@ -29,7 +29,7 @@ from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
 from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord, rebuilt as tradier_rebuilt
 
-from .about import AboutComponent
+from .about import AboutComponent, data_dir
 from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
 from . import occ_seed
@@ -42,6 +42,7 @@ from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
 from .trade_stream import TradeStream
+from .page_errors import PageErrors
 from .flow_study import FlowStudy
 from .ledger import Ledger
 from .record_backup import RecordBackup
@@ -129,6 +130,8 @@ def default_components(gex_configs) -> list:
     far = [FarChain(tradier_root(gex.configs), {c.source: c.engine.max_dte for c in gex.configs})] if tradier_series_on() else []
     # every option trade near the money with its own bid and ask, live; no level reads them yet (owner, 22 Dec 2026)
     far += [TradeStream(tradier_root(gex.configs))] if tradier_series_on() else []
+    # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
+    far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
             AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 

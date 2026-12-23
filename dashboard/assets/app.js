@@ -33,7 +33,11 @@ const fetchBuild = url => TILE ? TILE.fetch(url, false).then(asResponse) : fetch
 if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) => every(() => { if(!TILE.shown || TILE.shown()) f(...a); }, ms); }
 // a failure says what failed, what is still on screen, and that the page is retrying
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
-const offline = () => (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
+// (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
+// after a fault the newest data may be loaded but not drawn, so its time is not claimed for what is on screen
+const offline = e => e && window.pageError && pageError(e)
+  ? `Drawing this failed, not the connection (${String(e.message || e).slice(0, 80)}). What is on screen may be old. Retrying by itself.`
+  : (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
 const stateHtml = (kind, title, text) => `<div class="state ${kind}"><i></i><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
 
@@ -163,7 +167,7 @@ const byMonth = (keys, label) => { const out = []; let at = null;
   return out.join("") + (at ? "</optgroup>" : ""); };
 async function loadPastes(){
   try { const j = await (await fetchFresh(API.pastes)).json(); pastes = j.pastes || []; pasteWeeks = j.weeks || []; pasteNames = j.names || {}; }
-  catch(e){ if(!pastes){ $("pdBody").innerHTML = `<div class="expl">${esc(offline())}</div>`; return; } }
+  catch(e){ if(!pastes){ $("pdBody").innerHTML = `<div class="expl">${esc(offline(e))}</div>`; return; } }
   renderPastes(); renderWeeks();
 }
 function renderPastes(){
@@ -222,7 +226,7 @@ function showPastes(day){ if(typeof day === "string") pdDay = day; setPage("back
 $("indPastesJump").onclick = () => showPastes();
 async function copyFrom(url, what){
   let text;
-  try { text = (await (await fetchFresh(url)).text()).trim(); } catch(e){ toast(offline()); return; }
+  try { text = (await (await fetchFresh(url)).text()).trim(); } catch(e){ toast(offline(e)); return; }
   if(!text){ toast("Nothing to copy yet - the first scheduled update hasn't happened."); return; }
   await copyText(text, `Copied ${what}. In TradingView: indicator settings > Levels payload > Ctrl+A, Ctrl+V > OK.`);
 }
@@ -300,7 +304,7 @@ document.querySelectorAll("#pages button[data-p]").forEach(b => b.onclick = () =
 async function loadNews(){
   fetchFresh(API.hedging).then(r => r.ok ? r.json() : null).then(j => { hedge = j; renderNews(); }, () => { hedge = null; });
   try { news = await (await fetchFresh(API.news)).json(); }
-  catch(e) { news = news || {events: [], error: offline()}; }
+  catch(e) { news = news || {events: [], error: offline(e)}; }
   renderNews(); if(data) render();
   if(page === "news") loadMacro();
 }
@@ -316,7 +320,7 @@ function newsFilter(e){
 let posts = null, postF = store.get("gex.postf", "all");      // all | market
 async function loadPosts(){
   try { posts = await (await fetchFresh(API.posts)).json(); }
-  catch(e) { posts = posts || {posts: [], error: offline()}; }
+  catch(e) { posts = posts || {posts: [], error: offline(e)}; }
   renderPosts();
 }
 function renderPosts(){
@@ -344,7 +348,7 @@ function renderPosts(){
 let brief = null, briefPick = "";                          // "" = the newest briefing
 async function loadBriefings(){
   try { brief = await (await fetchFresh(API.briefings)).json(); }
-  catch(e){ $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(); return; }
+  catch(e){ $("briefTitle").textContent = "Briefings unavailable"; $("briefLead").textContent = offline(e); return; }
   renderBriefings();
 }
 const BKIND = {nyam: "NY AM", asia: "Asia", weekly: "Weekly"};
@@ -504,7 +508,7 @@ let ind = null, indShown = null;
 async function loadIndicator(){
   let d;
   try { d = await (await fetchFresh(API.indicator)).json(); }
-  catch(e){ $("indMeta").innerHTML = `<span class="chip"><i class="dot warn"></i>${offline()}</span>`; return; }
+  catch(e){ $("indMeta").innerHTML = `<span class="chip"><i class="dot warn"></i>${esc(offline(e))}</span>`; return; }
   const changed = ind && ind.version !== d.version;
   ind = d;
   if(changed) toast("The indicator code was just updated. Copy the new version into TradingView.");
@@ -585,7 +589,7 @@ let macro = null, macroT = 0, macroTries = 0;
 async function loadMacro(){
   clearTimeout(macroT);
   try { macro = await (await fetchFresh(API.macro)).json(); }
-  catch(e) { macro = macro ? Object.assign(macro, {offline: true}) : {error: offline()}; }
+  catch(e) { macro = macro ? Object.assign(macro, {offline: true}) : {error: offline(e)}; }
   if(macro.refreshing && ++macroTries < 6) macroT = setTimeout(loadMacro, 4000); else macroTries = 0;    // read behind the page: ask again shortly
   if(page === "news") renderNews();
   if(page === "library") drawLive();
@@ -753,7 +757,7 @@ async function load(){
     render(); if(page === "indicator") renderIndicator();
     if(TILE) tileTell({ok: true});
   }
-  catch(e){ $("banner").innerHTML = `<div class="banner bad">${offline()}</div>`; if(TILE) tileTell({ok: false}); }
+  catch(e){ $("banner").innerHTML = `<div class="banner bad">${esc(offline(e))}</div>`; if(TILE) tileTell({ok: false}); }
 }
 
 // ---------- data health: every outside source, when it last worked, whether its last try failed
@@ -764,7 +768,7 @@ const HL = {ok: ["ok", "Working"], partial: ["warn", "Working, partly"], late: [
 const buildLag = iso => STATIC && (Date.now() - Date.parse(iso)) / 60000 > (sessionLabel(new Date())[0] === "Futures closed" ? 90 : 20);
 async function loadSources(){
   try { sources = await (await fetchFresh(API.sources)).json(); }
-  catch(e) { sources = sources || {sources: [], error: offline()}; }
+  catch(e) { sources = sources || {sources: [], error: offline(e)}; }
   const bad = (sources.sources || []).some(r => r.status === "failing" || r.status === "down");     // red = failed; late stays amber
   document.querySelector('#pages button[data-p="health"]').classList.toggle("alert", !!bad);
   if(page === "health") renderSources();
@@ -791,7 +795,7 @@ function renderSources(){
 // ---------- about (gexpro/about.py): the version, this PC's data folder, and the disclaimer
 var about = null;                                   // var: render() may read it before this line has run
 async function loadAbout(){
-  try { about = await (await fetchFresh(API.about)).json(); } catch(e) { about = about || {error: offline()}; }
+  try { about = await (await fetchFresh(API.about)).json(); } catch(e) { about = about || {error: offline(e)}; }
   renderAbout();
   if(data) document.title = `INTRAQ${about.label ? " " + about.label : ""} · ${market}`;
 }
@@ -814,7 +818,7 @@ let mc = null, mcOpen = {};
 $("mcCard").hidden = STATIC;                                   // shown from the first paint: its height is reserved (DEFAULT_H)
 async function loadMathCheck(){
   if(STATIC) return;
-  try { mc = await (await fetch("/api/mathcheck", {cache: "no-store"})).json(); } catch(e) { mc = {error: offline()}; }
+  try { mc = await (await fetch("/api/mathcheck", {cache: "no-store"})).json(); } catch(e) { mc = {error: offline(e)}; }
   renderMathCheck();
   if(mc && mc.running) setTimeout(() => { if(page === "health") loadMathCheck(); }, 3000);
 }
@@ -2319,7 +2323,7 @@ async function libHeatmap(){
   if(libHeat && libHeat.key === key && Date.now() - libHeat.at < 5 * 60 * 1000) return;
   libHeat = {key, at: Date.now(), data: libHeat && libHeat.key === key ? libHeat.data : null};
   let d = null, why = "";
-  try { const r = await fetchFresh(hmUrl()); if(r.ok) d = await r.json(); else why = `the heatmap answered HTTP ${r.status}`; } catch(e) { why = offline(); }
+  try { const r = await fetchFresh(hmUrl()); if(r.ok) d = await r.json(); else why = `the heatmap answered HTTP ${r.status}`; } catch(e) { why = offline(e); }
   if(libHeat.key !== key) return;
   // a failed read keeps the last good figure, whose time is shown, and is tried again at the next refresh
   if(d) libHeat.data = d; else { libHeat.at = 0; if(!libHeat.data || libHeat.data.why) libHeat.data = {why}; }
@@ -2339,7 +2343,7 @@ $("libSearch").addEventListener("input", renderLibrary);
 let trk = null, trkM = (EMBED && EMBED.m) || store.get("gex.trkm", "ALL"), btM = (EMBED && EMBED.m) || store.get("gex.btm", "ES");
 async function loadTrack(){
   try { trk = await (await fetchFresh(API.track)).json(); }
-  catch(e){ trk = trk || {error: offline()}; }
+  catch(e){ trk = trk || {error: offline(e)}; }
   renderTrack();
 }
 setInterval(() => {                      // left open all day: today's plan, then its grade, appear by themselves
@@ -2382,7 +2386,7 @@ function renderTrackSources(){
 }
 async function loadArchive(){
   let A;
-  try { A = await (await fetchFresh(API.archive)).json(); } catch(e){ A = {unavailable: offline()}; }
+  try { A = await (await fetchFresh(API.archive)).json(); } catch(e){ A = {unavailable: offline(e)}; }
   renderArchive(A);
 }
 function renderArchive(A){
@@ -2398,7 +2402,7 @@ function renderArchive(A){
 $("vxCard").hidden = !STATIC;
 let vix = null, vxMode = store.get("gex.vxmode") || "price";
 async function loadVix(){
-  try { vix = await (await fetchFresh(API.vixspx)).json(); } catch(e){ vix = {unavailable: offline()}; }
+  try { vix = await (await fetchFresh(API.vixspx)).json(); } catch(e){ vix = {unavailable: offline(e)}; }
   renderVix();
 }
 function renderVix(){
@@ -2472,7 +2476,7 @@ async function loadQuant(){
   loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
   try { quant = await (await fetchFresh(`${API.quant}?market=${encodeURIComponent(market)}`)).json(); }
-  catch(e){ quant = {status: "unavailable", why: offline()}; }
+  catch(e){ quant = {status: "unavailable", why: offline(e)}; }
   renderQuant();
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
@@ -2731,7 +2735,7 @@ function renderQuant(){
 }
 async function loadStudies(){
   try { studies = await (await fetchFresh(API.studies)).json(); }
-  catch(e){ studies = {unavailable: offline()}; }
+  catch(e){ studies = {unavailable: offline(e)}; }
   renderStudies();
 }
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
@@ -3234,7 +3238,7 @@ async function loadHeatmap(){
   const want = market + hmTf;
   let got;
   try { got = await (await fetchFresh(hmUrl())).json(); }
-  catch(e){ $("hmMsg").textContent = offline(); $("hmMsg").hidden = false; return; }
+  catch(e){ $("hmMsg").textContent = offline(e); $("hmMsg").hidden = false; return; }
   if(want !== market + hmTf) return;                       // the market or timeframe changed while loading
   hm = got; hm._key = want;                                 // which market and timeframe this data is for
   renderHeatmap();
@@ -3707,7 +3711,7 @@ let scrRetry = null;
 async function loadScreener(){
   let got = null;
   try { got = await (await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")).json(); }
-  catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline())}</td></tr>`; }
+  catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline(e))}</td></tr>`; }
   if(got && got.stocks && got.stocks.length) scr = got;
   // an old page served while the app builds a new one behind it: ask again shortly
   if(got && got.refreshing && !scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 4000);
@@ -3841,7 +3845,7 @@ async function openStockChart(sym){
   try {
     if(STATIC){ scCharts = scCharts || await (await fetchFresh("data/screener-charts.json")).json(); c = scCharts[sym]; }
     else c = await (await fetchFresh(`/api/screener/chart?symbol=${encodeURIComponent(sym)}`)).json();
-  } catch(e){ if(sym === scSym) $("scMsg").textContent = offline(); return; }
+  } catch(e){ if(sym === scSym) $("scMsg").textContent = offline(e); return; }
   if(!(await needCharts())){ if(sym === scSym) $("scMsg").textContent = LC_FAIL; return; }
   if(sym !== scSym) return;                              // another stock was clicked while this one loaded
   if(!c || !c.symbol){ $("scMsg").textContent = "No chart data for this stock yet."; return; }
@@ -4349,7 +4353,7 @@ async function loadCockpit(){
   const want = market;
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await (await fetchFresh(ckUrl())).json(); if(want !== market) return; ckHm = got; ckHm._key = want; }
-  catch(e){ $("ckMsg").textContent = "Chart unavailable: " + offline(); $("ckMsg").hidden = false; }
+  catch(e){ $("ckMsg").textContent = "Chart unavailable: " + offline(e); $("ckMsg").hidden = false; }
   if(want === market && data) renderCockpit();
 }
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
@@ -4413,7 +4417,7 @@ function ckRpWant(t){
   ckRpTimer = setTimeout(async () => {
     let got, failed = false;
     try { got = await (await fetch(`/api/levels-at?market=${encodeURIComponent(mk)}&t=${t}`)).json(); }
-    catch(e){ got = {unavailable: offline()}; failed = true; }
+    catch(e){ got = {unavailable: offline(e)}; failed = true; }
     if(!got.levels && !got.unavailable){ got = {unavailable: got.error || "no answer from this PC"}; failed = true; }
     else if(got.levels && got.space !== "futures") got = {unavailable: "the snapshot saved by then has no futures mapping"};
     // a failure is shown, and asked again at a render 15 s later (an answer, even "unavailable", is kept for the minute)
