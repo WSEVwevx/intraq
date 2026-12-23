@@ -1,24 +1,27 @@
 """The Quant tab's Vol desk and Distribution panels, from plain inputs (no I/O here: gexpro/quant.py gathers them).
 
-Vol desk (studies/quant/v1.json "vol"):
-  * implied vs realized over one window: a frozen pre-open plan's expected move `em` (index points, its own method,
-    e.g. one session at VIX1D) against the move realized from the plan's as-of time to that session's close,
-    ref * sqrt(sum r^2) of 5-minute futures log returns (futures returns stand in for the index: same variance).
-    Parkinson on the same bars beside it. A window counts only when its bars cover >= MIN_COVER of its 5-minute
-    steps. Key number: implied - realized (points) for the newest complete window.
+Vol desk (studies/quant/v10.json "vol"):
+  * implied vs realized over one window: a frozen pre-open plan's expected move `em` prices one whole session, from the
+    last cash close (e.g. one session at VIX1D), so the move beside it is realized from the previous session's cash close
+    to this one's: ref * sqrt(sum r^2) of 5-minute futures log returns, the overnight halt's and a weekend's jumps
+    included, a roll's left out (futures returns stand in for the index: same variance). Until quant-v10 (23 Dec 2026)
+    the realized side began at the plan's as-of time, mostly 7 to 9 AM ET, and missed the night: too small.
+    Parkinson inside the same bars beside it. A window counts only when its bars cover >= MIN_COVER of the 5-minute
+    steps futures traded. Key number: implied - realized (points) for the newest complete window.
   * dealer gamma P&L over that window (a model): 50 * net * ((realized/ref)^2 - (em/ref)^2) dollars, net = the plan's
     net gamma exposure in $ per 1% move (so 1/2 Gamma S^2 = 50 * net).
   * GARCH(1,1)-t next-session vol (gexsys/quant/garch.py) on the last GARCH_N daily index returns, in % and points.
   * variance premium: VIX at a close against the S&P 500's realized vol over the next VRP_DAYS sessions,
     100 * sqrt(252 * mean(r^2)) (RMS, zero mean, as VIX is defined); completed windows only (no look-ahead).
-Distribution (studies/quant/v1.json "dist"): 5-minute futures log returns over the bars held, standardized by their
+Distribution (studies/quant/v10.json "dist"): 5-minute futures log returns over the bars held, standardized by their
 own mean and standard deviation; histogram vs the normal; 1/2/3 sigma coverage with Wilson intervals; skew and
 excess kurtosis. The session's move in sigma: (close or price now - plan ref) / plan em.
 """
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from functools import lru_cache
 from typing import Optional, Sequence
 
 from .. import marketcal
@@ -38,13 +41,25 @@ def _close_ts(session: str) -> float:
     return marketcal.rth_close_dt(date.fromisoformat(session)).timestamp()
 
 
+def _start_ts(session: str) -> float:
+    """Where the move a pre-open plan prices begins: the previous session's cash close."""
+    return marketcal.rth_close_dt(marketcal.previous_trading_day(date.fromisoformat(session))).timestamp()
+
+
+@lru_cache(maxsize=512)
+def open_steps(start: int, end: int) -> int:
+    """The 5-minute steps in [start, end] while index futures trade (not the daily halt, a weekend or a holiday's)."""
+    return sum(marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")
+               for t in range(start, end - stats.BAR_S + 1, stats.BAR_S))
+
+
 def window(plan: dict, bars: Sequence, end_ts: float) -> Optional[dict]:
-    """Implied vs realized from the plan's as-of time to end_ts (the close, or now for a live session)."""
-    start = _ts(plan["asof"])
+    """Implied vs realized from the previous session's close to end_ts (the close, or now for a live session)."""
+    start = _start_ts(plan["session"])
     if end_ts <= start:
         return None
     rv = stats.realized(bars, start, end_ts)
-    steps = int((end_ts - start) // stats.BAR_S)
+    steps = open_steps(int(start), int(end_ts))
     if not rv or steps <= 0:
         return {"status": "unavailable", "why": "no 5-minute bars for this window", "steps": steps}
     if rv["n"] < MIN_COVER * steps:
@@ -54,7 +69,7 @@ def window(plan: dict, bars: Sequence, end_ts: float) -> Optional[dict]:
     park = ref * math.sqrt(rv["parkinson_var"]) if rv.get("parkinson_var") is not None else None
     net = plan.get("net")
     gpl = 50.0 * net * ((real / ref) ** 2 - (em / ref) ** 2) if net is not None else None
-    return {"status": "ok", "session": plan["session"], "asof": plan["asof"], "ref": ref, "implied": em,
+    return {"status": "ok", "session": plan["session"], "asof": plan["asof"], "from": start, "ref": ref, "implied": em,
             "em_iv": plan.get("em_iv"), "realized": real, "parkinson": park, "diff": em - real,
             "ratio": em / real if real > 0 else None, "n": rv["n"], "steps": steps, "net": net, "gamma_pnl": gpl,
             "chain": plan.get("chain")}
@@ -76,7 +91,7 @@ def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now:
         elif _ts(p["asof"]) < now_ts:
             w = window(p, bars, now_ts)
             if w and w["status"] == "ok":
-                w["elapsed"] = (now_ts - _ts(p["asof"])) / (close - _ts(p["asof"]))
+                w["elapsed"] = w["steps"] / open_steps(int(w["from"]), int(close))
                 live = w
     done.sort(key=lambda x: x["session"])
     out = {"windows": done[-RECENT:], "n": len(done), "live": live}

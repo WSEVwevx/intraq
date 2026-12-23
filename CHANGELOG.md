@@ -78,6 +78,12 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Quant, "Implied − realized" and the Vol desk: the priced move covers a whole session, close to close, but the move beside
+  it was only counted from the plan's time, about 8 AM ET, so options looked more overpriced than they were. Both now
+  cover the same session. NQ went from "priced wider in 10 of 11 sessions, by 109 points" to 5 of 8, by 40. (#339)
+- Quant, 5-minute bars: they came from Yahoo's continuous chart, which changed contract in the middle of 14 Dec (a 279-point
+  NQ "jump" that never traded), and 4 in 10 were saved before they were finished. Now they are the levels' own contract's,
+  completed. The return distribution and the volatility state start again from the 10 Dec roll. (#339)
 - ES overnight: its expected move counts only the rest of the day while NQ's covers the whole day. The Levels, Cockpit and
   Bias pages now say so beside the number. The number itself is unchanged. (#333)
 - When one source failed, its page could throw an error (Indicator), show nine empty cards (Alpha Ledger) or lose the last

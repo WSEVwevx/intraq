@@ -198,7 +198,7 @@ class Reader(unittest.TestCase):
                 cfg = type("c", (), {"market": "NQ"})()
             w = W()
             c = QuantComponent(workers=lambda: {"NQ-TRADIER": w}, root=Path(tmp), record_dirs=[], tradier=lambda: None,
-                               quiet=lambda n: True, local=True, fetch=lambda m, tf: [], archive=archive)
+                               quiet=lambda n: True, local=True, fetch=lambda m, tf, *_: [], archive=archive)
             mid17 = at(12, 0, date(2026, 12, 17)).astimezone(timezone.utc)
             c.through_day("NQ", w, mid17)                                   # starts the archive read, in its own thread
             c._arc_thread.join(5)
@@ -230,7 +230,7 @@ class Reader(unittest.TestCase):
                 raise RuntimeError("git failed")
             w = type("W", (), {"cfg": type("c", (), {"market": "NQ"})()})()
             c = QuantComponent(workers=lambda: {"NQ-TRADIER": w}, root=Path(tmp), record_dirs=[], tradier=lambda: None,
-                               quiet=lambda n: True, local=True, fetch=lambda m, tf: [], archive=archive)
+                               quiet=lambda n: True, local=True, fetch=lambda m, tf, *_: [], archive=archive)
             c.through_day("NQ", w, CLOSE + timedelta(hours=1))
             c._arc_thread.join(5)
             got = c.through_day("NQ", w, CLOSE + timedelta(hours=1))

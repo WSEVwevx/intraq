@@ -1,15 +1,17 @@
 """The Quant tab's statistics, in plain Python (no numpy): the samples are small and this runs everywhere, CI included.
 
 Every function takes plain lists and returns plain numbers, or None when the input cannot give an honest answer
-(too few points, no movement). Definitions and units: studies/quant/v1.json and docs/METHODOLOGY.md (Quant tab).
+(too few points, no movement). Definitions and units: studies/quant/v10.json and docs/METHODOLOGY.md (Quant tab).
 """
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
 from typing import Optional, Sequence
 
+from .. import marketcal
+
 BAR_S = 300                    # 5-minute bars
-MAX_GAP_S = 600                # two closes further apart than this are not one return (a session break, a hole)
 PARKINSON_K = 1.0 / (4.0 * math.log(2.0))
 
 
@@ -44,20 +46,30 @@ def closes_in(bars: Sequence, start: float, end: float) -> list:
     return out
 
 
-def log_returns(closes: Sequence, max_gap: float = MAX_GAP_S) -> list:
-    """Close-to-close log returns of consecutive closes at most max_gap apart (a wider gap is skipped, not bridged:
-    an overnight or weekend jump is not a 5-minute return). Realized variance keeps a return over one missing bar
-    (its window's movement must all count); the Distribution asks for exactly one bar (max_gap = BAR_S)."""
+def rolled(t0: float, t1: float) -> bool:
+    """The bars closing at t0 and t1 are on either side of a futures roll (marketcal.chart_contract, at a Globex open):
+    the step between them is the price gap between two contracts, not a move."""
+    if t1 - t0 <= BAR_S:                                  # the roll sits in the 17:00-18:00 ET halt
+        return False
+    of = lambda t: marketcal.chart_contract("NQ", datetime.fromtimestamp(t - BAR_S, timezone.utc))   # ES rolls with it
+    return of(t0) != of(t1)
+
+
+def log_returns(closes: Sequence, max_gap: float = math.inf) -> list:
+    """Close-to-close log returns of consecutive closes at most max_gap apart, never across a roll. Realized variance
+    takes every one (a halt's or a weekend's jump is part of the session's move); the Distribution asks for exactly one
+    bar (max_gap = BAR_S)."""
     out = []
     for (t0, c0, *_), (t1, c1, *_) in zip(closes, closes[1:]):
-        if 0 < t1 - t0 <= max_gap and c0 > 0 and c1 > 0:
+        if 0 < t1 - t0 <= max_gap and c0 > 0 and c1 > 0 and not rolled(t0, t1):
             out.append(math.log(c1 / c0))
     return out
 
 
 def realized(bars: Sequence, start: float, end: float) -> Optional[dict]:
     """Realized variance over [start, end] from 5-minute bars: the sum of squared log returns, and Parkinson's
-    high-low estimate over the same bars, sum (ln H/L)^2 / (4 ln 2). Decimal variances (not annualized)."""
+    high-low estimate inside the same bars (not the jumps between them), sum (ln H/L)^2 / (4 ln 2). Decimal variances
+    (not annualized)."""
     cl = closes_in(bars, start, end)
     r = log_returns(cl)
     if len(r) < 2:

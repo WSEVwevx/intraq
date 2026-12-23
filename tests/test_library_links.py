@@ -23,8 +23,8 @@ GITHUB = {
     "Additional levels (`gexsys/extras.py`)": "additional-levels-gexsysextraspy",
     "7. Zero gamma (estimate)": "7-zero-gamma-estimate",
     "4b. Inputs and missing IV": "4b-inputs-and-missing-iv",
-    "13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v9.json`)":
-        "13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv9json",
+    "13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v10.json`)":
+        "13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv10json",
 }
 
 

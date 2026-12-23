@@ -1,4 +1,4 @@
-"""The Quant tab's Regime panel (studies/quant/v5.json "regime"): a 2-state Gaussian hidden Markov model on 5-minute
+"""The Quant tab's Regime panel (studies/quant/v10.json "regime"): a 2-state Gaussian hidden Markov model on 5-minute
 futures log returns. Plain Python, no I/O.
 
 States are ordered by variance: 0 = calm, 1 = stormy. Parameters (pi0, A, mu_k, sd_k) are fitted by Baum-Welch (EM,
@@ -6,7 +6,8 @@ log-sum-exp throughout) on the sessions BEFORE the one shown; the returns are sp
 bar, the daily break, a weekend) and each run starts from pi0. The page shows FILTERED probabilities only,
 P(state_t | returns up to t), never smoothed ones (smoothing would use later bars). Across a gap of k bar steps the
 filter applies A^k with no observation (for two states A^k = Pi + lam^k (I - Pi), Pi the stationary rows,
-lam = a00 + a11 - 1; k capped at one day of steps).
+lam = a00 + a11 - 1; k capped at one day of steps). The jump over a gap is then a return like any other, except
+across a futures roll, where it is the price gap between two contracts: no observation.
 
 Bayes after a big print (|r - mu_calm| > BIG sd_calm): the prior written down is the chance of a switch into stormy
 before the print is seen, P(calm at t-1 | up to t-1) a_01; the posterior is
@@ -50,11 +51,11 @@ def _log(a: float) -> float:
 
 def steps(closes: Sequence) -> list:
     """[(t, r, k, close)]: each close's log return against the close before it, k = bar steps between them
-    (1 normally, more across a gap)."""
+    (1 normally, more across a gap); r is None across a futures roll (stats.rolled)."""
     out = []
     for (t0, c0, *_), (t1, c1, *_) in zip(closes, closes[1:]):
         if c0 > 0 and c1 > 0 and t1 > t0:
-            out.append((t1, math.log(c1 / c0), max(1, round((t1 - t0) / stats.BAR_S)), c1))
+            out.append((t1, None if stats.rolled(t0, t1) else math.log(c1 / c0), max(1, round((t1 - t0) / stats.BAR_S)), c1))
     return out
 
 
@@ -187,6 +188,10 @@ def filtered(obs: Sequence, p: dict, start: Optional[tuple] = None) -> list:
         else:
             M = A if k == 1 else a_pow(A, k)
             pred = [f[0] * M[0][0] + f[1] * M[1][0], f[0] * M[0][1] + f[1] * M[1][1]]
+        if r is None:                                  # a roll: time passed, nothing was seen
+            f = pred
+            out.append((t, f[1], None, None))
+            continue
         le = [logpdf(r, mu[0], sd[0]), logpdf(r, mu[1], sd[1])]
         lj = [_log(pred[0]) + le[0], _log(pred[1]) + le[1]]
         z = lse(*lj)
@@ -232,7 +237,7 @@ def regime(bars: Sequence, cache: Optional[dict] = None) -> dict:
     before = days[:-1][-TRAIN_SESSIONS:]
     train = [o for o, d in tagged if d in set(before)]
     segs = segments(train)
-    key = (tuple(before), len(train), sum(o[1] for o in train), sum(o[0] for o in train))
+    key = (tuple(before), len(train), sum(o[1] or 0.0 for o in train), sum(o[0] for o in train))
     if cache is not None and cache.get("key") == key:
         fitd = cache["fit"]
     else:
