@@ -49,6 +49,11 @@ class ExpectedMoveWindow(unittest.TestCase):
         self.assertEqual(self.run_js(None), "")
 
 
+class QuantSessionMove(unittest.TestCase):
+    def test_the_move_names_the_price_it_counts_from(self):
+        self.assertIn("pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)} in the", JS)
+
+
 class DataHealthFolds(unittest.TestCase):
     def test_only_what_is_well_is_folded(self):
         self.assertEqual(JS.count("return hlFold("), JS.count('if(r.status === "ok") return hlFold(') + JS.count("if(ok) return hlFold("))

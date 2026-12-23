@@ -25,6 +25,8 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- Quant: "Session move" names the price it counts from. Its plan can start from the last close while the Alpha Ledger's
+  starts from the price before the open: on 22 Dec NQ that read -1.27σ on one page and -0.14σ on the other, both right. (#338)
 - Indicator, "held N of M recent touches": each past level is now priced with the futures ratio of its own time, not
   today's. The ratio jumps about 1% at a roll and drifts from day to day by as much as a touch's own window, so some
   touches were counted at prices the level never had. On 23 Dec NQ's C1 went from 7 of 16 held to 11 of 24. (#337)
