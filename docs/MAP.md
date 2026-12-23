@@ -116,7 +116,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `trackrecord/backtest.py` | expected-move backtest from vol indexes |
 | `trackrecord/reach.py` | how often past sessions went as far as a level (the NY AM brief's odds); history in `reach.json`, recounted by `tools/verify_track.py` |
 | `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
-| `trackrecord/reactions.py` | first-touch reactions vs random strikes |
+| `trackrecord/reactions.py` | first-touch reactions vs random strikes; `trackrecord/corrected_minutes/` replaces, on reading, the bars of 5 sessions saved on another contract |
 | `trackrecord/score.py` | the plan and its grade |
 | `trackrecord/wall_slip.py` | the walls read a second way: held when price never went further through than 5% of the expected move (`studies/wall_slip/v1.json`); reads graded files, writes none |
 | `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only; a plan frozen over an hour after its 10:00 freeze is rebuilt (`late`, shared with the OCC record and the look-ahead audit) |

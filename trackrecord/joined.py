@@ -72,11 +72,12 @@ def join_files(records: dict[str, dict[str, bytes]]) -> tuple[dict[str, bytes], 
 
 
 def day_levels(plan: dict, paste: str) -> list[tuple[str, float]]:
-    """The levels a day's paste shows first, in index points: zero gamma, the walls, abs gamma, C1-C3 and P1-P3."""
+    """The levels a day's paste shows first, in index points: zero gamma, the walls, abs gamma, C1-C3 and P1-P3 (the first
+    expiry's ranking, as the indicator draws them and a week's paste carries them: weeks.day_entry)."""
     t = reactions.paste_tokens(paste)
     rows = [("ZG", t.get("zg")), ("CW", t.get("cw")), ("PW", t.get("pw")), ("Ab1", t.get("ag"))]
     for side in "CP":
-        ranked = [x for x in (t.get("R") or "").split(",") if x[:1] == side][:3]
+        ranked = [x for x in (t.get("R0") or t.get("R") or "").split(",") if x[:1] == side][:3]
         rows += [(f"{side}{i + 1}", x[1:].split(":")[0]) for i, x in enumerate(ranked)]
     return [(n, p) for n, p in ((n, reactions._num(v)) for n, v in rows) if p]
 
@@ -106,7 +107,7 @@ class AlphaLedger:
         return rec._minutes_path(d, row["market"]) if kind == "minutes" else rec._paste_path(d, row["market"])
 
     def _minutes(self, row: dict) -> Optional[dict]:
-        return self.records[row["source"]]._read(self._file(row, "minutes"))
+        return reactions.corrected(self.records[row["source"]]._read(self._file(row, "minutes")))
 
     def _paste(self, row: dict) -> Optional[str]:
         try:

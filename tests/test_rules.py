@@ -68,6 +68,15 @@ class TestBars(unittest.TestCase):
         self.assertEqual((len(got), got[0]["bars"], got[0]["roll_week"], got[0]["backfilled"]), (1, [[0, 2, 0, 1]], True, False))
         self.assertEqual(skipped, ["2026-11-17_NQ: no 1-minute bars (archive or backfill)"])
 
+    def test_bars_on_another_contract_are_replaced_or_left_out(self):
+        skipped, s = [], {"market": "NQ", "open": 26642.25}
+        o = lambda d: marketcal.rth_open_dt(d).timestamp()
+        got = R.join([dict(s, session="2026-12-14"), dict(s, session="2026-12-16")],
+                     {("2026-12-14", "NQ"): {"bars": [[o(date(2026, 12, 14)), 26364.25, 26398.0, 26339.5, 26380.0, 0]]},
+                      ("2026-12-16", "NQ"): {"bars": [[o(date(2026, 12, 16)), 26364.25, 26398.0, 26339.5, 26380.0, 0]]}}, skipped)
+        self.assertEqual([(x["session"], x["ohlc"][0][:2], len(x["ohlc"])) for x in got], [("2026-12-14", [0, 26642.25], 390)])
+        self.assertEqual(skipped, ["2026-12-16_NQ: the 1-minute bars are on another contract than the levels"])
+
     def test_backfill_fills_days_the_archive_lacks_and_the_archive_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             bf = Path(tmp)

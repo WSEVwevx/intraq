@@ -1,6 +1,7 @@
 """Level reaction study: touch / outcome rules on synthetic days with known answers, and the random baseline."""
 import json
 import unittest
+import urllib.error
 from datetime import date, datetime
 
 from trackrecord import reactions as R
@@ -128,6 +129,43 @@ class TestStudy(unittest.TestCase):
         r = R.minutes_record({"session": "2026-11-04", "market": "NQ", "plan": {"em": 50.0, "underlying": "NDX"},
                               "outcome": {"open": 2000.0}}, bars)
         self.assertEqual((r["ratio"], r["bars"][0]), (1.001, [0, 2004.0, 2001.0, 2003.0]))
+
+    def test_an_expired_contract_s_session_comes_from_the_continuous_series(self):
+        raw, asked = json.dumps({"chart": {"result": [{"indicators": {"quote": [{}]}}]}}).encode(), []
+
+        def get(url, code=404):
+            asked.append(url.split("/chart/")[1].split("?")[0])
+            if asked[-1].endswith(".CME"):
+                raise urllib.error.HTTPError(url, code, "", None, None)
+            return raw
+        self.assertEqual(R.fetch_minutes("NQ", date(2026, 12, 8), get=get), [])
+        self.assertEqual(asked, ["NQZ26.CME", "NQ%3DF"])
+        with self.assertRaises(urllib.error.HTTPError):                   # any other failure waits for the next try
+            R.fetch_minutes("NQ", date(2026, 12, 14), get=lambda u: get(u, 500))
+
+    def test_a_session_saved_on_another_contract_is_read_through_its_replacement(self):
+        saved = {"session": "2026-12-14", "market": "NQ", "index_open": 26349.0, "ratio": 1.000579, "em": 300.0, "close_min": 390,
+                 "bars": [[0, 26370.0, 26360.0, 26364.25]]}
+        got = R.corrected(saved)
+        self.assertEqual((got["contract"], got["ratio"], got["em"]), ("NQH27.CME", round(26642.25 / 26349.0, 6), 300.0))
+        self.assertEqual(saved["ratio"], 1.000579)                        # the saved record itself is not changed
+        other = {**saved, "session": "2026-12-15"}
+        self.assertIs(R.corrected(other), other)
+        self.assertIsNone(R.corrected(None))
+
+    def test_the_replacements_are_whole_sessions_on_one_contract(self):
+        files = sorted(R.CORRECTED.glob("*.json"))
+        self.assertEqual(len(files), 5)
+        for f in files:
+            r = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual(f.stem, f"{r['session']}_{r['market']}")
+            self.assertEqual(r["contract"], R.contract(r["market"], date.fromisoformat(r["session"])))
+            mins = [b[0] for b in r["bars"]]
+            self.assertEqual((mins[0], mins[-1], mins == sorted(set(mins))), (0, 389, True))
+            self.assertGreaterEqual(len(mins), 386)
+            self.assertTrue(all(lo <= min(o, c) and max(o, c) <= h for _, o, h, lo, c in r["bars"]))
+            steps = [abs(b[4] / a[4] - 1) for a, b in zip(r["bars"], r["bars"][1:])]
+            self.assertLess(max(steps), 0.005, f.stem)                    # a contract change is a 1% step
 
 
 if __name__ == "__main__":
