@@ -35,12 +35,11 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
-| `gexsys/quant/desk.py` | Quant tab: the Vol desk and Distribution panels from plain inputs (`studies/quant/v11.json`) |
+| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v12.json`) |
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin): verdicts at the Sidak level over every registered try; the band and pin session counters (also used by `tools/band_studies.py`) |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile (ours, Tradier's, LSE's trades), the straddle's Greeks, a one-day Taylor P&L and the parity gap, from the newest saved Tradier chain pass; local only |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute futures returns, fitted on earlier sessions, filtered probabilities only, and the Bayes switch chance after a big print |
 | `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`) run by the rule tester's runner, their statistics (Newey-West, Deflated Sharpe, half-Kelly) and the NDX-SPX Engle-Granger test |
-| `gexsys/quant/risk.py` | Quant tab: Risk: one contract's 1-day VaR and ES (historical, normal, GARCH, Cornish-Fisher where valid) and the Kupiec backtest |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far each level moves from one half-hour to the next, and the touch odds at each half-hour against what happened (the levels ledger and the archive's index 1-minute bars) |
 | `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |

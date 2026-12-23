@@ -133,7 +133,6 @@ class FeedsComponent:
                 "/api/posts": lambda q: (200, self.posts.get()),
                 "/api/quotes": lambda q: (200, self.quotes.get()),
                 "/api/screener": lambda q: (200, self.screener.get()),
-                "/api/positioning": lambda q: (200, self.positioning.get()),
                 "/api/macro": lambda q: (200, self.macro.get()),
                 "/api/screener/chart": self._chart}
 
@@ -180,13 +179,13 @@ class FeedsComponent:
             rows.append(_earnings_row(scr))
             rows.append(_robinhood_row(scr))
         if pos is None:
-            rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Bias"], **first("Bias page")})
+            rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Briefings"], **first("weekly briefing")})
         else:
             # worked = the last good fetch; late = the OLDEST market's report (one contract that stops updating must not
             # hide behind the other), a bare date of Tuesday's positions, never shown as a time
             dates = [m.get("asof") or "" for m in (pos.get("markets") or {}).values()]
             oldest = min(dates) if dates and all(dates) else None
-            rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Bias"], "last_ok": pos.get("fetched_at"),
+            rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Briefings"], "last_ok": pos.get("fetched_at"),
                          "data_asof": oldest, "error": pos.get("error") or (None if len(dates) == 2 else "a market's report is missing"),
                          "fresh_h": 11 * 24, "detail": "weekly report: positions as of a Tuesday, normally, published on a Friday"
                          + (f"; latest positions {_short_date(oldest)}" if oldest else "")})
@@ -245,7 +244,6 @@ class FeedsComponent:
         _write(data / "screener.json", scr.get(wait=True) if isinstance(scr, Drivers) else scr.get())
         _write(data / "screener-charts.json", self.screener.charts())
         self._positioning = self._positioning or Positioning(cache_path=state / "positioning.json")
-        _write(data / "positioning.json", self.positioning.get())
         self._macro = self._macro or self._make_macro(state)
         _write(data / "macro.json", self.macro.get(wait=True))
         return {}

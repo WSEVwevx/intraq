@@ -18,14 +18,8 @@ from typing import Optional
 from . import wall_slip
 from .score import TOUCH, rate
 
-BIN = 0.25
-EDGE = 3.0
 LEVEL_STEP = 0.25     # plain price levels tested every quarter of an expected move, out to LEVEL_MAX
 LEVEL_MAX = 3.0
-
-
-def _ncdf(x: float) -> float:
-    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
 
 
 def days(bars: dict[str, dict], vol: dict[str, float], until: Optional[str] = None) -> list[dict]:
@@ -106,19 +100,10 @@ def run(underlying: str, vol_name: str, bars: dict[str, dict], vol: dict[str, fl
         buckets[sum(r["vol"] >= c for c in cuts)].append(r)
     edges = [vs[0]] + cuts + [vs[-1]]
     by_vol = [dict(_stats(b), lo=round(edges[i], 2), hi=round(edges[i + 1], 2)) for i, b in enumerate(buckets) if b]
-    # distribution of close-to-close moves in expected moves, next to a normal curve
-    nb = int(2 * EDGE / BIN)
-    counts = [0] * nb
-    for r in rows:
-        counts[min(nb - 1, max(0, int((r["move_em"] + EDGE) / BIN)))] += 1
-    normal = [round(len(rows) * (_ncdf(-EDGE + (i + 1) * BIN) - _ncdf(-EDGE + i * BIN)), 2) for i in range(nb)]
-    normal[0] += round(len(rows) * _ncdf(-EDGE), 2)
-    normal[-1] += round(len(rows) * (1 - _ncdf(EDGE)), 2)
     return {"underlying": underlying, "vol_index": vol_name, "start": rows[0]["date"], "end": rows[-1]["date"],
             "overall": _stats(rows), "recent": _stats(rows[-252:]), "levels": level_table(rows),
             "slip_levels": wall_slip.level_table(rows, LEVEL_STEP, LEVEL_MAX),
             "after_gap": {"one_day": _stats([r for r in rows if r["gap"] == 1]),
                           "weekend_or_holiday": _stats([r for r in rows if r["gap"] > 1])},
             "by_year": by_year, "by_vol": by_vol,
-            "hist": {"bin": BIN, "edge": EDGE, "counts": counts, "normal": normal},
             "last": [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()} for r in rows[-60:]]}

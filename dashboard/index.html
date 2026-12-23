@@ -252,11 +252,6 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Regime by half-hour</h2><span class="spacer"></span><span class="sub" id="lgSub"></span></div>
         <div id="lgBody"><div class="skeleton">Loading</div></div>
       </section>
-      <section class="card mt-3" data-help="positioning" id="cotCard" hidden data-card="bias.positioning">
-        <div class="head"><h2>Big trader positioning</h2><span class="spacer"></span><span class="sub" id="cotSub"></span></div>
-        <div id="cotBody" class="ox-auto"></div>
-        <div class="expl">CFTC weekly report: positions as of the date above (normally a Tuesday), out on a Friday; rank within 3 years. Background, not part of the bias.</div>
-      </section>
     </div>
 
     <!-- ALPHA LEDGER, part 1, Live record: every plan from every option chain, one per session, graded after the close (page id "track") -->
@@ -309,14 +304,10 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="expl" id="btNote"></div>
       </section>
       <details class="bt-more"><summary>Backtest detail: by year, move size, volatility level</summary>
-      <div class="grid2">
+      <div class="mt-3">
         <section class="card" data-help="backtest_year" data-card="track.by-year"><div class="head"><h2>Close inside the band, by year</h2><span class="sub" id="btYearSub"></span></div>
           <div class="chartwrap" id="btYearWrap"><svg id="btYear" role="img" aria-label="Share of sessions closing inside the expected move, by year"></svg><div class="tip" id="btYearTip"></div></div>
           <div class="legend"><span><i class="sw pos"></i>share of sessions</span><span><i class="sw prompt ln"></i>68.3% (a fair 1σ band)</span></div>
-        </section>
-        <section class="card" data-help="backtest_dist" data-card="track.move-size"><div class="head"><h2>Size of the daily move</h2><span class="sub" id="btDistSub"></span></div>
-          <div class="chartwrap" id="btDistWrap"><svg id="btDist" role="img" aria-label="Distribution of daily moves in expected moves"></svg><div class="tip" id="btDistTip"></div></div>
-          <div class="legend"><span><i class="sw pos"></i>actual sessions</span><span><i class="sw ink2 ln"></i>normal curve (what the band assumes)</span></div>
         </section>
       </div>
       <section class="card mt-3" data-help="backtest_vol" data-card="track.by-vol"><div class="head"><h2>By volatility level</h2><span class="sub" id="btVolSub"></span></div><div id="btVol"></div></section>
@@ -458,10 +449,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card" data-help="quant_flow" id="qtFlowCard" hidden data-card="quant.flow" data-card-site="local"><div class="head"><h2>Who bought, who sold</h2><span class="sub" id="qtFlowSub"></span></div><div id="qtFlow"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_options" data-card="quant.options"><div class="head"><h2>Options</h2><span class="sub" id="qtOptSub"></span></div><div id="qtOpt"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_vol" data-card="quant.vol"><div class="head"><h2>Vol desk</h2><span class="sub" id="qtVolSub"></span></div><div id="qtVol"><div class="skeleton">Loading</div></div></section>
-      <section class="card fold" data-help="quant_dist" data-card="quant.distribution"><div class="head"><h2>Distribution</h2><span class="sub" id="qtDistSub"></span></div><div id="qtDist"><div class="skeleton">Loading</div></div></section>
       <section class="card fold" data-help="quant_edge" data-card="quant.edge"><div class="head"><h2>Edge lab</h2><span class="sub" id="qtEdgeSub"></span></div><div id="qtEdge"><div class="skeleton">Loading</div></div></section>
       <section class="card fold" data-help="quant_regime" data-card="quant.regime"><div class="head"><h2>Volatility state</h2><span class="sub" id="qtRegSub"></span></div><div id="qtReg"><div class="skeleton">Loading</div></div></section>
-      <section class="card fold" data-help="quant_risk" data-card="quant.risk"><div class="head"><h2>Risk</h2><span class="sub" id="qtRiskSub"></span></div><div id="qtRisk"><div class="skeleton">Loading</div></div></section>
       <section class="card fold" data-help="quant_day" data-card="quant.day"><div class="head"><h2>Levels through the day</h2><span class="sub" id="qtDaySub"></span></div><div id="qtDay"><div class="skeleton">Loading</div></div></section>
       <div class="expl" id="qtFoot"></div>
     </div>

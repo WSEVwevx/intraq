@@ -1,4 +1,4 @@
-"""The Quant tab (PR 1): statistics, GARCH, the daily-history cache, the Vol desk and Distribution panels, the component.
+"""The Quant tab (PR 1): statistics, GARCH, the daily-history cache, the Vol desk, the component.
 Every number has a hand-checkable case; the GARCH fit recovers seeded parameters; the gamma P&L identity is checked
 against the engine's own exposure unit and a Black-76 repricing."""
 import json
@@ -45,12 +45,11 @@ class Stats(unittest.TestCase):
             self.assertAlmostEqual(hi, ref[1], places=3)
         self.assertIsNone(stats.wilson(0, 0))
 
-    def test_returns_skip_gaps_and_realized_is_the_sum_of_squares(self):
+    def test_realized_is_the_sum_of_squares(self):
         t0 = 1_800_000_000
         b = bars_from(t0, [100, 101, 100, 102])
-        b.append([t0 + 300 * 3 + 3600, 103, 103, 103, 103, 0])          # an hour later: not a 5-minute return
-        self.assertEqual(len(stats.log_returns(stats.closes_in(b, 0, math.inf), stats.BAR_S)), 3)
-        rv = stats.realized(b, 0, math.inf)                              # but the session moved by it (quant-v10)
+        b.append([t0 + 300 * 3 + 3600, 103, 103, 103, 103, 0])          # after an hour's halt
+        rv = stats.realized(b, 0, math.inf)                              # the session moved by it too (quant-v10)
         want = sum(math.log(y / x) ** 2 for x, y in ((100, 101), (101, 100), (100, 102), (102, 103)))
         self.assertAlmostEqual(rv["var"], want, places=15)
         self.assertEqual(rv["n"], 4)
@@ -71,37 +70,10 @@ class Stats(unittest.TestCase):
         want = (math.log(102 / 98) ** 2 + math.log(100.5 / 99.5) ** 2) / (4 * math.log(2))   # the first close starts it
         self.assertAlmostEqual(rv["parkinson_var"], want, places=15)
 
-    def test_the_distribution_leaves_out_a_return_over_a_missing_bar(self):
-        b = bars_from(1_800_000_000, [100, 101, 102, 103, 104])
-        del b[2]                                                            # one bar missing: a 10-minute step
-        cl = stats.closes_in(b, 0, math.inf)
-        self.assertEqual(len(stats.log_returns(cl)), 3)                     # realized variance keeps it
-        self.assertEqual(len(stats.log_returns(cl, stats.BAR_S)), 2)        # the Distribution does not
-
     def test_window_bounds_use_the_bar_close(self):
         t0 = 1_800_000_000
         b = bars_from(t0, [1, 2, 3, 4])
         self.assertEqual([x[0] for x in stats.closes_in(b, t0 + 300, t0 + 900)], [t0 + 300, t0 + 600, t0 + 900])
-
-    def test_moments(self):
-        m = stats.moments([1, 2, 3, 4, 5])
-        self.assertAlmostEqual(m["mean"], 3)
-        self.assertAlmostEqual(m["sd"], math.sqrt(2))
-        self.assertAlmostEqual(m["skew"], 0, places=15)
-        self.assertAlmostEqual(m["kurt"], (34 / 5) / 4 - 3)                 # m4 = 6.8, m2 = 2
-        self.assertIsNone(stats.moments([1, 1, 1, 1]))
-        self.assertIsNone(stats.moments([1, 2, 3]))
-
-    def test_coverage_and_histogram(self):
-        z = [-3.5, -1.5, -0.5, 0, 0.5, 2.5, 9]
-        c = stats.coverage(z)
-        self.assertEqual([x["hit"] for x in c], [3, 4, 5])
-        self.assertEqual(c[0]["n"], 7)
-        h = stats.histogram(z)
-        self.assertEqual(sum(h["counts"]), 7)
-        self.assertEqual(h["counts"][-1], 1)                                # 9 sigma lands in the last bin
-        self.assertAlmostEqual(sum(h["normal"]), 7, places=12)
-        self.assertEqual(len(h["edges"]), 16)
 
 
 def simulate_garch(n, omega, alpha, beta, nu, seed):
@@ -392,9 +364,8 @@ class Component(unittest.TestCase):
             got = c._get({"market": ["NQ"]})[1]
             self.assertEqual(got["status"], "ok")
             self.assertEqual(got["vol"]["n"], 1)
-            self.assertEqual(got["dist"]["status"], "ok")
+            self.assertTrue(got["move"]["final"])
             self.assertEqual(got["odds"]["status"], "ok")
-            self.assertEqual(got["risk"]["status"], "unavailable")                # no daily history in a fixture
             self.assertEqual(got["regime"]["status"], "unavailable")              # too few bars before the session
             self.assertEqual(got["vol"]["garch"]["status"], "unavailable")         # no daily history in a fixture
             self.assertEqual(got["def_sha256"], def_hash())
@@ -634,7 +605,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v11.json", "quant-v11"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v12.json", "quant-v12"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -651,9 +622,13 @@ class Page(unittest.TestCase):
         self.assertEqual({k for k in v10 if v10[k] != v9.get(k)}, {"version", "written", "changes", "vol", "dist", "regime"})
         self.assertEqual(v10["vol"]["min_cover"], desk.MIN_COVER)
         # v11 only changes where the live odds' move comes from
-        v11 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v11 = json.loads((ROOT / "studies" / "quant" / "v11.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v11 if v11[k] != v10.get(k)}, {"version", "changes", "odds"})
         self.assertEqual({k for k in v11["odds"] if v11["odds"][k] != v10["odds"].get(k)}, {"live"})
+        # v12 only drops two panels
+        v12 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(set(v11) - set(v12), {"risk", "dist"})
+        self.assertEqual({k for k in v12 if v12[k] != v11.get(k)}, {"version", "changes"})
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""The Quant tab's Regime panel (studies/quant/v10.json "regime"): a 2-state Gaussian hidden Markov model on 5-minute
+"""The Quant tab's Regime panel (studies/quant/v12.json "regime"): a 2-state Gaussian hidden Markov model on 5-minute
 futures log returns. Plain Python, no I/O.
 
 States are ordered by variance: 0 = calm, 1 = stormy. Parameters (pi0, A, mu_k, sd_k) are fitted by Baum-Welch (EM,

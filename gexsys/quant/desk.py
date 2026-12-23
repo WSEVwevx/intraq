@@ -1,6 +1,6 @@
-"""The Quant tab's Vol desk and Distribution panels, from plain inputs (no I/O here: gexpro/quant.py gathers them).
+"""The Quant tab's Vol desk and the session's move, from plain inputs (no I/O here: gexpro/quant.py gathers them).
 
-Vol desk (studies/quant/v10.json "vol"):
+Vol desk (studies/quant/v12.json "vol"):
   * implied vs realized over one window: a frozen pre-open plan's expected move `em` prices one whole session, from the
     last cash close (e.g. one session at VIX1D), so the move beside it is realized from the previous session's cash close
     to this one's: ref * sqrt(sum r^2) of 5-minute futures log returns, the overnight halt's and a weekend's jumps
@@ -13,9 +13,7 @@ Vol desk (studies/quant/v10.json "vol"):
   * GARCH(1,1)-t next-session vol (gexsys/quant/garch.py) on the last GARCH_N daily index returns, in % and points.
   * variance premium: VIX at a close against the S&P 500's realized vol over the next VRP_DAYS sessions,
     100 * sqrt(252 * mean(r^2)) (RMS, zero mean, as VIX is defined); completed windows only (no look-ahead).
-Distribution (studies/quant/v10.json "dist"): 5-minute futures log returns over the bars held, standardized by their
-own mean and standard deviation; histogram vs the normal; 1/2/3 sigma coverage with Wilson intervals; skew and
-excess kurtosis. The session's move in sigma: (close or price now - plan ref) / plan em.
+The session's move in sigma: (close or price now - plan ref) / plan em.
 """
 from __future__ import annotations
 
@@ -140,19 +138,6 @@ def vrp(vix: Sequence, spx: Sequence, days: int = VRP_DAYS) -> dict:
             "independent_n": len(last2y) // days,
             "recent": [{"date": d, "vix": v, "realized": rv} for d, v, rv in rows[-5:]],
             "vix_now": vix[-1][1] if vix else None, "vix_date": vix[-1][0] if vix else None}
-
-
-def distribution(bars: Sequence, sessions: Sequence[dict], now: datetime, index_now: Optional[dict]) -> dict:
-    cl = stats.closes_in(bars, -math.inf, math.inf)
-    r = stats.log_returns(cl, stats.BAR_S)            # the shape of 5-minute returns: exactly one bar apart
-    m = stats.moments(r)
-    if not m:
-        return {"status": "unavailable", "why": f"{len(r)} five-minute returns; at least 4 needed"}
-    z = [(x - m["mean"]) / m["sd"] for x in r]
-    out = {"status": "ok", "n": m["n"], "first": cl[0][0], "last": cl[-1][0], "skew": m["skew"], "kurt": m["kurt"],
-           "sd_pct": 100 * m["sd"], "coverage": stats.coverage(z), "hist": stats.histogram(z),
-           "move": session_move(sessions, now, index_now)}
-    return out
 
 
 def session_move(sessions: Sequence[dict], now: datetime, index_now: Optional[dict]) -> Optional[dict]:

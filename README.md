@@ -229,8 +229,6 @@ your browser, and the first visit follows your system setting.
   after the week's last close says how the market moved and what was behind it in under 10 sentences (index
   moves, breadth across about 500 stocks, each stock's share of the index move, sectors, earnings reactions,
   economic data, yields, oil and the dollar), with headlines from the biggest days.
-* **Big trader positioning** (Bias page): the CFTC's weekly report for the ES and NQ E-minis, leveraged funds
-  and asset managers, each ranked against its own last 3 years. Background only, not part of the bias score.
 * **Data health:** every outside source (OCC open interest, Yahoo prices and candles, ForexFactory, Truth Social,
   slickcharts, the CFTC, plus the briefings, the track record's closing prices, on this PC Tradier's chain, trades and
   archive and LSE's option data and live stream, and, on the hosted copy, the site build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red

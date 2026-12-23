@@ -41,8 +41,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", macro: "data/macro.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/alpha-ledger.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/alpha-pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", macro: "/api/macro", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/alpha-ledger", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/alpha-pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", macro: "data/macro.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/alpha-ledger.json", quotes: "data/quotes.json", sources: "data/sources.json", pastes: "data/alpha-pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
+                   : {all: "/api/all", news: "/api/news", macro: "/api/macro", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/alpha-ledger", quotes: "/api/quotes", sources: "/api/sources", pastes: "/api/alpha-pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -96,8 +96,8 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52,52,52]},
-  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,760,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[410,449,113,138],quantView:[290,404,272,516,455,71,44,44,44,71]}};
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[329,596,706,301,394,52,720,312,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52]},
+  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286],trackView:[464,760,487,266,320,71,712,394,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[410,449,113,138],quantView:[290,404,272,516,455,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1236,23 +1236,6 @@ const FACTOR_NAME = {"Magnet strike": "Most-gamma strike"};
 const BIAS_FLIP = 0.75, GAUGE_MAX = 2;      // the score that makes a call (gexsys/bias.py), and where the gauge ends
 const whole = t => t.replace(/\d{1,3}(?:,\d{3})+\.\d\d(?!\d)/g, x => num(Number(x.replace(/,/g, "")), 0));      // index levels in a sentence, to the point
 const BIAS_COLOR = {Bullish: "var(--pos)", Bearish: "var(--neg)", Neutral: "var(--zg)"};
-// CFTC positioning: fetched once per page load, it only changes weekly
-let cot = null, cotAsked = false;
-async function loadCot(){
-  if(cotAsked) return;
-  cotAsked = true;
-  try { cot = await okJson(await fetchFresh(API.positioning)); renderCot(); } catch(e){ cotAsked = false; }
-}
-function renderCot(){
-  const s = ((cot || {}).markets || {})[market];
-  $("cotCard").hidden = !s;
-  if(!s) return;
-  const when = new Date(s.asof + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"});
-  $("cotSub").textContent = `${s.contract} · as of ${when}`;
-  const n = v => (v > 0 ? "+" : "") + Math.round(v).toLocaleString("en-US");
-  $("cotBody").innerHTML = `<table class="trk-table"><tr><th>Group</th><th>Net</th><th>Week</th><th>Rank</th><th>Reading</th></tr>
-    ${s.groups.map(g => `<tr><td>${esc(g.name)}</td><td class="m">${n(g.net)}</td><td class="m">${n(g.change)}</td><td class="m"><span class="rk"><i style="width:${Math.max(0, Math.min(100, g.rank))}%"></i></span><b>${num(g.rank, 0)}%</b></td><td class="trk-mean">${esc(g.label)}</td></tr>`).join("")}</table>`;
-}
 // no cash session today (weekend, holiday): the card shows the latest bias and says so
 const biasDay = () => ({"no cash session today": "Latest bias, no session today", "after the close": "Latest bias, after the close"})[sessionPhase(new Date(), data && data.calendar).phase] || "Today's bias";
 // the bias's own graded record beside every call (project review, 12 Dec 2026: it was right 26% of 19 calls against a
@@ -1268,7 +1251,6 @@ function biasRecord(){
   return {below, proven, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
 }
 function renderBias(w){
-  loadCot(); renderCot();
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
   const rec = biasRecord(), col = rec && rec.proven ? BIAS_COLOR[b.bias] : "var(--ink2)", ref = b.ref;
@@ -1869,12 +1851,6 @@ const HELP = {
   quant_regime: {title: "Regime", tldr: "Is the market calm or stormy right now? A two-state model of 5-minute returns, using only what was known at each bar.",
     body: `<p>A hidden Markov model with two states, <b>calm</b> and <b>stormy</b> (the one with the larger swings). Its parameters are fitted on up to 20 earlier sessions, never the one shown. The ribbon is each bar's <b>filtered</b> chance of stormy: computed from that bar and the bars before it only, so it never redraws with hindsight.</p><p><b>Big prints</b>: 5-minute moves of more than 3 calm standard deviations. For each, Bayes' rule: the <b>prior</b>, written down before the print, is the model's chance of a switch into stormy at that bar; the <b>posterior</b> is that chance after seeing the print. A small posterior means one big bar alone did not change the regime.</p><p>Futures returns from the levels' own contract; the price gap at a roll is left out.</p>`,
     watch: ["Stormy = the model reads recent 5-minute moves as the wide state", "It describes the last bars; it was not tested as a forecast"]},
-  quant_risk: {title: "Risk", tldr: "How much one contract held for one session could lose on a bad day, four ways, and whether those numbers held up in the past.",
-    body: `<p>Hypothetical: one long contract, close to close, from the index's daily returns (the last 252 sessions); the index stands in for the future (NQ $20, ES $50 a point). No position is ever taken.</p><p><b>VaR</b> at 95% / 99%: the loss a session exceeds only 5% / 1% of the time. <b>ES</b> (expected shortfall): the average loss on those days. <b>Historical</b>: from the real losses. <b>Normal</b>: from their mean and standard deviation. <b>GARCH</b>: from tomorrow's forecast standard deviation. <b>Cornish-Fisher</b>: the normal corrected for skew and fat tails, shown only where the correction is valid.</p><p><b>Backtest</b> (Kupiec): each of the last 508 sessions against the VaR made from the 252 sessions before it; breaches against the expected count, with a p-value. A small p-value means that VaR was wrong too often (or too rarely).</p>`,
-    watch: ["Normal VaR breached far more than expected at 99%: fat tails, trust the historical or GARCH figure", "GARCH VaR above the 252-day figures: volatility is higher now than over the year"]},
-  quant_dist: {title: "Distribution", tldr: "How 5-minute returns are really shaped, against the normal curve the models assume.",
-    body: `<p>5-minute futures log returns over the bars kept on this PC, standardized by their own mean and standard deviation. <b>Coverage</b>: the share within 1, 2 and 3σ, with 95% Wilson intervals, against the normal 68.3 / 95.4 / 99.7%. <b>Excess kurtosis</b> m₄/m₂² − 3: 0 for a normal; above 0, more quiet bars and more big ones.</p><p><b>Session move</b>: (close, or the index now) minus the plan's reference price, over the plan's expected move.</p>`,
-    watch: ["Coverage above 68% at 1σ with kurtosis above 0: a peaked center and fat tails", "Big tails mean normal-based risk numbers understate the bad days"]},
   studies: {title: "Edge tests", tldr: "Do the 9:30 AM levels give an edge? Tested against random levels, split by conditions, and as a rule, with the sample each still needs.",
     body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 AM open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
     watch: ["The verdict stays \"no proven edge yet\" until a study has enough sessions", "A study with too few sessions shows its count only, never a rate"]},
@@ -1930,8 +1906,6 @@ const HELP = {
     watch: ["The 95% range narrows as sessions add up", "Click a day in the strip for its 9:30 levels and what price did at each"]},
   track_scorecard: {title: "Scorecard", tldr: "Each claim the model makes, and how often it came true.",
     body: `<p><b>Expected move:</b> a fair one-sigma band should contain the close about 68% of the time. Much more means the band is too wide; much less, too narrow.</p><p><b>Regime:</b> the model says negative-gamma sessions should range wider than positive-gamma ones, measured in expected moves.</p><p><b>Walls:</b> a wall is <i>touched</i> when price trades within 5% of an expected move of it, and <i>held</i> when the close stays on the near side. <b>Held to within 5%</b> is stricter: price may never go further past the wall than 5% of an expected move, at any time in the session. "64% past" in the table below is that furthest point.</p><p><b>Plain levels:</b> the same test on price levels with no options meaning, run on every session in the backtest history (SPX from 1990, NDX from 2001) at the same distances from price as the walls actually touched. A real wall should beat this. History uses the previous close and the 30-day vol index, so it is a close match, not an exact one.</p><p><b>Bias:</b> only Bullish and Bearish calls are graded, against the close vs the plan's price. Compare it with the baseline, which always picks the more common direction.</p>`},
-  positioning: {title: "Big trader positioning", tldr: "How large funds were positioned in the E-minis, compared with their own last 3 years.", isnt: "Not dealer positioning: large funds in the CFTC's weekly report, which is days old when it comes out.",
-    body: `<p>From the CFTC's weekly Traders in Financial Futures report. <b>Leveraged funds</b> are hedge funds and similar traders. <b>Asset managers</b> are pensions, mutual funds and insurers.</p><p><b>Net</b> is long contracts minus short contracts. <b>3-year rank</b> is the share of the last 3 years' reports with a lower net position: 90% means longer than 90% of the time. Read the rank, not the sign. Leveraged funds are often short ES as part of hedged trades, so a big short can be completely normal.</p><p>Extreme readings show how crowded a position is, not when it will turn. Positions are as of the date shown (normally a Tuesday) and published on a Friday.</p>`},
   track_moves: {title: "Daily move vs the expected band", tldr: "How far each session moved, measured in expected moves.",
     body: `<p>Each bar is one session's move from the plan price to the close, divided by the plan's expected move. The shaded strip is ±1σ. Bars that closed outside it are amber. A fair band has about a third of bars outside, roughly evenly up and down.</p>`},
   track_reactions: {title: "How price reacted at each level", tldr: "Do GEX levels actually stop or attract price more than any other strike?",
@@ -1947,8 +1921,6 @@ const HELP = {
     body: `<p>Free history of option open interest doesn't exist, so the gamma levels can only be graded from the day INTRAQ started saving them. Implied volatility history does exist: <b>VIX</b> (S&P 500, since 1990) and <b>VXN</b> (Nasdaq-100, since 2001) are the 30-day implied vols of the same index options.</p><p>Each session's band is: previous close × IV × √(calendar days ÷ 365), the same convention INTRAQ uses for its daily expected move.</p><p>It's a proxy. INTRAQ's own band uses the same-day expiration's IV, which is usually different from the 30-day VIX; free history of that IV does not exist. The Live record uses INTRAQ's actual band.</p><p><b>Why the band usually holds more than 68%</b>: option sellers are paid for taking risk, so implied moves tend to run larger than realized ones. When breaks lean down, falls were bigger than rises more often. The band counts calendar days, so a weekend counts as three days of risk; a band that holds more often after weekends means that count overstates weekend risk.</p>`},
   backtest_year: {title: "Close inside the band, by year", tldr: "How often the next close stayed within one expected move, year by year.",
     body: `<p>The dashed line is 68.3%, what a perfectly fair one-sigma forecast would give. Bars above it are years where implied vol overstated the moves, which is the usual case. Dips mark stressed years, when realized moves caught up with implied ones. Faded bars are partial years (the first and the current one).</p>`},
-  backtest_dist: {title: "Size of the daily move", tldr: "Every day's close-to-close move measured in expected moves.",
-    body: `<p>Bars count sessions by how many expected moves (σ) the close moved. The gray curve is a normal distribution, the shape the band assumes.</p><p>Real markets have a taller middle (most days are quieter than implied) and fatter tails (the big days are bigger than a normal curve allows). That's why a band can hold most days and still be blown through on a few.</p>`},
   backtest_vol: {title: "By volatility level", tldr: "Does the band hold better in calm or stressed markets?",
     body: `<p>Sessions split into five equal groups by the vol index the evening before. Compare the close-inside rate and the breaks across the groups to see when the band is most and least reliable.</p>`},
   livetable: {title: "GEX live table", tldr: "Gamma, delta, open interest and volume at every strike near price, for the expirations you pick.", isnt: "Not live positions: open interest is the last close's; volume is the latest session's.",
@@ -2146,7 +2118,7 @@ function setUi(u){
 }
 // each look's preview in Settings: two small Cockpit cards drawn in that look (CSS only, so it follows the theme)
 document.querySelectorAll(".ui-sw").forEach(s => { s.innerHTML = `<i class="pv-c"><i class="pv-h">Regime</i><i class="pv-n neg">−γ negative</i><i class="pv-bar"></i></i>`
-  + `<i class="pv-c"><i class="pv-h">σ to flip</i><i class="pv-n">−0.82σ</i><i class="pv-h">example</i></i>`; });   // fits 89 px in Holo's capitals at 1366 (sweep L2)
+  + `<i class="pv-c"><i class="pv-h"><i class="sg">σ</i> to flip</i><i class="pv-n">−0.82σ</i><i class="pv-h">example</i></i>`; });   // fits 89 px in Holo's capitals at 1366 (sweep L2)
 function uiMark(){
   const u = document.documentElement.dataset.ui, th = document.documentElement.dataset.theme;
   document.querySelectorAll("#uiOpts [data-ui]").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.ui === u)); b.tabIndex = b.dataset.ui === u ? 0 : -1; });
@@ -2699,16 +2671,6 @@ function qtK(key, label, val, meta, tone){
   quantPrev[key] = val;
   return `<div class="qt-k"><div class="qt-lab">${esc(label)}</div><div class="qt-big${tone ? " " + tone : ""}${fresh ? " qt-new" : ""}">${val}</div><div class="qt-meta">${meta}</div></div>`;
 }
-function qtHist(h){
-  const W = 480, H = 140, b = 6, n = h.counts.length, bw = (W - 2 * b) / n, mx = Math.max(...h.counts, ...h.normal) || 1;
-  const y = v => (H - 18) - v / mx * (H - 30);
-  const bars = h.counts.map((c, i) => `<rect x="${(b + i * bw + 1).toFixed(1)}" y="${y(c).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${((H - 18) - y(c)).toFixed(1)}"/>`).join("");
-  const line = h.normal.map((c, i) => `${(b + (i + .5) * bw).toFixed(1)},${y(c).toFixed(1)}`).join(" ");
-  const ticks = [-4, -2, 0, 2, 4].map(z => `<text x="${(b + (z - h.edges[0]) / (h.edges[n] - h.edges[0]) * (W - 2 * b)).toFixed(1)}" y="${H - 4}">${z}σ</text>`).join("");
-  return `<svg class="qt-hist" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of standardized 5-minute returns with the normal curve"><g class="qt-bars">${bars}</g><polyline class="qt-norm" points="${line}"/><g class="qt-ax">${ticks}</g></svg>`;
-}
-const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
-const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
 function qtOdds(O){
   if(!O || O.status !== "ok") return `<div class="qt-na">${esc((O && O.why) || "unavailable")}</div>`;
   const R = O.record || {}, T = R.types || {}, fin = O.mode === "final";
@@ -2801,27 +2763,6 @@ function qtReg(G){
   const T = G.train;
   return `${ribbon}${tbl}${big}<div class="qt-meta">${T.sessions} session${T.sessions === 1 ? "" : "s"}, ${sday(T.first)} to ${sday(T.last)}${T.partial && T.partial.length ? " · partial: " + T.partial.map(sday).join(", ") : ""}${T.converged ? "" : " · fit not converged"}${G.roll_week ? " · futures roll week" : ""}<span class="note"> · ${G.big.length} big print${G.big.length === 1 ? "" : "s"} this session · fitted on ${num(T.n, 0)} returns, never this session · ${T.converged ? "converged" : "stopped"} in ${T.iterations} iterations · filtered, never smoothed</span></div>`;
 }
-function qtRisk(K, S){
-  if(!K || K.status !== "ok") return `<div class="qt-na">${esc((K && K.why) || "unavailable")}</div>`;
-  // an empty cell says why (site sweep, 13 Dec 2026: Cornish-Fisher's ES read "-"): the expansion gives a quantile only
-  const cell = (v, k) => v && v.var != null ? `${num(v.points, 0)} pts <span class="qt-dim">$${num(v.usd, 0)}</span>`
-    : `<span class="qt-dim" title="${esc((v && v.why) || (k === "garch" ? "No GARCH fit for this market yet" : "Too few returns in the window"))}">${v && v.why ? "not valid" : "unavailable"}</span>`;
-  const es = (v, k) => v && v.es != null ? `${num(v.es_points, 0)} pts <span class="qt-dim">$${num(v.es_usd, 0)}</span>`
-    : k === "cornish_fisher" && v && v.var != null ? `<span class="qt-dim" title="The Cornish-Fisher expansion corrects the quantile (VaR) for skew and kurtosis; it gives no expected shortfall">VaR only</span>`
-    : `<span class="qt-dim">${v && v.why ? "not valid" : "unavailable"}</span>`;
-  const [a, b] = K.rows;
-  const names = [["historical", "Historical"], ["normal", "Normal"], ["garch", "GARCH next session"], ["cornish_fisher", "Cornish-Fisher"]];
-  const tn = v => v && v.tail_n ? ` <span class="qt-dim">(${v.tail_n} days)</span>` : "";
-  const body = names.map(([k, n]) => `<tr><td>${n}</td><td>${cell(a[k], k)}</td><td>${es(a[k], k)}${k === "historical" ? tn(a[k]) : ""}</td><td>${cell(b[k], k)}</td><td>${es(b[k], k)}${k === "historical" ? tn(b[k]) : ""}</td></tr>`).join("");
-  const W = K.window, B = K.backtest;
-  const dd = (S || []).filter(r => r.max_drawdown_usd != null && r.n).map(r => `${esc(r.name.toLowerCase())} $${num(r.max_drawdown_usd, 0)} (${r.n} trade${r.n === 1 ? "" : "s"})`).join(", ");
-  let bt = `<div class="qt-meta">${esc((B && B.why) || "backtest unavailable")}</div>`;
-  if(B && B.status === "ok"){
-    const kp = c => `${c.x} <span class="qt-dim">vs ${num(c.expected, 1)} · p ${c.p_value < 0.001 ? "<0.001" : num(c.p_value, 3)}</span>`;
-    bt = `<table class="qt-tbl qt-otbl"><tr><th>Backtest, last ${B.n} sessions</th><th>Breaches at 95%</th><th>Breaches at 99%</th></tr>${["historical", "normal"].map(k => `<tr><td>${k === "normal" ? "Normal" : "Historical"} VaR</td><td>${kp(B.levels["0.95"][k])}</td><td>${kp(B.levels["0.99"][k])}</td></tr>`).join("")}</table>`;
-  }
-  return `<table class="qt-tbl qt-otbl"><tr><th>One ${esc(K.market)} contract, one session</th><th>VaR 95%</th><th>ES 95%</th><th>VaR 99%</th><th>ES 99%</th></tr>${body}</table>${bt}<div class="qt-meta">${W.n} daily returns, ${sdayY(W.first)} to ${sdayY(W.last)}${K.roll_week ? " · futures roll week" : ""}<span class="note"> · skew ${num(W.skew, 2)} · excess kurtosis ${num(W.kurt, 2)} · $${num(K.mult, 0)} a point · ${dd ? `Edge lab strategies' max drawdown: ${dd}` : "Edge lab strategies' drawdown: none traded yet"}</span></div>`;
-}
 function qtOpt(P){
   if(!P || P.status !== "ok") return `<div class="qt-na">${esc((P && P.why) || "unavailable")}</div>`;
   const R = P.rows, A = P.atm, T = P.taylor, W = 600, H = 150, pad = 8;
@@ -2852,11 +2793,11 @@ function renderQuant(){
   if(!Q || !hero) return;
   if(Q.status !== "ok"){
     hero.innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`;
-    ["qtOdds", "qtVol", "qtDist", "qtEdge", "qtReg", "qtRisk", "qtOpt", "qtDay"].forEach(id => $(id).innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`);
-    ["qtSub", "qtOddsSub", "qtVolSub", "qtDistSub", "qtEdgeSub", "qtRegSub", "qtRiskSub", "qtOptSub", "qtDaySub", "qtFoot"].forEach(id => $(id).textContent = "");
+    ["qtOdds", "qtVol", "qtEdge", "qtReg", "qtOpt", "qtDay"].forEach(id => $(id).innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`);
+    ["qtSub", "qtOddsSub", "qtVolSub", "qtEdgeSub", "qtRegSub", "qtOptSub", "qtDaySub", "qtFoot"].forEach(id => $(id).textContent = "");
     return settle();
   }
-  const V = Q.vol || {}, D = Q.dist || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = D.move;
+  const V = Q.vol || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = Q.move;
   $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)} · hypothetical, not advice`;
   const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null;
   k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${sgn(nl.dist, 0)} pts · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
@@ -2867,9 +2808,6 @@ function renderQuant(){
              : qtK("move", "Session move", "-", "no plan yet", "dim"));
   k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
                            : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
-  const KH = (Q.risk || {}).status === "ok" ? Q.risk.rows[1].historical : null;
-  k.push(KH ? qtK("var", "1-day VaR 99%", `$${num(KH.usd, 0)}`, `historical · one ${Q.market} contract · ${num(KH.points, 0)} pts · ${Q.risk.window.n} sessions to ${sday(Q.risk.asof)}`, "")
-            : qtK("var", "1-day VaR 99%", "-", esc((Q.risk || {}).why || "unavailable"), "dim"));
   const RN = (Q.regime || {}).status === "ok" ? Q.regime.now : null;
   k.push(RN ? qtK("regime", "Volatility state", RN.p_stormy >= 0.5 ? "Stormy" : "Calm", `${qtPc(RN.p_stormy >= 0.5 ? RN.p_stormy : 1 - RN.p_stormy)} chance · filtered · ${Q.market} 5-min · ${num(Q.regime.train.n, 0)} returns fitted · as of ${etTime(new Date(RN.t * 1000).toISOString())} ET`, RN.p_stormy >= 0.5 ? "warn" : "")
             : qtK("regime", "Volatility state", "-", esc((Q.regime || {}).why || "unavailable"), "dim"));
@@ -2880,9 +2818,6 @@ function renderQuant(){
   const RG = Q.regime || {};
   $("qtRegSub").textContent = RG.status === "ok" ? `${Q.market} futures 5-min · ${sday(RG.session)} session${RG.now ? " · as of " + etTime(new Date(RG.now.t * 1000).toISOString()) + " ET" : ""}` : "";
   $("qtReg").innerHTML = qtReg(RG);
-  const K = Q.risk || {};
-  $("qtRiskSub").textContent = K.status === "ok" ? `${K.market} · ${Q.index} daily · close ${num(K.close, 2)} on ${sday(K.asof)} · hypothetical` : "";
-  $("qtRisk").innerHTML = qtRisk(K, (Q.edge || {}).strategies);
   const OP = Q.options || {}, ETs = s => new Date(s).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   $("qtOptSub").textContent = OP.status === "ok" ? `${OP.root} ${sday(OP.expiry)} · quotes ${ETs(OP.quotes_at)} ET${OP.quote_kind === "end of day" ? " (end of day)" : ""} · ${num(OP.t_years * 365, 1)} days to settlement` : "";
   $("qtOpt").innerHTML = qtOpt(OP);
@@ -2904,12 +2839,6 @@ function renderQuant(){
   } else facts.push(["GARCH(1,1)-t", esc(G.why || G.status || "unavailable")]);
   facts.push(R.status === "ok" ? [`VIX − realized after (${R.days} sessions)`, `${sgn(R.mean, 2)} vol pts · ${sdayY(R.first)} to ${sdayY(R.last)}${Q.market === "NQ" ? " · S&amp;P 500 (VXN is not on Tradier)" : ""}`] : ["VIX premium", esc(R.why || "unavailable")]);
   $("qtVol").innerHTML = tbl + note + `<dl class="qt-facts">${facts.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
-  // Distribution
-  if(D.status === "ok"){
-    $("qtDistSub").textContent = `5-min futures returns · n ${num(D.n, 0)} · ${qtWhen(new Date(D.first * 1000).toISOString())} to ${qtWhen(new Date(D.last * 1000).toISOString())}`;
-    const cov = D.coverage.map(c => `<div class="qt-cov"><div class="qt-lab">Inside ${c.k}σ</div><div class="qt-mid">${num(100 * c.share, 1)}%</div><div class="qt-meta">${num(100 * c.ci[0], 1)}–${num(100 * c.ci[1], 1)} · normal ${num(100 * c.normal, 1)}</div></div>`).join("");
-    $("qtDist").innerHTML = qtHist(D.hist) + `<div class="qt-meta">bars: real · line: normal curve<span class="note"> · −4.5σ to +4.5σ, the end bins hold the tails</span></div><div class="qt-covs">${cov}</div><div class="qt-meta">skew ${num(D.skew, 2)} · excess kurtosis ${num(D.kurt, 2)} · σ ${num(D.sd_pct, 3)}% per 5 minutes</div>`;
-  } else { $("qtDistSub").textContent = ""; $("qtDist").innerHTML = `<div class="qt-na">${esc(D.why || "unavailable")}</div>`; }
   $("qtFoot").innerHTML = `Definition ${esc(Q.version)} · sha256 ${sha8(Q.def_sha256)}<span class="note"> · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${esc(s)} ${num(h.n, 0)} days to ${sday(h.last)}`).join(", ")} (Tradier, this PC only)</span>`;
   settle();
 }
@@ -3239,23 +3168,6 @@ function renderBacktest(){
     tipAt(tip, Math.min(pl + i * bw + 12, W - 250), 14);
   };
   svg.onmouseleave = () => { tip.classList.remove("on"); };
-  // distribution of moves vs the normal curve
-  const hst = B.hist, dw = $("btDistWrap"), ds = $("btDist"), DW = Math.max(dw.clientWidth, 280), DH = 260, nb = hst.counts.length;
-  const top = Math.max(...hst.counts, ...hst.normal) * 1.08, bx = i => pl + i / nb * (DW - pl - pr), by = v => pt + (1 - v / top) * (DH - pt - pb);
-  let d = `<rect x="${bx((hst.edge - 1) / hst.bin)}" y="${pt}" width="${bx((hst.edge + 1) / hst.bin) - bx((hst.edge - 1) / hst.bin)}" height="${DH - pt - pb}" fill="rgba(var(--fg-rgb),.035)"/>`;
-  hst.counts.forEach((c, i) => { d += `<rect x="${bx(i) + 1}" y="${by(c)}" width="${Math.max(1, bx(1) - bx(0) - 2)}" height="${by(0) - by(c)}" rx="1.5" fill="var(--pos)" fill-opacity=".8"/>`; });
-  d += `<polyline fill="none" stroke="var(--ink2)" stroke-width="1.6" points="${hst.normal.map((v, i) => `${(bx(i) + bx(i + 1)) / 2},${by(v)}`).join(" ")}"/>`;
-  for(let s = -hst.edge; s <= hst.edge; s += 1) d += `<text x="${bx((s + hst.edge) / hst.bin)}" y="${DH - 8}" text-anchor="middle">${s === 0 ? "0" : signed(s, 0) + "σ"}</text>`;
-  ds.setAttribute("width", DW); ds.setAttribute("height", DH); ds.setAttribute("viewBox", `0 0 ${DW} ${DH}`); ds.innerHTML = d;
-  const tails = hst.counts[0] + hst.counts[nb - 1], ntails = hst.normal[0] + hst.normal[nb - 1];
-  $("btDistSub").textContent = `Beyond ±3σ: ${tails} sessions vs ${num(ntails, 0)} on a normal curve`;
-  const dt = $("btDistTip");
-  ds.onmousemove = e => {
-    const i = Math.max(0, Math.min(nb - 1, Math.floor((e.clientX - ds.getBoundingClientRect().left - pl) / (bx(1) - bx(0))))), a = -hst.edge + i * hst.bin;
-    dt.innerHTML = `${i === 0 ? "below " + signed(a + hst.bin, 2) : i === nb - 1 ? "above " + signed(a, 2) : `${signed(a, 2)} to ${signed(a + hst.bin, 2)}`}σ<br>Actual <b>${hst.counts[i]}</b> · normal ${num(hst.normal[i], 0)}`;
-    tipAt(dt, Math.min(bx(i) + 12, DW - 190), 14);
-  };
-  ds.onmouseleave = () => { dt.classList.remove("on"); };
   // by vol level
   $("btVolSub").textContent = `${B.vol_index} the evening before, in five equal groups`;
   $("btVol").innerHTML = `<table class="trk-table"><tr><th>${esc(B.vol_index)} level</th><th>Sessions</th><th>Close inside</th><th>Whole range inside</th><th>Broke above</th><th>Broke below</th><th>Avg |move|</th></tr>${B.by_vol.map(r =>

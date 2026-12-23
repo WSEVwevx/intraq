@@ -35,7 +35,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
 from gexsys.bias import rest_of_day
-from gexsys.quant import day, desk, edge, garch, odds, options, regime, risk, strategies
+from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
@@ -44,11 +44,11 @@ from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v11.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v12.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v11"
+VERSION = "quant-v12"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -354,11 +354,10 @@ class QuantComponent:
                             self.history.closes("VIX"), self.history.closes("SPX"))
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
-                "dist": desk.distribution(bars, sessions, now, index_now),
+                "move": desk.session_move(sessions, now, index_now),
                 "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
                 "day": self.through_day(market, w, now),
                 "edge": self.edge_lab(market, sessions),
-                "risk": risk.risk(self.history.closes(sym), market, f),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
                 "options": self.options(market),
                 "history": self.history.summary()}

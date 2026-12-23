@@ -807,7 +807,7 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v11.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v12.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -857,8 +857,6 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   the 2.5th and 97.5th percentiles), and the sessions are the sample size. Rows the backfill wrote are counted as
   rebuilt, and sessions missing half-hours are named. A description, not a tested edge. Recounted by
   `tools/verify_quant.py` (day) and covered by the look-ahead audit (L17).
-* **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard
-  deviation; coverage within 1/2/3 sigma with Wilson intervals; excess kurtosis `m4 / m2^2 - 3`.
 * **Edge lab, system signals.** One pre-registered study per row. Below the study's minimum sample: "too few (n)".
   Otherwise "edge" only when the hit rate's Wilson interval at the Sidak level `1 - 0.95^(1/N)` clears the baseline,
   where N is every try in `studies/rules/tries.json` (the bias test is registered there as `bias_direction` v1);
@@ -894,16 +892,10 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   roll with no observation). After a big print
   (more than 3 calm sd), the prior of a switch is P(calm_{t-1}) a_01, written down before the print; the posterior
   is P(calm_{t-1}, stormy_t | up to t).
-* **Risk (hypothetical).** One long contract held one session, close to close, from the index's last 252 daily log
-  returns (the index stands in for the future; NQ $20, ES $50 a point). VaR and ES at 95% and 99%: historical (the
-  type-7 quantile of the losses; ES the mean loss at or beyond it), normal (`z sd - mean`, `sd phi(z)/(1-a) - mean`),
-  GARCH (the next-session sd, mean 0) and Cornish-Fisher `z + (z^2-1)S/6 + (z^3-3z)K/24 - (2z^3-5z)S^2/36` (K excess),
-  shown only while it increases with z over [-4, 4]. The Kupiec test on the last 508 sessions uses, for each day, the
-  VaR from the 252 returns before it only.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars. v11 (23 Dec 2026) takes the live odds' move from today's own options, not a clock share of the plan's.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars. v11 (23 Dec 2026) takes the live odds' move from today's own options, not a clock share of the plan's. v12 (23 Dec 2026) removes Risk and Distribution.
 
 ## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
 

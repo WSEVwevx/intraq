@@ -27,6 +27,11 @@ pull request on GitHub (WSEVwevx/intraq).
   session" now shows how far price went through each wall. The rule was written down before any result
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
+### Removed
+- Four cards that changed nothing a day trader does: Quant "Risk" (what one contract could lose overnight, for a trader who is
+  flat by the close, and its tile), Quant "Distribution" (the shape of 5-minute returns), Bias "Big trader positioning" (weekly
+  data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
+
 ### Changed
 - **Regime: a side is named only when five guesses about the dealers agree.** The model assumes dealers own the calls and
   are short the puts. It now also tries calls counted 25% less, puts counted 25% less, no same-day options and no ETF
