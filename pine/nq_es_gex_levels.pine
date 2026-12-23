@@ -66,7 +66,7 @@ styAG = input.string("────", "", options = ["────", "╌╌╌�
 wAGPick = input.string("───", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "ag", group = G2, display = display.none)
 wAG = pxOf(wAGPick)
 showRank = input.bool(true, "Ranked levels (C1-C7, P1-P7, Ab1-Ab3)", inline = "rk", group = G2,
-     tooltip = "The strongest price bands near price: C = most positive net GEX, P = most negative net GEX, Ab = most total gamma (call / put / absolute-gamma colours). 1 = strongest. The bar beside each tag shows its share of gamma; the two strongest of each kind are drawn at full strength, the rest a little fainter.", display = display.none)
+     tooltip = "The strongest price bands near price: C = most positive net GEX, P = most negative net GEX, Ab = most total gamma (call / put / absolute-gamma colours). 1 = strongest. The bar beside each tag shows its share: of net gamma for C and P, of total gamma for Ab, strikes nearby included; the two strongest of each kind are drawn at full strength, the rest a little fainter.", display = display.none)
 styRank = "────"
 wRankPick = "───"
 wRank = pxOf(wRankPick)
@@ -88,12 +88,12 @@ sty0 = "────"
 w0Pick = "───"
 w0 = pxOf(w0Pick)
 showVol = input.bool(false, "Volume walls", inline = "vo", group = G3, display = display.none)
-cVolIn  = input.color(#199e70, "", inline = "vo", group = G3, tooltip = "Strikes with the most calls / puts traded today. Moves during the session.", display = display.none)
+cVolIn  = input.color(#199e70, "", inline = "vo", group = G3, tooltip = "Within 5% of price: the strike above with the most calls traded and the one below with the most puts, in the latest session's volume. Moves during the session.", display = display.none)
 styVol = "────"
 wVolPick = "───"
 wVol = pxOf(wVolPick)
 showOI  = input.bool(false, "OI walls", inline = "oi", group = G3, display = display.none)
-cOIin   = input.color(#9085e9, "", inline = "oi", group = G3, tooltip = "Strikes with the most open calls / puts as of yesterday's close.", display = display.none)
+cOIin   = input.color(#9085e9, "", inline = "oi", group = G3, tooltip = "Within 5% of price: the strike above with the most open calls and the one below with the most open puts, as of the previous close.", display = display.none)
 styOI = "────"
 wOIPick = "───"
 wOI = pxOf(wOIPick)
@@ -104,7 +104,7 @@ wMPPick = "───"
 wMP = pxOf(wMPPick)
 mpCount = input.string("Nearest", "Max pain expirations", options = ["Nearest", "Nearest + next"], group = G3, display = display.none)
 showEM  = input.bool(true, "IV range bands", inline = "em", group = G3, display = display.none)
-cEMin   = input.color(#8b95a5, "", inline = "em", group = G3, tooltip = "Price levels set by implied volatility: the range the options market prices in, from the previous close (the last close outside cash hours). +/-1σ: about 68% of the time price ends inside; +/-2σ: about 95%. Each horizon uses its own expiry's at-the-money IV. The Standard view draws today's ±1σ; Full adds the week, the month and ±2σ as set here, each a little fainter.", display = display.none)
+cEMin   = input.color(#8b95a5, "", inline = "em", group = G3, tooltip = "Price levels set by implied volatility: the range the options market prices in, from the previous close (the last close outside cash hours). Options price about a 68% chance of ending inside +/-1σ and 95% inside +/-2σ. Each horizon uses its own expiry's at-the-money IV. The Standard view draws today's ±1σ; Full adds the week, the month and ±2σ as set here, each a little fainter.", display = display.none)
 styEM = "╌╌╌╌"
 wEMPick = "───"
 wEM = pxOf(wEMPick)
@@ -775,21 +775,21 @@ drawKey(Snap s, float f, float o, bool isSecond) =>
                 float rp = snapP(mapP(str.tonumber(array.get(pr, 0)), f, o))
                 float sh = str.tonumber(array.get(pr, 1))
                 float stren = top > 0 and not na(sh) ? sh / top : na
-                string shTxt = " (" + str.tostring(sh, "0.0") + "% of " + scope + " gamma)"
+                string shTxt = " (" + str.tostring(sh, "0.0") + "% of " + scope + (kind == "A" ? " total" : " net") + " gamma, strikes nearby included)"
                 if kind == "C" and nC < maxC
                     nC += 1
                     string r = str.tostring(nC)
                     if firstSrc and sane(rp)
                         array.push(zC, rp)
                     drawLevel(rp, "C" + r + "|Call level #" + r, tag, color.new(cPos, tr2(tr, nC <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nC == 1 ? "highest positive net GEX: the main call-side concentration" : ordinal(nC) + " highest positive net GEX") + shTxt, "🔵", true, showRank)
+                         (nC == 1 ? "price band with the most positive net GEX" : ordinal(nC) + " most positive net GEX band") + shTxt, "🔵", true, showRank)
                 else if kind == "P" and nP < maxP
                     nP += 1
                     string r = str.tostring(nP)
                     if firstSrc and sane(rp)
                         array.push(zP, rp)
                     drawLevel(rp, "P" + r + "|Put level #" + r, tag, color.new(cNeg, tr2(tr, nP <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nP == 1 ? "most negative net GEX: the main put-side concentration" : ordinal(nP) + " most negative net GEX") + shTxt, "🟠", true, showRank)
+                         (nP == 1 ? "price band with the most negative net GEX" : ordinal(nP) + " most negative net GEX band") + shTxt, "🟠", true, showRank)
                 else if kind == "A" and nA < maxA
                     nA += 1
                     string r = str.tostring(nA)
@@ -881,7 +881,7 @@ drawProfile(Snap s, float f, float o) =>
 
 // Gamma zones, measured from the gamma flip (zFlip) and the ranked call / put levels (zC, zP in rank order):
 //   Positive Gamma Zone            flip .. C1         call-dominated gamma: modeled hedging leans against moves
-//   Positive Gamma Extension Zone  C1 .. next C up    above C1, still positive gamma
+//   Positive Gamma Extension Zone  C1 .. next C up    above C1, itself above the flip
 //   Negative Gamma Zone            P1 .. flip         put-dominated gamma: modeled hedging follows moves
 //   Negative Gamma Extension Zone  next P down .. P1
 // A zone whose bound is missing (or on the wrong side of the flip) is left out.
@@ -916,13 +916,13 @@ zones() =>
             array.push(zs, Zone.new("Positive Gamma Zone", zFlip, c1, "Call-dominated gamma: modeled hedging leans against moves. From the gamma flip up to C1.", true, false))
         float cx = nextAbove(zC, c1)
         if not na(cx) and (na(zFlip) or c1 > zFlip)
-            array.push(zs, Zone.new("Positive Gamma Extension Zone", c1, cx, "Above C1, still positive gamma. Extends to the nearest call level above C1.", true, true))
+            array.push(zs, Zone.new("Positive Gamma Extension Zone", c1, cx, "From C1 to the next call level above it.", true, true))
     if not na(p1)
         if not na(zFlip) and p1 < zFlip
             array.push(zs, Zone.new("Negative Gamma Zone", p1, zFlip, "Put-dominated gamma: modeled hedging follows moves. From P1 up to the gamma flip.", false, false))
         float px = nextBelow(zP, p1)
         if not na(px) and (na(zFlip) or p1 < zFlip)
-            array.push(zs, Zone.new("Negative Gamma Extension Zone", px, p1, "Below P1, still negative gamma. Extends to the nearest put level below P1.", false, true))
+            array.push(zs, Zone.new("Negative Gamma Extension Zone", px, p1, "From P1 to the next put level below it.", false, true))
     zs
 
 zoneTxt(array<Zone> zs, float p) =>
@@ -955,7 +955,7 @@ statTxt(Snap s, string kind) =>
             int pct = n > 0 ? math.round(h * 100.0 / n) : 0
             out := n < 3 ? "📊 " + who + ": " + str.tostring(n) + (n == 1 ? " touch" : " touches") + " in recent sessions, too few for a hold rate yet."
                  : "📊 " + who + " held " + str.tostring(h) + " of " + str.tostring(n) + " recent touches (" + str.tostring(pct) + "%)" + (n < 20 ? ", too few to rely on" : "")
-                 + (b != "" ? ", median bounce " + b + " pts" : "") + ".\n   Held = no close through the level within the next hour. Not compared with ordinary prices."
+                 + (b != "" ? ", median bounce " + b + " pts" : "") + ".\n   Held = no close more than 0.05% beyond the level in the next hour (at least 30 minutes). Not compared with ordinary prices."
     out
 
 // each tag name in its level's colour (the visual system at the top of this file)
