@@ -123,6 +123,14 @@ class NothingFromLater(unittest.TestCase):
         p = R.Prices({"NQF": fri + mon + tue}, c)
         self.assertEqual(self.chart(p, "NQ%3DF")["meta"]["chartPreviousClose"], 95.0)
 
+    def test_the_tape_reads_an_index_change_from_the_day_before(self):
+        from feeds import quotes
+        day = [[int(T - d * 86400 + 60 * i), p, p, p, p, 1] for d, p in ((4, 80.0), (1, 100.0), (0, 101.0)) for i in range(-9, 0)]
+        c = R.Clock()
+        c.set(T)
+        q = quotes.parse(R.Prices({"NDX": day}, c)(quotes.DAYS_URL.format(sym="%5ENDX")), days=True)
+        self.assertEqual((q["price"], q["prev"]), (101.0, 100.0))
+
     def test_five_minute_bars_add_up_the_minutes(self):
         r = self.chart(self.prices(T), "%5ENDX", "interval=5m&range=5d")
         q = r["indicators"]["quote"][0]

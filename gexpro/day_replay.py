@@ -242,6 +242,9 @@ class Prices:
         return [], now
 
     def chart(self, sym: str, q: dict) -> bytes:
+        from datetime import datetime
+
+        from gexsys.marketcal import NY
         bars, now = self._series(sym)
         if not bars:
             raise urllib.error.URLError(f"replay: no saved price for {sym}")
@@ -249,17 +252,22 @@ class Prices:
         gap = 5 * 3600 if sym.startswith("^") else 50 * 60
         prev = next((a[4] for a, b in zip(bars[-2::-1], bars[:0:-1]) if b[0] - a[0] > gap), bars[0][4])
         meta = {"symbol": sym, "regularMarketPrice": bars[-1][4], "regularMarketTime": int(bars[-1][0]) + 60, "chartPreviousClose": prev}
+        off = int(datetime.fromtimestamp(bars[-1][0], NY).utcoffset().total_seconds())
+        meta["gmtoffset"], daily = off, q.get("interval") == "1d"
         step = {"1m": 60, "5m": 300, "15m": 900}.get(q.get("interval", ""), 60)
         first = float(q["period1"]) if "period1" in q else now - int(q.get("range", "1d")[:-1] or 1) * 7 / 5 * 86400 - 86400
         rows: dict = {}
         for t, o, h, low, c, *v in bars:
             if t < first:
                 continue
-            r = rows.setdefault(int(t - t % step), [o, h, low, c, 0])
-            r[1], r[2], r[3], r[4] = max(r[1], h), min(r[2], low), c, r[4] + (v[0] if v else 0)
-        cols = list(zip(*rows.values())) or [[]] * 5
+            # a daily bar is one New York date, stamped with its first minute as Yahoo's is
+            at = int(t) if daily else int(t - t % step)
+            key = (t + off) // 86400 if daily else at
+            r = rows.setdefault(key, [at, o, h, low, c, 0])
+            r[2], r[3], r[4], r[5] = max(r[2], h), min(r[3], low), c, r[5] + (v[0] if v else 0)
+        at, *cols = list(zip(*rows.values())) or [[]] * 6
         quote = dict(zip(("open", "high", "low", "close", "volume"), map(list, cols)))
-        return json.dumps({"chart": {"result": [{"meta": meta, "timestamp": list(rows), "indicators": {"quote": [quote]}}]}}).encode()
+        return json.dumps({"chart": {"result": [{"meta": meta, "timestamp": list(at), "indicators": {"quote": [quote]}}]}}).encode()
 
 
 class NoBackup:
