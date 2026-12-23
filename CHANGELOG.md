@@ -109,6 +109,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Data health: "Morning catch-up" no longer turns red when two parts of the app fetch the same branch from GitHub in the
+  same second. It asks once more. (#359)
 - The "Recounted" note at the top of Levels would have read "did not finish" from the next session on: the recount prints one
   more check since the regime's five guesses (#353), and the app accepted exactly five. (#356)
 - Quant, "Session move": it measured the day against another plan's expected move (287 on 23 Dec, when the Cockpit said

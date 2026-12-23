@@ -27,7 +27,7 @@ from typing import Optional
 
 from gexsys import bias, export, marketcal, session
 
-from . import rules
+from . import catchup, rules
 from .context import plan_input
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,7 +63,7 @@ class ArchiveBranch:
         return r.stdout
 
     def fetch(self) -> None:
-        self._git("fetch", "-q", "origin", "+refs/heads/archive:refs/remotes/origin/archive")
+        catchup.git("fetch", "-q", "origin", "+refs/heads/archive:refs/remotes/origin/archive", cwd=self.cwd)
 
     def days(self) -> list[str]:
         try:
