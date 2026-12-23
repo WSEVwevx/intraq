@@ -72,7 +72,19 @@ def _night_move(fwd: dict) -> dict:
             "basis": fwd["moved_basis"], "label": fwd["reference_source"]}
 
 
-def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None):
+def _yahoo_close(saved: dict, sym: str):
+    """Yahoo's close as the live pass had it, for the index between the close and Tradier posting its own
+    (providers/tradier.py index_reference): its answer is not among Tradier's saved files, and without it the rebuild was
+    priced at Tradier's rougher value and blamed older code (23 Dec 2026, 5:02 PM ET). None when the pass did not use it."""
+    fwd = saved.get("forward") or {}
+    if not fwd.get("quoted_price") or not any(f"{sym} outside cash hours: Yahoo's close" in w for w in saved.get("warnings") or ()):
+        return None
+    at = marketcal.last_close(datetime.fromisoformat(saved["asof"]))
+    return lambda symbol: (fwd["quoted_price"], at) if symbol == sym else None
+
+
+def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None,
+             yahoo=None):
     """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary).
     `fwd`: the live pass's saved `forward`, for the futures price it used overnight."""
     from unittest import mock
@@ -85,7 +97,7 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
     t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
     cfg = gconfig.load(ROOT / "configs" / MARKETS[market][1])
     op = Opener(calls, t0, t1, faithful=True)
-    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait())
+    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait(), yahoo=yahoo)
     p.sleep = lambda s: None
     with bands._LOCK:
         bands._INPUTS.pop((market, "tradier"), None)
@@ -190,7 +202,7 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
             continue
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
             res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
-                                                     saved.get("forward") or {})
+                                                     saved.get("forward") or {}, _yahoo_close(saved, sym))
         if res.asof != asof or _levels_of(_largest(saved)) != _levels_of(_largest(summary)):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)

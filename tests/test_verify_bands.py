@@ -195,6 +195,15 @@ class ANightPass(unittest.TestCase):
         for fwd in ({}, {"reference": 27000.0, "moved_at": None}, dict(self.FWD, moved_futures=None)):
             self.assertEqual(set(V._night_move(fwd)), {"why"})
 
+    def test_yahoos_close_is_the_one_the_live_pass_had(self):
+        # 23 Dec 2026, 5:02 PM ET: priced at Tradier's 27,836.27 instead of 27,865.04, so NQ was skipped every evening
+        s = {"asof": "2026-12-23T22:02:25+00:00", "forward": {"quoted_price": 27865.043},
+             "warnings": ["NDX outside cash hours: Yahoo's close 27,865.04 until Tradier posts its own"]}
+        price, at = V._yahoo_close(s, "NDX")("NDX")
+        self.assertEqual((price, at), (27865.043, datetime(2026, 12, 23, 21, 0, tzinfo=timezone.utc)))
+        self.assertIsNone(V._yahoo_close(dict(s, warnings=[]), "NDX"))
+        self.assertIsNone(V._yahoo_close(s, "SPX"))
+
     def test_a_saved_reference_that_is_not_its_futures_price_fails(self):
         with self.assertRaises(ValueError):
             V._night_move(dict(self.FWD, reference=27400.0))
