@@ -274,9 +274,12 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         fit_set = basket_set if not cfg.expirations else set(select_basket(snap, replace(cfg, expirations=None), asof))
         s, fits, fwd_info = forward_terms(snap, fit_set | basket_set, s, asof)
         warnings += fwd_info.pop("warnings")
-        # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price)
-        snap = replace(snap, contracts=rebase_etf(snap.contracts, s / quoted))
-        fwd_info["etf_rebase"] = s / quoted
+        # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price). In
+        # the cash session only: outside it both prices of the ratio are the last close's, and only the reference has
+        # moved since. Rebased then, SPY's 735 strike sat 29 SPX points low before the 22 Dec 2026 open
+        basis = s / quoted if marketcal.session_state(asof) == "RTH" else 1.0
+        snap = replace(snap, contracts=rebase_etf(snap.contracts, basis))
+        fwd_info["etf_rebase"] = basis
     at = s                                        # the price gamma is priced at; IVs are solved at s
     if move_to and fwd_info is not None and fwd_info.get("options_live") is False:
         at = float(move_to["price"])

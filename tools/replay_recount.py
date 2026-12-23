@@ -17,7 +17,7 @@ recounts each one:
   2. each chosen pass runs through gexsys.pipeline.run_once, the app's own cycle, into a temporary snapshot store;
   3. tools/verify_tradier.py (its own math, none of the engine's) recounts that snapshot from the same raw responses,
      with its fixed tolerances. --any-age is right here: the snapshot is the current code's, whatever day it priced.
-Every pass in the regular session is eligible; --every n takes every n-th, plus the day's last. Prints one line per
+Every pass in the regular session is eligible (--night: every pass outside it); --every n takes every n-th, plus the day's last. Prints one line per
 pass and "ALL MATCH (n passes)" when every recount matches; exit 1 on any mismatch, 2 when nothing could be checked.
 """
 from __future__ import annotations
@@ -60,9 +60,9 @@ def session_day(raw_root: Path, sym: str = "NDX") -> tuple:
     return None
 
 
-def passes(starts: list, every: int) -> list:
-    """Every n-th pass start in the regular session, plus the last one."""
-    rth = [t for t in starts if marketcal.session_state(t) == "RTH"]
+def passes(starts: list, every: int, night: bool = False) -> list:
+    """Every n-th pass start in the regular session (night: outside it), plus the last one."""
+    rth = [t for t in starts if (marketcal.session_state(t) == "RTH") != night]
     pick = rth[::max(1, every)]
     if rth and rth[-1] not in pick:
         pick.append(rth[-1])
@@ -85,7 +85,7 @@ def one(market: str, raw_root: Path, calls: dict, t0: datetime, t1: datetime) ->
         except Exception as e:                    # noqa: BLE001 - a pass that cannot be rebuilt is a failure, shown
             return False, f"could not rebuild: {type(e).__name__}: {e}"
         out = subprocess.run([sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market,
-                              "--any-age", "--base", tmp, "--raw", str(raw_root)],
+                              "--any-age", "--night", "--base", tmp, "--raw", str(raw_root)],
                              capture_output=True, text=True, encoding="utf-8")
     text = out.stdout.strip()
     if out.returncode not in (0, 1):                       # the recount itself failed: show why, never a bare line
@@ -99,6 +99,7 @@ def main(argv=None) -> int:
     ap.add_argument("--every", type=int, default=10)
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--night", action="store_true", help="the passes outside the regular session instead (ES: SPXW trades overnight)")
     a = ap.parse_args(argv)
     raw_root = Path(a.base) / "tradier_raw"
     ok_n, bad, none = 0, 0, 0
@@ -117,8 +118,8 @@ def main(argv=None) -> int:
                 continue
             day, calls, starts = found
         all_starts = [t for t, s in starts if s.split(",")[0] == sym]
-        chosen = passes(all_starts, a.every)
-        print(f"{m} {day}: {len(chosen)} of {sum(marketcal.session_state(t) == 'RTH' for t in all_starts)} session passes")
+        chosen = passes(all_starts, a.every, a.night)
+        print(f"{m} {day}: {len(chosen)} of {len(passes(all_starts, 1, a.night))} {'night' if a.night else 'session'} passes")
         for t0 in chosen:
             i = all_starts.index(t0)
             t1 = all_starts[i + 1] if i + 1 < len(all_starts) else datetime.max.replace(tzinfo=timezone.utc)

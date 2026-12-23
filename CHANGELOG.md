@@ -78,6 +78,13 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- ES levels outside the session: SPY's strikes were turned into ES prices at the overnight price over SPY's last close, so
+  they slid with the night's move: about 28 points too low before the 22 Dec open. At 8:00 AM ET that day the first call
+  level read 7,305 in SPX terms instead of 7,380 and net gamma +$10.7B instead of about zero. They now stay where they
+  belong until the bell. Levels during the session were right and do not change. (#341)
+- NQ and ES outside the session: volatility from QQQ and SPY option quotes was worked out as if they were made at
+  8:00 PM ET, but they stop at 4:15 PM, so the next day's read about 12% too high. The independent recount now also
+  checks the overnight passes: before, it only saw the session's. (#341)
 - Quant, "Implied − realized" and the Vol desk: the priced move covers a whole session, close to close, but the move beside
   it was only counted from the plan's time, about 8 AM ET, so options looked more overpriced than they were. Both now
   cover the same session. NQ went from "priced wider in 10 of 11 sessions, by 109 points" to 5 of 8, by 40. (#339)

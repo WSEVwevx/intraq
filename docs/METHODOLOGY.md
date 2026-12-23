@@ -97,6 +97,12 @@ its own moneyness K/S and, by the identity above, its dollar gamma. Without this
 shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read 0.16% (about 43 points)
 above both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ strike about 40 NDX points high.
 
+Outside the cash session r stays index close / ETF close (factor 1). Both prices of the ratio are then the last
+close's, while SPXW trades and F0 moves: rebased, r became F0 / SPY's close, so every SPY strike followed the overnight
+move instead of standing still. Before the 22 Dec 2026 open the engine used 10.005 where the index was worth 10.047 SPY at
+the close before and 10.044 through the session: SPY strikes sat about 28 SPX points low, in the 9:30 plan too. Fixed
+23 Dec 2026 (#341); ES plans and levels frozen outside the session before it keep the old conversion.
+
 ### 4a-2. Overnight: the close's options at the futures' price (`basis.futures_implied`, since 8 Dec 2026)
 
 Outside the cash session NDX and NDXP options do not trade, so every overnight quote is the close's. The futures do
@@ -129,7 +135,8 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
   SPX 1.3%, NDX 0.7%, SPY 1.3%, QQQ 0.6%) are used whenever gamma is recomputed.
 * IV order: the vendor's IV (Tradier: ORATS' mid_iv, else smv_vol; any vendor IV is used only when
   0 < IV ≤ 500%, since chains carry 1000% placeholders); else solved from the bid/ask mid of a two-sided quote
-  (bid above zero: a 0.00 bid is no market; 18 Dec 2026) at the quote's own time; else a
+  (bid above zero: a 0.00 bid is no market; 18 Dec 2026) at the quote's own time (after hours a QQQ or SPY quote's is
+  4:15 PM ET at the latest, not the ETF's 8:00 PM last trade; 23 Dec 2026); else a
   borrowed IV (counted in the warnings). The borrowed IV, fixed 7 Dec 2026 so that it never depends
   on the order of the feed:
   - the smile: every basket contract's own IV (the two steps above), grouped by (root, expiration);
