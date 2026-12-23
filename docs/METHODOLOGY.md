@@ -499,6 +499,11 @@ So a wall can be up to 5% smaller than the largest strike, or one step from it f
 saved beside it (`top`). Calculations saved before this rule are never rewritten: a replay of an older session still
 jumps. The confidence bands (section 4f) redraw the largest strike without the hold.
 
+Result (definition SHA-256 `e986b47c`…, saved cash sessions recalculated on today's code): the 5% was chosen on 7, 14 and 15
+Dec 2026. On the six test days, 16-18 and 21-23 Dec, jumps that came back within 15 minutes fell from 426 to 45 in NQ and
+from 70 to 8 in ES, 89% each (at least 70% was needed), over about 890 calculations a market. That is steadiness only: it
+says nothing about whether price reacts at a wall.
+
 ### Additional levels (`gexsys/extras.py`)
 
 | Level | Definition |
