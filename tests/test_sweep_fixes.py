@@ -30,6 +30,7 @@ class ScreenerFirstLoad(unittest.TestCase):
 let scr = null, page = "screener", STATIC = false, rendered = 0, waits = [], answers = [{}, {stocks: [{symbol: "NVDA"}]}];
 const $ = () => ({}), esc = x => x, offline = () => "off", renderScreener = () => { rendered++; };
 const fetchFresh = async () => ({json: async () => answers.shift()});
+const okJson = r => r.json(), document = {querySelectorAll: () => []};
 const setTimeout = (f, ms) => { waits.push([f, ms]); return 1; };
 let scrRetry = null;
 """ + src + """

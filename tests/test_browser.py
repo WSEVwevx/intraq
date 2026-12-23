@@ -1,0 +1,284 @@
+"""The page in a real browser (the owner's plan of 22 Dec 2026, "a site that can't break quietly"): the app's own server,
+engine and page play a made-up day (gexpro/day_replay.py, tests/replay_fixture.py) and Chrome or Edge looks at the result.
+
+The other page tests read app.js as text, so a card could stay blank with every one of them green. Here a card that stops
+drawing fails the run, and BrokenOnPurpose breaks cards to prove that these checks would notice."""
+import json
+import os
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests import replay_fixture
+from tests.browser import Browser, find
+from tests.page_look import PAGES, go, problems
+
+ROOT = Path(__file__).resolve().parents[1]
+STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
+EXE = find()
+TMP = DAY = BROWSER = MAIN = None
+
+
+def setUpModule():
+    global TMP, DAY, BROWSER, MAIN
+    if EXE is None:
+        if os.environ.get("GITHUB_ACTIONS"):
+            raise RuntimeError("no browser on GitHub's runner: the page would go out untested")
+        raise unittest.SkipTest("no Chrome or Edge on this computer")
+    TMP = tempfile.TemporaryDirectory(prefix="intraq-browser-tests-", ignore_cleanup_errors=True)
+    unittest.addModuleCleanup(TMP.cleanup)
+    DAY = Path(TMP.name)
+    replay_fixture.write_day(DAY)
+    MAIN = replay_fixture.Server(DAY)
+    unittest.addModuleCleanup(MAIN.close)
+    MAIN.next(replay_fixture.READY)
+    BROWSER = Browser(EXE)
+    unittest.addModuleCleanup(BROWSER.close)
+
+
+def open_page(server, b=None):
+    b = b or BROWSER
+    b.size(1366)
+    b.open(server.url)
+    b.wait(STARTED, what="the first numbers")
+    b.js("setMarket('NQ'), true")
+    return b
+
+
+def number(text: str) -> float:
+    m = re.search(r"-?[\d,]+(?:\.\d+)?", text or "")
+    if not m:
+        raise AssertionError(f"no number in {text!r}")
+    return float(m.group(0).replace(",", ""))
+
+
+def worker(server, market: str) -> dict:
+    return next(w for w in server.get("/api/all")["workers"] if w["market"] == market)
+
+
+class EveryPage(unittest.TestCase):
+    def test_every_card_of_every_page_draws_for_both_markets(self):
+        b, bad = open_page(MAIN), []
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            for p in PAGES:
+                bad += [f"{m} {x}" for x in problems(b, p)]
+        self.assertEqual(bad, [])
+        self.assertEqual(b.errors, [])
+        row = next(r for r in MAIN.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
+        self.assertEqual((row["status"], row["detail"]), ("ok", "no script error today"))
+
+    def test_no_page_is_wider_than_the_window_in_dark_or_light(self):
+        b, bad = open_page(MAIN), []
+        for theme, width in (("dark", 1920), ("light", 1366), ("dark", 900)):
+            b.size(width)
+            b.js(f"setTheme('{theme}'), true")
+            bad += [f"{theme} {width}: {x}" for p in PAGES for x in problems(b, p) if "wider than" in x]
+        self.assertEqual(bad, [])
+
+
+class Numbers(unittest.TestCase):
+    def test_the_levels_page_shows_the_numbers_the_app_worked_out(self):
+        b = open_page(MAIN)
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            go(b, "levels")
+            r = worker(MAIN, m)["result"]["mapped"]
+            tiles = b.js("Object.fromEntries([...document.querySelectorAll('#keyStrip .stat')].map(s => "
+                         "[s.querySelector('.eyebrow').textContent.trim(), s.querySelector('.v').textContent]))")
+            want = {"Zero gamma (est.)": r["zero_gamma"]["price"], "Call wall": r["call_wall"]["price"], "Put wall": r["put_wall"]["price"]}
+            for name, v in want.items():
+                self.assertAlmostEqual(number(tiles[name]), v, delta=0.26, msg=f"{m} {name}")
+            self.assertAlmostEqual(number(tiles["Expected move today"]), 
+                                   worker(MAIN, m)["result"]["summary"]["extras"]["expected_move"]["daily_points"] * r["mapping"]["factor"], delta=0.6)
+            self.assertAlmostEqual(number(b.js("document.querySelector('#lvHead .lvh-big').textContent")), r["futures_equiv_of_ref"], delta=0.26)
+
+    def test_a_new_pass_reaches_the_screen_without_a_reload(self):
+        s = replay_fixture.Server(DAY, "--start", "09:30", "--end", "09:42")
+        self.addCleanup(s.close)
+        s.next(2)
+        b = open_page(s)
+        go(b, "levels")
+        read = "[document.querySelector('#lvHead .lvh-big').textContent, document.querySelector('#status').textContent]"
+        price, chips = b.js(read)
+        self.assertIn("Updated 9:31 AM ET", chips)
+        s.next(6)                                                   # to 9:41
+        b.js("load().then(() => true)")                             # what the page's own 20-second timer calls
+        b.wait(f"{read}[1].includes('Updated 9:41 AM ET')", what="the new pass")
+        b.wait(f"{read}[0] !== {json.dumps(price)}", what="the new price")
+
+    def test_a_sandbox_tile_shows_the_same_number_as_its_page(self):
+        b = open_page(MAIN)
+        go(b, "levels")
+        want = number(b.js("document.querySelector('#planCard').textContent.split('Price')[1]"))
+        go(b, "sandbox")
+        b.js("sbxAdd('levels.plan'), true")
+        text = b.wait("(() => { for(const f of document.querySelectorAll('#sbxGrid iframe')){ if(!f.src.includes('levels.plan')) continue; const c = "
+                      "f.contentDocument && f.contentDocument.querySelector('#planCard'); if(c && c.textContent.includes('Price')) return c.textContent; } })()",
+                      15, "the tile to draw")
+        self.assertEqual(number(text.split("Price")[1]), want)
+
+
+class WhenThingsFail(unittest.TestCase):
+    def test_a_source_that_fails_mid_session_is_said_and_old_numbers_never_look_current(self):
+        s = replay_fixture.Server(DAY, "--start", "09:55", "--fail", "10:05-10:45")
+        self.addCleanup(s.close)
+        s.next(2)                                                   # 10:01, answered
+        b = open_page(s)
+        go(b, "levels")
+        state = ("({banner: document.querySelector('#banner').textContent, old: document.body.classList.contains('stale-data'), "
+                 "tag: document.body.style.getPropertyValue('--stale-text'), dot: document.querySelector('#status .dot').className, "
+                 "price: document.querySelector('#lvHead .lvh-big').textContent})")
+        before = b.js(state)
+        self.assertEqual((before["banner"], before["old"], before["dot"]), ("", False, "dot ok"))
+        s.next(4)                                                   # 10:11 and 10:21: Tradier does not answer
+        b.js("load().then(() => true)")
+        during = b.wait(f"{state}.old && {state}", what="the page to say its numbers are old")
+        self.assertIn("source failed", during["banner"])
+        self.assertEqual(during["tag"], '"data from 10:01 AM ET"')
+        self.assertEqual(during["dot"], "dot warn")
+        self.assertEqual(during["price"], before["price"])          # the last good numbers stay on the screen
+        rows = {r["name"]: r["status"] for r in s.get("/api/sources")["sources"]}
+        self.assertEqual(rows["NQ options chain"], "failing")
+        self.assertEqual(problems(b, "health"), [])
+        self.assertIn("Last try failed", b.js("document.querySelector('#healthView').textContent"))
+        s.next(4)                                                   # 10:41 fails, 10:51 is answered again
+        go(b, "levels")
+        b.js("load().then(() => true)")
+        after = b.wait(f"!{state}.old && {state}", what="the page to be current again")
+        self.assertEqual((after["banner"], after["dot"]), ("", "dot ok"))
+
+    def test_an_error_answer_for_the_levels_says_which_numbers_are_on_screen(self):
+        b = open_page(MAIN)
+        go(b, "levels")
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/all') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), load().then(() => true))")
+        self.assertIn("answered with an error (HTTP 500). Showing the 9:41 AM ET numbers.", b.js("document.querySelector('#banner').textContent"))
+        self.assertTrue(b.js("!!document.querySelector('#keyStrip .stat')"))
+
+    def test_a_part_that_answers_with_an_error_says_so_and_nothing_loads_for_good(self):
+        # as a real day's replay, which has no Alpha Ledger, briefings, studies or stock prices: those routes answer 503
+        (DAY / "none.json").write_text("{}", encoding="utf-8")
+        s = replay_fixture.Server(DAY, "--start", "09:55", "--pages", str(DAY / "none.json"))
+        self.addCleanup(s.close)
+        s.next(2)
+        b = open_page(s)
+        self.assertEqual([x for p in PAGES[:-1] for x in problems(b, p, parts={})], [])
+        self.assertEqual(b.errors, [])
+        go(b, "briefings")
+        b.wait("document.querySelector('#briefTitle').textContent === 'Briefings unavailable'")
+        self.assertIn("not part of a replay", b.js("document.querySelector('#briefLead').textContent"))
+        go(b, "screener")
+        b.wait("document.querySelector('#drvRows').textContent.includes('Yahoo gave no stock prices')")
+
+    def test_a_dead_service_is_said_and_the_last_numbers_stay(self):
+        s = replay_fixture.Server(DAY, "--start", "09:55")
+        self.addCleanup(s.close)
+        s.next(2)
+        b = open_page(s)
+        go(b, "levels")
+        price = b.js("document.querySelector('#lvHead .lvh-big').textContent")
+        s.kill()
+        b.js("load().then(() => true)")
+        text = b.wait("document.querySelector('#banner').textContent")
+        self.assertIn("Can't reach the INTRAQ service on this PC", text)
+        self.assertIn("Showing the 10:01 AM ET numbers", text)
+        self.assertEqual(b.js("document.querySelector('#lvHead .lvh-big').textContent"), price)
+
+
+class BrokenOnPurpose(unittest.TestCase):
+    """The finish line: break a card and the checks above fail, name it, and Data health has the error."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dash = DAY / "broken-dashboard"
+        shutil.copytree(ROOT / "dashboard", cls.dash)
+        cls.js = (cls.dash / "assets" / "app.js").read_bytes().decode("utf-8")
+        cls.server = replay_fixture.Server(DAY, "--dashboard", str(cls.dash))
+        cls.addClassCleanup(cls.server.close)
+        cls.server.next(replay_fixture.READY)
+
+    def broken(self, code: str) -> Browser:
+        (self.dash / "assets" / "app.js").write_bytes(code.encode("utf-8"))
+        BROWSER.size(1366)
+        BROWSER.open(self.server.url)
+        return BROWSER
+
+    def first_line(self, fn: str, code: str) -> str:
+        out, n = re.subn(rf"^((?:async )?function {fn}\([^\n]*?\)\{{)", lambda m: m.group(1) + code, self.js, count=1, flags=re.M)
+        self.assertEqual(n, 1, fn)
+        return out
+
+    def test_a_card_that_quietly_draws_nothing_is_noticed(self):
+        for fn, page, part in (("renderLevelMap", "levels", "levels.level-map is still loading"), ("renderMaxPain", "levels", "#maxpain is empty"),
+                               ("renderExpiry", "levels", "#byExpiry is empty"), ("renderCot", "bias", "#cotBody is empty")):
+            with self.subTest(fn):
+                b = self.broken(self.first_line(fn, " return;"))
+                b.wait(STARTED)
+                got = problems(b, page, seconds=1.5)
+                self.assertTrue(any(part in x for x in got), got)
+
+    def test_a_card_that_throws_is_noticed_and_recorded(self):
+        b = self.broken(self.first_line("renderLevelMap", " throw new Error('broken on purpose');"))
+        b.wait(STARTED)
+        got = problems(b, "levels", seconds=1.5)
+        self.assertTrue(got)
+        b.js("load().then(() => true)")                              # what the page's own 20-second timer calls
+        self.assertIn("Drawing this failed, not the connection (broken on purpose)", b.js("document.querySelector('#banner').textContent"))
+        row = next(r for r in self.server.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
+        self.assertEqual(row["status"], "failing")
+        self.assertIn("broken on purpose", row["error"])
+
+    def test_a_blank_page_is_noticed_and_recorded(self):
+        b = self.broken("let let = 1;")                              # app.js does not even parse
+        self.assertTrue(problems(b, "levels", seconds=1.0))
+        self.assertTrue(any("SyntaxError" in e for e in b.errors), b.errors)
+        row = next(r for r in self.server.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
+        self.assertIn("app.js", row["detail"])
+
+
+class HandsOn(unittest.TestCase):
+    def type(self, b, key: str, code: str = "", text: str = "") -> None:
+        for kind in ("keyDown", "keyUp"):
+            b.call("Input.dispatchKeyEvent", type=kind, key=key, code=code or key, **({"text": text or key} if kind == "keyDown" and len(text or key) == 1 else {}),
+                   **({"windowsVirtualKeyCode": 13} if key == "Enter" else {}))
+
+    def test_the_keyboard_opens_pages_and_switches_market_and_theme(self):
+        b = open_page(MAIN)
+        self.type(b, "e")
+        self.assertEqual(b.js("market"), "ES")
+        self.type(b, "/")
+        self.assertEqual(b.js("document.activeElement.id"), "cmd")
+        for c in "heat":
+            self.type(b, c)
+        self.assertIn("Open Heatmap", b.js("document.querySelector('#cmdList').textContent"))
+        self.type(b, "Enter", text="\r")
+        self.assertEqual((b.js("page"), b.js("!heatmapView.hidden")), ("heatmap", True))
+        b.js("document.activeElement.blur(), true")
+        was = b.js("document.documentElement.dataset.theme")
+        self.type(b, "t")
+        now = b.js("document.documentElement.dataset.theme")
+        self.assertNotEqual(now, was)
+        b.open(MAIN.url)                                             # both choices are still there after a reload
+        b.wait(STARTED)
+        self.assertEqual((b.js("document.documentElement.dataset.theme"), b.js("market")), (now, "ES"))
+
+
+class MarkedAsReplay(unittest.TestCase):
+    def test_every_page_says_replay_and_no_paste_exists(self):
+        b = open_page(MAIN)
+        for p in PAGES:
+            go(b, p)
+            strip = b.js("(() => { const s = document.querySelector('#replayStrip'), r = s.getBoundingClientRect(); "
+                         "return document.elementFromPoint(innerWidth / 2, 12) === s && r.width >= innerWidth - 20 && s.textContent; })()")
+            self.assertRegex(strip or "", r"^REPLAY . Tue, Dec 22, 2026, 9:41:\d\d AM ET . saved data of Tue, Dec 22, not live$", p)
+        self.assertRegex(b.wait("document.title.startsWith('REPLAY') && document.title"), "INTRAQ")
+        self.assertTrue(b.js("copyAll.disabled"))
+        self.assertNotIn("GEX1;", json.dumps(MAIN.get("/api/all")))
+        self.assertEqual(b.js("fetch('/api/pine/all?which=published').then(r => r.status)"), 503)
+        self.assertEqual(b.js("navigator.serviceWorker.getRegistrations().then(r => r.length)"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,167 @@
+"""A made-up trading day saved the way the app saves Tradier's answers, for the replay's browser tests. Every price comes
+from the synthetic chain (gexsys/providers/synthetic.py): no real quote is in it, and no Tradier data is in this repo."""
+from __future__ import annotations
+
+import email.utils
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from gexsys import marketcal
+from gexsys.basis import model_basis
+from gexsys.models import OptionType
+from gexsys.providers import tradier_raw
+from gexsys.providers.synthetic import make_chain
+
+ROOT = Path(__file__).resolve().parents[1]
+DAY = date(2026, 12, 22)
+SPOT = {"NDX": 20000.0, "QQQ": 20000.0 / 41.0, "SPX": 5800.0, "SPY": 580.0}
+PAIRS = {"NDX": "QQQ", "SPX": "SPY"}
+# ET times of the passes: before the open, through the first hour (the browser tests make Tradier fail in it), midday
+TIMES = ("09:25", "09:31", "09:33", "09:36", "09:41", "09:46", "10:01", "10:11", "10:21", "10:41", "10:51", "11:01")
+DTES = (0, 1, 3, 9)
+READY = 10                              # passes (both markets) after which every page has something to show: 9:41 AM
+
+
+def price(sym: str, t: datetime) -> float:
+    """The made-up path: a slow wave of about half a percent, the same for the index, its ETF and its futures."""
+    return SPOT[sym] * (1 + 0.004 * math.sin(t.timestamp() / 2400.0) + 0.0005 * math.sin(t.timestamp() / 300.0))
+
+
+def _chain(sym: str, t: datetime) -> dict:
+    """{expiration: [row, ...]} as Tradier's chain rows."""
+    out: dict = {}
+    ms = int((t - timedelta(seconds=3)).timestamp() * 1000)
+    for c in make_chain(sym, spot=price(sym, t), asof=t, dtes=DTES, n_strikes=40).contracts:
+        exp = c.expiration.astimezone(marketcal.NY).date().isoformat()
+        out.setdefault(exp, []).append({
+            "symbol": c.symbol, "root_symbol": c.root, "option_type": "call" if c.option_type == OptionType.CALL else "put",
+            "strike": c.strike, "expiration_date": exp, "contract_size": 100, "bid": round(c.bid, 2), "ask": round(c.ask, 2),
+            "last": round(c.last, 2), "volume": int(c.volume), "open_interest": int(c.open_interest), "bid_date": ms,
+            "ask_date": ms, "trade_date": ms,
+            "greeks": {"mid_iv": round(c.iv, 4), "smv_vol": round(c.iv, 4), "updated_at": f"{t:%Y-%m-%d %H:%M:%S}"}})
+    return out
+
+
+def write_raw(root: Path) -> None:
+    store = tradier_raw.RawStore(root)
+    for n, hm in enumerate(TIMES):
+        for m, (index, etf) in enumerate(PAIRS.items()):
+            t = datetime.combine(DAY, datetime.strptime(hm, "%H:%M").time(), marketcal.NY).astimezone(timezone.utc) + timedelta(seconds=2 + 20 * m)
+
+            def save(path: str, params: dict, body: dict) -> None:
+                nonlocal t
+                store.save(index, path, params, 200, {"Date": email.utils.format_datetime(t.replace(microsecond=0), usegmt=True)},
+                           json.dumps(body).encode(), now=t)
+                t += timedelta(milliseconds=150)
+            start = t
+            save("/markets/quotes", {"symbols": f"{index},{etf}"}, {"quotes": {"quote": [
+                {"symbol": s, "last": round(price(s, start), 2), "prevclose": round(SPOT[s] * 0.997, 2),
+                 "trade_date": 0 if s == "NDX" else int(start.timestamp() * 1000)} for s in (index, etf)]}})
+            for s in (index, etf):
+                rows = _chain(s, start)
+                if n == 0:
+                    save("/markets/options/expirations", {"symbol": s, "includeAllRoots": "true"}, {"expirations": {"date": sorted(rows)}})
+                for exp, r in sorted(rows.items()):
+                    save("/markets/options/chains", {"symbol": s, "expiration": exp, "greeks": "true"}, {"options": {"option": r}})
+
+
+def write_bars(root: Path, days: int = 3) -> None:
+    """1-minute bars of the index (cash hours) and the futures (from 6 PM the evening before), the archive's format."""
+    d = DAY
+    for _ in range(days):
+        folder = root / d.isoformat()
+        folder.mkdir(parents=True)
+        o, c = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+        for name, sym, first in (("NDX", "NDX", o), ("GSPC", "SPX", o), ("NQF", "NDX", o - timedelta(hours=15, minutes=30)),
+                                 ("ESF", "SPX", o - timedelta(hours=15, minutes=30))):
+            f = model_basis(sym, o) if name.endswith("F") else 1.0
+            bars, t = [], first
+            while t < c:
+                a, b = price(sym, t) * f, price(sym, t + timedelta(minutes=1)) * f
+                bars.append([int(t.timestamp()), round(a, 2), round(max(a, b) * 1.0001, 2), round(min(a, b) * 0.9999, 2), round(b, 2),
+                             500 if name.endswith("F") else 0])
+                t += timedelta(minutes=1)
+            (folder / f"{name}-1m.json").write_text(json.dumps({"bars": bars}), encoding="utf-8")
+        d = marketcal.previous_trading_day(d)
+
+
+def write_pages(path: Path) -> None:
+    """tests/fixtures/replay/pages.json (what the hosted site showed on 22 Dec 2026, cut short, with made-up posts) with
+    the four index and futures quotes on the made-up path."""
+    pages = json.loads((ROOT / "tests" / "fixtures" / "replay" / "pages.json").read_text(encoding="utf-8"))
+    t = marketcal.rth_open_dt(DAY) + timedelta(minutes=5)
+    for q in pages["/api/quotes"]["quotes"]:
+        sym = {"NQ": "NDX", "ES": "SPX", "NDX": "NDX", "SPX": "SPX"}.get(q["label"])
+        if sym:
+            f = model_basis(sym, t) if q["label"] in ("NQ", "ES") else 1.0
+            p, was = round(price(sym, t) * f, 2), round(SPOT[sym] * 0.997 * f, 2)
+            q.update(price=p, prev=was, change=p - was, pct=100 * (p / was - 1), time=t.astimezone(timezone.utc).isoformat())
+    path.write_text(json.dumps(pages), encoding="utf-8")
+
+
+def write_day(folder: Path) -> None:
+    write_raw(folder / "raw")
+    write_bars(folder / "bars")
+    write_pages(folder / "pages.json")
+
+
+class Server:
+    """gexpro/day_replay.py in a process of its own on the made-up day, stepped by the tests (--speed 0)."""
+
+    def __init__(self, folder: Path, *args: str):
+        fd, name = tempfile.mkstemp(prefix="replay-", suffix=".log", dir=folder)      # one each: its address is read from it
+        self.log = open(fd, "w", encoding="utf-8")
+        self.log_path = Path(name)
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "gexpro.day_replay", "--day", DAY.isoformat(), "--speed", "0", "--port", "0", "--raw", str(folder / "raw"),
+             "--bars", str(folder / "bars"), "--pages", str(folder / "pages.json"), *args],
+            cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
+            env=dict(os.environ, TMP=str(folder), TEMP=str(folder), TMPDIR=str(folder), PYTHONUTF8="1"))
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            text = self.text()
+            if "http://127.0.0.1:" in text:
+                self.url = "http://127.0.0.1:" + text.split("http://127.0.0.1:", 1)[1].split()[0]
+                return
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.05)
+        self.close()
+        raise RuntimeError("the replay did not start:\n" + text[-3000:])
+
+    def text(self) -> str:
+        return self.log_path.read_text(encoding="utf-8", errors="replace")
+
+    def get(self, path: str):
+        with urllib.request.urlopen(self.url + path, timeout=30) as r:
+            return json.loads(r.read())
+
+    def post(self, path: str) -> dict:
+        req = urllib.request.Request(self.url + path, method="POST", headers={"X-GEX-Action": "1"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+
+    def next(self, n: int = 1) -> dict:
+        return self.post(f"/api/replay/next?n={n}")
+
+    def kill(self) -> None:
+        """Gone without a word, as after a crash; its folder is inside the caller's (TMP)."""
+        self.proc.kill()
+        self.proc.wait(10)
+
+    def close(self) -> None:
+        try:
+            if self.proc.poll() is None:
+                self.post("/api/replay/stop")
+                self.proc.wait(10)
+        except (OSError, AttributeError, subprocess.TimeoutExpired):       # (no url: it never started)
+            self.kill()
+        self.log.close()

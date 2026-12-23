@@ -68,6 +68,7 @@ class ServedAtOnce(unittest.TestCase):
 let scr = null, page = "screener", STATIC = false, rendered = 0, waits = [];
 const $ = () => ({}), esc = x => x, offline = () => "off", renderScreener = () => { rendered++; };
 const fetchFresh = async () => ({json: async () => ({refreshing: true, stocks: [{symbol: "NVDA"}]})});
+const okJson = r => r.json(), document = {querySelectorAll: () => []};
 const setTimeout = (f, ms) => { waits.push(ms); return 1; };
 let scrRetry = null;
 """ + src + """
