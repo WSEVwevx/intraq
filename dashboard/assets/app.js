@@ -34,7 +34,8 @@ if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) =
 // a failure says what failed, what is still on screen, and that the page is retrying
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 // (e: what the card caught. A fault in the page, not a lost connection, is also recorded: gexpro/page_errors.py)
-const offline = e => (e && window.pageError && pageError(e), STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
+const offline = e => (e && window.pageError && pageError(e) ? `This card failed, not the connection (${String(e.message || e).slice(0, 80)}). `
+  : STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
   + (lastGood() ? `Showing the ${lastGood()} ET numbers. ` : "Nothing to show yet. ") + "Retrying by itself.";
 const stateHtml = (kind, title, text) => `<div class="state ${kind}"><i></i><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
 
@@ -505,7 +506,7 @@ let ind = null, indShown = null;
 async function loadIndicator(){
   let d;
   try { d = await (await fetchFresh(API.indicator)).json(); }
-  catch(e){ $("indMeta").innerHTML = `<span class="chip"><i class="dot warn"></i>${offline(e)}</span>`; return; }
+  catch(e){ $("indMeta").innerHTML = `<span class="chip"><i class="dot warn"></i>${esc(offline(e))}</span>`; return; }
   const changed = ind && ind.version !== d.version;
   ind = d;
   if(changed) toast("The indicator code was just updated. Copy the new version into TradingView.");
@@ -754,7 +755,7 @@ async function load(){
     render(); if(page === "indicator") renderIndicator();
     if(TILE) tileTell({ok: true});
   }
-  catch(e){ $("banner").innerHTML = `<div class="banner bad">${offline(e)}</div>`; if(TILE) tileTell({ok: false}); }
+  catch(e){ $("banner").innerHTML = `<div class="banner bad">${esc(offline(e))}</div>`; if(TILE) tileTell({ok: false}); }
 }
 
 // ---------- data health: every outside source, when it last worked, whether its last try failed

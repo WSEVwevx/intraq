@@ -99,6 +99,8 @@ on.unhandledrejection({reason: new TypeError("Failed to fetch")});
 on.unhandledrejection({reason: Object.assign(new Error("stopped"), {name: "AbortError"})});
 on.error({message: "ResizeObserver loop completed with undelivered notifications.", target: window});
 const e = new TypeError("d is null"); e.stack = "TypeError: d is null\\n at f (http://127.0.0.1:8765/assets/app.js:99:12)"; pageError(e);
+const said = [pageError(new TypeError("Failed to fetch")), pageError(null), host === "127.0.0.1" || pageError(e)];
+if(said.join() !== "false,false,true") throw new Error("said " + said);
 console.log(JSON.stringify(sent));
 for(let i = 0; i < 100; i++) pageError(new Error("loop" + i)); console.log(sent.length);
 """

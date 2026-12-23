@@ -10,13 +10,15 @@
 (function(){
   var sent = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|NetworkError|Load failed|ResizeObserver loop/.test(e.message || e); }   /* a restart of the app, not a fault in the page */
-  window.pageError = function(e, at){
-    if(!here || usual(e) || sent >= 50) return;
+  window.pageError = function(e, at){          /* true: a fault in the page or its data, not a lost connection */
+    if(usual(e)) return false;
+    if(!here || sent >= 50) return true;
     sent++;
     var p = "start"; try { p = page; } catch(x) {}
     var w = at || (/[^\/\s(]+\.(js|html)[^\s)]*:\d+:\d+/.exec(e.stack || "") || [""])[0];
     fetch("/api/page-error?m=" + encodeURIComponent(String(e.message || e).slice(0, 300)) + "&at=" + encodeURIComponent(w.slice(0, 120)) + "&page=" + encodeURIComponent(p),
       {method: "POST", headers: {"X-GEX-Action": "1"}}).catch(function(){});
+    return true;
   };
   addEventListener("error", function(e){
     var t = e.target;
