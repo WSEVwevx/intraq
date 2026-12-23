@@ -117,10 +117,13 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </section>
       <section class="card lv-chg" data-help="changes" data-card="levels.changes"><div class="head"><h2>What changed today</h2><span class="sub" id="chgSub"></span></div><div class="chg" id="chgFeed"></div></section>
       <section class="main">
+        <div class="stack">
         <div class="card" data-help="ladder" data-card="levels.ladder">
           <div class="head"><h2>Levels</h2><span class="spacer"></span>
             <div class="filters" id="filters" role="tablist" aria-label="Show levels"></div></div>
           <div class="ladder" id="ladder"></div>
+        </div>
+          <div class="card" data-help="max_pain" data-card="levels.max-pain"><div class="head"><h2>Max pain by expiration</h2></div><div id="maxpain"></div></div>
         </div>
         <div class="stack">
           <div class="card" data-help="by_strike" data-card="levels.by-price">
@@ -128,13 +131,12 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
               <button class="linkbtn" id="tableToggle">View as table</button></div>
             <div class="chartwrap" id="chartwrap"><svg id="chart" role="img" aria-label="Net gamma exposure by strike"></svg><div class="tip" id="tip"></div></div>
             <div id="chartTable" hidden></div>
-            <div class="legend"><span><i class="sw pos"></i>Positive gamma</span><span><i class="sw neg"></i>Negative gamma</span><span><i class="sw zg ln"></i>Zero gamma (est.)</span><span><i class="sw pos ln"></i>Call wall</span><span><i class="sw neg ln"></i>Put wall</span><span><i class="sw ink ln"></i>Reference price</span></div>
+            <div class="legend"><span><i class="sw pos"></i>Positive gamma</span><span><i class="sw neg"></i>Negative gamma</span></div>
           </div>
-          <div class="card" data-help="max_pain" data-card="levels.max-pain"><div class="head"><h2>Max pain by expiration</h2></div><div id="maxpain"></div></div>
           <div class="card" data-help="by_expiry" data-card="levels.by-expiry"><div class="head"><h2>Gamma by expiration</h2></div><div id="byExpiry"></div></div>
         </div>
       </section>
-      <details class="lv-more" id="lvMore"><summary>More numbers <span>regime, reference price, net gamma, dealer flows</span></summary>
+      <details class="lv-more" id="lvMore"><summary>More numbers <span>dealer flows, put / call, implied vol</span></summary>
         <section class="hero">
           <div class="card" data-help="regime" data-card="levels.regime"><div id="regimeCard"><div class="eyebrow">Gamma regime (model)</div><div class="skeleton">Loading</div></div></div>
           <div class="card" data-help="reference" data-card="levels.reference" data-card-title="Reference price"><div id="priceCard"><div class="eyebrow">Reference price</div><div class="skeleton">Loading</div></div></div>
@@ -163,8 +165,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <label class="hm-ctl"><input type="checkbox" id="hmLevels" checked> Levels</label>
           <label class="hm-ctl" title="Volume-weighted average price of the futures, from each 6:00 PM ET session open"><input type="checkbox" id="hmVwap" checked> VWAP</label></div>
         <div class="hm-chart" id="hmChart" role="figure" aria-label="Price candles with a gamma-exposure heatmap by strike; the Live table tab lists the same strikes as text"><div class="hm-msg" id="hmMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="hmTip"></div></div>
-        <div class="legend"><span><i class="sw pos"></i>positive gamma (hedging calms moves)</span><span><i class="sw neg"></i>negative gamma (hedging adds to moves)</span>
-          <span><i class="sw pos ln"></i>call wall</span><span><i class="sw neg ln"></i>put wall</span><span>ZG · CW · PW labels on the price axis: the newest saved snapshot (its time is over the profile)</span><span>right edge: the newest saved GEX profile; the C / P / Ab labels come from the latest calculation</span>
+        <div class="legend"><span><i class="sw pos"></i>positive gamma</span><span><i class="sw neg"></i>negative gamma</span>
+          <span><i class="sw pos ln"></i>call wall</span><span><i class="sw neg ln"></i>put wall</span><span>ZG · CW · PW at the newest saved snapshot</span><span class="note">right edge: that snapshot's GEX profile; the C / P / Ab labels come from the latest calculation</span>
           <span class="hm-scale" id="hmScale"></span>
           <span class="hm-note" id="hmNote"></span></div>
       </section>
@@ -179,12 +181,12 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card ck-lad" data-help="cockpit" data-card="cockpit.field-ladder"><div class="head"><h2>Field ladder</h2><span class="sub" id="ckLadSub"></span></div><div id="ckLad"><div class="skeleton">Loading</div></div></section>
         <section class="card ck-chart" data-help="cockpit" data-card="cockpit.chart"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>
           <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
-        <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2><span class="sub" id="ckGauSub"></span></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
       </div>
-      <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session ribbon</h2><span class="sub">events · first touches · zero-gamma crossings · click to jump, drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
-      <section class="card ck-clk" data-help="clock" data-card="cockpit.charm-clock"><div class="head"><h2>Charm clock</h2><span class="sub" id="ckClkSub">model: time decay only, price and positions held</span></div><div id="ckClk"><div class="skeleton">Loading</div></div></section>
+      <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session ribbon</h2><span class="sub">click to jump, drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
+      <section class="card ck-clk" data-help="clock" data-card="cockpit.charm-clock"><div class="head"><h2>Charm clock</h2><span class="sub" id="ckClkSub">model: only time passes</span></div><div id="ckClk"><div class="skeleton">Loading</div></div></section>
       <div class="ck-low">
-        <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2><span class="sub">since the session start, newest first</span></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2><span class="sub">newest first</span></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
         <section class="card ck-plan" data-help="cockpit" id="ckPlan" data-card="cockpit.plan" data-card-title="Session plan"><div class="skeleton">Loading</div></section>
       </div>
     </div>
@@ -199,7 +201,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card" data-help="screener" data-card="screener.drivers">
         <div class="head"><h2>Drivers</h2><span class="sub" id="scrSub"></span></div>
         <div class="scr-wrap"><table class="scr-table drv-table"><thead><tr id="drvHead"></tr></thead><tbody id="drvRows"><tr><td colspan="9"><div class="skeleton">Loading</div></td></tr></tbody></table></div>
-        <div class="expl">Index pts = the stock's index weight × its move in the latest session (today's once the cash session opens) × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings dates from Robinhood and Nasdaq.com ("est.": the company has not confirmed the date yet). Not trading advice.</div>
+        <div class="expl">Prices from Yahoo, delayed. Not trading advice.<span class="note"> Index pts = the stock's index weight × its move in the latest session (today's once the cash session opens) × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings dates from Robinhood and Nasdaq.com ("est.": the company has not confirmed the date yet).</span></div>
       </section>
     </div>
 
@@ -231,7 +233,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <div id="biasView" hidden>
       <section class="card bv mt-2" data-help="bias" data-card="bias.verdict"><div id="biasCard"><div class="eyebrow">Today's bias (positioning model)</div><div class="skeleton">Loading</div></div></section>
       <section class="card mt-3" data-help="bias_chart" data-card="bias.scenarios">
-        <div class="head"><h2>How the session could unfold</h2><span class="spacer"></span><span class="sub" id="biasWhen"></span></div>
+        <div class="head"><h2>One possible path (model)</h2><span class="spacer"></span><span class="sub" id="biasWhen"></span></div>
         <div class="expl" id="biasSummary"></div>
         <div class="chartwrap" id="biasWrap"><svg id="biasChart" role="img" aria-label="Illustrative path for the session with expected-move cone and key levels"></svg><div class="tip" id="biasTip"></div></div>
         <div class="rp" id="biasReplay">
@@ -240,7 +242,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <div class="rp-read" id="rpRead" aria-live="polite"></div>
         </div>
         <div class="legend" id="biasLegend"><span data-live><i class="sw ink ln3" id="pathSw"></i>Base-case path</span><span data-live><i class="sw cone" id="coneSw"></i>±1σ expected-move cone</span><span data-rp hidden><i class="sw ink ln"></i>Futures price</span><span data-lv="Call wall"><i class="sw pos ln"></i>Call wall</span><span data-lv="Put wall"><i class="sw neg ln"></i>Put wall</span><span data-lv="Zero gamma"><i class="sw zg ln"></i>Zero gamma</span><span data-lv="Abs gamma"><i class="sw ag ln"></i>Abs gamma</span><span data-lv="Max pain 0DTE"><i class="sw mp ln"></i>0DTE max pain</span></div>
-        <div class="expl">A scenario built from options positioning (open interest and implied volatility, as of the time shown above), not a prediction. About 1 day in 3, price leaves the cone.</div>
+        <div class="expl note">A scenario built from options positioning, not a prediction. Options price about 1 close in 3 outside the cone; during the day price leaves it more often.</div>
       </section>
       <section class="card mt-3" data-help="factors" data-card="bias.factors">
         <div class="head"><h2>Why: factor by factor</h2></div>
@@ -253,7 +255,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card mt-3" data-help="positioning" id="cotCard" hidden data-card="bias.positioning">
         <div class="head"><h2>Big trader positioning</h2><span class="spacer"></span><span class="sub" id="cotSub"></span></div>
         <div id="cotBody" class="ox-auto"></div>
-        <div class="expl">CFTC weekly report, E-mini contracts only. Rank compares each position with its own last 3 years. Positions are from Tuesday, published Friday afternoon, so this is background, not a timing signal, and it is not part of the bias score above.</div>
+        <div class="expl">CFTC weekly report: Tuesday's positions, out on Friday; rank within 3 years. Background, not part of the bias.</div>
       </section>
     </div>
 
@@ -271,21 +273,25 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Scorecard</h2><span class="sub" id="trkScoreSub"></span></div>
         <div id="trkScore"></div>
       </section>
-      <section class="card mt-3" data-help="track_reactions" data-card="track.reactions">
+      <div class="grid2 eq mt-3">
+      <section class="card" data-help="track_reactions" data-card="track.reactions">
         <div class="head"><h2>How price reacted at each level</h2><span class="sub" id="trkRxSub"></span><span class="spacer"></span>
           <div class="filters" id="trkRxH" role="tablist" aria-label="Minutes after the touch"></div></div>
-        <div class="expl">The first time price traded to each level after the 9:30 AM open: did it bounce, break or stall? Next to each rate, what random strikes the same distance away did on other days. Hover a rate for its 95% range.</div>
+        <div class="expl note">The first time price traded to each level after the 9:30 AM open: did it bounce, break or stall? Next to each rate, what random strikes the same distance away did on other days. Hover a rate for its 95% range.</div>
         <div id="trkRx"></div>
       </section>
-      <section class="card mt-3" data-help="track_moves" data-card="track.moves">
-        <div class="head"><h2>Daily move vs the expected band</h2><span class="sub" id="trkMoveSub"></span></div>
-        <div class="chartwrap" id="trkMoveWrap"><svg id="trkMove" role="img" aria-label="Each session's move from the plan price, in expected moves, against the plus and minus one band"></svg><div class="tip" id="trkMoveTip"></div></div>
-      </section>
-      <section class="card mt-3" data-help="track_split" data-card="track.where">
+      <div class="stack">
+      <section class="card" data-help="track_split" data-card="track.where">
         <div class="head"><h2>Where it worked</h2><span class="sub" id="trkSplitSub"></span></div>
         <div id="trkSplit"></div>
       </section>
-      <section class="card mt-3" data-help="track_sources" data-card="track.sources">
+      <section class="card" data-help="track_moves" data-card="track.moves">
+        <div class="head"><h2>Daily move vs the expected band</h2><span class="sub" id="trkMoveSub"></span></div>
+        <div class="chartwrap" id="trkMoveWrap"><svg id="trkMove" role="img" aria-label="Each session's move from the plan price, in expected moves, against the plus and minus one band"></svg><div class="tip" id="trkMoveTip"></div></div>
+      </section>
+      </div>
+      </div>
+      <section class="card fold mt-3" data-help="track_sources" data-card="track.sources">
         <div class="head"><h2>Where the plans come from</h2><span class="sub" id="trkSrcSub"></span></div>
         <div id="trkSrc"></div>
         <div class="expl" id="trkSrcNote"></div>
@@ -315,7 +321,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </div>
       <section class="card mt-3" data-help="backtest_vol" data-card="track.by-vol"><div class="head"><h2>By volatility level</h2><span class="sub" id="btVolSub"></span></div><div id="btVol"></div></section>
       </details>
-      <div class="expl trk-disclaimer">Hypothetical, rule-based results, not trading results. No orders, fills, costs or slippage are modeled. Past behavior of a level or a band does not guarantee future behavior. Not investment advice.</div>
+      <div class="expl trk-disclaimer">Hypothetical, not trading results. Not investment advice.<span class="note"> No orders, fills, costs or slippage are modeled. Past behavior of a level or a band does not guarantee future behavior.</span></div>
     </div>
 
     <!-- BRIEFINGS -->
@@ -334,19 +340,19 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card" data-card="briefings.calendar" data-card-title="Briefing calendar"><div id="briefCal"></div></section>
         <section class="card" data-card="briefings.posts"><div class="head"><h2 id="briefPostsTitle">Market-moving posts</h2></div><div id="briefPosts"></div></section>
       </div>
-      <p class="foot" id="briefFoot">NY AM briefing at 9:00 AM ET on trading days; Asia session briefing at 7:00 PM ET on the evening before each trading day; weekly recap after the week's last close.
-        Both briefs state computed facts only and are frozen when written; the NY AM brief is then graded against the session after the close. Model estimates, not trading advice. In the weekly recap, what was behind a move is measured by index weight and timing, which is not proof of cause.</p>
+      <p class="foot" id="briefFoot">Model estimates, not trading advice.<span class="note"> NY AM briefing at 9:00 AM ET on trading days; Asia session briefing at 7:00 PM ET on the evening before each trading day; weekly recap after the week's last close.
+        Both briefs state computed facts only and are frozen when written; the NY AM brief is then graded against the session after the close. In the weekly recap, what was behind a move is measured by index weight and timing, which is not proof of cause.</span></p>
     </div>
 
     <!-- NEWS -->
     <div id="newsView" hidden>
       <section class="card" data-help="macro" data-card="news.macro">
-        <div class="head"><h2>Backdrop</h2><span class="spacer"></span></div>
+        <div class="head"><h2>Backdrop</h2><span class="sub" id="macroSub"></span><span class="spacer"></span></div>
         <div id="macro" class="mc"><div class="skeleton">Loading</div></div>
       </section>
       <div class="grid2 wide-left mt-3">
         <section class="card" data-help="calendar" data-card="news.calendar">
-          <div class="head"><h2>Economic calendar</h2><span class="sub" id="newsNext"></span><span class="spacer"></span>
+          <div class="head"><h2>Economic calendar</h2><span class="spacer"></span>
             <div class="filters" id="impactF" role="tablist" aria-label="Impact"></div>
             <div class="filters" id="curF" role="tablist" aria-label="Currency"></div></div>
           <div id="hedgeLine" class="hedge-line"></div>
@@ -369,7 +375,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="lib-hero-text">
           <div class="eyebrow">INTRAQ Library</div>
           <div class="iname">Options, gamma exposure and the INTRAQ levels</div>
-          <div class="expl mt-2">26 short lessons in plain English, from what an option is to reading every level on the chart. Each has a diagram or worked example, the key points, and a quick check. No experience needed.</div>
+          <div class="expl mt-2">26 short lessons in plain English, from what an option is to reading every level on the chart.</div>
         </div>
         <div class="lib-tools">
           <div class="lib-progress"><div class="lib-bar"><i id="libBar"></i></div><span id="libCount">0 of 0 read</span></div>
@@ -449,16 +455,14 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="qt-hero" id="qtHero"><div class="skeleton">Loading</div></div>
       </section>
       <section class="card" data-help="quant_odds" data-card="quant.odds"><div class="head"><h2>Level odds</h2><span class="sub" id="qtOddsSub"></span></div><div id="qtOdds"><div class="skeleton">Loading</div></div></section>
-      <div class="qt-grid eq">
-        <section class="card" data-help="quant_vol" data-card="quant.vol"><div class="head"><h2>Vol desk</h2><span class="sub" id="qtVolSub"></span></div><div id="qtVol"><div class="skeleton">Loading</div></div></section>
-        <section class="card" data-help="quant_dist" data-card="quant.distribution"><div class="head"><h2>Distribution</h2><span class="sub" id="qtDistSub"></span></div><div id="qtDist"><div class="skeleton">Loading</div></div></section>
-      </div>
-      <section class="card" data-help="quant_edge" data-card="quant.edge"><div class="head"><h2>Edge lab</h2><span class="sub" id="qtEdgeSub"></span></div><div id="qtEdge"><div class="skeleton">Loading</div></div></section>
-      <section class="card" data-help="quant_flow" id="qtFlowCard" hidden data-card="quant.flow" data-card-site="local"><div class="head"><h2>Who bought, who sold</h2><span class="sub" id="qtFlowSub"></span></div><div id="qtFlow"><div class="skeleton">Loading</div></div></section>
-      <section class="card" data-help="quant_regime" data-card="quant.regime"><div class="head"><h2>Regime</h2><span class="sub" id="qtRegSub"></span></div><div id="qtReg"><div class="skeleton">Loading</div></div></section>
-      <section class="card" data-help="quant_risk" data-card="quant.risk"><div class="head"><h2>Risk</h2><span class="sub" id="qtRiskSub"></span></div><div id="qtRisk"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_options" data-card="quant.options"><div class="head"><h2>Options</h2><span class="sub" id="qtOptSub"></span></div><div id="qtOpt"><div class="skeleton">Loading</div></div></section>
-      <section class="card" data-help="quant_day" data-card="quant.day"><div class="head"><h2>Levels through the day</h2><span class="sub" id="qtDaySub"></span></div><div id="qtDay"><div class="skeleton">Loading</div></div></section>
+      <section class="card" data-help="quant_vol" data-card="quant.vol"><div class="head"><h2>Vol desk</h2><span class="sub" id="qtVolSub"></span></div><div id="qtVol"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_dist" data-card="quant.distribution"><div class="head"><h2>Distribution</h2><span class="sub" id="qtDistSub"></span></div><div id="qtDist"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_edge" data-card="quant.edge"><div class="head"><h2>Edge lab</h2><span class="sub" id="qtEdgeSub"></span></div><div id="qtEdge"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_flow" id="qtFlowCard" hidden data-card="quant.flow" data-card-site="local"><div class="head"><h2>Who bought, who sold</h2><span class="sub" id="qtFlowSub"></span></div><div id="qtFlow"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_regime" data-card="quant.regime"><div class="head"><h2>Volatility state</h2><span class="sub" id="qtRegSub"></span></div><div id="qtReg"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_risk" data-card="quant.risk"><div class="head"><h2>Risk</h2><span class="sub" id="qtRiskSub"></span></div><div id="qtRisk"><div class="skeleton">Loading</div></div></section>
+      <section class="card fold" data-help="quant_day" data-card="quant.day"><div class="head"><h2>Levels through the day</h2><span class="sub" id="qtDaySub"></span></div><div id="qtDay"><div class="skeleton">Loading</div></div></section>
       <div class="expl" id="qtFoot"></div>
     </div>
 
@@ -496,7 +500,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <div id="healthView" hidden>
       <section class="card" data-help="health" data-card="health.sources">
         <div class="head"><h2>Data health</h2><span class="sub" id="hlSub"></span></div>
-        <div class="expl">Every outside source the site uses. A source that fails keeps showing its last good copy, so check here when a number looks old.</div>
+        <div class="expl note">Every outside source the site uses. A source that fails keeps showing its last good copy, so check here when a number looks old.</div>
         <div class="hl-list" id="hlList"></div>
       </section>
       <section class="card" data-help="mathcheck" id="mcCard" hidden data-card="health.math-check" data-card-site="local">
@@ -521,7 +525,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
             <button class="btn" id="indCopy">Copy code</button>
             <button class="btn ghost" id="indDownload">Download .pine</button>
           </div>
-          <div class="expl" id="indNote">Always the latest version: this page reads the script every time it changes.</div>
+          <div class="expl note" id="indNote">Always the latest version: this page reads the script every time it changes.</div>
         </div>
         <div class="card" data-card="indicator.install">
           <div class="eyebrow">Install or update (about 1 minute)</div>
@@ -545,7 +549,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <button class="linkbtn" id="indCopy2">Copy</button></div>
         <div class="code" id="indCode" role="region" aria-label="Indicator source code" tabindex="0" hidden><div class="skeleton px-4">Loading</div></div>
       </section>
-      <section class="card mt-3" data-card="indicator.changes">
+      <section class="card fold mt-3" data-card="indicator.changes">
         <div class="head"><h2>Recent changes</h2></div>
         <div class="changes" id="indChanges"></div>
       </section>

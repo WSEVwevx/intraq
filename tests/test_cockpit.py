@@ -157,15 +157,14 @@ class Gauges(unittest.TestCase):
          "by_dte_bucket": {"1DTE": {"abs": 250.0}, "2-7D": {"abs": 400.0}}}
 
     def test_values(self):
-        g = run2("ckGauges(" + json.dumps(self.S) + ", -1.5)")
-        self.assertEqual([x["key"] for x in g], ["sz", "pc", "near", "hedge"])
-        self.assertAlmostEqual(g[0]["frac"], 0.5); self.assertEqual(g[0]["tone"], "neg")
-        self.assertEqual(g[1]["text"], "1.50"); self.assertAlmostEqual(g[1]["frac"], 0.75)        # |put| / call
-        self.assertEqual(g[2]["text"], "25.0%"); self.assertEqual(g[2]["label"], "1DTE share")    # 250 / 1000
-        self.assertAlmostEqual(g[3]["frac"], 0.1); self.assertEqual(g[3]["tone"], "neg")          # |net| / gross
+        g = run2("ckGauges(" + json.dumps(self.S) + ")")
+        self.assertEqual([x["key"] for x in g], ["pc", "near", "hedge"])       # σ to zero gamma is in the banner, once
+        self.assertEqual(g[0]["text"], "1.50"); self.assertAlmostEqual(g[0]["frac"], 0.75)        # |put| / call
+        self.assertEqual(g[1]["text"], "25.0%"); self.assertEqual(g[1]["label"], "1DTE share")    # 250 / 1000
+        self.assertAlmostEqual(g[2]["frac"], 0.1); self.assertEqual(g[2]["tone"], "neg")          # |net| / gross
 
     def test_missing_says_unavailable(self):
-        g = run2("ckGauges({}, null)")
+        g = run2("ckGauges({})")
         self.assertTrue(all(x["text"] == "-" and "unavailable" in x["note"] for x in g))
 
 
@@ -209,7 +208,7 @@ class Page(unittest.TestCase):
 
     def test_unavailable_says_why(self):
         self.assertIn("Unavailable: ${esc(k.why)}.", CK)
-        self.assertIn("Chart unavailable: ", CK)
+        self.assertIn('"Chart: " + offline(e)', CK)
 
 class ClockCard(unittest.TestCase):
     """The charm clock card: in the page, rendered from the mapped clock, its height reserved, its help written."""

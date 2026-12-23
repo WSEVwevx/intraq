@@ -28,7 +28,12 @@ MIN_WEEKS = 26
 TTL_S = 6 * 3600        # the report is weekly; a few checks a day catch it soon after it appears
 
 
-def label(rank: float) -> str:
+def label(rank: float, net: int = 0) -> str:
+    """The rank in words, never against the sign: a net short that is small for them is "less short", not "long"."""
+    if net < 0 and rank >= 70:
+        return "much less short than usual" if rank >= 90 else "less short than usual"
+    if net > 0 and rank <= 30:
+        return "much less long than usual" if rank <= 10 else "less long than usual"
     return ("very long for them" if rank >= 90 else "longer than usual" if rank >= 70
             else "very short for them" if rank <= 10 else "shorter than usual" if rank <= 30 else "normal range")
 
@@ -54,7 +59,7 @@ def summarize(market: str, weeks: list) -> Optional[dict]:
         net = now["nets"][g]
         rank = round(100 * sum(w["nets"][g] < net for w in past) / len(past))
         groups.append({"key": g, "name": name, "net": net, "change": net - prev["nets"][g],
-                       "pct_oi": round(100 * net / now["oi"], 1) if now["oi"] else None, "rank": rank, "label": label(rank)})
+                       "pct_oi": round(100 * net / now["oi"], 1) if now["oi"] else None, "rank": rank, "label": label(rank, net)})
     return {"market": market, "contract": CONTRACTS[market][1], "asof": now["date"], "open_interest": now["oi"], "weeks": len(past), "groups": groups}
 
 

@@ -18,7 +18,26 @@ pull request on GitHub (WSEVwevx/intraq).
   folder. Every page is marked REPLAY and nothing in it can reach the live app. The tests now open every page in a real
   browser on such a day, for NQ and ES, and fail when a card stays blank. (#331)
 
+- Alpha Ledger: a second way to read the walls, beside the first and never instead of it. "Walls held to within 5%"
+  counts a wall as held only when price never went further through it than 5% of the expected move, at any time in the
+  cash session. To 22 Dec 2 of 43 touched walls held that way (5%); plain price levels at the same distances: 13%. "Every
+  session" now shows how far price went through each wall. The rule was written down before any result
+  (`studies/wall_slip/v1.json`); no graded file changed. (#333)
+
 ### Changed
+- Every page says less. Method text now sits behind "Notes" (key D) or "?", and a test holds the words 15 pages open with
+  to today's count plus a tenth. Sample sizes and the reason a number is missing stay
+  in sight, and so do the "as of" times of the Cockpit, the headline cards and the records. (#333)
+  On the same night's data at 1920 px: Quant went from 3.5 screens to 1.6, Data health from 5.8 to 1.3, Levels from 3.2
+  to 2.4. No level and no other number changed. (#333)
+- Quant opens with Level odds, Options and Vol desk; the other six cards show their title and open on a click, and this
+  browser remembers which. Data health shows problems open on top and folds what works to one line each. (#333)
+- Bias leads with the type of day, not with "Bullish" or "Bearish", and says "No clear regime" when the other pages do
+  (or when the net gamma and price's side of zero gamma point opposite ways).
+  The direction lean is still there, in normal size, beside its record (4 of 12 calls right for NQ to 22 Dec). (#333)
+- No text on the site says a level holds, slows or pulls price any more, because the record has not shown it. One name for
+  the unclear state on every page: "No clear regime", in grey (it was also "Balanced", "~GAMMA" and "indeterminate"). The
+  TradingView script is unchanged and still has its old words. (#333)
 - The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
   for 176 updates, so two copies of the app could not be told apart. (#332)
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
@@ -35,6 +54,21 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- ES overnight: its expected move counts only the rest of the day while NQ's covers the whole day. The Levels, Cockpit and
+  Bias pages now say so beside the number. The number itself is unchanged. (#333)
+- When one source failed, its page could throw an error (Indicator), show nine empty cards (Alpha Ledger) or lose the last
+  good copy (News, Posts). Now the good copy stays and the card says its last refresh failed; the macro cards, Alpha Ledger
+  and Briefings kept an old copy without a word before. (#333)
+- With no calendar, News said "No events this week" and the Cockpit "0 high-impact releases". Both, and the plan on Levels,
+  now say the calendar is unavailable. (#333)
+- A failed card said "Showing the 1:48 AM ET numbers" with nothing to show. Only the levels' own banner says that now. (#333)
+- Alpha Ledger: "Sessions graded live" gave the date of the first rebuilt session (21 Oct); it now gives the first live one,
+  27 Oct for NQ. (#333)
+- Big trader positioning called a net short "very long for them" when it was only smaller than usual. (#333)
+- The Cockpit threw an error in the first moments after a start, before the first levels. (#333)
+- Live table, "Key levels": the price row was squashed at the bottom; it is back in its place between the levels. (#333)
+- Cockpit with both markets side by side showed "+γ" in blue for a market with no clear regime. (#333)
+- The clock said "Globex · Asia" from the 4 PM close to 5 PM ET; it now says "after the close". (#333)
 - The price tape's change for SPX, the Dow, the Russell and the VIX was wrong in the evening of 22 Dec (SPX +0.23%, really
   -0.42%): Yahoo's "previous close" was still Friday's. The tape now takes the close of the trading day before from
   Yahoo's daily bars, and shows a dash when that close is missing. No level used it. (#332)

@@ -130,10 +130,9 @@ class Build(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    def test_the_tooltip_and_the_count_show_the_sources(self):
+    def test_the_tooltip_shows_the_source(self):
         js = (Path(__file__).resolve().parents[1] / "dashboard/assets/app.js").read_text(encoding="utf-8")
         self.assertIn("const from = col.src ? ` · ${esc(col.src)}` : \"\";", js)
-        self.assertIn("from this PC, ${k.hosted} from the hosted build", js)
 
 
 if __name__ == "__main__":

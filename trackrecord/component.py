@@ -458,7 +458,7 @@ class TrackRecordComponent:
         path = (self.cache_dir or self.dir) / "backtest.json"
         cached = self._read(path)
         now = self.clock()
-        if cached and "strategy_lab" not in cached and all("levels" in m for m in cached["markets"].values()) and now - datetime.fromisoformat(cached["built"]) < BACKTEST_MAX_AGE:
+        if cached and "strategy_lab" not in cached and all("slip_levels" in m for m in cached["markets"].values()) and now - datetime.fromisoformat(cached["built"]) < BACKTEST_MAX_AGE:
             return cached                                       # (an old cache that still holds the removed strategy lab is rebuilt)
         today = now.astimezone(NY).date()
         final = today.isoformat() if now >= self.session_close(today) + timedelta(minutes=20) else (today - timedelta(days=1)).isoformat()

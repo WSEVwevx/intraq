@@ -42,7 +42,7 @@ class Headline(unittest.TestCase):
         self.assertIn("return `${what} ${num(s.ref_price, 2)} ${conv}, not the live futures price`;", JS)
         self.assertIn('<div class="lvh-sub">${refSub(s, w, mp)}</div>', JS)
         self.assertNotIn('w.result.mapped ? "futures" : esc(w.source)', JS)
-        self.assertIn('<b class="ld-chip now">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span>', JS)
+        self.assertIn('<b class="ld-chip px">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span>', JS)
 
 
 class MissingLevels(unittest.TestCase):

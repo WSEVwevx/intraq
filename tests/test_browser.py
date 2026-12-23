@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tests import replay_fixture
 from tests.browser import Browser, find
-from tests.page_look import PAGES, go, problems
+from tests.page_look import PAGES, WORDS, go, look, problems, shut_folds
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
@@ -69,6 +69,49 @@ class EveryPage(unittest.TestCase):
         self.assertEqual(b.errors, [])
         row = next(r for r in MAIN.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
         self.assertEqual((row["status"], row["detail"]), ("ok", "no script error today"))
+
+    def test_the_cards_that_carry_the_levels_say_their_time_with_notes_off(self):
+        """23 Dec 2026: shortening the pages took the "as of" off four of them; in a Sandbox tile nothing else gives it."""
+        b = open_page(MAIN)
+        self.assertFalse(b.js("document.body.classList.contains('notes')"))
+        for page, cards in {"cockpit": ("banner", "field-ladder", "gauges", "charm-clock"), "levels": ("plan",), "bias": ("verdict", "scenarios"),
+                            "heatmap": ("heatmap",)}.items():
+            look(b, page)
+            for c in cards:
+                self.assertRegex(b.js(f"document.querySelector('[data-card=\"{page}.{c}\"]').innerText"), r"\d:\d\d\s?[AP]M", f"{page}.{c}")
+
+    def test_no_page_grows_wordy(self):
+        """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
+        2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
+        size, an "as of" time or the reason a number is missing is never the thing to cut."""
+        cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+               "backtest": 428, "quant": 109, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 136,
+               "past levels": 179}
+        b, words = open_page(MAIN), {}
+        shut_folds(b)
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            for p in cut:
+                look(b, p)
+                words[p] = max(words.get(p, 0), b.js(WORDS))
+        self.assertEqual({p: (n, "limit", round(cut[p] * 1.1)) for p, n in words.items() if n > cut[p] * 1.1}, {})
+        self.assertEqual([p for p, n in words.items() if n < 40], [])       # an empty page is not a short one
+
+    def test_a_folded_card_opens_and_stays_open(self):
+        b = open_page(MAIN)
+        shut_folds(b)
+        go(b, "quant")
+        card = "document.querySelector('[data-card=\"quant.risk\"]')"
+        body = f"!!{card}.querySelector('#qtRisk').getClientRects().length"
+        self.assertFalse(b.js(body))
+        self.assertLess(b.js(f"{card}.getBoundingClientRect().height"), 80)       # no blank space kept for what is shut
+        b.js(f"{card}.querySelector('h2').click(), true")
+        self.assertTrue(b.js(body))
+        open_page(MAIN)
+        go(b, "quant")
+        self.assertTrue(b.js(body))                                               # this browser remembers it
+        self.assertEqual(b.js(f"{card}.querySelector('.foldbtn').getAttribute('aria-expanded')"), "true")
+        shut_folds(b)
 
     def test_no_page_is_wider_than_the_window_in_dark_or_light(self):
         b, bad = open_page(MAIN), []
@@ -171,6 +214,82 @@ class WhenThingsFail(unittest.TestCase):
         self.assertIn("not part of a replay", b.js("document.querySelector('#briefLead').textContent"))
         go(b, "screener")
         b.wait("document.querySelector('#drvRows').textContent.includes('Yahoo gave no stock prices')")
+
+    def test_each_source_failing_alone_leaves_no_blank_card_and_no_error(self):
+        """23 Dec 2026: an error answer was taken for data. The indicator page threw, the Alpha Ledger showed nine empty
+        cards and a failed news or macro refresh wiped the good copy off the screen."""
+        b = BROWSER
+        hurt = {"news": "news", "macro": "news", "posts": "news", "indicator": "indicator", "briefings": "briefings",
+                "alpha-ledger": "track", "archive": "backtest", "studies": "backtest", "sources": "health", "quotes": "cockpit"}
+        # every card in sight has words besides its title, or a drawing, or its reason in the title row
+        blank = """(() => { const v = document.querySelector("[id$=View]:not([hidden])");
+          return [...v.querySelectorAll("[data-card]")].filter(c => c.getClientRects().length && c.innerText.trim() && !c.matches(".fold:not(.open)"))
+            .filter(c => { const h = c.querySelector(".head h2, .eyebrow"), t = c.innerText.replace(h ? h.innerText : "", "").replace("?", "").trim();
+              return /NaN|undefined/.test(c.innerText) || t.length < 3 && c.querySelectorAll("svg *, canvas").length < 3; }).map(c => c.dataset.card); })()"""
+        for route, page in hurt.items():
+            with self.subTest(route):
+                open_page(MAIN, b)
+                b.js(f"(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/{route}') ? Promise.resolve(new Response('{{\"error\": \"x\"}}', {{status: 500}})) : asked(u), true)")
+                b.js("news = macro = posts = ind = brief = trk = studies = sources = null, indShown = null, true")
+                n = len(b.errors)
+                go(b, page)
+                b.js("Promise.all([loadNews(), loadPosts(), loadIndicator(), loadBriefings(), loadTrack(), loadSources(), loadQuotes()]).then(() => true)")
+                look(b, page)
+                self.assertEqual(b.errors[n:], [])
+                self.assertEqual(b.js(blank), [])
+
+    def test_no_page_throws_before_the_first_levels_or_with_one_market_missing(self):
+        """23 Dec 2026: the Cockpit threw in the minute before the first calculation, seen only on a full day's replay."""
+        for gone in ("true", "x.market === 'ES'"):
+            with self.subTest(gone):
+                b = open_page(MAIN)
+                b.js(f"(window.asked = window.fetch, window.fetch = async u => {{ const r = await asked(u); if(!String(u).startsWith('/api/all')) return r; "
+                     f"const d = await r.json(); for(const x of d.workers) if({gone}) x.result = null; return new Response(JSON.stringify(d), {{status: 200}}); }}, load().then(() => true))")
+                n = len(b.errors)
+                for m in ("NQ", "ES"):
+                    b.js(f"setMarket('{m}'), true")
+                    for p in PAGES[:-1]:
+                        go(b, p)
+                        b.js("render(), true")
+                self.assertEqual(b.errors[n:], [])
+
+    def test_a_failed_refresh_keeps_the_good_copy_and_says_so(self):
+        b = open_page(MAIN)
+        go(b, "news")
+        b.js("loadNews().then(() => true)")
+        rows = b.js("news.events.length")
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/news') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), loadNews().then(() => true))")
+        self.assertEqual(b.js("news.events.length"), rows)
+        self.assertIn("HTTP 500", b.js("document.querySelector('#newsFoot').textContent"))
+
+    def test_a_missing_calendar_is_never_a_quiet_day(self):
+        b = open_page(MAIN)
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/news') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), news = null, loadNews().then(() => true))")
+        for page, where in (("news", "#news"), ("cockpit", "#ckRib"), ("levels", "#planCard")):
+            with self.subTest(page):
+                go(b, page)
+                b.js("render(), true")
+                b.wait(f"/calendar unavailable/i.test(document.querySelector('{where}').textContent)")
+                self.assertNotIn("0 high-impact", b.js(f"document.querySelector('{where}').textContent"))
+        self.assertNotIn("Showing the", b.js("document.querySelector('#news').textContent + document.querySelector('#newsFoot').textContent"))
+
+    def test_every_kept_copy_says_its_last_refresh_failed(self):
+        b = open_page(MAIN)
+        kept = {"macro": ("news", "loadMacro", "#macroSub", "#macro"), "alpha-ledger": ("track", "loadTrack", "#trkAsof", "#trkScore"),
+                "briefings": ("briefings", "loadBriefings", "#briefMeta", "#briefTitle")}
+        b.js("(window.asked = window.fetch, true)")
+        for route, (page, load, says, holds) in kept.items():
+            with self.subTest(route):
+                b.js("(window.fetch = asked, true)")
+                go(b, page)
+                b.js(f"{load}().then(() => true)")
+                before = b.js(f"document.querySelector('{holds}').textContent")
+                self.assertNotIn("refresh failed", b.js(f"document.querySelector('{says}').textContent"))
+                b.js(f"(window.fetch = u => String(u).startsWith('/api/{route}') ? Promise.resolve(new Response('{{}}', {{status: 500}})) : asked(u), {load}().then(() => true))")
+                self.assertIn("last refresh failed", b.js(f"document.querySelector('{says}').textContent"))
+                self.assertEqual(b.js(f"document.querySelector('{holds}').textContent"), before)
+                b.js(f"(window.fetch = asked, {load}().then(() => true))")
+                self.assertNotIn("refresh failed", b.js(f"document.querySelector('{says}').textContent"))
 
     def test_a_dead_service_is_said_and_the_last_numbers_stay(self):
         s = replay_fixture.Server(DAY, "--start", "09:55")

@@ -116,7 +116,7 @@ class BriefRows(unittest.TestCase):
         p = {"cftc": {"asof": "2026-12-16", "weeks": 156, "groups": [{"name": "Leveraged funds", "net": -176284, "change": 17907, "rank": 92}]},
              "zero_dte": {"day": "2026-12-21", "through": "2027-02-01", "rows": [{"root": "SPX", "volume": 4870606, "share": .7776}]}}
         h = self.js(f"briefPos({json.dumps(p)})")
-        for part in ("−176,284", "+17,907 wk · 92nd pct", "left:92%", "width:77.8%", "78%", "of 4.9M", "expiries through 2027-02-01 (Tradier)"):
+        for part in ("−176,284", "+17,907 wk · 92nd pct", "left:92%", "width:77.8%", "78%", "of 4.9M", "expiries to 2027-02-01"):
             self.assertIn(part, h)
         h = self.js(f"briefPos({json.dumps({'cftc': {'why': 'HTTP 500'}, 'zero_dte': {'day': 'd', 'why': 'no chain'}})})")
         self.assertIn("CFTC report unavailable: HTTP 500", h)

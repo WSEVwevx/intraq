@@ -17,7 +17,8 @@ class InlineStyles(unittest.TestCase):
         # +2: a brief's positioning bars, their width and position in %, and the live figures' label colour, that of the line
         # each one names (21 Dec 2026)
         # +2: the Alpha Ledger's strip: its number of days, and how many days each option chain spans (21 Dec 2026)
-        self.assertLessEqual(len(lines), 68, "a new inline style: use a class in terminal.css unless the value is data")
+        # +1: the Bias headline's colour, that of the gamma side it names (23 Dec 2026)
+        self.assertLessEqual(len(lines), 69, "a new inline style: use a class in terminal.css unless the value is data")
 
     def test_no_static_colour_or_display_toggle(self):
         self.assertNotRegex(JS, r'style="color:var\(--[a-z0-9]+\)"')         # a fixed colour is a class

@@ -99,7 +99,7 @@ a{color:var(--ink2)}
 .tk .px{color:var(--ink);font-weight:600}
 .tk .rg{font-weight:700;padding:1px 6px;border-radius:var(--r-2);font-size:var(--fs-xs)}
 .tk .rg.POSITIVE{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)} .tk .rg.NEGATIVE{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
-.tk .rg.INDETERMINATE{color:var(--zg);background:color-mix(in srgb,var(--zg) 10%,transparent)}
+.tk .rg.INDETERMINATE{color:var(--ink3);background:color-mix(in srgb,var(--ink3) 12%,transparent)}
 .tk em{font-style:normal;color:var(--ink4)} .tk b{font-weight:600;color:var(--ink2)}
 /* a narrow desktop window: both markets fit the strip (sweep L4, 13 Dec 2026: at 900 px ES's PW, EM and NET ran past the
    right edge, 1096 px of strip in 900); NET is on the Levels page */
@@ -154,6 +154,7 @@ a{color:var(--ink2)}
 #backtestView[data-part=past] #pastesCard{margin-top:0}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
+#trackView.nodata .card:not(.trk-hero){display:none}   /* the record did not load: the top card says why, once */
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
 .booting .area{visibility:hidden}
 /* the top bar's text arrives after the first paint: room for the usual widest clock and paste date, so nothing beside them moves */
@@ -174,6 +175,12 @@ a{color:var(--ink2)}
 .hl-list{margin-top:10px;display:grid}
 .hl-row{display:grid;grid-template-columns:14px minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.6fr);gap:var(--sp-3);align-items:start;padding:11px 2px;border-top:1px solid var(--line)}
 .hl-row .dot{margin-top:5px}
+.hl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--sp-7);align-items:start;border-top:1px solid var(--line);padding-top:var(--sp-1)}
+.hl-d>summary{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;cursor:pointer;list-style:none;font-size:var(--fs-base)}.hl-d>summary::-webkit-details-marker{display:none}
+.hl-d>summary b{font-weight:500;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hl-d>summary span{margin-left:auto;color:var(--ink3);font-size:var(--fs-sm);white-space:nowrap}
+.hl-d>summary:hover b{text-decoration:underline}.hl-d[open]{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:var(--sp-2)}.hl-d[open]>summary span{margin-left:var(--sp-2)}
+.hl-d .hl-msg{padding-left:var(--sp-5)}.hl-d .hl-msg span{display:block;color:var(--ink3);font-size:var(--fs-sm)}
+@media(max-width:1200px){.hl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hl-row b{display:block;color:var(--ink);font-size:var(--fs-base)}
 .hl-row span{display:block;color:var(--ink3);font-size:var(--fs-sm);margin-top:2px;overflow-wrap:anywhere}
 .hl-msg{color:var(--ink2);font-size:var(--fs-base);line-height:1.5;overflow-wrap:anywhere}
@@ -474,15 +481,14 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .cl .lc{padding-right:var(--sp-5);color:var(--code-ink)}
 .tk-c{color:var(--code-c);font-style:italic}.tk-s{color:var(--code-s)}.tk-n{color:var(--code-n)}.tk-k{color:var(--code-k)}.tk-f{color:var(--code-f)}.tk-ns{color:var(--code-ns)}
 .changes{display:grid}
-.change{display:grid;grid-template-columns:auto 1fr auto;gap:var(--sp-3);align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-base)}
+.change{display:grid;grid-template-columns:1fr auto;gap:var(--sp-3);align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-base)}
 .change:last-child{border-bottom:0}
-.change code{font:var(--fs-sm) var(--mono);color:var(--ink3)}
 .change .when{font:var(--fs-sm) var(--mono);color:var(--ink3);white-space:nowrap}
 
 /* ---------------------------------------------------------------- library */
 .lib-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:end;margin-top:6px;}
 .lib-tools{display:grid;gap:10px;justify-items:stretch}
-.lib-progress{display:flex;align-items:center;gap:10px;font:600 var(--fs-sm) var(--mono);color:var(--ink3)}
+.lib-progress{padding-right:var(--sp-7);display:flex;align-items:center;gap:10px;font:600 var(--fs-sm) var(--mono);color:var(--ink3)}
 .lib-bar{flex:1;height:6px;border-radius:var(--r-1);background:var(--panel2);overflow:hidden;border:1px solid var(--line)}
 .lib-bar i{display:block;height:100%;width:0;background:var(--pos);border-radius:var(--r-1);transition:width var(--t-slow) var(--ease)}
 .lib-search{background:var(--page);border:1px solid var(--line2);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--ink);font:inherit;font-size:var(--fs-base);outline:0}
@@ -541,7 +547,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 /* Levels page: today's plan and the change feed */
 .plan-row{margin-top:var(--sp-3)}
 /* cards side by side end on one line (sweep L8, 13 Dec 2026: the Plan card 588 px beside a 435 px Level map); content stays at the top */
-.grid2.eq,.qt-grid.eq{align-items:stretch}
+.grid2.eq{align-items:stretch}.grid2.eq>.stack{grid-template-rows:auto 1fr;min-width:0}
 /* small layout helpers (instead of inline styles): spacing on the 4 px scale, legend swatches by meaning */
 .mt-2{margin-top:var(--sp-2)}.mt-3{margin-top:var(--sp-3)}.mb-0{margin-bottom:0}.mb-2{margin-bottom:var(--sp-2)}.ml-2{margin-left:var(--sp-2)}.px-4{padding-left:var(--sp-4);padding-right:var(--sp-4)}.ox-auto{overflow-x:auto}
 .acc-pos{--accent:var(--pos)}
@@ -550,6 +556,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .sw.ln{height:2px}.sw.ln3{height:3px}.sw.cone{height:10px;opacity:.35}
 /* Levels: the headline row (no card), the level map, the folded detail */
 .lv-head{display:flex;align-items:flex-end;gap:var(--sp-3) var(--sp-8);flex-wrap:wrap;margin:var(--sp-2) 0 var(--sp-4);min-height:160px}
+@media(min-width:1340px){.lv-head{min-height:92px}}      /* one row */
 .lv-head .eyebrow{white-space:nowrap}
 .lvh-big{font:600 var(--fs-x3)/1.1 var(--mono);letter-spacing:-.02em;margin-top:var(--sp-1);white-space:nowrap}
 .src-badge{display:inline-block;margin-top:var(--sp-1);padding:2px var(--sp-2);border:1px solid var(--line2);border-radius:var(--r-1);font:500 var(--fs-xs) var(--mono);color:var(--ink2);white-space:normal}
@@ -615,11 +622,14 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .plan-sc em{font-style:normal;font:700 var(--fs-xs) var(--mono);color:var(--ink2);text-transform:uppercase;letter-spacing:.08em}
 .plan-ev{display:flex;flex-wrap:wrap;gap:6px var(--sp-3);align-items:baseline;margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2)}
 .plan-ev .eyebrow{width:100%}.plan-ev .hi{color:var(--bad-fg)}
-.plan-near{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0;font-size:var(--fs-sm)}.plan-near>div{display:grid;grid-template-columns:56px 1fr 90px minmax(0,1.2fr);gap:var(--sp-3);padding:var(--sp-1) var(--sp-2)}.plan-near>div .m:nth-child(3){text-align:right;color:var(--ink3)}.plan-near .hit{color:var(--ink3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plan-near .here{background:var(--raise);border-radius:var(--r-2)}
+#levelsView .plan-kv{display:none}html.embed #levelsView .plan-kv{display:grid}   /* a tile stands alone; on the page the headline and the key levels say these */
+.plan-near{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0;font-size:var(--fs-sm)}.plan-near>div{display:grid;grid-template-columns:120px 1fr 90px minmax(0,1.6fr);gap:var(--sp-3);padding:var(--sp-1) var(--sp-2)}.plan-near>div .m:nth-child(3){text-align:right;color:var(--ink3)}.plan-near .hit{color:var(--ink3);text-align:right}.plan-near .here{background:var(--raise);border-radius:var(--r-2)}
 .chg{display:grid;gap:0;max-height:360px;overflow:auto}
 .chg-open{display:flex;flex-wrap:wrap;gap:var(--sp-1) 14px;padding:0 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font-size:var(--fs-base);color:var(--ink3)}
 .chg-open .eyebrow{width:100%}.chg-open b{color:var(--ink)}
 .chg-row{display:grid;grid-template-columns:64px 92px 1fr auto;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:var(--fs-base);align-items:baseline}
+#chgFeed .chg-row{grid-template-columns:104px 92px 260px 56px minmax(0,1fr)}#chgFeed .chg-row .t{white-space:nowrap}#chgFeed .chg-row .chg-why{grid-column:auto;margin-top:0}
+@media(max-width:1200px){#chgFeed .chg-row{grid-template-columns:104px 92px 1fr auto}#chgFeed .chg-row .chg-why{grid-column:2/-1;margin-top:-4px}}
 .chg-row .t{color:var(--ink3)}.chg-row b{font-weight:650}
 .chg-row .good{color:var(--good)}.chg-row .bad{color:var(--bad)}
 .chg-row .chg-why{grid-column:2/-1;color:var(--ink3);font-size:var(--fs-sm);line-height:1.45;margin-top:-4px}
@@ -775,7 +785,8 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .ld-lv{display:flex;gap:3px;justify-content:flex-end;overflow:hidden;white-space:nowrap}
 .ld-chip{font:700 var(--fs-xs) var(--mono);padding:1px 5px;border-radius:var(--r-2);border:1px solid currentColor;line-height:1.35}
 .ld-chip.pos{color:var(--pos)}.ld-chip.neg{color:var(--neg)}.ld-chip.zg{color:var(--zg)}.ld-chip.ag{color:var(--oi)}.ld-chip.em{color:var(--em)}
-.ld-chip.now{color:var(--page);background:var(--ink);border-color:var(--ink)}
+.ld-pxr{background:var(--panel2)}#ldPrice>.eyebrow{padding-right:var(--sp-7)}
+.ld-chip.px{color:var(--page);background:var(--ink);border-color:var(--ink)}
 .ld-tip{white-space:normal;max-width:360px}
 .ld-side{display:grid;gap:var(--sp-3)}
 .ld-cards{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:10px}
@@ -940,7 +951,7 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 }
 
 /* ---------------------------------------------------------------- notes (the long helper lines under numbers) */
-body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder .desc{display:none}
+body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:none}
 .side .notes-btn{margin-top:2px}
 .side .notes-btn[aria-pressed="true"]{color:var(--ink)}
 
@@ -1024,7 +1035,8 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}
 .ck-gap.neg.g1{background:color-mix(in srgb,var(--neg) 20%,transparent)}.ck-gap.neg.g2{background:color-mix(in srgb,var(--neg) 40%,transparent)}.ck-gap.neg.g3,.ck-gap.neg.g4{background:color-mix(in srgb,var(--neg) 65%,transparent)}
 .ck-hm{height:520px;min-height:0}
-.ck-zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)}
+.ck-zones{display:grid;gap:var(--sp-2)}
+.term:has(#cockpitView:not([hidden])) .chip-ev{display:none}   /* the banner has the next release */
 .ck-zones>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);border:1px solid var(--line2);font-size:var(--fs-base)}
 .ck-zones>div.here{background:var(--raise);box-shadow:inset 3px 0 0 var(--ink3)}.ck-zones em{font-style:normal;font-weight:600;color:var(--ink)}
 .ck-main{grid-template-columns:380px minmax(0,1fr) 260px}
@@ -1041,8 +1053,9 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ck-rib-ctl{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}.ck-rib-ctl input{flex:1;min-width:200px;accent-color:var(--pos)}
 .ck-badge{position:sticky;top:0;z-index:20;width:fit-content;margin:0 auto var(--sp-2);padding:var(--sp-1) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-1);background:var(--panel);color:var(--warn);font-family:var(--mono);font-size:var(--fs-sm);letter-spacing:.12em}
 .ck-badge[hidden]{display:none}
-.ck-low{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--sp-3)}
-.ck-chg{display:grid;grid-template-columns:72px 96px minmax(0,1fr) 56px;gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}
+.ck-low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
+.ck-lad,.ck-gau{display:flex;flex-direction:column}#ckLad,.ck-gs{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}   /* the rows fill the height beside the chart */
+.ck-chg{display:grid;grid-template-columns:104px 96px minmax(0,1fr) 56px;gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}
 .ck-chgc #ckChg{max-height:240px;overflow-y:auto}
 .ck-mcw{display:none}
 .ck.ck-mc .ck-mcw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
@@ -1052,7 +1065,7 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
 @media(max-width:1600px){.ck-main{grid-template-columns:340px minmax(0,1fr)}.ck-gau{grid-column:1/-1;order:-1}.ck-gs{flex-direction:row;flex-wrap:wrap}.ck-g{flex:1;min-width:180px;border-bottom:0}}
 @media(max-width:1100px){.ck-main,.ck.ck-focus .ck-main{grid-template-columns:1fr}.ck-gau{order:0}.ck-low{grid-template-columns:1fr}}
-@media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-zones{grid-template-columns:repeat(2,minmax(0,1fr))}.ck-ev{margin-left:0;text-align:left}}
+@media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-ev{margin-left:0;text-align:left}}
 /* SETTINGS: one choice per row, each a radio button with a small swatch of the look */
 .ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
@@ -1078,6 +1091,9 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .chs{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}.chs-i{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);cursor:pointer}.chs-i input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line2);border-radius:var(--r-1);background:none;cursor:pointer}.chs-i select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-1);padding:0 var(--sp-1)}
 .bv-rec{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}.bv-rec.c-warn{color:var(--warn)}
 /* Quant desk (notes/prompts/quant.md §8): key numbers first; glow and motion only in the Holo look, never while idle */
+.card.fold:not(.open)>:not(.head){display:none!important}.card.fold:not(.open){min-height:0!important}.card.fold:not(.open)>.head{margin-bottom:0;padding-bottom:0;border-bottom:0}
+.card.fold>.head h2{cursor:pointer}.foldbtn{flex:none;width:20px;height:20px;padding:0;border:0;background:none;color:var(--ink2);font:600 var(--fs-md)/1 var(--mono);cursor:pointer}
+.foldbtn::before{content:"+"}.card.open>.head .foldbtn::before{content:"\2212"}html.embed .foldbtn{display:none}html.embed .card.fold>.head h2{cursor:auto}
 .qt-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-3)}
 .qt-k{min-width:0;padding:var(--sp-2) 0}
 .qt-lab{font:600 var(--fs-xs) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
@@ -1089,8 +1105,6 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-dim{color:var(--ink3);font-weight:400}
 .qt-na{color:var(--ink3);padding:var(--sp-2) 0}
 :root[data-ui="holo"] .qt-new{animation:fade-in var(--t-slow) var(--ease-out)}      /* a changed number only; the tokens go to 0 with reduced motion */
-.qt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
-@media(min-width:1300px){.qt-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 .qt-tbl{width:100%;border-collapse:collapse;font:var(--fs-sm) var(--mono);font-variant-numeric:tabular-nums}
 .qt-tbl th{font:600 var(--fs-xs) var(--mono);color:var(--ink3);text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line2);white-space:nowrap}
 .qt-tbl td{text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line);white-space:nowrap}

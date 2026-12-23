@@ -41,7 +41,7 @@ window.GEX_LIBRARY = (() => {
       <line x1="210" y1="8" x2="210" y2="182" stroke="var(--line2)"/>
       <text x="105" y="50" text-anchor="middle">price rises ↑</text><text x="105" y="72" text-anchor="middle" style="fill:var(--pos)">dealers SELL to re-hedge</text>
       <text x="105" y="112" text-anchor="middle">price falls ↓</text><text x="105" y="134" text-anchor="middle" style="fill:var(--pos)">dealers BUY to re-hedge</text>
-      <text x="105" y="170" text-anchor="middle" style="fill:var(--ink)">= pushes AGAINST the move (calm)</text>
+      <text x="105" y="170" text-anchor="middle" style="fill:var(--ink)">= leans AGAINST the move</text>
       <text x="315" y="50" text-anchor="middle">price rises ↑</text><text x="315" y="72" text-anchor="middle" style="fill:var(--neg)">dealers BUY to re-hedge</text>
       <text x="315" y="112" text-anchor="middle">price falls ↓</text><text x="315" y="134" text-anchor="middle" style="fill:var(--neg)">dealers SELL to re-hedge</text>
       <text x="315" y="170" text-anchor="middle" style="fill:var(--ink)">= pushes WITH the move (fast)</text></svg>`,
@@ -50,7 +50,7 @@ window.GEX_LIBRARY = (() => {
       <path d="M40,130 C140,128 190,100 230,80 S330,30 400,26" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
       <path d="M40,80 L40,130 C140,128 190,100 230,80 Z" fill="rgba(217,89,38,.25)"/><path d="M230,80 C270,60 330,30 400,26 L400,80 Z" fill="rgba(57,135,229,.25)"/>
       <line x1="230" y1="10" x2="230" y2="${H - 30}" stroke="var(--zg)" stroke-dasharray="4 3"/><text x="234" y="${H - 36}">zero gamma</text>
-      <text x="60" y="112" style="fill:var(--neg)">below: moves get faster</text><text x="282" y="64" style="fill:var(--pos)">above: moves get calmer</text></svg>`,
+      <text x="60" y="112" style="fill:var(--neg)">below: follows moves</text><text x="282" y="64" style="fill:var(--pos)">above: leans against</text></svg>`,
     walls: () => `<svg viewBox="0 0 ${W} 180">
       ${[[30, 10, "n"], [45, 18, "n"], [60, 52, "n"], [75, 24, "n"], [90, 14, "n"], [105, 8, "p"], [120, 16, "p"], [135, 60, "p"], [150, 30, "p"], [165, 12, "p"]].map(([y, w, s]) =>
         `<rect x="${s === "p" ? 210 : 210 - w * 2.6}" y="${180 - y - 6}" width="${w * 2.6}" height="10" rx="2" fill="${s === "p" ? "var(--pos)" : "var(--neg)"}" opacity=".85"/>`).join("")}
@@ -66,8 +66,8 @@ window.GEX_LIBRARY = (() => {
       <rect x="40" y="14" width="300" height="38" fill="var(--pos)" opacity=".12"/><rect x="40" y="52" width="300" height="48" fill="var(--pos)" opacity=".26"/>
       <rect x="40" y="100" width="300" height="46" fill="var(--neg)" opacity=".26"/><rect x="40" y="146" width="300" height="40" fill="var(--neg)" opacity=".12"/>
       ${[[14, "C2", "var(--pos)"], [52, "C1", "var(--pos)"], [100, "flip", "var(--zg)"], [146, "P1", "var(--neg)"], [186, "P2", "var(--neg)"]].map(([y, t, c]) => `<line x1="40" y1="${y}" x2="340" y2="${y}" stroke="${c}" stroke-width="1.5"/><text x="346" y="${y + 4}" style="fill:${c}">${t}</text>`).join("")}
-      <text x="50" y="37">Positive Gamma Extension Zone</text><text x="50" y="80">Positive Gamma Zone: hedging dampens moves</text>
-      <text x="50" y="127">Negative Gamma Zone: hedging adds to moves</text><text x="50" y="170">Negative Gamma Extension Zone</text></svg>`,
+      <text x="50" y="37">Positive Gamma Extension Zone</text><text x="50" y="80">Positive Gamma Zone: hedging leans against moves</text>
+      <text x="50" y="127">Negative Gamma Zone: hedging follows moves</text><text x="50" y="170">Negative Gamma Extension Zone</text></svg>`,
     term: () => `<svg viewBox="0 0 ${W} ${H}">${axes("days to expiration →", "implied vol")}
       <polyline fill="none" stroke="var(--pos)" stroke-width="2.5" points="50,110 120,96 200,84 300,74 400,68"/><text x="300" y="62" style="fill:var(--pos)">normal: upward</text>
       <polyline fill="none" stroke="var(--neg)" stroke-width="2.5" points="50,30 120,52 200,66 300,74 400,78"/><text x="60" y="24" style="fill:var(--neg)">stress: inverted</text></svg>`,
@@ -144,12 +144,12 @@ window.GEX_LIBRARY = (() => {
     L({id: "positive-negative-gamma", chapter: "dealers", title: "Positive and negative gamma", minutes: 4,
       oneLiner: "Long gamma makes dealers trade against price moves; short gamma makes them trade with them.",
       body: `<p>Whether dealers <b>own</b> gamma (long options) or <b>owe</b> it (short options) reverses the direction of their hedging:</p>{{d:hedging}}
-        <p><b>Long gamma (positive):</b> as price rises, the dealer's position becomes longer, so the dealer sells; as price falls, it becomes shorter, so the dealer buys. Hedging leans <b>against</b> the move, which tends to dampen volatility and keep price in a range.</p>
-        <p><b>Short gamma (negative):</b> the reverse. The dealer buys as price rises and sells as it falls. Hedging moves <b>with</b> the price, which tends to extend moves. Many of the largest daily moves occur in negative gamma.</p>`,
-      points: ["Positive gamma: dealers buy dips and sell rallies (dampening).", "Negative gamma: dealers sell weakness and buy strength (amplifying).", "The regime describes tendencies, not certainties."],
-      example: `Positive gamma: ES rallies 20 points, dealer selling meets the rally and it fades. Negative gamma: ES breaks 30 points lower, dealers sell futures to re-hedge, and the decline extends.`,
+        <p><b>Long gamma (positive):</b> as price rises, the dealer's position becomes longer, so the dealer sells; as price falls, it becomes shorter, so the dealer buys. Hedging leans <b>against</b> the move.</p>
+        <p><b>Short gamma (negative):</b> the reverse. The dealer buys as price rises and sells as it falls. Hedging moves <b>with</b> the price.</p><p>That is the mechanism. Whether it really makes days calmer or wilder is a question for a record: the Alpha Ledger counts it, and it is still too short to say.</p>`,
+      points: ["Positive gamma: in the model, dealers buy dips and sell rallies.", "Negative gamma: in the model, dealers sell weakness and buy strength.", "The regime describes tendencies, not certainties."],
+      example: `Positive gamma: ES rallies 20 points and dealers sell futures to re-hedge. Negative gamma: ES drops 30 points and dealers sell futures too, this time with the move.`,
       gex: ["levels", "The regime card on the Levels page shows which side the market is on"],
-      quiz: {q: "Dealers are short gamma and price falls. What do they do?", choices: ["Buy, slowing the decline", "Sell, adding to the decline", "Nothing"], answer: 1, why: "Short gamma leaves dealers longer as price falls, so they sell to re-hedge, adding to the move."}}),
+      quiz: {q: "Dealers are short gamma and price falls. What do they do?", choices: ["Buy, against the decline", "Sell, with the decline", "Nothing"], answer: 1, why: "Short gamma leaves dealers longer as price falls, so they sell to re-hedge, with the move."}}),
     L({id: "vanna-charm", chapter: "dealers", title: "Vanna and charm", minutes: 4,
       oneLiner: "Delta also changes when implied volatility moves (vanna) and as time passes (charm), creating hedging flows without any price move.",
       body: `<ul><li><b>Vanna</b> is the change in delta when <b>implied volatility</b> changes. With the usual positioning (customers long puts, dealers short them), a drop in implied volatility, such as after a Fed decision or CPI, shrinks put deltas and leaves dealers over-hedged; unwinding that hedge means <b>buying</b>. A rise in implied volatility works the other way.</li>
@@ -164,28 +164,28 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "The sum of every option's gamma, in dollars: how much dealers would trade for a 1% move.",
       body: `<p>For each option, GEX = <b>gamma × open interest × multiplier × price² × 1%</b>. Adding every option together, with calls and puts given opposite signs, gives the dollars of underlying dealers would buy or sell if the market moved 1%.</p>
         <p>The sign rests on an <b>assumption</b>: customers mostly sell calls (for example covered calls) and buy puts (protection), so dealers are taken to be <b>long calls and short puts</b>. This is the standard industry convention, not reported data; actual positioning can differ, especially around large events.</p>
-        <p>Read GEX as a map of <b>hedging pressure</b>: where dealer flows are likely to dampen moves and where they are likely to add to them.</p>`,
-      points: ["GEX is measured in dollars per 1% move.", "Positive net GEX dampens moves; negative net GEX amplifies them.", "The dealer-positioning sign is a convention, not observed data."],
-      example: `"Net GEX −$10B per 1%" means that if the market fell 1%, dealers would need to sell about $10 billion of underlying to stay hedged (and buy that much on a 1% rise): an amplifying market.`,
+        <p>Read GEX as a map of <b>hedging pressure</b>: where modeled dealer flows lean against moves and where they follow them.</p>`,
+      points: ["GEX is measured in dollars per 1% move.", "Positive net GEX: hedging leans against moves. Negative: it follows them.", "The dealer-positioning sign is a convention, not observed data."],
+      example: `"Net GEX −$10B per 1%" means that if the market fell 1%, dealers would need to sell about $10 billion of underlying to stay hedged (and buy that much on a 1% rise): hedging that follows the move.`,
       gex: ["levels", "Net GEX is on the Levels page"],
-      quiz: {q: "Net GEX is strongly positive. Which session is more likely?", choices: ["A wide trend day", "A narrower, mean-reverting day", "GEX says nothing about it"], answer: 1, why: "With positive GEX, dealer hedging leans against moves, which tends to narrow the range."}}),
+      quiz: {q: "Net GEX is strongly positive. What does the model say about dealer hedging?", choices: ["It follows moves", "It leans against moves", "It has no direction"], answer: 1, why: "With positive GEX, dealers sell into rises and buy into falls. Whether that makes moves smaller is still open: INTRAQ's own record is too short to say."}}),
     L({id: "zero-gamma", chapter: "gex", title: "Zero gamma (the gamma flip)", minutes: 3,
       oneLiner: "The price at which total dealer gamma changes sign.",
       body: `<p>Gamma exposure changes as price moves. INTRAQ re-prices every option across a range of hypothetical prices and finds where the total crosses <b>zero</b>. That price is <b>zero gamma</b>, also called the gamma flip.</p>{{d:flip}}
-        <p><b>Above</b> zero gamma, dealer hedging tends to dampen moves. <b>Below</b> it, hedging tends to amplify them. Close to zero gamma there is little hedging support in either direction, and trading is often choppy until price moves away from it.</p>
+        <p><b>Above</b> zero gamma, modeled dealer hedging leans against moves. <b>Below</b> it, hedging follows them. Close to zero gamma the net effect is small and the model does not call a side.</p>
         <p>The <b>σ figure</b> next to it gives the distance in expected moves. Under 0.3σ, a small move can change the regime.</p>`,
-      points: ["Zero gamma is a modeled estimate, not an exchange-published level.", "Above it: dampening. Below it: amplifying.", "Near it: the regime can change quickly."],
-      example: `NQ at 29,000 with zero gamma at 29,800: price is below the flip, so negative gamma applies. A sustained move back above 29,800 would point to calmer conditions.`,
+      points: ["Zero gamma is a modeled estimate, not an exchange-published level.", "Above it hedging leans against moves; below it hedging follows them.", "Near it: the regime can change quickly."],
+      example: `NQ at 29,000 with zero gamma at 29,800: price is below the flip, so negative gamma applies. Back above 29,800 the model turns positive.`,
       gex: ["levels", "Zero gamma and the regime are on the Levels page"],
-      quiz: {q: "Price falls through zero gamma. What usually changes?", choices: ["Moves tend to become larger", "Moves tend to become smaller", "Nothing"], answer: 0, why: "Below zero gamma dealers are net short gamma, and their hedging adds to moves."}}),
+      quiz: {q: "Price falls through zero gamma. What changes in the model?", choices: ["Hedging now follows moves", "Hedging now leans against moves", "Nothing"], answer: 0, why: "Below zero gamma modeled dealers are net short gamma, so they sell into falls and buy into rises."}}),
     L({id: "walls", chapter: "gex", title: "Call wall, put wall and absolute gamma", minutes: 4,
       oneLiner: "The strikes holding the most call gamma, put gamma and total gamma.",
-      body: `{{d:walls}}<ul><li><b>Call wall</b>: the strike above price with the most call gamma. Dealer hedging around it tends to slow rallies, so it often acts as resistance.</li><li><b>Put wall</b>: the strike below price with the most put gamma. It often acts as support; a decisive break below it can accelerate selling.</li><li><b>Absolute gamma strike</b>: the strike with the most total gamma, calls and puts combined. Price often gravitates toward it, especially near expiration ("pinning"). Because it ignores the sign, it does not depend on the positioning assumption.</li></ul>
+      body: `{{d:walls}}<ul><li><b>Call wall</b>: the strike above price with the most call gamma. Often watched as resistance.</li><li><b>Put wall</b>: the strike below price with the most put gamma. Often watched as support.</li><li><b>Absolute gamma strike</b>: the strike with the most total gamma, calls and puts combined. Because it ignores the sign, it does not depend on the positioning assumption.</li></ul><p>Being watched is not the same as working: the Alpha Ledger counts how often each one held, beside random levels at the same distance.</p>
         <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move as positions change.</p>`,
-      points: ["Call wall: resistance tendency above price.", "Put wall: support tendency below price; breaks can accelerate.", "Absolute gamma: a magnet, strongest near expiration."],
-      example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: support is close below while resistance is far above, an asymmetric range.`,
+      points: ["Call wall: most call gamma above price.", "Put wall: most put gamma below price.", "Absolute gamma: most gamma of both kinds, sign ignored."],
+      example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: the put wall is 50 points below, the call wall 350 points above.`,
       gex: ["levels", "All walls are on the Levels page"],
-      quiz: {q: "Which level most often acts as a magnet near expiration?", choices: ["The call wall", "The absolute gamma strike", "The put wall"], answer: 1, why: "The strike with the most total gamma concentrates hedging flows and tends to pin price."}}),
+      quiz: {q: "Which level adds call and put gamma together?", choices: ["The call wall", "The absolute gamma strike", "Zero gamma"], answer: 1, why: "It counts all the gamma at a strike and ignores the sign, so the dealer assumption drops out."}}),
     L({id: "zero-dte", chapter: "gex", title: "0DTE options", minutes: 3,
       oneLiner: "Options that expire today: very large gamma close to price, gone at the close.",
       body: `<p>SPX, SPY, NDX and QQQ list options that expire <b>every trading day</b>. Those expiring today are <b>0DTE</b> (zero days to expiration).</p>
@@ -199,7 +199,7 @@ window.GEX_LIBRARY = (() => {
       body: `<p>For a given expiration, max pain is the settlement price that makes the <b>total value paid out to option holders smallest</b>: the price where the open calls and puts together are worth the least at expiration.</p>
         <p>Some traders expect price to drift toward it into expiration. The evidence is mixed, and trends and news easily override it. It is a statistic, not a target; it is most relevant on expiration days.</p>`,
       points: ["Max pain minimizes the total payout to option holders.", "It is a statistic, not a price target.", "Its relevance is greatest on expiration day."],
-      example: `Max pain at 7,700 for today's ES expiration with ES at 7,720: a mild drift lower into the close is possible, unless stronger forces are at work.`,
+      example: `Max pain at 7,700 for today's ES expiration with ES at 7,720: max pain sits 20 points below. It is a statistic of the open positions, not a target.`,
       quiz: {q: "Is max pain a price target?", choices: ["Yes, price always reaches it", "No, it is a statistic that news can override", "Only on Mondays"], answer: 1, why: "Max pain describes where option holders would be paid the least; it does not force price there."}}),
     // ---------------------------------------------------------------- 4. volatility
     L({id: "implied-volatility", chapter: "vol", title: "Implied volatility and the expected move", minutes: 4,
@@ -224,7 +224,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "term-structure", chapter: "vol", title: "Term structure", minutes: 3,
       oneLiner: "Implied volatility across expirations: usually rising with time, inverted when near-term risk is in demand.",
       body: `{{d:term}}<p>Longer-dated options usually carry <b>higher IV</b> than near-dated ones, because more can happen over more time: an <b>upward-sloping</b> curve, typical of calm markets.</p>
-        <p>When near-term IV rises <b>above</b> longer-term IV, the curve is <b>inverted</b>: traders are paying up for protection now. Inversion together with negative gamma often comes before large moves.</p>
+        <p>When near-term IV rises <b>above</b> longer-term IV, the curve is <b>inverted</b>: traders are paying up for protection now.</p>
         <p>A bump at a single date usually marks a scheduled event such as CPI, a Fed decision or major earnings. On INTRAQ, the gap between the D, W and M IV bands gives a quick view of the curve.</p>`,
       points: ["Normal: upward-sloping. Stress: inverted.", "Single-date bumps mark scheduled events.", "Compare the D, W and M band IVs for a quick read."],
       example: `ATM IV of 14% for next week and 17% for next month is normal. If next week rises to 22% while next month stays at 17%, the curve is inverted.`,
@@ -241,7 +241,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "ranked-levels", chapter: "levels", title: "Ranked levels: C, P and Ab", minutes: 4,
       oneLiner: "The strongest positive-gamma, negative-gamma and total-gamma strikes near price, numbered by strength.",
       body: `<p>Beyond the single call and put walls, the indicator ranks the strikes that matter most near price:</p>
-        <ul><li><b>C1–C7</b>: the strikes with the most <b>positive net GEX</b>, strongest first. C1 is the main call-side concentration; if price moves through it, the next C level often takes over.</li><li><b>P1–P7</b>: the strikes with the most <b>negative net GEX</b>. P1 is the main put-side concentration; below it, hedging can speed up selling.</li><li><b>Ab1–Ab3</b>: the strikes with the most <b>total gamma</b>, sign ignored. They often act as magnets.</li></ul>
+        <ul><li><b>C1–C7</b>: the strikes with the most <b>positive net GEX</b>, strongest first. C1 is the main call-side concentration.</li><li><b>P1–P7</b>: the strikes with the most <b>negative net GEX</b>. P1 is the main put-side concentration.</li><li><b>Ab1–Ab3</b>: the strikes with the most <b>total gamma</b>, sign ignored.</li></ul>
         <p>Neighboring strikes are combined so levels sit at real strikes, at least one band apart (about 40 points on NQ, 10 on ES). The <b>strength bar</b> beside each tag shows its share of gamma relative to the strongest level, and weaker levels are drawn more lightly.</p>`,
       points: ["C = positive net GEX, P = negative net GEX, Ab = total gamma.", "1 is the strongest in each group.", "The strength bar compares each level with the strongest one shown."],
       example: `A tag reading "▬▬▬▬▬▬ C1  Ab2" at 29,800 means it is both the strongest positive-gamma strike and the second-largest total-gamma strike: a significant level.`,
@@ -258,7 +258,7 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "In 'ETF only' mode, why are NQ levels about 41 points apart?", choices: ["It is a fixed setting", "They sit on QQQ's $1 strikes, about 41 NQ points each", "NQ futures only trade every 41 points"], answer: 1, why: "In ETF-only mode the levels are QQQ strikes converted to NQ, and one QQQ dollar is about 41 NQ points."}}),
     L({id: "gamma-zones", chapter: "levels", title: "Gamma zones and confluence", minutes: 4,
       oneLiner: "The ranked levels and the gamma flip divide the chart into zones with different hedging behavior.",
-      body: `{{d:zones}}<ul><li><b>Positive Gamma Zone</b>: from the gamma flip up to C1. Call-dominated gamma; hedging dampens moves.</li><li><b>Positive Gamma Extension Zone</b>: from C1 up to the next call level. Above C1 hedging pressure eases.</li><li><b>Negative Gamma Zone</b>: from P1 up to the gamma flip. Put-dominated gamma; hedging adds to moves.</li><li><b>Negative Gamma Extension Zone</b>: from P1 down to the next put level. Below P1 hedging adds to selling.</li></ul>
+      body: `{{d:zones}}<ul><li><b>Positive Gamma Zone</b>: from the gamma flip up to C1. Call-dominated gamma; hedging leans against moves.</li><li><b>Positive Gamma Extension Zone</b>: from C1 up to the next call level.</li><li><b>Negative Gamma Zone</b>: from P1 up to the gamma flip. Put-dominated gamma; hedging follows moves.</li><li><b>Negative Gamma Extension Zone</b>: from P1 down to the next put level.</li></ul>
         <p>A level on the edge between two zones is a <b>boundary</b>, and the hover box says so. When several levels sit at or near the same price, that is <b>confluence</b>, shown as •• dots: two levels is moderate, three strong, four or more very strong. Stacked levels make a more significant reaction zone.</p>`,
       points: ["Zones are measured from the gamma flip, C1 and P1.", "Boundaries between zones are natural decision points.", "More • dots = more levels stacked = a stronger zone."],
       example: `C1 and Ab2 at 29,800 with the flip at 29,470: 29,800 is a boundary between the Positive Gamma Zone below it and the Positive Gamma Extension Zone above it, with two-level confluence.`,
@@ -275,18 +275,18 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "Why don't the levels update on their own in TradingView?", choices: ["They are fixed for the week", "TradingView scripts cannot download data, so you paste updates", "It is a paid feature"], answer: 1, why: "Pine scripts cannot make web requests, so new levels arrive by pasting the latest update."}}),
     L({id: "heatmap", chapter: "use", title: "Reading the heatmap", minutes: 3,
       oneLiner: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.",
-      body: `<p>Each column behind the candles is a GEX snapshot; each band shows net dealer gamma at that price at that time. <b>Blue</b> is positive gamma (hedging tends to slow price there); <b>orange</b> is negative gamma (hedging tends to add to moves). Brighter means more gamma.</p>
+      body: `<p>Each column behind the candles is a GEX snapshot; each band shows net dealer gamma at that price at that time. <b>Blue</b> is positive gamma (modeled hedging leans against moves there); <b>orange</b> is negative gamma (it follows them). Brighter means more gamma.</p>
         <p>The call wall (blue line) and put wall (orange line) are drawn where they held for an hour or more; the ZG, CW and PW labels on the price axis show the current values.</p>
         <p>Use it to see how price behaved at the gamma bands earlier in the session, and how those bands shifted as positioning changed.</p>`,
       points: ["Blue = positive gamma, orange = negative, brighter = stronger.", "Each column is one snapshot in time.", "Hover anywhere for the exact value at that price and time."],
-      example: `Price stalls three times under a bright blue band during the morning: a positive-gamma level absorbing buying.`,
+      example: `Price turns three times under a bright blue band during the morning. One morning proves nothing: the Alpha Ledger counts each day's first touch.`,
       gex: ["heatmap", "Open the Heatmap"],
       quiz: {q: "What does a bright orange band mean?", choices: ["Strong positive gamma", "Strong negative gamma", "High volume"], answer: 1, why: "Orange is negative gamma, and brightness shows its size."}}),
     L({id: "index-drivers", chapter: "use", title: "Index drivers: the stocks behind NQ and ES", minutes: 3,
       oneLiner: "A handful of the largest companies account for much of each index's daily move.",
       body: `<p>The Nasdaq-100 and S&P 500 are weighted by company size, so the largest names account for a large share of each index. The Screener ranks them by <b>index weight</b> and estimates each stock's contribution to the futures' move:</p>
         <p class="lib-formula">points ≈ index weight × the stock's % move × the futures price</p>
-        <p>The page also shows pre-market and after-hours moves, which point to where the futures may open; relative volume (today's volume against the 3-month average); and upcoming earnings. Reports from the largest names after the close (AMC) often move NQ and ES overnight.</p>`,
+        <p>The page also shows pre-market and after-hours moves, which point to where the futures may open; relative volume (today's volume against the 3-month average); and upcoming earnings. Reports from the largest names after the close (AMC) can move NQ and ES overnight.</p>`,
       points: ["A few mega caps account for much of each index's move.", "Points contribution translates a stock's move into futures points.", "Watch pre/after-hours moves and upcoming earnings."],
       example: `NVDA at 12.4% of the Nasdaq-100 falls 0.6% with NQ at 29,100: 0.124 × 0.006 × 29,100 ≈ −22 NQ points.`,
       gex: ["screener", "Open the Screener"],
@@ -295,14 +295,14 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Know the regime, the levels and the range before the open, then manage the session around them.",
       body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, the gamma flip, C1 and P1, and the day's IV band. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
         <li><b>Update the chart</b>: paste the latest levels into the indicator.</li>
-        <li><b>Set expectations by regime</b>. Positive gamma: moves into C levels and walls tend to stall. Negative gamma: respect breakouts; a break of P1 or the put wall can accelerate.</li>
+        <li><b>Set expectations by regime</b>. Positive gamma: modeled hedging leans against moves. Negative gamma: it follows them. Check the Alpha Ledger for how the levels really did before leaning on one.</li>
         <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at heatmap bands. Paste again for fresher levels.</li>
         <li><b>Into the close</b>: charm and the absolute gamma strike matter most in the final hours.</li>
         <li><b>Evening</b>: the <b>Asia briefing</b> sets up the overnight session.</li></ol>`,
-      points: ["Know the regime and the key levels before the open.", "Positive gamma favors fades; negative gamma favors breakouts.", "Refresh the paste during the day."],
-      example: `Briefing: "ES negative gamma, P1 7,600, flip 7,750." Plan: do not fade a break of 7,600; a sustained move above 7,750 would point to calmer conditions.`,
+      points: ["Know the regime and the key levels before the open.", "The regime says how modeled hedging works, not which way price goes.", "Refresh the paste during the day."],
+      example: `Briefing: "ES negative gamma, P1 7,600, flip 7,750." Read: below 7,750 modeled hedging follows moves; above it, it leans against them. 7,600 is the strongest put-side strike.`,
       gex: ["briefings", "Open today's briefing"],
-      quiz: {q: "Positive gamma, and price reaches C1. What is the usual expectation?", choices: ["Acceleration through it", "Stalling or fading", "A crash"], answer: 1, why: "In positive gamma, hedging leans against moves, and C1 is the heaviest call-side concentration."}}),
+      quiz: {q: "Positive gamma, and price reaches C1. What does the model say?", choices: ["Hedging pushes price through", "Hedging leans against the move", "Price must turn"], answer: 1, why: "C1 holds the most positive gamma, so modeled hedging leans against moves there. It says nothing certain about price: the Alpha Ledger counts how often C1 held."}}),
     L({id: "limits", chapter: "use", title: "What GEX cannot tell you", minutes: 3,
       oneLiner: "GEX models hedging pressure: valuable context, never a guarantee.",
       body: `<ul><li><b>The sign is assumed.</b> Dealer positioning is not published; GEX assumes dealers are long calls and short puts.</li><li><b>Open interest is a day old.</b> Positions opened today are not included until tomorrow.</li><li><b>The free data is end of day.</b> Open interest is from the last close and the implied vol is one per expiry from the VIX family; the TradingView indicator keeps the lines aligned with live prices.</li><li><b>News outweighs levels.</b> A surprise data release or headline can move through any level.</li><li><b>Levels are zones.</b> Expect probes and overshoots around them.</li></ul>
@@ -332,7 +332,7 @@ window.GEX_LIBRARY = (() => {
     ["Delta", "How much an option's price moves per $1 move in the underlying; also how much stock or futures a dealer holds to hedge it.", "delta", "Greeks", "Library"],
     ["Gamma", "How fast delta changes as price moves. Highest at the money and near expiration, which is why 0DTE gamma sits right at price.", "gamma", "Greeks", "Every GEX number"],
     ["Vega", "How much an option's price changes per 1 point of implied volatility.", "implied-volatility", "Greeks", "Library"],
-    ["Vanna", "How delta changes when implied volatility changes. Falling IV usually makes dealers buy back hedges (supportive).", "vanna-charm", "Greeks", "Levels page stats (Full panel)"],
+    ["Vanna", "How delta changes when implied volatility changes. In the usual model, falling IV makes dealers buy back hedges.", "vanna-charm", "Greeks", "Levels page stats (Full panel)"],
     ["Charm", "How delta changes as time passes. Drives hedging flows into the close and into expirations.", "vanna-charm", "Greeks", "Levels page stats, indicator panel"],
     ["DEX (delta exposure)", "Dealers' dollar delta at a strike: how much underlying they hold to hedge it right now. On this site it is modeled (dealers long every call, short every put), so matched call/put pairs such as box spreads inflate it.", "delta", "Greeks", "Live table Net DEX"],
     // ---- dealers
@@ -341,29 +341,29 @@ window.GEX_LIBRARY = (() => {
     ["Positioning model", "The assumption that dealers are long the calls and short the puts the public trades. Real positioning is not published, so every GEX tool assumes something.", "dealers", "Dealers & positioning", "Page footnotes"],
     // ---- GEX and levels
     ["GEX (gamma exposure)", "Dealer gamma in dollars per 1% move: how much they would buy or sell to stay hedged if price moved 1%.", "what-is-gex", "GEX & levels", "Levels page, Live table"],
-    ["Net GEX", "Call gamma minus put gamma, all strikes. Positive = hedging dampens moves; negative = hedging adds to them.", "what-is-gex", "GEX & levels", "Levels page, indicator panel"],
-    ["Positive gamma", "Dealers long gamma: they sell rallies and buy dips to stay hedged, which calms moves and favors ranges.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
-    ["Negative gamma", "Dealers short gamma: they sell into drops and buy into rallies, which extends moves and favors trend days.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
-    ["Gamma regime", "Which side of zero gamma price is on: positive, negative or balanced (too close to call).", "positive-negative-gamma", "GEX & levels", "Levels page, ticker, indicator panel"],
-    ["Zero gamma (gamma flip)", "The price where modeled dealer gamma flips sign. An estimate: above it hedging calms moves, below it adds to them.", "zero-gamma", "GEX & levels", "ZG tag, Levels page, heatmap axis label"],
+    ["Net GEX", "Call gamma minus put gamma, all strikes. Positive = modeled hedging leans against moves; negative = it follows them.", "what-is-gex", "GEX & levels", "Levels page, indicator panel"],
+    ["Positive gamma", "Dealers long gamma: they sell rallies and buy dips to stay hedged.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
+    ["Negative gamma", "Dealers short gamma: they sell into drops and buy into rallies to stay hedged.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
+    ["Gamma regime", "Which side of zero gamma price is on: positive, negative, or no clear regime (too close to call).", "positive-negative-gamma", "GEX & levels", "Levels page, ticker, indicator panel"],
+    ["Zero gamma (gamma flip)", "The price where modeled dealer gamma flips sign. An estimate: above it modeled hedging leans against moves, below it follows them.", "zero-gamma", "GEX & levels", "ZG tag, Levels page, heatmap axis label"],
     ["Flip zone", "The band around zero gamma where dealer gamma is close to zero and the regime can change with a small move.", "zero-gamma", "GEX & levels", "Regime card (σ distance)"],
-    ["Call wall", "The strike above price with the most call gamma (all expiries). Often resistance.", "walls", "GEX & levels", "CW tag, Levels page, heatmap"],
-    ["Put wall", "The strike below price with the most put gamma (all expiries). Often support.", "walls", "GEX & levels", "PW tag, Levels page, heatmap"],
-    ["Absolute gamma strike", "The strike with the most total gamma, calls and puts together, sign ignored. Often a magnet.", "walls", "GEX & levels", "AG tag, Levels page"],
-    ["Max pain", "The settlement price where option holders as a group would lose the most. Price is sometimes pulled toward it into expiration.", "max-pain", "GEX & levels", "MP tag, Levels page"],
+    ["Call wall", "The strike above price with the most call gamma (all expiries).", "walls", "GEX & levels", "CW tag, Levels page, heatmap"],
+    ["Put wall", "The strike below price with the most put gamma (all expiries).", "walls", "GEX & levels", "PW tag, Levels page, heatmap"],
+    ["Absolute gamma strike", "The strike with the most total gamma, calls and puts together, sign ignored.", "walls", "GEX & levels", "AG tag, Levels page"],
+    ["Max pain", "The settlement price where option holders as a group would lose the most. A statistic, not a target.", "max-pain", "GEX & levels", "MP tag, Levels page"],
     ["Largest ±GEX", "The single strikes with the most positive and the most negative net gamma.", "walls", "GEX & levels", "+GEX / -GEX tags (off by default)"],
     ["Volume / OI walls", "The strikes with the most call or put contracts traded today (volume) or open as of yesterday (OI).", "open-interest-volume", "GEX & levels", "VOL C / VOL P, OI C / OI P tags"],
     // ---- indicator levels
     ["C levels (C1-C7)", "The strongest positive net-GEX strikes near price, strongest first. C1 is the main call-side concentration; beyond it the next C level may take over.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
     ["P levels (P1-P7)", "The most negative net-GEX strikes near price. P1 is the main put-side concentration; below it hedging can speed up selling.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
-    ["Ab levels (Ab1-Ab3)", "The strikes with the most total gamma (calls + puts combined), strongest first. Often magnets.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
+    ["Ab levels (Ab1-Ab3)", "The strikes with the most total gamma (calls + puts combined), strongest first.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
     ["First expiry", "The nearest expiration: today's (0DTE) during the session, otherwise the next one. The indicator's default source for C / P / Ab levels.", "first-expiry", "Indicator levels", "Indicator 'Ranked from', hover header"],
     ["Standalone (ETF only)", "Levels from the ETF's own options at its own strikes (QQQ for NQ, SPY for ES), not folded into the index. QQQ $1 strikes land about 41 NQ points apart.", "first-expiry", "Indicator levels", "Hover header, 'Ranked from'"],
     ["Confluence", "Several levels at or very near the same price. More levels stacked (shown as •• dots) = a stronger potential reaction zone.", "gamma-zones", "Indicator levels", "• dots on tags, hover box"],
-    ["Positive Gamma Zone", "From the gamma flip up to C1: call-dominated gamma, so dealer hedging dampens moves.", "gamma-zones", "Indicator levels", "Hover box zone context, green zone column"],
+    ["Positive Gamma Zone", "From the gamma flip up to C1: call-dominated gamma, so modeled hedging leans against moves.", "gamma-zones", "Indicator levels", "Hover box zone context, green zone column"],
     ["Positive Gamma Extension Zone", "From C1 up to the next call level: above C1 hedging pressure eases off.", "gamma-zones", "Indicator levels", "Hover box zone context"],
-    ["Negative Gamma Zone", "From P1 up to the gamma flip: put-dominated gamma, so dealer hedging adds to moves.", "gamma-zones", "Indicator levels", "Hover box zone context, red zone column"],
-    ["Negative Gamma Extension Zone", "From P1 down to the next put level: below P1 hedging adds to selling.", "gamma-zones", "Indicator levels", "Hover box zone context"],
+    ["Negative Gamma Zone", "From P1 up to the gamma flip: put-dominated gamma, so modeled hedging follows moves.", "gamma-zones", "Indicator levels", "Hover box zone context, red zone column"],
+    ["Negative Gamma Extension Zone", "From P1 down to the next put level.", "gamma-zones", "Indicator levels", "Hover box zone context"],
     ["Strength bar", "The ▬▬▬ bar beside a tag: the level's share of gamma relative to the strongest level shown.", "ranked-levels", "Indicator levels", "Indicator tags"],
     ["0DTE zero gamma / walls", "Zero gamma, call wall and put wall from today's expiring options only.", "zero-dte", "Indicator levels", "0D ZG / 0D CW / 0D PW tags"],
     // ---- volatility

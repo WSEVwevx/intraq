@@ -1,0 +1,59 @@
+"""What the page may not say (23 Dec 2026). A level's effect on price is a model, and the record has not shown one yet, so
+no text says a level holds, slows or pulls price. Also: the one place that said more than the numbers do."""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+LIB = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
+HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+PY = "\n".join(p.read_text(encoding="utf-8") for p in [ROOT / "gexsys" / "bias.py", *(ROOT / "briefings").glob("*.py")])
+
+
+class Claims(unittest.TestCase):
+    def test_no_text_says_what_a_level_does_to_price(self):
+        for claim in (r"acts? (?:like|as) (?:a )?(?:magnet|support|resistance)", r"often (?:a magnet|resistance|support)",
+                      r"rallies tend to", r"tends? to (?:slow|stall|calm|dampen|amplify|pin)", r"moves get calmer",
+                      r"hedging (?:dampens|amplifies|slows|adds to)", r"(?:resistance|support) tendency",
+                      r"dealers are (?:buying|selling)\b"):
+            for name, text in (("app.js", JS), ("library.js", LIB), ("index.html", HTML), ("python", PY)):
+                hit = re.search(claim, text, re.I)
+                self.assertIsNone(hit, f"{name}: {hit and text[max(0, hit.start() - 60):hit.end() + 40]!r}")
+
+    def test_the_bias_page_leads_with_the_type_of_day_and_its_record(self):
+        body = JS.split("function renderBias(w){", 1)[1].split("function drawReplay", 1)[0]
+        self.assertIn('<div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>', body)
+        self.assertIn("No proven record yet.", body)
+        self.assertIn("biasRecord()", body)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ExpectedMoveWindow(unittest.TestCase):
+    """Overnight the ES expected move counts only from the time of its quotes to the next close, while NQ's covers the whole
+    day. The tile showed both as one thing."""
+    def run_js(self, em):
+        src = "const emWindow = " + JS.split("const emWindow = ", 1)[1].split("\nconst bandNote", 1)[0]
+        return subprocess.run(["node", "-e", f"{src}\nconsole.log(emWindow({json.dumps(em)}))"], capture_output=True,
+                              encoding="utf-8", check=True).stdout.strip()
+
+    def test_a_part_of_the_day_says_from_when(self):
+        m = "variance to the next close"
+        self.assertEqual(self.run_js({"daily_method": m, "variance_from": "2026-12-23T06:19:00Z"}), "counts only from 1:19 AM")
+        self.assertEqual(self.run_js({"daily_method": m, "variance_from": "2026-12-22T21:00:00Z"}), "")       # from the close: whole
+        self.assertEqual(self.run_js({"daily_method": "ATM straddle", "variance_from": "2026-12-23T06:19:00Z"}), "")
+        self.assertEqual(self.run_js({"daily_method": m}), "")
+        self.assertEqual(self.run_js(None), "")
+
+
+class DataHealthFolds(unittest.TestCase):
+    def test_only_what_is_well_is_folded(self):
+        self.assertEqual(JS.count("return hlFold("), JS.count('if(r.status === "ok") return hlFold(') + JS.count("if(ok) return hlFold("))
+        self.assertEqual(JS.count("return hlFold("), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

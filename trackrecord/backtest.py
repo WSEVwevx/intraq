@@ -2,7 +2,7 @@
 
 The live track record can only start on the day INTRAQ began saving its levels, because free
 historical option open interest does not exist. Implied volatility history does: VIX (S&P 500, since
-1990) and VXN (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options INTRAQ
+1990) and VXN (Nasdaq-100, since 2001) are the 30-day implied vols of the same index options INTRAQ
 reads. So the expected-move band is tested on every day since then, with the same convention INTRAQ
 uses: em = previous close x IV x sqrt(calendar days to the session's close / 365).
 
@@ -15,6 +15,7 @@ import math
 from datetime import date
 from typing import Optional
 
+from . import wall_slip
 from .score import TOUCH, rate
 
 BIN = 0.25
@@ -115,6 +116,7 @@ def run(underlying: str, vol_name: str, bars: dict[str, dict], vol: dict[str, fl
     normal[-1] += round(len(rows) * (1 - _ncdf(EDGE)), 2)
     return {"underlying": underlying, "vol_index": vol_name, "start": rows[0]["date"], "end": rows[-1]["date"],
             "overall": _stats(rows), "recent": _stats(rows[-252:]), "levels": level_table(rows),
+            "slip_levels": wall_slip.level_table(rows, LEVEL_STEP, LEVEL_MAX),
             "after_gap": {"one_day": _stats([r for r in rows if r["gap"] == 1]),
                           "weekend_or_holiday": _stats([r for r in rows if r["gap"] > 1])},
             "by_year": by_year, "by_vol": by_vol,

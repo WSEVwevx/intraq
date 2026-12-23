@@ -15,14 +15,14 @@ S = {"call_total": 200.0, "put_total": -300.0, "gross": 1000.0, "net": -100.0,
 class Recount(unittest.TestCase):
     def test_each_gauge_by_hand(self):
         e = V.expected(S, -1.5)
-        self.assertEqual(e["sz"], ("\u22121.50\u03c3", 0.5, "neg"))
+        self.assertEqual(e["sz"], ("\u22121.50\u03c3", 0.0, ""))
         self.assertEqual(e["pc"], ("1.50", 0.75, "neg"))                       # |-300| / 200
         self.assertEqual(e["near"], ("25.0%", 0.25, "zg"))                     # the first bucket: 250 / 1000
         self.assertEqual(e["hedge"], ("-$0M", 0.1, "neg"))                     # $100: under half a million
         self.assertEqual(V.expected(dict(S, net=-1.004e8, gross=1e9), 0)["hedge"], ("-$100M", 0.1004, "neg"))
         big = V.expected(dict(S, net=2.345e9, gross=1e10), 0.0)
         self.assertEqual(big["hedge"], ("+$2.35B", 0.2345, "pos"))
-        self.assertEqual(big["sz"], ("0.00\u03c3", 0.0, "pos"))
+        self.assertEqual(big["sz"], ("0.00\u03c3", 0.0, ""))
 
     def test_missing_inputs_read_as_a_dash(self):
         e = V.expected({}, None)

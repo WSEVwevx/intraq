@@ -77,14 +77,14 @@ class Page(unittest.TestCase):
                            "2026-11-27T18:20:00Z", "2026-11-26T23:30:00Z"])
         self.assertEqual(got, [
             ["before the open", "Globex · Europe"], ["cash session", "US cash open"], ["cash session", "US cash open"],
-            ["after the close", "Globex · Asia"],
+            ["after the close", "Globex · after the close"],
             ["no cash session today", "Futures closed"],          # Saturday
             ["no cash session today", "Globex · Asia"],           # Sunday 18:30 ET: Globex has reopened
             ["before the open", "Globex · Asia"],                 # Monday 03:00 ET: Europe starts at 04:00
             ["after the close", "Daily break"],                   # Monday 17:30 ET
             ["no cash session today", "Globex · holiday session"],  # Thanksgiving 10:00 ET
             ["no cash session today", "Market holiday"],          # Thanksgiving 14:00 ET
-            ["cash session", "US cash open"], ["after the close", "Globex · Asia"],   # the 13:00 early close
+            ["cash session", "US cash open"], ["after the close", "Globex · after the close"],   # the 13:00 early close
             ["after the close", "Futures closed"],                # 13:20 ET, futures halted at 13:15
             ["no cash session today", "Globex · Asia"]])          # Thanksgiving 18:30 ET: reopened for Friday
 
