@@ -45,7 +45,6 @@ BAND_WIDTHS = (1, 2, 2.5, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500)
 
 # ---- readings of ambiguous points (see REPORT.md) ----
 NEWTON_FINAL_EVAL = True       # the acceptance test uses p, vega re-evaluated at the final v
-RANK_MERGE_AFTER_CAP = True    # after 7/7/3 strikes are kept, later strikes near a kept one still add to it
 OCC_ALL_PRODUCTS = True        # factor buckets use every product in the OCC file (NDX, NDXP, 2NDX, ...)
 EMPTY_ON_B = "oi>0"            # "contracts on b" = listed on b with OI above 0
 PAIR_ORDER = "ascending"       # integers(n_pairs) indexes the pairs oldest first
@@ -334,7 +333,9 @@ def ranked(strikes, nets, abss, S, bw):
             cand = [(float(k), float(v)) for k, v, w in zip(strikes, abss, win) if w and v > 0]
         cand.sort(key=lambda x: x[0])
         cand.sort(key=lambda x: -x[1])
-        kept = []   # [strike, summed strength]
+        # [strike, summed strength]: every strike takes part before any cap (4f). Until 22 Dec 2026 the cap came first, so
+        # a cluster whose own strike was fourth could never win: ES Ab1 at 4:00 PM ET that day, 7,335 here, 7,300 by 4f
+        kept = []
         for k, s in cand:
             hit = None
             for e in kept:
@@ -342,15 +343,11 @@ def ranked(strikes, nets, abss, S, bw):
                     hit = e
                     break
             if hit is not None:
-                if len(kept) < cap or RANK_MERGE_AFTER_CAP:
-                    hit[1] += s
-                continue
-            if len(kept) < cap:
+                hit[1] += s
+            else:
                 kept.append([k, s])
-            elif not RANK_MERGE_AFTER_CAP:
-                break
         kept.sort(key=lambda e: -e[1])
-        out[side] = [e[0] for e in kept]
+        out[side] = [e[0] for e in kept[:cap]]
     return out
 
 
