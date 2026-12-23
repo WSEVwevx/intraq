@@ -3,7 +3,7 @@
 Written 2026-11-19. Change only with a dated reason at the bottom.
 
 ## Who it is for
-An NQ / ES futures trader who opens the site before and during the cash session, often on a phone, and draws the
+An NQ / ES futures trader who opens the site before and during the cash session, on a desktop screen, and draws the
 levels on a TradingView chart. They know what a call wall is; they don't want to read a paper to use the page.
 
 ## The three questions they bring every morning
@@ -29,7 +29,8 @@ never looks current. Estimates are labelled as estimates.
 
 ## How it should feel
 Calm and exact. One colour per meaning (calls, puts, the flip, warnings), numbers aligned, explanations behind "?".
-The same on a 375 px phone in light mode as on a 1366 px desktop in dark mode.
+The same at 900 px in light mode as on a 1920 px desktop in dark mode.
 
 ## Changes
 - 2026-11-19: first version.
+- 2026-12-22: desktop only, as `CLAUDE.md` says (the owner decided it; no phone work). It said "often on a phone" and 375 px.

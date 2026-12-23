@@ -6,6 +6,26 @@
 <title>INTRAQ</title>
 <meta name="description" content="INTRAQ: options gamma-exposure terminal for NQ and ES futures">
 <meta name="color-scheme" content="dark light">
+<script>/* a script error is recorded on this PC only (gexpro/page_errors.py); first, so that it sees every other script fail */
+(function(){
+  var sent = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|NetworkError|Load failed|ResizeObserver loop/.test(e.message || e); }   /* a restart of the app, not a fault in the page */
+  window.pageError = function(e, at){
+    if(!here || usual(e) || sent >= 50) return;
+    sent++;
+    var p = "start"; try { p = page; } catch(x) {}
+    var w = at || (/[^\/\s(]+\.(js|html)[^\s)]*:\d+:\d+/.exec(e.stack || "") || [""])[0];
+    fetch("/api/page-error?m=" + encodeURIComponent(String(e.message || e).slice(0, 300)) + "&at=" + encodeURIComponent(w.slice(0, 120)) + "&page=" + encodeURIComponent(p),
+      {method: "POST", headers: {"X-GEX-Action": "1"}}).catch(function(){});
+  };
+  addEventListener("error", function(e){
+    var t = e.target;
+    if(t && t !== window && (t.tagName === "SCRIPT" || t.tagName === "LINK")) return pageError("could not load " + (t.getAttribute("src") || t.getAttribute("href")));
+    if(e.message) pageError(e.message, (e.filename || "").split("/").pop() + ":" + e.lineno + ":" + e.colno);
+  }, true);
+  addEventListener("unhandledrejection", function(e){ pageError(e.reason); });
+})();
+</script>
 <script>/* theme before first paint: saved choice, else the system setting */
 try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|classic|field|space)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
 document.documentElement.classList.add("booting");
