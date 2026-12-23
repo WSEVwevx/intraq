@@ -113,6 +113,24 @@ class TestPathAndSession(unittest.TestCase):
         m, lo, hi = b["cone"][-1]
         self.assertAlmostEqual(hi - 20000.0, 200 * math.sqrt(300 / 390), places=1)   # sigma * sqrt(remaining / day)
 
+    def test_in_the_session_the_cone_ends_where_todays_options_price_the_close(self):
+        x = {"expiration": "2026-10-20", "one_sigma_points": 118.0, "one_sigma_points_fut": 120.0}
+        b = compute(dict(levels(), expected_move=x), TUE_1100)
+        self.assertEqual((b["cone_from"], b["cone"][0], b["cone"][-1]), ("0dte", [90, 20000.0, 20000.0], [390, 19880.0, 20120.0]))
+        mid = next(c for c in b["cone"] if c[0] == 240)                              # half of the time left: sigma x sqrt(1/2)
+        self.assertAlmostEqual(mid[2] - 20000.0, 120 / math.sqrt(2), places=1)
+        plain = compute(levels(), TUE_1100)
+        self.assertEqual({k: v for k, v in b.items() if k not in ("cone", "cone_from")},      # nothing else of the Bias moves
+                         {k: v for k, v in plain.items() if k not in ("cone", "cone_from")})
+        # tomorrow's expiration, the backup's VIX-family vol, no figure, before the open: the day's expected move, as before
+        early = datetime(2026, 10, 20, 9, 0, tzinfo=NY)
+        for L, at in ((dict(levels(), expected_move=dict(x, expiration="2026-10-21")), TUE_1100),
+                      (dict(levels(), expected_move=x, backup="an estimate"), TUE_1100),
+                      (dict(levels(), expected_move={"expiration": "2026-10-20", "straddle_mid_points": 90.0}), TUE_1100),
+                      (dict(levels(), expected_move=x), early)):
+            got = compute(L, at)
+            self.assertEqual((got["cone_from"], got["cone"]), ("daily", compute(levels(), at)["cone"]))
+
     def test_after_close_plans_next_session_from_the_open(self):
         o, c, start, live = session_window(datetime(2026, 10, 23, 18, 0, tzinfo=NY))   # Friday evening
         self.assertEqual((o.date().isoformat(), live, start), ("2026-10-26", False, o))
