@@ -30,6 +30,11 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- The price tape's change for SPX, the Dow, the Russell and the VIX was wrong in the evening of 22 Dec (SPX +0.23%, really
+  -0.42%): Yahoo's "previous close" was still Friday's. The tape now takes the close of the trading day before from
+  Yahoo's daily bars, and shows a dash when that close is missing. No level used it. (#332)
+- Math check, "Level bands": NQ was skipped after every close, with a message that blamed older code. It is now recounted
+  on the futures price the app itself used for that pass. (#332)
 - Math check, "Level bands": the recount could name the wrong Ab1 and report a difference that was its own mistake
   (22 Dec, ES). It now adds up neighbouring strikes before it ranks them, as the app does; no level changed. (#330)
 - When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is

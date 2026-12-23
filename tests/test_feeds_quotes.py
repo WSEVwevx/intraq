@@ -3,12 +3,23 @@ import io
 import json
 import unittest
 
-from feeds.quotes import Quotes, parse
+from feeds.quotes import SYMBOLS, Quotes, by_days, parse
 
 
 def body(price, prev, t=1792792800):
     return json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": price, "chartPreviousClose": prev,
                                                      "regularMarketTime": t}}]}}).encode()
+
+
+NIGHT = 1797975415                       # Tue 22 Dec 2026 4:36:55 PM ET, SPX's own time that evening
+OPENS = [1797604200, 1797863400, 1797949800]        # the daily bars of Fri 18, Mon 21 and Tue 22 Dec (9:30 AM ET)
+
+
+def days(price, closes, t=NIGHT, stuck=7301.33, off=-18000):
+    """A 5-day answer; chartPreviousClose is the close before the whole range, or a stale one."""
+    return json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": price, "chartPreviousClose": stuck, "gmtoffset": off,
+                                                     "regularMarketTime": t}, "timestamp": OPENS,
+                                             "indicators": {"quote": [{"close": closes}]}}]}}).encode()
 
 
 class FakeOpener:
@@ -32,9 +43,25 @@ class TestQuotes(unittest.TestCase):
         self.assertIsNone(parse(b'{"chart": {"result": []}}'))
         self.assertIsNone(parse(body(0, 1)))
 
+    def test_the_previous_close_is_the_day_before_the_price(self):
+        # 22 Dec 2026: Yahoo's own field still held Friday's 7,301.33 and the tape said +0.23%; the day's bar was not in yet
+        q = parse(days(7318.07, [7301.33, 7349.16, None]), days=True)
+        self.assertEqual(q["prev"], 7349.16)
+        self.assertAlmostEqual(q["pct"], -0.4231, places=3)
+        self.assertEqual(parse(days(7318.07, [7301.33, 7349.16, 7318.07]), days=True)["prev"], 7349.16)
+        # before the open the newest price is still Monday's: its change is Monday's
+        self.assertEqual(parse(days(7349.16, [7301.33, 7349.16, None], t=OPENS[1] + 23400), days=True)["prev"], 7301.33)
+
+    def test_a_missing_close_gives_no_change_never_an_older_days(self):
+        q = parse(days(7318.07, [7301.33, None, None]), days=True)
+        self.assertEqual((q["price"], q["prev"], q["change"], q["pct"]), (7318.07, None, None, None))
+
+    def test_only_what_closes_once_a_day_is_asked_by_days(self):
+        self.assertEqual([s[0] for s in SYMBOLS if not by_days(s[1])], ["ES", "NQ", "DXY", "Gold", "OIL", "BTC", "ETH", "SOL"])
+
     def test_cache_and_stale(self):
         now = [1000.0]
-        op = FakeOpener({"%5EGSPC": body(100, 99), "BTC-USD": body(50000, 51000)})
+        op = FakeOpener({"%5EGSPC": days(100, [98, 99, 100]), "BTC-USD": body(50000, 51000)})
         syms = [("SPX", "^GSPC", 2, "index"), ("BTC", "BTC-USD", 0, "crypto")]
         q = Quotes(ttl_s=60, opener=op, clock=lambda: now[0], symbols=syms)
         a = q.get()

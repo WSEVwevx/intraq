@@ -3,6 +3,10 @@
   GET https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d
   -> chart.result[0].meta: regularMarketPrice, chartPreviousClose, regularMarketTime, currency
 
+Cash indexes, yields and stocks are asked for 5 days, and their previous close is the daily bar of the trading day before
+the price's own. After the close chartPreviousClose can stay a day behind: on the evening of 22 Dec 2026 it was Friday's
+for SPX, the Dow, the Russell and the VIX, and the tape said SPX +0.23% on a day it lost 0.42%.
+
 Exchange data is delayed (indexes and futures about 10-15 minutes; crypto near real time). Fetched at
 most every `ttl_s` (default 60 s); a symbol that fails keeps its last good quote, marked stale.
 """
@@ -21,6 +25,7 @@ from typing import Callable, Optional
 
 log = logging.getLogger("feeds.quotes")
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=1d"
+DAYS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=5d&interval=1d"
 
 # (label, Yahoo symbol, decimals, kind) - the big ones a futures trader watches
 SYMBOLS = [
@@ -32,13 +37,32 @@ SYMBOLS = [
 ]
 
 
-def parse(raw: bytes) -> Optional[dict]:
-    """price, previous close, change and its time from one chart response; None if unusable."""
+def by_days(sym: str) -> bool:
+    """A cash session a day, so a daily bar is a close. Futures, the dollar index and crypto trade around the clock."""
+    return sym.startswith("^") or sym.isalpha()
+
+
+def day_before(result: dict) -> Optional[float]:
+    """The close of the newest daily bar dated (in the exchange's time) before the price; None when that day's close is
+    missing: an older day's would give another day's change."""
+    off, when = int(result["meta"].get("gmtoffset") or 0), int(result["meta"]["regularMarketTime"])
+    closes = result["indicators"]["quote"][0]["close"]
+    before = [(t, c) for t, c in zip(result.get("timestamp") or [], closes) if (t + off) // 86400 < (when + off) // 86400]
+    return float(before[-1][1]) if before and before[-1][1] is not None else None
+
+
+def parse(raw: bytes, days: bool = False) -> Optional[dict]:
+    """price, previous close, change and its time from one chart response; None if unusable. `days`: a DAYS_URL answer;
+    without the day before's close the price still shows and its change is None."""
     try:
-        m = json.loads(raw)["chart"]["result"][0]["meta"]
-        price, prev = float(m["regularMarketPrice"]), float(m["chartPreviousClose"])
+        r = json.loads(raw)["chart"]["result"][0]
+        m = r["meta"]
+        price, prev = float(m["regularMarketPrice"]), day_before(r) if days else float(m["chartPreviousClose"])
     except (KeyError, IndexError, TypeError, ValueError):
         return None
+    if prev is None and math.isfinite(price) and price > 0:
+        return {"price": price, "prev": None, "change": None, "pct": None,
+                "time": datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc).isoformat()}
     if not (math.isfinite(price) and math.isfinite(prev)) or price <= 0 or prev <= 0:
         return None
     return {"price": price, "prev": prev, "change": price - prev, "pct": (price / prev - 1) * 100,
@@ -55,10 +79,11 @@ class Quotes:
         self._ok = -1e18                    # the last time at least one quote came back
 
     def _one(self, sym: str) -> Optional[dict]:
-        req = urllib.request.Request(URL.format(sym=urllib.parse.quote(sym)), headers={"User-Agent": "Mozilla/5.0 (INTRAQ ticker)"})
+        days = by_days(sym)
+        req = urllib.request.Request((DAYS_URL if days else URL).format(sym=urllib.parse.quote(sym)), headers={"User-Agent": "Mozilla/5.0 (INTRAQ ticker)"})
         try:
             with self.opener(req, timeout=10) as r:
-                return parse(r.read())
+                return parse(r.read(), days)
         except Exception as e:
             log.info("quote %s failed: %s", sym, e)
             return None
