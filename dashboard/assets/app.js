@@ -2674,7 +2674,7 @@ async function loadFlow(){
 }
 function renderFlow(){
   const F = flowRes;
-  if(!F){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">Unavailable: INTRAQ's own server did not answer.</div>`; return; }
+  if(!F){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">Unavailable: INTRAQ did not answer.</div>`; return; }
   const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", L = (F.live || {})[mk] || {};
   const B = x => `${x < 0 ? "−" : "+"}$${num(Math.abs(x) / 1e9, 1)}B`, n0 = x => num(x, 0), sg = x => `${x < 0 ? "−" : "+"}${n0(Math.abs(x))}`;
   $("qtFlowSub").textContent = L.to ? `${sday(L.session)} to ${etTime(new Date(L.to * 1000).toISOString())} ET · ${qtPc(L.coverage)} of near-term volume has a side` : "";
