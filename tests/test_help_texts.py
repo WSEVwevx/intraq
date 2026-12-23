@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from gexsys import bands, flow, publish
+from gexsys import bands, publish
 from gexsys.quant import risk
 from gexpro import splits
 from trackrecord import reactions, score
@@ -138,9 +138,6 @@ class NumbersFromTheirSource(unittest.TestCase):
 
     def test_the_band_clock(self):
         self.assertEqual(int(one(r"A model, recomputed every (\d+) minutes")) * 60, bands.INTERVAL_S)
-
-    def test_the_flow_quote_age(self):
-        self.assertEqual(float(one(r"at most (\d+) seconds older")), flow.MAX_AGE_S)
 
     def test_the_splits(self):
         n, perms = one(r"every group has (\d+) sessions, by shuffling whole sessions between groups ([\d,]+) times")

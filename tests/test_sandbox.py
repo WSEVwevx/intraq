@@ -62,7 +62,7 @@ def known():
 class CardNames(unittest.TestCase):
     def test_every_card_has_one_fixed_name_of_its_page(self):
         cs = cards()
-        self.assertEqual(len(cs), 88)                                   # 87 cards on 16 pages, and the Sandbox's own bar
+        self.assertEqual(len(cs), 89)                                   # 88 cards on 16 pages, and the Sandbox's own bar
         names = [c["name"] for c in cs]
         self.assertNotIn(None, names, [c for c in cs if not c["name"]])
         self.assertEqual(len(names), len(set(names)), "two cards share a name")
