@@ -241,6 +241,26 @@ class FetchFails(unittest.TestCase):
         self.assertEqual((row["last_ok"], health.status(row, now[0])), ("2026-12-23T18:00:00+00:00", "failing"))
 
 
+class TwoFetchesAtOnce(unittest.TestCase):
+    """23 Dec 2026: Data health went red because the studies fetched the track record in the same second."""
+    LOCK = b"error: cannot lock ref 'refs/remotes/origin/track-record': is at e3616c0 but expected e20d306"
+
+    def run_git(self, *results):
+        done = [subprocess.CompletedProcess([], code, b"", err) for code, err in results]
+        with mock.patch.object(catchup.subprocess, "run", side_effect=done) as run, mock.patch.object(catchup.time, "sleep"):
+            try:
+                return catchup.git("fetch", "-q", "origin", "raw"), run.call_count
+            except OSError as e:
+                return str(e), run.call_count
+
+    def test_a_locked_branch_is_asked_for_once_more(self):
+        self.assertEqual(self.run_git((1, self.LOCK), (0, b"")), ("", 2))
+
+    def test_a_second_lock_or_any_other_error_is_told(self):
+        self.assertEqual(self.run_git((1, self.LOCK), (1, self.LOCK))[1], 2)
+        self.assertEqual(self.run_git((128, b"fatal: unable to access")), ("fatal: unable to access", 1))
+
+
 class Missed(unittest.TestCase):
     def test_no_save_is_named_and_the_hosted_build_has_no_row(self):
         with tempfile.TemporaryDirectory() as tmp:

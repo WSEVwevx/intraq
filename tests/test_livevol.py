@@ -37,6 +37,16 @@ def ticks_for(root, ed, s0, step, now=NOW, span=0.04, level=1.0, minutes=25, iv=
     return out
 
 
+class PastTheClockChange(unittest.TestCase):
+    def test_a_trade_an_hour_old_is_not_recent_for_an_expiry_after_the_clocks_change(self):
+        # 23 Dec 2026: March's trades read one hour newer, so its "last 30 minutes" was 90
+        for ed in (date(2027, 3, 19), date(2027, 2, 19)):
+            sm = build(ticks_for("NDX", ed, 27700, 100, start=NOW - timedelta(minutes=60)), roots=("NDX",))
+            exp = marketcal.option_expiry_time(ed, "NDX")
+            self.assertEqual(sm.fits[exp].window, "session")
+            self.assertLess(abs(sm.newest[exp] - (NOW - timedelta(minutes=61))), timedelta(seconds=1))
+
+
 def build(ticks, roots=("SPXW", "SPX"), now=NOW):
     return LV.build(ticks, roots, now, R, Q, lambda e: 0.18)
 

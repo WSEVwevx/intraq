@@ -30,7 +30,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Callable, Optional
 
@@ -170,14 +170,16 @@ def build(ticks: dict, roots, now: datetime, r: float, q: float, sigma_ref: Call
             good.append(row)
         # smile.points with today's own expiry kept: its "session close" is now (an expiry after now passes), and the
         # late flag is re-set to the last 30 minutes from each point's own trade time (E - T)
-        pts = [replace(p, late=exp - timedelta(seconds=p.t * SM.YEAR_S) >= late_from - timedelta(microseconds=1))
+        # (in UTC: New York clock time would be an hour off for an expiry past a clock change)
+        pts = [replace(p, late=exp.astimezone(timezone.utc) - timedelta(seconds=p.t * SM.YEAR_S)
+                     >= late_from - timedelta(microseconds=1))
                for p in SM.points(good, exp, o, now, r, q)]
         if not pts:
             continue
         kept_n += len(pts)
         ref = sigma_ref(exp)
         f, w = SM.fit(exp, pts, ref)
-        stamps = [exp - timedelta(seconds=p.t * SM.YEAR_S) for p in pts]
+        stamps = [exp.astimezone(timezone.utc) - timedelta(seconds=p.t * SM.YEAR_S) for p in pts]
         if f:
             fits[exp] = f
             use = [s for p, s in zip(pts, stamps) if p.late] if f.window == "last hour" else stamps

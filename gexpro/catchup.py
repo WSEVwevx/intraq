@@ -23,6 +23,7 @@ import json
 import logging
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -37,11 +38,16 @@ ROOT = Path(__file__).resolve().parents[1]
 BRANCHES = ("raw", "archive", "track-record")
 LOOKBACK_DAYS = 10                       # = trackrecord.component.LOOKBACK_DAYS: older days are never planned
 EVERY = timedelta(minutes=10)
+LOCK_WAIT_S = 2.0                        # two fetches of one branch at once: the later one waits and asks again
 PRE_OPEN_WINDOW = timedelta(hours=30)    # = gexpro.context.PRE_OPEN_WINDOW: a snapshot the plan can use
 
 
 def git(*a: str, cwd: Path = ROOT, timeout: float = 120) -> str:
     r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, timeout=timeout)
+    if a[0] == "fetch" and r.returncode != 0 and b"cannot lock ref" in r.stderr:
+        # the studies or another part of the app fetched the same branch in that second (23 Dec 2026): the next try finds it done
+        time.sleep(LOCK_WAIT_S)
+        r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, timeout=timeout)
     if r.returncode != 0:
         raise OSError(r.stderr.decode("utf-8", "replace").strip()[:300] or f"git {a[0]} failed")
     return r.stdout.decode("utf-8", "replace")
