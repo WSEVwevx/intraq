@@ -111,6 +111,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - Data health: "Morning catch-up" no longer turns red when two parts of the app fetch the same branch from GitHub in the
   same second. It asks once more. (#359)
+- Live option trades: for expiries after 14 March, when the clocks change, a trade counted as one hour newer than it was, so
+  "the last 30 minutes" was really 90. The evening recount found it. The level strikes were the same. (#359)
 - The "Recounted" note at the top of Levels would have read "did not finish" from the next session on: the recount prints one
   more check since the regime's five guesses (#353), and the app accepted exactly five. (#356)
 - Quant, "Session move": it measured the day against another plan's expected move (287 on 23 Dec, when the Cockpit said
