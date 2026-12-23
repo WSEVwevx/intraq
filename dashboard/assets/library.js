@@ -181,7 +181,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "walls", chapter: "gex", title: "Call wall, put wall and absolute gamma", minutes: 4,
       oneLiner: "The strikes holding the most call gamma, put gamma and total gamma.",
       body: `{{d:walls}}<ul><li><b>Call wall</b>: the strike above price with the most call gamma. Often watched as resistance.</li><li><b>Put wall</b>: the strike below price with the most put gamma. Often watched as support.</li><li><b>Absolute gamma strike</b>: the strike with the most total gamma, calls and puts combined. Because it ignores the sign, it does not depend on the positioning assumption.</li></ul><p>Being watched is not the same as working: the Alpha Ledger counts how often each one held, beside random levels at the same distance.</p>
-        <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move as positions change.</p>`,
+        <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move. A wall is always searched on its own side of price, so when price crosses the call wall, the next strike above takes over.</p>`,
       points: ["Call wall: most call gamma above price.", "Put wall: most put gamma below price.", "Absolute gamma: most gamma of both kinds, sign ignored."],
       example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: the put wall is 50 points below, the call wall 350 points above.`,
       gex: ["levels", "All walls are on the Levels page"],
@@ -216,16 +216,16 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Price levels set by implied volatility: ±1σ and ±2σ for the day, the week and the monthly expiry.",
       body: `{{d:bands}}<p>The indicator turns implied volatility into price levels. Each band is centered on the <b>previous close</b> and uses the at-the-money IV of its own expiration:</p>
         <ul><li><b>D</b>: today's session. <b>W</b>: through this week's last expiry. <b>M</b>: through the monthly expiry (third Friday).</li><li><b>±1σ</b>: price ends inside about 68% of the time. <b>±2σ</b>: about 95% of the time.</li></ul>
-        <p>Price reaching a 1σ band means the move is already as large as the market priced in; a 2σ band is a stretched, less common move. Bands that coincide with a gamma level form a stronger zone.</p>`,
+        <p>Price reaching a 1σ band means the move is already as large as the market priced in; a 2σ band is a stretched, less common move. A band and a gamma level at the same price come from different math, so it is worth knowing; nothing shows that price reacts more there.</p>`,
       points: ["D, W and M bands each use their own expiry's IV.", "1σ ≈ 68% containment, 2σ ≈ 95%.", "Bands overlapping gamma levels show as confluence."],
       example: `NQ closed at 29,950 with today's ATM IV at 25%: about ±392 points at 1σ (29,558 to 30,342) and ±784 at 2σ (one calendar day: 29,950 × 0.25 × √(1/365)).`,
       gex: ["indicator", "Turn bands on under IV range bands in the indicator"],
-      quiz: {q: "Price reaches the D+2σ band. How unusual is that?", choices: ["Common: about half of all days", "Uncommon: roughly a 1-in-20 move", "Impossible"], answer: 1, why: "±2σ contains price about 95% of the time, so reaching it is roughly a 1-in-20 outcome."}}),
+      quiz: {q: "Price closes beyond a D±2σ band. How unusual is that?", choices: ["Common: about half of all days", "Uncommon: roughly a 1-in-20 move", "Impossible"], answer: 1, why: "±2σ contains about 95% of closes, so a close beyond either band is roughly a 1-in-20 outcome. Touching a band during the day is more common than closing beyond it."}}),
     L({id: "term-structure", chapter: "vol", title: "Term structure", minutes: 3,
       oneLiner: "Implied volatility across expirations: usually rising with time, inverted when near-term risk is in demand.",
       body: `{{d:term}}<p>Longer-dated options usually carry <b>higher IV</b> than near-dated ones, because more can happen over more time: an <b>upward-sloping</b> curve, typical of calm markets.</p>
         <p>When near-term IV rises <b>above</b> longer-term IV, the curve is <b>inverted</b>: traders are paying up for protection now.</p>
-        <p>A bump at a single date usually marks a scheduled event such as CPI, a Fed decision or major earnings. On INTRAQ, the gap between the D, W and M IV bands gives a quick view of the curve.</p>`,
+        <p>A bump at a single date usually marks a scheduled event such as CPI, a Fed decision or major earnings. On INTRAQ, the VIX curve on the News page shows it for the S&P 500; the gap between the D, W and M IV bands gives a quick view on the chart.</p>`,
       points: ["Normal: upward-sloping. Stress: inverted.", "Single-date bumps mark scheduled events.", "Compare the D, W and M band IVs for a quick read."],
       example: `ATM IV of 14% for next week and 17% for next month is normal. If next week rises to 22% while next month stays at 17%, the curve is inverted.`,
       quiz: {q: "Near-term IV is above longer-term IV. The curve is...", choices: ["Normal", "Inverted", "Flat"], answer: 1, why: "An inverted curve has the front higher than the back, usually because of near-term risk."}}),
@@ -233,8 +233,8 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Downside puts usually trade at higher implied volatility than upside calls; the difference is the skew.",
       body: `{{d:skew}}<p>Investors pay for crash protection, so out-of-the-money <b>puts</b> trade at higher IV than equally distant <b>calls</b>. A common measure is <b>25-delta put IV minus 25-delta call IV</b>, in volatility points.</p>
         <p><b>Rising skew</b> means demand for protection is increasing. <b>Falling skew</b> suggests complacency, or a rally in which protection is being sold.</p>
-        <p>INTRAQ does not plot skew directly; it matters here because it explains why put-side gamma and put walls are often larger than their call-side counterparts.</p>`,
-      points: ["Equity index skew is normally put-rich.", "Rising skew = more demand for protection.", "Skew explains why put walls are often heavy."],
+        <p>INTRAQ prices each strike at its own implied volatility, so the skew is in every level. The demand that lifts put prices also builds put open interest, which is why put walls are often larger than call walls.</p>`,
+      points: ["Equity index skew is normally put-rich.", "Rising skew = more demand for protection.", "The same demand builds put open interest, so put walls are often heavy."],
       example: `25-delta put IV of 20% and 25-delta call IV of 15% gives a skew of 5 points. If it climbs to 8 while the index is flat, protection is being bought.`,
       quiz: {q: "Skew rises while price is flat. What might it mean?", choices: ["Traders are buying downside protection", "Calls are becoming expensive", "Nothing"], answer: 0, why: "Higher skew means puts are becoming relatively more expensive: rising demand for protection."}}),
     // ---------------------------------------------------------------- 5. the INTRAQ levels
@@ -244,7 +244,7 @@ window.GEX_LIBRARY = (() => {
         <ul><li><b>C1–C7</b>: the strikes with the most <b>positive net GEX</b>, strongest first. C1 is the main call-side concentration.</li><li><b>P1–P7</b>: the strikes with the most <b>negative net GEX</b>. P1 is the main put-side concentration.</li><li><b>Ab1–Ab3</b>: the strikes with the most <b>total gamma</b>, sign ignored.</li></ul>
         <p>Neighboring strikes are combined so levels sit at real strikes, at least one band apart (about 40 points on NQ, 10 on ES). The <b>strength bar</b> beside each tag shows its share of gamma relative to the strongest level, and weaker levels are drawn more lightly.</p>`,
       points: ["C = positive net GEX, P = negative net GEX, Ab = total gamma.", "1 is the strongest in each group.", "The strength bar compares each level with the strongest one shown."],
-      example: `A tag reading "▬▬▬▬▬▬ C1  Ab2" at 29,800 means it is both the strongest positive-gamma strike and the second-largest total-gamma strike: a significant level.`,
+      example: `A tag reading "▬▬▬▬▬▬ C1  Ab2" at 29,800 means it is both the strongest positive-gamma strike and the second-largest total-gamma strike: high in both rankings.`,
       gex: ["indicator", "Copy the indicator and today's paste"],
       quiz: {q: "What does P1 mark?", choices: ["The strongest call strike", "The strike with the most negative net GEX", "The previous close"], answer: 1, why: "P levels rank negative net GEX; P1 is the largest of them."}}),
     L({id: "first-expiry", chapter: "levels", title: "First expiry levels", minutes: 3,
@@ -252,18 +252,18 @@ window.GEX_LIBRARY = (() => {
       body: `<p>By default the indicator ranks C, P and Ab levels from the <b>first expiry</b>: today's 0DTE options during the session, or the next expiry when none expire today. Their gamma sits close to price, so they produce many nearby, intraday-relevant levels. "All expirations" ranks every expiry out to 45 days instead, giving fewer, larger levels further away.</p>
         <p>By default both chains count: <b>NDX + QQQ</b> for NQ and <b>SPX + SPY</b> for ES, on the index's strike grid. QQQ often holds more of NQ's near-expiry gamma (64% on Nov 18, 2026), but NDX's share is real positioning too, so leaving it out would hide levels. "ETF only" in the settings draws QQQ or SPY strikes alone.</p>
         <p>The hover box always names the source, for example "NDX + QQQ · first expiry 0DTE".</p>`,
-      points: ["First expiry = today's 0DTE (or the next expiry).", "NQ: NDX + QQQ. ES: SPX + SPY.", "Before the open, levels use yesterday's closing data."],
+      points: ["First expiry = today's 0DTE (or the next expiry).", "NQ: NDX + QQQ. ES: SPX + SPY.", "Before the open, levels use yesterday's open interest, and closing quotes for all but SPX options, which trade overnight."],
       example: `With an NQ/QQQ ratio of 41.28, QQQ strikes 720, 721 and 722 map to NQ at about 29,722, 29,763 and 29,804; on the index grid, nearby NDX and QQQ strikes fold into one level.`,
       gex: ["indicator", "Change 'Ranked from' in the indicator settings"],
       quiz: {q: "In 'ETF only' mode, why are NQ levels about 41 points apart?", choices: ["It is a fixed setting", "They sit on QQQ's $1 strikes, about 41 NQ points each", "NQ futures only trade every 41 points"], answer: 1, why: "In ETF-only mode the levels are QQQ strikes converted to NQ, and one QQQ dollar is about 41 NQ points."}}),
     L({id: "gamma-zones", chapter: "levels", title: "Gamma zones and confluence", minutes: 4,
       oneLiner: "The ranked levels and the gamma flip divide the chart into zones with different hedging behavior.",
       body: `{{d:zones}}<ul><li><b>Positive Gamma Zone</b>: from the gamma flip up to C1. Call-dominated gamma; hedging leans against moves.</li><li><b>Positive Gamma Extension Zone</b>: from C1 up to the next call level.</li><li><b>Negative Gamma Zone</b>: from P1 up to the gamma flip. Put-dominated gamma; hedging follows moves.</li><li><b>Negative Gamma Extension Zone</b>: from P1 down to the next put level.</li></ul>
-        <p>A level on the edge between two zones is a <b>boundary</b>, and the hover box says so. When several levels sit at or near the same price, that is <b>confluence</b>, shown as •• dots: two levels is moderate, three strong, four or more very strong. Stacked levels make a more significant reaction zone.</p>`,
-      points: ["Zones are measured from the gamma flip, C1 and P1.", "Boundaries between zones are natural decision points.", "More • dots = more levels stacked = a stronger zone."],
+        <p>A level on the edge between two zones is a <b>boundary</b>, and the hover box says so. When several levels sit at or near the same price, that is <b>confluence</b>, shown as •• dots: one dot per level. Stacked levels put more modeled gamma at one price. Whether price reacts more there has not been shown.</p>`,
+      points: ["Zones are measured from the gamma flip, C1 and P1.", "At a boundary the modeled hedging changes character.", "More • dots = more levels stacked at that price."],
       example: `C1 and Ab2 at 29,800 with the flip at 29,470: 29,800 is a boundary between the Positive Gamma Zone below it and the Positive Gamma Extension Zone above it, with two-level confluence.`,
       gex: ["indicator", "Hover any tag on the chart for its zone"],
-      quiz: {q: "A tag shows •••. What does it mean?", choices: ["Three levels converge there", "The level is three days old", "Three trades occurred there"], answer: 0, why: "The dots count the levels at or near that price; three is strong confluence."}}),
+      quiz: {q: "A tag shows •••. What does it mean?", choices: ["Three levels converge there", "The level is three days old", "Three trades occurred there"], answer: 0, why: "The dots count the levels at or near that price."}}),
     // ---------------------------------------------------------------- 6. using INTRAQ
     L({id: "indicator-setup", chapter: "use", title: "Setting up the TradingView indicator", minutes: 3,
       oneLiner: "Install the script once, then paste fresh levels from the website when you want an update.",
@@ -297,7 +297,7 @@ window.GEX_LIBRARY = (() => {
         <li><b>Update the chart</b>: paste the latest levels into the indicator.</li>
         <li><b>Set expectations by regime</b>. Positive gamma: modeled hedging leans against moves. Negative gamma: it follows them. Check the Alpha Ledger for how the levels really did before leaning on one.</li>
         <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at heatmap bands. Paste again for fresher levels.</li>
-        <li><b>Into the close</b>: charm and the absolute gamma strike matter most in the final hours.</li>
+        <li><b>Into the close</b>: modeled charm flow is largest in the final hours, and today's expiry ends at the close, its levels with it.</li>
         <li><b>Evening</b>: the <b>Asia briefing</b> sets up the overnight session.</li></ol>`,
       points: ["Know the regime and the key levels before the open.", "The regime says how modeled hedging works, not which way price goes.", "Refresh the paste during the day."],
       example: `Briefing: "ES negative gamma, P1 7,600, flip 7,750." Read: below 7,750 modeled hedging follows moves; above it, it leans against them. 7,600 is the strongest put-side strike.`,
@@ -305,7 +305,7 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "Positive gamma, and price reaches C1. What does the model say?", choices: ["Hedging pushes price through", "Hedging leans against the move", "Price must turn"], answer: 1, why: "C1 holds the most positive gamma, so modeled hedging leans against moves there. It says nothing certain about price: the Alpha Ledger counts how often C1 held."}}),
     L({id: "limits", chapter: "use", title: "What GEX cannot tell you", minutes: 3,
       oneLiner: "GEX models hedging pressure: valuable context, never a guarantee.",
-      body: `<ul><li><b>The sign is assumed.</b> Dealer positioning is not published; GEX assumes dealers are long calls and short puts.</li><li><b>Open interest is a day old.</b> Positions opened today are not included until tomorrow.</li><li><b>The free data is end of day.</b> Open interest is from the last close and the implied vol is one per expiry from the VIX family; the TradingView indicator keeps the lines aligned with live prices.</li><li><b>News outweighs levels.</b> A surprise data release or headline can move through any level.</li><li><b>Levels are zones.</b> Expect probes and overshoots around them.</li></ul>
+      body: `<ul><li><b>The sign is assumed.</b> Dealer positioning is not published; GEX assumes dealers are long calls and short puts.</li><li><b>Open interest is a day old.</b> Positions opened today are not included until tomorrow.</li><li><b>The public site has less data.</b> It uses one implied vol per expiry from the VIX family; the app on your PC solves each option's own from live quotes when Tradier runs. Open interest is the last close's on both.</li><li><b>News outweighs levels.</b> A surprise data release or headline can move through any level.</li><li><b>Levels are zones.</b> Expect probes and overshoots around them.</li></ul>
         <p>Use INTRAQ to understand the backdrop, where hedging is likely to help or hinder a move, and combine it with your own risk management. Nothing here is investment advice.</p>`,
       points: ["Positioning is an assumption.", "Open interest is from yesterday's close.", "News can override any level."],
       example: `A put wall held for three sessions, then a hotter-than-expected inflation report sent ES straight through it. The level was real; the news was larger.`,
@@ -355,14 +355,16 @@ window.GEX_LIBRARY = (() => {
     ["Volume / OI walls", "The strikes with the most call or put contracts traded today (volume) or open as of yesterday (OI).", "open-interest-volume", "GEX & levels", "VOL C / VOL P, OI C / OI P tags"],
     // ---- indicator levels
     ["C levels (C1-C7)", "The strongest positive net-GEX strikes near price, strongest first. C1 is the main call-side concentration; beyond it the next C level may take over.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
-    ["P levels (P1-P7)", "The most negative net-GEX strikes near price. P1 is the main put-side concentration; below it hedging can speed up selling.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
+    ["P levels (P1-P7)", "The most negative net-GEX strikes near price. P1 is the main put-side concentration; below it modeled hedging follows moves.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
     ["Ab levels (Ab1-Ab3)", "The strikes with the most total gamma (calls + puts combined), strongest first.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],
     ["First expiry", "The nearest expiration: today's (0DTE) during the session, otherwise the next one. The indicator's default source for C / P / Ab levels.", "first-expiry", "Indicator levels", "Indicator 'Ranked from', hover header"],
     ["Standalone (ETF only)", "Levels from the ETF's own options at its own strikes (QQQ for NQ, SPY for ES), not folded into the index. QQQ $1 strikes land about 41 NQ points apart.", "first-expiry", "Indicator levels", "Hover header, 'Ranked from'"],
-    ["Confluence", "Several levels at or very near the same price. More levels stacked (shown as •• dots) = a stronger potential reaction zone.", "gamma-zones", "Indicator levels", "• dots on tags, hover box"],
-    ["Positive Gamma Zone", "From the gamma flip up to C1: call-dominated gamma, so modeled hedging leans against moves.", "gamma-zones", "Indicator levels", "Hover box zone context, green zone column"],
+    ["80% band", "The range a level lands in on 80% of 400 recalculations with open interest, implied volatility and the ETF ratio moved as they have moved before. A wide band means the level rests on little.", "ranked-levels", "Indicator levels", "Cockpit ladder"],
+    ["Thin level", "A C or P level holding under 5% of the first expiry's strongest one. It rests on few contracts and can jump far between readings.", "ranked-levels", "Indicator levels", "Levels near price, Cockpit ladder"],
+    ["Confluence", "Several levels at or very near the same price. Shown as •• dots, one per level. More levels do not mean a proven reaction.", "gamma-zones", "Indicator levels", "• dots on tags, hover box"],
+    ["Positive Gamma Zone", "From the gamma flip up to C1: call-dominated gamma, so modeled hedging leans against moves.", "gamma-zones", "Indicator levels", "Hover box zone context, blue zone column"],
     ["Positive Gamma Extension Zone", "From C1 up to the next call level: above C1 hedging pressure eases off.", "gamma-zones", "Indicator levels", "Hover box zone context"],
-    ["Negative Gamma Zone", "From P1 up to the gamma flip: put-dominated gamma, so modeled hedging follows moves.", "gamma-zones", "Indicator levels", "Hover box zone context, red zone column"],
+    ["Negative Gamma Zone", "From P1 up to the gamma flip: put-dominated gamma, so modeled hedging follows moves.", "gamma-zones", "Indicator levels", "Hover box zone context, orange zone column"],
     ["Negative Gamma Extension Zone", "From P1 down to the next put level.", "gamma-zones", "Indicator levels", "Hover box zone context"],
     ["Strength bar", "The ▬▬▬ bar beside a tag: the level's share of gamma relative to the strongest level shown.", "ranked-levels", "Indicator levels", "Indicator tags"],
     ["0DTE zero gamma / walls", "Zero gamma, call wall and put wall from today's expiring options only.", "zero-dte", "Indicator levels", "0D ZG / 0D CW / 0D PW tags"],
@@ -377,7 +379,7 @@ window.GEX_LIBRARY = (() => {
     ["VIX / VXN", "30-day implied volatility of the S&P 500 (VIX) and Nasdaq-100 (VXN). A quick read on the IV behind ES and NQ.", "implied-volatility", "Volatility", "Ticker"],
     // ---- futures and data
     ["NQ / ES (MNQ / MES)", "Nasdaq-100 and S&P 500 futures ($20 and $50 per point); the micros are one tenth.", "index-etf-futures", "Futures & data", "Everywhere"],
-    ["Index / ETF / futures", "NDX and SPX (cash indexes), QQQ and SPY (ETFs that track them), NQ and ES (futures). Options on all of them feed the levels.", "index-etf-futures", "Futures & data", "Data chip, hover header"],
+    ["Index / ETF / futures", "NDX and SPX (cash indexes), QQQ and SPY (ETFs that track them), NQ and ES (futures). Options on the indexes and the ETFs feed the levels; futures options do not.", "index-etf-futures", "Futures & data", "Data chip, hover header"],
     ["Basis / carry", "Why futures trade a little above the index: interest minus dividends until the futures expire.", "index-etf-futures", "Futures & data", "Levels page reference price"],
     ["Mapping (factor)", "Converting an index level to a futures price: index level × futures/index ratio. The indicator uses the live ratio on your chart.", "index-etf-futures", "Futures & data", "Indicator panel 'Mapping'"],
     ["Reference price", "The price every level is measured against: the futures equivalent of the index's last price.", "index-etf-futures", "Futures & data", "Levels page"],
@@ -398,7 +400,8 @@ window.GEX_LIBRARY = (() => {
     ["3-year rank", "The share of the last 3 years' weekly reports with a lower net position. 90% means longer than 90% of the time. It shows how crowded a position is, not when it will turn.", "dealers", "Dealers & positioning", "Bias page"],
     ["Market breadth", "How many stocks rose compared with how many fell. An index can fall while most of its stocks rise if a few giants drop.", "index-drivers", "Using INTRAQ", "Weekly recap"],
     ["Plain levels", "Price levels with no options meaning, tested the same way as the walls over years of real sessions. A wall has to beat them to show an edge.", "daily-routine", "Using INTRAQ", "Alpha Ledger page"],
-    ["Track record", "Each session's plan, frozen before the 9:30 AM open, graded after the close. Kept forever in a public history.", "daily-routine", "Site & indicator", "Alpha Ledger page"],
+    ["5% slip", "A second way to say a wall held: price never went further through it than 5% of the day's expected move. The first way looks only at the close.", "daily-routine", "Site & indicator", "Alpha Ledger page"],
+    ["Track record", "Each session's plan, frozen before the 9:30 AM open, graded after the close and never rewritten. The public records are on GitHub; the Tradier one stays on this PC.", "daily-routine", "Site & indicator", "Alpha Ledger page"],
   ];
 
   // which lesson to suggest from each Explain panel

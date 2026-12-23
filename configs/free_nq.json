@@ -91,7 +91,7 @@
   "futures_ref": {
     "mode": "observed"
   },
-  "description": "NQ levels from NDX + QQQ options (OCC open interest + VIX-family vols, an estimate; Yahoo prices), QQQ converted to NDX terms, mapped to NQ futures",
+  "description": "NQ levels from NDX + QQQ options (Tradier's quoted chain where it runs, else OCC open interest + VIX-family vols; modeled either way), QQQ converted to NDX terms, mapped to NQ futures",
   "market": "NQ",
   "source": "NDX",
   "provider": {

@@ -1,7 +1,7 @@
 # TradingView setup and validation
 
 > **Checked in the Pine Editor, not yet on a chart.** `pine/nq_es_gex_levels.pine` (Pine v6) shows no errors in
-> TradingView's editor (last checked 2026-11-10) and passes the project's static checks. How it behaves on a
+> TradingView's editor (last checked 2026-12-23) and passes the project's static checks. How it behaves on a
 > live chart has not been tested automatically: run the checklist below before you rely on it.
 
 ## Install
@@ -13,7 +13,7 @@
 3. **Save**, then **Add to chart**.
 4. On the INTRAQ website (hosted, or START.bat's http://127.0.0.1:8765) click **Copy for TradingView**. One
    paste serves both NQ and ES charts: the indicator picks its own market. A new paste is published every
-   hour while the futures trade.
+   30 minutes, and at 9:45 AM ET, while the futures trade.
 5. In the indicator settings, paste the whole `GEX1;...` text into **Levels payload**.
 
 ## Mapping modes

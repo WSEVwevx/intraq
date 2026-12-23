@@ -14,11 +14,27 @@ asked for (docs/decisions/006-v1-finish.md, "1.0.0 ships today"); claims 4 and 5
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
 | 6. A real release | version, CHANGELOG.md, About card, README user guide, tag `v1.0.0` | 1 full live session (2 Dec, on the code that became rc2) | **Holds by the owner's decision** (2 Dec): 1.0.0 released without the 3 sessions on rc2 |
 
+## Since 8 Dec (as of 23 Dec 2026)
+
+Every change with its pull request is in CHANGELOG.md. This table keeps what is proven and what is not.
+
+| Area | Feature | Status |
+|---|---|---|
+| Data | Tradier full chain on this PC, the OCC estimate beside it as the backup | **Working** in each of the 8 sessions from 14 Dec (none saved on 9 and 10 Dec, 2 passes on 11 Dec); the newest pass recounted every 5 minutes (`gexpro/passcheck.py`). Between 4 and about 6 PM ET Yahoo's close stands in for Tradier's late one |
+| Data | Later expiries hourly, and each near option trade with its bid and ask (saved only) | **Working**: expiries since 22 Dec, trades since 23 Dec (their first full session). No level reads them |
+| Levels | What changed, and why a level moved; ETF-ratio steps counted apart | **Working**: split recounted from saved passes; the ratio-step rule tested, first live session after 23 Dec |
+| Levels | 80% bands (bands-v2) | **Working**: recounted by `tools/verify_bands.py`. Their width is not yet graded: the study waits for its minimum of sessions |
+| Alpha Ledger | One joined record; walls read by the closing rule and by a 5% slip | **Working**: every number recounted (`tools/verify_alpha.py`). It shows no edge so far: walls did not hold better than plain levels |
+| Bias | Day type, lean and range to the close | **Working**: recounted in the math check (`tools/verify_bias.py`). The lean is not shown to beat a coin (study bias v1) |
+| Quant | Odds, options, volatility desk (definition v11) | **Working**: recounted (`tools/verify_quant.py`). "Levels through the day" overstated NQ touches (42% said, 26% seen, 8 sessions) |
+| Website | Cockpit focus and mission control, replay, Sandbox | **Working**: every page opened in a real browser by the tests; no sideways scroll on 16 pages at 1366 px, dark and light (23 Dec) |
+| Indicator | Script of 23 Dec | No compile error in TradingView's Pine Editor. **Not run on a chart**: that needs the owner's sign-in |
+
 ## Since 2 Dec (as of 8 Dec 2026)
 
 | Area | Feature | Status |
 |---|---|---|
-| Website | Cockpit tab (start page): regime, σ to zero gamma, regime line, σ strip, field ladder with first touches, chart shared with Heatmap (`heatChart()`), plan | **Live on this PC, 9 Dec**; gauges, ribbon/replay, what-changed feed and Focus / Mission-control modes come in PR 2 |
+| Website | Cockpit tab (start page): regime, σ to zero gamma, regime line, σ strip, field ladder with first touches, chart shared with Heatmap (`heatChart()`), plan | **Live on this PC, 9 Dec**; gauges, replay, what-changed feed and the Focus / Mission-control modes followed |
 | Website | Sandbox tab: your own screen from any card of the other pages, for NQ, ES or both; drag, size, 20 saved layouts, templates NQ, ES and NQ + ES; tiles share one request per address (PR 297) | Tests (layout rules, shared requests, tile guards, 88 card names); checked in the browser on this PC, 19 Dec, market closed: 1920, 1366, 900, dark and light, the four looks, every card offered here in a tile for NQ and ES, and the hosted build with the public site's data. Not checked in a live session |
 | Website | Levels "Recounted" chip: the newest Tradier pass of each market recounted every 5 minutes in the cash session by `tools/verify_tradier.py`, the pass named on the chip, a Data health row (`gexpro/passcheck.py`, PR 298) | **Built**: tested with the tool's own report formats and on 18 Dec's passes (match, and a skip for a pass before the current rules). Not checked in a live session yet (first: Mon 21 Dec) |
 | Data | Tradier full chain on this PC (read-only token, owner 5 Dec), OCC estimate as the backup | **Working, 2 sessions** (4 and 7 Dec). Refused on 8 Dec (the owner's API access is paused until 9 Dec); the backup ran all session and said so |

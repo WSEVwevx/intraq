@@ -89,6 +89,11 @@ pull request on GitHub (WSEVwevx/intraq).
 - Quant, Level odds (definition v11): the live chances use the same move. At 1:44 PM ET NQ's 27,975 read 21% to be touched
   by the close; today's options gave 1%. The odds at the plan and the record are unchanged; "Levels through the day" still
   tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
+- Library and Glossary: they said stacked levels and overlapping bands are "stronger" (nothing shows it), that futures options
+  feed the levels (they do not), that skew is why put walls are heavy (open interest is), and gave the wrong zone colours.
+  The walls lesson now says why a wall jumps when price crosses it. New terms: 80% band, thin level, 5% slip. (#352)
+- Docs: README, status, hosting, daily use, data sources, setup and method brought in line with the code. They still said
+  the data was free-only, pastes came hourly, VXN began in 2009 and no trades were streamed, and left out four pages. (#352)
 - Live table, light theme: the largest net-gamma number and the level chips read below 4.5:1 on tinted rows. (#351)
 - Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
   engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from

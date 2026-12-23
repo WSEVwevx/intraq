@@ -219,6 +219,10 @@ lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held t
 on 18 Dec, 27% of ES's); each row says its roll week, when its inputs were all in and the numpy that drew it. v1 rows
 are kept as they were and belong to `studies/band_width/v1.json`; v2 rows to `studies/band_width/v2.json`.
 
+**A level outside its own band.** The draws also move open interest near the price by what past sessions did, and it mostly
+grows, so all 80% of them can sit on one side of the level. That is not an error: today's new positions show only in
+tomorrow's open interest, so the level may lag. The Cockpit marks such a band with ↑ or ↓ and says so.
+
 **Inputs of one pass.** The calculation (`engine.compute`): its contracts in the engine's order (`res.rows`: contract,
 `t_years`, `dte`, `iv`, `sign`, `exposure`, `carry`, `iv_source`), its price S (`res.spot`, the price gamma is priced
 at), its asof, its parity fits (`res.forward["fits"]`); the engine settings (`grid_pct` 0.05, `grid_steps` 201, `unit`
@@ -393,7 +397,7 @@ For each expiry of session P (the last completed session, else the one before):
 Checked by the verifier with its own code on synthetic rows shaped like LSE's (3 expiries, 51 claims: bins, screen,
 fit, IV and gamma), all within the tolerances fixed beforehand. Not yet checked on a live LSE session.
 
-### 4e. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
+### 4d-2. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
 
 In session, LSE's WebSocket stream (`gexsys/providers/lse_stream.py`) sends every option trade with its price, the
 underlying price and LSE's IV. The newest trade per contract today is kept, and each minute's changes are saved on
@@ -494,6 +498,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
+| "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. |
 | Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
 
 ### Second-order exposures (`extras.greek_exposures`)
@@ -640,6 +645,11 @@ the whole change exactly:
   28,334.84, a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
   split (within 2e-14). The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
   other strike as the ratio moved.
+- **Ratio steps** (`gexsys/session.py` `ratio_step`, 23 Dec 2026): an ETF strike in index terms is its own strike × ratio,
+  grouped at the nearest index strike, so a ratio that moves a hair can put the same contracts at the next strike. When a
+  strike level moves by at most 0.1% of its price and the ETF part is at least 70% of the gamma change at both strikes, it is
+  the ratio's wobble, not a move: the page leaves the step out of "What changed" and counts it by level under the list. A
+  change without a split is never left out. The level itself is shown as computed.
 - Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
   site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
   just before (a one-snapshot flicker): the split would be from that value. The page counts the changes without one.

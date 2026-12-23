@@ -71,10 +71,11 @@ Not investment advice. Levels are estimates. What it cannot do: [docs/LIMITATION
 
 ## Everyday use (details)
 
-**Double-click `START.bat`.** It starts the service with free data (OCC open interest for SPX + SPY options for ES,
-NDX + QQQ for NQ, with implied vols from the VIX-family closes) and opens the website at http://127.0.0.1:8765. With an
-LSE key on this PC, each strike gets its own vol: from today's live option trades in session, else the previous
-session's smile. See [Daily use](docs/REALTIME_SETUP.md).
+**Double-click `START.bat`.** It starts the service and opens the website at http://127.0.0.1:8765. With a Tradier token
+on this PC the levels come from the full quoted chain (SPX + SPY for ES, NDX + QQQ for NQ). Without one, or when Tradier
+fails, they come from OCC open interest with implied vols from the VIX-family closes; with an LSE key each strike then
+gets its own vol, from today's live option trades in session, else the previous session's smile.
+See [Daily use](docs/REALTIME_SETUP.md).
 
 ## Developer quick start (Windows PowerShell; macOS/Linux are the same with `python3`)
 
@@ -131,8 +132,8 @@ TradingView's Pine Editor but has not been tested on a chart automatically) are 
 
 | File | Market | Options source | Notes |
 |---|---|---|---|
-| `configs/free_nq.json` | NQ/MNQ | NDX + QQQ: OCC open interest + Yahoo VIX-family closes | **used by START.bat** and the hosted site |
-| `configs/free_es.json` | ES/MES | SPX + SPY: OCC open interest + Yahoo VIX-family closes | **used by START.bat** and the hosted site |
+| `configs/free_nq.json` | NQ/MNQ | NDX + QQQ: Tradier's chain on this PC; else OCC open interest + Yahoo VIX-family closes | **used by START.bat** and the hosted site |
+| `configs/free_es.json` | ES/MES | SPX + SPY: Tradier's chain on this PC; else OCC open interest + Yahoo VIX-family closes | **used by START.bat** and the hosted site |
 | `configs/es_fop_csv.json` | ES/MES | ES futures options (CSV) | identity mapping; points at the hand-made sample file |
 | `configs/*_demo_synthetic.json` | NQ / ES | synthetic | demo only |
 
@@ -150,7 +151,7 @@ assumption, not observed positioning.
 Zero gamma is estimated by re-pricing every contract's gamma over a ±5% price grid (sticky-strike)
 and taking the sign change nearest the reference price. It is reported only if a crossing exists.
 
-Walls are the strikes with the largest call-side and put-side gamma exposure.
+Walls are the strikes with the largest call-side gamma exposure at or above price and put-side at or below it.
 
 Full details: [METHODOLOGY](docs/METHODOLOGY.md). Caveats: [LIMITATIONS](docs/LIMITATIONS.md).
 
@@ -164,6 +165,13 @@ clean by default; **Notes** in the sidebar (or `D`) adds a one-line note under e
 bar (or `T`, or the `LIGHT` / `DARK` commands) switches between night and light mode; the choice is saved in
 your browser, and the first visit follows your system setting.
 
+* **Cockpit** (`CKPT`, the start page): price, regime and how far zero gamma is, the first expiry's levels as a ladder with
+  each one's 80% band and first touch, the 1-minute chart over the gamma field, what changed today, and a replay of the
+  day. `FOCUS` keeps the essentials; `MC` puts NQ and ES side by side.
+* **Quant** (`QNT`, this PC only): the odds of each level being touched, what 11 index option trades cost now, forecast
+  against implied volatility, and the history behind them, each with its sample size.
+* **Sandbox** (`SBX`): your own screen, built from any card of the other pages.
+* **Settings** (`SET`): the look of the whole site.
 * **Market tape:** a scrolling strip across the top with real quotes for ES, NQ, SPX, NDX, Dow, Russell,
   VIX, the dollar index, the 10-year yield, gold, oil, BTC, ETH, SOL, NVDA, AAPL, MSFT and TSLA: price
   and change from the previous close (Yahoo Finance's public data; exchange prices delayed). Hover to
@@ -173,7 +181,7 @@ your browser, and the first visit follows your system setting.
   candle, each band the net dealer gamma at that price (blue positive, orange negative, brighter = more),
   the walls where they held an hour or more, a marker at each 9:30 open, and at the right edge the latest
   GEX profile with today's C1 / C2, P1 / P2, Ab1 and 0DTE flip. Today / 2 days / All ranges, a colour
-  scale, hover for the numbers. History grows as snapshots are saved (about 12 days in the app, 5 hosted).
+  scale, hover for the numbers. History grows as readings are saved.
 * **Screener:** the stocks that move NQ / ES: the biggest index weights (following the NQ / ES switch) with
   today's and extended-hours moves, points contribution to the future, relative volume, a 20-day
   sparkline and the next earnings, plus what the options market prices in for each report in index
@@ -189,7 +197,7 @@ your browser, and the first visit follows your system setting.
   range by gamma regime, each with a 95% range. Missed sessions are listed. The hosted site commits every
   plan and grade to the public `track-record` branch,
   where `history.csv` holds every session ever graded (kept forever; the local app syncs its copy from it). Plus a **historical backtest** of the expected-move
-  band from VIX (S&P 500, since 1990) and VXN (Nasdaq-100, since 2009): by year, by vol level, and the
+  band from VIX (S&P 500, since 1990) and VXN (Nasdaq-100, since 2001): by year, by vol level, and the
   distribution of daily moves against a normal curve. Hypothetical, not trading results.
   **How price reacted at each level:** the first time price traded to each 9:30 level, whether it bounced, broke
   or stalled 5, 15 and 60 minutes later on 1-minute futures, against random strikes at the same distance on
@@ -200,7 +208,7 @@ your browser, and the first visit follows your system setting.
   volatility, the INTRAQ levels, using INTRAQ), each with key points, a worked example, diagrams, a
   link into the terminal and a quick check; search; progress saved in your browser. Every Explain panel
   links to its lesson.
-* **Glossary:** 72 terms (every word on the site and the indicator), by topic or A to Z, each with where
+* **Glossary:** 80 terms (every word on the site and the indicator), by topic or A to Z, each with where
   you see it and its lesson; Explain panels link to the terms they mention.
 * **Levels:**
   - regime, price and net-GEX cards;
@@ -224,8 +232,8 @@ your browser, and the first visit follows your system setting.
 * **Big trader positioning** (Bias page): the CFTC's weekly report for the ES and NQ E-minis, leveraged funds
   and asset managers, each ranked against its own last 3 years. Background only, not part of the bias score.
 * **Data health:** every outside source (OCC open interest, Yahoo prices and candles, ForexFactory, Truth Social,
-  slickcharts, the CFTC, plus the briefings, the track record's closing prices, on this PC LSE's option data and its
-  live stream, and, on the hosted copy, the site build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
+  slickcharts, the CFTC, plus the briefings, the track record's closing prices, on this PC Tradier's chain, trades and
+  archive and LSE's option data and live stream, and, on the hosted copy, the site build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
   dot on the menu item means something failed.
 * **Indicator:** the INTRAQ TradingView script, always the current version, with Copy / Download
   buttons, install steps, version and last-updated time, and the script's recent changes.
@@ -236,14 +244,15 @@ your browser, and the first visit follows your system setting.
   puts a week in one paste, each day's levels drawn only across that day's session.
 * **Bias:** a transparent, rule-based reading of today's positioning:
   - bias and confidence, day type (range / trend / pivot), base case and expected range;
-  - a session chart with an illustrative path, ±1σ cone and key levels;
-  - a factor-by-factor table showing why. A scenario, not a prediction.
+  - a session chart with the ±1σ range to the close (priced by today's own options in the session) and key levels;
+  - a factor-by-factor table showing why, beside the calls' own record. A scenario, not a prediction.
 * **News:** this week's economic calendar from ForexFactory's export feed (impact, forecast,
   previous; times in ET), with a header countdown to the next high- or medium-impact USD event.
   Beside it, a feed of Donald Trump's recent Truth Social posts. It comes from Truth Social's
   public API, falls back to the trumpstruth.org archive, and is checked every 5 minutes. Posts
   about market topics (tariffs, the Fed, China, oil, ...) are tagged and highlighted, and a
-  "Market-related" filter shows only those.
+  "Market-related" filter shows only those. Below them, the backdrop: actual figures of past releases, the VIX curve,
+  Treasury auctions, the Fed's calendar and net liquidity.
 
 **Hosted copy:** the same website can run for free on GitHub Pages, rebuilt about every 3 minutes in cash
 hours and every 6 minutes overnight while futures trade (hourly otherwise) with the same free data, so you
