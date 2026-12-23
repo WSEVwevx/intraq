@@ -96,16 +96,26 @@ def clean_candles(bars: list) -> list:
     return bars
 
 
-def _fetch(sym: str, tf: str) -> list:
-    req = urllib.request.Request(YAHOO.format(sym=sym, tf=tf, rng=RANGE[tf]), headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
+def _fetch(sym: str, tf: str, rng: Optional[str] = None) -> list:
+    req = urllib.request.Request(YAHOO.format(sym=sym, tf=tf, rng=rng or RANGE[tf]), headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return parse_candles(r.read())
 
 
-def fetch_continuous(market: str, tf: str) -> list:
-    """Yahoo's continuous NQ=F / ES=F (it rolls on the live volume crossover: 11:30 ET Mon 14 Dec 2026 for NQ). The
-    Quant tab's returns read it; anything drawn against the levels reads fetch_candles."""
-    return _fetch(SYMBOL[market], tf)
+def contract_bars(market: str, tf: str, held: list, now: datetime, fetch=_fetch) -> list:
+    """The current contract's own bars (basis.yahoo_contract) for a file that keeps them (the Quant tab's returns), never
+    Yahoo's continuous NQ=F / ES=F: that one changes contract in the middle of a session (11:30 ET on Mon 14 Dec 2026 for
+    NQ: a 1.05% "move" in one bar). Only those since it became the current one: before its roll it hardly trades (NQ March
+    on 27 Nov 2026: 39 bars), and the bars held from the contract before it stay. A month is asked for when the file is
+    empty or its newest bar is over 4 days old, else the usual range."""
+    from .basis import yahoo_contract
+    sym = yahoo_contract(market, now)
+    old = not held or now.timestamp() - held[-1][0] > 4 * 86400
+    bars = fetch(urllib.request.quote(sym, safe=""), tf, "1mo" if old else None)
+    if not bars:
+        raise ValueError(f"no bars of {sym}")
+    of = lambda b: yahoo_contract(market, datetime.fromtimestamp(b[0], timezone.utc))
+    return bars if of(bars[0]) == sym else [b for b in bars if of(b) == sym]
 
 
 # market -> why the levels' contract's candles were not usable when Yahoo's continuous NQ=F / ES=F last stood in for

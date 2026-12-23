@@ -9,7 +9,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from gexsys import engine, marketcal, pricing
+from gexsys import engine, heatmap, marketcal, pricing
 from gexsys.quant import desk, edge, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
 from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
@@ -49,12 +49,20 @@ class Stats(unittest.TestCase):
         t0 = 1_800_000_000
         b = bars_from(t0, [100, 101, 100, 102])
         b.append([t0 + 300 * 3 + 3600, 103, 103, 103, 103, 0])          # an hour later: not a 5-minute return
-        r = stats.log_returns(stats.closes_in(b, 0, math.inf))
-        self.assertEqual(len(r), 3)
-        rv = stats.realized(b, 0, math.inf)
-        want = math.log(101 / 100) ** 2 + math.log(100 / 101) ** 2 + math.log(102 / 100) ** 2
+        self.assertEqual(len(stats.log_returns(stats.closes_in(b, 0, math.inf), stats.BAR_S)), 3)
+        rv = stats.realized(b, 0, math.inf)                              # but the session moved by it (quant-v10)
+        want = sum(math.log(y / x) ** 2 for x, y in ((100, 101), (101, 100), (100, 102), (102, 103)))
         self.assertAlmostEqual(rv["var"], want, places=15)
-        self.assertEqual(rv["n"], 3)
+        self.assertEqual(rv["n"], 4)
+
+    def test_the_step_across_a_roll_is_no_return(self):
+        """The levels' futures went from December to March at 6 PM ET on Wed 9 Dec 2026: +280 NQ points, no move."""
+        halt = int(datetime(2026, 12, 9, 16, 55, tzinfo=marketcal.NY).timestamp())
+        b = [[halt, 26700, 26700, 26700, 26700, 0], [halt + 3900, 26980, 26980, 26980, 26980, 0],
+             [halt + 4200, 26990, 26990, 26990, 26990, 0]]
+        self.assertEqual(stats.log_returns(stats.closes_in(b, 0, math.inf)), [math.log(26990 / 26980)])
+        day = [[t - 86400, *r] for t, *r in b]                           # the evening before: a halt like any other
+        self.assertEqual(len(stats.log_returns(stats.closes_in(day, 0, math.inf))), 2)
 
     def test_parkinson_on_known_ranges(self):
         t0 = 1_800_000_000
@@ -180,16 +188,24 @@ class Desk(unittest.TestCase):
     def plan(self, session, asof, ref=100.0, em=2.0, net=1e9):
         return {"session": session, "asof": asof, "ref": ref, "em": em, "net": net, "em_iv": 0.3}
 
+    @staticmethod
+    def session_bars(d):
+        """Every 5-minute bar from the previous session's close to d's (the halt left out), alternating +-0.1%."""
+        a = int(marketcal.rth_close_dt(marketcal.previous_trading_day(d)).timestamp())
+        ts = [t for t in range(a - 300, int(marketcal.rth_close_dt(d).timestamp()), 300)
+              if marketcal.session_state(datetime.fromtimestamp(t, UTC)) != "CLOSED"]
+        return [[t, 0, c, c, c, 0] for i, t in enumerate(ts) for c in (100 * (1.001 if i % 2 else 1.0),)]
+
     def test_window_realized_and_gamma_pnl(self):
+        """em prices the session from the last cash close, so the realized side covers the night too (until quant-v10
+        it began at the plan's time: NQ 22 Dec 2026 read 248 realized against 291 implied; the whole session was 312)."""
         d = date(2026, 12, 11)
         close = marketcal.rth_close_dt(d)
-        start = close - timedelta(minutes=60)
-        closes = [100 * (1.001 if i % 2 else 1.0) for i in range(13)]       # alternating +-0.1%: 12 returns
-        b = bars_from(int(start.timestamp()) - 300, closes)
-        w = desk.window(self.plan("2026-12-11", start.isoformat()), b, close.timestamp())
+        b = self.session_bars(d)
+        w = desk.window(self.plan("2026-12-11", (close - timedelta(minutes=60)).isoformat()), b, close.timestamp())
         self.assertEqual(w["status"], "ok")
-        self.assertEqual(w["n"], 12)
-        rv = 100 * math.sqrt(12 * math.log(1.001) ** 2)
+        self.assertEqual((w["n"], w["steps"]), (276, 276))                  # 4-5 PM and 6 PM-4 PM ET
+        rv = 100 * math.sqrt(276 * math.log(1.001) ** 2)
         self.assertAlmostEqual(w["realized"], rv, places=12)
         self.assertAlmostEqual(w["diff"], 2.0 - rv, places=12)
         self.assertAlmostEqual(w["gamma_pnl"], 50 * 1e9 * ((rv / 100) ** 2 - (2 / 100) ** 2), delta=1e-3)
@@ -201,7 +217,7 @@ class Desk(unittest.TestCase):
         b = bars_from(int(start.timestamp()) - 300, [100, 101, 100, 101, 100])   # 4 returns of 12 steps
         w = desk.window(self.plan("2026-12-11", start.isoformat()), b, close.timestamp())
         self.assertEqual(w["status"], "unavailable")
-        self.assertIn("4 of 12", w["why"])
+        self.assertIn("4 of 276", w["why"])
 
     def test_vrp_uses_only_completed_windows(self):
         days = [f"2026-01-{i:02d}" for i in range(1, 31)]
@@ -226,7 +242,7 @@ class Desk(unittest.TestCase):
         d = date(2026, 12, 11)
         close = marketcal.rth_close_dt(d)
         start = close - timedelta(minutes=60)
-        b = bars_from(int(start.timestamp()) - 300, [100 * (1.001 if i % 2 else 1.0) for i in range(13)])
+        b = self.session_bars(d)
         p = self.plan("2026-12-11", start.isoformat())
         a = desk.window(p, b, close.timestamp())
         rng = random.Random(1)
@@ -313,10 +329,24 @@ class TradierHistory(unittest.TestCase):
 
 
 class Component(unittest.TestCase):
-    def test_merge_keeps_old_bars_and_drops_the_forming_one(self):
-        old = [[0, 1, 1, 1, 1, 0]]
+    def test_the_contracts_own_bars_are_asked_for(self):
+        """Never NQ=F, which changed contract inside the 14 Dec 2026 session; a month when nothing is held, and only
+        the bars since its roll, so the ones held from the contract before stay."""
+        now = datetime(2026, 12, 10, 15, tzinfo=UTC)
+        roll = int(datetime(2026, 12, 9, 18, 0, tzinfo=marketcal.NY).timestamp())
+        bars = [[roll - 300 * 12 - 300, 1, 1, 1, 1, 0], [roll, 2, 2, 2, 2, 0], [roll + 300, 3, 3, 3, 3, 0]]
+        asked = []
+        fetch = lambda sym, tf, rng=None: asked.append((sym, tf, rng)) or bars
+        self.assertEqual(heatmap.contract_bars("NQ", "5m", [], now, fetch), bars[1:])
+        self.assertEqual(heatmap.contract_bars("NQ", "5m", bars[:1], now, fetch), bars[1:])
+        self.assertEqual(asked, [("NQH27.CME", "5m", "1mo"), ("NQH27.CME", "5m", None)])
+        with self.assertRaises(ValueError):
+            heatmap.contract_bars("NQ", "5m", [], now, lambda *a: [])
+
+    def test_merge_takes_the_newest_fetch_and_drops_the_forming_bar(self):
+        old = [[-300, 7, 7, 7, 7, 0], [0, 1, 1, 1, 1, 0]]              # 0 was kept before it was complete
         new = [[0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0], [600, 3, 3, 3, 3, 0]]
-        self.assertEqual(merge_bars(old, new, 850), [[0, 1, 1, 1, 1, 0], [300, 2, 2, 2, 2, 0]])
+        self.assertEqual(merge_bars(old, new, 850), [[-300, 7, 7, 7, 7, 0], [0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
         # Yahoo runs behind the clock: its newest bar may still be forming though its 5 minutes are over
         self.assertEqual(merge_bars([], new, 10_000), [[0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
 
@@ -342,11 +372,11 @@ class Component(unittest.TestCase):
         close = marketcal.rth_close_dt(d)
         start = close - timedelta(hours=3)
         rng = random.Random(3)
-        closes, c = [], 20000.0
-        for _ in range(40):
+        c = 20000.0
+        bars = Desk.session_bars(d)
+        for x in bars:
             c *= math.exp(rng.gauss(0, 0.001))
-            closes.append(c)
-        bars = bars_from(int(start.timestamp()) - 300, closes)
+            x[2:5] = [c, c, c]
         with tempfile.TemporaryDirectory() as tmp:
             rec = Path(tmp) / "rec" / "sessions"
             rec.mkdir(parents=True)
@@ -357,7 +387,7 @@ class Component(unittest.TestCase):
                 cfg = type("c", (), {"market": "NQ"})()
                 result = {"summary": {"ref_price": 20100.0, "asof": close.isoformat()}}
             c = QuantComponent(workers=lambda: {"NQ": W()}, root=Path(tmp), record_dirs=[rec.parent],
-                               tradier=lambda: None, quiet=lambda n: True, local=True, fetch=lambda m, tf: bars)
+                               tradier=lambda: None, quiet=lambda n: True, local=True, fetch=lambda m, tf, *_: bars)
             c.tick(datetime(2026, 12, 12, 15, tzinfo=UTC))
             got = c._get({"market": ["NQ"]})[1]
             self.assertEqual(got["status"], "ok")
@@ -475,7 +505,7 @@ class Odds(unittest.TestCase):
     def test_the_component_samples_the_index_range_in_cash_hours_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
-                               local=True, fetch=lambda m, tf: [])
+                               local=True, fetch=lambda m, tf, *_: [])
             mid = OPEN + timedelta(hours=1)
             self.assertIsNone(c.seen("NQ", {"price": 1.0, "asof": (OPEN - timedelta(hours=2)).isoformat()}, OPEN - timedelta(hours=1)))
             for px, k in ((100.0, 0), (104.0, 1), (98.0, 2)):
@@ -483,7 +513,7 @@ class Odds(unittest.TestCase):
                 got = c.seen("NQ", {"price": px, "asof": at.isoformat()}, at)
             self.assertEqual((got["low"], got["high"], got["n"], got["since"]), (98.0, 104.0, 3, mid.isoformat()))
             again = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
-                                   local=True, fetch=lambda m, tf: [])
+                                   local=True, fetch=lambda m, tf, *_: [])
             self.assertEqual(again.seen("NQ", None, mid)["high"], 104.0)                   # kept across a restart
             nxt = marketcal.rth_open_dt(date(2026, 12, 11)) + timedelta(minutes=5)
             self.assertEqual(again.seen("NQ", {"price": 200.0, "asof": nxt.isoformat()}, nxt)["low"], 200.0)   # a new day
@@ -549,7 +579,7 @@ class Edge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "studies-joined.json").write_text(json.dumps({"unavailable": "test"}))
             c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
-                               local=True, fetch=lambda m, tf: [], state=Path(tmp))
+                               local=True, fetch=lambda m, tf, *_: [], state=Path(tmp))
             first = c.edge_lab("NQ", [])
             self.assertEqual(first["status"], "ok")
             c.recount()                                                     # what the thread runs
@@ -585,7 +615,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v9.json", "quant-v9"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v10.json", "quant-v10"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -597,6 +627,10 @@ class Page(unittest.TestCase):
         self.assertEqual(v9["edge"]["band_width"], {"file": "studies/band_width/v2.json", "min_n": 40})
         own = json.loads((ROOT / v9["edge"]["band_width"]["file"]).read_text(encoding="utf-8"))["statistics"]["min_n"]
         self.assertEqual(v9["edge"]["band_width"]["min_n"], own)
+        # v10 corrects the bars and the Vol desk's window; the panels that use neither are v9's
+        v10 = json.loads((ROOT / "studies" / "quant" / "v10.json").read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v10 if v10[k] != v9.get(k)}, {"version", "written", "changes", "vol", "dist", "regime"})
+        self.assertEqual(v10["vol"]["min_cover"], desk.MIN_COVER)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """The Quant tab re-derived with independent code from the files saved on this PC: python tools/verify_quant.py [quant folder]
 
-Shares only the raw inputs with gexsys/quant/: the 5-minute bars (<root>/quant/bars-<M>.json), the Tradier daily
+Shares only the raw inputs with gexsys/quant/: the 5-minute bars (<root>/quant/contract-bars-<M>.json), the Tradier daily
 history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. Recomputes, with its own code:
   golden   the formula sheet's worked numbers the tab uses (5.1, the normal coverage constants)
   windows  every complete Vol desk window: realized, Parkinson, implied - realized, the gamma P&L model
@@ -29,7 +29,7 @@ import json
 import math
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, time as dtime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -49,9 +49,21 @@ def close_of(session: str) -> float:
     return marketcal.rth_close_dt(date.fromisoformat(session)).timestamp()
 
 
-def my_returns(bars, start=-math.inf, end=math.inf, gap=600):
+def across_a_roll(t0, t1) -> bool:
+    """A futures roll between two closes: 6 PM ET on the evening before the Thursday 8 days before a quarter's third Friday."""
+    y = datetime.fromtimestamp(t1, NY).year
+    for m in (3, 6, 9, 12):
+        first = date(y, m, 1)
+        thursday = first + timedelta(days=(4 - first.weekday()) % 7 + 14 - 8)
+        if t0 <= datetime.combine(thursday - timedelta(days=1), dtime(18, 0), NY).timestamp() < t1:
+            return True
+    return False
+
+
+def my_returns(bars, start=-math.inf, end=math.inf, gap=math.inf):
     cl = [(b[0] + 300, b[4], b[2], b[3]) for b in bars if start <= b[0] + 300 <= end]
-    r = [math.log(b[1] / a[1]) for a, b in zip(cl, cl[1:]) if 0 < b[0] - a[0] <= gap]
+    r = [math.log(b[1] / a[1]) for a, b in zip(cl, cl[1:])
+         if 0 < b[0] - a[0] <= gap and not (b[0] - a[0] > 300 and across_a_roll(a[0], b[0]))]
     return cl, r
 
 
@@ -62,11 +74,12 @@ def same(a, b, tol=TOL) -> bool:
 
 
 def main() -> int:
+    from gexsys import marketcal                                     # the calendar only: which days trade
     from gexsys.quant import desk, garch, odds
     from gexpro.quant import read_sessions
     b = base()
     q = Path(sys.argv[1]) if len(sys.argv) > 1 else b / "quant"          # optional: another Quant folder (records stay the app's)
-    if not (q / "bars-NQ.json").exists():
+    if not (q / "contract-bars-NQ.json").exists():
         print("SKIP no saved Quant files on this PC yet")
         return 0
     bad, n = [], 0
@@ -85,7 +98,7 @@ def main() -> int:
             for s in ("NDX", "SPX", "VIX") if (q / f"history-{s}.json").exists()}
     now = datetime.now(NY)
     for m, sym in (("NQ", "NDX"), ("ES", "SPX")):
-        bars = json.loads((q / f"bars-{m}.json").read_text())
+        bars = json.loads((q / f"contract-bars-{m}.json").read_text())
         sessions, _ = read_sessions([b / "trackrecord-smile", b / "trackrecord-occ"], m)
         fit = None
         if sym in hist and len(hist[sym]) > 501:
@@ -98,7 +111,10 @@ def main() -> int:
         # windows
         for w in v["windows"]:
             p = next(s["plan"] for s in sessions if s["plan"]["session"] == w["session"])
-            start, end = datetime.fromisoformat(p["asof"]).timestamp(), close_of(p["session"])
+            before = date.fromisoformat(p["session"]) - timedelta(days=1)        # the last trading day before it
+            while not marketcal.is_trading_day(before):
+                before -= timedelta(days=1)
+            start, end = close_of(before.isoformat()), close_of(p["session"])      # the session em prices: close to close
             cl, r = my_returns(bars, start, end)
             rv = p["ref"] * math.sqrt(sum(x * x for x in r))
             pk = p["ref"] * math.sqrt(sum(math.log(h / l) ** 2 for _, _, h, l in cl[1:]) / (4 * math.log(2)))
@@ -234,7 +250,7 @@ def main() -> int:
                 for (t0, c0), (t1, c1) in zip(cl_, cl_[1:]):
                     if t1 <= begin or reg_mod.session_of(t1) is None or c0 <= 0 or c1 <= 0:
                         continue
-                    r_ = math.log(c1 / c0)
+                    r_ = None if t1 - t0 > 300 and across_a_roll(t0, t1) else math.log(c1 / c0)
                     k_ = max(1, round((t1 - t0) / 300))
                     if first_:
                         pr = list(P_["pi0"])
@@ -244,6 +260,9 @@ def main() -> int:
                         for _ in range(min(k_, 288) - 1):
                             M_ = [[sum(M_[i][q] * P_["A"][q][j] for q in range(2)) for j in range(2)] for i in range(2)]
                         pr = [f_[0] * M_[0][0] + f_[1] * M_[1][0], f_[0] * M_[0][1] + f_[1] * M_[1][1]]
+                    if r_ is None:                                   # the price gap between two contracts: nothing seen
+                        f_ = pr
+                        continue
                     dens = [math.exp(-0.5 * ((r_ - P_["mu"][j]) / P_["sd"][j]) ** 2) / P_["sd"][j] for j in range(2)]
                     j_ = [pr[0] * dens[0], pr[1] * dens[1]]
                     f_ = [j_[0] / sum(j_), j_[1] / sum(j_)]

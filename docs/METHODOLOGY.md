@@ -769,16 +769,19 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v9.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v10.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
 * **Implied vs realized, one window.** Implied = a frozen pre-open plan's `em` (index points, the record's own
-  method, e.g. one session at VIX1D, `em_iv / sqrt(252)`). Realized = `ref * sqrt(sum r^2)` of 5-minute futures log
-  returns whose closes lie between the plan's as-of time and that session's close (consecutive closes at most 600 s
-  apart; at least 80% of the window's 5-minute steps). The engine's IVs are annualized on calendar time, so
+  method, e.g. one session at VIX1D, `em_iv / sqrt(252)`): the move from the last cash close to this one's. Realized =
+  `ref * sqrt(sum r^2)` of 5-minute futures log returns over that same session, the previous cash close to this one's:
+  the steps over the daily halt and a weekend are in it, the step across a futures roll (a price gap between two
+  contracts) is not; at least 80% of the 5-minute steps futures traded. Until v10 the realized side began at the plan's
+  as-of time (mostly 7 to 9 AM ET) and left the night out, so it read too small. The bars are the levels' contract's own,
+  as the newest fetch has them, never Yahoo's continuous series (it changes contract inside a session). The engine's IVs are annualized on calendar time, so
   annualized vols on a 252-session clock would differ by up to sqrt(8760 / 5796) = 1.23x: only the identical window
-  is compared. Parkinson on the same bars: `sum (ln H/L)^2 / (4 ln 2)`.
+  is compared. Parkinson inside the same bars (not the jumps between them): `sum (ln H/L)^2 / (4 ln 2)`.
 * **Dealer gamma P&L (a model).** The engine's net exposure is `G = sum s * OI * M * Gamma * S^2 * 0.01`, so
   `1/2 Gamma S^2 = 50 G` and the P&L over the window is `50 G ((realized/ref)^2 - (em/ref)^2)`. It assumes one vol for
   every strike. Checked against a Black-76 repricing of a delta-hedged book, the up and down moves averaged
@@ -848,7 +851,8 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Regime.** A 2-state Gaussian hidden Markov model (calm, stormy: ordered by variance) on 5-minute futures log
   returns. Baum-Welch in logs (log-sum-exp) on up to 20 sessions before the one shown, never that one; runs split at
   every gap, each starting from pi0; a fixed start, so no random draws. The ribbon is the filtered probability
-  P(stormy_t | returns up to t), never smoothed; across a gap of k bars the filter applies A^k. After a big print
+  P(stormy_t | returns up to t), never smoothed; across a gap of k bars the filter applies A^k (across a futures
+  roll with no observation). After a big print
   (more than 3 calm sd), the prior of a switch is P(calm_{t-1}) a_01, written down before the print; the posterior
   is P(calm_{t-1}, stormy_t | up to t).
 * **Risk (hypothetical).** One long contract held one session, close to close, from the index's last 252 daily log
@@ -860,7 +864,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars.
 
 ## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
 

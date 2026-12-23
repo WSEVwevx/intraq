@@ -64,6 +64,14 @@ class Regime(unittest.TestCase):
         self.assertAlmostEqual(f[1][2], q[0] * 0.05 * n(-0.0005, 0.003) / sum(j), places=12)
         self.assertIsNone(f[0][2])                    # the first step has no step before it
 
+    def test_a_roll_is_time_passed_and_nothing_seen(self):
+        obs = [(1, 0.002, 1, 1.0), (2, None, 13, 1.0)]
+        f = regime.filtered(obs, P)
+        M = regime.a_pow(P["A"], 13)
+        self.assertAlmostEqual(f[1][1], (1 - f[0][1]) * M[0][1] + f[0][1] * M[1][1], places=15)
+        halt = int(datetime(2026, 12, 9, 17, 0, tzinfo=marketcal.NY).timestamp())       # the December to March roll
+        self.assertEqual(regime.steps([(halt, 26700.0), (halt + 3900, 26980.0)]), [(halt + 3900, None, 13, 26980.0)])
+
     def test_gap_uses_a_power(self):
         obs = [(1, 0.002, 1, 1.0), (2, 0.0, 300, 1.0)]
         f = regime.filtered(obs, P)

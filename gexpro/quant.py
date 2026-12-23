@@ -3,9 +3,11 @@ minute, and serves /api/quant?market=NQ. Local app only: its inputs include Trad
 so the hosted build writes nothing and the page there says "computed on this PC only".
 
 Inputs, per market:
-  bars      5-minute futures candles from Yahoo's continuous NQ=F / ES=F (gexsys/heatmap.fetch_continuous), fetched every
-            BARS_EVERY_S and merged into <root>/quant/bars-<M>.json, which keeps every bar ever seen (a bar is never
-            changed once its 5 minutes are over), so the sample grows day by day
+  bars      5-minute futures candles of the contract the levels are in (gexsys/heatmap.contract_bars, Yahoo), fetched
+            every BARS_EVERY_S and merged into <root>/quant/contract-bars-<M>.json: every bar seen, as its newest fetch
+            has it, so the sample grows day by day. (bars-<M>.json, until 23 Dec 2026, held Yahoo's continuous series
+            with its 14 Dec contract change inside a session, and 4 in 10 of its bars as they stood before they were
+            complete: no longer read, left as it is)
   sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
   studies   the Edge tests' saved result (<state>/studies-joined.json; never recomputed here) and the band and pin
@@ -41,11 +43,11 @@ from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v9.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v10.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v9"
+VERSION = "quant-v10"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -68,12 +70,13 @@ def definition() -> dict:
 
 
 def merge_bars(old: list, new: list, now_ts: float) -> list:
-    """Every bar by its open time; a bar still forming is not kept, and a bar already kept is never replaced. Yahoo's
-    futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even when
-    its 5 minutes are over: it is never kept (the next fetch brings it once a newer one follows it)."""
+    """Every bar by its open time, as the newest fetch has it: Yahoo goes on filling a bar after the next one has begun
+    (741 of the 1,856 NQ bars kept at first sight from 14 to 23 Dec 2026 were unfinished, closes up to 100 points off).
+    Yahoo's futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even
+    when its 5 minutes are over: it is not kept (the next fetch brings it)."""
     have = {b[0]: b for b in old}
     for b in new[:-1]:
-        if b[0] not in have and b[0] + 300 <= now_ts:
+        if b[0] + 300 <= now_ts:
             have[b[0]] = b
     return [have[k] for k in sorted(have)]
 
@@ -99,7 +102,7 @@ class QuantComponent:
     name = "quant"
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
-                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_continuous,
+                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
                  archive: Optional[Callable[[Callable[[str], bool]], dict]] = None):
         self.workers = workers
@@ -133,7 +136,7 @@ class QuantComponent:
 
     # ------------------------------------------------------------------ inputs
     def bars_path(self, market: str) -> Path:
-        return self.root / "quant" / f"bars-{market}.json"
+        return self.root / "quant" / f"contract-bars-{market}.json"
 
     def bars(self, market: str, now: datetime) -> list:
         p = self.bars_path(market)
@@ -145,7 +148,7 @@ class QuantComponent:
             self._bars_at[market] = time.monotonic()
             st = self.bars_status.setdefault(market, {"ok": None, "error": None})
             try:
-                held = merge_bars(held, self.fetch(market, "5m"), now.timestamp())
+                held = merge_bars(held, self.fetch(market, "5m", held, now), now.timestamp())
                 p.parent.mkdir(parents=True, exist_ok=True)
                 atomic.write_text(p, json.dumps(held, separators=(",", ":")))
                 st.update(ok=now.isoformat(), error=None)
@@ -421,7 +424,7 @@ class QuantComponent:
         for m, st in sorted(self.bars_status.items()):
             rows.append({"name": f"Quant: {m} 5-minute bars", "provider": "Yahoo Finance (delayed), kept on this PC",
                          "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1,
-                         "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, merged, never rewritten"})
+                         "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, the levels' contract's own"})
         got = {u: v["res"] for u, v in self._options.items()}
         et = lambda s: (lambda t: f"{t:%b} {t.day} {marketcal.clock(t)} ET")(datetime.fromisoformat(s).astimezone(marketcal.NY)) if s else "-"
         det = "; ".join(f"{u} chain saved {et(r.get('chain_saved_at'))}, quotes {et(r['quotes_at'])}, "
