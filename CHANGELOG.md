@@ -9,6 +9,9 @@ pull request on GitHub (WSEVwevx/intraq).
 - Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
   the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
   each day's sweeps. (#326)
+- Every option trade near the money is now saved live on this PC with the bid and ask it met, so later work can measure
+  who bought and who sold instead of assuming it. No level uses it, so no level moves. Data health, "Tradier live option
+  trades", counts them and the session minutes covered. (#328)
 
 ### Changed
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
@@ -25,6 +28,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is
+  up for less time. The backup's own sources are asked no more often than before. (#328)
 - Levels test "who bought, who sold": a day whose trades were downloaded more than three days later was counted as having
   none (14 Dec, "0% classified"). It now reads the whole time Tradier serves them, and works that day out again. (#327)
 - The brief's "since the close" and the paste's past levels: NQ's closing levels came from a reading 14 seconds after the

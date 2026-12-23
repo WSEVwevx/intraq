@@ -492,7 +492,37 @@ class Tiers(unittest.TestCase):
         both = tradier.WithFallback(self.p, SimpleNamespace())
         self.assertEqual(both.refresh_s(NOW), 60)
         self.p.last_error = "HTTP 502 from Tradier"
-        self.assertIsNone(both.refresh_s(NOW))                              # failing: the config's cadence
+        self.assertEqual(both.refresh_s(NOW), tradier.RETRY_S)              # failing: asked again in a minute, not five
+        self.p.refused = True
+        self.assertIsNone(both.refresh_s(NOW))                              # a refused key: the config's cadence
+
+    def test_a_retry_every_minute_never_asks_the_backup_more_than_every_five(self):
+        """22 Dec 2026: one failure left the estimate up for 5 minutes; a retry a minute must not fetch it 5 times."""
+        t, asked, down = [1000.0], [], [True]
+
+        def snap(warnings):
+            return ChainSnapshot(underlying="NDX", source_kind=None, spot=1.0, spot_time=None, spot_quality=None, contracts=[],
+                                 source="x", fetched_at=NOW, warnings=warnings)
+
+        def primary(*a):
+            if down[0]:
+                raise ProviderError("HTTP 502 from Tradier")
+            return snap([])
+
+        def backup(*a):
+            asked.append(t[0])
+            return snap(["its own warning"])
+        both = tradier.WithFallback(SimpleNamespace(fetch_snapshot=primary),
+                                    SimpleNamespace(fetch_snapshot=backup, label="OCC"), clock=lambda: t[0])
+        for i in range(11):
+            t[0] = 1000.0 + 61 * i
+            s = both.fetch_snapshot("NDX")
+            self.assertEqual(s.warnings, ["Tradier unavailable (HTTP 502 from Tradier): the OCC estimate is used for this "
+                                          "calculation", "its own warning"])          # never piled up
+            self.assertEqual(both.last_label, "OCC")
+        self.assertEqual(asked, [1000.0, 1305.0, 1610.0])
+        down[0] = False
+        self.assertEqual((both.fetch_snapshot("NDX").warnings, both.last_label), ([], "TRADIER"))
 
     def test_the_worker_takes_the_providers_cadence(self):
         from tests.test_integration import synth_cfg

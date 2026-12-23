@@ -41,6 +41,7 @@ from .passcheck import PassCheck
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
+from .trade_stream import TradeStream
 from .flow_study import FlowStudy
 from .ledger import Ledger
 from .record_backup import RecordBackup
@@ -126,6 +127,8 @@ def default_components(gex_configs) -> list:
     pc = [PassCheck(base=tradier_root(gex.configs))] if tradier_series_on() else []
     # every expiry past the levels' 45 days, saved about hourly in the session; no level reads them (owner, 22 Dec 2026)
     far = [FarChain(tradier_root(gex.configs), {c.source: c.engine.max_dte for c in gex.configs})] if tradier_series_on() else []
+    # every option trade near the money with its own bid and ask, live; no level reads them yet (owner, 22 Dec 2026)
+    far += [TradeStream(tradier_root(gex.configs))] if tradier_series_on() else []
     return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
             AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 

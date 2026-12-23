@@ -1,0 +1,385 @@
+"""Every option trade near the money with the bid and ask it met, live from Tradier's stream (the owner, 22 Dec 2026).
+
+INTRAQ assumes dealers own the calls and are short the puts. To measure that, each trade needs the quote of its moment.
+The saved chains are up to 90 s old: on 21 Dec 2026 they could sign 28% (NDX, QQQ) and 38% (SPX, SPY) of the volume. The
+stream's `timesale` event carries bid and ask itself. One minute of 120 contracts, 22 Dec 2026, 3:49 PM ET: 80% (QQQ)
+to 93% (SPXW) of the volume traded off the middle of its own quote, so its side is clear. Only saved here: no level,
+page or study reads it yet.
+
+  source    POST /v1/markets/events/session, then wss://ws.tradier.com/v1/markets/events with the session's id (docs.tradier.com
+            /docs/streaming, read 22 Dec 2026). Its shape (made-up numbers): {"type":"timesale","symbol":"SPXW260102C05000000",
+            "exch":"C","bid":"1.0","ask":"1.1","last":"1.1","size":"2","date":"1767366000000","seq":1,"flag":"I",
+            "cancel":false,"correction":false,"session":"normal"}; date is epoch ms. One stream per account at a time.
+  when      a trading day's whole option day: 8:15 PM ET the evening before (SPX and SPXW trade overnight) to an hour after
+            the cash close (marketcal). While this PC sleeps nothing is saved: the gap is recorded, never filled.
+  which     PER_MARKET contracts of NDX + QQQ and of SPX + SPY: expiring within 7 days, strike within 5% of the price; the
+            most traded so far today first (contracts x price level), then the soonest and nearest. Chosen again every
+            PICK_S from the newest saved chains, so it costs no request. On 21 Dec's volume the 400 most traded held 97%
+            (NDX) and 99% (SPX) of that range's volume. Tradier publishes no limit and asks to take only what is needed.
+  where     tradier_raw_stream/{NDX,SPX}/{ET date}/, one file a minute, each line as Tradier sent it (tradier_raw.RawStore);
+            the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
+            the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.
+Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
+or account call. Nothing here deletes anything.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable, Optional
+
+from gexsys import atomic, marketcal
+from gexsys.flow import root_of
+from gexsys.providers import tradier, tradier_raw
+from gexsys.providers.common import ETF_FOR
+from gexsys.providers.lse_stream import WebSocket
+
+log = logging.getLogger("gexpro.trade_stream")
+
+FOLDER = "tradier_raw_stream"
+SESSION_URL = tradier.BASE + "/markets/events/session"
+STREAM_URL = "wss://ws.tradier.com/v1/markets/events"
+PATH = "/markets/events"
+MARKETS = ("NDX", "SPX")
+OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
+PER_MARKET = 400
+BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
+NEAR_DAYS, NEAR = 7, 0.05
+PICK_S = 300
+FLUSH_S = 60
+AFTER_CLOSE = timedelta(hours=1)         # index options trade to 15 minutes after the close, SPX to an hour after
+LOOK_RTH, LOOK = timedelta(minutes=8), timedelta(minutes=75)     # how old a saved chain may be to choose from
+QUIET_S = 90                             # in the session: no message this long means the stream is dead
+WAITS = (2.0, 5.0, 15.0, 60.0)           # between tries to connect
+REFUSED_S = 900.0
+KEEP_DAYS = 60                           # days of counts in the state file (the trades themselves are kept for good)
+LATE = timedelta(minutes=5)              # in the session without a stream this long: an error in Data health
+
+
+class Refused(Exception):
+    """Tradier refused the key for the stream."""
+
+
+def trade_day(now: datetime) -> Optional[date]:
+    """The trading day whose option day (its evening before included) holds now, or None."""
+    et = now.astimezone(marketcal.NY)
+    for d in (et.date(), et.date() + timedelta(days=1)):
+        if marketcal.is_trading_day(d) and marketcal.option_trade_window(d)[0] <= et < marketcal.rth_close_dt(d) + AFTER_CLOSE:
+            return d
+    return None
+
+
+def newest_chains(root: Path, under: str, now: datetime, d: date) -> tuple[dict, dict]:
+    """({symbol: price}, {(symbol, expiration): rows}) from the newest saved answers of the levels' own passes."""
+    look = LOOK_RTH if marketcal.session_state(now) == "RTH" else LOOK
+    et, since = now.astimezone(marketcal.NY), (now - look).astimezone(marketcal.NY)
+    last = (d + timedelta(days=NEAR_DAYS)).isoformat()
+    price: dict = {}
+    chains: dict = {}
+    for day in sorted({et.date(), since.date()}, reverse=True):
+        folder = Path(root) / "tradier_raw" / under / f"{day:%Y%m%d}"
+        lo = f"{since:%H%M%S}" if day == since.date() else "000000"
+        for f in sorted((p for p in folder.glob("*.gz") if p.name[:6] >= lo), reverse=True) if folder.is_dir() else []:
+            try:
+                head, body = tradier_raw.read(f)
+                p = head.get("params") or {}
+                key = (p.get("symbol"), p.get("expiration"))
+                chain = head.get("path") == "/markets/options/chains"
+                if head.get("status") != 200 or chain and (key in chains or not d.isoformat() <= str(key[1]) <= last):
+                    continue
+                if not chain and head.get("path") != "/markets/quotes":
+                    continue
+                if body is None:
+                    body = tradier_raw.read(folder / head["same_as"])[1]
+                data = json.loads(body)
+                if chain:
+                    chains[key] = tradier._list((data.get("options") or {}).get("option"))
+                else:
+                    for q in tradier._list((data.get("quotes") or {}).get("quote")):
+                        if tradier._f(q.get("last")):
+                            price.setdefault(q["symbol"], tradier._f(q["last"]))
+            except Exception:              # noqa: BLE001 - unreadable: the next older answer serves
+                continue
+    return price, chains
+
+
+def choose(price: dict, chains: dict, n: int = PER_MARKET, by_volume: int = BY_VOLUME) -> list[str]:
+    """At most n contracts of one market, best first (see the module notes)."""
+    rows = []
+    for (sym, exp), opts in chains.items():
+        s = price.get(sym)
+        for o in opts if s else ():
+            k = tradier._f(o.get("strike"))
+            if k and OF.get(root_of(str(o.get("symbol")))) and abs(k / s - 1) <= NEAR:
+                rows.append(((tradier._f(o.get("volume")) or 0.0) * s, exp, abs(k / s - 1), o["symbol"]))
+    out = [r[3] for r in sorted(rows, key=lambda r: (-r[0], r[1], r[2], r[3])) if r[0] > 0][:min(by_volume, n)]
+    have = set(out)
+    near = [r[3] for r in sorted(rows, key=lambda r: (r[1], r[2], r[3])) if r[3] not in have]
+    return out + near[:n - len(out)]
+
+
+def side(e: dict) -> str:
+    """buy | sell (the trade against the middle of its own quote) | mid | no quote."""
+    b, a, p = tradier._f(e.get("bid")), tradier._f(e.get("ask")), tradier._f(e.get("last"))
+    if b is None or a is None or p is None or a <= 0 or a < b:
+        return "no quote"
+    mid = (a + b) / 2
+    return "buy" if p > mid + 1e-9 else "sell" if p < mid - 1e-9 else "mid"
+
+
+class TradeStream:
+    name = "trade_stream"
+
+    def __init__(self, base: Path, key: Callable[[], Optional[str]] = tradier.read_key, connect: Callable = WebSocket,
+                 opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time, limiter=None):
+        self.base = Path(base)
+        self.key, self.connect, self.opener, self.clock = key, connect, opener, clock
+        self.limiter = limiter or tradier._SHARED
+        self.raw = tradier_raw.RawStore(self.base / FOLDER)
+        self.state_path = self.base / "trade_stream.json"
+        self.state = self._load()
+        self.buf: dict = {m: [] for m in MARKETS}
+        self.symbols: dict = {m: [] for m in MARKETS}
+        self.connected: Optional[datetime] = None
+        self.down_since: Optional[datetime] = None
+        self.why: Optional[str] = None
+        self.last_event: Optional[datetime] = None
+        self.started = False
+        self._stop = threading.Event()
+
+    def _load(self) -> dict:
+        try:
+            st = json.loads(self.state_path.read_text(encoding="utf-8"))
+            return st if isinstance(st.get("days"), dict) else {"days": {}}
+        except (OSError, ValueError, AttributeError):
+            return {"days": {}}
+
+    def _save(self) -> None:
+        for d in sorted(self.state["days"])[:-KEEP_DAYS]:
+            del self.state["days"][d]
+        atomic.write_text(self.state_path, json.dumps(self.state, indent=1, sort_keys=True))
+
+    def _now(self) -> datetime:
+        return datetime.fromtimestamp(self.clock(), timezone.utc)
+
+    def _day(self, d: date) -> dict:
+        return self.state["days"].setdefault(d.isoformat(), {"trades": 0, "volume": {}, "on": [], "last": None})
+
+    # ------------------------------------------------------------------------------------------- Tradier
+    def _session(self) -> str:
+        """A new stream session's id: good for 5 minutes, so asked for right before each connection. Never logged."""
+        why = tradier.why_not_here()
+        if why:
+            raise Refused(why)
+        token = self.key()
+        if not token:
+            raise Refused("no usable Tradier key on this PC")
+        self.limiter.wait()
+        req = urllib.request.Request(SESSION_URL, data=b"", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        try:
+            with self.opener(req, timeout=20) as r:
+                return json.loads(r.read())["stream"]["sessionid"]
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise Refused(f"HTTP {e.code}: Tradier refused the key for the stream") from None
+            raise OSError(f"HTTP {e.code} when asking for a stream session") from None
+        except (KeyError, TypeError, ValueError):
+            raise OSError("Tradier's answer held no stream session") from None
+
+    def _pick(self, d: date, now: datetime) -> bool:
+        """Choose the contracts again; True when they changed. A market without a recent saved chain keeps its own."""
+        changed = False
+        for m in MARKETS:
+            new = choose(*newest_chains(self.base, m, now, d))
+            if new and set(new) != set(self.symbols[m]):
+                self.symbols[m], changed = new, True
+        return changed
+
+    def _subscribe(self, ws, sid: str, now: datetime) -> None:
+        ws.send(json.dumps({"symbols": [s for m in MARKETS for s in self.symbols[m]], "sessionid": sid,
+                            "filter": ["timesale"], "linebreak": True, "validOnly": False, "advancedDetails": True}))
+        for m in MARKETS:
+            if self.symbols[m]:
+                self.raw.save(m, PATH + "/symbols", {"filter": "timesale"}, 200, {}, json.dumps(self.symbols[m]).encode(), now)
+
+    # ------------------------------------------------------------------------------------------- saving
+    def handle(self, text: str, d: date, now: datetime) -> None:
+        """One message: each line is kept as it came, and counted."""
+        day = self._day(d)
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                e = None
+            if not isinstance(e, dict):
+                self.why = "Tradier sent a line that is not an event"
+                continue
+            if e.get("error"):
+                raise OSError(f"Tradier: {str(e['error'])[:100]}")
+            m = OF.get(root_of(str(e.get("symbol") or "")))
+            if e.get("type") != "timesale" or not m:
+                continue                                   # a heartbeat
+            self.buf[m].append(line)
+            self.last_event = now
+            if e.get("cancel") or e.get("correction"):
+                continue                                   # kept, not counted
+            v = day["volume"].setdefault(m, {})
+            k = side(e)
+            v[k] = v.get(k, 0) + (tradier._f(e.get("size")) or 0)
+            day["trades"] += 1
+
+    def flush(self, d: date, now: datetime) -> None:
+        """The minute's lines to disk; lines that could not be written stay for the next try."""
+        for m in MARKETS:
+            lines = self.buf[m]
+            if lines and self.raw.save(m, PATH, {"filter": "timesale", "lines": len(lines)}, 200, {},
+                                       ("\n".join(lines) + "\n").encode("utf-8"), now) is not None:
+                self.buf[m] = []
+        day = self._day(d)
+        if self.connected and day["on"]:
+            day["on"][-1][1] = now.isoformat()
+        day["last"] = self.last_event.isoformat() if self.last_event else day["last"]
+        self._save()
+
+    # ------------------------------------------------------------------------------------------- the stream
+    def stream(self, d: date) -> None:
+        """One connection, until the option day ends, the app stops or it drops (then it raises)."""
+        now = self._now()
+        self._pick(d, now)
+        if not any(self.symbols.values()):
+            raise OSError("no saved chain to choose the contracts from yet")
+        sid = self._session()
+        ws = self.connect(STREAM_URL)
+        try:
+            self._subscribe(ws, sid, now)
+            self.connected, self.down_since, self.why = now, None, None
+            self._day(d)["on"].append([now.isoformat(), now.isoformat()])
+            heard = flushed = picked = now
+            while not self._stop.is_set():
+                text = ws.recv()
+                now = self._now()
+                if text is not None:
+                    heard = now
+                    self.handle(text, d, now)
+                elif marketcal.session_state(now) == "RTH" and (now - heard).total_seconds() > QUIET_S:
+                    raise OSError(f"no message for {QUIET_S} s in the session")
+                if (now - flushed).total_seconds() >= FLUSH_S:
+                    self.flush(d, now)
+                    flushed = now
+                    if trade_day(now) != d:
+                        return
+                if (now - picked).total_seconds() >= PICK_S:
+                    picked = now
+                    if self._pick(d, now):
+                        self._subscribe(ws, sid, now)
+        finally:
+            try:
+                self.flush(d, now)
+            finally:
+                self.connected = None
+                self.down_since = self._now()
+                ws.close()
+
+    def turn(self, fails: int) -> tuple[int, float]:
+        """One pass of the loop: (failures in a row, seconds to wait)."""
+        d = trade_day(self._now())
+        if d is None:
+            self.down_since = self.why = None
+            self.symbols = {m: [] for m in MARKETS}
+            return 0, 30.0
+        self.down_since = self.down_since or self._now()
+        try:
+            self.stream(d)
+            return 0, 1.0
+        except Refused as e:
+            self.why = str(e)[:160]
+            return fails, REFUSED_S
+        except Exception as e:                             # noqa: BLE001 - any drop connects again
+            self.why = f"{type(e).__name__}: {e}"[:160]
+            log.warning("trade stream: %s", self.why)
+            return fails + 1, WAITS[min(fails, len(WAITS) - 1)]
+
+    # ------------------------------------------------------------------------------------------- app component
+    def routes(self) -> dict:
+        return {}
+
+    def start(self) -> None:
+        if tradier.why_not_here() or not tradier.enabled():
+            return
+        self.started = True
+
+        def loop():
+            fails, wait = 0, 5.0
+            while not self._stop.wait(wait):
+                try:
+                    fails, wait = self.turn(fails)
+                except Exception:          # noqa: BLE001 - the loop must outlive any error
+                    log.exception("trade stream loop")
+                    wait = 60.0
+        self._thread = threading.Thread(target=loop, daemon=True, name="trade-stream")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def build_static(self, data, state) -> dict:
+        return {}
+
+    def sources(self) -> list:
+        return [self.row(self._now())] if self.started else []
+
+    def covered(self, d: date, now: datetime) -> Optional[tuple[int, int]]:
+        """(minutes of d's cash session with the stream connected, minutes of it so far); None before the open."""
+        a, b = marketcal.rth_open_dt(d), min(marketcal.rth_close_dt(d), now.astimezone(marketcal.NY))
+        if b <= a:
+            return None
+        on = 0.0
+        for s, e in (self.state["days"].get(d.isoformat()) or {}).get("on", []):
+            s, e = datetime.fromisoformat(s), datetime.fromisoformat(e)
+            on += max(0.0, (min(e, b) - max(s, a)).total_seconds())
+        return round(on / 60), round((b - a).total_seconds() / 60)
+
+    def row(self, now: datetime) -> dict:
+        """The Data health row: connected or why not, the newest day's trades, how many show their side, minutes covered."""
+        d = trade_day(now)
+        rth = marketcal.session_state(now) == "RTH"
+        error = note = None
+        if self.raw.failed and any(self.buf.values()):
+            error = f"trades could not be saved: {self.raw.last_error}"
+        elif d and not self.connected:
+            what = f"not connected: {self.why or 'connecting'}"
+            if rth and self.down_since and now - self.down_since > LATE:
+                error = what
+            else:
+                note = what
+        elif self.why:
+            note = self.why
+        detail = []
+        if self.connected:
+            detail.append(f"connected since {marketcal.clock(self.connected)} ET, {sum(map(len, self.symbols.values()))} contracts")
+        days = sorted(k for k, x in self.state["days"].items() if x["trades"])
+        if days:
+            x = self.state["days"][days[-1]]
+            tot: Counter = Counter()
+            for v in x["volume"].values():
+                tot.update(v)
+            clear = (tot["buy"] + tot["sell"]) / (sum(tot.values()) or 1)
+            detail.append(f"{date.fromisoformat(days[-1]):%b %d}: {x['trades']:,} trades, side clear for {clear:.0%} of their volume")
+            c = self.covered(date.fromisoformat(days[-1]), now)
+            if c:
+                detail.append(f"{c[0]} of {c[1]} session minutes connected")
+        elif not self.connected:
+            detail.append("no trade saved yet")
+        detail.append("saved for later study; no level uses them")
+        return {"name": "Tradier live option trades", "provider": "Tradier market stream (your key, this PC only)",
+                "pages": [], "last_ok": self.state["days"][days[-1]]["last"] if days else None, "error": error, "fresh_h": 96,
+                "note": note or (None if days or self.connected else "waiting for the first trades"), "detail": "; ".join(detail)}

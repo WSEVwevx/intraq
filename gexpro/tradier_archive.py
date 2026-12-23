@@ -3,7 +3,8 @@
 
 Outside the quiet hours (08:30 ET to the close + 15 min on a trading day) the app itself, never a scheduled task, takes every
 complete ET day of %LOCALAPPDATA%/gexsys/tradier_raw/{NDX|SPX}/{YYYYMMDD}/ that is not yet verified (and of
-tradier_raw_far/, the later expiries of gexpro/far_chain.py, as SYM = NDX_FAR and SPX_FAR) and:
+tradier_raw_far/, the later expiries of gexpro/far_chain.py, as SYM = NDX_FAR and SPX_FAR, and tradier_raw_stream/, the
+live trades of gexpro/trade_stream.py, as NDX_STREAM and SPX_STREAM) and:
   pack     {SYM}-{YYYYMMDD}-verbatim.tar     every saved response, byte for byte (plus checks.jsonl)
            {SYM}-{YYYYMMDD}-compact.jsonl.xz each response's header and the fields the app reads (layer 2); kept on
                                              this PC for good in tradier_compact/
@@ -46,7 +47,8 @@ REPO = "WSEVwevx/intraq-data"
 QUIET_FROM = dtime(8, 30)            # ET: no uploads and no tape from here to the close + 15 min on a trading day
 FLOOR_GB = 50.0                # V21: under this, Data health turns red; nothing is ever deleted for space
 EVERY_S = 1800
-RAW_FOLDERS = {"tradier_raw": "", "tradier_raw_far": "_FAR"}      # folder: what its days' names end in (gexpro/far_chain.py)
+# folder: what its days' names end in (gexpro/far_chain.py, gexpro/trade_stream.py)
+RAW_FOLDERS = {"tradier_raw": "", "tradier_raw_far": "_FAR", "tradier_raw_stream": "_STREAM"}
 PART_BYTES = 1_500_000_000      # a verbatim tar is split before this: GitHub refuses assets of 2 GiB and more
 OPTION_KEYS = ("symbol", "root_symbol", "option_type", "strike", "expiration_date", "contract_size", "bid", "ask",
                "bidsize", "asksize", "bid_date", "ask_date", "last", "trade_date", "volume", "open_interest",
@@ -461,7 +463,7 @@ class TradierArchive:
             raise RuntimeError(f"{sym} {day} is not in the archive")
         dest = Path(dest)
         if any((self.base / x).resolve() in [dest.resolve(), *dest.resolve().parents] for x in RAW_FOLDERS):
-            raise RuntimeError("restore goes to its own folder, never into tradier_raw or tradier_raw_far")
+            raise RuntimeError("restore goes to its own folder, never into a tradier_raw folder")
         dest.mkdir(parents=True, exist_ok=True)
         out = []
         with tempfile.TemporaryDirectory() as tmp:
