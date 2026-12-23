@@ -149,8 +149,8 @@ class TestStudy(unittest.TestCase):
             mins = [b[0] for b in r["bars"]]
             self.assertEqual((mins[0], mins[-1], mins == sorted(set(mins))), (0, 389, True))
             self.assertGreaterEqual(len(mins), 386)
-            self.assertTrue(all(lo <= c <= h for _, h, lo, c in r["bars"]))
-            steps = [abs(b[3] / a[3] - 1) for a, b in zip(r["bars"], r["bars"][1:])]
+            self.assertTrue(all(lo <= min(o, c) and max(o, c) <= h for _, o, h, lo, c in r["bars"]))
+            steps = [abs(b[4] / a[4] - 1) for a, b in zip(r["bars"], r["bars"][1:])]
             self.assertLess(max(steps), 0.005, f.stem)                    # a contract change is a 1% step
 
 

@@ -220,7 +220,7 @@ def compare(raw, base, ledger, pastes):
         swap = ROOT / "trackrecord" / "corrected_minutes" / f"{name}.json"       # sessions saved on another contract
         if rec and swap.exists():
             new = json.loads(swap.read_text(encoding="utf-8"))
-            rec["bars"], rec["ratio"] = new["bars"], round(new["open"] / rec["index_open"], 6)
+            rec["bars"], rec["ratio"] = [b[:1] + b[2:] for b in new["bars"]], round(new["bars"][0][1] / rec["index_open"], 6)
         if p["paste"] != text or p["source"] != picks[k][0]:
             bad.append(f"{k}: another paste than the picked record's")
         mine = []

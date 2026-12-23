@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from gexsys import marketcal
+from trackrecord import reactions
 
 from . import reaction_lab as L
 from . import uncertainty as U
@@ -53,6 +54,10 @@ def tries(path: Path = TRIES) -> int:
 
 
 # ---------------------------------------------------------------- inputs
+# the bars' first open against the levels' own futures open: 79 of 84 sessions agree within 0.01%, a quarter apart is 1%
+SAME_CONTRACT = 0.002
+
+
 def rth_bars(raw: dict, day: date) -> list[list[float]]:
     """[minute after 09:30, open, high, low, close] for the bars starting in [09:30, close) ET of that day."""
     o, c = marketcal.rth_open_dt(day).timestamp(), marketcal.rth_close_dt(day).timestamp()
@@ -69,9 +74,13 @@ def join(track: list[dict], bars: dict[tuple[str, str], dict], skipped: Optional
         if raw is None:
             skipped.append(f"{s['session']}_{s['market']}: no 1-minute bars (archive or backfill)")
             continue
-        ohlc = rth_bars(raw, date.fromisoformat(s["session"]))
+        fix = reactions.replacement(s["session"], s["market"])      # a session whose archive bars are on another contract
+        ohlc = [list(b) for b in fix["bars"]] if fix else rth_bars(raw, date.fromisoformat(s["session"]))
         if not ohlc:
             skipped.append(f"{s['session']}_{s['market']}: no RTH bars in the 1-minute file")
+            continue
+        if s.get("open") and abs(ohlc[0][1] / s["open"] - 1) > SAME_CONTRACT:
+            skipped.append(f"{s['session']}_{s['market']}: the 1-minute bars are on another contract than the levels")
             continue
         out.append(dict(s, ohlc=ohlc, bars=[[b[0], b[2], b[3], b[4]] for b in ohlc], roll_week=bool(raw.get("roll_week")),
                         backfilled=bool(raw.get("backfilled"))))

@@ -125,13 +125,21 @@ def contract(market: str, d: date) -> str:
     return f"{FUTURES[market]}{'HMUZ'[m // 3 - 1]}{y % 100:02d}.CME"
 
 
-def corrected(rec: Optional[dict]) -> Optional[dict]:
-    """A saved minutes record, or its replacement's bars and ratio when the session has one in CORRECTED."""
+def replacement(session: str, market: str) -> Optional[dict]:
+    """The session's replacement file (bars: [minute, open, high, low, close]), or None: nearly every session has none."""
     try:
-        fix = json.loads((CORRECTED / f"{rec['session']}_{rec['market']}.json").read_text(encoding="utf-8"))
-    except (OSError, KeyError, TypeError):
+        return json.loads((CORRECTED / f"{session}_{market}.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def corrected(rec: Optional[dict]) -> Optional[dict]:
+    """A saved minutes record, or a copy of it with its replacement's bars and ratio when the session has one."""
+    fix = replacement(rec["session"], rec["market"]) if rec else None
+    if not fix:
         return rec
-    return {**rec, "ratio": round(fix["open"] / rec["index_open"], 6), "bars": fix["bars"], "contract": fix["contract"]}
+    return {**rec, "ratio": round(fix["bars"][0][1] / rec["index_open"], 6), "contract": fix["contract"],
+            "bars": [[m, h, lo, c] for m, _o, h, lo, c in fix["bars"]]}
 
 
 def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:

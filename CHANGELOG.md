@@ -90,6 +90,8 @@ pull request on GitHub (WSEVwevx/intraq).
   contract, and NQ changed to March in the middle of 14 Dec. Those sessions are now read on the March contract NQ1! /
   ES1! showed, and later sessions are saved on the right contract. NQ first reached its 14 Dec put wall at 11:46 AM ET,
   not 3:55 PM. The saved files are unchanged and no grade moves. (#340)
+- Backtesting: the rule tester and the strategies traded through that same contract change as if it were a real 277-point
+  move. They now use the March contract's bars, and leave out any session whose bars and levels are on different contracts. (#340)
 - ES overnight: its expected move counts only the rest of the day while NQ's covers the whole day. The Levels, Cockpit and
   Bias pages now say so beside the number. The number itself is unchanged. (#333)
 - When one source failed, its page could throw an error (Indicator), show nine empty cards (Alpha Ledger) or lose the last
