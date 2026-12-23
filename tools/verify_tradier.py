@@ -56,7 +56,7 @@ RULES_SINCE = datetime(2026, 12, 18, 22, 0, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
               "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "992be23c78e47c217b81b8ba99be857a2ff6bab2469daa11b21c37ae775f74c5"
+RULES_HASH = "c40312e33df2fc33112cad83d6dfb15b431d8a3c4032ff2e594dc2c8821f9307"
 YEAR = 365.0 * 86400.0
 
 
@@ -389,7 +389,7 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
 def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     """The forward path (engine forward_math, docs/METHODOLOGY.md 4a): each index (root, expiry) priced on its own
     parity forward and discount; the reference is today's forward (else the nearest, carried back); ETF options in
-    index terms at ratio = reference / ETF price, with IVs solved at the ETF's own price; an index contract without
+    index terms at ratio = reference / ETF price (index close / ETF close outside the cash session), with IVs solved at the ETF's own price; an index contract without
     a fit, and every ETF option, on the old BSM path at the reference. IV: the quote's (fitted expiries: V5 quotes
     only), on a fitted expiry else the other type's quote IV at the same strike, else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
     the old path), else the nearest strike's of the same expiry date."""
@@ -429,7 +429,17 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
                          "ed": ed, "exp": exp, "t": max((exp - asof).total_seconds() / YEAR, 60.0 / YEAR),
                          "bid": _num(o.get("bid")), "ask": _num(o.get("ask")),
                          "ven": ven if ven and 0 < ven <= 5.0 else None, "oi": _num(o.get("open_interest")) or 0.0,
-                         "m": float(o.get("contract_size") or 100)})
+                         "m": float(o.get("contract_size") or 100), "bid_ms": _num(o.get("bid_date"))})
+    in_session = marketcal.session_state(asof) == "RTH"
+    if not in_session:
+        # after hours a quote is the last session's: its IV is solved with the time that was left when it was made, from
+        # the close on (15 more minutes for a root that does not trade at night), docs/METHODOLOGY.md "IV order"
+        shut = marketcal.last_close(asof).timestamp()
+        for x in rows:
+            made = x["bid_ms"] / 1000 if x["bid_ms"] else shut
+            end = asof.timestamp() if x["root"] in ("SPX", "SPXW") else min(asof.timestamp(), shut + 900)
+            left = (x["exp"].timestamp() - min(max(made, shut), end)) / YEAR
+            x["tq"] = left if left > 0 else x["t"]
     legs, tof = {}, {}
     for x in rows:
         tof[(x["root"], x["exp"])] = x["t"]
@@ -446,7 +456,8 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
         ref = f * math.exp(-(-math.log(df) / tof[k] - div(index)) * tof[k])
     else:
         ref = s
-    ratio = ref / e
+    # outside the cash session the ETF's price is its close's, and so is the index price it is compared with
+    ratio = (ref if in_session else s) / e
     for x in rows:
         fit = fits.get((x["root"], x["exp"])) if x["sym"] == index else None
         x["fit"], x["iv"], refused = fit, None, False
@@ -457,10 +468,10 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
         if fit:
             if v5(x["root"], x["bid"], x["ask"]):
                 rf = -math.log(fit[1]) / x["t"]
-                x["iv"] = solve(x["call"], mid, fit[0], x["k0"], x["t"], rf, rf)
+                x["iv"] = solve(x["call"], mid, fit[0], x["k0"], x.get("tq", x["t"]), rf, rf)
         elif mid is not None:
             under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
-            x["iv"] = solve(x["call"], mid, under, x["k0"], x["t"], r, q)
+            x["iv"] = solve(x["call"], mid, under, x["k0"], x.get("tq", x["t"]), r, q)
             refused = x["iv"] is None
         x["refused"] = refused
         x["k"], x["oi"] = (x["k0"], x["oi"]) if x["sym"] == index else (x["k0"] * ratio, x["oi"] / ratio)
@@ -484,7 +495,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
             own = x["ven"]
         else:
             under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
-            own = solve(x["call"], 0.5 * (x["bid"] + x["ask"]), under, x["k0"], x["t"], r, q)
+            own = solve(x["call"], 0.5 * (x["bid"] + x["ask"]), under, x["k0"], x.get("tq", x["t"]), r, q)
         if own is not None:
             for key in ((x["root"], x["exp"]), (None, x["exp"])):
                 smile.setdefault(key, {}).setdefault(x["k"], []).append(own)
@@ -533,15 +544,15 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
             "contracts": len(use), "quotes_file": qf, "fits": len(fits)}
 
 
-def latest_session_snapshot(folder: Path):
-    """The newest Tradier-made snapshot taken in the regular session, or None."""
+def latest_session_snapshot(folder: Path, night: bool = False):
+    """The newest Tradier-made snapshot taken in the regular session (night: at any hour), or None."""
     for day in sorted((d for d in os.listdir(folder) if d.isdigit()), reverse=True):
         for name in sorted((f for f in os.listdir(folder / day) if f.endswith(".json") and not f.endswith(".chain.json")),
                            reverse=True):
             s = json.loads((folder / day / name).read_text(encoding="utf-8"))
             t = datetime.fromisoformat(s["asof"])
             # a cloud capture's raw responses are in the private repo, not this PC's tradier_raw (gexpro/cloud_capture.py)
-            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and marketcal.session_state(t) == "RTH" \
+            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and (night or marketcal.session_state(t) == "RTH") \
                     and s.get("capture") != "cloud":
                 return s
     return None
@@ -569,6 +580,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
+    ap.add_argument("--night", action="store_true", help="the newest pass at any hour, not only the regular session's")
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
     ap.add_argument("--raw", help="the folder holding the raw responses, if not <base>/tradier_raw "
                                   "(tools/replay_recount.py: snapshots of a replay, the PC's own raw responses)")
@@ -576,7 +588,7 @@ def main(argv=None) -> int:
     base, bad, done = Path(a.base), 0, 0
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
         snap_dir = base / "snapshots" / f"{m}-TRADIER"
-        app = latest_session_snapshot(snap_dir) if snap_dir.is_dir() else None
+        app = latest_session_snapshot(snap_dir, a.night) if snap_dir.is_dir() else None
         if app is None:
             print(f"SKIP {m}: no Tradier snapshot from a regular session in {snap_dir}")
             continue

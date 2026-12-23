@@ -157,8 +157,13 @@ def tradier():
         rok, rout = run(["tools/replay_recount.py", "--every", "1000", "--base", str(base)], "ALL MATCH")
         if "NOTHING TO CHECK" in rout and "MISMATCH" not in rout:
             return None, "SKIP " + skipped
-        return rok, f"live pass: {skipped}\nreplayed on the current code:\n{rout}"
-    return ok, out
+        ok, out = rok, f"live pass: {skipped}\nreplayed on the current code:\n{rout}"
+    # SPXW trades overnight, so ES's levels are new ones all night: the newest saved day's first and last night pass
+    # too (23 Dec 2026: only session passes had been recounted, and SPY's strikes were misplaced before the open)
+    nok, nout = run(["tools/replay_recount.py", "--market", "ES", "--night", "--every", "1000", "--base", str(base)], "ALL MATCH")
+    if not nok and "NOTHING TO CHECK" in nout and "MISMATCH" not in nout:
+        nok = True
+    return ok and nok, f"{out}\novernight, replayed on the current code:\n{nout}"
 
 
 def quant():

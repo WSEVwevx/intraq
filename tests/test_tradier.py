@@ -197,6 +197,18 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(q(root, now + timedelta(hours=1), fri_close, now), now)          # never after now
         self.assertEqual(q("NDXP", fri_close - timedelta(hours=3), fri_close, now), fri_close)  # at least the close
 
+    def test_the_etf_quotes_count_from_the_options_close_not_its_last_evening_trade(self):
+        # 23 Dec 2026: overnight QQQ's own trade_date is 8:00 PM ET, its options stopped at 4:15 PM
+        lim = SimpleNamespace(wait=lambda: None)
+        close = datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc)
+        for now, want in ((datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc), close + timedelta(minutes=15)), (NOW, NOW)):
+            f = Fake()
+            with mock.patch.object(tradier, "_ms", lambda v: v and (datetime(2026, 12, 8, 1, 0, tzinfo=timezone.utc)
+                                                                      if now != NOW else NOW)), \
+                 mock.patch.object(tradier, "merge_etf", side_effect=tradier.merge_etf) as m:
+                tradier.TradierProvider(token="test-token-not-real", opener=f, clock=now.timestamp, limiter=lim).fetch_snapshot("NDX")
+            self.assertEqual(m.call_args.kwargs["asof"], want)
+
     def test_an_index_price_stamped_after_its_close_counts_from_the_close(self):
         lim = SimpleNamespace(wait=lambda: None)
         class Late(Fake):          # QQQ's quote stamped late Sunday, as SPX's was on 6 Dec; NDX is a fixed SPX stand-in here

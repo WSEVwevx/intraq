@@ -197,6 +197,11 @@ class EtfOnTheReference(unittest.TestCase):
         self.assertIn("SPXW", res.forward["reference_source"])
         em = extras.compute_extras(snap, CFG, res)["expected_move"]
         self.assertEqual((em["anchor"], em["anchor_label"]), (snap.spot, "last close"))
+        # the ETF's ratio is close / close: its strikes stand still while the reference moves (22 Dec 2026, ES: SPY
+        # strikes 28 points low before the open)
+        self.assertEqual(res.forward["etf_rebase"], 1.0)
+        row = next(r for r in res.rows if r.contract.root == "QQQ")
+        self.assertEqual((row.contract.strike, row.contract.open_interest), (S, 50))
 
     def test_a_quote_is_solved_at_its_own_time(self):
         # outside cash hours the provider stamps each quote with its time (greeks_time); solved at now instead,

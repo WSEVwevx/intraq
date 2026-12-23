@@ -497,8 +497,12 @@ class TradierProvider:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
             ec = [replace(r[0], quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
             late[etf] = (self.tiers.get(etf) or {}).get("late", 0)
+            # after hours eq["time"] is the ETF's last extended-hours trade (8:00 PM ET), but its options stop at 4:15 PM:
+            # solved at 8:00 PM, the next day's QQQ and SPY quotes read a volatility about 12% too high (23 Dec 2026)
+            et = eq.get("time") or now
+            et = et if in_rth else quote_clock(etf, et, marketcal.last_close(now), now)
             contracts += merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
-                                   asof=eq.get("time") or now, etf_q=dividend_yield(etf), index_strikes=listed)
+                                   asof=et, etf_q=dividend_yield(etf), index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
             etf_ratio = r
             self.no_etf.pop(source_key, None)
