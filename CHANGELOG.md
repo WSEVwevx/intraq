@@ -82,6 +82,13 @@ pull request on GitHub (WSEVwevx/intraq).
   changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
   were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
   Those are left out, with a line that counts them by level. No level changed. (#349)
+- Bias: in the session "Expected range by the close" and the cone are now what today's own options price for the time left.
+  They were a clock share of the next session's move: on 23 Dec at 1:41 PM ET NDX read ±113 where the 0DTE options priced
+  ±73 (straddle 58.50), SPX ±21 against ±14. The graded 9:30 AM plan is untouched, and the record beside the range now
+  says it is that plan's. (#350)
+- Quant, Level odds (definition v11): the live chances use the same move. At 1:44 PM ET NQ's 27,975 read 21% to be touched
+  by the close; today's options gave 1%. The odds at the plan and the record are unchanged; "Levels through the day" still
+  tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
 - Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
   engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from
   Christmas Eve's half day, while the 9:30 AM plan had ±315. The calculation is unchanged. (#349)

@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
+from gexsys.bias import rest_of_day
 from gexsys.quant import day, desk, edge, garch, odds, options, regime, risk, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
@@ -43,11 +44,11 @@ from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v10.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v11.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v10"
+VERSION = "quant-v11"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -345,6 +346,8 @@ class QuantComponent:
         sessions, record = read_sessions(self.record_dirs, market)
         s = ((getattr(w, "result", None) or {}).get("summary") or {}) if w else {}
         index_now = {"price": s.get("ref_price"), "asof": s.get("ref_time") or s.get("asof")} if s.get("ref_price") else None
+        left = rest_of_day(s, now.astimezone(marketcal.NY).date())     # 1 sigma to today's close, index points
+        rest = {"points": left, "price": s.get("ref_price"), "asof": s.get("asof")} if left else None
         sym = INDEX[market]
         f = self.fit(sym)
         vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
@@ -352,7 +355,7 @@ class QuantComponent:
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "dist": desk.distribution(bars, sessions, now, index_now),
-                "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now)),
+                "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
                 "day": self.through_day(market, w, now),
                 "edge": self.edge_lab(market, sessions),
                 "risk": risk.risk(self.history.closes(sym), market, f),

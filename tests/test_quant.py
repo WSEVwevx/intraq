@@ -494,6 +494,25 @@ class Odds(unittest.TestCase):
         self.assertEqual({x["key"]: x["touched"] for x in fin["levels"]}, {"ZG": False, "CW": True, "PW": False, "Ab1": True})
         json.dumps(fin, allow_nan=False)
 
+    def test_live_odds_use_the_move_todays_options_price(self):
+        ss, mid = [plan_sess("2026-12-10")], OPEN + (CLOSE - OPEN) * 0.75
+        now = {"price": 20100.0, "asof": mid.isoformat()}
+        rest = {"points": 100.0, "price": 20000.0, "asof": (mid - timedelta(minutes=5)).isoformat()}
+        got = odds.level_odds(ss, mid, now, None, rest)
+        left = (CLOSE - mid).total_seconds()
+        self.assertEqual(got["s_from"], "0dte")
+        self.assertAlmostEqual(got["s"], 0.005 * math.sqrt(left / (left + 300)), places=15)
+        cw = next(x for x in got["levels"] if x["key"] == "CW")
+        self.assertAlmostEqual(cw["p"], odds.touch(20100.0, 20400.0, got["s"]), places=15)
+        self.assertAlmostEqual(cw["p_plan"], odds.touch(20000, 20400, 0.015), places=15)        # the plan's own odds never move
+        clock = odds.level_odds(ss, mid, now, None)
+        self.assertEqual((clock["s_from"], round(clock["s"], 12)), ("plan", 0.0075))
+        self.assertEqual(clock["record"], got["record"])
+        for bad in (None, {}, dict(rest, points=0.0), dict(rest, points=float("nan")), dict(rest, price=0), dict(rest, asof="soon"),
+                    dict(rest, asof=(mid - timedelta(minutes=16)).isoformat()), dict(rest, asof=(mid + timedelta(minutes=1)).isoformat())):
+            self.assertEqual(odds.level_odds(ss, mid, now, None, bad)["s"], clock["s"], bad)
+        self.assertEqual(odds.level_odds(ss, OPEN - timedelta(hours=1), None, None, rest)["mode"], "plan")
+
     def test_a_price_time_that_is_not_a_time_is_stale_not_an_error(self):
         mid = OPEN + timedelta(hours=2)
         got = odds.level_odds([plan_sess("2026-12-10")], mid, {"price": 20100.0, "asof": "soon"}, None)
@@ -615,7 +634,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v10.json", "quant-v10"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v11.json", "quant-v11"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -631,6 +650,10 @@ class Page(unittest.TestCase):
         v10 = json.loads((ROOT / "studies" / "quant" / "v10.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v10 if v10[k] != v9.get(k)}, {"version", "written", "changes", "vol", "dist", "regime"})
         self.assertEqual(v10["vol"]["min_cover"], desk.MIN_COVER)
+        # v11 only changes where the live odds' move comes from
+        v11 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v11 if v11[k] != v10.get(k)}, {"version", "changes", "odds"})
+        self.assertEqual({k for k in v11["odds"] if v11["odds"][k] != v10["odds"].get(k)}, {"live"})
 
 
 if __name__ == "__main__":

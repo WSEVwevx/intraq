@@ -548,7 +548,11 @@ reason is shown.
 
 **The chart:**
 - An eased path from now (or the 09:30 open) to the base case.
-- A ±1σ·√(elapsed/session) cone. Early closes shorten the session.
+- Before the open, a ±1σ·√(elapsed/session) cone of the daily expected move. In the session, the cone starts at the price
+  now and ends at ± S·IV·√T of today's own expiration (section 5's Expected move: at-the-money IV, time left), growing with
+  √(elapsed/time left): the daily move is the next session's then, and a clock share of it is not today's (23 Dec 2026,
+  1:41 PM ET, NDX: ±113 against ±73). Without a quoted chain expiring today (the OCC backup), the clock share stays.
+  The graded plan is frozen before the open, so no record changes. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`; recounted with independent code by `tools/verify_bias.py` (the live Bias and every
 snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match).
@@ -779,7 +783,7 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v10.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v11.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -805,8 +809,9 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Level odds.** The frozen plan's ZG, CW, PW and Ab1 as the chance of being reached before the close: first
   passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window,
   `Phi((m - b)/s) + (S/H) Phi((-b - m)/s)` above (mirrored below), `b = ln(H/S)`, `m = -s^2/2`; in cash hours from the
-  index now with `s` scaled by the square root of the share of the session left. For the nearest level above and
-  below, the upper is reached first with chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan:
+  index now with `s` = the at-the-money IV of the options expiring at this close x sqrt(time left), from the newest
+  quoted calculation (at most 15 minutes old), carried to now by the square root of the time left; without one, the
+  plan's `s` by the square root of the share of the session left. For the nearest level above and below, the upper is reached first with chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan:
   touched (the level between the plan's price and the cash high/low), held (the close on the plan's side), with Wilson
   intervals, the model's mean chance and its Brier score. Checked by a seeded Monte Carlo (the discrete-step paths
   against the Broadie-Glasserman-shifted barrier, within 3 standard errors).
@@ -874,7 +879,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars. v11 (23 Dec 2026) takes the live odds' move from today's own options, not a clock share of the plan's.
 
 ## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
 

@@ -1,4 +1,4 @@
-"""The Quant tab's Level odds panel (studies/quant/v2.json "odds"), from plain inputs (no I/O here).
+"""The Quant tab's Level odds panel (studies/quant/v11.json "odds"), from plain inputs (no I/O here).
 
 Model: the price is a martingale, ln S a Brownian motion with drift -sigma^2/2 whose total standard deviation over the
 plan's window is s = em / ref (the frozen plan's implied move in decimals). The chance of reaching a level H before
@@ -7,6 +7,8 @@ the window ends is the first-passage probability (b = ln(H/S), m = -s^2/2):
     below:  Phi((b - m)/s) + (S/H) Phi((b + m)/s)
 (e^(2 nu b / sigma^2) = e^-b = S/H for this drift.) For the two nearest levels not yet reached, the chance that the
 upper one is reached first is (S - L)/(U - L) (a martingale stopped at either).
+
+In the cash session the window is what is left of it, and s the move today's own options price for that time.
 
 Reality beside it, per level type, from graded sessions before the shown one: touched when the level lies between the
 plan's price and the session's range, [min(ref, low), max(ref, high)] (index points; the futures trade overnight, so
@@ -117,10 +119,26 @@ def record(sessions: Sequence[dict], before: str) -> dict:
                     "brier": sum((x["p"] - x["hit"]) ** 2 for x in every) / n if n else None}}
 
 
-def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict], seen: Optional[dict]) -> dict:
+def move_left(rest: Optional[dict], t: float, cl: float) -> Optional[float]:
+    """The move left to the close `cl` (unix s) at time t, in decimals, as today's own options priced it a moment ago:
+    `rest` = {"points", "price", "asof"} (1 sigma to the close at asof), carried to t by the square root of the time
+    left. None when there is none, or it is older than STALE_S or from after t."""
+    try:
+        at, s = datetime.fromisoformat(rest["asof"]).timestamp(), rest["points"] / rest["price"]
+    except (TypeError, KeyError, ValueError, ZeroDivisionError):
+        return None
+    if not (0 < s < math.inf and 0 <= t - at <= STALE_S and t < cl):
+        return None
+    return s * math.sqrt((cl - t) / (cl - at))
+
+
+def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict], seen: Optional[dict],
+               rest: Optional[dict] = None) -> dict:
     """The newest plan's levels as touch chances: before the open and after the close from the plan's price and its
-    whole move; during the cash session from the index now and the share of the session's variance left (the index
-    moves in cash hours only, so the variance is spread evenly over them). `seen` = the index's range sampled so far
+    whole move; during the cash session from the index now and the move today's own options price for the time left
+    (`rest`, move_left), or without them the plan's move by the share of the session left (v11, 23 Dec 2026: by the
+    clock NQ's σ at 1:44 PM ET was 171 points where the 0DTE options priced 83, and 8 NQ sessions touched 26% of the
+    levels the clock gave 42%). `seen` = the index's range sampled so far
     in this session {"session", "low", "high", "since"}: a level inside [min(ref, low), max(ref, high)] is touched."""
     plans = [s for s in sessions if (s.get("plan") or {}).get("em") and (s.get("plan") or {}).get("ref")]
     if not plans:
@@ -131,7 +149,7 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
     op, cl = marketcal.rth_open_dt(d).timestamp(), marketcal.rth_close_dt(d).timestamp()
     t = now.timestamp()
     s_full = p["em"] / p["ref"]
-    S, s, mode, note, rng = p["ref"], s_full, "plan", None, None
+    S, s, mode, note, rng, quoted = p["ref"], s_full, "plan", None, None, None
     if graded(sess):
         mode, rng = "final", (o["low"], o["high"])
     elif op <= t < cl:
@@ -139,7 +157,8 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
         age = age_s(at, now)
         fresh = price and age is not None and age <= STALE_S
         if fresh:
-            S, s, mode = price, s_full * math.sqrt((cl - t) / (cl - op)), "live"
+            quoted = move_left(rest, t, cl)
+            S, s, mode = price, quoted or s_full * math.sqrt((cl - t) / (cl - op)), "live"
         else:
             note = "no index price in the last 15 minutes: the plan's pre-open odds"
         if seen and seen.get("session") == p["session"]:
@@ -166,7 +185,7 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
     nearest = open_[0] if open_ else None
     return {"status": "ok", "session": p["session"], "asof": p["asof"], "mode": mode, "note": note, "price": S,
             "price_asof": (index_now or {}).get("asof") if mode == "live" else p["asof"],
-            "s": s, "sigma_points": S * s, "left": (cl - t) / (cl - op) if mode == "live" else None,
+            "s": s, "sigma_points": S * s, "s_from": "0dte" if quoted else "plan", "left": (cl - t) / (cl - op) if mode == "live" else None,
             "ref": p["ref"], "em": p["em"], "regime": p.get("regime"), "levels": levels, "first_hit": fh,
             "nearest": nearest["key"] if nearest else None,
             "range": {"low": rng[0], "high": rng[1], "since": (seen or {}).get("since") if mode != "final" else None,
