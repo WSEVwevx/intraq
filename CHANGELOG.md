@@ -78,6 +78,10 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Website and indicator, first 15 minutes of the session: levels in futures prices jumped with the futures / index
+  ratio of one or two opening minutes. On 23 Dec at 9:41 AM ET that moved NQ's levels by 26 points and ES's by 5, though
+  no level had changed in index prices. The last session's ratio now stands until today's has its 15 minutes. The
+  indicator needs a fresh copy of the script. (#345)
 - Cockpit, in the session: the distance to zero gamma and to every level was measured from Yahoo's futures candle, about
   10 minutes old, while the levels were current. On 23 Dec at 9:40 AM ET ES read "positive gamma" and 5 points below zero
   gamma at once; the levels' own price was 16 points above it. The Cockpit now takes the newest price on hand, with its

@@ -357,18 +357,23 @@ if hasB
 // ratio is noisy, because the index prints a beat behind the futures: it moved an NQ level 10 points (95th
 // percentile) from one minute to the next. The 15-minute median cuts that to 1 point and sits 3x closer to the
 // basis (window chosen on 10 sessions, checked on 10 others: tools/stress/mapping_accuracy.py). It restarts each
-// session, because the basis moves overnight.
+// session, because the basis moves overnight; until the session has its 15 minutes, the last session's median stands.
+// The first minutes alone are no median: the index opens on stocks that have not traded yet (up to 26 NQ points off).
 // Above 1 minute: the 1-minute closes inside the bar, matched by time. At 1 minute or below: the bar itself.
 useIntra = not timeframe.isticks and not timeframe.isseconds and timeframe.in_seconds() > 60
 MAP_N = 15
-// add one matched minute (t in ms) to a slot's buffer: a newer minute is appended, the same minute replaced
-addMinute(array<int> bT, array<float> bR, array<float> bD, int t, float r, float d) =>
+// add one matched minute (t in ms) to a slot's buffer: a newer minute is appended, the same minute replaced. hold: the
+// last session's full median [ratio, difference]
+addMinute(array<int> bT, array<float> bR, array<float> bD, array<float> hold, int t, float r, float d) =>
     int n = array.size(bT)
     if n > 0 and t == array.get(bT, n - 1)
         array.set(bR, n - 1, r)
         array.set(bD, n - 1, d)
     else if n == 0 or t > array.get(bT, n - 1)
-        if n > 0 and t - array.get(bT, n - 1) > 3600000      // a new session: the old basis no longer applies
+        if n > 0 and t - array.get(bT, n - 1) > 3600000      // a new session: its minutes never mix with the old ones
+            if n >= MAP_N
+                array.set(hold, 0, array.median(bR))
+                array.set(hold, 1, array.median(bD))
             array.clear(bT)
             array.clear(bR)
             array.clear(bD)
@@ -382,7 +387,7 @@ addMinute(array<int> bT, array<float> bR, array<float> bD, int t, float r, float
     array.size(bT)                                           // (a plain return value: Pine rejects if-branches of mixed types)
 // every minute inside the bar that futures and reference both have (arrays oldest first), into the buffer;
 // true when at least one matched
-addPairs(array<int> rt, array<float> rc, array<int> ct, array<float> cc, array<int> bT, array<float> bR, array<float> bD) =>
+addPairs(array<int> rt, array<float> rc, array<int> ct, array<float> cc, array<int> bT, array<float> bR, array<float> bD, array<float> hold) =>
     bool got = false
     int i = 0
     int j = 0
@@ -396,7 +401,7 @@ addPairs(array<int> rt, array<float> rc, array<int> ct, array<float> cc, array<i
         else
             float rv = array.get(rc, i)
             if rv > 0
-                addMinute(bT, bR, bD, a, array.get(cc, j) / rv, array.get(cc, j) - rv)
+                addMinute(bT, bR, bD, hold, a, array.get(cc, j) / rv, array.get(cc, j) - rv)
                 got := true
             i += 1
             j += 1
@@ -404,9 +409,11 @@ addPairs(array<int> rt, array<float> rc, array<int> ct, array<float> cc, array<i
 var bTA = array.new<int>()
 var bRA = array.new<float>()
 var bDA = array.new<float>()
+var hdA = array.new<float>(2)
 var bTB = array.new<int>()
 var bRB = array.new<float>()
 var bDB = array.new<float>()
+var hdB = array.new<float>(2)
 // one request per source that exists, none twice for the same symbol (requests are the costliest per-bar work)
 bool liveA = false
 bool liveB = false
@@ -415,29 +422,36 @@ if useIntra and (hasA or hasB)
     [chT, chC] = request.security_lower_tf(syminfo.tickerid, "1", [time, close])
     if hasA
         [rfTA, rfCA] = request.security_lower_tf(symA, "1", [time, close], ignore_invalid_symbol = true)
-        liveA := addPairs(rfTA, rfCA, chT, chC, bTA, bRA, bDA)
+        liveA := addPairs(rfTA, rfCA, chT, chC, bTA, bRA, bDA, hdA)
     if hasB and not sameB
         [rfTB, rfCB] = request.security_lower_tf(symB, "1", [time, close], ignore_invalid_symbol = true)
-        liveB := addPairs(rfTB, rfCB, chT, chC, bTB, bRB, bDB)
+        liveB := addPairs(rfTB, rfCB, chT, chC, bTB, bRB, bDB, hdB)
 else
     int tMin = time - time % 60000
     if hasA
         float refCA = request.security(symA, timeframe.period, close, gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_off, ignore_invalid_symbol = true)
         if not na(refCA) and refCA > 0
-            addMinute(bTA, bRA, bDA, tMin, close / refCA, close - refCA)
+            addMinute(bTA, bRA, bDA, hdA, tMin, close / refCA, close - refCA)
             liveA := true
     if hasB and not sameB
         float refCB = request.security(symB, timeframe.period, close, gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_off, ignore_invalid_symbol = true)
         if not na(refCB) and refCB > 0
-            addMinute(bTB, bRB, bDB, tMin, close / refCB, close - refCB)
+            addMinute(bTB, bRB, bDB, hdB, tMin, close / refCB, close - refCB)
             liveB := true
 if sameB
     liveB := liveA
-// the mapping in use: the median of the buffer (held from the last matched minute when this bar has none)
-float lfA = array.size(bRA) > 0 ? array.median(bRA) : na
-float loA = array.size(bDA) > 0 ? array.median(bDA) : na
-float lfB = sameB ? lfA : array.size(bRB) > 0 ? array.median(bRB) : na
-float loB = sameB ? loA : array.size(bDB) > 0 ? array.median(bDB) : na
+// the mapping in use: the median of the buffer (held from the last matched minute when this bar has none); while it has
+// under 15 minutes the last session's, unless the two are over 0.4% apart (the chart rolled to the next contract)
+useMedian(array<float> bR, array<float> bD, array<float> hold) =>
+    float f = array.size(bR) > 0 ? array.median(bR) : na
+    float o = array.size(bD) > 0 ? array.median(bD) : na
+    float h = array.get(hold, 0)
+    bool keep = array.size(bR) < MAP_N and not na(f) and not na(h) and math.abs(f / h - 1) <= 0.004
+    [keep ? h : f, keep ? array.get(hold, 1) : o]
+[lfA, loA] = useMedian(bRA, bDA, hdA)
+[lfB0, loB0] = useMedian(bRB, bDB, hdB)
+float lfB = sameB ? lfA : lfB0
+float loB = sameB ? loA : loB0
 
 // the status text is only built on the last bar (the info panel), not on every bar of history
 mapInfo(Snap s, float lf, float lo, bool live, string sym, bool txt) =>

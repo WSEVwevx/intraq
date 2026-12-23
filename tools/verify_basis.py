@@ -10,7 +10,8 @@ Shares NOTHING with gexsys's code but the raw Yahoo bytes:
             gexsys's. (It skips no exchange holiday: no holiday sits next to a roll date in the range, so the contract
             cannot differ; the sweep would show it.)
   measured  the responses for the contract, NQ=F / ES=F and the index, parsed here: the 15-minute median of
-            futures / index over the minutes both traded (a new run after an hour's gap), not older than an hour
+            futures / index over the minutes both traded (the newest 15 without an hour's gap between them; from 23 Dec
+            2026 a session's first minutes no longer count alone), not older than an hour
             before the last close (its own closes: 16:00 ET, 13:00 ET on a day the index stopped by 13:05), inside
             0.98-1.05, the minute moves agreeing in sign 75% of the last 120 (at least 20), within 0.4% of the
             contract's own carry model; the contract first, the continuous series second. At every half hour of
@@ -125,13 +126,15 @@ def measure(fut: dict, idx: dict, t: datetime, last_close: datetime, mdl: float)
     both = sorted(x for x in idx if x <= end and x in fut)
     if not both:
         return None
-    run = [both[-1]]
-    for x in reversed(both[:-1]):
-        if len(run) == 15 or run[-1] - x > 3600:
-            break
-        run.append(x)
+    sessions = [[both[0]]]                                  # oldest first, split at every gap of more than an hour
+    for a, b in zip(both, both[1:]):
+        if b - a > 3600:
+            sessions.append([])
+        sessions[-1].append(b)
+    full = [s for s in sessions if len(s) >= 15]
+    run = (full or sessions)[-1][-15:]
     ratio = statistics.median([fut[x] / idx[x] for x in run])
-    newest = datetime.fromtimestamp(both[-1], timezone.utc)
+    newest = datetime.fromtimestamp(run[-1], timezone.utc)
     if newest < last_close - timedelta(hours=1) or not 0.98 < ratio < 1.05:
         return None
     pairs = [x for x in sorted(idx) if x <= end and x - 60 in idx and x in fut and x - 60 in fut][-120:]

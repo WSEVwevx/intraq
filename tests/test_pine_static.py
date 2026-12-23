@@ -113,10 +113,15 @@ class TestPineStatic(unittest.TestCase):
         # stress test C1 (2026-11-10): one minute's futures / index ratio moved an NQ level 10 points (95th pct) from
         # minute to minute; the median of the last 15 matched minutes, restarted each session, is the fix
         self.assertIn("MAP_N = 15", CODE)
-        for slot in "AB":
-            self.assertIn(f"array.median(bR{slot})", CODE)
-            self.assertIn(f"array.median(bD{slot})", CODE)
+        self.assertIn("float f = array.size(bR) > 0 ? array.median(bR) : na", CODE)
+        self.assertIn("float o = array.size(bD) > 0 ? array.median(bD) : na", CODE)
+        self.assertIn("[lfA, loA] = useMedian(bRA, bDA, hdA)", CODE)
+        self.assertIn("[lfB0, loB0] = useMedian(bRB, bDB, hdB)", CODE)
         self.assertIn("> 3600000", CODE)
+        # 23 Dec 2026: until the session has its 15 minutes the last one's median stands (as gexsys/basis.median_ratio),
+        # unless the chart rolled: the next contract sits 0.65% or more away
+        self.assertIn("array.set(hold, 0, array.median(bR))", CODE)
+        self.assertIn("bool keep = array.size(bR) < MAP_N and not na(f) and not na(h) and math.abs(f / h - 1) <= 0.004", CODE)
         self.assertNotIn("matchPair", CODE)
 
     def test_continuation_lines_are_not_block_indented(self):

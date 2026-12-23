@@ -661,6 +661,9 @@ date (the Thursday 8 days before the third Friday), then the next one from that 
 before (`marketcal.chart_contract`). TradingView switches a continuous chart by a volume rule set per symbol, "on
 average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
 the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
+The 15 minutes are always one session's: until today's has 15, the last session's median stands (since 23 Dec 2026, the
+indicator too). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
+points off over 20 sessions; the last close's median was at most 8 / 2 off.
 It is accepted when:
 - its newest minute is no more than an hour before the last close;
 - it lies in 0.98-1.05;
