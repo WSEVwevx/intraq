@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, heatmap, marketcal
+from gexsys import atomic, heatmap, marketcal, session_move
 from gexsys.bias import rest_of_day
 from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
@@ -105,10 +105,11 @@ class QuantComponent:
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
-                 archive: Optional[Callable[[Callable[[str], bool]], dict]] = None):
+                 archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None):
         self.workers = workers
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
+        self.move_dir = move_dir                         # the Tradier plans: the session's move the Cockpit shows
         self.local = local
         self.fetch = fetch
         self.history = DailyHistory(self.root, tradier, quiet)
@@ -341,6 +342,17 @@ class QuantComponent:
         return out
 
     # ------------------------------------------------------------------ the pass
+    def move(self, market: str, sessions: list, record: Optional[str], now: datetime, index_now: Optional[dict]) -> Optional[dict]:
+        """The session's move against the one expected move the Cockpit shows (gexsys/session_move.py), saved with the Tradier
+        plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant said 287 and the
+        Cockpit 313 for the same day."""
+        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in read_sessions([self.move_dir] if self.move_dir else [], market)[0]
+                if (p := s["plan"]).get("em_def") == session_move.DEF and p.get("em_anchor")]      # from the last close, never the plan's 9:20 price
+        if held and held[-1]["session"] >= max((s.get("session") or "" for s in sessions), default=""):
+            sessions, record = held, "one move"
+        got = desk.session_move(sessions, now, index_now)
+        return dict(got, record=record) if got else None
+
     def compute(self, market: str, w, now: datetime) -> dict:
         bars = self.bars(market, now)
         sessions, record = read_sessions(self.record_dirs, market)
@@ -354,7 +366,7 @@ class QuantComponent:
                             self.history.closes("VIX"), self.history.closes("SPX"))
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
-                "move": desk.session_move(sessions, now, index_now),
+                "move": self.move(market, sessions, record, now, index_now),
                 "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
                 "day": self.through_day(market, w, now),
                 "edge": self.edge_lab(market, sessions),

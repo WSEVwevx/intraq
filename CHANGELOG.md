@@ -33,6 +33,9 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- Cockpit: the gauges are one slim strip under the chart, so the chart is about a quarter wider at 1920 px. The ladder's
+  prices are larger and its calls and puts keep their colours. Level history: the wall prices line up. Quant: the large
+  numbers are plain ink, since blue means positive gamma. (#356)
 - **Regime: a side is named only when five guesses about the dealers agree.** The model assumes dealers own the calls and
   are short the puts. It now also tries calls counted 25% less, puts counted 25% less, no same-day options and no ETF
   options. If any of them turns the side, it says "No clear regime" and which one. A named side shows how wrong the guess
@@ -104,6 +107,11 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- The "Recounted" note at the top of Levels would have read "did not finish" from the next session on: the recount prints one
+  more check since the regime's five guesses (#353), and the app accepted exactly five. (#356)
+- Quant, "Session move": it measured the day against another plan's expected move (287 on 23 Dec, when the Cockpit said
+  313). From 24 Dec it uses the Cockpit's own number, and names the plan when it cannot. (#356)
+- Cockpit: while the 1-minute bars load it says "loading". It said the ribbon and the touches were "unavailable". (#356)
 - Levels and Cockpit, "What changed": the list was cut at 40 but said it reached back to 6:00 PM. On 23 Dec NQ had 118
   changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
   were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).

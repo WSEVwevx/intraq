@@ -37,6 +37,13 @@ class Parse(unittest.TestCase):
         r = pc.parse("NQ", 0, report())
         self.assertEqual((r["verdict"], r["pass"], len(r["checks"])), ("match", PASS, 5))
 
+    def test_a_sixth_check_is_still_a_match(self):
+        # 23 Dec 2026: the regime line made it six of exactly five, so every recount would have said "did not finish"
+        out = report().replace("ALL MATCH", "  OK   regime: app POSITIVE at 48.0% recount POSITIVE at 48.0%\nALL MATCH")
+        r = pc.parse("NQ", 0, out)
+        self.assertEqual((r["verdict"], len(r["checks"]), r["summary"]), ("match", 6, "6 of 6 within tolerance"))
+        self.assertEqual(pc.parse("NQ", 0, out.replace("  OK   net: app 1 recount 1\n", ""))["verdict"], "did not finish")
+
     def test_a_failed_check_is_a_mismatch_with_its_line(self):
         r = pc.parse("ES", 1, report("ES", fail="zero_gamma"))
         self.assertEqual(r["verdict"], "mismatch")

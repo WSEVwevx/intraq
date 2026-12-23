@@ -58,7 +58,7 @@ class ExpectedMoveWindow(unittest.TestCase):
 
 class QuantSessionMove(unittest.TestCase):
     def test_the_move_names_the_price_it_counts_from(self):
-        self.assertIn("pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)} in the", JS)
+        self.assertIn('pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)}${mv.record === "one move" ? ", as on the Cockpit" : ` in the', JS)
 
 
 class DataHealthFolds(unittest.TestCase):
