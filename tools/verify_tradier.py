@@ -40,6 +40,7 @@ MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"},
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.005, 0.0005
+HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.10    # studies/wall_hold/v1.json
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
@@ -272,15 +273,14 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
         d = calls if x[1] else puts
         d[strike_of(x[2])] = d.get(strike_of(x[2]), 0.0) + v
     split = votes([(x[1], x[5].astimezone(marketcal.NY).date() == today, x[0] == etf, abs(expo(x, s))) for x in use])
-    cw = max((k for k in calls if k >= s), key=lambda k: abs(calls[k]), default=None)
-    pw = max((k for k in puts if k <= s), key=lambda k: abs(puts[k]), default=None)
+    sides, cw, pw = by_side(calls, puts, s)
     grid = [s * (1 - GRID_PCT) + i * 2 * GRID_PCT * s / (GRID_N - 1) for i in range(GRID_N)]
     prof = [sum(expo(x, p) for x in use) for p in grid]
     cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - s)) if cross else None
     return {"ref": s, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed,
-            "contracts": len(use), "quotes_file": qf, "vote": split}
+            "contracts": len(use), "quotes_file": qf, "vote": split, "sides": sides}
 
 
 def votes(parts: list) -> dict:
@@ -575,15 +575,14 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
         d[strike_of(x["k"])] = d.get(strike_of(x["k"]), 0.0) + v
     split = votes([(x["call"], x["exp"].astimezone(marketcal.NY).date() == asof.astimezone(marketcal.NY).date(), x["sym"] != index,
                     abs(expo(x, ref))) for x in use])
-    cw = max((k for k in calls if k >= ref), key=lambda k: abs(calls[k]), default=None)
-    pw = max((k for k in puts if k <= ref), key=lambda k: abs(puts[k]), default=None)
+    sides, cw, pw = by_side(calls, puts, ref)
     grid = [ref * (1 - GRID_PCT) + i * 2 * GRID_PCT * ref / (GRID_N - 1) for i in range(GRID_N)]
     prof = [sum(expo(x, p) for x in use) for p in grid]
     cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
-            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "atm": at_the_money([x for x in use if x["sym"] == index] or use, ref)}
+            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "sides": sides, "atm": at_the_money([x for x in use if x["sym"] == index] or use, ref)}
 
 
 def latest_session_snapshot(folder: Path, night: bool = False):
@@ -600,16 +599,64 @@ def latest_session_snapshot(folder: Path, night: bool = False):
     return None
 
 
+def saved_before(folder: Path, app: dict) -> dict | None:
+    """The newest usable pass the app had saved before this one (the one the walls and the regime are held from)."""
+    t = datetime.fromisoformat(app["asof"])
+    for day in sorted((d for d in os.listdir(folder) if d.isdigit()), reverse=True):
+        for name in sorted((f for f in os.listdir(folder / day) if f.endswith(".json") and not f.endswith(".chain.json")), reverse=True):
+            s = json.loads((folder / day / name).read_text(encoding="utf-8"))
+            if s.get("status") != "UNAVAILABLE" and datetime.fromisoformat(s["asof"]) < t:
+                return s
+    return None
+
+
 def _p(x):
     return x.get("price") if isinstance(x, dict) else x
 
 
-def compare(app: dict, mine: dict) -> list:
-    """[(name, ok, text)] for the fixed tolerances."""
+def by_side(calls: dict, puts: dict, s: float) -> tuple:
+    """Each level's candidate strikes with their gamma (sign ignored), and the largest call and put strike."""
+    both = {k: abs(calls.get(k, 0.0)) + abs(puts.get(k, 0.0)) for k in {*calls, *puts}}
+    sides = {"call_wall": {k: abs(v) for k, v in calls.items() if k >= s}, "put_wall": {k: abs(v) for k, v in puts.items() if k <= s},
+             "abs_gamma": both}
+    top = lambda d: max(d, key=d.get, default=None)
+    return sides, top(sides["call_wall"]), top(sides["put_wall"])
+
+
+def held_ok(app: dict, before: dict | None, key: str, mine: dict) -> bool:
+    """studies/wall_hold/v1.json, recounted: is the level shown the one the rule allows, given the pass saved before it?
+    A strength within TOL_NET of the margin may go either way, as net gamma may."""
+    d, a, top = mine["sides"][key], _p(app[key]), app[key]["top"]
+    gather = lambda k: math.fsum(v for j, v in d.items() if abs(j - k) < HOLD_STEP[app["underlying"]] + 0.01)
+    was = _p((before or {}).get(key))
+    if was is not None:
+        minutes = (datetime.fromisoformat(app["asof"]) - datetime.fromisoformat(before["asof"])).total_seconds() / 60
+        gone = key != "abs_gamma" and (was < mine["ref"]) == (key == "call_wall") and was != mine["ref"]
+        if minutes > 120 or gone or gather(was) == 0:
+            was = None
+    if was is None or abs(top - was) < HOLD_STEP[app["underlying"]] + 0.01:
+        return a == (top if was is None else was)
+    lead = gather(top) / gather(was) - 1
+    return a == (top if lead > HOLD_MARGIN else was) or (abs(lead - HOLD_MARGIN) <= 2 * TOL_NET and a in (top, was))
+
+
+def compare(app: dict, mine: dict, before: dict | None = None) -> list:
+    """[(name, ok, text)] for the fixed tolerances. before: the pass the app saved just before this one."""
     out = [("reference", abs(app["ref_price"] - mine["ref"]) <= 0.01, f"app {app['ref_price']:.2f} recount {mine['ref']:.2f}")]
     for k in ("call_wall", "put_wall"):
         a, b = _p(app.get(k)), mine[k]
+        if app.get("wall_hold") and a is not None:              # from 24 Dec 2026: the largest strike, and the hold
+            top = app[k]["top"]
+            out.append((k, b is not None and abs(top - b) < 1e-6 and held_ok(app, before, k, mine),
+                        f"app {a} (largest {top}) recount largest {b}, was {_p((before or {}).get(k))}"))
+            continue
         out.append((k, a is not None and b is not None and abs(a - b) < 1e-6, f"app {a} recount {b}"))
+    if app.get("wall_hold") and app.get("abs_gamma"):
+        d, top = mine["sides"]["abs_gamma"], app["abs_gamma"]["top"]
+        b = max(d, key=d.get)
+        # two strikes a hair apart in total gamma may swap within the tolerance on net
+        out.append(("abs_gamma", d.get(top, 0) >= (1 - TOL_NET) * d[b] and held_ok(app, before, "abs_gamma", mine),
+                    f"app {_p(app['abs_gamma'])} (largest {top}) recount largest {b}, was {_p((before or {}).get('abs_gamma'))}"))
     a, b = app["net"], mine["net"]
     out.append(("net", abs(a - b) <= TOL_NET * abs(b), f"app {a / 1e9:.3f}B recount {b / 1e9:.3f}B ({(a - b) / abs(b):+.2%})"))
     a, b = _p(app.get("zero_gamma")), mine["zero_gamma"]
@@ -653,7 +700,7 @@ def main(argv=None) -> int:
             continue
         done += 1
         print(f"{m} pass {asof.isoformat()} ({mine['contracts']} contracts, {mine['borrowed']} borrowed IVs)")
-        for name, ok, text in compare(app, mine):
+        for name, ok, text in compare(app, mine, saved_before(snap_dir, app)):
             print(f"  {'OK  ' if ok else 'FAIL'} {name}: {text}")
             bad += not ok
     if bad:
