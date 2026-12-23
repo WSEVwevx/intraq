@@ -1,0 +1,325 @@
+"""Every live option trade with its own bid and ask (gexpro/trade_stream.py). Tradier is faked: no network, no key."""
+import io
+import json
+import tempfile
+import unittest
+import urllib.error
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from gexpro import trade_stream as ts, tradier_archive
+from gexsys import marketcal
+from gexsys.providers import tradier_raw
+
+ET = marketcal.NY
+DAY = date(2026, 12, 22)                                            # a Tuesday, a full session
+
+
+def at(text, d=DAY):
+    return datetime.combine(d, datetime.strptime(text, "%H:%M:%S").time(), ET).astimezone(timezone.utc)
+
+
+def trade(sym="SPXW261222C07300000", bid="1.0", ask="1.2", last="1.2", size="3", **kw):
+    return json.dumps({"type": "timesale", "symbol": sym, "bid": bid, "ask": ask, "last": last, "size": size,
+                       "date": "1797950000000", "cancel": False, "correction": False, **kw})
+
+
+class NoWait:
+    def wait(self):
+        pass
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t.timestamp()
+
+    def __call__(self):
+        return self.t
+
+
+class FakeSocket:
+    """Gives out `script`: text, None (a read timeout) or an exception; a number moves the clock on first."""
+    def __init__(self, script, clock):
+        self.script, self.clock, self.sent, self.closed = list(script), clock, [], False
+
+    def __call__(self, url):
+        self.url = url
+        return self
+
+    def send(self, text):
+        self.sent.append(json.loads(text))
+
+    def recv(self):
+        x = self.script.pop(0) if self.script else ConnectionResetError("dropped")
+        while isinstance(x, (int, float)):
+            self.clock.t += x
+            x = self.script.pop(0) if self.script else ConnectionResetError("dropped")
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+    def close(self):
+        self.closed = True
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.clock = Clock(at("10:00:00"))
+        for x in (mock.patch.dict("os.environ", {}, clear=False), mock.patch("gexsys.providers.tradier.why_not_here", return_value=None)):
+            x.start()
+            self.addCleanup(x.stop)
+        self.posts = []
+
+    def saved_chain(self, when=None, vol=5, exp="2026-12-22", sym="SPX", root="SPXW", strikes=(7200, 7300, 7400), last=7300.0):
+        store = tradier_raw.RawStore(self.base / "tradier_raw")
+        when = when or at("09:59:00")
+        under = ts.OF[sym]
+        store.save(under, "/markets/quotes", {"symbols": sym}, 200, {}, json.dumps(
+            {"quotes": {"quote": {"symbol": sym, "last": last}}}).encode(), when)
+        rows = [{"symbol": f"{root}{exp[2:].replace('-', '')}C{k * 1000:08d}", "strike": k, "volume": vol} for k in strikes]
+        store.save(under, "/markets/options/chains", {"symbol": sym, "expiration": exp}, 200, {},
+                   json.dumps({"options": {"option": rows}}).encode(), when)
+
+    def make(self, script=(), key="secret-key"):
+        def post(req, timeout=None):
+            self.posts.append(req)
+            return io.BytesIO(b'{"stream": {"sessionid": "sid-1", "url": "x"}}')
+        self.sock = FakeSocket(script, self.clock)
+        return ts.TradeStream(self.base, key=lambda: key, connect=self.sock, opener=post, clock=self.clock, limiter=NoWait())
+
+    def lines(self, m="SPX"):
+        out = []
+        for f in sorted((self.base / ts.FOLDER / m).rglob("*.gz")):
+            head, body = tradier_raw.read(f)
+            if head["path"] == ts.PATH:
+                out += body.decode().splitlines()
+        return out
+
+
+class When(unittest.TestCase):
+    def test_the_option_day_starts_the_evening_before_and_ends_an_hour_after_the_close(self):
+        self.assertEqual(ts.trade_day(at("10:00:00")), DAY)
+        self.assertEqual(ts.trade_day(at("16:59:00")), DAY)
+        self.assertIsNone(ts.trade_day(at("17:00:00")))
+        self.assertIsNone(ts.trade_day(at("20:14:00")))
+        self.assertEqual(ts.trade_day(at("20:15:00")), date(2026, 12, 23))
+        self.assertEqual(ts.trade_day(at("03:00:00", date(2026, 12, 23))), date(2026, 12, 23))
+
+    def test_an_early_close_a_holiday_and_a_weekend(self):
+        self.assertEqual(ts.trade_day(at("13:59:00", date(2026, 12, 24))), date(2026, 12, 24))    # closes 1 PM
+        self.assertIsNone(ts.trade_day(at("14:00:00", date(2026, 12, 24))))
+        self.assertIsNone(ts.trade_day(at("21:00:00", date(2026, 12, 24))))                       # Christmas next
+        self.assertIsNone(ts.trade_day(at("12:00:00", date(2026, 12, 26))))
+        self.assertEqual(ts.trade_day(at("20:30:00", date(2026, 12, 27))), date(2026, 12, 28))    # Sunday evening
+
+
+class Which(Base):
+    def test_most_traded_first_then_the_soonest_and_nearest(self):
+        o = lambda s, k, v: {"symbol": s, "strike": k, "volume": v}
+        chains = {("SPX", "2026-12-22"): [o("SPXW261222C07300000", 7300, 0), o("SPXW261222C07310000", 7310, 9), o("SPXW261222P05000000", 5000, 999)],
+                  ("SPX", "2026-12-23"): [o("SPXW261223C07300000", 7300, 0)],
+                  ("SPY", "2026-12-22"): [o("SPY261222C00730000", 730, 50), o("BAD1261222C00730000", 730, 5000)]}
+        got = ts.choose({"SPX": 7300.0, "SPY": 728.0}, chains, n=4, by_volume=2)
+        # 9 x 7300 beats 50 x 728; the 5,000 strike is too far away, an unknown root is never asked for
+        self.assertEqual(got, ["SPXW261222C07310000", "SPY261222C00730000", "SPXW261222C07300000", "SPXW261223C07300000"])
+        self.assertEqual(len(ts.choose({"SPX": 7300.0, "SPY": 728.0}, chains, n=3, by_volume=3)), 3)
+        self.assertEqual(ts.choose({}, chains), [])                          # no price: nothing can be placed
+
+    def test_only_recent_answers_and_expiries_of_the_next_week_are_read(self):
+        self.saved_chain(at("09:40:00"), vol=1)                              # 20 minutes old in the session
+        price, chains = ts.newest_chains(self.base, "SPX", at("10:00:00"), DAY)
+        self.assertEqual((price, chains), ({}, {}))
+        self.saved_chain(at("09:55:00"), vol=2)
+        self.saved_chain(at("09:59:00"), vol=3)
+        self.saved_chain(at("09:59:10"), exp="2026-12-30")
+        price, chains = ts.newest_chains(self.base, "SPX", at("10:00:00"), DAY)
+        self.assertEqual(price, {"SPX": 7300.0})
+        self.assertEqual({k: v[0]["volume"] for k, v in chains.items()}, {("SPX", "2026-12-22"): 3})
+
+    def test_after_midnight_the_evening_folder_is_still_read(self):
+        self.saved_chain(at("23:40:00"), exp="2026-12-23")
+        now = at("00:10:00", date(2026, 12, 23))
+        self.assertEqual(list(ts.newest_chains(self.base, "SPX", now, date(2026, 12, 23))[1]), [("SPX", "2026-12-23")])
+
+
+class Side(unittest.TestCase):
+    def test_a_trade_against_the_middle_of_its_own_quote(self):
+        s = lambda b, a, p: ts.side({"bid": b, "ask": a, "last": p})
+        self.assertEqual([s("1.0", "1.2", x) for x in ("1.2", "1.3", "1.0", "0.9", "1.1", "1.15")],
+                         ["buy", "buy", "sell", "sell", "mid", "buy"])
+        self.assertEqual(s("0", "0.05", "0.05"), "buy")                      # no bid is still a market
+        self.assertEqual([s("0", "0", "1"), s(None, "1", "1"), s("2", "1", "1")], ["no quote"] * 3)
+
+
+class Stream(Base):
+    def test_trades_are_saved_as_they_came_and_counted(self):
+        self.saved_chain()
+        a, b, c = trade(), trade(last="1.0", size="2"), trade("QQQ261222C00668000", last="1.1")
+        s = self.make([json.dumps({"type": "heartbeat"}), a + "\n" + b + "\n", c, trade(cancel=True)])
+        fails, wait = s.turn(0)
+        self.assertEqual((fails, wait), (1, ts.WAITS[0]))                    # the script ended: a dropped connection
+        self.assertEqual(self.lines("SPX"), [a, b, trade(cancel=True)])      # a cancelled trade is kept, not counted
+        self.assertEqual(self.lines("NDX"), [c])
+        day = s.state["days"]["2026-12-22"]
+        self.assertEqual((day["trades"], day["volume"]), (3, {"SPX": {"buy": 3, "sell": 2}, "NDX": {"mid": 3}}))
+        self.assertTrue(self.sock.closed)
+
+    def test_the_request_names_the_contracts_and_the_key_stays_in_the_header(self):
+        self.saved_chain()
+        s = self.make([])
+        s.turn(0)
+        self.assertEqual(self.posts[0].full_url, "https://api.tradier.com/v1/markets/events/session")
+        self.assertEqual(self.posts[0].get_header("Authorization"), "Bearer secret-key")
+        self.assertEqual(self.sock.url, ts.STREAM_URL)
+        sent = self.sock.sent[0]
+        self.assertEqual((sent["filter"], sent["sessionid"], len(sent["symbols"])), (["timesale"], "sid-1", 3))
+        disk = b"".join(tradier_raw.gzip.decompress(f.read_bytes()) if f.suffix == ".gz" else f.read_bytes()
+                        for f in self.base.rglob("*") if f.is_file())
+        for secret in (b"secret-key", b"sid-1"):
+            self.assertNotIn(secret, disk)
+
+    def test_a_new_list_is_sent_without_a_new_connection(self):
+        self.saved_chain()
+        s = self.make([trade()] + [80, trade()] * 4)
+        real = s._pick
+
+        def pick(d, now):
+            if now > at("10:01:00"):
+                self.saved_chain(now - timedelta(seconds=30), strikes=(7250, 7300, 7350))
+            return real(d, now)
+        s._pick = pick
+        s.turn(0)
+        self.assertEqual((len(self.posts), len(self.sock.sent)), (1, 2))
+        self.assertIn("SPXW261222C07250000", self.sock.sent[1]["symbols"])
+
+    def test_a_silent_stream_in_the_session_is_dropped_but_not_at_night(self):
+        self.saved_chain()
+        s = self.make([trade()] + [x for _ in range(10) for x in (10, None)] + [trade()])
+        s.turn(0)
+        self.assertIn("no message", s.why)
+        self.clock.t = at("03:00:00").timestamp()
+        self.saved_chain(at("02:50:00"))
+        s = self.make([x for _ in range(12) for x in (10, None)] + [trade()])
+        s.turn(0)
+        self.assertIn("ConnectionResetError", s.why)                         # two quiet minutes: read on until the script ended
+        self.saved_chain(at("03:00:00"))
+        s = self.make([x for _ in range(91) for x in (10, None)] + [trade()])
+        s.turn(0)
+        self.assertIn("no message for 900 s", s.why)
+        self.assertEqual(s.state["days"]["2026-12-22"]["on"][-1][1], s.state["days"]["2026-12-22"]["on"][-1][0])   # nothing heard
+
+    def test_time_asleep_is_a_gap_and_connects_again(self):
+        self.saved_chain()
+        s = self.make([30, trade(), 3600, None, trade()])
+        s.turn(0)
+        self.assertIn("slept", s.why)
+        self.assertEqual(len(self.lines()), 1)
+        a, b = (datetime.fromisoformat(x) for x in s.state["days"]["2026-12-22"]["on"][-1])
+        self.assertEqual((b - a).total_seconds(), 30)                        # not the hour asleep
+        self.clock.t = at("10:00:00").timestamp()
+        s = self.make([30, trade(), 3600, ConnectionResetError("gone")])     # the server's reset comes first
+        s.turn(0)
+        a, b = (datetime.fromisoformat(x) for x in s.state["days"]["2026-12-22"]["on"][-1])
+        self.assertEqual((b - a).total_seconds(), 30)
+
+    def test_waits_start_over_after_a_connection_that_lasted(self):
+        self.saved_chain()
+        self.assertEqual(self.make([50, trade(), 50, trade()]).turn(5), (1, ts.WAITS[0]))
+        self.clock.t = at("10:00:00").timestamp()
+        self.assertEqual(self.make([trade()]).turn(5), (6, ts.WAITS[-1]))
+
+    def test_it_ends_with_the_option_day(self):
+        self.clock.t = at("16:59:30").timestamp()
+        self.saved_chain(at("16:30:00"))
+        s = self.make([trade()] + [x for _ in range(7) for x in (10, None)])
+        self.assertEqual(s.turn(0), (0, 1.0))
+        self.assertEqual(len(self.lines()), 1)
+        self.assertEqual(s.turn(0), (0, 30.0))                               # and nothing is asked for afterwards
+        self.assertEqual(len(self.posts), 1)
+
+    def test_lines_that_could_not_be_written_wait_for_the_next_minute(self):
+        self.saved_chain()
+        s = self.make([])
+        s.handle(trade(), DAY, self.clock_now())
+        with mock.patch.object(s.raw, "save", return_value=None):
+            s.flush(DAY, self.clock_now())
+        self.assertEqual(self.lines(), [])
+        self.assertIn("could not be saved", s.row(self.clock_now())["error"])
+        s.flush(DAY, self.clock_now())
+        self.assertEqual(self.lines(), [trade()])
+        s.raw.failed = 1                                                     # it counts up for good; the row must not
+        s.handle(trade(), DAY, self.clock_now())
+        self.assertIsNone(s.row(self.clock_now())["error"])
+
+    def clock_now(self):
+        return datetime.fromtimestamp(self.clock.t, timezone.utc)
+
+    def test_no_saved_chain_yet_asks_tradier_for_nothing(self):
+        s = self.make([])
+        self.assertEqual(s.turn(0)[0], 1)
+        self.assertIn("no saved chain", s.why)
+        self.assertEqual(self.posts, [])
+
+    def test_a_refused_key_waits_and_says_so(self):
+        self.saved_chain()
+        s = self.make([])
+
+        def no(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 401, "x", {}, io.BytesIO(b"secret-key"))
+        s.opener = no
+        self.assertEqual(s.turn(0), (0, ts.REFUSED_S))
+        self.assertIn("refused the key", s.why)
+        self.assertNotIn("secret-key", json.dumps(s.row(self.clock_now())))
+
+    def test_an_error_from_tradier_is_named_and_waits_grow(self):
+        self.saved_chain()
+        s = self.make([json.dumps({"error": "too many symbols"})])
+        self.assertEqual(s.turn(0), (1, 2.0))
+        self.assertIn("too many symbols", s.why)
+        self.assertEqual([s.turn(n)[1] for n in (1, 2, 3, 9)], [5.0, 15.0, 60.0, 60.0])
+
+
+class Health(Base):
+    def row(self, s, now):
+        return s.row(now)
+
+    def test_the_row_counts_trades_side_and_session_minutes(self):
+        self.saved_chain()
+        s = self.make([trade()] + [60, trade(last="1.1")] * 10)
+        s.turn(0)
+        now = at("10:10:00")
+        r = self.row(s, now)
+        self.assertIn("11 trades, side clear for 9% of their volume", r["detail"])
+        self.assertIn("10 of 40 session minutes connected", r["detail"])     # connected 10:00 to 10:10; open since 9:30
+        self.assertIsNone(r["error"])                                        # down for seconds: a note
+        self.assertIn("not connected", r["note"])
+        self.assertIn("not connected", self.row(s, now + timedelta(minutes=6))["error"])
+
+    def test_quiet_outside_the_option_day(self):
+        r = self.row(self.make([]), at("18:00:00"))
+        self.assertEqual((r["error"], r["note"]), (None, "waiting for the first trades"))
+
+    def test_the_archive_takes_its_folder_and_can_pack_it(self):
+        self.assertEqual(tradier_archive.RAW_FOLDERS[ts.FOLDER], "_STREAM")
+        self.saved_chain()
+        s = self.make([trade(), trade(last="1.0")])
+        s.turn(0)
+        day = self.base / ts.FOLDER / "SPX" / "20261222"
+        p = tradier_archive.pack(day, "SPX_STREAM", "20261222", self.base / "out")
+        self.assertEqual((p["bad"], p["responses"]), ([], 2))                # the list of contracts and one minute
+        self.assertTrue(tradier_archive.v20(day, p["compact"])[0])
+
+    def test_never_on_github(self):
+        with mock.patch("gexsys.providers.tradier.why_not_here", return_value="not here"):
+            s = self.make([])
+            s.start()
+            self.assertFalse(s.started)
+            self.assertEqual(s.sources(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

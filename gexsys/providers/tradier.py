@@ -1,7 +1,7 @@
 """Tradier market data: a full quoted NDX / SPX chain, on this PC only (owner, 5 Dec 2026: "Yes, local only").
 
-The owner's own Tradier brokerage account. Read-only: only GET /v1/markets/... is ever called, never an order, account
-or trading endpoint. The token is read from %USERPROFILE%/.tradier_key (or $TRADIER_KEY) and never logged, printed,
+The owner's own Tradier brokerage account. Read-only: only GET /v1/markets/... is ever called (and the market stream's own
+session, gexpro/trade_stream.py), never an order, account or trading endpoint. The token is read from %USERPROFILE%/.tradier_key (or $TRADIER_KEY) and never logged, printed,
 committed or put in a URL. Never on GitHub's servers, in the hosted build or the archive (why_not_here): Tradier data
 stays off the public site, the archive and every git branch.
 
@@ -61,6 +61,8 @@ NEAR_DTE = 7                  # tiers: expiries this many calendar days out or f
 FAR_S = 300                   # later expiries at most this often
 FAR_KEEP_S = 600              # one that does not answer keeps its last batch until it is this old
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
+RETRY_S = 60                  # after a failed refresh in the session Tradier is asked again this soon (5 minutes until 22 Dec 2026)
+BACKUP_S = 300                # and the backup's answer serves this long, so a retry never asks the backup's sources more often
 SOURCE, LABEL = "tradier", "TRADIER"
 # a dropped or refused connection, a timeout, or a gateway error (502/503/504) is tried again after these waits (13 Dec
 # 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass, so both markets' levels came from
@@ -177,6 +179,7 @@ class TradierProvider:
         self._accepted: Optional[float] = None       # when Tradier last answered with this key (ACCEPTED_S)
         self.last_ok: Optional[datetime] = None
         self.last_error: Optional[str] = None
+        self.refused = False                # the last error was a refused key: only the owner can fix that
         self.last_quality: Optional[str] = None
         self.calls = 0
         self._exps: dict = {}               # symbol -> (ET day, expirations): the list once a day
@@ -410,10 +413,11 @@ class TradierProvider:
         return out
 
     def refresh_s(self, now: datetime) -> Optional[int]:
-        """The worker's cadence in the session while Tradier answers (the near tier every minute); None otherwise."""
-        if self.last_error is None and marketcal.session_state(now) == "RTH":
-            return TIER_RTH_S
-        return None
+        """The worker's cadence in the session: every minute while Tradier answers (the near tier), and as soon again after a
+        failure; None (the config's cadence) for a refused key and outside the session."""
+        if self.refused or marketcal.session_state(now) != "RTH":
+            return None
+        return TIER_RTH_S if self.last_error is None else RETRY_S
 
     @staticmethod
     def quote_age(rows: list, spot: float, now: datetime) -> Optional[float]:
@@ -429,9 +433,9 @@ class TradierProvider:
         try:
             snap = self._fetch(source_key, max_dte, include_0dte)
         except ProviderError as e:
-            self.last_error = str(e)
+            self.last_error, self.refused = str(e), isinstance(e, AuthError)
             raise
-        self.last_ok, self.last_error = snap.fetched_at, None
+        self.last_ok, self.last_error, self.refused = snap.fetched_at, None, False
         return snap
 
     def _fetch(self, source_key: str, max_dte: float, include_0dte: bool) -> ChainSnapshot:
@@ -716,22 +720,28 @@ class WithFallback:
     name = "tradier"
     label = LABEL
 
-    def __init__(self, primary: TradierProvider, fallback):
-        self.primary, self.fallback = primary, fallback
+    def __init__(self, primary: TradierProvider, fallback, clock: Callable[[], float] = monotonic):
+        self.primary, self.fallback, self.clock = primary, fallback, clock
         self.last_label = LABEL
         self.smile_info: dict = {}
+        self._backup: dict = {}          # call -> (taken at, the backup's snapshot, its label, its smile info)
 
     def fetch_snapshot(self, source_key: str, max_dte: float = 45, include_0dte: bool = True) -> ChainSnapshot:
         try:
             snap = self.primary.fetch_snapshot(source_key, max_dte, include_0dte)
             self.last_label, self.smile_info = LABEL, {}
+            self._backup.clear()                     # older than this pass now: the next failure asks for a new one
             return snap
         except ProviderError as e:
-            snap = self.fallback.fetch_snapshot(source_key, max_dte, include_0dte)
-            self.last_label = getattr(self.fallback, "label", "OCC")
-            self.smile_info = getattr(self.fallback, "smile_info", {}) or {}
-            snap.warnings.insert(0, f"Tradier unavailable ({e}): the OCC estimate is used for this calculation")
-            return snap
+            call, t = (source_key, max_dte, include_0dte), self.clock()
+            kept = self._backup.get(call)
+            if not kept or not 0 <= t - kept[0] < BACKUP_S - RETRY_S / 2:       # the retry nearest BACKUP_S asks it again
+                snap = self.fallback.fetch_snapshot(source_key, max_dte, include_0dte)
+                kept = self._backup[call] = (t, snap, getattr(self.fallback, "label", "OCC"),
+                                             getattr(self.fallback, "smile_info", {}) or {})
+            _, snap, self.last_label, self.smile_info = kept
+            return replace(snap, warnings=[f"Tradier unavailable ({e}): the OCC estimate is used for this calculation",
+                                           *snap.warnings])
 
     def refresh_s(self, now: datetime) -> Optional[int]:
         return self.primary.refresh_s(now)
