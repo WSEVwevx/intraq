@@ -78,6 +78,9 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Top ticker: no index or stock showed its change on 23 Dec, because Yahoo's daily bar for the day before stayed empty all
+  session. The ticker then takes Yahoo's own previous close, only when its percent change agrees and it is not an older
+  day's. The Screener's 20-day lines no longer leave out yesterday when they were read before the open. (#348)
 - Cockpit and Heatmap: after a switch between NQ and ES, the other market's chart stayed on screen until the new one had
   loaded, up to several seconds, beside the new market's numbers. A loading bar now stands there instead. (#346)
 - Quant: the same after a switch, and a late answer for one market can no longer overwrite the other's. (#347)

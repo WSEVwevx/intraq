@@ -114,18 +114,28 @@ def parse_intraday(raw: bytes) -> Optional[dict]:
     return out
 
 
+def month(bars: list, price: float, at: Optional[str]) -> list:
+    """The Screener's 20-day line: the last 20 daily closes from before the price's own day, then the price. Taken from the
+    bars' dates, not their count: daily bars read before the open end with yesterday's, and dropping "the last one, it may
+    be today" left yesterday out of the line all session."""
+    if at:
+        day = datetime.fromisoformat(at).astimezone(NY).date()
+        bars = [b for b in bars if datetime.fromtimestamp(b[0], NY).date() < day]
+    else:
+        bars = bars[:-1]                        # a price without a time: the newest bar may be its own day
+    return [b[4] for b in bars[-20:]] + [round(price, 2)]
+
+
 def parse_daily(raw: bytes) -> Optional[dict]:
-    """3-month average volume (the last bar is excluded: it may be today), the last 20 closes, and the
-    daily bars for the stock's chart."""
+    """3-month average volume (the last bar is excluded: it may be today) and the daily bars, for the stock's chart and
+    its 20-day line."""
     try:
         r = json.loads(raw)["chart"]["result"][0]
         q = r["indicators"]["quote"][0]
     except (KeyError, IndexError, TypeError, ValueError):
         return None
     vols = [v for v in (q.get("volume") or [])[:-1] if v and _ok(v)]
-    closes = [round(c, 2) for c in (q.get("close") or []) if c and _ok(c)]
-    return {"avg_volume": sum(vols) / len(vols) if vols else None, "spark": closes[-21:-1] if len(closes) > 1 else closes,
-            "bars": _bars(r)}
+    return {"avg_volume": sum(vols) / len(vols) if vols else None, "bars": _bars(r)}
 
 
 def parse_earnings(raw: bytes, day: str) -> dict:
@@ -461,7 +471,7 @@ class Drivers:
                 row = {"symbol": sym, "name": name, "price": p["price"], "pct": p["pct"], "change": p["price"] - p["prev"],
                        "ext": p["ext"], "volume": p["volume"], "avg_volume": d.get("avg_volume"),
                        "rel_volume": p["volume"] / d["avg_volume"] if p["volume"] and d.get("avg_volume") else None,
-                       "w_nq": w_nq, "w_es": w_es, "spark": (d.get("spark") or []) + [round(p["price"], 2)],
+                       "w_nq": w_nq, "w_es": w_es, "spark": month(d.get("bars") or [], p["price"], p.get("time")),
                        "earnings": e, "earn_known": bool(e) or covered is None or sym in covered,
                        "earn_move": None, "stale": p["stale"], "time": p.get("time")}     # this price's own time
                 for m, w in (("nq", w_nq), ("es", w_es)):
