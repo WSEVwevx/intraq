@@ -3,7 +3,8 @@
 ## Start it
 
 Double-click **START.bat**. It installs or updates the dependencies, starts the service, and opens
-**http://127.0.0.1:8765**. Keep the black window open while you trade. Closing it stops the service.
+**http://127.0.0.1:8765**. Keep the black window open while you trade. Closing it stops the service. The INTRAQ desktop
+shortcut, and the one that runs at sign-in, start the same thing in its own window with no black window to keep.
 
 ## Data source
 
@@ -16,12 +17,12 @@ On this PC with a Tradier token (`~/.tradier_key`, since 5 Dec 2026), both marke
 | ES / MES | SPX + SPY options | **OCC** open interest + one implied vol per expiry from the VIX-family closes |
 
 * No signup, and it answers from GitHub's servers too (Cboe refused them and was removed in November 2026).
-* Open interest is **end-of-day**, so the levels are an estimate. With an LSE key (`GEX_LSE=1`, this PC only)
+* Open interest is **end-of-day** in every source, Tradier's included, so the levels are always an estimate. On the OCC
+  path, with an LSE key (`GEX_LSE=1`, this PC only)
   each strike gets its own vol: in session from today's live option trades (LSE's stream, 0DTE included), otherwise
   from the previous session's smile. See [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
-* **Real time:** live implied vols are free on this PC through LSE's stream; open interest stays end-of-day (OCC).
-  A full real-time chain (live quotes and open interest) is not available for free. The options for paid or brokerage-account real-time data
-  are in [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
+* **Real time:** Tradier's quotes are live and refreshed every minute in the session; without it, LSE's stream gives live
+  implied vols. No source gives live open interest.
 * Gamma is computed here from those vols (gexsys/pricing.py). If a source fails, the website shows the
   error on Data health and keeps the last good levels.
 * **Futures prices on the website** use the measured basis: the median futures / index ratio of the last

@@ -42,6 +42,35 @@ class WhyText(unittest.TestCase):
              "before": 27194.5, "after": 27215.0, "oi": 1.2, "price": -0.02, "etf": -2.69, "iv_time": 22.0}}
         self.assertEqual(self.page([c])[0], "IV and time +22.0 pts, ETF conversion -2.7 pts, open interest +1.2 pts.")
 
+    def test_the_steps_left_out_are_counted_by_level(self):
+        src = "\n".join(["const esc = x => x, market = 'NQ';", cut(r"\nfunction chgSteps\(S, nm\)\{\n.*?\n\}\n"),
+                         "console.log(JSON.stringify([chgSteps({ratio_steps: {P1: 1, PW: 24}}, {PW: 'Put wall'}), chgSteps({}, {}), chgSteps(null, {})]));"])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertIn("Left out: 25 one-strike steps (Put wall 24, P1 1). The QQQ ratio alone", got[0])
+        self.assertEqual(got[1:], ["", ""])
+
+    def test_a_band_to_one_side_of_its_level_says_so(self):
+        src = "\n".join(["const esc = x => x, num = x => String(Math.round(x)), tmET = () => '1:38 PM', ckBandHeld = () => '', CK_GROUP = {oi: 'OI'};",
+                         "const ckBandFor = (b, r) => b.levels[r];", cut(r"\nfunction ckBandLine\(.*?\n\}\n"),
+                         "const b = {draws: 400, asof: '2026-12-23T18:38:08Z', levels: {PW: {point: 27642.25, p10: 27844.25, p90: 27965.5, most: 'oi'},"
+                         " C1: {point: 28056.5, p10: 28056.5, p90: 28056.5}, P1: {point: 28100, p10: 27844, p90: 27966, most: 'iv'}}};",
+                         "console.log(JSON.stringify(['PW', 'C1', 'P1'].map(r => ckBandLine(b, r, 196))));"])
+        pw, c1, p1 = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertIn("band 27844–27966 ↑</span>", pw)
+        self.assertIn("the level sits below its own band: on past sessions open interest near the price grew", pw)
+        self.assertNotRegex(c1, "[↑↓]|own band")
+        self.assertIn("band 27844–27966 ↓</span>", p1)
+        self.assertIn("the inputs that can move it", p1)
+
+    def test_a_level_with_next_to_nothing_behind_it_is_thin(self):
+        src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst THIN = [^\n]*"), cut(r"\nfunction thinLevels\(M\)\{\n.*?\n\}\n"),
+                         "const x = v => ({price: 1, value: v}), M = (call, put) => ({extras: {nearest: {ranked: {call: call.map(x), put: put.map(x)}}}});",
+                         # NQ, 23 Dec 2026, 1:44 PM ET; a morning book; the mirror case; no levels at all
+                         "console.log(JSON.stringify([thinLevels(M([1726.7e6, 553.6e6], [-8.92e6, -0.5e6])), thinLevels(M([600e6], [-275e6])),"
+                         " thinLevels(M([10e6], [-900e6])), thinLevels({}), thinLevels(undefined), thinLevels({extras: {nearest: {ranked: {call: [{price: 1}], put: []}}}})]));"])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, [{"P1": "0.5% of C1", "P2": "<0.1% of C1"}, {}, {"C1": "1.1% of P1"}, {}, {}, {}])
+
     def test_unavailable_and_absent(self):
         got = self.page([{"what": "C1", "frm": 1, "to": 2, "why": {"unavailable": "the first expiry changed between the two passes"}},
                          {"what": "C1", "frm": 1, "to": 2}])

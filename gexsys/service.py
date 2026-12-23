@@ -192,9 +192,15 @@ class MarketWorker(threading.Thread):
         stats = self._stats(folder, now, f, o)
         row = lambda c: {k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
                {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))})
-        chg = [row(c) | ({"why": why_points(c["why"], *own(c["map"]))} if c.get("why") else {}) for c in session.changes(snaps)]
+        every = session.changes(snaps)
+        moved = [c for c in every if not session.ratio_step(c)]
+        steps: dict = {}                              # {level: how many of its changes were the ETF ratio alone}
+        for c in every:
+            if session.ratio_step(c):
+                steps[c["what"]] = steps.get(c["what"], 0) + 1
+        chg = [row(c) | ({"why": why_points(c["why"], *own(c["map"]))} if c.get("why") else {}) for c in moved]
         op = own(opened["map"]) if opened else None
-        r["session"] = {"changes": chg, "unconfirmed": [row(c) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
+        r["session"] = {"changes": chg, "ratio_steps": steps, "unconfirmed": [row(c) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
                         "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} if opened else None,
                         "stats": stats,
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}

@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import verify_smile as V  # noqa: E402
 
-from gexpro import catchup, rawsave  # noqa: E402
+from gexpro import catchup, health, rawsave  # noqa: E402
 from gexpro.context import pre_open  # noqa: E402
 from gexsys import config as cfgmod, marketcal  # noqa: E402
 from gexsys.providers import lse  # noqa: E402
@@ -221,6 +221,24 @@ class Weekend(unittest.TestCase):
         (row,) = self.catch.sources()
         self.assertIsNone(row["error"])
         self.assertIn("last morning rebuilt: 2026-12-01", row["detail"])
+
+
+class FetchFails(unittest.TestCase):
+    def test_one_failed_fetch_after_a_good_one_is_failing_not_down(self):
+        class Raw:
+            ok = True
+            def fetch(self):
+                if not self.ok:
+                    raise OSError("Recv failure: Connection was reset")
+                return ["raw"]
+        now, raw = [datetime(2026, 12, 23, 18, 0, tzinfo=timezone.utc)], Raw()
+        c = catchup.CatchUpComponent(lambda: {}, raw=raw, clock=lambda: now[0])
+        c.started = True
+        c.run()
+        raw.ok, now[0] = False, now[0] + timedelta(minutes=10)
+        c.run()
+        (row,) = c.sources()
+        self.assertEqual((row["last_ok"], health.status(row, now[0])), ("2026-12-23T18:00:00+00:00", "failing"))
 
 
 class Missed(unittest.TestCase):

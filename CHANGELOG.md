@@ -78,6 +78,52 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Levels and Cockpit, "What changed": the list was cut at 40 but said it reached back to 6:00 PM. On 23 Dec NQ had 118
+  changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
+  were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
+  Those are left out, with a line that counts them by level. No level changed. (#349)
+- Data health: "Morning catch-up" read "down", as if it had never worked, after one dropped connection. It keeps its last good
+  time now and reads "failing" until the next try, 10 minutes later. (#352)
+- Bias: in the session the base case can no longer lie beyond the range today's options price for the time left. (#352)
+- Bias: in the session "Expected range by the close" and the cone are now what today's own options price for the time left.
+  They were a clock share of the next session's move: on 23 Dec at 1:41 PM ET NDX read ±113 where the 0DTE options priced
+  ±73 (straddle 58.50), SPX ±21 against ±14. The graded 9:30 AM plan is untouched, and the record beside the range now
+  says it is that plan's. (#350)
+- Quant, Level odds (definition v11): the live chances use the same move. At 1:44 PM ET NQ's 27,975 read 21% to be touched
+  by the close; today's options gave 1%. The odds at the plan and the record are unchanged; "Levels through the day" still
+  tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
+- Library and Glossary: they said stacked levels and overlapping bands are "stronger" (nothing shows it), that futures options
+  feed the levels (they do not), that skew is why put walls are heavy (open interest is), and gave the wrong zone colours.
+  The walls lesson now says why a wall jumps when price crosses it. New terms: 80% band, thin level, 5% slip. (#352)
+- Docs: README, status, hosting, daily use, data sources, setup and method brought in line with the code. They still said
+  the data was free-only, pastes came hourly, VXN began in 2009 and no trades were streamed, and left out four pages. (#352)
+- Live table, light theme: the largest net-gamma number and the level chips read below 4.5:1 on tinted rows. (#351)
+- Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
+  engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from
+  Christmas Eve's half day, while the 9:30 AM plan had ±315. The calculation is unchanged. (#349)
+- Bias: the big-trader card no longer says "Tuesday's positions" beside a Wednesday date. (#349)
+- Levels near price and the Cockpit's ladder mark a C or P level as "thin" when it holds under 5% of the first expiry's
+  strongest one. On 23 Dec at 1:44 PM ET NQ's P1 held 0.5% of C1's gamma and jumped hundreds of points between readings,
+  drawn like any other level. No level changed. (#349)
+- Cockpit: a band that lies wholly above or below its level now says so (↑ or ↓) and why: open interest near the price
+  grows during a session and today's shows only tomorrow, so the level may lag. It looked like a mistake. (#349)
+- Top ticker: no index or stock showed its change on 23 Dec, because Yahoo's daily bar for the day before stayed empty all
+  session. The ticker then takes Yahoo's own previous close, only when its percent change agrees and it is not an older
+  day's. The Screener's 20-day lines no longer leave out yesterday when they were read before the open. (#348)
+- Cockpit and Heatmap: after a switch between NQ and ES, the other market's chart stayed on screen until the new one had
+  loaded, up to several seconds, beside the new market's numbers. A loading bar now stands there instead. (#346)
+- Quant: the same after a switch, and a late answer for one market can no longer overwrite the other's. (#347)
+- Website and indicator, first 15 minutes of the session: levels in futures prices jumped with the futures / index
+  ratio of one or two opening minutes. On 23 Dec at 9:41 AM ET that moved NQ's levels by 26 points and ES's by 5, though
+  no level had changed in index prices. The last session's ratio now stands until today's has its 15 minutes. The
+  indicator needs a fresh copy of the script. (#345)
+- Cockpit, in the session: the distance to zero gamma and to every level was measured from Yahoo's futures candle, about
+  10 minutes old, while the levels were current. On 23 Dec at 9:40 AM ET ES read "positive gamma" and 5 points below zero
+  gamma at once; the levels' own price was 16 points above it. The Cockpit now takes the newest price on hand, with its
+  source and time. (#344)
+- Data health, "Live option vol (LSE stream)": NQ and ES could each open the stream at start-up. LSE allows one, so the
+  refused one marked the working one as down for the whole day (23 Dec), and the OCC estimate went back to the evening
+  before's volatility. Now only one is opened. Tradier's levels do not use it. (#343)
 - Levels, "Levels near price": "held 1 of 3" beside C1-P3 and Ab1 was the record of other strikes (the study ranks every
   expiry, this list the first one), so it is gone there. Zero gamma and the walls keep theirs. (#342)
 - ES levels outside the session: SPY's strikes were turned into ES prices at the overnight price over SPY's last close, so

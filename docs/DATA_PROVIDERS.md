@@ -54,7 +54,7 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 - 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read 51.3% instead of 21.8% (PR 186).
 - Measured 7 Dec in the session: Tradier calls per minute median 44, the highest 82 over 2 minutes, never fewer than 109 of 120 left.
 
-**Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; not built).** One `POST /v1/markets/events/session` call (a market-data
+**Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; no level uses it).** One `POST /v1/markets/events/session` call (a market-data
 session, no REST budget after it), then `wss://ws.tradier.com/v1/markets/events` with `filter: quote, trade`. A 120 s sample
 of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
 - 8,835 quotes and 2,298 trades. Each contract's quote updated every 0.49 s (median over 41 symbols); option quotes
@@ -64,9 +64,9 @@ of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
 - Against REST: the near tier's quotes are 4 s old at the fetch (median, session_watch), but levels are recomputed
   every 60 s, so the refresh, not the quote age, bounds freshness. Open interest is fixed for the day, and IVs move
   slowly within a minute, so a streamed chain would change the levels very little.
-- **Decision:** not built for the levels. The stream's real use is the trades: every print with price and size,
-  live, which the nightly tape (timesales) only gives the next morning. A live flow panel (volume by strike,
-  trade vs bid/ask) is the case for building it. Not started: it needs its own study first.
+- **Decision:** not used for the levels. The stream's real use is the trades: every print with price and size, live,
+  with the bid and ask it met, which the nightly tape (timesales) does not have. Since 22 Dec 2026 they are saved
+  (`gexpro/trade_stream.py`, the table above). A live flow panel would need its own study first.
 
 ## OCC chain (`gexsys/providers/occ.py`)
 
@@ -102,7 +102,7 @@ symbols, 50 GiB a month on the free plan). The app subscribes to the option trad
 SPY from 5 minutes before the open to 5 minutes after the close. Each trade carries its price, the underlying price
 and LSE's IV.
 
-* Each strike's vol comes from today's trades, 0DTE included (METHODOLOGY section 4e). When the stream is down or a
+* Each strike's vol comes from today's trades, 0DTE included (METHODOLOGY section 4d-2). When the stream is down or a
   fit is stale, the previous session's smile is used, then the VIX-family curve.
 * Each minute's changed contracts are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\stream\<date>` for 10 days;
   a restart in session reloads them, and `tools/verify_livevol.py` recounts any saved minute independently.

@@ -130,11 +130,27 @@ def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) 
             "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
 
 
-def changes(snaps: Iterable[dict], limit: int = 40) -> list:
+STEP_PCT, STEP_ETF = 0.001, 0.7
+
+
+def ratio_step(c: dict) -> bool:
+    """This change is the ETF ratio alone, not a move: the same QQQ / SPY contracts counted at the next listed index
+    strike because the ratio's wobble carried them past the midpoint (23 Dec 2026: 24 of the NQ put wall's 26 changes,
+    27,360 and 27,350 in turn). True when the level went at most 0.1% of its price and the split gives the ETF
+    conversion at least 70% of the gamma change at both strikes. A change without a split is never called one."""
+    w = c.get("why") or {}
+    if w.get("kind") != "strike" or abs(c["to"] - c["frm"]) > STEP_PCT * c["to"]:
+        return False
+    moved = [(p["etf"], p["after"] - p["before"]) for p in (w["new"], w["old"])]
+    return all(d and e / d >= STEP_ETF for e, d in moved)
+
+
+def changes(snaps: Iterable[dict]) -> list:
     """[{t, what, frm, to, map, why?}] newest first: a watched level (or the regime) moved and the new value held for
     two snapshots in a row. `map` is the futures mapping saved with the snapshot of the change (None if none). `why`
     (gexsys/why.py) is the split saved with that snapshot, kept only when it was made against the snapshot just
-    before it and from the value shown as `frm` (a change across a missing value has none)."""
+    before it and from the value shown as `frm` (a change across a missing value has none). Every one of them: a cut at
+    40 left the page saying "40 changes since 6:00 PM" while NQ had 118 by 1:45 PM (23 Dec 2026)."""
     snaps = list(snaps)
     seq = [(s["asof"], key_levels(s), s.get("futures_map")) for s in snaps]
     out = []
@@ -156,7 +172,7 @@ def changes(snaps: Iterable[dict], limit: int = 40) -> list:
                 out.append(c)
                 cur = v
     out.sort(key=lambda c: c["t"], reverse=True)
-    return out[:limit]
+    return out
 
 
 def unconfirmed(snaps: Iterable[dict]) -> list:

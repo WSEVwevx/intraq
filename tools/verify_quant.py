@@ -8,6 +8,8 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   vrp      the VIX premium over the last 504 complete 21-session windows
   dist     the 5-minute returns' excess kurtosis, skew and 1/2/3 sigma coverage
   odds     the newest plan's touch chances (first passage) and the graded record's touch and hold counts
+  live     the live odds' move and chances at the plan session's newest saved Tradier calculation in cash hours: its own
+           at-the-money IV and years left, a minute later (the tab: gexsys.bias.rest_of_day and odds.move_left)
   edge     the bias row's graded calls and its Wilson interval
   risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
   regime   the filtered chance of stormy at the last bar, given the fitted parameters
@@ -75,6 +77,7 @@ def same(a, b, tol=TOL) -> bool:
 
 def main() -> int:
     from gexsys import marketcal                                     # the calendar only: which days trade
+    from gexsys.bias import rest_of_day
     from gexsys.quant import desk, garch, odds
     from gexpro.quant import read_sessions
     b = base()
@@ -200,6 +203,29 @@ def main() -> int:
                 check(f"{m} record {key} n", n_, r["n"])
                 check(f"{m} record {key} touched", k_, r["touched"])
                 check(f"{m} record {key} held", h_, r["held"])
+            # live: the newest quoted calculation of that session in cash hours, read a minute later
+            day = lo["session"]
+            op, cl = (f(datetime.fromisoformat(day).date()) for f in (marketcal.rth_open_dt, marketcal.rth_close_dt))
+            for f in sorted((b / "snapshots" / f"{m}-TRADIER" / day.replace("-", "")).glob("*.json"), reverse=True):
+                if f.name.endswith(".chain.json"):
+                    continue
+                s = json.loads(f.read_text(encoding="utf-8"))
+                x, at = s.get("expected_move") or {}, datetime.fromisoformat(s["asof"])
+                if not (op <= at < cl - timedelta(minutes=10) and x.get("expiration") == day and x.get("atm_iv") and not s.get("backup")):
+                    continue
+                t, S_ = at + timedelta(minutes=1), s["ref_price"]
+                live = odds.level_odds([dict(ss, outcome=None) for ss in sessions if ss["plan"]["session"] == day], t,
+                                       {"price": S_, "asof": s["asof"]}, None,
+                                       {"points": rest_of_day(s, at.astimezone(NY).date()), "price": S_, "asof": s["asof"]})
+                sd = x["atm_iv"] * math.sqrt(((cl - t).total_seconds() / (365 * 86400)))
+                check(f"{m} {day} live move", sd, live["s"], 1e-6)          # the years left are to the option's own expiry second
+                for lv in live["levels"]:
+                    u = math.log(lv["price"] / S_)
+                    g = 1 if u > 0 else -1
+                    mine = phi((-g * u - g * sd * sd / 2) / sd) + S_ / lv["price"] * phi((-g * u + g * sd * sd / 2) / sd)
+                    if not lv["touched"]:
+                        check(f"{m} {day} {lv['key']} live touch chance", mine, lv["p"], 1e-6)
+                break
         # edge lab: the bias row's counts and its 95% Wilson interval by hand
         hits = [s["outcome"]["bias_hit"] for s in sessions if (s.get("outcome") or {}).get("bias_hit") is not None]
         k_, n_ = sum(map(bool, hits)), len(hits)

@@ -779,12 +779,12 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .ld-bar i.p{background:var(--pos)}.ld-bar i.n{background:var(--neg)}
 .ld-gex i{opacity:.95}.ld-bar:not(.ld-gex) i{opacity:.7}
 .ld-gex em{position:absolute;top:-1px;font:600 var(--fs-xs) var(--mono);font-style:normal;pointer-events:none}
-.ld-gex em.p{right:calc(50% + 4px);color:var(--pos)}.ld-gex em.n{left:calc(50% + 4px);color:var(--neg)}
+.ld-gex em.p{right:calc(50% + 4px);color:color-mix(in srgb,var(--pos) 80%,var(--ink))}.ld-gex em.n{left:calc(50% + 4px);color:color-mix(in srgb,var(--neg) 80%,var(--ink))}   /* 4.5:1 on the tinted rows too */
 .ld-k{font:600 var(--fs-sm) var(--mono);color:var(--ink2)}
 .ld-row.px .ld-k{color:var(--ink)}
 .ld-lv{display:flex;gap:3px;justify-content:flex-end;overflow:hidden;white-space:nowrap}
 .ld-chip{font:700 var(--fs-xs) var(--mono);padding:1px 5px;border-radius:var(--r-2);border:1px solid currentColor;line-height:1.35}
-.ld-chip.pos{color:var(--pos)}.ld-chip.neg{color:var(--neg)}.ld-chip.zg{color:var(--zg)}.ld-chip.ag{color:var(--oi)}.ld-chip.em{color:var(--em)}
+.ld-chip.pos{color:color-mix(in srgb,var(--pos) 80%,var(--ink))}.ld-chip.neg{color:color-mix(in srgb,var(--neg) 80%,var(--ink))}.ld-chip.zg{color:var(--zg)}.ld-chip.ag{color:color-mix(in srgb,var(--oi) 85%,var(--ink))}.ld-chip.em{color:color-mix(in srgb,var(--em) 85%,var(--ink))}
 .ld-pxr{background:var(--panel2)}#ldPrice>.eyebrow{padding-right:var(--sp-7)}
 .ld-chip.px{color:var(--page);background:var(--ink);border-color:var(--ink)}
 .ld-tip{white-space:normal;max-width:360px}
@@ -855,6 +855,8 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 .hm-chart{position:relative;height:calc(100vh - 290px);min-height:460px;border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
 .hm-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:var(--fs-base);z-index:10}
 .hm-msg[hidden]{display:none}
+.hm-wait>:not(.hm-msg){visibility:hidden}
+.qt-wait .card>:not(.head),.qt-wait .head .sub:not(#qtSub){visibility:hidden}   /* the cards keep their height */
 .hm-tip{z-index:10;white-space:normal;max-width:300px}
 .hm-note{color:var(--ink4)}
 .hm-scale{display:inline-flex;align-items:center;gap:6px}

@@ -161,11 +161,18 @@ class TestCombined(unittest.TestCase):
         idx = {t0 + 60 * i: 100.0 + 0.1 * (i * 7 % 5) for i in range(30)}     # prices that move, as real ones do
         fut = {t: v * 1.004 for t, v in idx.items()}
         fut[t0 + 60 * 29] = 150.0                                          # one bad print: the median ignores it
-        idx[t0 + 86400] = 100.0                                            # next day, one minute only: a new session
-        fut[t0 + 86400] = 100.35
+        for i in range(15):                                                # next day: a new session
+            idx[t0 + 86400 + 60 * i], fut[t0 + 86400 + 60 * i] = 100.0, 100.35
         r, when = basis.median_ratio(fut, idx, datetime(2026, 11, 9, 23, 0, tzinfo=NY))
         self.assertEqual((round(r, 12), when.timestamp()), (1.004, t0 + 60 * 29))
-        self.assertAlmostEqual(basis.median_ratio(fut, idx, datetime(2026, 11, 10, 16, 0, tzinfo=NY))[0], 1.0035, places=12)
+        # 23 Dec 2026: until the new session has 15 minutes, the last one's median stands, with its own time
+        for n in (1, 2, 14):
+            r, when = basis.median_ratio(fut, idx, datetime.fromtimestamp(t0 + 86400 + 60 * (n - 1), NY))
+            self.assertEqual((round(r, 12), when.timestamp()), (1.004, t0 + 60 * 29))
+        r, when = basis.median_ratio(fut, idx, datetime.fromtimestamp(t0 + 86400 + 60 * 14, NY))
+        self.assertEqual((round(r, 12), when.timestamp()), (1.0035, t0 + 86400 + 60 * 14))
+        few = {t: v for t, v in idx.items() if t >= t0 + 86400 + 60 * 12}   # no full run anywhere: the minutes there are
+        self.assertAlmostEqual(basis.median_ratio(fut, few, datetime(2026, 11, 10, 16, 0, tzinfo=NY))[0], 1.0035, places=12)
         orig = basis._yahoo_1m
         try:
             futures = lambda sym: sym.endswith(("=F", ".CME"))

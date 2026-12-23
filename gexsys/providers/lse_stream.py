@@ -175,6 +175,7 @@ class LiveStream:
         self._key, self._connect, self.clock, self._sleep = key, connect, clock, sleep
         self.cache = Path(cache) if cache else lse.default_cache_dir()
         self._lock = threading.Lock()
+        self._starting = threading.Lock()
         self._ticks: dict = {}
         self._day = None
         self.connected_since: Optional[datetime] = None
@@ -242,14 +243,17 @@ class LiveStream:
 
     # ------------------------------------------------------------------ the thread
     def start(self) -> "LiveStream":
-        if self._thread is None or not self._thread.is_alive():
-            if lse.why_not_here():
-                self.reason = lse.why_not_here()
-                return self
-            self._stop.clear()
-            self.reseed(self.now())
-            self._thread = threading.Thread(target=self.run, name="lse-stream", daemon=True)
-            self._thread.start()
+        # NQ's and ES's first passes call this at the same moment. Without the lock both opened a connection: LSE allows
+        # one per key, so the refused one marked the working one as down all day (23 Dec 2026)
+        with self._starting:
+            if self._thread is None or not self._thread.is_alive():
+                if lse.why_not_here():
+                    self.reason = lse.why_not_here()
+                    return self
+                self._stop.clear()
+                self.reseed(self.now())
+                self._thread = threading.Thread(target=self.run, name="lse-stream", daemon=True)
+                self._thread.start()
         return self
 
     def stop(self) -> None:

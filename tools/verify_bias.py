@@ -187,13 +187,20 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
     total = (c - o).total_seconds() / 60
     m0 = (start - o).total_seconds() / 60
     span = max(1, total - m0)
+    # the cone in the session: what today's own expiration prices for the time left, S x IV x sqrt(T) x the futures factor
+    # from its at-the-money IV and years left (not the engine's own points); never on the backup's VIX-family vol
+    x, rest = L.get("expected_move") or {}, None
+    if live and not L.get("backup") and x.get("expiration") == c.date().isoformat() and x.get("atm_iv") and x.get("t_years"):
+        rest = L["ref_price"] * x["atm_iv"] * math.sqrt(x["t_years"]) * ((L.get("mapping") or {}).get("factor") or 1.0)
+        target = min(ref + rest, max(ref - rest, target))           # the base case stays inside that move
+        trace["target_unrounded"] = target
     path, cone = [], []
     m = m0
     while True:
         u = (m - m0) / span
         e = u * u * (3 - 2 * u) if side == "positive" else u ** 1.5 if side == "negative" else 1 - (1 - u) ** 2
         path.append([round(m), round(ref + (target - ref) * e, 2)])
-        w = emd * math.sqrt(max(0, m - m0) / total)
+        w = rest * math.sqrt(max(0, m - m0) / span) if rest else emd * math.sqrt(max(0, m - m0) / total)
         cone.append([round(m), round(ref - w, 2), round(ref + w, 2)])
         trace.setdefault("path_raw", []).append(ref + (target - ref) * e)
         trace.setdefault("cone_raw", []).append((ref - w, ref + w))
@@ -206,7 +213,7 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
                 range=[round(lo, 2), round(hi, 2)], day_type=day, factors=factors, path=path, cone=cone,
                 session=dict(minutes=round(total), start_minute=round(m0), live=live,
                              open=o.isoformat(), close=c.isoformat()),
-                ref=ref, expected_move=emd)
+                ref=ref, expected_move=emd, cone_from="0dte" if rest else "daily")
 
 
 def is_tie(raw, nd=2):
@@ -269,7 +276,7 @@ def compare(mine, claim, trace):
     for k in ("live", "minutes", "start_minute", "open", "close"):
         if mine["session"][k] != cs.get(k):
             out.append((f"session.{k}", mine["session"][k], cs.get(k), "mismatch"))
-    for k in ("ref", "expected_move"):
+    for k in ("ref", "expected_move", "cone_from"):
         if k in claim and mine[k] != claim[k]:
             out.append((k, mine[k], claim[k], "mismatch"))
     return out

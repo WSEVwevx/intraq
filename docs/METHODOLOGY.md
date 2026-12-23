@@ -219,6 +219,10 @@ lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held t
 on 18 Dec, 27% of ES's); each row says its roll week, when its inputs were all in and the numpy that drew it. v1 rows
 are kept as they were and belong to `studies/band_width/v1.json`; v2 rows to `studies/band_width/v2.json`.
 
+**A level outside its own band.** The draws also move open interest near the price by what past sessions did, and it mostly
+grows, so all 80% of them can sit on one side of the level. That is not an error: today's new positions show only in
+tomorrow's open interest, so the level may lag. The Cockpit marks such a band with ↑ or ↓ and says so.
+
 **Inputs of one pass.** The calculation (`engine.compute`): its contracts in the engine's order (`res.rows`: contract,
 `t_years`, `dte`, `iv`, `sign`, `exposure`, `carry`, `iv_source`), its price S (`res.spot`, the price gamma is priced
 at), its asof, its parity fits (`res.forward["fits"]`); the engine settings (`grid_pct` 0.05, `grid_steps` 201, `unit`
@@ -393,7 +397,7 @@ For each expiry of session P (the last completed session, else the one before):
 Checked by the verifier with its own code on synthetic rows shaped like LSE's (3 expiries, 51 claims: bins, screen,
 fit, IV and gamma), all within the tolerances fixed beforehand. Not yet checked on a live LSE session.
 
-### 4e. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
+### 4d-2. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
 
 In session, LSE's WebSocket stream (`gexsys/providers/lse_stream.py`) sends every option trade with its price, the
 underlying price and LSE's IV. The newest trade per contract today is kept, and each minute's changes are saved on
@@ -494,6 +498,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
+| "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. |
 | Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
 
 ### Second-order exposures (`extras.greek_exposures`)
@@ -547,8 +552,13 @@ reason is shown.
   min(|score|/3, 1) × 0.4σ.
 
 **The chart:**
-- An eased path from now (or the 09:30 open) to the base case.
-- A ±1σ·√(elapsed/session) cone. Early closes shorten the session.
+- An eased path from now (or the 09:30 open) to the base case. In the session the base case is kept inside the 1σ that
+  today's own options price for the time left (23 Dec 2026).
+- Before the open, a ±1σ·√(elapsed/session) cone of the daily expected move. In the session, the cone starts at the price
+  now and ends at ± S·IV·√T of today's own expiration (section 5's Expected move: at-the-money IV, time left), growing with
+  √(elapsed/time left): the daily move is the next session's then, and a clock share of it is not today's (23 Dec 2026,
+  1:41 PM ET, NDX: ±113 against ±73). Without a quoted chain expiring today (the OCC backup), the clock share stays.
+  The graded plan is frozen before the open, so no record changes. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`; recounted with independent code by `tools/verify_bias.py` (the live Bias and every
 snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match).
@@ -636,6 +646,11 @@ the whole change exactly:
   28,334.84, a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
   split (within 2e-14). The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
   other strike as the ratio moved.
+- **Ratio steps** (`gexsys/session.py` `ratio_step`, 23 Dec 2026): an ETF strike in index terms is its own strike × ratio,
+  grouped at the nearest index strike, so a ratio that moves a hair can put the same contracts at the next strike. When a
+  strike level moves by at most 0.1% of its price and the ETF part is at least 70% of the gamma change at both strikes, it is
+  the ratio's wobble, not a move: the page leaves the step out of "What changed" and counts it by level under the list. A
+  change without a split is never left out. The level itself is shown as computed.
 - Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
   site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
   just before (a one-snapshot flicker): the split would be from that value. The page counts the changes without one.
@@ -661,6 +676,9 @@ date (the Thursday 8 days before the third Friday), then the next one from that 
 before (`marketcal.chart_contract`). TradingView switches a continuous chart by a volume rule set per symbol, "on
 average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
 the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
+The 15 minutes are always one session's: until today's has 15, the last session's median stands (since 23 Dec 2026, the
+indicator too). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
+points off over 20 sessions; the last close's median was at most 8 / 2 off.
 It is accepted when:
 - its newest minute is no more than an hour before the last close;
 - it lies in 0.98-1.05;
@@ -776,7 +794,7 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v10.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v11.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -802,8 +820,9 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Level odds.** The frozen plan's ZG, CW, PW and Ab1 as the chance of being reached before the close: first
   passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window,
   `Phi((m - b)/s) + (S/H) Phi((-b - m)/s)` above (mirrored below), `b = ln(H/S)`, `m = -s^2/2`; in cash hours from the
-  index now with `s` scaled by the square root of the share of the session left. For the nearest level above and
-  below, the upper is reached first with chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan:
+  index now with `s` = the at-the-money IV of the options expiring at this close x sqrt(time left), from the newest
+  quoted calculation (at most 15 minutes old), carried to now by the square root of the time left; without one, the
+  plan's `s` by the square root of the share of the session left. For the nearest level above and below, the upper is reached first with chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan:
   touched (the level between the plan's price and the cash high/low), held (the close on the plan's side), with Wilson
   intervals, the model's mean chance and its Brier score. Checked by a seeded Monte Carlo (the discrete-step paths
   against the Broadie-Glasserman-shifted barrier, within 3 standard errors).
@@ -871,7 +890,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options. v8 (19 Dec 2026) adds Levels through the day. v9 (20 Dec 2026) counts the band-width row from its v2 study. v10 (23 Dec 2026) corrects the Vol desk's window and the 5-minute bars. v11 (23 Dec 2026) takes the live odds' move from today's own options, not a clock share of the plan's.
 
 ## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
 

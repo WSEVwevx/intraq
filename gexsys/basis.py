@@ -106,18 +106,25 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
 
 
 def median_ratio(fut: dict, idx: dict, asof: datetime) -> Optional[tuple[float, datetime]]:
-    """(median futures / index ratio of the last MAP_N minutes both traded, time of the newest) - restarting
-    after a gap of more than an hour, as the indicator does (the basis moves overnight)."""
+    """(median futures / index ratio of the newest MAP_N minutes both traded with no gap of more than an hour between
+    them, time of the newest of these), as the indicator does: the basis moves overnight, so two sessions never mix, and
+    until a session has MAP_N minutes the one before it stands. The first minutes alone are no median: the index opens on
+    stocks that have not traded yet (23 Dec 2026, 9:41 AM: NQ levels 26 points off on two minutes; over 20 sessions the
+    first one was up to 26 NQ / 4 ES points off, the last close's median 8 / 2). With no full run, the newest minutes."""
     end = asof.timestamp()
-    ts = sorted(t for t in idx if t in fut and t <= end and idx[t] > 0 and fut[t] > 0)
+    ts = sorted((t for t in idx if t in fut and t <= end and idx[t] > 0 and fut[t] > 0), reverse=True)
     if not ts:
         return None
-    run = [ts[-1]]
-    for t in reversed(ts[:-1]):
-        if run[-1] - t > 3600 or len(run) == MAP_N:
+    newest, run = None, [ts[0]]
+    for t in ts[1:]:
+        if len(run) == MAP_N:
             break
+        if run[-1] - t > 3600:
+            newest, run = newest or run, []
         run.append(t)
-    return statistics.median(fut[t] / idx[t] for t in run), datetime.fromtimestamp(ts[-1], timezone.utc)
+    if len(run) < MAP_N and newest:
+        run = newest
+    return statistics.median(fut[t] / idx[t] for t in run), datetime.fromtimestamp(run[0], timezone.utc)
 
 
 def _move_together(fut: dict, idx: dict, end: float, n: int = 120) -> bool:

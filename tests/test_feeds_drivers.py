@@ -41,7 +41,8 @@ def intraday(price, prev, last=None, last_t=None, vol=1000, start=100, end=200):
 
 
 def daily(vols, closes):
-    return json.dumps({"chart": {"result": [{"indicators": {"quote": [{"volume": vols, "close": closes}]}}]}}).encode()
+    return json.dumps({"chart": {"result": [{"timestamp": list(range(1, len(closes) + 1)), "indicators": {"quote": [
+        {"volume": vols, "open": closes, "high": closes, "low": closes, "close": closes}]}}]}}).encode()
 
 
 class Net:
@@ -85,7 +86,16 @@ class TestParsing(unittest.TestCase):
     def test_daily_excludes_today(self):
         d = D.parse_daily(daily([100, 300, 999], [1, 2, 3]))
         self.assertEqual(d["avg_volume"], 200)
-        self.assertEqual(d["spark"], [1, 2])
+        self.assertEqual([b[4] for b in d["bars"]], [1, 2, 3])
+
+    def test_the_20_day_line_ends_with_yesterday_then_the_price(self):
+        # 23 Dec 2026: read before the open, the newest daily bar is yesterday's; dropping "the last one" left it out all day
+        opens = [1797863400 + 86400 * i for i in range(2)]                               # Mon 21 and Tue 22 Dec, 9:30 AM ET
+        bars = [[1797604200, 0, 0, 0, 141.22], [opens[0], 0, 0, 0, 141.44], [opens[1], 0, 0, 0, 134.93]]
+        self.assertEqual(D.month(bars, 138.86, "2026-12-23T18:38:13+00:00"), [141.22, 141.44, 134.93, 138.86])
+        # before the open the price itself is yesterday's close: once, not twice
+        self.assertEqual(D.month(bars, 134.93, "2026-12-22T21:00:00+00:00"), [141.22, 141.44, 134.93])
+        self.assertEqual(len(D.month(bars * 10, 1.0, "2026-12-23T18:38:13+00:00")), 21)
 
     def test_earnings(self):
         raw = json.dumps({"data": {"rows": [{"symbol": "MSFT", "time": "time-pre-market"}, {"symbol": "X", "time": "time-not-supplied"}]}}).encode()

@@ -3,7 +3,7 @@ import io
 import json
 import unittest
 
-from feeds.quotes import SYMBOLS, Quotes, by_days, parse
+from feeds.quotes import SYMBOLS, Quotes, agreed_prev, by_days, parse
 
 
 def body(price, prev, t=1792792800):
@@ -35,6 +35,15 @@ class FakeOpener:
         return io.BytesIO(v)
 
 
+NEXT = NIGHT + 86400 - 3 * 3600           # Wed 23 Dec 2026, in the session
+
+
+def one_day(price, prev, pct, t=NEXT):
+    """A one-day answer with Yahoo's own percent change."""
+    return json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": price, "chartPreviousClose": prev, "gmtoffset": -18000,
+                                                     "regularMarketChangePercent": pct, "regularMarketTime": t}}]}}).encode()
+
+
 class TestQuotes(unittest.TestCase):
     def test_parse(self):
         q = parse(body(7623.68, 7663.43))
@@ -55,6 +64,31 @@ class TestQuotes(unittest.TestCase):
     def test_a_missing_close_gives_no_change_never_an_older_days(self):
         q = parse(days(7318.07, [7301.33, None, None]), days=True)
         self.assertEqual((q["price"], q["prev"], q["change"], q["pct"]), (7318.07, None, None, None))
+
+    def test_an_empty_daily_bar_takes_the_one_day_close_when_two_fields_agree(self):
+        # 23 Dec 2026: Yahoo's bar of 22 Dec stayed empty all session and no index or stock showed a change
+        five = days(7357.88, [7301.33, 7349.16, None], t=NEXT)
+        self.assertIsNone(parse(five, days=True)["prev"])
+        self.assertEqual(agreed_prev(five, one_day(7357.96, 7318.07, 0.545)), 7318.07)
+        self.assertIsNone(agreed_prev(five, one_day(7357.96, 7318.07, 0.120)))        # its own percent says otherwise
+        self.assertIsNone(agreed_prev(five, one_day(7318.07, 7301.33, 0.229)))        # stuck a day behind (22 Dec, evening)
+        self.assertIsNone(agreed_prev(five, one_day(7357.96, 7318.07, 0.545, t=NIGHT)))    # another day's price
+        self.assertIsNone(agreed_prev(five, body(7357.96, 7318.07, t=NEXT)))         # no percent to agree with
+
+    def test_the_agreed_close_is_asked_once_a_day(self):
+        now, asked = [1000.0], []
+
+        def op(req, timeout=None):
+            asked.append("5d" if "range=5d" in req.full_url else "1d")
+            return io.BytesIO(days(7357.88, [7301.33, 7349.16, None], t=NEXT) if asked[-1] == "5d" else one_day(7357.96, 7318.07, 0.545))
+        q = Quotes(ttl_s=60, opener=op, clock=lambda: now[0], symbols=[("SPX", "^GSPC", 2, "index")])
+        spx = q.get()["quotes"][0]
+        self.assertEqual(spx["prev"], 7318.07)
+        self.assertAlmostEqual(spx["change"], 39.81, places=2)
+        self.assertAlmostEqual(spx["pct"], 0.544, places=3)
+        now[0] += 61
+        self.assertEqual(q.get()["quotes"][0]["prev"], 7318.07)
+        self.assertEqual(asked, ["5d", "1d", "5d"])
 
     def test_only_what_closes_once_a_day_is_asked_by_days(self):
         self.assertEqual([s[0] for s in SYMBOLS if not by_days(s[1])], ["ES", "NQ", "DXY", "Gold", "OIL", "BTC", "ETH", "SOL"])

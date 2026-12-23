@@ -21,7 +21,8 @@ Bias: score >= +0.75 bullish, <= -0.75 bearish, else neutral. Confidence from |s
 always low confidence.
 
 Path: from "now" (or the 09:30 open before the session) to a base-case close target, eased per day type,
-plus a +/-1 sigma cone that widens with the square root of remaining time.
+plus a +/-1 sigma cone that widens with the square root of remaining time. Before the open it ends at the day's expected
+move. In the session it ends at the move today's own options price for the time left (rest_of_day).
 """
 from __future__ import annotations
 
@@ -64,6 +65,18 @@ CHARM_TILT = "not counted: it pointed up on 17 of 17 NQ and 16 of 17 ES sessions
 def charm_weight(day: date) -> float:
     """The charm factor's weight for a session (ET date): the model as it was on that day."""
     return 0.0 if day >= CHARM_CONTEXT_FROM else CHARM_WEIGHT
+
+
+def rest_of_day(L: dict, day: date) -> Optional[float]:
+    """The 1 sigma move from now to `day`'s close as its own expiration prices it (at-the-money IV and the time left:
+    engine.expected_move), in the units of L's levels. None without a quoted chain expiring that day.
+    In the session the daily expected move is the NEXT session's (gexsys/extras.py), and a clock share of it is not today's:
+    23 Dec 2026, 1:41 PM ET, NDX read +/-113 to the close where the 0DTE options priced +/-73 (straddle 58.50)."""
+    x = L.get("expected_move") or {}
+    v = x.get("one_sigma_points_fut") or x.get("one_sigma_points")
+    if L.get("backup") or x.get("expiration") != day.isoformat() or not v or not math.isfinite(v) or v <= 0:
+        return None                                      # the backup's IV is a VIX-family curve, not today's options
+    return v
 
 
 def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
@@ -165,6 +178,9 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     total = (c - o).total_seconds() / 60.0
     m0 = (start - o).total_seconds() / 60.0
     span = max(1.0, total - m0)
+    rest = rest_of_day(L, c.date()) if live else None
+    if rest:                                       # the base case never lies beyond what is priced for the time left
+        target = min(max(target, ref - rest), ref + rest)
     path, cone = [], []
     m = m0
     while True:
@@ -176,7 +192,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         else:
             e = 1 - (1 - u) ** 2                    # quick test of zero gamma, then holds
         path.append([round(m), round(ref + (target - ref) * e, 2)])
-        w = emd * math.sqrt(max(0.0, m - m0) / total)
+        w = rest * math.sqrt(max(0.0, m - m0) / span) if rest else emd * math.sqrt(max(0.0, m - m0) / total)
         cone.append([round(m), round(ref - w, 2), round(ref + w, 2)])
         if m >= total:
             break
@@ -192,7 +208,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             "range": [round(lo, 2), round(hi, 2)], "ref": ref, "expected_move": emd, "factors": factors,
             "summary": summary, "session": {"open": o.isoformat(), "close": c.isoformat(), "live": live,
                                              "minutes": round(total), "start_minute": round(m0)},
-            "path": path, "cone": cone,
+            "path": path, "cone": cone, "cone_from": "0dte" if rest else "daily",
             "levels": {k: v for k, v in (("Call wall", cw), ("Put wall", pw), ("Zero gamma", zg), ("Abs gamma", ag),
                                          ("Max pain 0DTE", mps[0]["price"] if near.get("label") == "0DTE" and mps else None))
                        if v is not None}}

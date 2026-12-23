@@ -86,6 +86,23 @@ class TestSession(unittest.TestCase):
         self.assertEqual([(c["what"], c["frm"], c["to"]) for c in ch],
                          [("regime", "POSITIVE", "NEGATIVE"), ("C1", 100.0, 120), ("C2", 105.0, 125), ("Ab1", 100.0, 120)])
 
+    def test_every_change_is_counted_not_the_newest_forty(self):
+        # 23 Dec 2026, 1:42 PM ET: "40 changes since Tue 6:00 PM ET" with 118 in the saved passes: the open's were cut off
+        s = [snap(T0 + timedelta(minutes=5 * i), zg=95 + (i // 2)) for i in range(120)]
+        self.assertEqual(len(session.changes(s)), 59)
+
+    def test_a_step_by_the_etf_ratio_alone(self):
+        part = lambda b, a, etf: {"before": b, "after": a, "etf": etf, "oi": 0.0, "price": 0.0, "chain": 0.0, "iv_time": a - b - etf}
+        c = lambda frm, to, new, old: {"what": "PW", "frm": frm, "to": to, "why": {"kind": "strike", "new": new, "old": old}}
+        # 23 Dec 2026, 1:12 PM ET: the put wall's $598M went 27,350 -> 27,360 with the QQQ ratio
+        self.assertTrue(session.ratio_step(c(27350.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))
+        self.assertFalse(session.ratio_step(c(27150.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))   # far
+        self.assertFalse(session.ratio_step(c(27350.0, 27360.0, part(-300e6, -594e6, -90e6), part(-598e6, -15e6, 590e6))))    # other gamma
+        self.assertFalse(session.ratio_step(c(27350.0, 27360.0, part(5.0, 5.0, 0.0), part(-598e6, -15e6, 590e6))))            # no change there
+        self.assertFalse(session.ratio_step({"what": "PW", "frm": 27350.0, "to": 27360.0}))                                   # no split
+        self.assertFalse(session.ratio_step({"what": "regime", "frm": "POSITIVE", "to": "NEGATIVE"}))
+        self.assertFalse(session.ratio_step({"what": "ZG", "frm": 1.0, "to": 1.0, "why": {"kind": "crossing"}}))
+
     def test_a_level_read_once_is_named_as_unconfirmed(self):
         """23 Dec 2026: the Cockpit showed C2 at its new strike while What changed still ended at the old one."""
         s = [snap(T0), snap(T0 + timedelta(minutes=5)), snap(T0 + timedelta(minutes=10), c1=104, zg=97)]

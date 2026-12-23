@@ -24,6 +24,17 @@ class SharedHeatChart(unittest.TestCase):
         for name in ("hmChart", "hmCandles", "hmPrim", "hmVw", "hmMarket", "hmReset"):
             self.assertNotRegex(rest, r"\b%s\b(?!\")" % name, name)
 
+    def test_another_markets_chart_never_stands_in_while_one_loads(self):
+        # 23 Dec 2026: with a slow load, ES's candles and level tags stood beside NQ's ladder, and a click on "Levels"
+        # titled ES's chart "NQ futures"
+        fn = lambda n: JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0]
+        for name, hold in (("loadHeatmap", "if(hm && hm._key !== want){ HMC.hold("), ("loadCockpit", "if(ckHm && ckHm._key !== want) CKC.hold(")):
+            self.assertLess(fn(name).index(hold), fn(name).index("await okJson("), name)
+        self.assertLess(fn("renderHeatmap").index("hm._key !== market + hmTf"), fn("renderHeatmap").index("HMC.draw()"))
+        self.assertIn('el.classList.remove("hm-wait");', fn("heatChart"))
+        css = (pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        self.assertIn(".hm-wait>:not(.hm-msg){visibility:hidden}", css)
+
     def test_the_heat_reads_its_owner_settings(self):
         prim = JS.split("class HeatPrimitive {", 1)[1].split("\n}\n", 1)[0]
         self.assertNotIn("hmShowLv", prim)
