@@ -20,6 +20,7 @@ Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v2 row (or no sa
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import tempfile
@@ -58,8 +59,24 @@ def _starts(raw_root: Path, sym: str, asof: datetime):
     return calls, sorted(t for t, s in starts if s.split(",")[0] == sym)
 
 
-def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path):
-    """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary)."""
+def _night_move(fwd: dict) -> dict:
+    """What gexsys.basis.futures_implied gave a live pass, from its saved snapshot (`forward`). Overnight NDX's options do
+    not trade and NQ is priced at the futures' newest bar, which came 10 minutes late: asked again now, Yahoo gives a
+    later bar and another price, so every NQ pass after the close was a skip that blamed older code (22 Dec 2026)."""
+    if not fwd.get("moved_at") or not fwd.get("moved_futures") or not fwd.get("moved_basis"):
+        return {"why": "this pass was not priced on the futures"}
+    price = fwd["moved_futures"] / fwd["moved_basis"]
+    if abs(price / fwd["reference"] - 1) > 1e-12:
+        raise ValueError(f"the saved reference {fwd['reference']} is not the futures {fwd['moved_futures']} / {fwd['moved_basis']}")
+    return {"price": price, "time": datetime.fromisoformat(fwd["moved_at"]), "futures": fwd["moved_futures"],
+            "basis": fwd["moved_basis"], "label": fwd["reference_source"]}
+
+
+def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None):
+    """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary).
+    `fwd`: the live pass's saved `forward`, for the futures price it used overnight."""
+    from unittest import mock
+
     from gexsys import bands, config as gconfig, pipeline
     from gexsys.providers import tradier
     from gexsys.providers.tradier_replay import Opener
@@ -72,7 +89,8 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
     p.sleep = lambda s: None
     with bands._LOCK:
         bands._INPUTS.pop((market, "tradier"), None)
-    pipeline.run_once(cfg, p, store=SnapshotStore(str(store_dir)), futures_ref=(None, None))
+    with mock.patch("gexsys.basis.futures_implied", lambda *a: _night_move(fwd)) if fwd is not None else contextlib.nullcontext():
+        pipeline.run_once(cfg, p, store=SnapshotStore(str(store_dir)), futures_ref=(None, None))
     with bands._LOCK:
         inp = bands._INPUTS.pop((market, "tradier"), None)
     if inp is None:
@@ -112,10 +130,10 @@ def _levels_of(summary: dict) -> dict:
     return {k: v for k, v in key_levels(summary).items() if k != "regime"}
 
 
-def _saved_levels(snaps: Path, market: str, asof: datetime):
+def _saved(snaps: Path, market: str, asof: datetime):
     f = snaps / f"{market}-TRADIER" / asof.astimezone(timezone.utc).strftime("%Y%m%d") / \
         (asof.astimezone(timezone.utc).strftime("%H%M%S_%f") + ".json")
-    return _levels_of(json.loads(f.read_text(encoding="utf-8"))) if f.is_file() else None
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def live_rows(root: Path, market: str, n: int) -> list[dict]:
@@ -160,13 +178,19 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
         if t0 is None:
             print(f"SKIP {market} {row['asof']}: no saved Tradier answers for this pass")
             continue
+        saved = _saved(root / "snapshots", market, asof)
+        if saved is None:
+            print(f"SKIP {market} {row['asof']}: this pass has no saved snapshot to rebuild it from")
+            continue
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
-            res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots")
-        if res.asof != asof or _saved_levels(root / "snapshots", market, asof) != _levels_of(summary):
+            res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
+                                                     saved.get("forward") or {})
+        if res.asof != asof or _levels_of(saved) != _levels_of(summary):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)
             print(f"SKIP {market} {row['asof']}: its calculation does not rebuild on today's code (the key levels differ "
-                  f"from the saved snapshot: made by older code), so its bands cannot be recounted")
+                  f"from the saved snapshot: made by older code, or from an input that was not saved), so its bands "
+                  f"cannot be recounted")
             continue
         inp = inputs(market, res, snap, cfg, summary, {"occ_raw": str(root / "occ_cache" / "raw"),
                                                        "price_snapshots": str(root / "snapshots"),

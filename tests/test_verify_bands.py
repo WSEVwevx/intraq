@@ -156,5 +156,26 @@ class Harness(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(V._clock_at(t)(), timezone.utc), t)
 
 
+class ANightPass(unittest.TestCase):
+    """NQ after the close: the recount prices the pass on the futures bar the app used, from the saved snapshot, never on
+    one asked for later (22 Dec 2026: every NQ pass after the close was skipped as "made by older code")."""
+    FWD = {"moved_at": "2026-12-23T05:21:00+00:00", "moved_futures": 27689.25, "moved_basis": 1.010721,
+           "reference": 27689.25 / 1.010721, "reference_source": "NQH7 futures 27,689.25"}
+
+    def test_the_saved_futures_bar_is_what_the_engine_gets(self):
+        got = V._night_move(self.FWD)
+        self.assertEqual((got["price"], got["futures"], got["basis"]), (self.FWD["reference"], 27689.25, 1.010721))
+        self.assertEqual(got["time"], datetime(2026, 12, 23, 5, 21, tzinfo=timezone.utc))
+        self.assertEqual(got["label"], "NQH7 futures 27,689.25")
+
+    def test_a_pass_not_priced_on_the_futures_is_not_moved(self):
+        for fwd in ({}, {"reference": 27000.0, "moved_at": None}, dict(self.FWD, moved_futures=None)):
+            self.assertEqual(set(V._night_move(fwd)), {"why"})
+
+    def test_a_saved_reference_that_is_not_its_futures_price_fails(self):
+        with self.assertRaises(ValueError):
+            V._night_move(dict(self.FWD, reference=27400.0))
+
+
 if __name__ == "__main__":
     unittest.main()

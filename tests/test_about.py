@@ -33,21 +33,33 @@ class Version(unittest.TestCase):
 
 
 class Payload(unittest.TestCase):
-    def comp(self, behind="3"):
+    def comp(self, behind="3", since="176"):
         calls = []
 
         def git(*a):
             calls.append(a)
-            return {"rev-parse": "abc1234", "rev-list": behind}.get(a[0], "")
+            return {"rev-parse": "abc1234", "rev-list": since if "--first-parent" in a else behind}.get(a[0], "")
         c = A.AboutComponent(git_fn=git, opener=lambda p: calls.append(("open", p)))
         return c, calls
 
     def test_local(self):
         c, calls = self.comp()
         p = c.payload(local=True)
-        self.assertEqual((p["version"], p["commit"], p["behind"]), (gexpro.__version__, "abc1234", 3))
+        self.assertEqual((p["version"], p["commit"], p["behind"]), ("1.0.176", "abc1234", 3))
+        self.assertEqual(p["label"], "1.0.176")
+        self.assertIn(("rev-list", "--count", "--first-parent", "v1.0.0..HEAD"), calls)
         self.assertEqual(p["disclaimer"], "Not investment advice. Levels are estimates.")
         self.assertTrue(p["data_dir"].endswith("gexsys"))
+
+    def test_the_version_is_the_code_that_started_not_the_folders_newest(self):
+        c, _ = self.comp()
+        c.git = lambda *a: "200"                         # a git pull while the app runs
+        self.assertEqual(c.payload(local=True)["version"], "1.0.176")
+
+    def test_no_git_no_tag_or_the_release_itself_reads_the_release(self):
+        for since in ("", "0"):
+            p = self.comp(since=since)[0].payload(local=True)
+            self.assertEqual((p["version"], p["label"]), (gexpro.__version__, A.label(gexpro.__version__)))
 
     def test_behind_unknown(self):
         c, _ = self.comp(behind="")

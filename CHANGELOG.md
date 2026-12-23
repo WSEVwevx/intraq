@@ -16,6 +16,8 @@ pull request on GitHub (WSEVwevx/intraq).
   card could stay blank, or say the service was not answering, and leave no trace. (#329)
 
 ### Changed
+- The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
+  for 176 updates, so two copies of the app could not be told apart. (#332)
 - The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
   joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
   before rebuilt, by a rule that never looks at the result. The headline, the Edge tests, the hit rates beside the
@@ -30,6 +32,11 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- The price tape's change for SPX, the Dow, the Russell and the VIX was wrong in the evening of 22 Dec (SPX +0.23%, really
+  -0.42%): Yahoo's "previous close" was still Friday's. The tape now takes the close of the trading day before from
+  Yahoo's daily bars, and shows a dash when that close is missing. No level used it. (#332)
+- Math check, "Level bands": NQ was skipped after every close, with a message that blamed older code. It is now recounted
+  on the futures price the app itself used for that pass. (#332)
 - Math check, "Level bands": the recount could name the wrong Ab1 and report a difference that was its own mistake
   (22 Dec, ES). It now adds up neighbouring strikes before it ranks them, as the app does; no level changed. (#330)
 - When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is

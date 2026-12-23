@@ -45,6 +45,14 @@ def label(version: str = __version__) -> str:
     return f"{short} rc{pre}" if pre else short
 
 
+def running(git_fn) -> str:
+    """The version of the code this process started with: the release's first two numbers, then how many pull requests were
+    merged since that release (1.0.176), so two copies with the same number run the same code. It read "1.0" for 176
+    updates in a row. Without git or the release's tag: the release's own number."""
+    n = git_fn("rev-list", "--count", "--first-parent", f"v{__version__}..HEAD")
+    return ".".join(__version__.split(".")[:2] + [n]) if n.isdigit() and n != "0" else __version__
+
+
 def setup_logs(folder: Optional[Path] = None, level: int = logging.WARNING) -> Path:
     """The local app's log: <data>/logs/gexpro.log, 10 MB x 5, the same JSON lines as the console."""
     folder = folder or data_dir() / "logs"
@@ -110,6 +118,7 @@ class AboutComponent:
         self._fetched = 0.0
         self._lock = threading.Lock()
         self.commit = self.git("rev-parse", "--short", "HEAD") or None
+        self.version = running(self.git)                 # at the start: a later git pull does not change the running code
 
     def behind(self) -> Optional[int]:
         """Commits on GitHub's main that this folder does not have (None when unknown). Fetches at most hourly."""
@@ -125,7 +134,7 @@ class AboutComponent:
         return int(n) if n.isdigit() else None
 
     def payload(self, local: bool) -> dict:
-        out = {"version": __version__, "label": label(), "commit": self.commit, "disclaimer": DISCLAIMER}
+        out = {"version": self.version, "label": label(self.version), "commit": self.commit, "disclaimer": DISCLAIMER}
         if local:
             from . import awake
             out.update(data_dir=str(data_dir()), behind=self.behind(), backed_up=list(BACKED_UP),
