@@ -30,6 +30,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Math check, "Level bands": the recount could name the wrong Ab1 and report a difference that was its own mistake
+  (22 Dec, ES). It now adds up neighbouring strikes before it ranks them, as the app does; no level changed. (#330)
 - When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is
   up for less time. The backup's own sources are asked no more often than before. (#328)
 - Levels test "who bought, who sold": a day whose trades were downloaded more than three days later was counted as having

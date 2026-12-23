@@ -112,6 +112,28 @@ class Recount(unittest.TestCase):
         self.assertTrue(V.compare(bad, self.mine))
 
 
+@NEEDS_NP
+class Ranking(unittest.TestCase):
+    """The recount's ranking (4f: every strike takes part before any cap). 22 Dec 2026: a cap of 3 before the sums."""
+
+    def test_a_cluster_whose_own_strike_is_fourth_can_be_ab1(self):
+        from bands_recount import ranked
+        k = np.array([7295.0, 7300.0, 7305.0, 7320.0, 7335.0, 7350.0])
+        a = np.array([30.0, 80.0, 30.0, 90.0, 95.0, 100.0])
+        # by hand: 7350, 7335, 7320 and 7300 are kept; 7295 and 7305 add to 7300: 80 + 30 + 30 = 140, the strongest
+        self.assertEqual(ranked(k, a * 0, a, 7310.0, 10)["abs"], [7300.0, 7350.0, 7335.0])
+
+    def test_the_same_order_as_the_app_on_random_strikes(self):
+        from bands_recount import ranked
+        rng = np.random.default_rng(22)
+        for _ in range(300):
+            k = np.arange(7000.0, 7600.0, 5.0)
+            net, a = rng.normal(size=len(k)), rng.gamma(0.5, size=len(k))
+            app = levels.ranked_levels({s: {"net": n, "abs": x} for s, n, x in zip(k, net, a)}, 7310.0,
+                                       levels.RANK0_WINDOW, levels.RANK0_N)
+            self.assertEqual(ranked(k, net, a, 7310.0, 10), {g: [x["price"] for x in v] for g, v in app.items()})
+
+
 class Harness(unittest.TestCase):
     def test_no_row_and_no_saved_day_are_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
