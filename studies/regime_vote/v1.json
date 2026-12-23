@@ -1,0 +1,23 @@
+{
+ "definition": "regime_vote",
+ "version": 1,
+ "written": "2026-12-23",
+ "question_it_answers": "Is the regime's sign safe from the guess about which side dealers hold?",
+ "gamma": "C, P = the engine's own call and put gamma (absolute, per 1% move) over every contract the levels use",
+ "guesses": {
+  "standard": "dealers own every call and are short every put: C - P",
+  "calls_less": "the same, with calls counted 25% less",
+  "puts_less": "the same, with puts counted 25% less",
+  "no_same_day": "standard, without the options that expire today (Cboe, 2023: market makers' same-day position is small and falls on both sides)",
+  "index_only": "standard, without the QQQ or SPY options"
+ },
+ "strength": "1 - min(C, P) / max(C, P): how much less the bigger side would have to count for the sign to turn",
+ "rule": [
+  "the engine's own test first: |net| / gross under 5%, or price within 0.15% of zero gamma = no clear regime",
+  "no_same_day and index_only must have the standard sign, else no clear regime",
+  "strength at least 25% to name a side; a side already named stays while strength is at least 15%",
+  "already named = the previous saved reading of the same source, at most 2 hours older, named the same side"
+ ],
+ "why_two_lines": "with one line at 25% the label changed 13 times (ES) and 12 times (NQ) in the session of 21 Dec 2026. Over 16 market-days (14 to 23 Dec) the two lines gave 7 changes that held for two readings, the old label 11. The lower line was chosen for calm only; no price outcome was looked at",
+ "limits": "it says the sign survives these guesses. It does not measure what dealers hold, and it does not say the market will act on it"
+}

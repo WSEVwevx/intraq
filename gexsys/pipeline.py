@@ -9,6 +9,7 @@ from typing import Optional
 
 from . import clock as clk
 from . import engine as eng
+from . import regime, session_move
 from .alerts import AlertEngine
 from .config import MarketConfig
 from .export import pine_payload
@@ -161,6 +162,12 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
 
     summary["etf"] = next((c.root for c in snap.contracts if c.group_strike is not None), None)
     summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())
+    store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
+    # compare with the last USABLE result: one blanked refresh must not make the next good one look like
+    # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
+    prev = store.latest(store_key, usable=True) if store else None
+    regime.apply(summary, res.rows, snap.fetched_at, prev)               # a side only when five sign guesses agree
+    session_move.apply(summary, store.root / store_key if store else None, snap.fetched_at)   # one expected move a session
     mapped, map_note = None, ""
     fprice, ftime, fmode, sprice, stime = _futures_ref(cfg, snap, futures_ref, provider)
     method = cfg.method
@@ -181,7 +188,6 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         summary["warnings"].append(map_note)
     summary["mapping_note"] = map_note
 
-    store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
     from . import why
     try:
         moved = why.offer(store_key, res, snap, ecfg, summary)   # why each moved level moved since the last pass
@@ -190,9 +196,6 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         moved = None
     if moved:
         summary["why"] = moved
-    # compare with the last USABLE result: one blanked refresh must not make the next good one look like
-    # every level "appeared" and the regime changed from UNAVAILABLE (stress test F1)
-    prev = store.latest(store_key, usable=True) if store else None
     if prev and prev.get("seeded"):           # history restored from the state-seed branch: levels only, not a full result
         prev = None
     delta = eng.diff(prev, summary) if prev else None
