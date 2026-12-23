@@ -40,6 +40,13 @@ class ExpectedMoveWindow(unittest.TestCase):
         return subprocess.run(["node", "-e", f"{src}\nconsole.log(emWindow({json.dumps(em)}))"], capture_output=True,
                               encoding="utf-8", check=True).stdout.strip()
 
+    def test_in_the_session_the_move_names_the_session_it_is_priced_from(self):
+        em = {"daily_method": "forward variance between session expirations", "daily_iv_expiry": "2026-12-24"}
+        self.assertEqual(self.run_js(em), "priced from Thu's session")
+        self.assertEqual(self.run_js(dict(em, daily_method="forward variance between session expirations, per session over 2 sessions",
+                                          daily_iv_expiry="2026-12-28")), "priced from Mon's session")
+        self.assertEqual(self.run_js({"daily_method": em["daily_method"]}), "")
+
     def test_a_part_of_the_day_says_from_when(self):
         m = "variance to the next close"
         self.assertEqual(self.run_js({"daily_method": m, "variance_from": "2026-12-23T06:19:00Z"}), "counts only from 1:19 AM")

@@ -62,6 +62,15 @@ class WhyText(unittest.TestCase):
         self.assertIn("band 27844–27966 ↓</span>", p1)
         self.assertIn("the inputs that can move it", p1)
 
+    def test_a_level_with_next_to_nothing_behind_it_is_thin(self):
+        src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst THIN = [^\n]*"), cut(r"\nfunction thinLevels\(M\)\{\n.*?\n\}\n"),
+                         "const x = v => ({price: 1, value: v}), M = (call, put) => ({extras: {nearest: {ranked: {call: call.map(x), put: put.map(x)}}}});",
+                         # NQ, 23 Dec 2026, 1:44 PM ET; a morning book; the mirror case; no levels at all
+                         "console.log(JSON.stringify([thinLevels(M([1726.7e6, 553.6e6], [-8.92e6, -0.5e6])), thinLevels(M([600e6], [-275e6])),"
+                         " thinLevels(M([10e6], [-900e6])), thinLevels({}), thinLevels(undefined), thinLevels({extras: {nearest: {ranked: {call: [{price: 1}], put: []}}}})]));"])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, [{"P1": "0.5% of C1", "P2": "<0.1% of C1"}, {}, {"C1": "1.1% of P1"}, {}, {}, {}])
+
     def test_unavailable_and_absent(self):
         got = self.page([{"what": "C1", "frm": 1, "to": 2, "why": {"unavailable": "the first expiry changed between the two passes"}},
                          {"what": "C1", "frm": 1, "to": 2}])

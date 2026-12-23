@@ -82,6 +82,13 @@ pull request on GitHub (WSEVwevx/intraq).
   changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
   were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
   Those are left out, with a line that counts them by level. No level changed. (#349)
+- Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
+  engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from
+  Christmas Eve's half day, while the 9:30 AM plan had ±315. The calculation is unchanged. (#349)
+- Bias: the big-trader card no longer says "Tuesday's positions" beside a Wednesday date. (#349)
+- Levels near price and the Cockpit's ladder mark a C or P level as "thin" when it holds under 5% of the first expiry's
+  strongest one. On 23 Dec at 1:44 PM ET NQ's P1 held 0.5% of C1's gamma and jumped hundreds of points between readings,
+  drawn like any other level. No level changed. (#349)
 - Cockpit: a band that lies wholly above or below its level now says so (↑ or ↓) and why: open interest near the price
   grows during a session and today's shows only tomorrow, so the level may lag. It looked like a mistake. (#349)
 - Top ticker: no index or stock showed its change on 23 Dec, because Yahoo's daily bar for the day before stayed empty all
