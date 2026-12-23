@@ -78,6 +78,10 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Cockpit, in the session: the distance to zero gamma and to every level was measured from Yahoo's futures candle, about
+  10 minutes old, while the levels were current. On 23 Dec at 9:40 AM ET ES read "positive gamma" and 5 points below zero
+  gamma at once; the levels' own price was 16 points above it. The Cockpit now takes the newest price on hand, with its
+  source and time. (#344)
 - Data health, "Live option vol (LSE stream)": NQ and ES could each open the stream at start-up. LSE allows one, so the
   refused one marked the working one as down for the whole day (23 Dec), and the OCC estimate went back to the evening
   before's volatility. Now only one is opened. Tradier's levels do not use it. (#343)

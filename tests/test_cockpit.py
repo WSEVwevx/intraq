@@ -25,7 +25,8 @@ def piece(start, end="\n}"):
 
 SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder(")])
+                + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
+                   next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};")])
 
 
 def run(expr):
@@ -49,6 +50,31 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NewestPrice(unittest.TestCase):
+    # 23 Dec 2026, 9:40 AM ET, ES: the levels' own price, 7,389.86, was above zero gamma 7,373.50 (positive gamma); the
+    # Cockpit measured from the 9:31 candle, 7,368.50, and read 5 points below it
+    R = ('{mapped: {futures_equiv_of_ref: 7389.86}, summary: {ref_time: "2026-12-23T14:40:03+00:00", '
+         'options_source: "SPX", market: "ES"}}')
+    CANDLE = '{price: 7368.5, t: Date.parse("2026-12-23T14:31:34Z"), src: "candle"}'
+
+    def test_in_the_session_the_levels_own_price_is_the_newest(self):
+        got = run(f'ckNewest([{self.CANDLE}, null, ckPassPrice({self.R}, "rth")])')
+        self.assertEqual((got["price"], got["src"], got["pass"]), (7389.86, "SPX in ES prices", True))
+
+    def test_a_newer_candle_or_quote_wins(self):
+        late = '{price: 7391, t: Date.parse("2026-12-23T14:41:00Z"), src: "quote"}'
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, {late}, ckPassPrice({self.R}, "rth")])')["price"], 7391)
+
+    def test_outside_the_session_the_index_price_is_never_used(self):
+        for phase in ("pre", "post", "closed", "unknown"):          # its stamp runs on after the bell, its price does not
+            self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({self.R}, "{phase}")])')["price"], 7368.5)
+
+    def test_nothing_on_hand_and_no_mapping(self):
+        self.assertIsNone(run('ckNewest([null, undefined, {price: null, t: 5}, {price: 3, t: NaN}])'))
+        self.assertIsNone(run('ckNewest([ckPassPrice({mapped: null, summary: {ref_time: "2026-12-23T14:40:03Z"}}, "rth")])'))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
 class RegimeLine(unittest.TestCase):
     CANDLES = [[1000, 0, 0, 0, 100.0], [1060, 0, 0, 0, 110.0], [1120, 0, 0, 0, 90.0], [5000, 0, 0, 0, 95.0]]
 
@@ -64,6 +90,9 @@ class RegimeLine(unittest.TestCase):
     def test_no_look_ahead_and_no_stale_candle(self):
         self.assertEqual(self.line([{"t": 1059, "zg": 100.0}]), [])           # no candle has closed yet
         self.assertEqual(self.line([{"t": 3000, "zg": 100.0}]), [])           # the last close is 1,820 s old
+        # candles come about 10 minutes late: a snapshot made meanwhile waits for its own instead of taking an old one
+        self.assertEqual(len(self.line([{"t": 1180 + 180, "zg": 100.0}])), 1)
+        self.assertEqual(self.line([{"t": 1180 + 181, "zg": 100.0}]), [])
         self.assertEqual(self.line([{"t": 1125, "zg": None}]), [])
         self.assertEqual(self.line([{"t": 1125, "zg": 100.0}], frm=2000), [])
         self.assertEqual(self.line([{"t": 1125, "zg": 100.0}], sigma=0), [])

@@ -1951,7 +1951,7 @@ const HELP = {
   settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
     body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.", isnt: "A model of dealer hedging, not advice.",
-    body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC's file for each session, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol, QQQ and SPY options on their own quotes (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. An IV with neither is held: hover a band for the share of gamma held. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen today (from the saved snapshots, so a restart keeps it). "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p>`,
+    body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC's file for each session, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol, QQQ and SPY options on their own quotes (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. An IV with neither is held: hover a band for the share of gamma held. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen today (from the saved snapshots, so a restart keeps it). "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is the newest one on hand, with its source and time: in the session, the index price the levels were calculated at, in futures prices; otherwise Yahoo's delayed futures candle or quote. The chart draws the delayed candles. Levels are in futures prices with the mapping frozen at the open.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
   clock: {title: "Charm clock", tldr: "Today's options repriced at later times in the session: where zero gamma, the walls and the levels' gamma would be if only time passed.", isnt: "A model, not a forecast: price, IV and positions all change during the day.",
     body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' hedge flow per hour from time passing alone, in dollars of the index: + is demand (their purchases), − is supply (their sales), the opposite of their delta change. The same sign as the charm flow on Levels and the Bias page. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
@@ -4345,10 +4345,11 @@ function whyText(c){
 
 // ---------- Cockpit: one screen for the session. Every number is one the engine already computes, except the regime line
 // (ckRegimeLine: its own test and an independent recount). Levels, σ and the plan come from the latest calculation; price
-// is the newest delayed 1-minute futures candle (Yahoo), with its time.
+// is the newest of three, with its source and time (ckNewest): that calculation's own, the 1-minute candle, the quote.
 const CK_TOUCH = 0.01, CK_MOVE = 0.25, CK_HZ = 15;   // the track record's first-touch rule (trackrecord/reactions.py TOUCH, MOVE) at 15 minutes
 const CK_NEAR = 0.25, CK_FAR = 2;                   // a level within 0.25σ lifts, beyond 2σ dims
-const CK_FRESH_S = 900;                             // a candle that closed over 15 minutes before a snapshot is too old to plot against it
+const CK_FRESH_S = 180;                             // a candle that closed over 3 minutes before a snapshot is too old to plot against it
+                                                    // (candles come about 10 minutes late: the point waits for its own)
 // σ to zero gamma at each saved snapshot: (close of the last candle that had closed by the snapshot − that snapshot's ZG in
 // futures) ÷ today's σ. candles [[open time s, o, h, l, c]], tfS their length; columns [{t, zg (index)}], only from..to
 function ckRegimeLine(candles, columns, factor, offset, sigma, tfS, from, to){
@@ -4425,6 +4426,14 @@ const tmET = ms => {
   return `${d.toLocaleDateString("en-US", far ? {...ET, month: "short", day: "numeric"} : {...ET, weekday: "short"})} ${t}`;
 };
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
+// the newest of the prices on hand, [{price, t (ms), src}]; at the same time the first one
+const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!a || b.t > a.t) ? b : a, null);
+// the price a calculation was made at, in futures (its index price through the levels' own mapping). In the session it is
+// minutes newer than Yahoo's candle: 23 Dec 2026, 9:40 AM, ES read "positive gamma" and 5 points below zero gamma from a
+// 9:31 candle, with the levels' own price 16 points above it. Only in the cash session: after the bell the index's
+// time stamp runs on for over an hour while its price stands (gexsys/providers/tradier.py)
+const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, t: Date.parse(r.summary.ref_time), pass: true,
+  src: `${r.summary.options_source} in ${r.summary.market} prices`};
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
@@ -4437,6 +4446,11 @@ async function loadCockpit(){
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; }
   catch(e){ $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
   if(want === market && data) renderCockpit();
+}
+// the quote tape's futures last, or null
+function ckQuote(m){
+  const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null);
+  return q ? {price: q.price, t: Date.parse(q.time), src: "Yahoo quote, delayed"} : null;
 }
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
@@ -4456,11 +4470,11 @@ function ckState(){
   const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
-  // the newest price there is: the 1-minute candle's close, or the quote tape's futures last when that is newer
-  const q = quotes && (quotes.quotes || []).find(x => x.symbol === market + "=F" && !x.stale && x.price != null), qT = q ? Date.parse(q.time) : 0;
-  const useQ = q && ckReplay == null && (!c || qT > (c[0] + 60) * 1000);
-  return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
-    ph: ckPhase(Date.now(), data && data.calendar, s && s.asof)};
+  const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
+  const px = ckNewest([c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-minute candle, delayed"},
+    ...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key)] : [])]) || {price: null, t: null};
+  return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass,
+    ph};
 }
 function ckLevels(lv){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], ["0DTE flip", lv.flip], ["Ab1", lv.Ab1], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW]]; }
 function ckLens(price){
@@ -4618,10 +4632,10 @@ function ckMission(){
     const w = data && (data.workers.find(x => x.market === m && x.result)), r = w && w.result;
     if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
     const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = r.session && r.session.levels || {};
-    const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
+    const q = ckNewest([ckQuote(m), ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key)]), px = q ? q.price : M.ref_price;
     const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     const sz = lv.ZG != null && sg ? (px - lv.ZG) / sg : null;
-    return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `quote, delayed · ${esc(tmET(Date.parse(q.time)))} ET` : "reference price"}</span></h2>
+    return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · ${esc(tmET(q.t))} ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big">${num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"} ${sz == null ? "" : ckSg(sz, 2) + "σ"}</b></div>
       ${rows.map(x => `<div class="ck-row ${x.state}"><span class="ck-n">${esc(x.name)}</span><span class="ck-d">${ckSg(x.pts, 0)} pts · ${ckSg(x.sig, 2)}σ</span><b class="ck-p">${num(x.p, 0)}</b></div>`).join("")}
       <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET${emWindow(em) ? " · σ " + emWindow(em) : ""}</span></div>`;
@@ -4817,9 +4831,10 @@ function ckRender(){
   if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); ckView._starts = hmSessions(ckView._times).starts; } }
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
+  if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
   $("ckBan").innerHTML = `<div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">all expiries · as of ${esc(asof)} ET${dayOld}</span></div>
     <div class="ck-ro"><span class="eyebrow">σ to zero gamma</span><b class="ck-big">${ckZgText(sz)}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)} · σ ${num(k.sigma, 0)}${k.win ? " " + k.win : ""}` : "unavailable: no price"}</span></div>
-    <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `Yahoo ${k.priceSrc} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
+    <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : ""}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
     <div class="ck-wide"><span class="eyebrow">σ to zero gamma${from != null ? ` since ${esc(tmET(from * 1000))} ET` : ""}</span>${ckLineSvg(line)}</div>
