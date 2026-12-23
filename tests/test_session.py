@@ -169,6 +169,14 @@ class TestSession(unittest.TestCase):
         st6 = session.reaction_stats([snap(T0 - timedelta(hours=1))], [b + [1000] for b in candles], 1.0)["C1"]
         self.assertEqual(st6, st)
 
+    def test_reaction_stats_price_a_past_level_with_its_own_ratio(self):
+        """23 Dec 2026: today's ratio priced every past level, 1% too high for the days before the 18 Dec roll."""
+        t = T0.timestamp()
+        candles = [[int(t + 300 * i), 98, h, 97, 97.5] for i, h in enumerate([98, 100.01] + [98] * 12)]
+        s = dict(snap(T0 - timedelta(hours=1)), futures_map={"factor": 1.0, "offset": 0.0})
+        self.assertEqual(session.reaction_stats([s], candles, 1.01)["C1"]["n"], 1)          # its own: 100 was touched
+        self.assertNotIn("C1", session.reaction_stats([dict(s, futures_map=None)], candles, 1.01))   # none saved: now's, 101
+
 
 if __name__ == "__main__":
     unittest.main()

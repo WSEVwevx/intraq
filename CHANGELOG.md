@@ -25,6 +25,9 @@ pull request on GitHub (WSEVwevx/intraq).
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 
 ### Changed
+- Indicator, "held N of M recent touches": each past level is now priced with the futures ratio of its own time, not
+  today's. The ratio jumps about 1% at a roll and drifts from day to day by as much as a touch's own window, so some
+  touches were counted at prices the level never had. On 23 Dec NQ's C1 went from 7 of 16 held to 11 of 24. (#337)
 - Bias: "Model range" is now "Expected range by the close": the plain ±1σ range around the price it was worked out at, with
   how many closes it held. The old one was squeezed by the regime and the walls, did not fit the ± number beside it, and
   over 78 graded market-days held 53 closes against 56 for the plain range. The plan and its grades are unchanged. (#336)
