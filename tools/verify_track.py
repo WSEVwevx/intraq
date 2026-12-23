@@ -130,6 +130,26 @@ check(abs(n - bt["n"]) <= 5 and abs(k / n - bt["close_in"]["k"] / bt["n"]) < 0.0
       f"backtest SPX/VIX: mine {k}/{n} = {k / n:.4f}, engine {bt['close_in']['k']}/{bt['n']} "
       f"= {bt['close_in']['k'] / bt['n']:.4f}: within 0.1%")
 
+# ---- plain levels under the 5% slip rule (studies/wall_slip/v1.json): each distance from the previous close counted again
+# from the raw charts. The saved table may predate a day or two, or Yahoo may have revised a bar: 5 days apart at most
+# (fixed before the first run)
+_mk = json.loads((TRACK / "backtest.json").read_text())["markets"]
+if all("slip_levels" in m for m in _mk.values()):
+    for mk, bars, vol in (("ES", spx, vix), ("NQ", {d: b for d, b in _yahoo("%5ENDX").items() if b[0]}, {d: b[3] for d, b in _yahoo("%5EVXN").items()})):
+        if mk not in _mk:
+            continue
+        dd, far = sorted(bars), []
+        for a, b in zip(dd, dd[1:]):
+            if vol.get(a) and b <= _mk[mk]["end"]:
+                one = bars[a][3] * vol[a] / 100 * math.sqrt((date.fromisoformat(b) - date.fromisoformat(a)).days / 365)
+                far.append(((bars[b][1] - bars[a][3]) / one, (bars[a][3] - bars[b][2]) / one))
+        worst = 0
+        for side, i in (("above", 0), ("below", 1)):
+            for r in _mk[mk]["slip_levels"][side]:
+                got = sum(f[i] >= r["d"] - 0.05 for f in far), sum(-0.05 <= f[i] - r["d"] <= 0.05 for f in far)
+                worst = max(worst, abs(got[0] - r["touched"]), abs(got[1] - r["held"]))
+        check(worst <= 5, f"plain levels with a 5% slip, {mk}: {len(far)} days, 24 distances, at most {worst} days apart")
+
 # ---- reach odds (the brief's "N% of days go this far"): the newest brief that has them, else a level 0.5%
 # above and below the last close, counted again from the raw charts: exact k, or 3 sessions apart when Yahoo has since
 # revised a bar (fixed before the first run)
@@ -170,6 +190,9 @@ if _rf.exists():
     saved = json.loads(_rf.read_text(encoding="utf-8"))
     for mk, s_ in saved.items():
         last = max(s_["vol"])
+        if last not in (ndx if mk == "NQ" else spx):
+            check(False, f"reach odds {mk}: Yahoo has no finished daily bar for {last} to recount with")
+            continue
         px = (ndx if mk == "NQ" else spx)[last][3]
         nxt = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
         for sign in (1, -1):

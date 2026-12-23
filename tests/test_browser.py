@@ -70,6 +70,16 @@ class EveryPage(unittest.TestCase):
         row = next(r for r in MAIN.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
         self.assertEqual((row["status"], row["detail"]), ("ok", "no script error today"))
 
+    def test_the_cards_that_carry_the_levels_say_their_time_with_notes_off(self):
+        """23 Dec 2026: shortening the pages took the "as of" off four of them; in a Sandbox tile nothing else gives it."""
+        b = open_page(MAIN)
+        self.assertFalse(b.js("document.body.classList.contains('notes')"))
+        for page, cards in {"cockpit": ("banner", "field-ladder", "gauges", "charm-clock"), "levels": ("plan",), "bias": ("verdict", "scenarios"),
+                            "heatmap": ("heatmap",)}.items():
+            look(b, page)
+            for c in cards:
+                self.assertRegex(b.js(f"document.querySelector('[data-card=\"{page}.{c}\"]').innerText"), r"\d:\d\d\s?[AP]M", f"{page}.{c}")
+
     def test_no_page_grows_wordy(self):
         """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
         2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
@@ -204,6 +214,38 @@ class WhenThingsFail(unittest.TestCase):
         self.assertIn("not part of a replay", b.js("document.querySelector('#briefLead').textContent"))
         go(b, "screener")
         b.wait("document.querySelector('#drvRows').textContent.includes('Yahoo gave no stock prices')")
+
+    def test_each_source_failing_alone_leaves_no_blank_card_and_no_error(self):
+        """23 Dec 2026: an error answer was taken for data. The indicator page threw, the Alpha Ledger showed nine empty
+        cards and a failed news or macro refresh wiped the good copy off the screen."""
+        b = BROWSER
+        hurt = {"news": "news", "macro": "news", "posts": "news", "indicator": "indicator", "briefings": "briefings",
+                "alpha-ledger": "track", "archive": "backtest", "studies": "backtest", "sources": "health", "quotes": "cockpit"}
+        # every card in sight has words besides its title, or a drawing, or its reason in the title row
+        blank = """(() => { const v = document.querySelector("[id$=View]:not([hidden])");
+          return [...v.querySelectorAll("[data-card]")].filter(c => c.getClientRects().length && c.innerText.trim() && !c.matches(".fold:not(.open)"))
+            .filter(c => { const h = c.querySelector(".head h2, .eyebrow"), t = c.innerText.replace(h ? h.innerText : "", "").replace("?", "").trim();
+              return /NaN|undefined/.test(c.innerText) || t.length < 3 && c.querySelectorAll("svg *, canvas").length < 3; }).map(c => c.dataset.card); })()"""
+        for route, page in hurt.items():
+            with self.subTest(route):
+                open_page(MAIN, b)
+                b.js(f"(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/{route}') ? Promise.resolve(new Response('{{\"error\": \"x\"}}', {{status: 500}})) : asked(u), true)")
+                b.js("news = macro = posts = ind = brief = trk = studies = sources = null, indShown = null, true")
+                n = len(b.errors)
+                go(b, page)
+                b.js("Promise.all([loadNews(), loadPosts(), loadIndicator(), loadBriefings(), loadTrack(), loadSources(), loadQuotes()]).then(() => true)")
+                look(b, page)
+                self.assertEqual(b.errors[n:], [])
+                self.assertEqual(b.js(blank), [])
+
+    def test_a_failed_refresh_keeps_the_good_copy_and_says_so(self):
+        b = open_page(MAIN)
+        go(b, "news")
+        b.js("loadNews().then(() => true)")
+        rows = b.js("news.events.length")
+        b.js("(window.asked = window.fetch, window.fetch = u => String(u).startsWith('/api/news') ? Promise.resolve(new Response('{}', {status: 500})) : asked(u), loadNews().then(() => true))")
+        self.assertEqual(b.js("news.events.length"), rows)
+        self.assertIn("HTTP 500", b.js("document.querySelector('#newsFoot').textContent"))
 
     def test_a_dead_service_is_said_and_the_last_numbers_stay(self):
         s = replay_fixture.Server(DAY, "--start", "09:55")

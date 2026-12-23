@@ -99,7 +99,7 @@ a{color:var(--ink2)}
 .tk .px{color:var(--ink);font-weight:600}
 .tk .rg{font-weight:700;padding:1px 6px;border-radius:var(--r-2);font-size:var(--fs-xs)}
 .tk .rg.POSITIVE{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)} .tk .rg.NEGATIVE{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
-.tk .rg.INDETERMINATE{color:var(--zg);background:color-mix(in srgb,var(--zg) 10%,transparent)}
+.tk .rg.INDETERMINATE{color:var(--ink3);background:color-mix(in srgb,var(--ink3) 12%,transparent)}
 .tk em{font-style:normal;color:var(--ink4)} .tk b{font-weight:600;color:var(--ink2)}
 /* a narrow desktop window: both markets fit the strip (sweep L4, 13 Dec 2026: at 900 px ES's PW, EM and NET ran past the
    right edge, 1096 px of strip in 900); NET is on the Levels page */
@@ -154,6 +154,7 @@ a{color:var(--ink2)}
 #backtestView[data-part=past] #pastesCard{margin-top:0}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
+#trackView.nodata .card:not(.trk-hero){display:none}   /* the record did not load: the top card says why, once */
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
 .booting .area{visibility:hidden}
 /* the top bar's text arrives after the first paint: room for the usual widest clock and paste date, so nothing beside them moves */
@@ -622,7 +623,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .plan-ev{display:flex;flex-wrap:wrap;gap:6px var(--sp-3);align-items:baseline;margin-bottom:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2)}
 .plan-ev .eyebrow{width:100%}.plan-ev .hi{color:var(--bad-fg)}
 #levelsView .plan-kv{display:none}html.embed #levelsView .plan-kv{display:grid}   /* a tile stands alone; on the page the headline and the key levels say these */
-.plan-near{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0;font-size:var(--fs-sm)}.plan-near>div{display:grid;grid-template-columns:120px 1fr 90px minmax(0,1.6fr);gap:var(--sp-3);padding:var(--sp-1) var(--sp-2)}.plan-near>div .m:nth-child(3){text-align:right;color:var(--ink3)}.plan-near .hit{color:var(--ink3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plan-near .here{background:var(--raise);border-radius:var(--r-2)}
+.plan-near{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0;font-size:var(--fs-sm)}.plan-near>div{display:grid;grid-template-columns:120px 1fr 90px minmax(0,1.6fr);gap:var(--sp-3);padding:var(--sp-1) var(--sp-2)}.plan-near>div .m:nth-child(3){text-align:right;color:var(--ink3)}.plan-near .hit{color:var(--ink3);text-align:right}.plan-near .here{background:var(--raise);border-radius:var(--r-2)}
 .chg{display:grid;gap:0;max-height:360px;overflow:auto}
 .chg-open{display:flex;flex-wrap:wrap;gap:var(--sp-1) 14px;padding:0 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font-size:var(--fs-base);color:var(--ink3)}
 .chg-open .eyebrow{width:100%}.chg-open b{color:var(--ink)}
@@ -1092,7 +1093,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 /* Quant desk (notes/prompts/quant.md §8): key numbers first; glow and motion only in the Holo look, never while idle */
 .card.fold:not(.open)>:not(.head){display:none!important}.card.fold:not(.open){min-height:0!important}.card.fold:not(.open)>.head{margin-bottom:0;padding-bottom:0;border-bottom:0}
 .card.fold>.head h2{cursor:pointer}.foldbtn{flex:none;width:20px;height:20px;padding:0;border:0;background:none;color:var(--ink2);font:600 var(--fs-md)/1 var(--mono);cursor:pointer}
-.foldbtn::before{content:"+"}.card.open>.head .foldbtn::before{content:"\2212"}html.embed .foldbtn{display:none}
+.foldbtn::before{content:"+"}.card.open>.head .foldbtn::before{content:"\2212"}html.embed .foldbtn{display:none}html.embed .card.fold>.head h2{cursor:auto}
 .qt-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-3)}
 .qt-k{min-width:0;padding:var(--sp-2) 0}
 .qt-lab{font:600 var(--fs-xs) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}

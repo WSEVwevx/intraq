@@ -168,11 +168,11 @@ window.GEX_LIBRARY = (() => {
       points: ["GEX is measured in dollars per 1% move.", "Positive net GEX: hedging leans against moves. Negative: it follows them.", "The dealer-positioning sign is a convention, not observed data."],
       example: `"Net GEX −$10B per 1%" means that if the market fell 1%, dealers would need to sell about $10 billion of underlying to stay hedged (and buy that much on a 1% rise): hedging that follows the move.`,
       gex: ["levels", "Net GEX is on the Levels page"],
-      quiz: {q: "Net GEX is strongly positive. What does the model say about dealer hedging?", choices: ["It follows moves", "It leans against moves", "It has no direction"], answer: 1, why: "With positive GEX, dealers sell into rises and buy into falls. Published studies link that to smaller moves; INTRAQ's own record is still too short to say."}}),
+      quiz: {q: "Net GEX is strongly positive. What does the model say about dealer hedging?", choices: ["It follows moves", "It leans against moves", "It has no direction"], answer: 1, why: "With positive GEX, dealers sell into rises and buy into falls. Whether that makes moves smaller is still open: INTRAQ's own record is too short to say."}}),
     L({id: "zero-gamma", chapter: "gex", title: "Zero gamma (the gamma flip)", minutes: 3,
       oneLiner: "The price at which total dealer gamma changes sign.",
       body: `<p>Gamma exposure changes as price moves. INTRAQ re-prices every option across a range of hypothetical prices and finds where the total crosses <b>zero</b>. That price is <b>zero gamma</b>, also called the gamma flip.</p>{{d:flip}}
-        <p><b>Above</b> zero gamma, dealer modeled hedging leans against moves. <b>Below</b> it, hedging follows them. Close to zero gamma the net effect is small and the model does not call a side.</p>
+        <p><b>Above</b> zero gamma, modeled dealer hedging leans against moves. <b>Below</b> it, hedging follows them. Close to zero gamma the net effect is small and the model does not call a side.</p>
         <p>The <b>σ figure</b> next to it gives the distance in expected moves. Under 0.3σ, a small move can change the regime.</p>`,
       points: ["Zero gamma is a modeled estimate, not an exchange-published level.", "Above it hedging leans against moves; below it hedging follows them.", "Near it: the regime can change quickly."],
       example: `NQ at 29,000 with zero gamma at 29,800: price is below the flip, so negative gamma applies. Back above 29,800 the model turns positive.`,
@@ -185,7 +185,7 @@ window.GEX_LIBRARY = (() => {
       points: ["Call wall: most call gamma above price.", "Put wall: most put gamma below price.", "Absolute gamma: most gamma of both kinds, sign ignored."],
       example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: the put wall is 50 points below, the call wall 350 points above.`,
       gex: ["levels", "All walls are on the Levels page"],
-      quiz: {q: "Which level does not depend on who is assumed to hold the options?", choices: ["The call wall", "The absolute gamma strike", "Zero gamma"], answer: 1, why: "It adds call and put gamma together and ignores the sign, so the dealer assumption drops out."}}),
+      quiz: {q: "Which level adds call and put gamma together?", choices: ["The call wall", "The absolute gamma strike", "Zero gamma"], answer: 1, why: "It counts all the gamma at a strike and ignores the sign, so the dealer assumption drops out."}}),
     L({id: "zero-dte", chapter: "gex", title: "0DTE options", minutes: 3,
       oneLiner: "Options that expire today: very large gamma close to price, gone at the close.",
       body: `<p>SPX, SPY, NDX and QQQ list options that expire <b>every trading day</b>. Those expiring today are <b>0DTE</b> (zero days to expiration).</p>
@@ -279,7 +279,7 @@ window.GEX_LIBRARY = (() => {
         <p>The call wall (blue line) and put wall (orange line) are drawn where they held for an hour or more; the ZG, CW and PW labels on the price axis show the current values.</p>
         <p>Use it to see how price behaved at the gamma bands earlier in the session, and how those bands shifted as positioning changed.</p>`,
       points: ["Blue = positive gamma, orange = negative, brighter = stronger.", "Each column is one snapshot in time.", "Hover anywhere for the exact value at that price and time."],
-      example: `Price turns three times under a bright blue band during the morning. One morning proves nothing: the Alpha Ledger counts every touch.`,
+      example: `Price turns three times under a bright blue band during the morning. One morning proves nothing: the Alpha Ledger counts each day's first touch.`,
       gex: ["heatmap", "Open the Heatmap"],
       quiz: {q: "What does a bright orange band mean?", choices: ["Strong positive gamma", "Strong negative gamma", "High volume"], answer: 1, why: "Orange is negative gamma, and brightness shows its size."}}),
     L({id: "index-drivers", chapter: "use", title: "Index drivers: the stocks behind NQ and ES", minutes: 3,

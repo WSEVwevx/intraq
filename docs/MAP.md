@@ -118,6 +118,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
 | `trackrecord/reactions.py` | first-touch reactions vs random strikes |
 | `trackrecord/score.py` | the plan and its grade |
+| `trackrecord/wall_slip.py` | the walls read a second way: held when price never went further through than 5% of the expected move (`studies/wall_slip/v1.json`); reads graded files, writes none |
 | `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only; a plan frozen over an hour after its 10:00 freeze is rebuilt (`late`, shared with the OCC record and the look-ahead audit) |
 | `trackrecord/occ_series.py` | the OCC estimate's own record: written on GitHub (`OccPublicRecord`, in the folder occ of branch `track-record`, hosted `trackrecord-occ.json` `pastes-occ.json`, from 25 Nov, backfilled from the archive); this PC's read-only copy from git (`OccMirror`, route `/api/trackrecord-occ`); late freezes are rebuilt |
 | `trackrecord/tradier_series.py` | the Tradier levels' own record (fix 1, 12 Dec 2026), route `/api/trackrecord-tradier`, local only: frozen from this PC or the 9:20 AM cloud capture (live when GitHub's upload time `cloud_seal` is within the live window), waits for the cloud pull (`defer`), rebuilt/backfilled apart, paired with the OCC record (`studies/tradier_vs_occ_v1.json`) |

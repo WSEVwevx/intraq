@@ -106,6 +106,30 @@ def my_counts(raw, picks, market, rebuilt):
     return c
 
 
+def my_slips(raw, picks, market, rebuilt):
+    """(held, touched) with a slip of up to 5% of the expected move allowed (studies/wall_slip/v1.json), from the plan's
+    wall and the session's extreme alone; and how far each wall was passed, in expected moves."""
+    held = touched = 0
+    past = {}
+    for (day, m), (rec, rb) in picks.items():
+        s = raw[(day, m)].get(rec) if rec else None
+        if not s or rb != rebuilt or market not in ("ALL", m) or s["status"] != "graded":
+            continue
+        p = s["plan"]
+        hi, lo, _ = official(raw, day, m, rec)
+        unit = p["em"] / 100
+        for k, sign, far in (("cw", 1, hi), ("pw", -1, lo)):
+            lv = p.get(k)
+            if not lv or sign * (lv - p["ref"]) <= 0:
+                continue
+            over = sign * (far - lv) / unit                 # percent of the expected move; below zero: stopped short
+            if over >= -5:
+                touched += 1
+                held += over <= 5 + 1e-7
+                past[(day, m, k)] = max(over, 0.0) / 100
+    return held, touched, past
+
+
 def my_levels(text):
     one = lambda k: re.search(r"(?:^|;)%s=([-\d.]+)" % k, text)
     got = [(n, float(one(k).group(1))) for n, k in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag")) if one(k)]
@@ -173,7 +197,17 @@ def compare(raw, base, ledger, pastes):
             app = {k: v or 0 for k, v in app.items()}
             if c != app:
                 bad.append(f"{key} {m}: mine {c}, app {app}")
-            print(f"{key} {m}: {c['in']} of {c['sessions']} closed inside, walls held {c['held']} of {c['touched']}, bias {c['right']} of {c['calls']}")
+            held, touched, past = my_slips(raw, picks, m, rebuilt)
+            app = (st["walls_slip"]["k"], st["walls_slip"]["n"])
+            if (held, touched) != app:
+                bad.append(f"{key} {m}: with a 5% slip mine {held} of {touched}, app {app[0]} of {app[1]}")
+            for s in ledger["sessions"] if m == "ALL" else []:
+                for k, x in (s.get("past_wall") or {}).items() if s["status"] == "graded" and s["rebuilt"] == rebuilt else []:
+                    mine = past.get((s["session"], s["market"], k))
+                    if (x is None) != (mine is None) or (x is not None and abs(x - mine) > 0.0011):
+                        bad.append(f"{s['session']} {s['market']} {k}: past the wall by {mine} of the expected move, app {x}")
+            print(f"{key} {m}: {c['in']} of {c['sessions']} closed inside, walls held {c['held']} of {c['touched']} "
+                  f"({held} with a 5% slip), bias {c['right']} of {c['calls']}")
     seen, levels = set(), 0
     for p in pastes["pastes"]:
         k = (p["session"], p["market"])

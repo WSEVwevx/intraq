@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from . import backtest, reactions, weeks
+from . import backtest, reactions, wall_slip, weeks
 from .score import MIN_SAMPLE, summarize
 from .smile_series import CREDIT
 from .tradier_series import rebuilt
@@ -157,6 +157,9 @@ class AlphaLedger:
 
     def payload(self) -> dict:
         rows = self.rows()
+        for r in rows:                                  # how far each touched wall was passed, beside the closing rule's grade
+            if r.get("plan") and r.get("outcome"):
+                r["past_wall"] = {k: None if (x := wall_slip.through(r["plan"], r["outcome"], k)) is None else round(x, 3) for k in ("cw", "pw")}
         graded = [r for r in rows if r["status"] == "graded"]
         live, late = [r for r in graded if not r["rebuilt"]], [r for r in graded if r["rebuilt"]]
         markets = sorted({r["market"] for r in rows})
@@ -167,6 +170,7 @@ class AlphaLedger:
             out = {m: summarize([s for s in ss if m in ("ALL", s["market"])]) for m in [*markets, "ALL"]}
             for m, st in out.items():               # what plain price levels hold at the walls' distances
                 st["walls_held"]["baseline"] = backtest.wall_baseline([s for s in ss if m in ("ALL", s["market"])], bt.get("markets") or {})
+                st["walls_slip"] = wall_slip.summarize([s for s in ss if m in ("ALL", s["market"])], bt.get("markets") or {})
             return out
         return {"now": self.clock().isoformat(), "series": "joined",
                 "started": min((r["session"] for r in graded), default=None),
@@ -174,7 +178,7 @@ class AlphaLedger:
                 "rules": {"touch_em": 0.05, "min_sample": MIN_SAMPLE, "order": [s for s in ORDER if s in self.records],
                           "freeze": "levels from the last calculation timestamped before 9:30 AM ET"},
                 "names": {s: NAMES[s] for s in [*self.records, *self.compare]},
-                "stats": stats(live), "stats_rebuilt": stats(late), "sources": self.by_source(rows, markets),
+                "slip_rule": wall_slip.definition(), "stats": stats(live), "stats_rebuilt": stats(late), "sources": self.by_source(rows, markets),
                 "paired": trad.paired(trad.sessions()) if trad else None,
                 "sessions": rows, "backtest": bt, "reactions": self.reaction_stats(rows)}
 

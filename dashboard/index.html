@@ -181,7 +181,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card ck-lad" data-help="cockpit" data-card="cockpit.field-ladder"><div class="head"><h2>Field ladder</h2><span class="sub" id="ckLadSub"></span></div><div id="ckLad"><div class="skeleton">Loading</div></div></section>
         <section class="card ck-chart" data-help="cockpit" data-card="cockpit.chart"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>
           <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
-        <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2><span class="sub" id="ckGauSub"></span></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
       </div>
       <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session ribbon</h2><span class="sub">click to jump, drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
       <section class="card ck-clk" data-help="clock" data-card="cockpit.charm-clock"><div class="head"><h2>Charm clock</h2><span class="sub" id="ckClkSub">model: only time passes</span></div><div id="ckClk"><div class="skeleton">Loading</div></div></section>
@@ -201,7 +201,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card" data-help="screener" data-card="screener.drivers">
         <div class="head"><h2>Drivers</h2><span class="sub" id="scrSub"></span></div>
         <div class="scr-wrap"><table class="scr-table drv-table"><thead><tr id="drvHead"></tr></thead><tbody id="drvRows"><tr><td colspan="9"><div class="skeleton">Loading</div></td></tr></tbody></table></div>
-        <div class="expl">Not trading advice.<span class="note"> Index pts = the stock's index weight × its move in the latest session (today's once the cash session opens) × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings dates from Robinhood and Nasdaq.com ("est.": the company has not confirmed the date yet).</span></div>
+        <div class="expl">Prices from Yahoo, delayed. Not trading advice.<span class="note"> Index pts = the stock's index weight × its move in the latest session (today's once the cash session opens) × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings dates from Robinhood and Nasdaq.com ("est.": the company has not confirmed the date yet).</span></div>
       </section>
     </div>
 
@@ -255,7 +255,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card mt-3" data-help="positioning" id="cotCard" hidden data-card="bias.positioning">
         <div class="head"><h2>Big trader positioning</h2><span class="spacer"></span><span class="sub" id="cotSub"></span></div>
         <div id="cotBody" class="ox-auto"></div>
-        <div class="expl">CFTC weekly report: Tuesday's positions, out on Friday. Background, not part of the bias.</div>
+        <div class="expl">CFTC weekly report: Tuesday's positions, out on Friday; rank within 3 years. Background, not part of the bias.</div>
       </section>
     </div>
 
@@ -273,7 +273,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Scorecard</h2><span class="sub" id="trkScoreSub"></span></div>
         <div id="trkScore"></div>
       </section>
-      <div class="grid2 eq mt-3">
+      <div class="grid2 mt-3">
       <section class="card" data-help="track_reactions" data-card="track.reactions">
         <div class="head"><h2>How price reacted at each level</h2><span class="sub" id="trkRxSub"></span><span class="spacer"></span>
           <div class="filters" id="trkRxH" role="tablist" aria-label="Minutes after the touch"></div></div>
