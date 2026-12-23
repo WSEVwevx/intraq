@@ -238,6 +238,21 @@ class WhenThingsFail(unittest.TestCase):
                 self.assertEqual(b.errors[n:], [])
                 self.assertEqual(b.js(blank), [])
 
+    def test_no_page_throws_before_the_first_levels_or_with_one_market_missing(self):
+        """23 Dec 2026: the Cockpit threw in the minute before the first calculation, seen only on a full day's replay."""
+        for gone in ("true", "x.market === 'ES'"):
+            with self.subTest(gone):
+                b = open_page(MAIN)
+                b.js(f"(window.asked = window.fetch, window.fetch = async u => {{ const r = await asked(u); if(!String(u).startsWith('/api/all')) return r; "
+                     f"const d = await r.json(); for(const x of d.workers) if({gone}) x.result = null; return new Response(JSON.stringify(d), {{status: 200}}); }}, load().then(() => true))")
+                n = len(b.errors)
+                for m in ("NQ", "ES"):
+                    b.js(f"setMarket('{m}'), true")
+                    for p in PAGES[:-1]:
+                        go(b, p)
+                        b.js("render(), true")
+                self.assertEqual(b.errors[n:], [])
+
     def test_a_failed_refresh_keeps_the_good_copy_and_says_so(self):
         b = open_page(MAIN)
         go(b, "news")
