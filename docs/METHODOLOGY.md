@@ -711,6 +711,16 @@ compared, never joined. First-touch reactions and the Edge tests use every sessi
 touches from the raw files with its own code; every number must be equal (21 Dec 2026: 82 graded plans, 66 pastes,
 564 levels, all equal).
 
+### Walls held with a small slip (`trackrecord/wall_slip.py`, `studies/wall_slip/v1.json`, 23 Dec 2026)
+A second reading of the same graded files, shown beside the closing rule and never in place of it. A wall is touched as the
+closing rule counts it (the session's high or low came within `0.05 em` of it, or went past it). `through = max(0, high - wall)
+/ em` for a call wall, `max(0, wall - low) / em` for a put wall, over the whole cash session. Held: touched and `through <=
+0.05`. So a wall price had already passed at the open is broken, and a close back on the plan's side does not save it.
+The comparison is plain price levels under the same rule: the index's daily history since 1990 (S&P 500, VIX) and 2001
+(Nasdaq-100, VXN), levels every 0.25 expected moves from the previous close, each touched wall against the nearest one in its
+own market. The plan's `em` does not cover the same hours in every source (section 12), so 5% of it is not the same yardstick
+in every plan. Recounted by `tools/verify_alpha.py` (the walls) and `tools/verify_track.py` (the plain levels).
+
 ### Backtesting studies (website: Alpha Ledger, Edge tests; `gexpro/studies.py`)
 
 They run on the joined record. Its sessions come from more than one chain; the Verdict card shows how many from each.

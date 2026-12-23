@@ -8,12 +8,12 @@ JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").r
 
 class TickerRegime(unittest.TestCase):
     def test_the_three_states(self):
-        self.assertIn('const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR REGIME"}[s.regime] || "-";', JS)
+        self.assertIn('const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR"}[s.regime] || "-";', JS)
         self.assertIn('INDETERMINATE:["No clear regime","~","var(--ink3)"', JS)
         self.assertIn('INDETERMINATE: "no clear regime"})[r]', JS)            # regWord: every other place
         # the Cockpit's two-market view said "+γ" in blue for a market with no clear regime (fixed 23 Dec 2026)
         self.assertNotIn('=== "NEGATIVE" ? "−γ" : "+γ"', JS)
-        self.assertNotRegex(JS, r'"Balanced"|balanced gamma|~GAMMA')
+        self.assertNotRegex(JS.replace("(in )?balanced gamma", ""), r'"Balanced"|balanced gamma|~GAMMA')   # a saved brief's old word, replaced as it is drawn
 
     def test_flip_means_only_the_0dte_flip(self):
         self.assertNotIn('INDETERMINATE: "FLIP"', JS)

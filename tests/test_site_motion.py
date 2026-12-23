@@ -194,7 +194,7 @@ class TestBiasPage(unittest.TestCase):
                 + ck + "\nconsole.log(JSON.stringify(zones.map(z => [z[2], z[3]])))")
         self.assertEqual(json.loads(subprocess.run(["node", "-e", run0], capture_output=True, encoding="utf-8", check=True).stdout),
                          [["Above C1 110", "positive gamma, past C1"],
-                          ["ZG 100 – C1 110", "positive gamma: hedging leans against moves"], ["Below ZG 100", "negative gamma, past P1"]])
+                          ["ZG 100 – C1 110", "positive gamma: modeled hedging leans against moves"], ["Below ZG 100", "negative gamma, past P1"]])
 
     def test_the_reference_price_says_when_it_is_from(self):
         """The reference price shows its own time (ref_time), so the 16:00 print never reads as a live quote."""
@@ -233,9 +233,9 @@ class TestBiasPage(unittest.TestCase):
         """Today's plan: the Regime row counts every expiry, the zones use the first expiry's flip; on 2026-11-19 NQ read
         "negative gamma" with price in a "positive gamma" zone. The zones now say 0DTE and the note says which is which."""
         self.assertIn('g0 = lv.flip != null ? "0DTE " : ""', JS)
-        self.assertIn("`positive ${g0}gamma: hedging leans against moves`", JS)
+        self.assertIn("`positive ${g0}gamma: modeled hedging leans against moves`", JS)
         self.assertIn("`negative ${g0}gamma: hedging follows moves`", JS)
-        self.assertIn("the regime counts every expiry.", JS)
+        self.assertIn("Zones: first expiry. Regime: every expiry.", JS)
 
     def test_a_gap_in_the_replay_is_not_an_alarm(self):
         self.assertNotRegex(CSS, r"\.rp-marks s\{[^}]*(gradient|warn)")

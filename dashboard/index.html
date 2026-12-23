@@ -273,22 +273,24 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Scorecard</h2><span class="sub" id="trkScoreSub"></span></div>
         <div id="trkScore"></div>
       </section>
-      <div class="grid2 mt-3">
+      <div class="grid2 eq mt-3">
       <section class="card" data-help="track_reactions" data-card="track.reactions">
         <div class="head"><h2>How price reacted at each level</h2><span class="sub" id="trkRxSub"></span><span class="spacer"></span>
           <div class="filters" id="trkRxH" role="tablist" aria-label="Minutes after the touch"></div></div>
         <div class="expl note">The first time price traded to each level after the 9:30 AM open: did it bounce, break or stall? Next to each rate, what random strikes the same distance away did on other days. Hover a rate for its 95% range.</div>
         <div id="trkRx"></div>
       </section>
+      <div class="stack">
       <section class="card" data-help="track_split" data-card="track.where">
         <div class="head"><h2>Where it worked</h2><span class="sub" id="trkSplitSub"></span></div>
         <div id="trkSplit"></div>
       </section>
-      </div>
-      <section class="card mt-3" data-help="track_moves" data-card="track.moves">
+      <section class="card" data-help="track_moves" data-card="track.moves">
         <div class="head"><h2>Daily move vs the expected band</h2><span class="sub" id="trkMoveSub"></span></div>
         <div class="chartwrap" id="trkMoveWrap"><svg id="trkMove" role="img" aria-label="Each session's move from the plan price, in expected moves, against the plus and minus one band"></svg><div class="tip" id="trkMoveTip"></div></div>
       </section>
+      </div>
+      </div>
       <section class="card fold mt-3" data-help="track_sources" data-card="track.sources">
         <div class="head"><h2>Where the plans come from</h2><span class="sub" id="trkSrcSub"></span></div>
         <div id="trkSrc"></div>

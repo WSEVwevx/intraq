@@ -547,7 +547,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 /* Levels page: today's plan and the change feed */
 .plan-row{margin-top:var(--sp-3)}
 /* cards side by side end on one line (sweep L8, 13 Dec 2026: the Plan card 588 px beside a 435 px Level map); content stays at the top */
-.grid2.eq{align-items:stretch}
+.grid2.eq{align-items:stretch}.grid2.eq>.stack{grid-template-rows:auto 1fr;min-width:0}
 /* small layout helpers (instead of inline styles): spacing on the 4 px scale, legend swatches by meaning */
 .mt-2{margin-top:var(--sp-2)}.mt-3{margin-top:var(--sp-3)}.mb-0{margin-bottom:0}.mb-2{margin-bottom:var(--sp-2)}.ml-2{margin-left:var(--sp-2)}.px-4{padding-left:var(--sp-4);padding-right:var(--sp-4)}.ox-auto{overflow-x:auto}
 .acc-pos{--accent:var(--pos)}
@@ -785,7 +785,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .ld-lv{display:flex;gap:3px;justify-content:flex-end;overflow:hidden;white-space:nowrap}
 .ld-chip{font:700 var(--fs-xs) var(--mono);padding:1px 5px;border-radius:var(--r-2);border:1px solid currentColor;line-height:1.35}
 .ld-chip.pos{color:var(--pos)}.ld-chip.neg{color:var(--neg)}.ld-chip.zg{color:var(--zg)}.ld-chip.ag{color:var(--oi)}.ld-chip.em{color:var(--em)}
-.ld-pxr{background:var(--panel2)}#ldPrice>.eyebrow{padding-right:28px}
+.ld-pxr{background:var(--panel2)}#ldPrice>.eyebrow{padding-right:var(--sp-7)}
 .ld-chip.px{color:var(--page);background:var(--ink);border-color:var(--ink)}
 .ld-tip{white-space:normal;max-width:360px}
 .ld-side{display:grid;gap:var(--sp-3)}

@@ -74,8 +74,8 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[606,606,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,242,886,456],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[246,588,354,224,221],trackView:[348,545,706,706,300,52,720,312,395,395,322],backtestView:[239,262,618,618,215,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[260,121,110],quantView:[188,253,307,428,52,52,52,52,52,52]},
-  narrow: {sandboxView:[102],levelsView:[561,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,878,878,428],heatmapView:[849],cockpitView:[465,0,429,614,151,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,603,474,286,213],trackView:[483,672,487,266,320,71,712,394,360,360,324],backtestView:[398,264,501,610,224,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[449,113,138],quantView:[290,404,523,455,71,44,44,44,44,71]}};
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[643,643,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,159,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224,221],trackView:[329,596,706,301,394,52,720,312,395,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[260,121,110],quantView:[188,253,307,428,52,52,52,52,52,52]},
+  narrow: {sandboxView:[102],levelsView:[597,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286,213],trackView:[464,778,487,266,320,71,712,394,360,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[449,113,138],quantView:[290,404,496,455,71,44,44,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -883,7 +883,6 @@ $("mcRun").onclick = async () => {
 function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.round((Date.parse(new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"})) - Date.parse(new Date(iso).toLocaleDateString("en-CA", {timeZone: "America/New_York"}))) / 864e5)} days ago`; }
 
 function render(){
-  if(!data) return;                                      // a key pressed before the first answer
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
   const ws = data.workers, markets = [...new Set(ws.map(w => w.market))];
   if(!markets.includes(market)) market = markets[0];
@@ -5374,7 +5373,7 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden && Dat
 if(TILE) window.tileWake = () => { tickClock(); if(Date.now() - lastPull > 30000) refreshAll(); };     // the Sandbox is on screen again
 setInterval(loadQuotes, STATIC ? 5 * 60 * 1000 : 60 * 1000);   // the hosted copy refreshes with each site build
 setInterval(load, STATIC ? 60000 : 20000);
-{ const draw = render; render = function(){ draw(); showChanges(); settle(); }; }      // every render: what changed, then the heights
+{ const draw = render; render = function(){ if(!data) return; draw(); showChanges(); settle(); }; }      // every render: what changed, then the heights
 setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself re-fetches at most every 5 min
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current
