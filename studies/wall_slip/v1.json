@@ -1,0 +1,17 @@
+{
+ "study": "wall_slip",
+ "version": 1,
+ "written": "2026-12-23, before any result under this rule was computed. The rule is the owner's answer of 22 Dec 2026: a small slip is fine, up to 5% of the day's expected move through the level; more is broken",
+ "question": "How often did a wall hold when price reached it, if a small slip through it is allowed and a larger one is a break even when price comes back by the close?",
+ "inputs": "every graded session of the Alpha Ledger: the plan frozen before 9:30 AM ET (price, expected move, call wall, put wall) and the cash session's high and low, all already saved. Nothing is regraded or rewritten: this is a second reading of the same files",
+ "rule": {
+  "wall": "the call wall when it is above the plan's price, the put wall when it is below (as the closing rule counts them)",
+  "touched": "the session's high (call wall) or low (put wall) came within 0.05 x expected move of the wall, or went past it (the closing rule's own touch)",
+  "through": "how far the session's high or low went past the wall, in expected moves; 0 when it stopped short",
+  "held": "touched, and through <= 0.05. Otherwise broken. The whole cash session counts, so a wall price had already passed at the open is broken"
+ },
+ "baseline": "plain price levels under the same rule: over the index's daily history, levels at each 0.25 expected moves from the previous close (to 3.0), touched and held by that day's high and low. Each touched wall is compared with the grid level nearest its distance, in its own market, as the closing rule's baseline is",
+ "shown": "held of touched, its 95% Wilson range and the baseline, live plans only; rebuilt plans apart; beside the closing rule, which stays the headline. Fewer than 20 touches: no verdict",
+ "known_before": "under the closing rule 16 of 43 live touches held to 22 Dec 2026, and 18 of the first 42 had opened past the wall; plain levels 48%",
+ "limits": "a proxy band (VIX or VXN) sizes the history's levels; the cash session's extremes are official index highs and lows, not futures"
+}

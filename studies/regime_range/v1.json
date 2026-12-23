@@ -1,0 +1,18 @@
+{
+ "study": "regime_range",
+ "version": 1,
+ "status": "registered, not run. It runs once, when both groups have their sessions",
+ "written": "2026-12-23, before any of the sessions it will use",
+ "question": "Does the gamma regime frozen before 9:30 AM ET say anything about how far the cash session will range?",
+ "sessions": "live Alpha Ledger plans of sessions from 2026-12-28 on only (every earlier one has been looked at), NQ and ES each on its own; early closes and sessions without a graded high and low left out and counted",
+ "groups": {"positive": "plan regime POSITIVE", "negative": "plan regime NEGATIVE", "left_out": "INDETERMINATE: no clear regime, counted, not tested"},
+ "outcome": "one: (cash session high - low) / the expected move frozen with the plan. No other outcome is tested",
+ "test": {
+  "statistic": "median of the negative group minus median of the positive group",
+  "null": "the regime labels carry nothing: 10,000 random relabelings of whole sessions, seed 20261223, one-sided (the model says negative ranges wider)",
+  "pass": "p < 0.025 in a market (two markets, Bonferroni at 5%)"
+ },
+ "minimum": "20 sessions in each group of that market. Until then the page may show the counts, never a rate or a verdict",
+ "drift": "the expected move is itself wider in stormy weeks, so the ratio, not points, is the outcome; the median volatility index of each group is reported beside the verdict",
+ "limits": "a pass says the label sorts days by range. It does not say dealers caused it, and it says nothing about direction"
+}
