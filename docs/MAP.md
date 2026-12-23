@@ -83,7 +83,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 ### feeds
 | File | Owns |
 |---|---|
-| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning` `/api/macro`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` `macro.json` |
+| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/macro`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `macro.json` |
 | `feeds/auctions.py` | Treasury coupon auctions: next ones, last result against its 6-auction average |
 | `feeds/drivers.py` | Screener: the stocks that move NQ and ES; earnings dates from Robinhood and Nasdaq.com merged by `merge_earnings` ("est." until the company confirms); `HONEST`, the User-Agent every api.nasdaq.com request sends |
 | `feeds/fed.py` | FOMC meetings, blackout, last speech and release, this week's speakers |

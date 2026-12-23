@@ -70,7 +70,7 @@ def main() -> int:
     pairs = [("all.json", "/api/all", {}), ("news.json", "/api/news", {}), ("posts.json", "/api/posts", {}),
              ("indicator.json", "/api/indicator", {}), ("briefings.json", "/api/briefings", {}),
              ("trackrecord.json", "/api/trackrecord", {}), ("quotes.json", "/api/quotes", {}),
-             ("positioning.json", "/api/positioning", {}), ("sources.json", "/api/sources", {}),
+             ("sources.json", "/api/sources", {}),
              ("pastes.json", "/api/pastes", {}), ("alpha-ledger.json", "/api/alpha-ledger", {}),
              ("alpha-pastes.json", "/api/alpha-pastes", {}), ("screener.json", "/api/screener", {})]
     pairs += [(f"heatmap-{m}-{tf}.json", "/api/heatmap", {"market": m, "tf": tf}) for m in ("NQ", "ES") for tf in RANGE]

@@ -331,7 +331,7 @@ class BrokenOnPurpose(unittest.TestCase):
 
     def test_a_card_that_quietly_draws_nothing_is_noticed(self):
         for fn, page, part in (("renderLevelMap", "levels", "levels.level-map is still loading"), ("renderMaxPain", "levels", "#maxpain is empty"),
-                               ("renderExpiry", "levels", "#byExpiry is empty"), ("renderCot", "bias", "#cotBody is empty")):
+                               ("renderExpiry", "levels", "#byExpiry is empty"), ("renderFlow", "quant", "quant.flow is still loading")):
             with self.subTest(fn):
                 b = self.broken(self.first_line(fn, " return;"))
                 b.wait(STARTED)
