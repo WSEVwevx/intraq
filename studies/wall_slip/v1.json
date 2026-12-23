@@ -13,5 +13,5 @@
  "baseline": "plain price levels under the same rule: over the index's daily history, levels at each 0.25 expected moves from the previous close (to 3.0), touched and held by that day's high and low. Each touched wall is compared with the grid level nearest its distance, in its own market, as the closing rule's baseline is",
  "shown": "held of touched, its 95% Wilson range and the baseline, live plans only; rebuilt plans apart; beside the closing rule, which stays the headline. Fewer than 20 touches: no verdict",
  "known_before": "under the closing rule 16 of 43 live touches held to 22 Dec 2026, and 18 of the first 42 had opened past the wall; plain levels 48%",
- "limits": "a proxy band (VIX or VXN) sizes the history's levels; the cash session's extremes are official index highs and lows, not futures"
+ "limits": "the plan's expected move does not cover the same hours in every source (rest of the day, a calendar day or a weekend), so 5% of it is not the same yardstick in every plan; a proxy band (VIX or VXN) sizes the history's levels; the cash session's extremes are official index highs and lows, not futures"
 }
