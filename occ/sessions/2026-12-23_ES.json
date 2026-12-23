@@ -1,0 +1,28 @@
+{
+ "session": "2026-12-23",
+ "market": "ES",
+ "status": "pending",
+ "plan": {
+  "session": "2026-12-23",
+  "market": "ES",
+  "underlying": "SPX",
+  "asof": "2026-12-23T14:27:03.073769+00:00",
+  "frozen_at": "2026-12-23T15:00:50.311782+00:00",
+  "ref": 7318.07,
+  "em": 57.12,
+  "em_iv": 0.1239,
+  "regime": "POSITIVE",
+  "net": 23496593106.0,
+  "zg": 7286.97,
+  "cw": 7400.0,
+  "pw": 7000.0,
+  "ag": 7000.0,
+  "bias": "Neutral",
+  "confidence": "Low",
+  "day_type": "Range / mean reversion",
+  "side": "positive",
+  "target": 7318.07,
+  "chain": "occ+vix"
+ },
+ "outcome": null
+}
