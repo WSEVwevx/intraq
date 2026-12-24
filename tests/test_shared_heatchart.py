@@ -28,12 +28,25 @@ class SharedHeatChart(unittest.TestCase):
         # 23 Dec 2026: with a slow load, ES's candles and level tags stood beside NQ's ladder, and a click on "Levels"
         # titled ES's chart "NQ futures"
         fn = lambda n: JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0]
-        for name, hold in (("loadHeatmap", "if(hm && hm._key !== want){ HMC.hold("), ("loadCockpit", "if(ckHm && ckHm._key !== want) CKC.hold(")):
+        for name, hold in (("loadHeatmap", "if(hm && hm._key !== want){ HMC.hold("), ("ckFetch", "if(ckHm && ckHm._key !== want) CKC.hold(")):
             self.assertLess(fn(name).index(hold), fn(name).index("await okJson("), name)
         self.assertLess(fn("renderHeatmap").index("hm._key !== market + hmTf"), fn("renderHeatmap").index("HMC.draw()"))
         self.assertIn('el.classList.remove("hm-wait");', fn("heatChart"))
         css = (pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
         self.assertIn(".hm-wait>:not(.hm-msg){visibility:hidden}", css)
+
+    def test_a_page_draws_only_itself(self):
+        # 24 Dec 2026: every switch and update of any page also drew the hidden Levels page (0.1 to 0.2 s), and opening the
+        # Cockpit drew it twice and fetched its chart twice
+        fn = lambda n: JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0]
+        block = fn("render").split('if(page === "levels"){', 1)[1].split("\n  }\n", 1)[0]
+        for name in ("renderHero", "renderPlan", "renderLevelMap", "renderLadder", "renderChart", "renderMaxPain", "renderStats", "renderExpiry"):
+            self.assertEqual((fn("render").count(name + "("), block.count(name + "(")), (1, 1), name)
+        self.assertIn('if(page !== "levels") return;', fn("renderLevelHistory"))
+        self.assertIn("  loadLevelHistory();\n", fn("render").split('if(page === "levels"){', 1)[0])          # Bias and Briefings read the record it loads
+        self.assertEqual(fn("ckFetch").count("await okJson("), 1)
+        self.assertIn("ckAsked !== market", fn("render"))
+        self.assertNotIn("renderCockpit()", fn("loadCockpit"))
 
     def test_the_heat_reads_its_owner_settings(self):
         prim = JS.split("class HeatPrimitive {", 1)[1].split("\n}\n", 1)[0]

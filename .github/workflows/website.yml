@@ -108,7 +108,13 @@ jobs:
           git add -A
           if git diff --cached --quiet; then echo "track record unchanged"; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Track record $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q origin track-record
+          if git push -q origin track-record; then exit 0; fi
+          # two builds can run at once (their own lanes): the slower one's save is refused, and that threw its whole
+          # deploy away (24 Dec 2026). If the other build saved first, go on: the next build starts from that record and
+          # adds only what is still missing. Any other refusal still stops here.
+          git fetch -q origin track-record
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then echo "::error::the track record was not saved"; exit 1; fi
+          echo "::notice::another build saved the track record first; this one's copy is not kept"
       - uses: actions/cache/save@v4
         if: always()
         with:

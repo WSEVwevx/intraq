@@ -90,6 +90,10 @@ pull request on GitHub (WSEVwevx/intraq).
   last word, not a warning printed after it. (#394)
 - The math check after every close now also compares what every page shows with the Cockpit, and recounts the day's live futures prices:
   19 parts. (#395)
+- Pages open faster: a page no longer also draws the hidden Levels page, the Cockpit draws and fetches its chart once when
+  it opens, and numbers and times are written with one kept formatter (the same text, 42,073 values compared) (#396).
+- The hosted site: when two builds save the track record at once, the slower one still goes live instead of losing its
+  deploy; its record is left as the other build saved it (#396).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

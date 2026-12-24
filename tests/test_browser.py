@@ -153,15 +153,23 @@ class Numbers(unittest.TestCase):
         b.wait(f"{read}[0] !== {json.dumps(price)}", what="the new price")
 
     def test_a_sandbox_tile_shows_the_same_number_as_its_page(self):
+        # a card is added for both markets: each tile against its own market's page (reading whichever tile drew first
+        # compared ES with NQ when ES won, 24 Dec 2026)
         b = open_page(MAIN)
-        go(b, "levels")
-        want = number(b.js("document.querySelector('#planCard').textContent.split('Price')[1]"))
+        want = {}
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            go(b, "levels")
+            want[m] = number(b.js("document.querySelector('#planCard .plan-kv b.m').textContent"))
+        self.assertNotEqual(want["NQ"], want["ES"])
         go(b, "sandbox")
         b.js("sbxAdd('levels.plan'), true")
-        text = b.wait("(() => { for(const f of document.querySelectorAll('#sbxGrid iframe')){ if(!f.src.includes('levels.plan')) continue; const c = "
-                      "f.contentDocument && f.contentDocument.querySelector('#planCard'); if(c && c.textContent.includes('Price')) return c.textContent; } })()",
-                      15, "the tile to draw")
-        self.assertEqual(number(text.split("Price")[1]), want)
+        for m in want:
+            text = b.wait("(() => { for(const f of document.querySelectorAll('#sbxGrid iframe')){ const q = new URL(f.src).searchParams; "
+                          f"if(q.get('embed') !== 'levels.plan' || q.get('m') !== '{m}') continue; "
+                          "const c = f.contentDocument && f.contentDocument.querySelector('#planCard .plan-kv b.m'); if(c) return c.textContent; } })()",
+                          15, f"the {m} tile to draw")
+            self.assertEqual(number(text), want[m], m)
 
 
 class WhenThingsFail(unittest.TestCase):

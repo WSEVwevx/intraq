@@ -1,8 +1,10 @@
 """cloud.yml (1.0 A4): GitHub as the database once the public site stops. Its slot gate is run here at chosen times
 (EST, EDT, an early close, a holiday), and the overlap guard is held: nothing is pushed until CLOUD_WRITES=1."""
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -130,6 +132,61 @@ class Workflow(unittest.TestCase):
                      "FREEZE_AFTER"):
             self.assertIn(name, src)
         self.assertFalse(re.search(r"time\(\d", src))
+
+
+class TwoSitesAtOnce(unittest.TestCase):
+    """website.yml's "Save the track record", run for real in git: 24 Dec 2026, two builds saved at once and the refused one lost its deploy."""
+
+    def setUp(self):
+        self.bash = shutil.which("bash")
+        if not self.bash or "system32" in self.bash.lower():         # Windows' own bash.exe is WSL's
+            self.skipTest("no bash")
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.top = Path(tmp.name)
+        self.git("init", "-q", "--bare", "-b", "track-record", "origin.git")
+        self.git("clone", "-q", "origin.git", "seed")
+        self.git("switch", "-q", "-c", "track-record", at="seed")
+        self.commit("seed", "a.json")
+        self.git("push", "-q", "origin", "track-record", at="seed")
+        self.git("clone", "-q", "origin.git", "run/.track")
+
+    def git(self, *a, at="."):
+        return subprocess.run(["git", *a], cwd=self.top / at, capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, at, name):
+        (self.top / at / name).write_text(at, encoding="utf-8")
+        self.git("add", "-A", at=at)
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", name, at=at)
+
+    def save(self):
+        yml = (ROOT / ".github" / "workflows" / "website.yml").read_text(encoding="utf-8")
+        step = yml.split("- name: Save the track record", 1)[1].split("run: |\n", 1)[1].split("\n      - ", 1)[0]
+        (self.top / "run" / ".track" / "today.json").write_text("this build", encoding="utf-8")
+        script = "\n".join(l[10:] for l in step.splitlines())
+        return subprocess.run([self.bash, "-e", "-c", script], cwd=self.top / "run", capture_output=True, text=True)
+
+    def test_alone_it_saves(self):
+        r = self.save()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("today.json", self.git("ls-tree", "--name-only", "track-record", at="origin.git"))
+
+    def test_behind_another_build_it_goes_on_and_changes_nothing(self):
+        self.commit("seed", "other.json")
+        self.git("push", "-q", "origin", "track-record", at="seed")
+        tip = self.git("rev-parse", "track-record", at="origin.git")
+        r = self.save()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("another build saved", r.stdout)
+        self.assertEqual(self.git("rev-parse", "track-record", at="origin.git"), tip)
+
+    def test_any_other_refusal_stops_the_build(self):
+        hook = self.top / "origin.git" / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+        hook.chmod(0o755)
+        r = self.save()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not saved", r.stdout)
 
 
 if __name__ == "__main__":
