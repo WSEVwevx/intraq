@@ -12,7 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from gexpro import tradier_tape as tt
+from gexpro import flow_study as F, tradier_tape as tt
+from gexsys import marketcal
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.base import ProviderError
 from tests.test_tradier import CLEAN
@@ -28,7 +29,7 @@ def opt(sym, root, vol):
 
 class FakeTape:
     def __init__(self, fail=()):
-        self.calls, self.fail, self.gone = [], set(fail), set()
+        self.calls, self.fail, self.gone, self.most = [], set(fail), set(), None
 
     def __call__(self, req, timeout=None):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
@@ -41,7 +42,15 @@ class FakeTape:
         n = int(q["symbol"][-1])                    # the test symbols end in their volume's tick count
         data = [{"time": "2026-12-04T15:00:00", "timestamp": 1796396400000 + i, "price": 1.0, "volume": 2}
                 for i in range(n)]
-        body = {"series": {"data": data if n != 1 else data[0]}}  # one tick comes as an object, not a list
+        if self.most is not None:                     # one trade an hour from 09:30 ET; an answer over `most` is refused
+            a, b = (datetime.strptime(q[k], "%Y-%m-%d %H:%M").replace(tzinfo=marketcal.NY).timestamp() for k in ("start", "end"))
+            t0 = datetime(2026, 12, 4, 9, 30, tzinfo=marketcal.NY).timestamp()
+            data = [{"timestamp": int(1000 * (t0 + 3600 * i)), "price": 1.0 + i, "volume": 2} for i in range(n) if a <= t0 + 3600 * i < b]
+            if len(data) > self.most:                 # Tradier's own words, 24 Dec 2026
+                raise urllib.error.HTTPError(req.full_url, 502, "x", {}, io.BytesIO(
+                    b'{"fault":{"faultstring":"Body buffer overflow","detail":{"errorcode":"protocol.http.TooBigBody"}}}'))
+            n = len(data)
+        body = {"series": {"data": data if n != 1 else data[0]} if n else None}  # one tick comes as an object, not a list
         return io.BytesIO(json.dumps(body).encode())
 
 
@@ -111,7 +120,7 @@ class Fetch(Base):
         self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])
         self.assertEqual(day["done"]["QQQ261207C1"], [1, 2, 2])         # a single tick, given as an object
         self.assertEqual(day["done"]["NDXP261207C3"], [3, 6, 7])        # a mismatch the check must count
-        self.assertEqual(day["check"], {"n": 3, "failed": 0, "gone": 0, "equal": 2, "share": 0.6667, "ticks": 6})
+        self.assertEqual(day["check"], {"n": 3, "failed": 0, "gone": 0, "equal": 2, "lost": 0.0, "share": 0.6667, "ticks": 6})
         self.assertEqual(st["days"]["2026-12-03"]["status"], "no chain")    # the PC saved nothing that day
         saved = [tradier_raw.read(f)[0] for f in (self.tmp / "tradier_raw").rglob("*.gz")]
         self.assertEqual(sum(h["path"] == "/markets/timesales" for h in saved), 3)
@@ -326,6 +335,59 @@ class KeepsTheAppUp(Base):
             self.assertFalse(self.tape.busy())                              # Mon 10:00 ET: quiet
 
 
+class TooBig(Base):
+    """24 Dec 2026: Tradier refuses an answer over about 88,000 trades, so every night the tape lost the day's most traded
+    contracts (17% of that day's volume, 26% on 21 Dec) and Data health stayed green."""
+    BIG = "NDXP261207C3"
+
+    def test_a_contract_too_big_for_one_answer_is_fetched_in_parts(self):
+        self.fake.most = 2                                        # the day's 3 trades do not fit in one answer
+        self.assertEqual(self.tape._fetch(self.BIG, "NDX", date(2026, 12, 4), 7), [3, 6, 7])
+        asked = [(c["start"], c["end"]) for c in self.fake.calls]
+        self.assertEqual(asked[0], ("2026-12-03 20:15", "2026-12-04 23:59"))
+        self.assertEqual(asked[1][0], asked[0][0])
+        self.assertEqual(asked[-1][1], asked[0][1])
+        folder = next(f for f in (self.tmp / "tradier_raw" / "NDX").iterdir() if f.name != f"{FRI:%Y%m%d}")
+        folder.rename(folder.with_name("20261207"))              # saved under the test's own day: the night after, as in the app
+        got = F.read_day(self.tmp / "tradier_raw", "NDX", date(2026, 12, 4), datetime(2026, 12, 5, tzinfo=timezone.utc))["ticks"]
+        self.assertEqual([p for _, p, _ in got[self.BIG]], [1.0, 2.0, 3.0])           # joined, in time order, none twice
+
+    def test_no_part_starts_in_the_future(self):
+        """Tradier answers "start: must be before <now>": the fourth contract of 24 Dec failed that way at 3:26 PM ET."""
+        self.fake.most = 1
+        now = datetime(2026, 12, 4, 16, 45, tzinfo=marketcal.NY)
+        self.assertEqual(self.make(now.timestamp)._fetch(self.BIG, "NDX", date(2026, 12, 4), 7)[:2], [3, 6])
+        self.assertTrue(all(c["start"] < now.strftime("%Y-%m-%d %H:%M") for c in self.fake.calls))
+
+    def test_parts_that_do_not_cover_the_day_are_not_read_as_the_day(self):
+        own = {("a", "c"): [1], ("c", "e"): [2], ("a", "b"): [3]}
+        self.assertEqual(sorted(F.join_parts(own, "a", "e")), [1, 2])
+        self.assertEqual(sorted(F.join_parts({("a", "d"): [9], ("a", "b"): [1], ("b", "e"): [2]}, "a", "e")), [1, 2])      # a try that stopped half way
+        self.assertIsNone(F.join_parts({("a", "c"): [1]}, "a", "e"))
+        self.assertIsNone(F.join_parts({("c", "e"): [1]}, "a", "e"))
+
+    def test_an_older_days_failed_contracts_are_asked_for_once_more(self):
+        self.fake.fail = {self.BIG}
+        for _ in range(tt.TRIES):
+            self.tape.run_once(SUN)
+        day = self.tape.state["days"]["2026-12-04"]
+        self.assertEqual((day["status"], day["check"]["failed"], day["check"]["lost"]), ("done", 1, round(7 / 13, 4)))
+        self.tape.started = True
+        self.assertIn("trades lost: 2026-12-04 1 contracts, 54% of the day's volume", self.tape.sources()[0]["note"])
+        del day["split"]                                          # as a day fetched before the fix
+        self.fake.fail = set()
+        self.tape.run_once(SUN)
+        self.assertEqual((day["status"], day["check"]["failed"], day["done"][self.BIG][0]), ("done", 0, 3))
+        n = len(self.fake.calls)
+        self.tape.run_once(SUN)
+        self.assertEqual(len(self.fake.calls), n)                 # once: nothing left to ask
+
+    def test_an_answer_that_could_not_be_saved_is_not_fetched(self):
+        with mock.patch.object(tradier_raw.RawStore, "save", return_value=None):
+            with self.assertRaises(tt.ProviderError):
+                self.tape._fetch(self.BIG, "NDX", date(2026, 12, 4), 7)
+
+
 class Health(Base):
     def test_row(self):
         self.assertEqual(self.tape.sources(), [])
@@ -377,7 +439,7 @@ class Expired(Base):
         day = st["days"]["2026-12-04"]
         self.assertEqual(day["status"], "done")
         self.assertEqual(day["gone"], 3)
-        self.assertEqual(day["check"], {"n": 0, "failed": 0, "gone": 3, "equal": 0, "share": None, "ticks": 0})
+        self.assertEqual(day["check"], {"n": 0, "failed": 0, "gone": 3, "equal": 0, "lost": 1.0, "share": None, "ticks": 0})
         self.assertEqual(len(self.fake.calls), 3)                         # one call each, no retries
         self.assertNotIn("fail", day)
 
