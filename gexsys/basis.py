@@ -44,6 +44,7 @@ MAX_LAG = timedelta(hours=1)     # bars ending more than this before the last se
 # contract sits 0.65% or more away (roll-week fix, the owner's 0.4%)
 MAX_MODEL_GAP = 0.004
 _cache: dict = {}
+_last: dict = {}                 # symbol -> (time, price) of the last trade its newest answer named
 DEFAULT_DIV_YIELD = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 CODE_MONTH = {v: k for k, v in marketcal.QUARTER_CODES.items()}
 
@@ -102,6 +103,10 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
     q = res["indicators"]["quote"][0]["close"]
     out = {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
     _cache[sym] = (_time.monotonic(), out, p2)
+    m = res.get("meta") or {}
+    at, px = m.get("regularMarketTime"), m.get("regularMarketPrice")
+    ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in (at, px))
+    _last[sym] = (datetime.fromtimestamp(at, timezone.utc), px) if ok else None
     return out
 
 
@@ -145,7 +150,8 @@ MAX_MOVE = 0.05                       # a futures-implied price this far from th
 
 def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     """The index price the futures imply now, while the cash index is closed and the futures trade (ETH):
-    the newest futures 1-minute close divided by the measured futures / index basis of the last close (the same
+    the newest futures 1-minute close (or, when Yahoo's bars have stopped, the last trade the same answer names: on
+    24 Dec 2026 they ended at 11:58 PM ET while that price stayed 10 minutes old) divided by the measured futures / index basis of the last close (the same
     ratio the levels are mapped with, so the levels' futures price is the futures' own). Without a usable price the
     levels stay held at the close and {"why": ...} says why (bars missing or stale, no basis, an implausible move).
     Inputs are bars at or before `asof` only."""
@@ -160,19 +166,23 @@ def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     except Exception as e:                       # network, rate limit, format change: hold the close
         return {"why": f"{fs} bars unavailable ({type(e).__name__}: {e})"}
     ts = [t for t in fut if t <= asof.timestamp() and fut[t] and fut[t] > 0]
-    if not ts:
+    when, last, word = (datetime.fromtimestamp(max(ts), timezone.utc), fut[max(ts)], "") if ts else (None, None, "")
+    if when is None or asof - when > FUT_MAX_AGE:
+        q = _last.get(fs)
+        if q and q[0] <= asof and asof - q[0] <= FUT_MAX_AGE:
+            when, last, word = q[0], q[1], ", last trade"
+    if when is None:
         return {"why": f"no {fs} bar before {marketcal.clock(asof)} ET"}
-    when = datetime.fromtimestamp(max(ts), timezone.utc)
     if asof - when > FUT_MAX_AGE or when < marketcal.last_close(asof):
         return {"why": f"the newest {fs} bar is {marketcal.clock(when)} ET, {(asof - when).total_seconds() / 60:.0f} minutes old"}
     if not ob:
         return {"why": "the close's measured futures / index basis is unavailable"}
-    price = fut[max(ts)] / ob[0]
+    price = last / ob[0]
     if abs(price / held - 1) > MAX_MOVE:
         return {"why": f"the futures imply {price:,.2f}, {100 * (price / held - 1):+.1f}% from the close: a bad print"}
     code = futures_expiry(MARKET[source_key], asof)[0]
-    return {"price": price, "time": when, "futures": fut[max(ts)], "basis": ob[0],
-            "label": (f"{code} futures {fut[max(ts)]:,.2f} ({marketcal.clock(when)} ET) / the close's basis "
+    return {"price": price, "time": when, "futures": last, "basis": ob[0],
+            "label": (f"{code} futures {last:,.2f} ({marketcal.clock(when)} ET{word}) / the close's basis "
                       f"{ob[0]:.6f}: these options are not trading, so their open interest and vols are the close's")}
 
 
