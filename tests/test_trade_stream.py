@@ -176,7 +176,8 @@ class Stream(Base):
         self.assertEqual(self.posts[0].get_header("Authorization"), "Bearer secret-key")
         self.assertEqual(self.sock.url, ts.STREAM_URL)
         sent = self.sock.sent[0]
-        self.assertEqual((sent["filter"], sent["sessionid"], len(sent["symbols"])), (["timesale"], "sid-1", 3))
+        self.assertEqual((sent["filter"], sent["sessionid"], len(sent["symbols"])), (["timesale"], "sid-1", 3 + 2))
+        self.assertEqual(sent["symbols"][:2], ["SPY", "QQQ"])                # the ETFs' own trades, on the same connection
         disk = b"".join(tradier_raw.gzip.decompress(f.read_bytes()) if f.suffix == ".gz" else f.read_bytes()
                         for f in self.base.rglob("*") if f.is_file())
         for secret in (b"secret-key", b"sid-1"):
@@ -240,6 +241,33 @@ class Stream(Base):
         self.assertEqual(len(self.lines()), 1)
         self.assertEqual(s.turn(0), (0, 30.0))                               # and nothing is asked for afterwards
         self.assertEqual(len(self.posts), 1)
+
+    def test_the_etfs_own_trades_one_a_second_and_never_counted_as_options(self):
+        self.saved_chain()
+        spy = lambda ms, last, **kw: trade("SPY", bid="729.9", ask="730.1", last=last, size="100", date=str(ms), **kw)
+        t = 1797950000000
+        opt = trade()
+        s = self.make([spy(t, "730.00"), spy(t + 900, "730.05"), opt, 2.0, spy(t + 1100, "730.10"), spy(t + 500, "1.00"),
+                       spy(t + 2100, "730.20", cancel=True), spy(t + 3000, "730.30"), trade("QQQ", last="600", date=str(t))])
+        s.turn(0)
+        rows = [json.loads(x) for f in sorted((self.base / ts.FOLDER).rglob("*.gz")) for h, b in [tradier_raw.read(f)]
+                if h["path"] == ts.PATH + "/shares" for x in b.decode().splitlines()]
+        self.assertEqual([r["event"]["last"] for r in rows], ["730.05", "730.10"])       # the last of each finished second
+        self.assertEqual(rows[1]["received"], int(at("10:00:02").timestamp() * 1000))    # when it came, for its delay
+        self.assertEqual(self.lines("SPX"), [opt])
+        day = s.state["days"]["2026-12-22"]
+        self.assertEqual((day["trades"], day["volume"], day["shares"]), (1, {"SPX": {"buy": 3}}, {"SPY": 2}))
+        self.assertIn("for the live-price test: SPY 2", s.row(self.clock_now())["detail"])
+
+    def test_the_etfs_seconds_wait_too_when_the_disk_refuses(self):
+        s = self.make([])
+        for ms in (0, 1000):
+            s.handle(trade("SPY", date=str(1797950000000 + ms)), DAY, self.clock_now())
+        with mock.patch.object(s.raw, "save", return_value=None):
+            s.flush(DAY, self.clock_now())
+        self.assertTrue(s.unsaved)
+        s.flush(DAY, self.clock_now())
+        self.assertFalse(s.unsaved)
 
     def test_lines_that_could_not_be_written_wait_for_the_next_minute(self):
         self.saved_chain()

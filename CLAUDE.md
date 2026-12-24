@@ -14,8 +14,9 @@ What sets INTRAQ apart, so protect and extend it:
 When goals pull against each other: correct, then current, then clear, then fast, then new.
 
 ## Finding your way
-- `docs/MAP.md` says which file owns what. Read it before searching. `docs/METHODOLOGY.md` has the math,
-  `docs/LIMITATIONS.md` what the levels are not, `docs/style.md` the look, `docs/VISION.md` the product.
+- `docs/MAP.md` says which file owns what: search it first, for the word you need. `docs/METHODOLOGY.md` has the math.
+  Both are long: read the part you need, never the whole file. `docs/LIMITATIONS.md` says what the levels are not,
+  `docs/style.md` the look, `docs/VISION.md` the product.
 - `notes/` (gitignored, never commit) holds the owner's plans and hand-overs. For work in progress, read the newest
   state file in `notes/prompts/` first.
 - Python 3.11+, standard library only at runtime. The site is plain JS and CSS: no framework, no build step.
@@ -37,9 +38,12 @@ When goals pull against each other: correct, then current, then clear, then fast
 
 ## Data
 - Free only: no paid tiers, new keys or accounts, no getting around bot checks or CAPTCHAs.
-- A source counts once it answers from GitHub's servers (`.github/workflows/probe.yml`), not just from this PC.
-- **New source or feature: show the owner the source, a raw sample, the exact math and a wireframe, and wait for a yes
-  before writing code.** Ask in the chat, several at once; a proposal left in a file is not asking.
+- A source for the local site only has to work from this PC. One that the hosted site or a cloud job needs must also
+  answer from GitHub's servers (`.github/workflows/probe.yml`).
+- **Ask first only for a new outside source, a whole new page, or a change to what a level or the regime means:** show
+  the source, a raw sample, the exact math and a wireframe, and wait for a yes. Ask in the chat, several at once; a
+  proposal left in a file is not asking. What the owner asked for, and any improvement to something already there from
+  data already approved, needs no yes: build it and show it working.
 - Approved exceptions:
   - The LSE key (`~/.lse_key`): this PC only, and its data never leaves it.
   - Tradier (`~/.tradier_key`, read-only `/markets/` calls): this PC and the PRIVATE repo `WSEVwevx/intraq-data`,
@@ -66,6 +70,7 @@ When goals pull against each other: correct, then current, then clear, then fast
 
 ## The terminal
 - The key number first, readable in a second from across the desk. Explanations go behind "?".
+- The futures price here can be minutes old: lead with a level's own price and its side. Never points or σ away from it.
 - Dense but calm: one colour per meaning, numbers aligned, nothing that moves without a reason. No hype, no "signals".
 - Keyboard first: a new page or action gets a command-bar entry.
 - NQ and ES, dark and light, at 1920, 1366 and 900 px (check them all only when layout changes): no horizontal scroll,
@@ -83,24 +88,28 @@ When goals pull against each other: correct, then current, then clear, then fast
 
 ## How to work
 - Own the outcome. Within approved work, decide, build, prove, merge and deploy without asking at each step. Ask only
-  for what is the owner's: a new source or feature, a change of scope, money, anything that can't be undone.
-- Find the cause before the fix, and leave a test that would have caught it. Fix what the task needs; report the rest.
-- One worktree and branch per task. Never switch branches or stash in the main checkout: the running app serves the
-  dashboard from it, and other sessions share it.
+  for what is the owner's: a new outside source or page, what a level means, money, anything that can't be undone.
+- Find the cause before the fix, and leave a test that would have caught it. Fix small bugs you meet on the way too;
+  report what is big or the owner's to decide.
+- Work in a worktree on its own branch. Never switch branches or stash in the main checkout: the running app serves the
+  dashboard from it, and other sessions share it. Put changes that are ready together in one PR: each merge costs
+  about 10 minutes, and while GitHub works, do the next thing instead of waiting.
 - **Spend time and usage only where the change needs it.** Pick the smallest check that would catch the mistake, run it
   once, and don't repeat a check that passed unless that code changed since.
   - Every change: the test files that cover it (`python tools/run_tests.py cockpit level_map`) and pyflakes on changed
     Python. GitHub runs the whole suite on the PR and that is the gate before a merge, so don't also run it here.
   - The whole suite here, `/code-review`, `python tools/check.py` (or `--only=` the parts touched) and the `verifier`:
     only when a number, formula, data source, capture, grading or shared engine code changes.
-  - Page changes: one look at the changed page. All sizes, both markets and both themes only when layout or colours change.
+  - Page changes: one look at the changed page. All sizes, both markets and both themes only when layout or colours
+    change.
   - Words, docs, notes: no tests beyond GitHub's.
   - Subagents, sweeps, stress runs and long studies: only when the owner asks or nothing smaller can answer.
 - The PR body says what was and was not verified.
 - Merge your own PR once its `tests` check passes: `python tools/merge_deploy.py <n>` (merges, waits for main's tests,
   deploys, confirms the commit). Never push to `main` or merge a failed check.
 - Trading days, 8:30 AM to 3:15 PM CT: no app restart, no `git pull` in the main checkout, no merge that touches the
-  capture, the hosted build or the cloud jobs. The running app keeps its old code until a restart after the cash close.
+  capture, the hosted build or the cloud jobs. Page, wording and docs PRs may merge any time. The running app keeps its
+  old code until a restart after the cash close.
 - Done means the checks this change needs passed, it is deployed, and you have seen it work.
 - Tell the owner in short plain words, times as 12-hour CT: what changed, what it means for a trader, what is left.
 

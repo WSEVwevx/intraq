@@ -19,6 +19,9 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
   where     tradier_raw_stream/{NDX,SPX}/{ET date}/, one file a minute, each line as Tradier sent it (tradier_raw.RawStore);
             the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
             the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.
+  shares    on the same connection, the trades of SPY and QQQ themselves: the last one of each second, with the moment it
+            arrived here ({"received": epoch ms, "event": the line as sent}), path /markets/events/shares. They are for one
+            test: does a price made from them follow the futures better than the delayed candle? Nothing shows them.
 Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
 or account call. Nothing here deletes anything.
 """
@@ -47,6 +50,7 @@ STREAM_URL = "wss://ws.tradier.com/v1/markets/events"
 PATH = "/markets/events"
 MARKETS = ("NDX", "SPX")
 OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
+SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
 BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
 NEAR_DAYS, NEAR = 7, 0.05
@@ -170,6 +174,8 @@ class TradeStream:
         self.state_path = self.base / "trade_stream.json"
         self.state = self._load()
         self.buf: dict = {m: [] for m in MARKETS}
+        self.shares: dict = {m: [] for m in MARKETS}  # finished seconds of the ETF's own trades, not yet on disk
+        self.second: dict = {}                       # symbol: (second, its last trade so far)
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
         self.down_since: Optional[datetime] = None
@@ -231,7 +237,7 @@ class TradeStream:
         return changed
 
     def _subscribe(self, ws, sid: str, now: datetime) -> None:
-        ws.send(json.dumps({"symbols": [s for m in MARKETS for s in self.symbols[m]], "sessionid": sid,
+        ws.send(json.dumps({"symbols": [*SHARES, *(s for m in MARKETS for s in self.symbols[m])], "sessionid": sid,
                             "filter": ["timesale"], "linebreak": True, "validOnly": False, "advancedDetails": True}))
         for m in MARKETS:
             if self.symbols[m]:
@@ -253,6 +259,9 @@ class TradeStream:
                 continue
             if e.get("error"):
                 raise OSError(f"Tradier: {str(e['error'])[:100]}")
+            if e.get("symbol") in SHARES:
+                self.share(e, line, day, now)
+                continue                                   # never an option trade: not in the counts below
             m = OF.get(root_of(str(e.get("symbol") or "")))
             if e.get("type") != "timesale" or not m:
                 continue                                   # a heartbeat
@@ -265,6 +274,21 @@ class TradeStream:
             v[k] = v.get(k, 0) + (tradier._f(e.get("size")) or 0)
             day["trades"] += 1
             self.count(e, k, d)
+
+    def share(self, e: dict, line: str, day: dict, now: datetime) -> None:
+        """One trade of SPY or QQQ itself: the last of each second (by Tradier's time) is kept."""
+        t = tradier._f(e.get("date"))
+        if e.get("type") != "timesale" or e.get("cancel") or e.get("correction") or not t or not tradier._f(e.get("last")):
+            return
+        sym, sec = e["symbol"], int(t // 1000)
+        old = self.second.get(sym)
+        if old and sec < old[0]:
+            return                                         # late: its second is already closed
+        if old and sec > old[0]:
+            self.shares[SHARES[sym]].append(old[1])
+            n = day.setdefault("shares", {})
+            n[sym] = n.get(sym, 0) + 1
+        self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
 
     def count(self, e: dict, k: str, d: date) -> None:
         """Who bought, who sold, per contract, from the cash open: [bought, sold, no side], to 11:00 AM ET and to the close
@@ -286,7 +310,11 @@ class TradeStream:
             if lines and self.raw.save(m, PATH, {"filter": "timesale", "lines": len(lines)}, 200, {},
                                        ("\n".join(lines) + "\n").encode("utf-8"), now) is not None:
                 self.buf[m] = []
-        self.unsaved = any(self.buf.values())
+            rows = self.shares[m]
+            if rows and self.raw.save(m, PATH + "/shares", {"lines": len(rows)}, 200, {},
+                                      ("\n".join(rows) + "\n").encode("utf-8"), now) is not None:
+                self.shares[m] = []
+        self.unsaved = any(self.buf.values()) or any(self.shares.values())
         if self.flow.get("all"):
             atomic.write_text(counts_file(self.base, date.fromisoformat(self.flow["day"])), json.dumps(self.flow, separators=(",", ":")))
         day = self._day(d)
@@ -433,6 +461,9 @@ class TradeStream:
                 detail.append(f"{c[0]} of {c[1]} session minutes connected")
         elif not self.connected:
             detail.append("no trade saved yet")
+        if days and (n := self.state["days"][days[-1]].get("shares")):
+            detail.append("and the last SPY and QQQ trade of each second, for the live-price test: "
+                          + ", ".join(f"{k} {v:,}" for k, v in sorted(dict(n).items())))
         detail.append("saved for later study; no level uses them")
         return {"name": "Tradier live option trades", "provider": "Tradier market stream (your key, this PC only)",
                 "pages": [], "last_ok": self.state["days"][days[-1]]["last"] if days else None, "error": error, "fresh_h": 96,
