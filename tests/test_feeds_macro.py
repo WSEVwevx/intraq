@@ -230,7 +230,7 @@ class Results(unittest.TestCase):
 
     def test_no_guess(self):
         why = lambda e, rows=None: (lambda r: (r["status"], r["why"], r["actual"], r["surprise"]))(results.match(e, self.rows if rows is None else rows))
-        self.assertEqual(why(ff("CPI m/m", CPI_T, "0.9%"))[:2], ("unmatched", "the previous figures differ"))
+        self.assertEqual(why(ff("CPI m/m", CPI_T, "0.9%"))[:2], ("unmatched", "neither the previous figure nor the forecast is the same"))
         self.assertEqual(why(ff("CPI m/m", "2026-12-10T15:00:00+00:00", "0.4%"))[:2], ("unmatched", "no row with this name and time"))
         self.assertEqual(why(ff("Beige Book", CPI_T, "1"))[:2], ("unmatched", "this release is not on the matching list"))
         self.assertEqual(why(ff("CPI m/m", CPI_T, ""))[:2], ("unmatched", "the calendar gives no previous figure to match on"))
@@ -247,7 +247,32 @@ class Results(unittest.TestCase):
         t = datetime(2026, 12, 23, 13, 31, tzinfo=timezone.utc)
         got = {e["title"]: results.match(e, rows)["why"] for e in results.tracked(week, t) if e["time"].startswith("2026-12-23")}
         self.assertEqual(got, {"Core PCE Price Index m/m": "no result published yet", "Final GDP q/q": "no result published yet",
-                               "Final GDP Price Index q/q": "the previous figures differ"})                    # 1.9% there, 1.8% at Nasdaq
+                               "Final GDP Price Index q/q": "neither the previous figure nor the forecast is the same"})      # 1.9% there, 1.8% at Nasdaq
+
+    def test_a_revised_previous_figure_does_not_hide_the_result(self):
+        """Nasdaq.com's own rows (read 24 Dec 2026): it shows the revised previous figure, the calendar the first one."""
+        row = lambda time, name, actual, consensus, previous: {"time": time, "name": name, "actual": actual, "consensus": consensus, "previous": previous}
+        jobs = [row("08:30", "nonfarm payrolls", "-6K", "92K", "144K"), row("08:30", "average hourly earnings", "0.2%", "0.3%", "0.4%"),
+                row("08:30", "average hourly earnings", "3.0%", "3.0%", "3.2%"), row("10:00", "michigan consumer sentiment", "55.7", "53.4", "51.5"),
+                row("10:00", "michigan 1-year inflation expectations", "3.5%", "", "3.7%")]
+        ppi = [row("08:30", "ppi", "5.7%", "5.9%", "6.3%"), row("08:30", "ppi", "-0.1%", "-0.1%", "0.1%"),
+               row("08:30", "core ppi", "0.4%", "0.2%", "0.0%"), row("08:30", "core ppi", "4.9%", "5.1%", "4.7%")]
+        fri, tue = "2026-12-04T13:30:00+00:00", "2026-12-15T13:30:00+00:00"
+        for rows, e, actual, surprise in ((jobs, ff("Non-Farm Employment Change", fri, "165K", "92K"), "-6K", -98.0),
+                                          (jobs, ff("Average Hourly Earnings m/m", fri, "0.4%", "0.3%"), "0.2%", -0.1),
+                                          (ppi, ff("PPI m/m", tue, "0.3%", "-0.1%"), "-0.1%", 0.0), (ppi, ff("Core PPI m/m", tue, "0.3%", "0.2%"), "0.4%", 0.2),
+                                          (jobs, ff("Prelim UoM Inflation Expectations", "2026-12-04T15:00:00+00:00", "4.3%"), "3.5%", None)):
+            r = results.match(e, rows)
+            self.assertEqual((r["status"], r["actual"]), ("matched", actual), e["title"])
+            self.assertAlmostEqual(r["surprise"], surprise) if surprise is not None else self.assertIsNone(r["surprise"])
+        why = lambda e, rows: (lambda r: (r["status"], r["why"]))(results.match(e, rows))
+        self.assertEqual(why(ff("PPI m/m", tue, "0.3%", "0.5%"), ppi)[0], "unmatched")                          # neither figure
+        self.assertEqual(why(ff("PPI m/m", tue, "0.3%"), ppi[:1])[0], "unmatched")                              # one row, but it could be the yearly figure
+        self.assertEqual(why(ff("PPI m/m", tue, "6.3%", "-0.1%"), ppi), ("unmatched", "2 rows fit"))            # previous says one row, forecast the other
+        self.assertEqual(why(ff("PPI m/m", tue, "0.3%", "-0.1%"), ppi + [dict(ppi[1], actual="")]), ("unmatched", "2 rows fit"))
+        self.assertEqual(why(ff("Prelim UoM Consumer Sentiment", "2026-12-04T15:00:00+00:00", "51.0"), jobs + [jobs[3]]), ("unmatched", "2 rows fit"))
+        old = {k: v for k, v in jobs[0].items() if k != "consensus"}                                            # rows kept from before 24 Dec
+        self.assertEqual(why(ff("Non-Farm Employment Change", fri, "165K", "92K"), [old])[0], "unmatched")
 
     def test_which_days_are_asked_for_and_the_day_after_rule(self):
         t0 = datetime(2026, 12, 10, 13, 31, tzinfo=timezone.utc)

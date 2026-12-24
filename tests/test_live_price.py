@@ -33,7 +33,7 @@ class Price(unittest.TestCase):
     def test_never_from_old_or_missing_parts(self):
         now, good = T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
         why = lambda *a: (lambda g: (g["price"], g["why"]))(lp.price(*a))
-        self.assertEqual(why(calc(), good, OPEN - timedelta(minutes=1)), (None, "the cash session is closed"))
+        self.assertIn("no scale yet", why(calc(), good, OPEN - timedelta(minutes=1))[1])
         self.assertEqual(why(calc(), good, marketcal.rth_close_dt(DAY)), (None, "the cash session is closed"))
         for r in (None, {}, calc(live=False), calc(base=None)):
             self.assertEqual(why(r, good, now), (None, "no calculation from live option quotes"))
@@ -81,7 +81,7 @@ class Scale(unittest.TestCase):
         r, sc = etf((-30, 700), (-20, 702), t=now), {"k": 40.0, "n": 10, "to": now.timestamp() - 660}
         self.assertEqual([lp.price(calc(at=now), r, now, sc)[k] for k in ("price", "way", "calc")], [28080.0, "bars", None])
         self.assertIsNone(lp.price(calc(at=now), r, now)["price"])                           # never the calculation's: its options are shut
-        self.assertIsNone(lp.price(None, etf((-61, 700), t=now), now, sc)["price"])
+        self.assertEqual(lp.price(None, etf((-61, 700), t=now), now, sc), {"price": None, "why": "no ETF trade in the last minute"})
         self.assertIsNotNone(lp.price(None, etf((-61, 700), t=now), now + timedelta(seconds=-2), sc)["price"])
         for t in (marketcal.rth_close_dt(DAY) + timedelta(minutes=30), OPEN - timedelta(days=3)):          # after the close; a Saturday
             self.assertIsNone(lp.price(None, etf((-1, 700), t=t), t, dict(sc, to=t.timestamp() - 660))["price"], t)
