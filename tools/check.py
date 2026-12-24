@@ -270,7 +270,7 @@ def main() -> int:
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
-                  ("liveprice", lambda: run(["tools/verify_live_price.py"], "ALL MATCH")),
+                  ("liveprice", lambda: skippable(["tools/verify_live_price.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
     if only:

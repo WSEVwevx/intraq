@@ -243,6 +243,15 @@ class Component(unittest.TestCase):
         self.assertEqual(v.either(s, 120.0), [])                                     # nothing for 11 seconds
         self.assertEqual(v.then(s, 100.015), v.either(s, 100.015)[0])
 
+    def test_no_recorded_session_is_a_skip_never_a_match(self):
+        import contextlib
+        import io
+        from tools import verify_live_price as v
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(v.main(["--base", str(self.base / "empty")]), 0)
+        self.assertEqual(buf.getvalue().strip(), "SKIP no recorded session yet")
+
     def test_never_on_github(self):
         from unittest import mock
         with mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):

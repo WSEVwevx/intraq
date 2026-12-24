@@ -57,11 +57,13 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Expected move", "em"),
           ("Quant tab", "quant"),
           ("Heatmap columns", "heatmap"),
+          ("Every page against the Cockpit", "agree"),
           ("Levels ledger rows", "ledger"),
           ("Daily Bias", "bias"),
           ("Cockpit gauges", "gauges"),
           ("Level bands", "bands"),
-          ("Registered studies (made-up sessions)", "registered"))
+          ("Registered studies (made-up sessions)", "registered"),
+          ("Live futures price, newest day", "liveprice"))
 TIMEOUT = 900.0                                # one step; the longest took 332 s on 20 Dec 2026 (bands, replayed)
 TAIL = 40                                      # output lines kept per check
 AFTER_CLOSE = timedelta(minutes=30)            # the close's last passes and saves are done by then

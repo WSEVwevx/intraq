@@ -161,8 +161,7 @@ def main(argv=None) -> int:
     days = sorted(p.stem for p in (Path(a.base) / "live_price").glob("*.jsonl"))
     day = a.day or (days[-1] if days else None)
     if day not in days:
-        print("SKIP: no recorded session" + (f" on {day}" if day else " yet"))
-        print("ALL MATCH (nothing to compare)")
+        print("SKIP no recorded session" + (f" on {day}" if day else " yet"))
         return 0
     got = check(Path(a.base), day)
     for what, ok, text in got:
