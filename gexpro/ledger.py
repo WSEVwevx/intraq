@@ -688,6 +688,22 @@ class Ledger:
                    and now - s > LATE_AFTER and (self.ready(key, s) or now >= self._wait_from(s) + WAIT_MAX)]
         return {"day": d, "due": len(due), "filled": len(filled), "empty": empty, "overdue": overdue}
 
+    def earlier_gaps(self, key: str, now: datetime, n: int = 5) -> list[tuple[date, int]]:
+        """Of the last n finished ledger days, those with half-hours that have no levels: (day, how many). A finished day never
+        changes, so each is read once."""
+        out, d, seen = [], ledger_day(now) - timedelta(days=1), 0
+        cache = self.__dict__.setdefault("_gaps", {})
+        while seen < n and d >= LIVE_FROM:
+            if marketcal.is_trading_day(d) and marketcal.globex_day(d)[1] + WRITE_AFTER + WAIT_MAX <= now:
+                if (key, d) not in cache:
+                    rows = {r["slot"]: r for r in read_rows(day_file(self.base, key, d))}
+                    cache[key, d] = sum(not (rows.get(s.astimezone(marketcal.NY).isoformat()) or {}).get("calc") for s in slots(d, self.cfg))
+                seen += 1
+                if cache[key, d]:
+                    out.append((d, cache[key, d]))
+            d -= timedelta(days=1)
+        return out
+
     def sources(self) -> list:
         if not self.started:
             return []
@@ -711,6 +727,9 @@ class Ledger:
                          f"({len((self.backup.state or {}).get('pushed') or {})} so far)"
                          if source == "TRADIER" and self.backup is not None else "")
                       + ".")
+            # what is missing stays on the row for five sessions: the next morning it was forgotten (24 Dec 2026)
+            was = [f"{m} {marketcal.day_text(d)} {k}" for m, key in sorted(mk) for d, k in self.earlier_gaps(key, now)]
+            detail += f" Half-hours without levels in the last 5 finished sessions: {', '.join(was) if was else 'none'}."
             note = None
             if empty:
                 r = empty[-1]

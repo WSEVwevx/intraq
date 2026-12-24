@@ -359,8 +359,32 @@ def compute(series: str = "main") -> dict:
         out["slots"] = SL.run([s for s in sessions if source[(s["session"], s["market"])] == "tradier"], SL.rows_reader(ledger_dir()))
         with_slot_edges(out)
     if series == "joined":
+        if out.get("pooled"):
+            out["pooled"]["clean"] = clean_pooled(sessions, tradier_dir().parent)
         with_registered(out, files)
     return out
+
+
+CLEAN_FROM, CLEAN_TOUCHES = "2026-12-28", 400
+
+
+def clean_pooled(sessions: list[dict], state: Path) -> dict:
+    """The clean test that studies/level_reaction/pooled_v1.json names: the number on the page, on sessions from 28 Dec 2026
+    on, once, when they hold 400 counted touches. {"touches", "need", "days", "result" or None}: only the count until then.
+    Its sample is the shortest run of days that holds them; the newest day counts once both markets are graded."""
+    rules, days = L.definition()[0]["rules"], {}
+    for s in sessions:
+        if s["session"] >= CLEAN_FROM:
+            days.setdefault(s["session"], []).append(s)
+    if days and len(days[max(days)]) < len(R.MARKETS):
+        del days[max(days)]
+    n, take = 0, []
+    for d in sorted(days):
+        if n < CLEAN_TOUCHES:
+            n, take = n + sum(len(L.counted(L.session_levels(s, rules))) for s in days[d]), take + days[d]
+    make = (lambda: L.run(take)["pooled"]) if n >= CLEAN_TOUCHES else None
+    return {"from": CLEAN_FROM, "touches": n, "need": CLEAN_TOUCHES, "days": len({s["session"] for s in take}),
+            "result": G._once(state / "registered", "level_reaction_pooled", "NQ+ES", make, L.POOLED)}
 
 
 def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] = None) -> dict:
@@ -382,8 +406,8 @@ def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] 
         for name, x in studies.items():
             row = need_row(name, x["have"], x["need"], last, G.says(name, x["result"]) if x["result"] else x["basis"], now)
             row["reached"] = bool(x["result"])                      # every part of the minimum, not only this count
-            if not row["reached"] and row["est_date"] is None:
-                row["est_date"] = trading_days_after(last, 1)
+            if not row["reached"]:
+                row["est_date"] = trading_days_after(last, x["more"])
             if m in out["markets"]:
                 out["markets"][m]["needs"].append(row)
     return out
