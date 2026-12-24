@@ -121,6 +121,9 @@ def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict
     last = at(recent, t)
     if not (pre or marketcal.session_state(now) == "RTH") or not sc or t - sc["to"] > PAIRS_S or last is None \
             or t - last[0] > (ETF_PRE_S if pre else ETF_S):
+        if pre:
+            return {"price": None, "why": "no ETF trade in the last minute" if sc and t - sc["to"] <= PAIRS_S else
+                    "no scale yet: it needs a few futures prices, 10 minutes late, from after the app's start"}
         return dict(got, way="calculation", calc=got["price"]) if got["price"] else got
     return dict({k: got.get(k) for k in ("base", "base_t")}, calc=got["price"], price=round(sc["k"] * last[1], 2), t=last[0],
                 way="bars", k=sc["k"], k_to=sc["to"])

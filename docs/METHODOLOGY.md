@@ -1030,8 +1030,11 @@ failed read keeps the last good copy with its time, and each source has a Data h
   and shows each one. 18 Dec 2026: 14.29 / 17.39 = 0.8217, 17.39 / 20.29 = 0.8571.
 - **Release results** (`feeds/results.py`; Nasdaq.com's economic calendar, read on GitHub only): ForexFactory's feed has no
   actual figures. A High- or Medium-impact USD release gets one only when exactly one Nasdaq row fits: it sits in the file of
-  the day after the release, at the same Eastern time, under a name in a fixed table, with the same "previous" in the same unit,
-  and its actual is filled. Two rows that fit are never told apart. Otherwise the reason is shown.
+  the day after the release, at the same Eastern time, under a name in a fixed table, with the same "previous" in the same unit
+  or, when no row has it (Nasdaq shows the revised figure), with a "consensus" equal to the calendar's forecast; and its actual is
+  filled. Michigan sentiment, its inflation expectations and GDP have one figure each: there the name and the time are enough. Two
+  rows that fit are never told apart. Otherwise the reason is shown. 34 releases, 19 Nov to 23 Dec 2026: 31 matched, by "previous"
+  alone 14. Where both ways find a row it is the same one (14 of 14).
   surprise = actual - forecast, in one unit only; not scaled, because the feed has no history.
 - **Auctions** (`feeds/auctions.py`; TreasuryDirect): bid-to-cover against the mean of the last 6 results of the same security type
   (Note, Bond, TIPS, FRN) and original term before that auction, with n. Bills are left out. 10 Dec 2026, 30-year: 2.57 against

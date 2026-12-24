@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- News and Briefings: the result of a US release was missing whenever its earlier figure had been revised, so payrolls, PPI, JOLTS and retail sales
+  had none in December. It is now found by the forecast too: 31 of the 34 High- and Medium-impact releases of 19 Nov to 23 Dec, it was 14. (#381)
 - Levels in futures prices, before 9:45 AM ET: they sat too high, by 3.6 NQ and 1.2 ES points on average (24 and 23 sessions, 19 Nov to
   23 Dec) and by 6 to 13 NQ on Fridays, in the 9:30 plan too. The last close's futures/index ratio was used as it was, without
   the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. The same
