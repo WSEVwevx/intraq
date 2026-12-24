@@ -3465,11 +3465,15 @@ function hmHeld(times, cols){
 }
 // the futures VWAP from each session start (the 6:00 PM ET reopen, or the first bar after an hour's break): the running
 // sum of typical price x volume over the running volume. A session's first bar is a break in the line, not a jump
-// from the last session's value; bars before the session's first traded volume have no VWAP yet
+// from the last session's value; bars before the session's first traded volume have no VWAP yet. The chart library draws
+// straight across a bar without a value, so the segment that leaves the last one before the break is transparent
 function hmVwap(candles, starts){
   const out = [], st = new Set(starts); let pv = 0, vol = 0;
   candles.forEach((c, i) => {
-    if(st.has(i)){ pv = 0; vol = 0; if(i > 0){ out.push({time: c[0]}); } }
+    if(st.has(i)){
+      pv = 0; vol = 0;
+      if(i > 0){ const last = out.findLast(o => o.value != null); if(last) last.color = "transparent"; out.push({time: c[0]}); }
+    }
     const v = c[5] || 0;
     pv += (c[2] + c[3] + c[4]) / 3 * v; vol += v;
     if(vol > 0 && !(st.has(i) && i > 0)) out.push({time: c[0], value: Math.round(pv / vol * 100) / 100});

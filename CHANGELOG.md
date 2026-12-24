@@ -116,6 +116,8 @@ pull request on GitHub (WSEVwevx/intraq).
   `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
 ### Fixed
+- Charts: the VWAP line no longer draws a near-vertical spike from yesterday's last value to the new session's first one at
+  6 PM ET. (#PR)
 - The "Recounted" check now runs day and night, not only in the cash session. The first evening it checked, the NQ recount
   itself was wrong: it priced the closed NDX options at the close, while the app prices their gamma where the futures are.
   With that fixed, the NQ and ES evening passes match. No level changes. (#361)

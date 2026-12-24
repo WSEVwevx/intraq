@@ -54,6 +54,12 @@ class Vwap(unittest.TestCase):
             else:
                 self.assertLessEqual(abs(g["value"] - w), 0.006)                         # rounded to the cent
 
+    def test_the_line_does_not_cross_a_session_break(self):
+        c = [[i * 60, 10, 12, 9, 11, 0 if i == 3 else 100] for i in range(8)]            # bar 3, the last before the break, has no volume
+        got = js_vwap(c, [0, 4, 6])
+        self.assertEqual([i for i, g in enumerate(got) if g.get("color") == "transparent"], [3, 5])
+        self.assertNotIn("color", js_vwap(c, [0])[-1])
+
     def test_no_volume_yet_means_no_value(self):
         self.assertEqual(js_vwap([[0, 1, 2, 0.5, 1.5, 0]], [0]), [{"time": 0}])
 
