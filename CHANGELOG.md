@@ -20,6 +20,8 @@ pull request on GitHub (WSEVwevx/intraq).
   price. The level map's click-to-measure tape is gone with it. (#404)
 
 ### Fixed
+- Data health said "Tradier gave no trades for -1 contracts" for 18 Dec: a contract asked for twice was counted twice. The saved day is put right at the
+  next start, and the lost share of the volume stands beside the contracts that had expired. The saved trades were never affected. (#407)
 - The first look quoted in `studies/level_overshoot/v1.json` (price runs 0.04 expected moves less far past our levels than past plain prices) was wrong: it
   read 14 Dec on the old futures contract and the levels at the saved futures ratio. Counted again, twice and separately: -0.01, 95% range -0.09 to 0.03, so
   no difference seen. The test itself stays as registered; it uses the ratio frozen with the plan. (#406)
