@@ -96,6 +96,9 @@ on the page in the same units, with its time. A historical tendency appears only
 The Cockpit uses the Holo terminal look: `--mono` for its text and numbers, `--holo` hairline frames with `--pos`
 corner reticles, a faint `--holo-grid`, and uppercase mono micro-labels. It is an owner-approved exception to "one
 face".
+Its key numbers (the regime, the next levels, the readouts) are set in `--num`, a condensed DIN face that reads from across the
+desk, in tabular figures (24 Dec 2026). The gamma field on the price map is the one drawn thing on the page; the timeline, the
+change list and the gauges stay quiet around it.
 Settings (owner, 9 Dec 2026) switches the whole site between three looks on `<html data-ui>`: Holo terminal (the default),
 Gamma field (the plain cards) and σ-space (open panels on σ bands). A look changes only how things are drawn.
 
