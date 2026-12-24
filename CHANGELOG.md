@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Quant: the Level odds and the Vol desk read the Alpha Ledger's plan of the session, the levels every other page shows, not the
+  OCC + LSE comparison's (24 Dec, ES: a call wall of 7,400 there, 7,450 to 7,500 on the Cockpit and in the plan). The odds'
+  own record goes from 15 to 32 sessions. No formula changed; the Edge lab's bias test keeps the record it was registered on. (#389)
 - The session's one expected move works on every day, not only the first. A calculation that shows the held move no longer said how its own was made, so the
   next session found none: Monday 28 Dec's levels and plan would have had the moving number again. (#389)
 - The plan graded for the day has the Cockpit's expected move also when it comes from the sealed 9:20 AM cloud capture (24 Dec: ES ±24 in the plan, ±38 on the

@@ -1,4 +1,4 @@
-"""The Quant tab's Level odds panel (studies/quant/v12.json "odds"), from plain inputs (no I/O here).
+"""The Quant tab's Level odds panel (studies/quant/v13.json "odds"), from plain inputs (no I/O here).
 
 Model: the price is a martingale, ln S a Brownian motion with drift -sigma^2/2 whose total standard deviation over the
 plan's window is s = em / ref (the frozen plan's implied move in decimals). The chance of reaching a level H before
