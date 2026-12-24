@@ -118,6 +118,35 @@ class TestGexRow(unittest.TestCase):
         self.assertEqual(status(row, datetime.now(timezone.utc)), "failing")
 
 
+    def test_calculations_that_give_nothing_turn_the_row_red(self):
+        """24 Dec 2026: with every new calculation unusable the row stayed green for two hours; only the levels' age told."""
+        import tempfile
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from unittest import mock
+        from gexsys import config, service
+        from gexsys.component import GexComponent
+        now = datetime.now(timezone.utc)
+        res = lambda status: {"summary": {"status": status, "asof": now.isoformat(), "warnings": ["no quotes"]}, "mapped": None, "pine": None}
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = config.load("configs/free_nq.json")
+            w = service.MarketWorker(replace(cfg, storage=dict(cfg.storage, root=tmp)), provider=SimpleNamespace(label="TRADIER"))
+            g = GexComponent([])
+            g.workers = {w.key: w}
+            def step(status):
+                with mock.patch.object(service, "run_once", lambda *a: res(status)), mock.patch.object(w, "_add_session"), mock.patch.object(w, "_maybe_publish"):
+                    w.step()
+                return next(r for r in g.sources() if r["name"] == "NQ options chain")["error"]
+            self.assertIsNone(step("OK"))
+            with self.assertLogs("gexsys", "WARNING") as said:
+                for _ in range(3):
+                    self.assertIn("latest data unusable (no quotes)", step("UNAVAILABLE"))
+            self.assertEqual(len(said.output), 1)                                      # one line, not one a minute
+            with mock.patch.object(service, "holds_latest", lambda *a: True):          # shut, and the close's own numbers shown
+                self.assertIsNone(step("UNAVAILABLE"))
+            self.assertIsNone(step("OK"))
+
+
 class TestBasisRow(unittest.TestCase):
     def test_carry_fallback_shows_as_partial(self):
         # Yahoo's minute bars failing used to switch the website to the carry model (~20 NQ points off) silently

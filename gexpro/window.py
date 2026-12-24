@@ -68,6 +68,11 @@ def service_cmd(python: str = sys.executable) -> list[str]:
 def start_service() -> subprocess.Popen:
     logs = local_dir() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
+    try:                                      # it only ever grew: past 1 MB it starts again, the one before it is kept
+        if (logs / "window.log").stat().st_size > 1_000_000:
+            os.replace(logs / "window.log", logs / "window.log.1")
+    except OSError:                           # no log yet, or an old process still holds it
+        pass
     out = open(logs / "window.log", "ab")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return subprocess.Popen(service_cmd(), cwd=ROOT, env=service_env(), stdout=out, stderr=subprocess.STDOUT,

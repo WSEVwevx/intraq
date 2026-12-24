@@ -3,6 +3,7 @@
 No browser, no real port beyond an ephemeral one on 127.0.0.1, no network."""
 import json
 import struct
+import tempfile
 import threading
 import time
 import unittest
@@ -225,6 +226,20 @@ class Launcher(unittest.TestCase):
         comp = type("C", (), {"routes": lambda self: {"/api/markets": lambda q: (200, ["NQ", "ES"])}})()
         port2 = self.serve(server.make_handler([comp]))
         self.assertTrue(window.ours(f"http://127.0.0.1:{port2}"))
+
+    def test_the_windows_log_starts_again_past_a_megabyte(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(window, "local_dir", return_value=Path(tmp)), \
+                mock.patch.object(window.subprocess, "Popen") as run:
+            logs = Path(tmp) / "logs"
+            def start(old):
+                if old is not None:
+                    (logs / "window.log").write_bytes(old)
+                window.start_service()
+                run.call_args[1]["stdout"].close()
+                return sorted((f.name, f.stat().st_size) for f in logs.iterdir())
+            self.assertEqual(start(None), [("window.log", 0)])
+            self.assertEqual(start(b"x" * 900_000), [("window.log", 900_000)])
+            self.assertEqual(start(b"x" * 1_000_001), [("window.log", 0), ("window.log.1", 1_000_001)])
 
     def test_main_reuses_a_running_service(self):
         with mock.patch.object(window, "ours", return_value=True), \

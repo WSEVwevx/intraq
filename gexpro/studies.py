@@ -63,6 +63,7 @@ STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGI
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
 SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
 FETCH_EVERY_S = 300        # 12 Dec 2026: every request ran `git fetch` (~0.6 s) and the first visitor after a new
+RECHECK_S = 60             # a page gets the saved result at once; is it older than this, a check runs behind it
 WARM_EVERY_S = 300         # commit waited 2-7 s for the recompute; now fetched at most every 5 min and recomputed
 _fetched = {"at": None}    # in the background, one run per series at a time
 _locks: dict = {}
@@ -124,7 +125,7 @@ def key(series: str = "main") -> str:
     git = lambda *a: subprocess.run(["git", *a], cwd=L.ROOT, capture_output=True, text=True).stdout.strip()
     if _fetched["at"] is None or time.monotonic() - _fetched["at"] >= FETCH_EVERY_S:
         _fetched["at"] = time.monotonic()
-        git("fetch", "-q", "origin", "track-record", "archive")
+        L.fetch("track-record", "archive")
     h = hashlib.sha256(series.encode())
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
@@ -408,9 +409,13 @@ def rebuilt_count(files: dict[str, bytes], sessions: list[dict]) -> int:
     return n
 
 
+def _saved(state: Path, series: str) -> Path:
+    return state / ("studies.json" if series == "main" else f"studies-{series}.json")
+
+
 def current(state: Path, series: str = "main") -> dict:
     """The saved result when its key still matches, else a fresh run (a failure keeps the last good one, flagged)."""
-    f = state / ("studies.json" if series == "main" else f"studies-{series}.json")
+    f = _saved(state, series)
     with _locks.setdefault(series, threading.Lock()):           # a request waits for a run in progress, never a second one
         return _current(f, series)
 
@@ -442,6 +447,27 @@ class StudiesComponent:
         # with this PC's Tradier plans (components.tradier_series_on), or the public records only
         self.series = "joined" if tradier else "joined-public"
         self._stop = threading.Event()
+        self._checked: Optional[float] = None          # when the saved result was last compared with its inputs
+        self._checking = threading.Lock()
+
+    def answer(self) -> dict:
+        """The saved result at once, with "checking" while a check for newer sessions or code runs behind it (the page asks again):
+        after a restart the first visitor waited 15 seconds (24 Dec 2026). Only the very first run ever is waited for."""
+        f = _saved(self.state, self.series)
+        try:
+            old = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return current(self.state, self.series)
+        if self._checked is not None and time.monotonic() - self._checked < RECHECK_S:
+            return old
+        if self._checking.acquire(blocking=False):
+            def run() -> None:
+                try:
+                    self.warm()
+                finally:
+                    self._checking.release()
+            threading.Thread(target=run, daemon=True, name="studies-check").start()
+        return dict(old, checking=True)
 
     def warm(self) -> list[str]:
         """Bring the saved result up to date, so a page finds it ready. Returns the series checked."""
@@ -451,10 +477,11 @@ class StudiesComponent:
             done.append(self.series)
         except Exception:                              # noqa: BLE001 - current() keeps the last good result; retried
             log.exception("studies warm-up failed (%s)", self.series)
+        self._checked = time.monotonic()
         return done
 
     def routes(self) -> dict:
-        return {"/api/studies": lambda q: (200, current(self.state, self.series))}
+        return {"/api/studies": lambda q: (200, self.answer())}
 
     def start(self) -> None:
         def loop():
