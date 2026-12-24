@@ -179,7 +179,7 @@ class WholeRun(unittest.TestCase):
         for i, d in enumerate(self.days):
             k = "NEGATIVE" if i % 2 else "POSITIVE"
             s = {"session": d, "market": "NQ", "status": "graded", "outcome": {"high": 1100.0 + 10 * (i % 2) + i / 100, "low": 1000.0},
-                 "plan": {"regime": k, "em": 100.0, "em_def": "close_v1", "regime_def": "regime_vote v1", "frozen_at": f"{d}T13:20:00+00:00"}}
+                 "plan": {"regime": k, "em": 100.0, "em_def": "close_v1", "regime_def": "regime_vote v1", "frozen_at": f"{d}T13:20:00+00:00", "ratio": 1.0}}
             self.joined.append(s)
             r = dict(rec([[m, 1002.0 + (i * 7 + m // 30) % 5, 998.0, 1000.0] for m in range(390)]), session=d, market="NQ")
             r["bars"][100][1], r["bars"][200][2] = 1030.0, 960.0
@@ -201,7 +201,7 @@ class WholeRun(unittest.TestCase):
         self.assertEqual([(k, x["have"], x["result"] is None) for k, x in nq.items()],
                          [("regime_range", 22, True), ("regime_half_hour", 45, True), ("first_expiry_levels", 45, False)])
         self.assertIn("waits", nq["regime_range"]["basis"])
-        self.assertEqual([f.name for f in (self.root / "registered").iterdir()], ["first_expiry_levels_v1_NQ.json"])
+        self.assertEqual([f.name for f in (self.root / "registered").iterdir()], ["first_expiry_levels_v2_NQ.json"])
         nq = self.go({self.days[0]: 20.0})["NQ"]
         self.assertEqual(nq["regime_range"]["result"]["vol_median"], {"POSITIVE": 20.0, "NEGATIVE": None})
         for f in (self.root / "registered").iterdir():
@@ -210,6 +210,27 @@ class WholeRun(unittest.TestCase):
             self.assertEqual(x["result"]["sessions"], 40)
             self.assertIn(" sessions", G.says(k, x["result"]))
         self.assertEqual(self.go({})["NQ"], nq)                                                      # saved: no second run, no download
+
+    def test_the_levels_are_read_at_the_ratio_frozen_with_the_plan(self):
+        """first_expiry_levels v2 (24 Dec 2026): the record's own ratio was up to 63 NQ points off. The half-hour study keeps v1's record."""
+        d = self.days[0]
+        s = json.loads(self.files[f"sessions/{d}_NQ.json"])
+        own = json.loads(self.files[f"minutes/{d}_NQ.json"])
+        s["plan"]["ratio"] = own["ratio"] * 1.002
+        self.files[f"sessions/{d}_NQ.json"] = json.dumps(s).encode()
+        g = G.tradier_rows(self.files, "NQ")[0][0]
+        self.assertEqual((g["rec"]["ratio"], g["at_plan"]["ratio"]), (own["ratio"], own["ratio"] * 1.002))
+        self.assertAlmostEqual(g["at_plan"]["index_open"] * g["at_plan"]["ratio"], own["index_open"] * own["ratio"], delta=0.13)   # the same first trade
+        with mock.patch.object(G, "fe_real", side_effect=G.fe_real) as fe:
+            self.go({})
+        self.assertEqual(fe.call_args_list[0][0][0][0][1]["ratio"], own["ratio"] * 1.002)
+        del s["plan"]["ratio"]
+        self.files[f"sessions/{d}_NQ.json"] = json.dumps(s).encode()
+        for f in (self.root / "registered").iterdir():
+            f.unlink()
+        x = self.go({})["NQ"]
+        self.assertEqual((x["first_expiry_levels"]["have"], x["first_expiry_levels"]["left_out"], x["regime_half_hour"]["have"]),
+                         (44, {"no futures ratio in the plan": 1}, 45))
 
     def test_a_corrected_contract_is_used(self):
         with mock.patch.object(G, "corrected", side_effect=lambda r: dict(r, bars=[])) as c:

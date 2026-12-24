@@ -1,0 +1,15 @@
+{
+ "study": "level_reaction_pooled",
+ "version": 2,
+ "written": "2026-12-24, before any session of the clean test",
+ "question": "Taken together, do INTRAQ's 9:30 AM ET levels turn price back more often than random levels at the same distances?",
+ "why": "v2 asks this of ten level types in two markets, twenty small samples. A trader's first question is about the levels as a whole",
+ "why_v2": "v1 read the levels at the ratio in the 1-minute record: the futures' first 9:30 trade over the index's opening print, which still holds the last close of every stock that has not opened. It put NQ's levels 34 points low on 18 Dec 2026, 56 high on 21 Dec and 63 high on 22 Dec. Only the clean test changes: it had counted no session when this was written, and v1's is never run. The number on the page stays v1's",
+ "inputs": "level_reaction v2's sessions, levels, touch, reject, break, stall, cluster and random-level rules and its seed, unchanged but for one thing in the clean test: the levels and the open are read at the ratio frozen with the plan before 9:30 AM ET",
+ "statistic": "mean over every counted touch, NQ and ES together, of (1 if rejected else 0) minus the random reject rate of that market and level type",
+ "unit": "the trading day: both markets of a day stay together; 10,000 resamples of days, seed 20261118, 95% percentile interval",
+ "reading": "an interval above 0: better than random. Below 0: worse. Including 0: no proven edge yet",
+ "looked_at": "sessions to 2026-12-22 are for looking: their per-type results were on the page before this was written",
+ "clean_test": "the same statistic on sessions from 2026-12-28 on, once, when they hold 400 counted touches. Pass: the 95% interval is above 0",
+ "limits": "a touch is a 1-minute bar reaching the level within its tolerance; no costs, no trade, one futures mapping a session"
+}
