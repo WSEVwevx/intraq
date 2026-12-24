@@ -242,6 +242,26 @@ class Stream(Base):
         self.assertEqual(s.turn(0), (0, 30.0))                               # and nothing is asked for afterwards
         self.assertEqual(len(self.posts), 1)
 
+    def test_the_minutes_before_the_connection_come_from_tradiers_bars(self):
+        self.saved_chain()
+        a, asked = int(at("09:55:00").timestamp()), []
+
+        class Provider:
+            def _get(self, path, **params):
+                asked.append((path, self._under, params))
+                if params["symbol"] == "QQQ":
+                    raise OSError("down")
+                return {"series": {"data": [{"timestamp": a + 60 * k, "open": 730.0 + k, "high": 999.0, "low": 1.0, "close": 730.5 + k} for k in range(6)]}}
+        s = self.make()
+        s.provider, now = Provider(), at("10:00:02")
+        s.past(now)
+        self.assertEqual([(round(t - a, 1), p) for _, p, t in s.recent_mids("SPY")][:3], [(1.0, 730.0), (59.5, 730.5), (61.0, 731.0)])
+        self.assertEqual(len(s.recent_mids("SPY")), 8)                                   # 9:55 to 9:58: the 9:59 bar may not be over yet
+        self.assertEqual(asked[0], ("/markets/timesales", "SPX", {"symbol": "SPY", "interval": "1min", "session_filter": "all", "start": "2026-12-22 08:00"}))
+        self.assertEqual(s.recent_mids("QQQ"), [])                                       # one that fails holds nothing up
+        s.past(at("10:00:30"))
+        self.assertEqual([x[2]["symbol"] for x in asked], ["SPY", "QQQ", "QQQ"])         # SPY's hole is under 2 minutes now
+
     def test_the_etfs_own_trades_one_a_second_and_never_counted_as_options(self):
         self.saved_chain()
         spy = lambda ms, last, **kw: trade("SPY", bid="729.9", ask="730.1", last=last, size="100", date=str(ms), **kw)
