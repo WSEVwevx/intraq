@@ -94,6 +94,7 @@ pull request on GitHub (WSEVwevx/intraq).
   it opens, and numbers and times are written with one kept formatter (the same text, 42,073 values compared) (#396).
 - The hosted site: when two builds save the track record at once, the slower one still goes live instead of losing its
   deploy; its record is left as the other build saved it (#396).
+- The Quant tab's recount no longer reports a difference when the day's grade is saved while it reads (#397).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
