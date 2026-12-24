@@ -62,6 +62,33 @@ class LivePrice(unittest.TestCase):
         self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
         self.assertIsNone(run('ckLive("NQ")'))
 
+    def test_estimated_candles_follow_the_last_real_one(self):
+        # the free candles end about 10 minutes ago; on 24 Dec 2026 they had stopped at 11:58 PM ET
+        src = piece("const ckEst = ", "); };") + "\n" + piece("function ckHole(") + """
+            let market = "NQ", ckReplay = null, old = "old"; const overAge = () => old, tmET = t => String(t / 1000), esc = x => x;
+            const h = {_key: "NQ", candles: [[0, 1, 2, 0, 1], [60, 1, 2, 0, 1]]}, est = [60, 120, 180].map(t => [t, 5, 6, 4, 5]);"""
+        have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
+        go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([c[0] for c in go(f"{have}, ckEst(h)")], [120, 180])
+        self.assertEqual(go(f"{have}, livePxT -= 21000, ckEst(h)"), [])                       # the app stopped answering
+        self.assertEqual(go(f"{have}, ckReplay = 100, ckEst(h)"), [])                         # never on a past time
+        self.assertEqual(go(f"{have}, ckEst({{...h, _key: 'ES'}})"), [])
+        self.assertEqual(go("ckEst(h)"), [])
+        self.assertEqual(go("ckHole(h.candles, est.slice(1))"), "")
+        self.assertEqual(go("ckHole(h.candles, [[600, 5, 6, 4, 5]])"), ", but no candles from 120 to 600 ET")
+        self.assertEqual(go("ckHole(h.candles, [])"), ", but no candles after 120 ET")
+        self.assertEqual(go("(old = '', ckHole(h.candles, []))"), "")                          # within the free candles' own delay
+
+    def test_the_readers_zoom_stays_on_the_same_times(self):
+        keep = lambda r, was, now: json.loads(subprocess.run(["node"], input=piece("function hmKeep(") + f"console.log(JSON.stringify(hmKeep({json.dumps(r)}, {was}, {now})))",
+                                                             capture_output=True, encoding="utf-8", check=True).stdout)
+        was, now = "[...Array(100).keys()].map(i => i * 60)", "[...Array(82).keys()].map(i => (i + 20) * 60)"       # 20 old bars cut, 2 new ones
+        self.assertEqual(keep({"from": 60.5, "to": 110}, was, now), {"from": 42.5, "to": 92})            # it reached the last bar: it follows
+        self.assertEqual(keep({"from": 30, "to": 50}, was, now), {"from": 10, "to": 30})                 # the same times
+        self.assertIsNone(keep({"from": 30, "to": 50}, was, "[1]"))
+        self.assertIsNone(keep(None, was, now))
+        self.assertIn("est: ckEst, key: () => market});", JS)       # without its key every redraw of the Cockpit lost the zoom
+
     def test_an_estimate_shows_no_false_decimals(self):
         num = "globalThis.num = (x, d) => x.toFixed(d), "
         self.assertEqual(run(f'({num}[ckPxTxt("NQ", {{price: 28143.62, live: true}}), ckPxTxt("ES", {{price: 7393.47, live: true}}), ckPxTxt("NQ", {{price: 28143.5}})])'),

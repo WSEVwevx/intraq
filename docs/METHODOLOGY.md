@@ -774,9 +774,15 @@ March bars and showed the website's futures levels about 279 NQ / 63 ES points b
 
 Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
-### The price between two calculations (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
+### The live futures price (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
 
-Free futures prices are about 10 minutes old; a calculation, every minute or two in the session, gives its own. Between two:
+Free futures prices are about 10 minutes old; QQQ and SPY trade live on this PC. The price shown in the cash session:
+
+    price(t) = E(t) x median of F(s) / E(s) over the 10 newest futures minutes s there are, none older than 40 minutes
+
+E is the middle of the bid and ask that the newest QQQ (NQ) or SPY (ES) trade met, F the futures' free 1-minute closes at their
+minute's end; when those have stopped, the last trade Yahoo still names in each answer (24 Dec 2026: every futures bar ended at
+11:58 PM ET, that trade went on, 10 minutes old). At least 3 such minutes are needed. Until there are, a calculation's own price is moved:
 
     price(t) = F0 x E(t) / E(t0)
 
@@ -799,6 +805,19 @@ The miss of the moved price did not grow with the calculation's age: at 0, 60, 1
 was no closer. Yahoo's 10-minute-old candle missed NQ by 15 to 29 points at the median. Tradier's own NDX quote is not used anywhere for this:
 it was up to 200 NQ points away. Each session's own miss is on Data health. Recount: `tools/verify_live_price.py` (check.py step
 liveprice).
+
+The two ways compared on the same moments of those four sessions, the futures' closes taken 11 minutes old:
+
+| | n | the calculation's price moved, median / 95% | E x median F / E |
+|---|---|---|---|
+| NQ | 2,313 | 2.8 / 9.8 points | 2.4 / 8.9 |
+| ES | 2,257 | 0.50 / 1.86 points | 0.41 / 1.76 |
+
+The second leaned to neither side (a day's mean miss -0.6 to +0.4 NQ points; the first -5.0 to +2.5). Medians of 3, 5 and 15 minutes did
+no better than 10 at the 95% end by more than 0.02 points. Both are recorded every minute, and both are recounted.
+
+The Cockpit's chart uses the same estimate: after the last free 1-minute candle it draws E's own minutes on that scale, faded,
+up to now. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
 
 ## 12. Calibration and evaluation
 

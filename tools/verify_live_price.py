@@ -90,22 +90,41 @@ def check(base: Path, day: str) -> list:
         if not mine:
             continue
         series = etf_seconds(base / "tradier_raw_stream" / under / ymd, etf)
-        b = {}
-        for u in {ymd, f"{datetime.fromtimestamp(mine[0]['base_t'], timezone.utc):%Y%m%d}"}:
+        b, first = {}, next((r["base_t"] for r in mine if r.get("base_t")), None)
+        for u in {ymd} | ({f"{datetime.fromtimestamp(first, timezone.utc):%Y%m%d}"} if first else set()):
             b.update(bases(base / "snapshots" / f"{m}-TRADIER" / u))
+        def say(name, rows_, diffs, note=""):
+            n = len(diffs)
+            ok = n >= 0.95 * len(rows_) and n > 0 and q(diffs, 0.5) <= half and q(diffs, 0.99) <= most
+            out.append((name, ok, f"{n} of {len(rows_)} minutes recounted" + (
+                f", apart by {q(diffs, 0.5):.2f} points at the median and {q(diffs, 0.99):.2f} at 99%" if n else "") + note))
+
+        # the calculation's own price, moved by the ETF ("calc"; all a row had before 24 Dec 2026)
+        calc = [r for r in mine if r.get("calc", r["price"]) and r.get("base_t")]
         diffs = []
-        for r in mine:
+        for r in calc:
             p0, e1, e0 = b.get(round(r["base_t"], 3)), then(series, r["t"]), then(series, r["base_t"])
             if p0 and e1 and e0:
-                diffs.append(abs(p0 * e1 / e0 - r["price"]))
-        n = len(diffs)
-        ok = n >= 0.95 * len(mine) and n > 0 and q(diffs, 0.5) <= half and q(diffs, 0.99) <= most
-        out.append((f"{m} price", ok, f"{n} of {len(mine)} minutes recounted" + (
-            f", apart by {q(diffs, 0.5):.2f} points at the median and {q(diffs, 0.99):.2f} at 99%" if n else "")))
+                diffs.append(abs(p0 * e1 / e0 - r.get("calc", r["price"])))
+        if calc:
+            say(f"{m} price from the calculation", calc, diffs)
         f = base / "trackrecord-tradier" / "minutes" / f"{day}_{m}.json"
-        if not f.exists():
+        ends = {opened + 60 * (x[0] + 1): x[3] for x in json.loads(f.read_text(encoding="utf-8"))["bars"]} if f.exists() else {}
+        # the ETF on the scale of the futures' ten newest minutes to k_to: only where all ten are the session's saved bars
+        ratio = {t: p / e for t, p in ends.items() for e in [then(series, t)] if e}
+        way, diffs = [], []
+        for r in mine:
+            if r.get("way") != "bars" or r["k_to"] < opened + 11 * 60 or not any(r["k_to"] - 90 <= t <= r["k_to"] for t in ratio):
+                continue
+            way.append(r)
+            ks, e1 = sorted((t, k) for t, k in ratio.items() if t <= r["k_to"] + 1)[-10:], then(series, r["t"])
+            mid = sorted(k for _, k in ks)
+            if len(mid) == 10 and e1:
+                diffs.append(abs(0.5 * (mid[4] + mid[5]) * e1 - r["price"]))
+        if way:
+            say(f"{m} price from the futures' minutes", way, diffs)
+        if not ends:
             continue
-        ends = {opened + 60 * (x[0] + 1): x[3] for x in json.loads(f.read_text(encoding="utf-8"))["bars"]}
         miss = [abs(r["price"] - ends[r["at"]]) for r in {r["at"]: r for r in mine}.values() if r["at"] in ends]
         s = said.get(m)
         if len(miss) < 30:

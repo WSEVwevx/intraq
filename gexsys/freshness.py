@@ -13,7 +13,10 @@ close or a labelled pre-market / after-hours trade, and its time is shown.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from . import marketcal
 
 STATES = ("RTH", "ETH", "CLOSED", "HOLIDAY")
 LEVELS = {"pc": {"RTH": 6, "ETH": 35, "CLOSED": 65, "HOLIDAY": 65},
@@ -29,6 +32,21 @@ STOCKS = {"RTH": 20}
 def levels_age(writer: str) -> dict:
     """LEVELS[writer] as timedeltas, for the ledger."""
     return {s: timedelta(minutes=m) for s, m in LEVELS[writer].items()}
+
+
+def stopped(newest: Optional[float], checked: Optional[str], bar_s: int = 60) -> dict:
+    """The fields of a candle source's Data health row when the source answers but its candles have stopped, else {}: the
+    end of its newest candle (newest: its start, epoch s) was over CANDLES old when it was read (checked). So the row is
+    late, counted from that candle. Yahoo's futures candles ended at 11:58 PM ET on 23 Dec 2026 and went on answering:
+    the row said ok. Not within that limit after a reopen, when the first candles are still on their way."""
+    if not newest or not checked:
+        return {}
+    at, end = datetime.fromisoformat(checked), datetime.fromtimestamp(newest + bar_s, timezone.utc)
+    lim = CANDLES.get(marketcal.session_state(at))
+    if not lim or marketcal.session_state(at - timedelta(minutes=lim)) not in CANDLES or at - end <= timedelta(minutes=lim + bar_s / 60):
+        return {}
+    return {"data_asof": end.isoformat(), "fresh_h": lim / 60,
+            "detail": f"Yahoo answers, but its newest candle ended {marketcal.day_text(end)}, {marketcal.clock(end)} ET"}
 
 
 def page() -> dict:

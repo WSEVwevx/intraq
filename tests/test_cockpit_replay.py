@@ -143,7 +143,7 @@ class NothingAfterTheSlider(unittest.TestCase):
         self.assertNotRegex(curtain, r"globalAlpha = \.\d")
         hover = piece("  function hmHover(p){", "\n  }")
         self.assertIn("until != null && p.time + 60 > until", hover)
-        self.assertRegex(JS, r"until: \(\) => ckReplay\}\);")
+        self.assertRegex(JS, r"until: \(\) => ckReplay, est: ckEst, key: \(\) => market\}\);")
         # live again: the library's own range (an undefined option would leave the replay's limit in place)
         self.assertIn("autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)", JS)
         self.assertNotIn("autoscaleInfoProvider: ckReplay == null ? undefined", JS)

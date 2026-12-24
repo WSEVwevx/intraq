@@ -346,7 +346,8 @@ class GexComponent:
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
                          "note": ("the levels' contract's candles were not usable (" + heatmap.STOOD_IN[m] + "): Yahoo's "
                                   "continuous series stood in, which in a roll week can be the other contract")
-                         if heatmap.STOOD_IN.get(m) else None if s else "checked seconds after the first levels"})
+                         if heatmap.STOOD_IN.get(m) else None if s else "checked seconds after the first levels",
+                         **freshness.stopped(s.get("newest"), s.get("ok"), s.get("bar_s", 60))})
             if not os.environ.get("GITHUB_ACTIONS"):
                 # the local heatmap's fill for when this PC was off (beside Tradier too, labelled: since 8 Dec 2026)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}

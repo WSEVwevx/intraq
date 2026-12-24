@@ -131,6 +131,20 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
     return out
 
 
+def futures_points(source_key: str, asof: datetime, back_s: float = 7200) -> list:
+    """[(epoch s, price)] of the levels' futures contract, oldest first, for the last back_s: each finished 1-minute bar's
+    close at the bar's end, then the last trade the same answer names when it came a minute or more after them (the bars
+    stopped for hours on 24 Dec 2026 while that trade kept moving). Free prices, about 10 minutes old
+    (gexpro/live_price.py)."""
+    fs, t = yahoo_contract(MARKET[source_key], asof), asof.timestamp()
+    bars, last = _yahoo_1m(fs, asof), _last.get(fs)
+    done = last[0].timestamp() if last else max(bars, default=0)       # the bar the last trade is in is not finished
+    out = [(b + 60, bars[b]) for b in sorted(bars) if t - back_s <= b + 60 <= min(t, done)]
+    if last and last[0].timestamp() <= t and (not out or last[0].timestamp() - out[-1][0] >= 60):
+        out.append((last[0].timestamp(), last[1]))
+    return out
+
+
 def median_ratio(fut: dict, idx: dict, asof: datetime) -> Optional[tuple[float, datetime]]:
     """(median futures / index ratio of the newest MAP_N minutes both traded with no gap of more than an hour between
     them, time of the newest of these), as the indicator does: the basis moves overnight, so two sessions never mix, and

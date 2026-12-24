@@ -1,11 +1,15 @@
 """A futures price that is seconds old, for this PC's pages (24 Dec 2026; the owner's complaint: the price is never live).
 
-Free futures prices are about 10 minutes old. The levels' own price (the options' parity forward through the levels'
-mapping, gexsys/pipeline.py `futures_equiv_of_ref`) is right but made every minute or two. Between two calculations this
-moves it by what the ETF did since:
+Free futures prices are about 10 minutes old, the ETF on the same index trades live on this PC:
+
+    price = ETF now x the median of futures / ETF over the 10 newest futures minutes there are ("bars")
+
+  and while there are none of the last 40 minutes, the levels' own price (the options' parity forward through the levels'
+  mapping, gexsys/pipeline.py `futures_equiv_of_ref`), moved by what the ETF did since ("calculation"):
 
     price = the calculation's own futures price x ETF now / ETF at the calculation's time
 
+  candles   the same estimate for every minute the free bars do not reach yet, for the Cockpit's chart.
   ETF       QQQ for NQ, SPY for ES: the middle of the bid and ask each of its trades met, from the one Tradier stream
             this PC already holds (gexpro/trade_stream.py). A trade reported late at an old price does not move it.
   measured  18, 21, 22 and 23 Dec 2026, before it was built, against the futures' own 1-minute bars; the size of the
@@ -13,6 +17,9 @@ moves it by what the ETF did since:
             calculation's price left standing 4.1 / 17.7), ES 0.5 / 2.0 (2,485; 0.7 / 3.3). Yahoo's candle missed NQ by
             15 to 29 points at the median. The miss did not grow with the calculation's age: 2.9 / 11.2 and 0.5 / 2.1 at 10
             minutes, which is why BASE_S can be long. Tradier's own NDX quote is not used: it was up to 200 NQ points off.
+            The first way, on the same days with the bars 11 minutes old (4,570 moments): NQ 2.4 / 8.9 and ES 0.4 / 1.8,
+            where the second had 2.8 / 9.8 and 0.5 / 1.9, and it leaned to neither side (-0.6 to +0.4 points a day; the
+            second -5.0 to +2.5). So the first is shown and both are recorded.
   when      only in the cash session, and only from fresh parts: a calculation at most BASE_S old, an ETF trade at most
             ETF_S old and one at most ETF_S before the calculation. Otherwise no price, and why.
   record    once a minute, at the minute, one row per market in live_price/{ET day}.jsonl. After the close each is set
@@ -24,21 +31,25 @@ from __future__ import annotations
 
 import json
 import logging
+import statistics
 import threading
 import time
+from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import marketcal
+from gexsys import basis, marketcal
 from gexsys.providers import tradier
 
 log = logging.getLogger("gexpro.live_price")
 
 ETF = {"NQ": "QQQ", "ES": "SPY"}
+INDEX = {"NQ": "NDX", "ES": "SPX"}
 FOLDER = "live_price"
 BASE_S = 600                             # calculations come about 85 s apart (23 Dec 2026), at times 3 minutes or more
 ETF_S = 10                               # QQQ and SPY trade many times a second
+PAIRS, PAIRS_MIN, PAIRS_S = 10, 3, 2400  # the futures minutes a scale is taken from, the fewest, and their greatest age
 WIDE = 0.001                             # an ETF market wider than 0.1% is not a price
 MIN_ROWS = 30                            # minutes needed before a day's miss is stated
 
@@ -54,9 +65,47 @@ def at(recent: list, t: float) -> Optional[tuple]:
     return next((x for x in reversed(recent) if x[0] <= t), None)
 
 
-def price(result: Optional[dict], recent: list, now: datetime) -> dict:
-    """{"price", "t" (when the ETF's trade came), "base", "base_t"} or {"price": None, "why"}. result: the market's latest
+def scale(points: list, recent: list, t: float) -> Optional[dict]:
+    """{"k": the median futures / ETF of the newest pairs, "n", "to": the newest one's time}. points: the futures' [(epoch s,
+    price)] (basis.futures_points); recent: the ETF's. None with fewer than PAIRS_MIN in the last PAIRS_S."""
+    got, times = [], [x[0] for x in recent]
+    for at_, p in reversed(points):
+        if t - at_ > PAIRS_S or len(got) == PAIRS:
+            break
+        i = bisect_right(times, at_)
+        if i and at_ - times[i - 1] <= ETF_S:
+            got.append((at_, p / recent[i - 1][1]))
+    return {"k": statistics.median(r for _, r in got), "n": len(got), "to": got[0][0]} if len(got) >= PAIRS_MIN else None
+
+
+def candles(recent: list, k: float) -> list:
+    """[[minute, open, high, low, close]] of the ETF's trades x k: an estimate of the futures' own. The page draws those
+    after its last real candle."""
+    out: list = []
+    for t, p in recent:
+        m, x = int(t // 60) * 60, p * k
+        if out and out[-1][0] == m:
+            b = out[-1]
+            b[2], b[3], b[4] = max(b[2], x), min(b[3], x), x
+        else:
+            out.append([m, x, x, x, x])
+    return [[b[0]] + [round(v, 2) for v in b[1:]] for b in out]
+
+
+def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict] = None) -> dict:
+    """{"price", "t" (when the ETF's trade came), "way"} or {"price": None, "why"}, with "k", "k_to" (way "bars", from sc:
+    `scale`) and "base", "base_t", "calc" (the calculation's way, whenever it can be had). result: the market's latest
     calculation; recent: the ETF's [(epoch s, middle)], oldest first."""
+    got, t = moved(result, recent, now), now.timestamp()
+    last = at(recent, t)
+    if marketcal.session_state(now) != "RTH" or not sc or t - sc["to"] > PAIRS_S or last is None or t - last[0] > ETF_S:
+        return dict(got, way="calculation", calc=got["price"]) if got["price"] else got
+    return dict({k: got.get(k) for k in ("base", "base_t")}, calc=got["price"], price=round(sc["k"] * last[1], 2), t=last[0],
+                way="bars", k=sc["k"], k_to=sc["to"])
+
+
+def moved(result: Optional[dict], recent: list, now: datetime) -> dict:
+    """The calculation's own price moved by the ETF: {"price", "t", "base", "base_t"} or {"price": None, "why"}."""
     no = lambda why: {"price": None, "why": why}
     if marketcal.session_state(now) != "RTH":
         return no("the cash session is closed")
@@ -96,8 +145,12 @@ class LivePrice:
     name = "live_price"
 
     def __init__(self, base: Path, workers: Callable[[], dict], recent: Callable[[str], list],
-                 clock: Callable[[], float] = time.time):
-        """workers: the levels' workers by key; recent(symbol): the ETF's trades (TradeStream.recent_mids)."""
+                 clock: Callable[[], float] = time.time, futures: Callable = basis.futures_points):
+        """workers: the levels' workers by key; recent(symbol): the ETF's trades (TradeStream.recent_mids); futures(index,
+        now): the futures' delayed prices."""
+        self.futures = futures
+        self.scales: dict = {}                    # market: scale() of its newest futures minutes, read once a minute
+        self.points: dict = {m: {} for m in ETF}  # market: {minute: (epoch s, price)} those were taken from
         self.base, self.workers, self.recent, self.clock = Path(base), workers, recent, clock
         self.started = False
         self.last: dict = {}                      # market: epoch s of its newest price
@@ -113,18 +166,35 @@ class LivePrice:
         for k, w in dict(self.workers()).items():
             m = w.cfg.market
             if k == f"{m}-TRADIER" and m in ETF:
-                got = price(w.result, self.recent(ETF[m]), now)
+                recent, sc = self.recent(ETF[m]), self.scales.get(m)
+                got = price(w.result, recent, now, sc)
                 out[m] = dict(got, etf=ETF[m])
+                if got.get("way") == "bars":
+                    out[m]["candles"] = candles(recent, sc["k"])
                 self.why[m] = got.get("why")
                 if got["price"]:
                     self.last[m] = got["t"]
         return {"at": now.timestamp(), "markets": out}
 
+    def read_futures(self) -> None:
+        """Each market's scale from the futures' newest minutes. What earlier answers named is kept: with the bars stopped an
+        answer holds one last trade, and a few of them make a scale. A market that does not answer keeps the scale it
+        has: price() stops using it when it is PAIRS_S old."""
+        now = self._now()
+        t = now.timestamp()
+        for m, ix in INDEX.items():
+            try:
+                new = {-int(-a // 60): (a, p) for a, p in self.futures(ix, now)}
+                self.points[m] = {k: x for k, x in (self.points[m] | new).items() if t - x[0] <= PAIRS_S}
+                self.scales[m] = scale(sorted(self.points[m].values()), self.recent(ETF[m]), t) or self.scales.get(m)
+            except Exception as e:                # noqa: BLE001 - network, format: the other way stands in
+                log.info("%s futures minutes not read (%s: %s)", m, type(e).__name__, e)
+
     # ------------------------------------------------------------------------------------------- the record
     def record(self, minute: datetime) -> int:
         """One row a market for this minute, into the session's file. Returns the rows written."""
         d = minute.astimezone(marketcal.NY).date()
-        rows = [{"at": int(minute.timestamp()), "market": m, "price": g["price"], "t": g["t"], "base": g["base"], "base_t": g["base_t"]}
+        rows = [{"at": int(minute.timestamp()), "market": m} | {k: g.get(k) for k in ("price", "t", "way", "base", "base_t", "calc", "k", "k_to")}
                 for m, g in self.payload()["markets"].items() if g["price"]]
         if rows:
             p = self.base / FOLDER / f"{d.isoformat()}.jsonl"
@@ -195,6 +265,8 @@ class LivePrice:
                     minute = datetime.fromtimestamp(nxt, timezone.utc)
                     if marketcal.session_state(minute - timedelta(seconds=1)) == "RTH" and self.clock() - nxt < 5:
                         self.record(minute)
+                    if marketcal.session_state(minute + timedelta(minutes=5)) == "RTH":      # ready at the bell
+                        self.read_futures()
                 except Exception:                 # noqa: BLE001 - the loop must outlive any error
                     log.exception("live price record")
         threading.Thread(target=loop, daemon=True, name="live-price").start()
@@ -223,7 +295,9 @@ class LivePrice:
                 f"{m} within {s['median']:.1f} points half the time and {s['p95']:.1f} in 95% (n = {s['n']} minutes)" for m, s in sorted(g.items(), reverse=True)))
         else:
             detail.append("no session measured yet")
-        detail.append("an estimate: the levels' own price, moved by QQQ (NQ) or SPY (ES) since that calculation")
+        ways = {m: g.get("way") for m, g in got.items() if g["price"]}
+        detail.append("an estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes"
+                      + "".join(f"; {m}: no such minutes now, the levels' own price moved by {ETF[m]}" for m in sorted(ways) if ways[m] == "calculation"))
         last = max(self.last.values(), default=None)
         return {"name": "Live futures price (estimate)", "provider": "Tradier options and stream (your key, this PC only)",
                 "pages": ["cockpit"], "last_ok": datetime.fromtimestamp(last, timezone.utc).isoformat() if last else None,
