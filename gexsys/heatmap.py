@@ -34,6 +34,8 @@ HOSTED = "https://wsevwevx.github.io/intraq/data/heatmap-{market}-{tf}.json"   #
 HOSTED_TTL_S = 600
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
+SETTLE_S = 180         # and only this long after its time: both start together, and the backup is saved first. 24 Dec 2026, 1:22 PM
+                       # ET: the estimate stood in for a Tradier calculation still being saved, with another put wall
 # outside the cash session a hosted column fills in only where this PC saved nothing within 65 minutes: longer than its
 # cadence there (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes the hosted OCC
 # estimate slipped in between two overnight Tradier passes and the chart jumped 290 NQ points and back (14 Dec 2026,
@@ -318,10 +320,10 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
     ts = sorted(c["t"] for c in cols)
     others = [f for f in sorted(root.glob(f"{market}-*")) if f.is_dir() and f.name != key]
     others.sort(key=lambda f: f.name != f"{market}-OCCLSE")          # the live-smile estimate wins a tie
-    add, seen = [], []
+    add, seen, settled = [], [], time.time() - SETTLE_S
     for f in others:
         for c in columns_from(f, since, thin=False):
-            if _near(ts, c["t"], GAP_S) or any(abs(c["t"] - t) <= SAME_S for t in seen):
+            if c["t"] > settled or _near(ts, c["t"], GAP_S) or any(abs(c["t"] - t) <= SAME_S for t in seen):
                 continue
             src = SOURCE_LABEL.get(f.name.split("-", 1)[1], "this PC")
             add.append(dict(c, src=f"{label(c, src)} (Tradier had nothing then)", backup=True))
