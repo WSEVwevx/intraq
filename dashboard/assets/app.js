@@ -1303,8 +1303,9 @@ function drawBias(b, col){
   const narrow = W < 520, padL = narrow ? 50 : 70, padR = narrow ? 92 : 132;                // phones: short names, more plot
   const SHORT = BIAS_SHORT;
   const nm = n => narrow ? SHORT[n] || n : n;
-  const lv = Object.entries(b.levels || {}).filter(([, p]) => Math.abs(p - b.ref) <= 1.6 * b.expected_move);
-  const ys = [...b.cone.flatMap(c => [c[1], c[2]]), ...b.path.map(p => p[1]), ...lv.map(([, p]) => p)];
+  const past = rpPast(b), pp = past.map(p => p[1]), p0 = Math.min(...pp), p1 = Math.max(...pp);             // the session's price so far
+  const lv = Object.entries(b.levels || {}).filter(([, p]) => Math.abs(p - b.ref) <= 1.6 * b.expected_move || (p >= p0 && p <= p1));
+  const ys = [...b.cone.flatMap(c => [c[1], c[2]]), ...b.path.map(p => p[1]), ...lv.map(([, p]) => p), ...pp];
   const lo = Math.min(...ys) - b.expected_move * 0.08, hi = Math.max(...ys) + b.expected_move * 0.08, T = b.session.minutes;
   const x = m => padL + m / T * (W - padL - padR), y = p => padT + (hi - p) / (hi - lo) * (H - padT - padB);
   const open = new Date(b.session.open);
@@ -1336,7 +1337,8 @@ function drawBias(b, col){
   const edge = (m, ly, arrow) => tag(W - padR - 6, ly, `${arrow} ${m.names.map(nm).join(" · ")} ${num(m.p,0)}`, m.color, true);
   off.filter(m => m.p > b.ref).forEach((m, i) => { g += edge(m, padT + 12 + (i + (narrow ? 1 : 0)) * 14, "↑"); });     // phones: under the "open" tag
   off.filter(m => m.p <= b.ref).reverse().forEach((m, i) => { g += edge(m, H - padB - 8 - i * 14, "↓"); });
-  // path, start and now markers
+  // price so far, path, start and now markers
+  if(past.length > 1) g += `<polyline fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round" points="${past.map(p => `${x(p[0] + 1)},${y(p[1])}`).join(" ")}"/>`;
   g += `<polyline fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" points="${b.path.map(p => `${x(p[0])},${y(p[1])}`).join(" ")}"/>`;
   const s0 = b.path[0];
   g += `<circle cx="${x(s0[0])}" cy="${y(s0[1])}" r="5" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`;
@@ -1346,11 +1348,13 @@ function drawBias(b, col){
   g += `<circle cx="${x(pe[0])}" cy="${y(pe[1])}" r="4" fill="var(--panel)" stroke="${col}" stroke-width="2"/>`;
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = g;
-  $("pathSw").style.background = col; $("coneSw").style.background = col;
+  $("pathSw").style.background = col; $("coneSw").style.background = col; $("biasPast").hidden = past.length < 2;
   document.querySelectorAll("#biasLegend [data-lv]").forEach(el => { el.hidden = !(lv.some(([n]) => n === el.dataset.lv) || off.some(m => m.names.includes(el.dataset.lv))); });   // only what is shown
   const tip = $("biasTip");
   svg.onmousemove = e => {
     const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left - padL) / (W - padL - padR) * T;
+    const was = mx < s0[0] && past.filter(p => p[0] + 1 <= mx).at(-1);
+    if(was){ tip.innerHTML = `${clock(was[0] + 1)} ET<br>Price <b>${num(was[1])}</b>`; return tipAt(tip, Math.min(x(was[0] + 1) + 12, W - 170), (y(was[1]) - 30)); }
     let i = 0; b.path.forEach((p, k) => { if(Math.abs(p[0] - mx) < Math.abs(b.path[i][0] - mx)) i = k; });
     const p = b.path[i], c = b.cone[i];
     tip.innerHTML = `${clock(p[0])} ET<br>Base case <b style="color:${col}">${num(p[1], 0)}</b><br><span class="c-ink3">1σ ${num(c[1],0)} – ${num(c[2],0)}</span>`;
@@ -1428,7 +1432,9 @@ function renderLedger(){
 // ---------- Bias replay: the session's levels as the site had them, minute by minute (gexsys/timeline.py).
 // Nothing after the slider's minute is drawn or used: not price, not a level, not the axis range. At the right end
 // ("Live") the chart is drawBias's own, untouched.
-const rp = {tl: null, key: null, ver: null, stale: true, min: null, b: null, col: null, busy: null, empty: false, idx: -1};
+const rp = {tl: null, key: null, ver: null, stale: true, min: null, b: null, col: null, busy: null, empty: false, idx: -1, at: 0};
+// the futures' closed bars of the session under way, up to now: the live chart's left side ([] on a finished session)
+const rpPast = b => rp.tl && b.session.live && Date.parse(rp.tl.session.open) === Date.parse(b.session.open) ? rp.tl.price.filter(p => p[0] + 1 <= b.path[0][0]) : [];
 const RP_GAP_S = 600;                   // no saved snapshot for 10 minutes: the page says the levels are held
 const rpUrl = () => STATIC ? `data/bias-history-${market}.json` : `/api/bias-history?market=${encodeURIComponent(market)}`;
 const rpTime = (tl, sec) => new Date(Date.parse(tl.session.open) + sec * 1000).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
@@ -1436,10 +1442,17 @@ const rpDay = tl => new Date(tl.session.open).toLocaleDateString("en-US", {...ET
 
 function rpSync(b, col){
   rp.b = b; rp.col = col;
-  if(rp.key !== market) Object.assign(rp, {tl: null, key: market, stale: true, min: null, empty: false, idx: -1});
+  if(rp.key !== market) Object.assign(rp, {tl: null, key: market, stale: true, min: null, empty: false, idx: -1, at: 0});
   if(data && rp.ver !== data.now){ rp.ver = data.now; rp.stale = true; }       // a new refresh: fetch again when needed
   $("biasReplay").hidden = rp.empty;
-  if(rp.min == null) return rpLive(true);
+  if(rp.min == null){
+    rpLive(true);
+    if(b.session.live && page === "bias" && rp.stale && Date.now() - rp.at > 55e3){       // the price so far: a new bar a minute
+      rp.at = Date.now();
+      rpLoad().then(() => { if(rp.min == null && rp.tl && page === "bias") drawBias(rp.b, rp.col); });
+    }
+    return;
+  }
   rpLoad().then(() => { if(rp.min != null){ rpBounds(); drawReplay(); } });     // scrubbing: the slider stays put
   rpMode(false);
   drawReplay();

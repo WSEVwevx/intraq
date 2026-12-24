@@ -56,6 +56,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Cockpit chart and Heatmap: each saved calculation is read once, not all of them again every minute (2 s of processor time a
   time, up to 9 s of waiting). A long history is thinned by time: it kept every nth calculation, so the night's went missing and
   the backup could stand in with "Tradier had nothing then" where Tradier's was saved. (#389)
+- Bias: the live chart shows the session's futures price up to now, beside the levels and the rest of the day's range. That side was
+  empty until the replay slider was dragged. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)
