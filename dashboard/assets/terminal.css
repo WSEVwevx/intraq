@@ -727,7 +727,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .st-eq{display:block;width:100%;height:120px;margin-top:var(--sp-3)}
 .rx-table td .dim{font-size:var(--fs-sm);line-height:1.45;margin-top:2px}
 @media(max-width:640px){.rx-table td,.rx-table th{padding-left:var(--sp-1);padding-right:var(--sp-1)}.rx-table .trk-tag{white-space:normal}}
-.trk-table th:last-child{text-align:left}
+.trk-table:has(td:is(.trk-mean,.ta-l):last-child) th:last-child{text-align:left}   /* a last column of words; numbers keep their heading above them */
 .trk-table .trk-mean{text-align:left;color:var(--ink3);max-width:46ch;line-height:1.45}
 .trk-log{overflow:auto;max-height:640px}.trk-log th{position:sticky;top:0;background:var(--panel);z-index:1}
 #trkScore,#trkSplit,#btVol{overflow-x:auto}           /* tables wider than a phone scroll in their own card */
