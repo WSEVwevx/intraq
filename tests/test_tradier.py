@@ -660,7 +660,8 @@ class OneRateBudget(unittest.TestCase):
             lim.wait()
             sent.append(t[0])
         worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
-        self.assertLessEqual(worst, 105)                                    # 90 a minute + the burst, under 120
+        self.assertLessEqual(worst, 115)                                    # 80 a minute + the burst, under 120
+        self.assertGreaterEqual(sum(x == 0.0 for x in sent), 35)            # a pass of both markets hardly waits
 
 
 class Dropped(unittest.TestCase):
@@ -837,6 +838,56 @@ class StrongKey(unittest.TestCase):
             p._get("/markets/quotes", symbols="NDX")
 
 
+class AskedTogether(unittest.TestCase):
+    """24 Dec 2026: a market's chains were asked for one after another, 14 to 18 s of the 22 between a price and its levels."""
+    DAYS = [f"2026-12-{d:02d}" for d in range(7, 15)]
+
+    def run_with(self, at_once, fail=None):
+        import threading
+        import time
+        lock, st = threading.Lock(), {"now": 0, "most": 0, "asked": []}
+
+        class Answer(io.BytesIO):
+            status = 200
+
+        def opener(req, timeout=None):
+            d = req.full_url.split("expiration=")[1][:10]
+            with lock:
+                st["now"] += 1
+                st["most"] = max(st["most"], st["now"])
+                st["asked"].append(d)
+            time.sleep(0.004 * (15 - int(d[-2:])))                          # the first asked for answers last
+            with lock:
+                st["now"] -= 1
+            if d == fail:
+                raise urllib.error.HTTPError(req.full_url, 500, "x", {}, io.BytesIO(b""))
+            a = Answer(json.dumps({"options": {"option": [dict(opt("NDX", "NDXP", "call", 26000.0, 150.0, 152.0), expiration_date=d,
+                                                               symbol=d)]}}).encode())
+            a.headers = {"Date": f"Mon, 07 Dec 2026 16:00:{int(d[-2:]):02d} GMT"}
+            return a
+        p = provider(opener)
+        p.at_once, p.expirations = at_once, lambda sym, at=None: self.DAYS
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            return p, st, p._chain("NDX", 100, NOW, 45, True)
+
+    def test_the_same_rows_in_the_same_order_each_with_its_own_server_time(self):
+        _, one, want = self.run_with(1)
+        p, st, got = self.run_with(3)
+        self.assertEqual((one["most"], st["most"], sorted(st["asked"])), (1, 3, self.DAYS))
+        self.assertEqual([c.symbol for c, _, _ in got], self.DAYS)
+        self.assertEqual([(c, bid, at) for c, bid, at in got], want)
+        self.assertEqual([at.second for _, _, at in got], list(range(7, 15)))
+        self.assertEqual(p.tiers["NDX"]["near_n"], 8)
+
+    def test_one_that_fails_ends_the_pass_as_before(self):
+        for n in (1, 3):
+            with self.subTest(at_once=n), self.assertRaises(ProviderUnavailable):
+                self.run_with(n, fail="2026-12-08")
+
+    def test_only_the_real_connection_asks_together(self):
+        self.assertEqual((tradier.TradierProvider(token="x").at_once, provider(Fake()).at_once), (tradier.AT_ONCE, 1))
+
+
 class OneLaterExpiryUnanswered(unittest.TestCase):
     def test_its_last_batch_stands_for_ten_minutes_then_the_chain_is_unavailable(self):
         from gexsys.providers import tradier
@@ -845,7 +896,7 @@ class OneLaterExpiryUnanswered(unittest.TestCase):
         p.expirations = lambda sym, at=None: ["2026-12-07", "2026-12-30"]
         row = lambda d: (SimpleNamespace(expiration=datetime(2026, 12, 30, 21, tzinfo=timezone.utc)), None, now[0])
 
-        def rows(sym, d, mult, at):
+        def rows(sym, d, mult, at, asked=None):
             if down[0] and d == "2026-12-30":
                 raise tradier.ProviderUnavailable("HTTP 502 from Tradier")
             return [row(d)]

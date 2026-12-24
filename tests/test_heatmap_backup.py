@@ -42,6 +42,20 @@ class FillFromBackup(unittest.TestCase):
         self.assertEqual(cols[2]["src"], "this PC: OCC estimate (Tradier had nothing then)")
         self.assertTrue(cols[1]["backup"] and cols[2]["backup"])
 
+    def test_a_backup_column_waits_for_the_calculation_still_being_saved(self):
+        """24 Dec 2026, 1:22 PM ET: both workers calculate at the same second and the estimate is saved first; for up to a
+        minute the page drew it, with a put wall 625 NDX points from the one it then showed."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            put(root, "NQ-TRADIER", "1500", "TRADIER")
+            t = put(root, "NQ-OCCLSE", "1530", "OCCLSE")
+            since = datetime(2026, 12, 8, tzinfo=UTC)
+            mine = heatmap.columns_from(root / "NQ-TRADIER", since, provider="TRADIER")
+            for after, want in ((30, []), (300, [t])):
+                with mock.patch.object(heatmap.time, "time", return_value=t + after):
+                    cols = heatmap.fill_from_backup(mine, root, "NQ", "NQ-TRADIER", since)
+                self.assertEqual([c["t"] for c in cols if c.get("backup")], want)
+
     def test_a_long_history_keeps_the_night_and_fills_no_hole_of_its_own_making(self):
         """24 Dec 2026: over 700 calculations every nth was kept, which dropped the night's (one in 30 minutes) and let the
         backup fill in "Tradier had nothing then" where Tradier had been saved."""

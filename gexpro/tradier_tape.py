@@ -53,7 +53,7 @@ READY_AFTER = timedelta(minutes=30)   # index options quote until 16:15: a day's
 SAVE_EVERY = 200                  # calls between state saves
 TRIES = 3                         # a contract that fails this often is recorded as failed
 IN_A_ROW = 5                      # this many failures in a row end the run (the network, not one contract)
-TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
+TAPE_RATE = 55                    # a minute, on top of the shared 80: at least 25 a minute, and the burst, stay for the live map
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
 FAMILY = {"NDX": ("NDX", "NDXP"), "QQQ": ("QQQ",), "SPX": ("SPX", "SPXW"), "SPY": ("SPY",)}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before

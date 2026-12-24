@@ -77,6 +77,14 @@ pull request on GitHub (WSEVwevx/intraq).
 - Alpha Ledger: its first answer after a start took 35 s, because three records looked for the morning calculation of 8 past days
   again. Days on file are skipped, and the search reads the newest file first: the same plans, 87 s of work now 17. (#392)
 - The check that every page agrees compares the Bias replay at the session's close, where it ends. (#392)
+- One price per market everywhere: the bar on top showed the price of the last calculation when there was no live one (24 Dec,
+  1:19 PM ET, ES 7,496.97, with the Cockpit and the tape at 7,489). It now takes the Cockpit's: the newest on hand. (#393)
+- Levels come out sooner: each market asks Tradier for three expiries at a time instead of one after another (14 to 18 of the 22 s
+  between a price and its levels were that wait). The rows, their order and their times are the same, and the quotes of one
+  calculation lie closer together. At most 115 calls in any minute; the key allows 120. (#393)
+- Heatmap: at the start of a calculation the backup estimate stood in for up to a minute, with its own walls. It waits 3 minutes. (#393)
+- Level history (Levels page): today's row uses the futures ratio frozen at the open, as the Cockpit and Quant do. The same put wall
+  read 7,463 there and 7,464 on Quant. (#393)
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

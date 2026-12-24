@@ -1776,9 +1776,9 @@ function renderTicker(){
     const s = w.result.summary, L = w.result.mapped || s, em = (L.extras || {}).expected_move || {};
     const ref = L.futures_equiv_of_ref ?? s.ref_price, emd = em.daily_points_fut ?? em.daily_points;
     const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR"}[s.regime] || "-";
-    const q = ckLive(w.market);
+    const q = ckNowPx(w.market, w.result);
     return `<div class="tk${w.market === market ? " on" : ""}" data-m="${esc(w.market)}" title="Switch to ${esc(w.market)} (${w.market === "NQ" ? "N" : "E"})">
-      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q ? "Live estimate. " + CK_LIVE_TIP[w.market] : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
+      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q && q.live ? "Live estimate. " + CK_LIVE_TIP[w.market] : q ? `${q.src}, ${ckAtTxt(q)} ET` : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
       <span><em>ZG</em> <b>${num(pickP(L.zero_gamma), 0)}</b></span><span><em>CW</em> <b class="c-pos">${num(pickP(L.call_wall), 0)}</b></span>
       <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span title="${esc(`Expected move today, 1σ${emWindow(em) ? " · " + emWindow(em) : ""}`)}"><em>EM</em> <b>±${num(emd, 0)}</b></span>
       <span class="tk-net"><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
@@ -1893,7 +1893,7 @@ const HELP = {
     body: `<p>One paste holds every day of the week. On the chart, each day's zero gamma, call wall, put wall, abs gamma and top three call and put levels are drawn only across that day's 9:30 AM to 4:00 PM ET session, so Monday's levels never run into Tuesday's.</p><p>The panel reads "Backtest week" with the dates and alerts stay off. Click <b>Copy for TradingView</b> at the top to go back to live levels.</p>`,
     watch: ["Scroll day by day and note which levels price respected", "Compare with the reaction stats on Alpha Ledger, Live record"]},
   level_history: {title: "Level history", tldr: "Each past session's key levels and how that day traded around them.",
-    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart (NQ1! / ES1!). The TradingView indicator draws the last few sessions' levels on the chart ("Past sessions' levels" in its settings).</p><p><b>Where each day comes from.</b> The Alpha Ledger's own plan for that session, so both pages always agree: untagged from the first full chain (until 19 Nov 2026), ${STATIC ? "" : "<b>Tradier</b> from this PC's full quoted chain, "}<b>estimate</b> from OCC open interest with one VIX-family vol per expiry. Point at a tag for its name. A day no record saved before its open is counted in the header as "not saved"; point at it for the dates. Each record's grades are on the Alpha Ledger, Live record.</p>`,
+    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis (today's row with the one frozen at its open, as on the Cockpit), so they line up with a back-adjusted continuous chart (NQ1! / ES1!). The TradingView indicator draws the last few sessions' levels on the chart ("Past sessions' levels" in its settings).</p><p><b>Where each day comes from.</b> The Alpha Ledger's own plan for that session, so both pages always agree: untagged from the first full chain (until 19 Nov 2026), ${STATIC ? "" : "<b>Tradier</b> from this PC's full quoted chain, "}<b>estimate</b> from OCC open interest with one VIX-family vol per expiry. Point at a tag for its name. A day no record saved before its open is counted in the header as "not saved"; point at it for the dates. Each record's grades are on the Alpha Ledger, Live record.</p>`,
     watch: ["Whether price closed beyond a wall it touched", "Days that closed outside the gray band were bigger than the options priced in"]},
   plan: {title: "Today's plan", tldr: "The regime, the key levels and what each side of them means, built from the latest data.",
     body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b>, <b>between the flip and C1</b> (positive gamma), <b>between P1 and the flip</b> (negative gamma) and <b>below P1</b>. The words say how modeled hedging works there, not what price will do. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p><p><b>Held</b> beside zero gamma or a wall is its own record: how many of its first touches after 9:30 AM ET held (price turned back), from the same study as Levels vs random on Alpha Ledger, Edge tests (rules: studies/level_reaction/v2.json; every session in the ledger, whichever option chain made its plan). Point at a count for its sessions and the last one it includes. Below 15 touches it shows the counts only; the share appears from 15. C, P and Ab levels show none here: the study counts the all-expiry ranking, and these are the first expiry's strikes. A count, not a forecast: it does not say this touch will hold.</p><p><b>Thin</b> marks a C or P level with under 5% of the first expiry's strongest one behind it, common on one side by the afternoon. It is still the largest of its side, but it can jump to another strike at any reading. Point at it for its share.</p>`,
@@ -2066,7 +2066,7 @@ function alertEvents(x, prev){
 function alertsRun(){
   if(TILE || EMBED || !data) return;
   const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar,
-    price: w => ckNewest([ckLive(w.market), ckQuote(w.market), ckPassPrice(w.result, ckPhase(Date.now(), data.calendar, w.result.summary.asof).key)])}, alPrev);
+    price: w => ckNowPx(w.market, w.result)}, alPrev);
   alPrev = got.next;
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
   const fresh = got.out.filter(e => !seen[e.key]);
@@ -2689,11 +2689,14 @@ function qtK(key, label, val, meta, tone){
   quantPrev[key] = val;
   return `<div class="qt-k"><div class="qt-lab">${esc(label)}</div><div class="qt-big${tone ? " " + tone : ""}${fresh ? " qt-new" : ""}">${val}</div><div class="qt-meta">${meta}</div></div>`;
 }
+// the futures ratio frozen with a session's 9:30 AM plan, while the Cockpit is still on that session; else null
+const openMap = (r, session) => { const op = r && r.session && r.session.open;
+  return op && op.factor && etDay(new Date(op.asof)) <= session && etDay(new Date(r.summary.asof)) === session ? op : null; };
 // Quant's plan prices as the Cockpit prints them: futures points, at the ratio frozen at that session's open (its own plan's),
 // before the open at the ratio of now; null (index points then) once the Cockpit has moved on to the next session
 function qtFut(O){
   const w = data && data.workers.find(w => w.market === (quant && quant.market) && w.result), r = w && w.result, op = r && r.session && r.session.open;
-  const m = op && op.factor ? (etDay(new Date(op.asof)) <= O.session && etDay(new Date(r.summary.asof)) === O.session ? op : null) : O.mode === "final" ? null : r && r.mapped && r.mapped.mapping;
+  const m = op && op.factor ? openMap(r, O.session) : O.mode === "final" ? null : r && r.mapped && r.mapped.mapping;
   return m && m.factor ? {p: x => Math.round((x * m.factor + (m.offset || 0)) * 4) / 4, d: x => x * m.factor, now: r.mapped || {}} : null;
 }
 const QT_NOW = {ZG: "zero_gamma", CW: "call_wall", PW: "put_wall", Ab1: "abs_gamma"}, qtKey = k => k === "Ab1" ? "AG" : k;       // the definition's key for the every-expiry strike the other pages call AG
@@ -3326,6 +3329,7 @@ let quotes = null;
 async function loadQuotes(){
   try { quotes = await okJson(await fetchFresh(API.quotes)); } catch(e){ return; }
   renderTape();
+  renderTicker();
 }
 function renderTape(){
   const qs = (quotes && quotes.quotes) || [];
@@ -4088,7 +4092,8 @@ function planEarnings(k){
     .sort((a, b) => Math.abs(b["earn_pts_" + k] || 0) - Math.abs(a["earn_pts_" + k] || 0)).slice(0, 4);
 }
 // ---------- level history (Levels page): each past session's levels from the last calculation before its 9:30 AM ET
-// open, frozen by the track record, with how that day traded. Index levels are converted with today's basis, so
+// open, frozen by the track record, with how that day traded. Index levels are converted with today's basis (today's own
+// row with the ratio frozen at its open, as the Cockpit and Quant: 24 Dec 2026 its put wall read 7,463 here, 7,464 there), so
 // they line up with a back-adjusted continuous chart (NQ1! / ES1!) the same way the indicator's past levels do
 // Each session is the Alpha Ledger's own row (one plan per session, whichever option chain made it), so the two pages
 // never disagree
@@ -4102,9 +4107,9 @@ function loadLevelHistory(){
     .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){
-  const w = curW(), mp = w && w.result && w.result.mapped && w.result.mapped.mapping;
+  const w = curW(), r = w && w.result, mp = r && r.mapped && r.mapped.mapping;
   if(!trk || !trk.sessions){ $("lhTable").innerHTML = `<div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div>`; return; }
-  const f = (mp && mp.factor) || 1, o = (mp && mp.offset) || 0, fut = p => p == null ? null : Math.round((p * f + o) * 4) / 4;
+  const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : Math.round((p * (m.factor || 1) + (m.offset || 0)) * 4) / 4; };
   const {rows: ss, gaps} = lhRows(trk, market);
   const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
   // the days no record saved a plan for: counted here, the dates on hover, the why in the "?" help
@@ -4113,9 +4118,8 @@ function renderLevelHistory(){
   const tag = s => !LH_TAG[s.source] ? "" : ` <span class="trk-tag" title="${esc([(trk.names || {})[s.source], s.rebuilt ? "rebuilt after the open from data saved before it" : ""].filter(Boolean).join("; "))}">${LH_TAG[s.source]}</span>`;
   if(!ss.length){ $("lhTable").innerHTML = `<div>${stateHtml("empty", `No ${market} sessions saved yet`, "The 9:30 AM ET paste of each session is saved here once that session has opened.")}</div>`; $("lhChart").innerHTML = ""; return; }
   const wl = x => !x ? `<span class="dim">-</span>` : x.held ? `<span class="trk-tag good">held</span>` : x.closed_beyond ? `<span class="trk-tag bad">broke</span>` : `<span class="dim">not reached</span>`;
-  const px = v => v == null ? "-" : num(fut(v), 2);
   $("lhTable").innerHTML = `<table class="trk-table"><tr><th>Session</th><th>Regime</th><th>Zero gamma</th><th>Call wall</th><th>Put wall</th><th>Abs gamma</th><th>±1<i class="sg">σ</i> band</th><th>Range</th><th>Close</th></tr>${ss.map(s => {
-    const p = s.plan, oc = s.outcome, reg = p.regime ? regWord(p.regime) : "", col = regInk(p.regime);
+    const p = s.plan, oc = s.outcome, reg = p.regime ? regWord(p.regime) : "", col = regInk(p.regime), px = v => v == null ? "-" : num(fut(v, s), 2);
     return `<tr><td>${esc(day(s.session))}${tag(s)}</td><td><span style="color:${col}">${esc(reg || "-")}</span></td><td class="m">${px(p.zg)}</td>
       <td class="m">${px(p.cw)}<span class="lh-w">${oc ? wl(oc.cw) : ""}</span></td><td class="m">${px(p.pw)}<span class="lh-w">${oc ? wl(oc.pw) : ""}</span></td><td class="m">${px(p.ag)}</td>
       <td class="m">${p.ref && p.em ? `${px(p.ref - p.em)} – ${px(p.ref + p.em)}` : "-"}</td>
@@ -4137,7 +4141,7 @@ function renderLevelHistoryChart(ss, fut){
   let g = ticks.map(t => `<line x1="${pl}" x2="${W - pr}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(var(--fg-rgb),.06)"/><text x="${W - pr + 6}" y="${y(t) + 4}" fill="var(--ink4)" font-size="10.5" font-family="var(--mono)">${num(fut(t), 0)}</text>`).join("");
   ss.forEach((s, i) => {
     const p = s.plan, oc = s.outcome, cx = x(i), half = Math.max(3, Math.min(14, bw * 0.32));
-    const tip = `${day0(s.session)} · ZG ${num(fut(p.zg), 0)} · CW ${num(fut(p.cw), 0)} · PW ${num(fut(p.pw), 0)}` + (oc ? ` · range ${num(fut(oc.low), 0)}-${num(fut(oc.high), 0)} · close ${num(fut(oc.close), 0)}` : "");
+    const tip = `${day0(s.session)} · ZG ${num(fut(p.zg, s), 0)} · CW ${num(fut(p.cw, s), 0)} · PW ${num(fut(p.pw, s), 0)}` + (oc ? ` · range ${num(fut(oc.low, s), 0)}-${num(fut(oc.high, s), 0)} · close ${num(fut(oc.close, s), 0)}` : "");
     g += `<g><title>${esc(tip)}</title><rect x="${cx - half - 3}" y="${y(p.ref + p.em)}" width="${2 * half + 6}" height="${Math.max(1, y(p.ref - p.em) - y(p.ref + p.em))}" fill="rgba(var(--fg-rgb),.07)"/>`;
     if(oc) g += `<line x1="${cx}" x2="${cx}" y1="${y(oc.high)}" y2="${y(oc.low)}" stroke="var(--ink3)" stroke-width="2"/><line x1="${cx - 4}" x2="${cx + 4}" y1="${y(oc.close)}" y2="${y(oc.close)}" stroke="var(--ink)" stroke-width="2"/>`;
     for(const [k, c] of [["cw", "var(--pos)"], ["pw", "var(--neg)"], ["zg", "var(--zg)"]])
@@ -4591,18 +4595,24 @@ async function loadCockpit(){
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; ckHmBad = null; }
   catch(e){ if(want === market) ckHmBad = want; $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
-  if(want === market && data) renderCockpit();
+  if(want === market && data){ renderCockpit(); renderTicker(); }
 }
 // the quote tape's futures last, or null
 function ckQuote(m){
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null);
   return q ? {price: q.price, t: Date.parse(q.time), src: "Yahoo quote, delayed"} : null;
 }
+// the newest 1-minute close on hand for the market, or null
+const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null;
+  return c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}; };
+// a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
+// 24 Dec 2026, 1:19 PM ET: the bar on top had ES at 7,496.97, the price of a calculation 16 minutes old, the Cockpit at 7,488.75
+const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
   const em = M && (M.extras || {}).expected_move || {}, sigma = em.daily_points_fut ?? em.daily_points ?? null;
-  const H = ckView || ckHm, c = H && H._key === market && H.candles.length ? H.candles[H.candles.length - 1] : null;
+  const H = ckView || ckHm;
   // in a replay: every level of the newest snapshot this PC saved by then (/api/levels-at, with that snapshot's own
   // mapping and σ); the public site keeps only zero gamma and the walls for past times (the heatmap's columns)
   // (futures prices only: a snapshot saved without a futures mapping has index levels, which the chart can't show)
@@ -4617,8 +4627,7 @@ function ckState(){
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
-  const px = ckNewest([c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"},
-    ...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key), ckLive(market)] : [])]) || {price: null, t: null};
+  const px = (ckReplay == null ? ckNowPx(market, r) : ckBar(H, market)) || {price: null, t: null};
   return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass, live: !!px.live,
     ph};
 }
@@ -4795,7 +4804,7 @@ function ckMission(){
     const w = data && (data.workers.find(x => x.market === m && x.result)), r = w && w.result;
     if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
     const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = r.session && r.session.levels || {};
-    const q = ckNewest([ckLive(m), ckQuote(m), ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key)]), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
+    const q = ckNowPx(m, r), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
     const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big" data-px="${m}">${q ? ckPxTxt(m, q) : num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"}</b></div>

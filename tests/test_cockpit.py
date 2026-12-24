@@ -110,8 +110,10 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(len({got[1], got[2], got[3], got[4], got[5]}), 5)        # under zero gamma, over CW, near CW, over the range
 
     def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
-        self.assertIn("...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key), ckLive(market)] : [])", CK)
-        self.assertEqual(JS.count("ckNewest([ckLive("), 2)                       # mission control and the level alerts
+        self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckBar(H, market))", CK)
+        self.assertEqual(JS.count("ckNewest(["), 1)                              # one choice, in ckNowPx: 24 Dec 2026, the bar on
+        for user in ("const q = ckNowPx(w.market, w.result);", "price: w => ckNowPx(w.market, w.result)", "const q = ckNowPx(m, r)"):
+            self.assertIn(user, JS)                                              # top was 8 ES points from the Cockpit
         self.assertIn('if(page !== "cockpit" || ckReplay != null) return;', CK)
         self.assertIn('${q ? ckPxTxt(w.market, q) : num(ref)}', JS)             # and in the bar on top of every page
 
