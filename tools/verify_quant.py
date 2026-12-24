@@ -111,6 +111,18 @@ def my_ledger(b: Path, m: str, trading_day) -> list:
     return out
 
 
+def same_moment(mine, theirs, tries: int = 5):
+    """Both readings of the record with nothing written in between: 24 Dec 2026 the day's grade was saved between the two,
+    and the check called today's high, low and close wrong."""
+    a = mine()
+    for _ in range(tries):
+        b, again = theirs(), mine()
+        if again == a:
+            break
+        a = again
+    return a, b
+
+
 def tab_ledger(b: Path, m: str) -> list:
     """What the tab reads: the Alpha Ledger's own rows, from the same folders."""
     from gexpro.quant import ledger_sessions
@@ -152,8 +164,7 @@ def main() -> int:
     for m, sym in (("NQ", "NDX"), ("ES", "SPX")):
         bars = json.loads((q / f"contract-bars-{m}.json").read_text())
         registered, _ = read_sessions([b / "trackrecord-smile", b / "trackrecord-occ"], m)      # the bias test's own record
-        sessions = my_ledger(b, m, marketcal.is_trading_day)
-        tab = tab_ledger(b, m)
+        sessions, tab = same_moment(lambda: my_ledger(b, m, marketcal.is_trading_day), lambda: tab_ledger(b, m))
         check(f"{m} plans", len(sessions), len(tab))
         for x, y in zip(sessions, tab):
             named = (x["session"], x["source"]) == (y["session"], y["source"])
