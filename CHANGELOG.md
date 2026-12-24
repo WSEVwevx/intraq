@@ -7,7 +7,7 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ### Added
 - With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
-  month when the free minutes left are needed for the day sessions. (#PR)
+  month when the free minutes left are needed for the day sessions. (#368)
 - Alpha Ledger, Edge tests, "Sample needed": the three tests written down on 23 Dec now count their sessions by themselves (does the
   regime say how far the day, or the next half hour, will range; do the first expiry's C1-C3 and P1-P3 hold better than plain
   strikes). Counts only until each has its minimum, about 40 sessions from 28 Dec; then one result per market, kept as it is.
