@@ -101,6 +101,7 @@ pull request on GitHub (WSEVwevx/intraq).
   they said "today" over Monday's range; the Bias page's time-decay figure says "a day", which is what it measures (#399).
 - Live table: its key levels show the price only, around the price row; the percent away from a price that can be minutes old
   is gone, as on the Cockpit (#400).
+- The header's "Next paste" names its day when that is not today: over a weekend or holiday it read as tonight (#401).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
