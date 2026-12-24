@@ -49,14 +49,15 @@ from trackrecord import joined
 from trackrecord.tradier_series import rebuilt
 
 from . import reaction_lab as L
+from . import registered as G
 from . import rules as R
 from . import slot_study as SL
 from . import splits as S
 
 log = logging.getLogger("gexpro.studies")
-CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py"]
+CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py", "registered.py"]
 DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION,
-        "level_reaction_pooled": L.POOLED}
+        "level_reaction_pooled": L.POOLED, **G.DEFS}
 STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
 STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
@@ -356,6 +357,34 @@ def compute(series: str = "main") -> dict:
     if series in WITH_TRADIER:                       # any half-hour: the levels ledger is this PC's Tradier levels only
         out["slots"] = SL.run([s for s in sessions if source[(s["session"], s["market"])] == "tradier"], SL.rows_reader(ledger_dir()))
         with_slot_edges(out)
+    if series == "joined":
+        with_registered(out, files)
+    return out
+
+
+def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] = None) -> dict:
+    """The studies registered on 23 Dec 2026 (gexpro/registered.py): a "Sample needed" row each, counts only until its
+    minimum, then its one result. A failure leaves the other studies standing and says so."""
+    from trackrecord import prices
+    now, root = now or datetime.now(timezone.utc), tradier_dir().parent
+    try:
+        got = G.run([json.loads(b) for f, b in files.items() if f.startswith("sessions/")], read_folder(tradier_dir()),
+                    root / "snapshots", root, lambda m: prices.vol_index(S.VOL[m]))
+    except Exception as e:                           # noqa: BLE001
+        log.exception("the registered studies failed")
+        out["registered"] = {"unavailable": f"{type(e).__name__}: {e}"[:300]}
+        return out
+    out["registered"] = got
+    today = marketcal.last_close(now).astimezone(marketcal.NY).date()
+    last = max(today, date.fromisoformat(G.START) - timedelta(days=1)).isoformat()      # nothing counts before the start
+    for m, studies in got.items():
+        for name, x in studies.items():
+            row = need_row(name, x["have"], x["need"], last, G.says(name, x["result"]) if x["result"] else x["basis"], now)
+            row["reached"] = bool(x["result"])                      # every part of the minimum, not only this count
+            if not row["reached"] and row["est_date"] is None:
+                row["est_date"] = trading_days_after(last, 1)
+            if m in out["markets"]:
+                out["markets"][m]["needs"].append(row)
     return out
 
 

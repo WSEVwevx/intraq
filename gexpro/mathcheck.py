@@ -59,7 +59,8 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Levels ledger rows", "ledger"),
           ("Daily Bias", "bias"),
           ("Cockpit gauges", "gauges"),
-          ("Level bands", "bands"))
+          ("Level bands", "bands"),
+          ("Registered studies (made-up sessions)", "registered"))
 TIMEOUT = 900.0                                # one step; the longest took 332 s on 20 Dec 2026 (bands, replayed)
 TAIL = 40                                      # output lines kept per check
 AFTER_CLOSE = timedelta(minutes=30)            # the close's last passes and saves are done by then
