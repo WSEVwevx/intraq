@@ -227,6 +227,19 @@ class RoomToTheNextLevel(unittest.TestCase):
             alone = [o for o in out if o["row"] == 0 and len(o["rows"]) == 1]
             self.assertTrue(all(abs(o["x"] - px / 100 * W) >= 25 - 1e-6 for o in alone), (marks, W, px, out))
 
+    def test_the_banner_says_when_the_session_closes_early(self):
+        # 24 Dec 2026 closed at 1:00 PM ET: Levels said so, the start page did not
+        js = chr(10).join([
+            "const ET = {timeZone: 'America/New_York'}, etDay = d => d.toLocaleDateString('en-CA', ET), oldDay = () => null;",
+            "const sessionPhase = () => ({phase: 'before the open', session: {open: '2026-12-24T14:30:00Z', close: '2026-12-24T18:00:00Z', early: EARLY}});",
+            piece("const tmET = ms =>"), piece("function ckPhase("),
+            "console.log(JSON.stringify(ckPhase(Date.now(), {}, null).early));"])
+        for early, want in ((True, "1:00 PM"), (False, None)):
+            out = subprocess.run(["node"], input=js.replace("EARLY", json.dumps(early)), capture_output=True, encoding="utf-8", check=True).stdout
+            got = json.loads(out)
+            self.assertTrue(got is None if want is None else got.endswith(want), got)
+        self.assertIn('ph.early && ph.key !== "post"', CK)
+
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(rows, k, line, from, wait)}`;", CK)
         self.assertIn("\n  ckRoomFill();\n", CK)

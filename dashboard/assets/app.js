@@ -4474,9 +4474,9 @@ function ckPhase(nowMs, cal, asofIso){
   const ph = sessionPhase(new Date(nowMs), cal), old = oldDay(asofIso, nowMs), s = ph.session, at = x => tmET(Date.parse(x));
   if(ph.phase === "no cash session today") return {key: "closed", label: `Market closed today · next open ${ph.next ? dayName(ph.next.date) + " " + etTime(ph.next.open) + " ET" : "unavailable"}`, old, plan: "last"};
   if(!s) return {key: "unknown", label: "Session times unavailable", old, plan: "last"};
-  if(ph.phase === "before the open") return {key: "pre", label: `Pre-open · the plan freezes at ${at(s.open)} ET`, old, plan: "pre", open: s.open, close: s.close, roll: s.roll_week};
-  if(ph.phase === "cash session") return {key: "rth", label: `Cash session · until ${at(s.close)} ET`, old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
-  return {key: "post", label: "After the close: today in review", old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
+  if(ph.phase === "before the open") return {key: "pre", label: `Pre-open · the plan freezes at ${at(s.open)} ET`, old, plan: "pre", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
+  if(ph.phase === "cash session") return {key: "rth", label: `Cash session · until ${at(s.close)} ET`, old, plan: "frozen", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
+  return {key: "post", label: "After the close: today in review", old, plan: "frozen", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
 }
 // a time on another New York day than today carries its day ("Fri 5:00 PM"; "Dec 4 5:00 PM" beyond six days): on a
 // Sunday, Friday's last candle read as a bare "5:00 PM", later today (site sweep, 13 Dec 2026)
@@ -4916,7 +4916,7 @@ function ckRender(){
     <div class="ck-ro"><span class="eyebrow">To zero gamma</span><b class="ck-big">${ckZgText(sz)}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)}` : "unavailable: no price"}</span></div>
     ${ckRangeHtml(k)}
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
-    <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
+    <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.early && ph.key !== "post" ? `<span class="ck-tag c-warn">Early close today, ${esc(ph.early)} ET</span>` : ""}${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
     ${ckRoomHtml(rows, k, line, from, wait)}`;
   ckRoomFill();
@@ -5032,7 +5032,7 @@ function ckRoomHtml(rows, k, line, from, loading){
   const m = ckRoomNow = {...ckRoom(rows, k.price, k.sigma, range, traded), price: k.price, range, traded};
   const side = (xs, word) => { const [a, b] = xs;
     return `<div class="ck-ro ck-side ${word}"><span class="eyebrow">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? `${ckSg(a.pts, 0)} pts` : "none"}</b><span class="ck-tag">${
-      a ? `${ckNames(a)} ${num(a.p, 0)}` : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${ckNames(b)} ${num(b.p, 0)} · ${ckSg(b.pts, 0)}</span>` : ""}</div>`; };
+      a ? `${ckNames(a)} ${num(a.p, 0)}` : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${ckSg(b.pts, 0)} · ${ckNames(b)}</span>` : ""}</div>`; };
   const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
   const say = [range ? `<span><i class="sw ck-sw-em"></i>expected range ${num(range[0], 0)}–${num(range[1], 0)}</span>` : "",
     loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",
