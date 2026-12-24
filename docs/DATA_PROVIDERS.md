@@ -33,7 +33,9 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 **What each number is built from.**
 - IV: solved from each contract's live bid/ask mid. ORATS' `mid_iv` (hourly) is used only without a two-sided quote. Else the borrowed IV (METHODOLOGY, "IV order").
 - Outside cash hours, a quote's IV is solved at its own quote time, then gamma is priced now. Only SPX/SPXW trade overnight (Cboe GTH); every other root's quote time is capped at the close + 15 minutes.
-- Open interest: the OCC's from the previous close (end of day), as with every source.
+- Open interest: the OCC's from the previous close (end of day), as with every source. Tradier's chains take it between 6:30:00 and 6:31 AM ET on the
+  next trading day, one expiry after another (14, 22, 23, 24 Dec 2026; Friday's on Monday). Until then the levels are made from the close before, and the
+  notes and briefs name that day. A refresh that sees it change is followed by a whole one every minute until none changes.
 - NDX: Tradier's own derived value. Its quote has no time, and it keeps moving after the close, so outside cash hours the last close is used.
   Tradier posts that close between 5 and 6 PM ET. From 4 PM until then the close is Yahoo's ^NDX, used only when it was read within 2 minutes of the bell or
   later and sits within 3% of Tradier's value. Without it the derived value stays and the page says so.

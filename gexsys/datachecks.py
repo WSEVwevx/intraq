@@ -37,12 +37,22 @@ V2_BAND = 0.10
 V3_AGE_S, V3_OFFSET_S = 120.0, 2.0
 V4_FAIL, V4_MEDIAN, V4_SAME_TIME_S = 0.0015, 0.0005, 10.0
 OI_FROM = time(6, 0)            # ET: both sources carry the previous close's OI from early morning
+OI_ARRIVES = time(6, 31)        # ET: when Tradier's chains have all of a close's OI, on the next trading day (14, 22, 23, 24 Dec 2026)
 OCC_OI_UNTIL = time(20, 0)      # ET: OCC's file still had the morning's OI at 8:07 PM and the new OI at 10:18 PM (Dec 2026)
 NC = "not comparable"
 
 
 def _r(cid: str, status: str, detail: str, n: int = 0) -> dict:
     return {"id": cid, "status": status, "detail": detail, "n": n}
+
+
+def oi_close(t: datetime) -> date:
+    """The trading day whose closing open interest Tradier's chains carry at t: the last close's from about 6:30 AM ET on the
+    next trading day, until then (the whole evening, night or weekend) still the close before it."""
+    et = t.astimezone(marketcal.NY)
+    d = et.date()
+    arrived = d if marketcal.is_trading_day(d) and et.time() >= OI_ARRIVES else marketcal.previous_trading_day(d)
+    return marketcal.previous_trading_day(arrived)
 
 
 def oi_day(t: Optional[datetime], until: Optional[time] = None) -> Optional[date]:

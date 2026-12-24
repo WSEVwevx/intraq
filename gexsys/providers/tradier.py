@@ -516,8 +516,9 @@ class TradierProvider:
             closed = marketcal.last_close(now)
             contracts = [c.but(greeks_time=quote_clock(c.root, r[1], closed, now)) if c.greeks_time is None and c.iv is None
                          else c for c, r in zip(contracts, rows)]
-        warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
-                    "previous close's"]
+        of = datachecks.oi_close(now)
+        warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is from the "
+                    f"close of {of:%a}, {of:%b} {of.day}"]
         if derived_note:
             warnings.append(derived_note)
         elif source_key == "NDX":

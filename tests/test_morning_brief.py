@@ -193,6 +193,11 @@ class TestGrade(unittest.TestCase):
         got = morning.grade(mb, {"high": 28100.0, "low": 27890.0, "close": 27950.0})      # index points: put wall = 27,900
         self.assertEqual([(g["type"], g["hit"]) for g in got][:3], [("band", True), ("key_level", True), ("wall_holds", True)])
 
+    def test_the_open_interest_is_named_by_its_day(self):
+        said = lambda **kw: str(compose("nyam", ctx(market(chain="tradier", **kw)), SLOT, SESSION)["markets"][0])
+        self.assertIn("open interest from Fri Nov 13's close.", said(oi_close="2026-11-13"))
+        self.assertIn("open interest from the last close.", said())                        # an estimate, or an older app
+
     def test_score_and_the_removal_flag(self):
         rows = [{"type": "band", "hit": i < 4, "base": 0.6827} for i in range(20)] + [{"type": "level_reach", "hit": True, "base": 0.6, "id": "a"}] * 3
         s = {r["type"]: r for r in morning.score(rows)}

@@ -10,9 +10,10 @@ import json
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
+from typing import Optional
 
 from feeds import hostswitch, weekinfo
-from gexsys import bias, export, heatmap, marketcal, session
+from gexsys import bias, datachecks, export, heatmap, marketcal, session
 from gexsys.mapping import FUTURES, round_to_tick
 from trackrecord import prices
 
@@ -112,9 +113,15 @@ def market_snapshot(w) -> dict | None:
         "delta": r.get("delta"),
         "backup": bool(s.get("backup")),              # an estimate from the OCC backup (gexsys/providers/occ.py)
         "chain": s.get("chain"),                       # tradier, or occ+vix / occ+lse: which estimate (the brief's data line)
+        "oi_close": oi_close(s),
         "at_close": at_close(s),
         "held": heatmap.held(s),                       # these options were not trading: the close's quotes (NDX overnight)
     }
+
+
+def oi_close(s: dict) -> Optional[str]:
+    """The day whose closing open interest a Tradier calculation used; None for an estimate (the OCC's file has its own)."""
+    return datachecks.oi_close(datetime.fromisoformat(s["asof"])).isoformat() if s.get("chain") == "tradier" and s.get("asof") else None
 
 
 def saved_market(w, s: dict) -> dict:
@@ -142,7 +149,7 @@ def saved_market(w, s: dict) -> dict:
                "daily": scale(em.get("daily_points")), "weekly": scale(em.get("weekly_points")),
                "weekly_expiry": em.get("weekly_expiry")},
         "bias": None, "delta": None,
-        "backup": bool(s.get("backup")), "chain": s.get("chain"),
+        "backup": bool(s.get("backup")), "chain": s.get("chain"), "oi_close": oi_close(s),
         "capture": s.get("capture"),                   # "cloud": the private repo's capture while this PC was off
         "at_close": at_close(s),
         "held": heatmap.held(s),

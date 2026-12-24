@@ -83,6 +83,11 @@ def _day(iso_date: str) -> str:
     return date.fromisoformat(iso_date).strftime("%a %b ") + str(date.fromisoformat(iso_date).day)
 
 
+def _close(m: dict) -> str:
+    """Whose closing open interest the levels use: at 7 PM ET the day's own is not out before the next morning."""
+    return f"{_day(m['oi_close'])}'s close" if m.get("oi_close") else "the last close"
+
+
 def _graded(record: list, before: str) -> list:
     """Graded sessions strictly before `before` (YYYY-MM-DD): the only history a brief may use. A rebuilt plan (frozen
     later from saved data) is graded apart in its record, so it is left out here too."""
@@ -329,7 +334,7 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
                 "estimate (OCC open interest with one VIX-family vol per expiry, no skew; not graded)"
                 if m.get("backup") else "the Tradier full quoted chain on this PC" if m.get("chain") == "tradier" else
                 "real time" if m.get("quality") == "RT" else "15-min delayed")
-        data = f"{m.get('options', '')} options, {feed}, calculated {_clock(t)} ET; open interest from the last close."
+        data = f"{m.get('options', '')} options, {feed}, calculated {_clock(t)} ET; open interest from {_close(m)}."
         if (now - t).total_seconds() > STALE_S:
             stale = f"Levels were last calculated {t:%a} {_clock(t)} ET: older than usual for a brief."
     levels = key_levels(m)
