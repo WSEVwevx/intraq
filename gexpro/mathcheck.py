@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -71,6 +72,9 @@ KEEP_RUNS = 400                                # history kept (a run a trading d
 FRESH_H = 8 * 24                               # Data health calls it late after 8 days without a clean run
 
 
+SAID = re.compile(r"ALL MATCH|ALL [A-Z ]*PASS|MISMATCH|DIFFER|NOTHING TO CHECK|\d+ passed, |^SKIP\b")     # how the checks say their result
+
+
 def verdict(step: str, code: int, out: str) -> tuple[str, str]:
     """(verdict, summary) from check.py's own report of one step: '=== <step>: PASS|FAIL|SKIP'."""
     lines = out.strip().splitlines()
@@ -79,7 +83,8 @@ def verdict(step: str, code: int, out: str) -> tuple[str, str]:
         return "did not finish", (lines[-1].strip() if lines else f"exit {code}")
     word = lines[head].split(": ", 1)[1].split(" ", 1)[0]
     body = [l.strip() for l in lines[head + 1:] if l.strip() and not l.startswith(("ALL CHECKS PASS", "FAILED"))]
-    summary = body[-1] if body else ""
+    # the line that says the result: a warning or a log line may follow it (24 Dec 2026: "Level bands" was summed up by one)
+    summary = next((l for l in reversed(body) if SAID.search(l)), body[-1] if body else "")
     if word == "PASS" and code == 0:
         return "all match", summary
     if word == "SKIP" and code == 0:

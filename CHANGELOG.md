@@ -85,6 +85,9 @@ pull request on GitHub (WSEVwevx/intraq).
 - Heatmap: at the start of a calculation the backup estimate stood in for up to a minute, with its own walls. It waits 3 minutes. (#393)
 - Level history (Levels page): today's row uses the futures ratio frozen at the open, as the Cockpit and Quant do. The same put wall
   read 7,463 there and 7,464 on Quant. (#393)
+- Checks: the Alpha Ledger's recount still called the every-expiry strike by its old name and reported 72 differences with every price
+  equal; the live price's recount took a trade from after the calculation's moment; a result on Data health is the check's own
+  last word, not a warning printed after it. (#394)
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

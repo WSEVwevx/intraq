@@ -234,6 +234,15 @@ class Component(unittest.TestCase):
         got = {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
         self.assertIs(got["NQ price from the futures' minutes"], False)
 
+    def test_the_recount_knows_the_saved_trade_may_have_come_after_the_calculation(self):
+        # 24 Dec 2026, 9:31:40.015 AM ET: the second's last trade came 0.9 s later, 0.18 of QQQ away: 6.6 NQ points
+        from tools import verify_live_price as v
+        s = [(97.0, 1.0), (99.9, 681.225), (100.915, 681.045), (102.0, 681.005)]
+        self.assertEqual(v.either(s, 100.015), [681.045, 681.225])
+        self.assertEqual(v.either(s, 101.5), [681.045])                              # none in that second: the newest before it
+        self.assertEqual(v.either(s, 120.0), [])                                     # nothing for 11 seconds
+        self.assertEqual(v.then(s, 100.015), v.either(s, 100.015)[0])
+
     def test_never_on_github(self):
         from unittest import mock
         with mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):

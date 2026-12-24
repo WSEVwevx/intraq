@@ -50,6 +50,12 @@ class Check(unittest.TestCase):
         self.assertEqual(M.verdict("math", 1, "Traceback\nValueError: x\n"), ("did not finish", "ValueError: x"))
         self.assertEqual(M.verdict("math", -1, ""), ("did not finish", "exit -1"))
 
+    def test_the_summary_is_the_result_not_a_warning_after_it(self):
+        out = "=== bands: PASS (172s)\nOK ES: 9 levels match\nALL MATCH (2 passes)\nx.py:375: RuntimeWarning: overflow\n  ok = (a <= b)\n\nALL CHECKS PASS\n"
+        self.assertEqual(M.verdict("bands", 0, out), ("all match", "ALL MATCH (2 passes)"))
+        out = "=== audit: PASS (24s)\n  -> 18 passed, 0 warnings, 0 failed\n{\"lvl\":\"INFO\",\"msg\":\"reloaded\"}\n\nALL CHECKS PASS\n"
+        self.assertEqual(M.verdict("audit", 0, out), ("all match", "-> 18 passed, 0 warnings, 0 failed"))
+
     def test_a_pass_needs_exit_zero(self):
         self.assertEqual(M.verdict("math", 1, "\n=== math: PASS (1s)\nALL MATCH\n")[0], "did not finish")
 

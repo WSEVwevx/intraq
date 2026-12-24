@@ -133,7 +133,7 @@ def my_slips(raw, picks, market, rebuilt):
 
 def my_levels(text):
     one = lambda k: re.search(r"(?:^|;)%s=([-\d.]+)" % k, text)
-    got = [(n, float(one(k).group(1))) for n, k in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag")) if one(k)]
+    got = [(n, float(one(k).group(1))) for n, k in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("AG", "ag")) if one(k)]
     ranked = re.search(r"(?:^|;)R0=([^;]+)", text) or re.search(r"(?:^|;)R=([^;]*)", text)
     for side in "CP":
         hits = re.findall(r"(?:^|,)%s([\d.]+):" % side, ranked.group(1) if ranked else "")
