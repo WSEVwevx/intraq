@@ -96,6 +96,9 @@ pull request on GitHub (WSEVwevx/intraq).
   deploy; its record is left as the other build saved it (#396).
 - The Quant tab's recount no longer reports a difference when the day's grade is saved while it reads (#397).
 - The last heading of three tables ("Close", "Bias right", "Avg |move|") stands over its numbers again (#398).
+- Bias: the button under the chart says "Latest" outside the session; a green "Live" stood there with the market shut (#399).
+- Levels, after the close: the expected move, high and low name the session and week they are for ("Mon", "next week"), where
+  they said "today" over Monday's range; the Bias page's time-decay figure says "a day", which is what it measures (#399).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

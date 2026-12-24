@@ -264,7 +264,7 @@ svg text{fill:var(--ink3);font:var(--fs-xs) var(--mono)}
 .rp-live:hover{color:var(--ink);border-color:var(--line3)}
 .rp-live i{width:7px;height:7px;border-radius:50%;background:var(--ink4);transition:background var(--t-std) var(--ease)}
 .rp-live[aria-pressed=true]{color:var(--ink);background:var(--raise)}
-.rp-live[aria-pressed=true] i{background:var(--good)}
+.rp-live:not(.off)[aria-pressed=true] i{background:var(--good)}
 .rp-track{position:relative;flex:1;min-width:120px;height:30px}
 .rp-marks{position:absolute;left:7px;right:7px;top:50%;height:14px;transform:translateY(-50%);pointer-events:none}
 .rp-marks b{position:absolute;top:4px;width:1px;height:6px;background:var(--line2)}

@@ -32,6 +32,12 @@ const emWindow = em => { if(em && em.daily_def === "close_v1"){
   const hm = t.toLocaleTimeString("en-GB", {timeZone: "America/New_York", hour: "2-digit", minute: "2-digit"});
   return hm >= "13:00" && hm <= "16:20" ? "" : `counts only from ${t.toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"})}`; };
 const bandNote = em => em && em.spot_sigma != null && isFinite(em.spot_sigma) && Math.abs(em.spot_sigma) > 1 ? `price ${signed(em.spot_sigma, 1)}σ, outside the band` : "";
+// the day and the week an expected move is for, as a reader counts them: after the close it is already the next session's
+// (24 Dec 2026: "Expected move today ±248 · Mon's session")
+const emDay = em => { const d = em && em.daily_def === "close_v1" && em.daily_iv_expiry;
+  return d && d !== new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}) ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short"}) : "today"; };
+const emWeek = em => { const t = new Date(new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}) + "T12:00:00Z");      // a week runs Sunday to Saturday
+  return em && em.weekly_expiry && Date.parse(em.weekly_expiry + "T12:00:00Z") > +t + (6 - t.getUTCDay()) * 864e5 ? "next week" : "this week"; };
 // Sandbox tiles (owner, 19 Dec 2026): ?embed=<page>.<card>&m=NQ|ES shows one card of a page alone, in one market.
 // A tile never writes this browser's settings: the main window's market, page, theme and card heights stay its own.
 const EMBED = (() => { const q = new URLSearchParams(location.search), c = q.get("embed") || "", m = q.get("m");
@@ -1112,10 +1118,10 @@ function levels(L, X){
     ["flow","oi","OI call wall", p(X.oi_call), "Strike above price with the most open calls, end of day."],
     ["flow","oi","OI put wall", p(X.oi_put), "Strike below price with the most open puts, end of day."],
     ...(X.max_pain || []).slice(0, 2).map((m, i) => ["mp","mp",`Max pain ${m.expiration.slice(5)}`, m.price, i === 0 ? "Price where option holders lose the most at this expiration. Not a target." : "Max pain for the next expiration."]),
-    ["range","em","Expected high today", a != null && d != null ? a + d : null, `One standard deviation above the previous close, priced from options. If options are priced right, about two closes in three land inside the band; during the day price leaves it more often.${em.daily_method ? ` Vol: ${esc(em.daily_method)}${em.daily_iv_expiry ? `, the ${esc(em.daily_iv_expiry.slice(5))} expiry` : ""}.` : ""}`],
-    ["range","em","Expected low today", a != null && d != null ? a - d : null, "One standard deviation below the previous close."],
-    ["range","em",`Expected high this week`, a != null && wk != null ? a + wk : null, `The same range through ${esc((em.weekly_expiry||"").slice(5))}, this week's last expiration.`],
-    ["range","em","Expected low this week", a != null && wk != null ? a - wk : null, "One standard deviation below, through this week's last expiration."],
+    ["range","em",`Expected high ${emDay(em)}`, a != null && d != null ? a + d : null, `One standard deviation above the previous close, priced from options. If options are priced right, about two closes in three land inside the band; during the day price leaves it more often.${em.daily_method ? ` Vol: ${esc(em.daily_method)}${em.daily_iv_expiry ? `, the ${esc(em.daily_iv_expiry.slice(5))} expiry` : ""}.` : ""}`],
+    ["range","em",`Expected low ${emDay(em)}`, a != null && d != null ? a - d : null, "One standard deviation below the previous close."],
+    ["range","em",`Expected high ${emWeek(em)}`, a != null && wk != null ? a + wk : null, `The same range through ${esc((em.weekly_expiry||"").slice(5))}, ${emWeek(em)}'s last expiration.`],
+    ["range","em",`Expected low ${emWeek(em)}`, a != null && wk != null ? a - wk : null, `One standard deviation below, through ${emWeek(em)}'s last expiration.`],
   ];
   return out.filter(x => x[3] != null && isFinite(x[3]));
 }
@@ -1217,7 +1223,7 @@ function renderStats(w, s, L, X){
   const zgWhy = /^NO CROSSING/i.test(L.zero_gamma_status || s.zero_gamma_status || "") ? "no crossing near price" : L.zero_gamma_status || s.zero_gamma_status || "";
   $("keyStrip").innerHTML = key("Zero gamma (est.)", p(L.zero_gamma), "var(--zg)", zgWhy) + key("Call wall", p(L.call_wall), "var(--pos)")
     + key("Put wall", p(L.put_wall), "var(--neg)")
-    + tile("Expected move today", emd == null ? "-" : "±" + num(emd, 0), emd == null ? "" : `${num(emc - emd, 0)} – ${num(emc + emd, 0)} ${em.anchor_label ? "· " + esc(em.anchor_label) : "(1σ)"}${emWindow(em) ? " · " + emWindow(em) : ""}${bandNote(em) ? " · " + bandNote(em) : ""}`);   // ink: --em text read 4.4:1 in light
+    + tile("Expected move " + emDay(em), emd == null ? "-" : "±" + num(emd, 0), emd == null ? "" : `${num(emc - emd, 0)} – ${num(emc + emd, 0)} ${em.anchor_label ? "· " + esc(em.anchor_label) : "(1σ)"}${emWindow(em) ? " · " + emWindow(em) : ""}${bandNote(em) ? " · " + bandNote(em) : ""}`);   // ink: --em text read 4.4:1 in light
   const hedge = ct(s.net), charm = ct(g.charm_flow_usd_per_day), vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt);
   const cts = x => num(Math.abs(x), 0) + " " + market;
   $("stats").innerHTML = [
@@ -1494,6 +1500,7 @@ function rpMarks(){
   $("biasReplay").hidden = rp.empty;
 }
 const RP_TEXT = {};                     // the chart card's own words, put back on Live
+const rpWord = () => rp.b && rp.b.session.live ? "Live" : "Latest";      // "Live" with a green dot stood there with the market shut (24 Dec 2026)
 function rpMode(live){
   const h = $("biasWhen").parentElement.querySelector("h2"), foot = $("biasLegend").nextElementSibling;
   if(!RP_TEXT.h) Object.assign(RP_TEXT, {h: h.textContent, foot: foot.textContent});
@@ -1501,9 +1508,9 @@ function rpMode(live){
   foot.textContent = live ? RP_TEXT.foot : "Each line is where the site had that level at the time (faint: earlier values). Levels come from the options data saved at the time, placed at the minute they were fetched; nothing after the cursor is shown.";
   if(!live && rp.tl){
     $("biasWhen").textContent = `Replay · ${rpDay(rp.tl)} · saved snapshots${rp.tl.estimated ? " · futures mapping estimated" : ""}`;
-    $("biasSummary").textContent = "Drag the slider, or use ← → (Shift for 15 minutes). Live or End returns to now.";
+    $("biasSummary").textContent = "Drag the slider, or use ← → (Shift for 15 minutes). " + rpWord() + " or End returns to now.";
   }
-  $("rpLive").setAttribute("aria-pressed", live);
+  $("rpLive").setAttribute("aria-pressed", live); $("rpLive").lastChild.nodeValue = rpWord(); $("rpLive").classList.toggle("off", rpWord() !== "Live");
   $("biasReplay").classList.toggle("on", !live);
   document.querySelectorAll("#biasLegend [data-live]").forEach(el => { el.hidden = !live; });
   document.querySelectorAll("#biasLegend [data-rp]").forEach(el => { el.hidden = live; });
@@ -1515,7 +1522,7 @@ function rpLive(fromRender){
   rp.min = null; rp.idx = -1;
   s.max = rp.tl && !rp.stale ? Math.max(1, rp.tl.session.now_minute)
     : b.session.live ? Math.max(1, Math.floor((Date.now() - Date.parse(b.session.open)) / 60000)) : 390;
-  s.value = s.max; s.setAttribute("aria-valuetext", "Live"); rpFill(); rpMode(true);
+  s.value = s.max; s.setAttribute("aria-valuetext", rpWord()); rpFill(); rpMode(true);
   $("rpRead").textContent = `Drag to replay ${b.session.live ? "today's session" : "the last session"}${b.via ? ` (from the ${b.via}: this PC saw less of it)` : ""}`;
   if(fromRender) drawBias(b, rp.col);
   else renderBias(curW());
@@ -1782,7 +1789,7 @@ function renderTicker(){
     return `<div class="tk${w.market === market ? " on" : ""}" data-m="${esc(w.market)}" title="Switch to ${esc(w.market)} (${w.market === "NQ" ? "N" : "E"})">
       <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q && q.live ? "Live estimate. " + CK_LIVE_TIP[w.market] : q ? `${q.src}, ${ckAtTxt(q)} ET` : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
       <span><em>ZG</em> <b>${num(pickP(L.zero_gamma), 0)}</b></span><span><em>CW</em> <b class="c-pos">${num(pickP(L.call_wall), 0)}</b></span>
-      <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span title="${esc(`Expected move today, 1σ${emWindow(em) ? " · " + emWindow(em) : ""}`)}"><em>EM</em> <b>±${num(emd, 0)}</b></span>
+      <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span title="${esc(`Expected move ${emDay(em)}, 1σ${emWindow(em) ? " · " + emWindow(em) : ""}`)}"><em>EM</em> <b>±${num(emd, 0)}</b></span>
       <span class="tk-net"><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
   }).join("");
   $("ticker").innerHTML = cells;          // data source, age and next paste are on each market page's header

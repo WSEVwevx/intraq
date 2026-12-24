@@ -69,5 +69,29 @@ class DataHealthFolds(unittest.TestCase):
         self.assertEqual(JS.count("return hlFold("), 2)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TheDayOfTheMove(unittest.TestCase):
+    """24 Dec 2026, after the early close: "Expected move today ±248 · last close · Mon's session"."""
+
+    def words(self, now, day, week, kind="close_v1"):
+        src = "const emDay = " + JS.split("const emDay = ", 1)[1].split('"next week" : "this week"; };', 1)[0] + '"next week" : "this week"; };'
+        em = json.dumps({"daily_def": kind, "daily_iv_expiry": day, "weekly_expiry": week})
+        clock = f"const RD = Date; globalThis.Date = class extends RD {{ constructor(...a){{ super(...(a.length ? a : [{json.dumps(now)}])); }} }};"
+        return subprocess.run(["node", "-e", f"{clock}\n{src}\nconsole.log(emDay({em}) + '|' + emWeek({em}))"], capture_output=True,
+                              encoding="utf-8", check=True).stdout.strip()
+
+    def test_it_is_named_for_its_own_session_and_week(self):
+        for now, day, week, want in (("2026-12-24T15:00:00Z", "2026-12-24", "2026-12-24", "today|this week"),      # in the session
+                                     ("2026-12-24T19:20:00Z", "2026-12-28", "2026-12-31", "Mon|next week"),        # after the close
+                                     ("2026-12-28T00:30:00Z", "2026-12-28", "2026-12-31", "Mon|this week"),        # Sunday evening in New York
+                                     ("2026-12-28T14:00:00Z", "2026-12-28", "2026-12-31", "today|this week"),
+                                     ("2026-12-29T02:00:00Z", "2026-12-29", "2026-12-31", "Tue|this week")):       # Monday night
+            self.assertEqual(self.words(now, day, week), want, now)
+        self.assertEqual(self.words("2026-12-24T19:20:00Z", "2026-12-28", "2026-12-31", "older rule"), "today|next week")
+
+    def test_no_card_says_today_on_its_own(self):
+        self.assertNotRegex(JS, r"Expected (move|high|low) (today|this week)[\"`,]")
+
+
 if __name__ == "__main__":
     unittest.main()
