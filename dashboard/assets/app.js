@@ -962,21 +962,23 @@ function render(){
   const L = w.result.mapped || s, X = L.extras || {};
   const ref = L.futures_equiv_of_ref ?? s.ref_price;
   $("phaseLab").textContent = [phaseBase, ...calNotes(new Date(), data.calendar)].filter(Boolean).join(" · ");
-  renderHero(w, s, L, X, ref);
-  renderPlan(w);
-  renderLevelMap(w, L, X, ref);
   loadLevelHistory();
-  renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
-  renderChart(w, s, L, ref);
-  renderMaxPain(X);
-  renderStats(w, s, L, X);
-  renderExpiry(s);
+  if(page === "levels"){          // only while it is open: drawn behind every other page they cost 0.1 to 0.2 s a switch and an update (24 Dec 2026)
+    renderHero(w, s, L, X, ref);
+    renderPlan(w);
+    renderLevelMap(w, L, X, ref);
+    renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
+    renderChart(w, s, L, ref);
+    renderMaxPain(X);
+    renderStats(w, s, L, X);
+    renderExpiry(s);
+  }
   if(page === "bias"){ renderBias(w); loadLedger(); }
   renderTicker();
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
   if(page === "library"){ drawLive(); if(libLesson === "heatmap") libHeatmap(); }
-  if(page === "cockpit"){ if(ckHm && ckHm._key === market) renderCockpit(); else { CKC.reset(); loadCockpit(); } }
+  if(page === "cockpit"){ const load = !(ckHm && ckHm._key === market) && ckAsked !== market; if(load) CKC.reset(); renderCockpit(); if(load) loadCockpit(); }
   if(page === "heatmap" && HMC.key !== market + hmTf){ HMC.reset(); loadHeatmap(); }
   $("foot").innerHTML = `<b>Model estimates, not trading advice.</b> <span class="note">From ${esc(provName(s.provider || w.provider))} ${opts} options (${liveVol(s) ? `each strike's implied vol from today's live option trades${s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.chain === "occ+lse" ? `each strike's implied vol from the previous session's smile${s.smile && s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.backup ? "VIX-family volatility, no option quotes" : s.chain === "tradier" ? `your Tradier quotes, ${s.ref_quality === "RT" ? "real-time" : "not shown to be real-time"}, IV solved from each quote` : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"}) and end-of-day open interest, assuming dealers are long calls and short puts.
     ${w.result.mapped ? "Futures prices use " + esc(w.result.mapped.mapping.futures_ref_mode) + "; TradingView re-maps with your live chart." : (s.mapping_note ? esc(s.mapping_note) + "." : "")}
@@ -3432,7 +3434,7 @@ function hmTimeOpts(){
 function hmSessions(times){
   const opens = [], starts = [];
   times.forEach((t, i) => {
-    const clock = hmFmt.hm.format(new Date(t * 1000));
+    const clock = t % 1800 ? "" : hmFmt.hm.format(new Date(t * 1000));          // New York is whole hours from UTC: 9:30 and 18:00 fall on a half-hour
     if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.month} ${q.day}`]); }
     if(i === 0 || clock === "18:00" || t - times[i - 1] > 3600) starts.push(i);
   });
@@ -4107,6 +4109,7 @@ function loadLevelHistory(){
     .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){
+  if(page !== "levels") return;
   const w = curW(), r = w && w.result, mp = r && r.mapped && r.mapped.mapping;
   if(!trk || !trk.sessions){ $("lhTable").innerHTML = `<div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div>`; return; }
   const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : Math.round((p * (m.factor || 1) + (m.offset || 0)) * 4) / 4; };
@@ -4587,8 +4590,12 @@ let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;  
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
+let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
-  if(data) renderCockpit();
+  ckAsked = market;
+  try { await ckFetch(); } finally { if(ckAsked === market) ckAsked = null; }
+}
+async function ckFetch(){
   if(!(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
   const want = market;
   if(ckHm && ckHm._key !== want) CKC.hold();
