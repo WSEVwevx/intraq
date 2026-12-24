@@ -819,13 +819,13 @@ no better than 10 at the 95% end by more than 0.02 points. Both are recorded eve
 F(s) and E(s) are paired by the exchange's clock, each ETF trade by its own time: this PC's clock ran 2.7 s ahead that day.
 
 Before the bell (from the ETFs' first trades at 4 AM ET, on a session's own morning) the ETF's last trade may be 60 s old, and only this
-way is used: NDX options do not trade then. Measured on 24 Dec 2026, 4:11 to 4:59 AM ET, against the futures' last trades as Yahoo gave them 10
+way is used: NDX options do not trade then. Measured on 24 Dec 2026, 4:11 to 7:59 AM ET, against the futures' last trades as Yahoo gave them 10
 minutes later (one morning so far):
 
 | | n | the 10-minute-old price, median / 95% | E x median F / E |
 |---|---|---|---|
-| NQ | 98 | 9.5 / 24.5 points | 1.0 / 3.3 |
-| ES | 102 | 1.3 / 2.8 points | 0.2 / 0.6 |
+| NQ | 622 | 9.0 / 24.3 points | 0.8 / 2.9 |
+| ES | 626 | 1.3 / 3.3 points | 0.2 / 0.6 |
 
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell and in the session apart, from 30 on.
