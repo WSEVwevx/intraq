@@ -132,11 +132,14 @@ def fetch_candles(market: str, tf: str, now: Optional[datetime] = None, fetch=_f
     from .basis import yahoo_contract
     now = now or datetime.now(timezone.utc)
     sym = yahoo_contract(market, now)
-    try:
-        bars = fetch(urllib.request.quote(sym, safe=""), tf)
-        why = "no bars"
-    except Exception as e:                   # the contract's own bars failed: Yahoo's continuous series stands in
-        bars, why = [], f"{type(e).__name__}: {e}"
+    for _ in range(2):                       # a dropped connection is asked again: a stand-in can be another contract
+        try:
+            bars, why = fetch(urllib.request.quote(sym, safe=""), tf), "no bars"
+            break
+        except Exception as e:               # the contract's own bars failed twice: Yahoo's continuous series stands in
+            bars, why = [], f"{type(e).__name__}: {e}"
+            if "timed out" in why:           # 20 s are gone already
+                break
     if not bars:
         log.warning("candles %s: %s unavailable (%s); Yahoo's continuous %s stands in", market, sym, why, SYMBOL[market])
         bars = fetch(SYMBOL[market], tf)

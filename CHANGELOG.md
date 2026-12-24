@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Charts: a dropped connection to Yahoo is asked again before the continuous futures series stands in, which can be the other contract in a roll
+  week (5 times from 19 to 24 Dec). (#385)
 - Data health: the nightly record of every option trade always read "partial". An S&P option's volume starts again at 8:15 PM ET, and the check
   compared a day's trades with the next night's volume. 22 Dec now adds up for 99.6% of contracts (it said 98.0%); no trade was missing. (#383)
 - News and Briefings: the result of a US release was missing whenever its earlier figure had been revised, so payrolls, PPI, JOLTS and retail sales

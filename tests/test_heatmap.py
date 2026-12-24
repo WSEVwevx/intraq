@@ -17,6 +17,25 @@ class TestHeatmap(unittest.TestCase):
             {"open": [1, None, 3], "high": [2, None, 4], "low": [0.5, None, 2.5], "close": [1.5, None, 3.5]}]}}]}}).encode()
         self.assertEqual(heatmap.parse_candles(raw), [[100, 1, 2, 0.5, 1.5, 0], [220, 3, 4, 2.5, 3.5, 0]])
 
+    def test_a_dropped_connection_is_asked_again_before_another_contract_stands_in(self):
+        # five times from 19 to 24 Dec 2026 one reset connection put NQ=F on the chart: in a roll week that is the other contract
+        now, bar = datetime(2026, 12, 23, 20, 8, tzinfo=timezone.utc), [[1798056000, 1, 1, 1, 1, 0]]
+        def run(*answers):
+            asked, left = [], list(answers)
+            def fetch(sym, tf):
+                asked.append(sym)
+                a = left.pop(0)
+                if isinstance(a, Exception):
+                    raise a
+                return a
+            self.addCleanup(heatmap.STOOD_IN.pop, "ES", None)
+            return heatmap.fetch_candles("ES", "1m", now, fetch), asked, heatmap.STOOD_IN["ES"]
+        reset = ConnectionResetError(10054, "forcibly closed")
+        self.assertEqual(run(reset, bar), (bar, ["ESH27.CME"] * 2, None))
+        with self.assertLogs("gexsys.heatmap", "WARNING"):
+            self.assertEqual(run(reset, reset, bar)[1], ["ESH27.CME"] * 2 + [heatmap.SYMBOL["ES"]])
+            self.assertEqual(run(TimeoutError("timed out"), bar)[1], ["ESH27.CME", heatmap.SYMBOL["ES"]])     # not another 20 s
+
     def test_bad_open_fixed(self):
         # the real 2026-10-30 15:00 ET NQ 5m bar: Yahoo's open (= high) was a stale 29562, the market ~28240
         bars = [[0, 28250.0, 28262.0, 28228.0, 28234.5], [300, 29562.0, 29562.0, 28283.25, 28307.75],
