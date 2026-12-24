@@ -15,6 +15,7 @@ pull request on GitHub (WSEVwevx/intraq).
   the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. The same
   before the bell and overnight. (#373, #376)
 - TradingView indicator: the same, whenever the paste is newer than the last session. Paste the script again to get it. (#374)
+- New levels are on the page within about 2 seconds of being calculated; the page looked for them every 20. (#384)
 - Levels are newer in the cash session: a calculation every 60 seconds (it was 85). Each does half the work for the same numbers, and the
   later expiries are asked for a few at a time: all at once they made every fifth calculation 30 to 50 seconds late. The opening
   calculation still waits 40 seconds, for NDX options to open. (#375)
@@ -30,7 +31,7 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Added
 - Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
   days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
-- The live futures price is there seconds after the app starts or the PC wakes: it took about 13 minutes. QQQ's and SPY's minutes from before come from
+- The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from
   Tradier's 1-minute bars. (#382)
 - The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
   it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown

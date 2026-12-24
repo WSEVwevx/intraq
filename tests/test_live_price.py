@@ -121,6 +121,7 @@ class Component(unittest.TestCase):
         self.assertEqual(self.c.scales["NQ"], {"k": 28001 / 700, "n": 3, "to": t + 120 - 603})
         self.assertIsNone(self.c.scales.get("ES"))
         got = self.c.payload()["markets"]["NQ"]
+        self.assertEqual(got["calc_at"], self.c.workers()["NQ-TRADIER"].result["summary"]["asof"])       # the page reads newer levels at once
         self.assertEqual((got["way"], got["price"]), ("bars", 28001.0))
         self.assertEqual(got["candles"][-1][0], int(t) + 180)
         self.c.futures = lambda ix, now: (_ for _ in ()).throw(OSError("no answer"))
