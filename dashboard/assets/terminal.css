@@ -309,7 +309,7 @@ svg text{fill:var(--ink3);font:var(--fs-xs) var(--mono)}
 @media(max-width:700px){.bv-top,.bv-facts{grid-template-columns:1fr}.fx{grid-template-columns:minmax(0,1fr) 90px 48px}.fx-why{grid-column:1/-1}}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
 .metric{background:var(--panel);padding:11px 13px}
-.metric .v{font:600 var(--fs-lg) var(--mono);margin-top:var(--sp-1)}
+.metric .v{font:500 var(--fs-xl) var(--num);margin-top:var(--sp-1)}
 .metric .s{color:var(--ink3);font-size:var(--fs-sm);margin-top:2px;line-height:1.4}
 
 /* tables */
@@ -689,6 +689,14 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .vx-key i{display:inline-block;width:14px;height:3px;border-radius:var(--r-1)}
 .vx-key i.vx-band{height:10px;width:12px;background:var(--neg);opacity:.2}
 .kpi .big{margin-top:var(--sp-1)}
+/* a rate, its 95% range and the tick it has to beat */
+.cib{display:block;width:100%;height:14px;margin:var(--sp-1) 0;overflow:visible}
+.cib path{fill:none;stroke:var(--line2);vector-effect:non-scaling-stroke}.cib rect{fill:var(--ink3);opacity:.45}
+.cib .r{stroke:var(--high-fg);stroke-width:2}.cib .v{stroke:var(--ink);stroke-width:3}
+.cib.good rect{fill:var(--pos)}.cib.bad rect{fill:var(--neg)}
+.trk-table td .cib{width:120px}.cibw{display:inline-flex;align-items:center;gap:var(--sp-3)}.cibw .cib{margin:0}.cibw>span{min-width:52px;text-align:right}
+.lv-all{margin-bottom:var(--sp-2)}.lv-all .big{display:flex;align-items:baseline;gap:var(--sp-3)}.lv-all .big span{font:500 var(--fs-base) var(--sans);color:var(--ink2)}
+.trk-hero .kpi .big{font-size:var(--fs-x3);line-height:1.1}.trk-hero #trkNote{max-width:none}
 .kpi .s{color:var(--ink3);font-size:var(--fs-sm);margin-top:var(--sp-1);line-height:1.45}
 .card .trk-title{font-size:var(--fs-xl);text-transform:none;letter-spacing:-.005em;color:var(--ink);font-weight:650;margin:var(--sp-2) 0 0}
 .trk-tag{display:inline-block;font:600 var(--fs-xs) var(--mono);padding:1px 7px;border-radius:var(--r-1);border:1px solid var(--line2);color:var(--ink3);margin-left:var(--sp-1);white-space:nowrap}
