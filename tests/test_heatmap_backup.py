@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexsys import heatmap
 
@@ -40,6 +41,40 @@ class FillFromBackup(unittest.TestCase):
         self.assertEqual(cols[1]["src"], "this PC: OCC + previous session's smile (Tradier had nothing then)")
         self.assertEqual(cols[2]["src"], "this PC: OCC estimate (Tradier had nothing then)")
         self.assertTrue(cols[1]["backup"] and cols[2]["backup"])
+
+    def test_a_long_history_keeps_the_night_and_fills_no_hole_of_its_own_making(self):
+        """24 Dec 2026: over 700 calculations every nth was kept, which dropped the night's (one in 30 minutes) and let the
+        backup fill in "Tradier had nothing then" where Tradier had been saved."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            night = [put(root, "NQ-TRADIER", f"{h:02d}{m}", "TRADIER") for h in range(5, 13) for m in ("00", "30")]
+            for i in range(0, 390):                                       # the session: one a minute, 14:30 to 21:00 UTC
+                put(root, "NQ-TRADIER", f"{(870 + i) // 60:02d}{(870 + i) % 60:02d}", "TRADIER")
+            put(root, "NQ-OCCLSE", "0601", "OCCLSE")
+            since = datetime(2026, 12, 8, tzinfo=UTC)
+            with mock.patch.object(heatmap, "MAX_COLUMNS", 100):
+                mine = heatmap.columns_from(root / "NQ-TRADIER", since, provider="TRADIER", thin=False)
+                cols = heatmap.fill_from_hosted(heatmap.fill_from_backup(mine, root, "NQ", "NQ-TRADIER", since), [], since)
+        t = [c["t"] for c in cols]
+        self.assertLessEqual(len(t), 100)
+        self.assertEqual((t, t[:16], t[-1]), (sorted(t), night, mine[-1]["t"]))
+        self.assertLessEqual(max(b - a for a, b in zip(t[16:], t[17:])), 360)       # the session evenly, no hole
+        self.assertFalse([c for c in cols if c.get("backup")])
+
+    def test_a_saved_calculation_is_read_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            put(root, "NQ-TRADIER", "1000", "TRADIER"), put(root, "NQ-TRADIER", "1030", "TRADIER")
+            since, read = datetime(2026, 12, 8, tzinfo=UTC), mock.patch.object(heatmap, "_column", wraps=heatmap._column)
+            with read as n:
+                first = heatmap.columns_from(root / "NQ-TRADIER", since)
+                first[0]["src"] = "a label the caller adds"
+                put(root, "NQ-TRADIER", "1100", "TRADIER")
+                again = heatmap.columns_from(root / "NQ-TRADIER", since)
+                self.assertEqual((n.call_count, len(first), len(again), "src" in again[0]), (3, 2, 3, False))
+                f = root / "NQ-TRADIER" / "20261208" / "110000_0.json"               # a file that did change is read again
+                f.write_text(f.read_text().replace("110.0", "1115.0"))
+                self.assertEqual((heatmap.columns_from(root / "NQ-TRADIER", since)[2]["cw"], n.call_count), (1115.0, 4))
 
     def test_nothing_else_saved_changes_nothing(self):
         with tempfile.TemporaryDirectory() as d:

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 import urllib.request
@@ -175,47 +176,72 @@ def held(s: dict) -> bool:
     return str(fwd.get("reference_source", "")).startswith("quoted price (the market is closed")
 
 
-def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) -> list:
+def _column(f: Path) -> Optional[tuple]:
+    """(time, provider, column) of one saved snapshot; None when it has nothing to draw. Raises when it cannot be read."""
+    s = json.loads(f.read_text(encoding="utf-8"))
+    t = datetime.fromisoformat(s["asof"])
+    if s.get("status") == "UNAVAILABLE":
+        return None
+    heat = s.get("heat")
+    if heat and heat.get("v"):
+        col = {"t": int(t.timestamp()), "base": heat["base"], "w": heat["w"], "v": heat["v"]}
+    else:
+        pr = (s.get("extras") or {}).get("profile")
+        if not pr:
+            return None
+        col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
+    col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
+    fm = s.get("futures_map") or {}
+    if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0:
+        col.update(f=fm["factor"], o=fm.get("offset") or 0.0)      # this snapshot's own mapping
+    if s.get("capture") == "cloud":
+        col["cloud"] = True
+    if held(s):
+        col["held"] = True
+        if (s.get("forward") or {}).get("held_reference") is not None:
+            col["moved"] = True        # the close's options priced at the futures' price (engine move_to)
+    return t, s.get("provider"), col
+
+
+_SAVED: dict = {}                 # day folder -> {file name: ((mtime, size), _column's answer)}
+SAVED_DAYS = 16                   # longer than any RANGE
+
+
+def _day_columns(day: Path) -> list:
+    """_column of a day folder's snapshots, in the order they were saved. A saved snapshot never changes, so each is read
+    once: every open chart read them all again each minute, 1 to 2 s of processor time (24 Dec 2026)."""
+    seen = _SAVED.get(str(day))
+    if seen is None:
+        old = (datetime.now(timezone.utc) - timedelta(days=SAVED_DAYS)).strftime("%Y%m%d")
+        for k in [k for k in _SAVED if k[-8:] < old]:
+            _SAVED.pop(k, None)
+        seen = _SAVED.setdefault(str(day), {})
+    out = []
+    for e in sorted(os.scandir(day), key=lambda e: e.name):
+        if not e.name.endswith(".json") or e.name.endswith(".chain.json"):
+            continue
+        try:
+            st = e.stat()
+            sig, got = (st.st_mtime_ns, st.st_size), seen.get(e.name)
+            if got is None or got[0] != sig:
+                got = seen[e.name] = (sig, _column(Path(e.path)))
+        except (OSError, ValueError, KeyError):
+            continue
+        if got[1]:
+            out.append(got[1])
+    return out
+
+
+def columns_from(folder: Path, since: datetime, provider: Optional[str] = None, thin: bool = True) -> list:
     """Every saved snapshot after `since` in a worker's snapshot folder, oldest first (with `provider`: only the
-    snapshots that provider made, e.g. not the fallback's when Tradier failed)."""
+    snapshots that provider made, e.g. not the fallback's when Tradier failed). thin=False: all of them, for a caller
+    that still looks for the times without one."""
     cols = []
     for day in sorted(folder.glob("????????")):
-        if not day.is_dir() or day.name < since.strftime("%Y%m%d"):
-            continue
-        for f in sorted(day.glob("*.json")):
-            if f.name.endswith(".chain.json"):
-                continue
-            try:
-                s = json.loads(f.read_text(encoding="utf-8"))
-                t = datetime.fromisoformat(s["asof"])
-            except (OSError, ValueError, KeyError):
-                continue
-            if t < since or s.get("status") == "UNAVAILABLE" or (provider and s.get("provider") != provider):
-                continue
-            heat = s.get("heat")
-            if heat and heat.get("v"):
-                col = {"t": int(t.timestamp()), "base": heat["base"], "w": heat["w"], "v": heat["v"]}
-            else:
-                pr = (s.get("extras") or {}).get("profile")
-                if not pr:
-                    continue
-                col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
-            col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
-            fm = s.get("futures_map") or {}
-            if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0:
-                col.update(f=fm["factor"], o=fm.get("offset") or 0.0)      # this snapshot's own mapping
-            if s.get("capture") == "cloud":
-                col["cloud"] = True
-            if held(s):
-                col["held"] = True
-                if (s.get("forward") or {}).get("held_reference") is not None:
-                    col["moved"] = True        # the close's options priced at the futures' price (engine move_to)
-            cols.append(col)
+        if day.is_dir() and day.name >= since.strftime("%Y%m%d"):
+            cols += [dict(c) for t, p, c in _day_columns(day) if t >= since and (not provider or p == provider)]
     cols.sort(key=lambda c: c["t"])
-    if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density
-        step = len(cols) / MAX_COLUMNS
-        cols = [cols[int(i * step)] for i in range(MAX_COLUMNS)] + [cols[-1]]
-    return cols
+    return _thin(cols) if thin else cols
 
 
 def market_columns(root: Path, market: str, key: str, since: datetime) -> list:
@@ -225,13 +251,13 @@ def market_columns(root: Path, market: str, key: str, since: datetime) -> list:
     folders = [f for f in sorted(root.glob(f"{market}-*")) + [root / market] if f.is_dir()]
     mine, other = [], []
     for f in folders:
-        for c in columns_from(f, since):
+        for c in columns_from(f, since, thin=False):
             c["src"] = label(c, SOURCE_LABEL.get(f.name.split("-", 1)[1] if "-" in f.name else "", "this PC"))
             (mine if f.name == key else other).append(c)
     ts = sorted(c["t"] for c in mine)
     cols = mine + [c for c in other if not _near(ts, c["t"], SAME_S)]
     cols.sort(key=lambda c: c["t"])
-    return _thin(cols)
+    return cols
 
 
 def _near(sorted_ts: list, t: int, within: int) -> bool:
@@ -241,10 +267,13 @@ def _near(sorted_ts: list, t: int, within: int) -> bool:
 
 
 def _thin(cols: list) -> list:
-    if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density
-        step = len(cols) / MAX_COLUMNS
-        cols = [cols[int(i * step)] for i in range(MAX_COLUMNS)] + [cols[-1]]
-    return cols
+    """Over MAX_COLUMNS: the last one of each time step, the shortest step that fits. Every nth of them kept the session's,
+    one a minute, and dropped the night's, one in 30 minutes (22 Dec 2026, 6:00 to 7:30 AM ET: two saved, none shown)."""
+    out, step = cols, 60
+    while len(out) > MAX_COLUMNS:
+        step += 60
+        out = list({c["t"] // step: c for c in cols}.values())
+    return out
 
 
 def _get_hosted(url: str) -> bytes:
@@ -291,13 +320,13 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
     others.sort(key=lambda f: f.name != f"{market}-OCCLSE")          # the live-smile estimate wins a tie
     add, seen = [], []
     for f in others:
-        for c in columns_from(f, since):
+        for c in columns_from(f, since, thin=False):
             if _near(ts, c["t"], GAP_S) or any(abs(c["t"] - t) <= SAME_S for t in seen):
                 continue
             src = SOURCE_LABEL.get(f.name.split("-", 1)[1], "this PC")
             add.append(dict(c, src=f"{label(c, src)} (Tradier had nothing then)", backup=True))
             seen.append(c["t"])
-    return _thin(sorted(cols + add, key=lambda c: c["t"]))
+    return sorted(cols + add, key=lambda c: c["t"])
 
 
 def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
@@ -313,7 +342,7 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
     local = hosted is not None or hosted_error is not None
     if local and tradier_only(worker):
-        cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER")
+        cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER", thin=False)
         for c in cols:
             c["src"] = label(c, SOURCE_LABEL["TRADIER"])
         # where Tradier saved nothing for GAP_S (it refused, e.g. all of 8 Dec 2026), the backup's snapshots from the

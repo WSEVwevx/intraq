@@ -53,6 +53,9 @@ pull request on GitHub (WSEVwevx/intraq).
   answers to rebuild one calculation; it keeps only the ones that calculation can use. (#389)
 - The Alpha Ledger opens at once after a restart: its reaction counts, about 5 seconds the first time, are now made in the
   background. (#389)
+- Cockpit chart and Heatmap: each saved calculation is read once, not all of them again every minute (2 s of processor time a
+  time, up to 9 s of waiting). A long history is thinned by time: it kept every nth calculation, so the night's went missing and
+  the backup could stand in with "Tradier had nothing then" where Tradier's was saved. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)
