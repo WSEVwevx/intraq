@@ -64,6 +64,9 @@ def holds_latest(summary: dict, now: datetime) -> bool:
 
 
 AUTH_RETRY_S = 900
+# the first calculation of a session waits this long after the bell: NDX options take that long to open (14 Dec 2026,
+# 41 s in: every quote of the next day's expiry was still from 8:15 AM ET and half its strikes had no bid)
+OPEN_WAIT_S = 40.0
 # the provider keys used before the OCC chain became the only one (2026-11-28): their last result and paste carry
 # over once, so a restart (or a hosted run with an older state cache) keeps them
 RETIRED_LABELS = ("CBOE",)
@@ -281,6 +284,7 @@ class MarketWorker(threading.Thread):
 
     def _step(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
+        started = time.time()
         try:
             r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts)
             self._add_session(r, now)
@@ -309,14 +313,18 @@ class MarketWorker(threading.Thread):
             self.failures += 1
             self.last_error = f"{type(e).__name__}: {e}"
             interval = min(900, 30 * 2 ** min(self.failures, 5))   # connection recovery backoff
+        # a refresh every `interval` is counted from the start of this one, a wait after a failure from its end. Counted from
+        # the end, "every minute" came 85 s apart (23 Dec 2026) and the half-hour paste began as late as the pass before was long
+        base = time.time() if self.failures else started
         if self.silent:
-            self.next_run = time.time() + interval
+            self.next_run = max(time.time() + 1.0, base + interval)
             return
         self.alerts.stale_check(self.key, self.last_success)
         nxt = publish.next_slot(now, self.cfg.publish)
         if nxt is not None:     # wake up for the next publish time even if the cadence is slower
-            interval = min(interval, max(5.0, (nxt - now).total_seconds()))
-        self.next_run = time.time() + interval
+            opens = nxt == marketcal.rth_open_dt(nxt.astimezone(marketcal.NY).date())
+            interval = min(interval, max(5.0, (nxt - now).total_seconds() + (OPEN_WAIT_S if opens else 1.0)))
+        self.next_run = max(time.time() + 1.0, base + interval)
 
     def health(self) -> dict:
         age = None if self.last_success is None else time.time() - self.last_success

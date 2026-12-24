@@ -18,6 +18,7 @@ import math
 from typing import Callable, Optional
 
 SQRT_2PI = math.sqrt(2.0 * math.pi)
+SQRT_2 = math.sqrt(2.0)
 MIN_T = 1.0 / (365.0 * 24.0 * 60.0)   # one minute, in years - floor for 0DTE
 MIN_VOL = 1e-4
 QUOTE_TOL = 0.005        # a quoted mid is known to half a cent
@@ -31,7 +32,7 @@ def norm_pdf(x: float) -> float:
 def norm_cdf(x: float) -> float:
     # erfc keeps full relative precision in both tails; 0.5 * (1 + erf(x)) cancels for x << 0 (deep OTM prices
     # came out 200x too large at 1e-14: tools/stress/greeks_precision.py)
-    return 0.5 * math.erfc(-x / math.sqrt(2.0))
+    return 0.5 * math.erfc(-x / SQRT_2)
 
 
 def _d1_d2(s: float, k: float, t: float, r: float, q: float, vol: float) -> tuple[float, float]:
@@ -126,8 +127,10 @@ def implied_vol_status(price: float, s, k, t, r, q, is_call: bool, price_tol: Op
                        max_vol_err: float = 1e-6, lo: float = 1e-4, hi: float = 5.0) -> tuple[Optional[float], str]:
     """(vol, "ok") or (None, why) for a European (BSM) price.
 
-    Solved on the vol itself (bisection in log-vol to 1e-12 relative: it cannot diverge for deep in / out of the
-    money or tiny-vega 0DTE options). A price that does not pin the vol down is REFUSED, never answered:
+    Solved on the vol itself, in log-vol, to 1e-12 relative: Newton steps kept inside a bracket, then the bracket itself
+    checked, else plain bisection; it cannot diverge for deep in / out of the money or tiny-vega 0DTE options. (Bisection
+    alone until 24 Dec 2026: 46 prices a vol against about 10, a quarter of a calculation's time.) A price that does not pin
+    the vol down is REFUSED, never answered:
     the price's own precision (price_tol; default 1e-10 x max(price, 1), for exact prices) divided by vega
     must be at most max_vol_err. Quoted mids are cents: pass price_tol=0.005 and a max_vol_err such as 0.02.
     Before 2026-11-10 the solver stopped once the PRICE was within 1e-7 and answered anyway: a deep
@@ -147,23 +150,53 @@ def implied_vol_status(price: float, s, k, t, r, q, is_call: bool, price_tol: Op
         return None, "below intrinsic value"
     if price - intrinsic <= tiny:
         return None, "no time value: the price does not set a vol"
-    f = lambda v: bsm_price(s, k, t, r, q, v, is_call) - price
-    if f(hi) < 0:
+    root_t, lm, exp, erfc = math.sqrt(t), math.log(s / k), math.exp, math.erfc
+
+    def f(v: float) -> tuple[float, float]:
+        """(bsm_price at v less the price, d1): bsm_price's own operations with its constant parts worked out once."""
+        w = v if v > MIN_VOL else MIN_VOL
+        vs = w * root_t
+        d1, d2 = (lm + (r - q + 0.5 * w * w) * t) / vs, (lm + (r - q - 0.5 * w * w) * t) / vs
+        if is_call:
+            return disc_s * (0.5 * erfc(-d1 / SQRT_2)) - disc_k * (0.5 * erfc(-d2 / SQRT_2)) - price, d1
+        return disc_k * (0.5 * erfc(d2 / SQRT_2)) - disc_s * (0.5 * erfc(d1 / SQRT_2)) - price, d1
+    if f(hi)[0] < 0:
         return None, f"needs a vol above {hi:.0%}"
-    if f(lo) > 0:
+    if f(lo)[0] > 0:
         return None, f"needs a vol below {lo:.2%}"
     a, b = math.log(lo), math.log(hi)
-    for _ in range(200):
+    # from the vol where the price bends (Manaster and Koehler 1982), Newton closes in from one side
+    x = 0.5 * math.log(max(2.0 * abs(lm + (r - q) * t) / t, 1e-4))
+    for _ in range(40):
+        if not a < x < b:
+            x = 0.5 * (a + b)
+        v = exp(x)
+        y, d1 = f(v)
+        if y < 0:
+            a = x
+        else:
+            b = x
+        slope = disc_s * exp(-0.5 * d1 * d1) / SQRT_2PI * root_t * v                 # d(price) / d(log vol)
+        step = y / slope if slope > 0 else math.inf
+        x = x - step if abs(step) < 20 else 0.5 * (a + b)
+        if abs(step) < 1e-7:                       # the next error is about step squared: check a bracket around it
+            lo_x, hi_x = x - 4e-13, x + 4e-13
+            if a < lo_x and f(exp(lo_x))[0] < 0:
+                a = lo_x
+            if hi_x < b and f(exp(hi_x))[0] >= 0:
+                b = hi_x
+            break
+    while b - a >= 1e-12:
         m = 0.5 * (a + b)
-        if f(math.exp(m)) < 0:
+        if m <= a or m >= b:
+            break
+        if f(exp(m))[0] < 0:
             a = m
         else:
             b = m
-        if b - a < 1e-12:
-            break
-    v = math.exp(0.5 * (a + b))
+    v = exp(0.5 * (a + b))
     d1, _ = _d1_d2(s, k, t, r, q, v)
-    vega = disc_s * norm_pdf(d1) * math.sqrt(t)
+    vega = disc_s * norm_pdf(d1) * root_t
     res = price_tol if price_tol is not None else 1e-10 * max(price, 1.0)
     if vega <= 0 or res / vega > max_vol_err:
         return None, "the price barely depends on vol here, so it does not pin the vol down"

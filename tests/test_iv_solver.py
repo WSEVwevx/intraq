@@ -1,4 +1,6 @@
 """The IV solver refuses prices that do not pin a vol down (stress test A2, 2026-11-10)."""
+import math
+import random
 import unittest
 
 from gexsys import pricing as p
@@ -18,6 +20,22 @@ class TestIVSolver(unittest.TestCase):
             for call in (True, False):
                 px = p.bsm_price(20000, k, t, 0.04, 0.01, v, call)
                 self.assertAlmostEqual(p.implied_vol(px, 20000, k, t, 0.04, 0.01, call), v, delta=1e-8)
+
+    def test_the_answer_is_the_one_plain_bisection_finds(self):
+        # Newton with a checked bracket (24 Dec 2026) against the bisection it replaced, on prices rounded to the cent
+        rng = random.Random(3)
+        for _ in range(400):
+            s, t = 7390.0, rng.choice((2e-5, 1 / 365, 9 / 365, 0.2))
+            k, call = round(s * math.exp(rng.gauss(0, 0.06))), rng.random() < 0.5
+            px = round(p.bsm_price(s, k, t, 0.04, 0.013, math.exp(rng.gauss(-1.7, 0.7)), call), 2)
+            iv, why = p.implied_vol_status(px, s, k, t, 0.04, 0.013, call, p.QUOTE_TOL, p.QUOTE_MAX_VOL_ERR)
+            if iv is None:
+                continue
+            a, b = math.log(1e-4), math.log(5.0)
+            for _ in range(60):
+                m = 0.5 * (a + b)
+                a, b = (m, b) if p.bsm_price(s, k, t, 0.04, 0.013, math.exp(m), call) < px else (a, m)
+            self.assertAlmostEqual(iv / math.exp(a), 1.0, delta=1e-8, msg=(k, t, call, px))
 
     def test_impossible_prices_name_their_reason(self):
         s, k, t = 100.0, 90.0, 0.1

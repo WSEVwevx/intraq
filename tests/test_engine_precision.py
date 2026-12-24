@@ -1,11 +1,14 @@
 """Regression tests for the six engine defects found by stress test B1 (independent recomputation, 2026-11-10)."""
 import dataclasses
 import io
+import math
+import random
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from gexsys import engine as eng, pricing
-from gexsys.extras import compute_extras
+from gexsys.extras import compute_extras, max_pain
+from gexsys.models import OptionType
 from gexsys.providers.common import merge_etf
 from gexsys.providers.occ import OccProvider
 from tests.util import ASOF, chain, contract
@@ -89,6 +92,28 @@ class TestListedStrikeGrouping(unittest.TestCase):
 
 
 class TestSettledSeries(unittest.TestCase):
+    def test_max_pain_is_the_strike_that_pays_least(self):
+        # running totals (24 Dec 2026) against every payout added up, converted ETF strikes and ties included
+        rng = random.Random(5)
+        for trial in range(60):
+            cs = []
+            for _ in range(rng.randint(2, 60)):
+                k = 25 * rng.randint(280, 300)
+                c = contract(k + (rng.random() if trial % 2 else 0), iv=0.2, days=30, typ=rng.choice("CP"),
+                             oi=rng.choice((0, 1, 7, 7, 250.5, 90000)))
+                cs.append(dataclasses.replace(c, group_strike=float(k)))
+            live = [c for c in cs if c.open_interest]
+            pay = {s: math.fsum(c.open_interest * max(0.0, (s - c.strike) if c.option_type == OptionType.CALL else (c.strike - s))
+                                for c in live) for s in {c.level_strike for c in live}}
+            want = min(sorted(pay), key=lambda s: round(pay[s], 6)) if pay else None
+            self.assertEqual(max_pain(cs), want, (trial, pay))
+
+    def test_a_quick_copy_is_a_full_copy(self):
+        a = contract(100, iv=0.2, days=30)
+        b = a.but(iv=0.3, strike=101.0)
+        self.assertEqual(b, dataclasses.replace(a, iv=0.3, strike=101.0))
+        self.assertEqual((a.iv, a.strike), (0.2, 100))
+
     def test_am_settled_series_leave_max_pain_after_settlement(self):
         # monthly expiry day, 10:00 ET: the AM series settled at 09:30, the PM series still trade
         day = datetime(2026, 11, 20, 0, 0, tzinfo=timezone.utc)
