@@ -280,12 +280,16 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         basis = s / quoted if marketcal.session_state(asof) == "RTH" else 1.0
         snap = replace(snap, contracts=rebase_etf(snap.contracts, basis))
         fwd_info["etf_rebase"] = basis
-    at = s                                        # the price gamma is priced at; IVs are solved at s
+    at, interest = s, 1.0                         # the price gamma is priced at; IVs are solved at s
     if move_to and fwd_info is not None and fwd_info.get("options_live") is False:
-        at = float(move_to["price"])
+        # the price is the next session's index, the futures over that session's ratio. An expiry's forward moves with
+        # the futures themselves, so its ratio to that price loses the interest between the two sessions (23 to 24 Dec
+        # 2026: four days, 11 NDX points)
+        at, interest = float(move_to["price"]), float(move_to.get("interest") or 1.0)
         fwd_info.update(held_reference=s, reference=at, reference_source=move_to["label"],
                         moved_at=move_to["time"].isoformat(),
-                        moved_futures=move_to.get("futures"), moved_basis=move_to.get("basis"))
+                        moved_futures=move_to.get("futures"), moved_basis=move_to.get("basis"),
+                        moved_interest=interest)
     rows: list[ContractExposure] = []
     scale = unit_scale(cfg.unit, at)
     # the fallback when a contract has neither an IV nor a solvable mid (typically deep in the money, where the mid
@@ -327,7 +331,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         t = (c.expiration - asof).total_seconds() / YEAR_SECONDS
         fit = fits.get((c.root, c.expiration))
         if fit is not None:
-            row = _on_forward(c, t, fit, s, smile, usable, at, quoted)
+            row = _on_forward(c, t, fit, s, smile, usable, at, quoted, interest)
             if row is None:
                 excluded["missing_greeks"] += 1
                 continue
@@ -453,9 +457,13 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
     )
 
 
+REF_ERROR = 1e-4                        # the most a refused same-day forward may be off (residual RMS / sqrt(strikes)): 0.7 SPX, 2.8 NDX
+
+
 def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) -> tuple[float, dict, dict]:
-    """Parity fits for the European index contracts in the basket (gexsys/parity.py), and the reference price:
-    the same-day expiry's forward when it fitted (its carry to the close is under a point), else the quoted spot.
+    """Parity fits for the European index contracts in the basket (gexsys/parity.py), and the reference price: the
+    same-day expiry's forward (its carry to the close is under a point), also when only V6 failed it but its error stays
+    under REF_ERROR; else the nearest expiry's, carried back; else the quoted spot.
     Returns (reference, {(root, expiry): Fit usable for pricing}, info for the result)."""
     groups: dict = {}
     v5 = {"pass": 0}
@@ -477,6 +485,11 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     usable = {k: f for k, f in fits.items() if f.forward is not None and f.ok}
     today = asof.astimezone(marketcal.NY).date()
     same_day = sorted((f for f in usable.values() if f.expiry.astimezone(marketcal.NY).date() == today), key=lambda f: f.t)
+    # today's own forward that only V6 refused (quotes a few cents uneven in a fast market): not used to price its options,
+    # but nearer than another expiry's. 18-23 Dec 2026, 23 ES passes: 0.1-0.4 points from the passes around them, as
+    # any other pass; the next expiry's, used until 24 Dec, up to 3.4
+    uneven = sorted((f for f in fits.values() if f.forward is not None and not f.ok and f.expiry.astimezone(marketcal.NY).date() == today
+                     and f.resid_rms / math.sqrt(f.n) <= REF_ERROR * f.forward), key=lambda f: f.t)
     warnings = []
     nearest = sorted(usable.values(), key=lambda f: f.t)
     state = marketcal.session_state(asof)
@@ -488,13 +501,19 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
         ref, ref_src = s, f"quoted price (the market is closed and {nearest[0].root} options do not trade now)"
     elif same_day:
         ref, ref_src = same_day[0].forward, f"{same_day[0].root} {today.isoformat()} parity forward"
+    elif uneven:
+        ref, ref_src = uneven[0].forward, f"{uneven[0].root} {today.isoformat()} parity forward (its quotes are uneven)"
     elif nearest:
-        # no expiry today (a weekend, a holiday): the nearest forward carried back, S = F exp(-(r - q) T), with the
-        # fit's own rate and the configured dividend yield. Tradier's index "last" was 250 NDX points off on 6 Dec.
+        # no usable expiry today (the last minutes, a weekend): the nearest forward carried back, S = F exp(-r D + q T),
+        # with the fit's own rate, the configured dividend yield and D the days between the two settlement days (T+1).
+        # With T for D, 23 Dec 2026 read 2.9 ES / 11 NQ points high (24 Dec is paid for on the 28th) and Friday 18 Dec
+        # 7 NQ low. Tradier's index "last" was 250 NDX points off on 6 Dec.
         f0 = nearest[0]
-        ref = f0.forward * math.exp(-(f0.rate - snap.div_yield) * f0.t)
-        ref_src = (f"{f0.root} {f0.expiry.astimezone(marketcal.NY).date().isoformat()} parity forward carried back "
-                   f"{f0.t * 365:.1f} days (r {f0.rate:.2%}, q {snap.div_yield:.2%})")
+        d0, d1 = marketcal.globex_date(asof), f0.expiry.astimezone(marketcal.NY).date()
+        paid = max(0, (marketcal.settlement_date(d1) - marketcal.settlement_date(d0)).days)
+        ref = f0.forward * math.exp(snap.div_yield * f0.t - f0.rate * paid / 365.0)
+        ref_src = (f"{f0.root} {d1.isoformat()} parity forward carried back "
+                   f"{paid} settlement day{'s' * (paid != 1)} (r {f0.rate:.2%}, q {snap.div_yield:.2%})")
     else:
         ref, ref_src = s, "quoted price (no parity forward fitted)"
     failed = [f"{k[0]} {k[1].date().isoformat()}: {f.why}" for k, f in fits.items() if k not in usable]
@@ -550,7 +569,7 @@ def _quote_iv(c: OptionContract, t: float, fit, usable) -> Optional[float]:
 
 
 def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usable,
-                at: Optional[float] = None, quoted: Optional[dict] = None) -> Optional[tuple]:
+                at: Optional[float] = None, quoted: Optional[dict] = None, interest: float = 1.0) -> Optional[tuple]:
     """(gamma, quality, iv, carry, IV source) for a contract of a fitted (root, expiry), or None.
     IV: the mid on (F, DF) when the quote passes V5; else its parity twin's (the same root, expiry and strike, the
     other type, from its own quote: put-call parity gives both one IV); else the vendor's (ORATS) IV; else the
@@ -577,9 +596,10 @@ def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usabl
         src = "nearest strike" if iv is not None else src
     if iv is None:
         return None
-    cT = fit.forward / ref
+    cT = fit.forward / ref * interest
     # priced at `at` when the futures moved the reference overnight: the forward moves with it (F = cT x at), cT stays
-    g = parity.spot_gamma(fit.forward if at is None or at == ref else cT * at, c.strike, t, fit.df, iv, cT)
+    # but for the interest between the two sessions (`interest`, basis.settle_carry)
+    g = parity.spot_gamma(fit.forward if at is None or (at == ref and interest == 1.0) else cT * at, c.strike, t, fit.df, iv, cT)
     if not math.isfinite(g) or g < 0:
         return None
     return g, Quality.MODEL_CALC, iv, (cT, fit.df), src

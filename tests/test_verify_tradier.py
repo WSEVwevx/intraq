@@ -257,21 +257,21 @@ class ShortRate(unittest.TestCase):
 
     def test_the_median_of_the_kept_long_rates(self):
         spec = {"a": (0.042, 40), "b": (0.040, 45), "c": (0.0345, 50)}
-        fits, rr = V.forward_fits({n: self.legs(r, d) for n, (r, d) in spec.items()},
+        fits, rr, _ = V.forward_fits({n: self.legs(r, d) for n, (r, d) in spec.items()},
                                   {n: d / 365.0 for n, (_, d) in spec.items()}, self.S, 0.04)
         self.assertAlmostEqual(rr, 0.040, places=9)                  # the mean would be 0.0388
         self.assertEqual(len(fits), 3)
 
     def test_v6_drops_a_long_fit_whose_residuals_exceed_half_the_spread(self):
-        _, kept = V.forward_fits({"d": self.legs(0.05, 55)}, {"d": 55 / 365.0}, self.S, 0.04)
+        _, kept, _ = V.forward_fits({"d": self.legs(0.05, 55)}, {"d": 55 / 365.0}, self.S, 0.04)
         self.assertAlmostEqual(kept, 0.05, places=9)                 # clean: kept (V7: within 1.5 points of 4%)
-        _, noisy = V.forward_fits({"d": self.legs(0.05, 55, noise=2.0)}, {"d": 55 / 365.0}, self.S, 0.04)
+        _, noisy, _ = V.forward_fits({"d": self.legs(0.05, 55, noise=2.0)}, {"d": 55 / 365.0}, self.S, 0.04)
         self.assertEqual(noisy, 0.04)                                 # RMS 2 > half of 0.4: dropped, the fallback rate
 
     def test_v6_drops_a_short_fit_too(self):
-        clean, _ = V.forward_fits({"e": self.legs(0.04, 1)}, {"e": 1 / 365.0}, self.S, 0.04)
+        clean, *_ = V.forward_fits({"e": self.legs(0.04, 1)}, {"e": 1 / 365.0}, self.S, 0.04)
         self.assertAlmostEqual(clean["e"][0], self.S, places=6)       # F = K + (C - P) / DF at every strike
-        noisy, _ = V.forward_fits({"e": self.legs(0.04, 1, noise=2.0)}, {"e": 1 / 365.0}, self.S, 0.04)
+        noisy, *_ = V.forward_fits({"e": self.legs(0.04, 1, noise=2.0)}, {"e": 1 / 365.0}, self.S, 0.04)
         self.assertNotIn("e", noisy)                                  # no fit: the old path, as gexsys/parity.py
 
 
@@ -292,7 +292,7 @@ class RulesAge(unittest.TestCase):
         self.assertNotIn("ALL MATCH", buf.getvalue())
 
     def test_the_cutoff_is_the_last_rule_change(self):
-        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 18, 22, 0, 0, tzinfo=UTC))      # the smile's two-sided rule
+        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 23, 22, 0, 0, tzinfo=UTC))      # the reference price's three rules of 24 Dec
 
     def test_a_failed_call_is_handled_as_the_app_handles_it(self):
         # 7 Dec 2026: Tradier's gateway answered 504 (an HTML page) for one chain call of two passes

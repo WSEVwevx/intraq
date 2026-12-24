@@ -380,7 +380,7 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     held = (res.forward or {}).get("held_reference")
     move = {"price": res.spot, "time": datetime.fromisoformat(res.forward["moved_at"]),
             "label": res.forward["reference_source"], "futures": res.forward.get("moved_futures"),
-            "basis": res.forward.get("moved_basis")} if held is not None else None
+            "basis": res.forward.get("moved_basis"), "interest": res.forward.get("moved_interest")} if held is not None else None
     return {
         "nearest": nearest_expiry_levels(dataclasses.replace(snap, spot=held) if move else snap, cfg, res, move),
         **volume_and_oi_walls(snap, res.basket),

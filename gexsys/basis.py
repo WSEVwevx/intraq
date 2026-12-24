@@ -17,6 +17,11 @@ Yahoo's continuous NQ=F / ES=F is only the fallback, used when it matches that c
 the live volume crossover (11:30 ET Mon 14 Dec 2026 for NQ, 05:30 for ES), its daily series the Monday after expiry,
 and neither is the chart's roll. From 14 Dec to the 18 Dec open the website priced December's carry, rejected the
 March bars and showed levels about 279 NQ / 63 ES points below March (roll-week fix, 20 Dec 2026).
+
+From one session to the next the ratio falls by the interest between their settlement days (settle_carry). Until a
+session has its own 15 minutes the last session's ratio stands, moved by that much (24 Dec 2026). Over 24 NQ and 23 ES
+sessions (19 Nov - 23 Dec 2026) the ratio left as it was sat 3.6 NQ / 1.2 ES points too high on average, 6 to 13 NQ on
+Fridays (rms 5.1 / 1.7); moved, 0.1 / 0.4 too high (rms 2.8 / 1.2).
 """
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ import os
 import statistics
 import time as _time
 import urllib.request
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 
 from . import marketcal
@@ -87,10 +92,20 @@ def carry_fair_value(market: str, source_key: str, spot: float, asof: datetime,
     return spot * math.exp((r - q) * t), code, r, q
 
 
+def settle_carry(source_key: str, a: date, b: date) -> float:
+    """What the futures / index ratio is multiplied by from session a to a later session b: a stock is paid for on its
+    settlement day (T+1), so the interest runs between the two settlement days; dividends between the two sessions."""
+    r = float(os.environ.get("GEX_RISK_FREE_RATE", "0.04"))
+    paid = (marketcal.settlement_date(b) - marketcal.settlement_date(a)).days
+    return math.exp(-(r * paid - DEFAULT_DIV_YIELD.get(source_key, 0.0) * (b - a).days) / 365.0)
+
+
 def _yahoo_1m(sym: str, asof: datetime) -> dict:
     """{minute (epoch s): close} for the 5 days to asof, cached for 2 minutes. A cached copy serves only an asof
     it reaches: one fetched to the last close (the basis at the close) has no bars after it, and reusing it for "now"
-    read the futures as 582 minutes old (8 Dec 2026, 1:41 AM CT, the first pass after a restart)."""
+    read the futures as 582 minutes old (8 Dec 2026, 1:41 AM CT, the first pass after a restart). When Yahoo does not
+    answer, the last good copy stands: its bars carry their own times, and what reads them checks those. One time-out
+    (21 Dec 2026, 9:22 AM CT) had put every ES level on the carry model for a pass, 19 points low."""
     p2 = int(asof.timestamp())
     hit = _cache.get(sym)
     if hit and _time.monotonic() - hit[0] < 120 and hit[2] >= p2 - 60:
@@ -98,10 +113,16 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + sym.replace("^", "%5E").replace("=", "%3D")
            + f"?interval=1m&period1={p2 - 5 * 86400}&period2={p2}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        res = json.loads(r.read())["chart"]["result"][0]
-    q = res["indicators"]["quote"][0]["close"]
-    out = {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            res = json.loads(r.read())["chart"]["result"][0]
+        q = res["indicators"]["quote"][0]["close"]
+        out = {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
+    except Exception as e:                       # network, rate limit, format change
+        if not hit:
+            raise
+        log.warning("%s: Yahoo did not answer (%s: %s); its last good bars stand", sym, type(e).__name__, e)
+        return hit[1]
     _cache[sym] = (_time.monotonic(), out, p2)
     m = res.get("meta") or {}
     at, px = m.get("regularMarketTime"), m.get("regularMarketPrice")
@@ -181,8 +202,10 @@ def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     if abs(price / held - 1) > MAX_MOVE:
         return {"why": f"the futures imply {price:,.2f}, {100 * (price / held - 1):+.1f}% from the close: a bad print"}
     code = futures_expiry(MARKET[source_key], asof)[0]
+    a, b = ob[1].astimezone(marketcal.NY).date(), marketcal.globex_date(asof)
     return {"price": price, "time": when, "futures": last, "basis": ob[0],
-            "label": (f"{code} futures {last:,.2f} ({marketcal.clock(when)} ET{word}) / the close's basis "
+            "interest": settle_carry(source_key, a, b) if b > a else 1.0,
+            "label": (f"{code} futures {last:,.2f} ({marketcal.clock(when)} ET{word}) / the close's basis, with interest to the next session, "
                       f"{ob[0]:.6f}: these options are not trading, so their open interest and vols are the close's")}
 
 
@@ -212,7 +235,9 @@ def _measure(fs: str, ix: str, asof: datetime, model: float, code: str) -> Optio
 def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, datetime, str, str]]:
     """(ratio, time, label, Yahoo symbol) from free 1-minute bars of the contract the levels are in (yahoo_contract);
     else from Yahoo's continuous series when its ratio matches that contract's carry model (it rolls on its own day,
-    so in a roll week it can be the other contract); None when neither is usable: the carry model stands in."""
+    so in a roll week it can be the other contract); None when neither is usable: the carry model stands in. A ratio
+    measured in an earlier session than asof's (the futures' day, from 17:00 ET the next session's) is moved to it by
+    settle_carry."""
     if source_key not in OBSERVED:
         return None
     cont, ix = OBSERVED[source_key]
@@ -222,6 +247,11 @@ def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, dat
         got = _measure(fs, ix, asof, model, code)
         if got:
             note = "" if fs == dated else f"; it matched {code}, {dated} was not usable"
-            return (got[0], got[1], f"measured {fs} / {ix} basis (15-minute median to {marketcal.day_text(got[1])}, "
-                                    f"{marketcal.clock(got[1])} ET{note})", fs)
+            a, b = got[1].astimezone(marketcal.NY).date(), marketcal.globex_date(asof)
+            move = settle_carry(source_key, a, b) if b > a else 1.0
+            if b > a:
+                paid = (marketcal.settlement_date(b) - marketcal.settlement_date(a)).days
+                note = f", with {paid} day{'s' * (paid != 1)} of interest to {b:%b} {b.day}'s session{note}"
+            return (got[0] * move, got[1], f"measured {fs} / {ix} basis (15-minute median to {marketcal.day_text(got[1])}, "
+                                           f"{marketcal.clock(got[1])} ET{note})", fs)
     return None

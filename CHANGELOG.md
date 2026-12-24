@@ -5,6 +5,14 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Fixed
+- Levels in futures prices, before 9:45 AM ET: they sat too high, by 3.6 NQ and 1.2 ES points on average (24 and 23 sessions, 19 Nov to
+  23 Dec) and by 6 to 13 NQ on Fridays, in the 9:30 plan too. The last close's futures/index ratio was used as it was, without
+  the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. (#373)
+- ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (about 1 ES calculation in 20) or, on NQ, in the
+  last half hour, the price came from the next expiry and could be 3 ES or 11 NQ points off. (#373)
+- One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)
+
 ### Added
 - Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
   estimate: the price the options gave the latest calculation, moved by QQQ's or SPY's trades since. The bar on top of every

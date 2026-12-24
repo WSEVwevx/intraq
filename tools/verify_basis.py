@@ -19,6 +19,10 @@ Shares NOTHING with gexsys's code but the raw Yahoo bytes:
             30 minutes after a 16:00 close also the futures-implied index price (newest futures minute, at most 20
             minutes old and after the close, over the close's ratio). Times run to the newest bar in the responses,
             from the first session whose previous close they hold.
+  settle    (24 Dec 2026) the day a stock bought in a session is paid for (T+1), from the exchange and bank holidays
+            written out below, every session of 2026 and 2027, against marketcal.settlement_date. At 8:00 and 9:35 ET,
+            when a session has no 15 minutes of its own: the last session's ratio times exp(-(r D - q N) / 365), D the
+            days between the two payment days and N between the two sessions; at 8:00 also the futures-implied index.
 Tolerances (fixed before running): contracts, symbols, expiries, series used, times and every accept / reject exact;
 ratios, models and prices 1e-12 relative.
 """
@@ -37,7 +41,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from gexsys import basis  # noqa: E402
+from gexsys import basis, marketcal  # noqa: E402
 
 NY = ZoneInfo("America/New_York")
 R, Q = 0.04, {"NDX": 0.007, "SPX": 0.013}
@@ -78,6 +82,34 @@ def contract(root: str, t: datetime) -> tuple[str, str, datetime]:
     return f"{root}{CODE[m]}{y % 10}", f"{root}{CODE[m]}{y % 100:02d}.CME", datetime.combine(expiry_day(y, m), time(9, 30), NY)
 
 
+# the exchange's full closures, and the two days it trades while the banks (so the payments) are closed, by hand
+SHUT = {date(*x) for x in ((2026, 1, 1), (2026, 1, 19), (2026, 2, 16), (2026, 4, 3), (2026, 5, 25), (2026, 6, 19), (2026, 7, 3),
+                           (2026, 9, 7), (2026, 11, 26), (2026, 12, 25), (2027, 1, 1), (2027, 1, 18), (2027, 2, 15), (2027, 3, 26),
+                           (2027, 5, 31), (2027, 6, 18), (2027, 7, 5), (2027, 9, 6), (2027, 11, 25), (2027, 12, 24))}
+BANKS = {date(2026, 10, 12), date(2026, 11, 11), date(2027, 10, 11), date(2027, 11, 11)}
+
+
+def trades(d: date) -> bool:
+    return d.weekday() < 5 and d not in SHUT
+
+
+def paid_on(d: date) -> date:
+    """The payment day of a stock bought on session d (known to the end of 2027)."""
+    return next(x for x in (d + timedelta(days=i) for i in range(1, 12)) if trades(x) and x not in BANKS)
+
+
+def session_of(t: datetime) -> date:
+    """The session t belongs to: from 17:00 ET on, and on days without one, the next."""
+    e = t.astimezone(NY)
+    first = e.date() + timedelta(days=int(e.hour >= 17 and trades(e.date())))
+    return next(x for x in (first + timedelta(days=i) for i in range(12)) if trades(x))
+
+
+def interest(src: str, a: date, b: date) -> float:
+    """The ratio's change from session a to session b."""
+    return math.exp((Q[src] * (b - a).days - R * (paid_on(b) - paid_on(a)).days) / 365)
+
+
 def model(src: str, t: datetime) -> float:
     return math.exp((R - Q[src]) * max(0.0, (contract(ROOT[src], t)[2] - t).total_seconds()) / (365 * 86400))
 
@@ -96,7 +128,14 @@ def sweep() -> list[str]:
             if abs(m / model(src, t) - 1) > TOL:
                 bad.append(f"model {src} {t:%Y-%m-%d %H:%M}: gexsys {m!r}, here {model(src, t)!r}")
         t += timedelta(minutes=15)
-    print(f"calendar: {n} times x contract, symbol, expiry and model; {len(bad)} differ")
+    d, k = date(2026, 1, 2), 0
+    while d < date(2027, 12, 23):
+        if trades(d) or marketcal.is_trading_day(d):
+            k += 1
+            if not (trades(d) and marketcal.is_trading_day(d)) or paid_on(d) != marketcal.settlement_date(d):
+                bad.append(f"payment day of {d}: gexsys {marketcal.settlement_date(d)}, here {paid_on(d)}")
+        d += timedelta(days=1)
+    print(f"calendar: {n} times x contract, symbol, expiry and model, {k} payment days; {len(bad)} differ")
     return bad
 
 
@@ -157,7 +196,8 @@ def own(src: str, raw: dict, t: datetime, cl: list[datetime]):
         if s in raw:
             got = measure(parse(raw[s]), idx, t, last, model(src, t))
             if got:
-                return got[0], got[1], s
+                a, b = got[1].astimezone(NY).date(), session_of(t)
+                return got[0] * (interest(src, a, b) if b > a else 1.0), got[1], s
     return None
 
 
@@ -196,13 +236,13 @@ def recount(raw: dict) -> list[str]:
         for c in cl:
             o = datetime.combine(c.date(), time(9, 30), NY)
             times += [o + timedelta(minutes=30 * k) for k in range(1, 14) if o + timedelta(minutes=30 * k) <= c]
-            times.append(c + timedelta(minutes=30))
+            times += [c + timedelta(minutes=30), o - timedelta(minutes=90), o + timedelta(minutes=5)]
         times = [t for t in times if t.timestamp() <= newest and any(c <= t for c in cl)]
         for t in times:
             basis._cache.clear()
             with mock.patch.object(basis.urllib.request, "urlopen", opener), mock.patch.object(basis.log, "warning"):
                 ob = basis.observed_basis(src, t)
-                after = t.astimezone(NY).time() == time(16, 30)
+                after = t.astimezone(NY).time() in (time(16, 30), time(8, 0))
                 if after:
                     i = parse(raw[INDEX[src]])
                     held = i[max(x for x in i if x <= t.timestamp())]

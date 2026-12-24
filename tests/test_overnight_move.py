@@ -77,6 +77,23 @@ class EngineMove(unittest.TestCase):
         self.assertGreater(n, 200)
         self.assertNotEqual(self.moved.totals["net"], self.held.totals["net"])
 
+    def test_the_forwards_keep_the_interest_to_the_next_session(self):
+        # the futures stand still from one session to the next: the index they imply rises by the interest that session
+        # no longer owes, and each expiry's forward does not move
+        i = 0.9996
+        r = engine.compute(self.snap, CFG, NIGHT, move_to=dict(self.mv, price=self.s0 / i, interest=i))
+        self.assertEqual(r.forward["moved_interest"], i)
+        held, n = {x.contract.symbol: x for x in self.held.rows}, 0
+        for x in r.rows:
+            h = held[x.contract.symbol]
+            if x.carry is None:
+                continue
+            self.assertAlmostEqual(x.carry[0] * r.spot, h.carry[0] * self.s0, delta=1e-8 * self.s0)     # the forward
+            want = b76_spot_gamma(h.carry[0] * self.s0, x.contract.strike, x.t_years, h.carry[1], h.iv, h.carry[0] * i)
+            self.assertLess(abs(x.gamma / want - 1), 1e-9, x.contract.symbol)
+            n += 1
+        self.assertGreater(n, 200)
+
     def test_the_sweep_agrees_at_the_new_reference(self):
         mid = self.moved.profile[len(self.moved.profile) // 2]
         self.assertLess(abs(mid[0] / self.p - 1), 1e-12)
