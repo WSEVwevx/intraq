@@ -8,7 +8,7 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - The nightly trade record keeps the day's most traded contracts. Tradier refuses an answer of more than about 88,000 trades, so every night the app gave
   up on exactly those (4 contracts and 17% of the volume on 24 Dec, 26% on 21 Dec) while Data health said all was well. They are now fetched in parts, and
-  lost trades show in Data health with their share of the day's volume. 18 to 23 Dec cannot be repaired: Tradier drops a contract the day after it expires. (#PR)
+  lost trades show in Data health with their share of the day's volume. 18 to 23 Dec cannot be repaired: Tradier drops a contract the day after it expires. (#402)
 - Quant: the Level odds and the Vol desk read the Alpha Ledger's plan of the session, the levels every other page shows, not the
   OCC + LSE comparison's (24 Dec, ES: a call wall of 7,400 there, 7,450 to 7,500 on the Cockpit and in the plan). The odds'
   own record goes from 15 to 32 sessions. No formula changed; the Edge lab's bias test keeps the record it was registered on. (#389)
