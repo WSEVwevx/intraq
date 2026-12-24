@@ -14,13 +14,17 @@ FN = "function alertEvents(" + BLOCK.split("function alertEvents(", 1)[1].split(
 SRC = """
 const AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
 const num = (x, d) => x.toFixed(d), tmET = t => new Date(t).toISOString().slice(11, 16), regWord = r => r;
+const STATIC = false, data = null, dur = ms => Math.round(ms / 60000) + "m";
+""" + "\n".join(re.search(rf"^{p}.*?^\}}\n" if p.startswith("function") else rf"^{p}.*?\n", JS, re.S | re.M).group(0)
+               for p in ("function stateAt", "function stateSpan", "const STATE_WORD", "function ageLimit", "function overAge")) + """
 const ckPhase = (now, cal, asof) => ({key: cal.key, open: cal.open, old: cal.old || ""});
 """ + FN + """
 const T = Date.parse("2026-12-23T16:00:00Z"), iso = m => new Date(T - m * 60000).toISOString();
 const w = (o = {}) => ({market: "NQ", result: {summary: {asof: iso(o.age ?? 1), extras: {expected_move: {daily_points: 200}}},
   session: {since: "2026-12-22T23:00:00Z", open: o.noOpen ? null : {CW: 28100, PW: 27600, ZG: 27700, C1: 28100, P1: 27500}, levels: {CW: 28300, ZG: 27710}, changes: o.changes || []}}});
 const run = (px, o = {}, prev = {}) => alertEvents({now: T, workers: [w(o)], news: o.news || [], price: () => px == null ? null : {price: px, t: T - (o.pxAge ?? 1) * 60000, pass: true},
-  calendar: {key: o.key || "rth", open: "2026-12-23T14:30:00Z", old: o.old}}, prev);
+  freshness: {levels: {pc: {RTH: 10, ETH: 35, CLOSED: 65}}},
+  calendar: {key: o.key || "rth", open: "2026-12-23T14:30:00Z", old: o.old, states: [["2026-12-20T23:00:00Z", o.state || "RTH"]]}}, prev);
 """
 
 
@@ -67,10 +71,12 @@ class Events(unittest.TestCase):
         self.assertEqual(self.titles(f"run(28000, {{changes: {ch % 5}}})"), ["NQ: INDETERMINATE"])
         self.assertEqual(self.titles(f"run(28000, {{changes: {ch % 16}}})"), [])
 
-    def test_stopped_data_only_in_the_session(self):
+    def test_stopped_data_in_the_session_and_outside_it(self):
         self.assertEqual(self.titles("run(28000, {age: 10})"), ["NQ: levels stopped updating"])
         self.assertEqual(self.titles("run(28000, {age: 9})"), [])
-        self.assertEqual(self.titles("run(28000, {age: 60, key: 'post'})"), [])
+        # outside the cash session at the page's own limits (24 Dec 2026: levels from 10 PM still told nobody at 8 AM)
+        for state, age, told in (("ETH", 34, 0), ("ETH", 36, 1), ("CLOSED", 64, 0), ("CLOSED", 66, 1)):
+            self.assertEqual(len(self.titles(f"run(28000, {{age: {age}, key: 'post', state: '{state}'}})")), told, (state, age))
 
     def test_big_us_news_in_the_next_5_minutes(self):
         ev = "[{country: '%s', impact: '%s', time: iso(%s), title: 'CPI'}]"

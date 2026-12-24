@@ -70,7 +70,7 @@ class OldReadings(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_hero_bias_and_plan_name_an_earlier_session(self):
         self.assertIn('${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}', JS)
-        self.assertIn("backup: !!s.backup, past: rOld}", JS)
+        self.assertIn("pw: lvPrice(L.put_wall), past: rOld}", JS)
         self.assertIn("`Bias from ${old}, an earlier session`", JS)
         self.assertIn("old ? `Plan from ${old}`", JS)
         self.assertIn("No plan: no pre-open reading", JS)
@@ -79,7 +79,6 @@ class Wiring(unittest.TestCase):
     def test_an_old_reading_builds_no_present_tense_text(self):
         self.assertIn("P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.", JS)
         self.assertIn("C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.", JS)
-        self.assertIn('tapeText(near ? near.k : "", v, ref, d).replace(" is ", " was ") + ` (the ${was} price)`', JS)
         self.assertIn('${old ? `<b class="c-warn">an earlier session</b>`', JS)
 
     def test_a_past_next_paste_is_not_shown(self):

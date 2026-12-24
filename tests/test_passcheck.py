@@ -250,7 +250,7 @@ class Chip(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_asked_beside_the_page_data_and_shown_beside_the_as_of_time(self):
         self.assertIn("const pcp = pcLoad();", JS)
-        self.assertRegex(JS, r"if\(pcp\) await pcp;\s+render\(\);")
+        self.assertRegex(JS, r"if\(pcp\) await pcp;\s+down = \"\"; render\(\);")
         self.assertIn("ago(s.asof)}</span>`) : \"\"}${pcChip(market, s)}", JS)
         self.assertIn("if(STATIC || EMBED || Date.now() - pcAt < 30e3) return null;", JS)
 

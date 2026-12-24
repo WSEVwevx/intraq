@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None, tests: Path = ROOT / "tests") -> int:
     with ThreadPoolExecutor(max(1, a.j)) as ex:
         done += ex.map(lambda m: run_file(m, tests), [m for m in mods if m not in ALONE])
     bad = [d for d in done if not d[2]]
+    if hasattr(sys.stdout, "reconfigure"):          # a Windows console cannot print every character a failure can hold
+        sys.stdout.reconfigure(errors="replace")
     for module, _, _, out, _ in bad:
         print(f"{'=' * 30} {module}\n{out[-6000:]}")
     slow = ", ".join(f"{d[0]} {d[4]:.0f}s" for d in sorted(done, key=lambda d: -d[4])[:5])
