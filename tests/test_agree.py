@@ -104,7 +104,7 @@ class Agree(unittest.TestCase):
 class QuantPrices(unittest.TestCase):
     """24 Dec 2026: Quant said CW 7,500 (SPX) under a header that said CW 7,493 (ES)."""
     def run_js(self, asof, op, mode="live"):
-        fn = re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
+        fn = re.search(r"^const openMap = .*?; \};$", JS, re.S | re.M).group(0) + re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
         js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), quant = {{market: "ES"}};
           const data = {{workers: [{{market: "ES", result: {{summary: {{asof: "{asof}"}}, mapped: {{mapping: {{factor: 1.02, offset: 0}}}}, session: {{open: {json.dumps(op)}}}}}}}]}};
           {fn}
@@ -118,6 +118,19 @@ class QuantPrices(unittest.TestCase):
         self.assertEqual(self.run_js("2026-12-24T14:10:00+00:00", None, "plan")[0], 7650.0)            # before the open: the ratio of now
         self.assertIsNone(self.run_js("2026-12-28T14:40:00+00:00", dict(op, asof="2026-12-28T14:20:00+00:00")))   # another session's ratio: never
         self.assertIsNone(self.run_js("2026-12-24T23:30:00+00:00", None, "final"))                      # the evening after: index prices, named so
+
+    def test_level_history_prints_todays_row_at_the_same_ratio(self):
+        """24 Dec 2026: the put wall of the 9:30 plan was 7,463.00 on Levels, 7,463.50 on the Cockpit and Quant."""
+        fut = re.search(r"  const fut = \(p, s\) => .*", JS).group(0)
+        op = {"factor": 1.008567222, "offset": 0.0, "asof": "2026-12-24T14:20:25+00:00"}
+        js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), mp = {{factor: 1.008505456, offset: 0}};
+          const r = {{summary: {{asof: "2026-12-24T18:21:00+00:00"}}, session: {{open: {json.dumps(op)}}}}};
+          {re.search(r"^const openMap = .*?; [}];$", JS, re.S | re.M).group(0)}
+          {fut}
+          console.log(JSON.stringify([fut(7400, {{session: "2026-12-24"}}), fut(7000, {{session: "2026-12-23"}}), fut(7400), fut(null, null)]));"""
+        out = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(out, [7463.5, 7059.5, 7463.0, None])
+        self.assertNotIn("num(fut(p.pw), 0)", JS)
 
     def test_the_every_expiry_strike_has_one_name(self):
         self.assertIn('qtKey = k => k === "Ab1" ? "AG" : k', JS)

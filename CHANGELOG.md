@@ -83,6 +83,8 @@ pull request on GitHub (WSEVwevx/intraq).
   between a price and its levels were that wait). The rows, their order and their times are the same, and the quotes of one
   calculation lie closer together. At most 115 calls in any minute; the key allows 120. (#393)
 - Heatmap: at the start of a calculation the backup estimate stood in for up to a minute, with its own walls. It waits 3 minutes. (#393)
+- Level history (Levels page): today's row uses the futures ratio frozen at the open, as the Cockpit and Quant do. The same put wall
+  read 7,463 there and 7,464 on Quant. (#393)
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
