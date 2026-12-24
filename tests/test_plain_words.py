@@ -89,6 +89,9 @@ class TheDayOfTheMove(unittest.TestCase):
             self.assertEqual(self.words(now, day, week), want, now)
         self.assertEqual(self.words("2026-12-24T19:20:00Z", "2026-12-28", "2026-12-31", "older rule"), "today|next week")
 
+    def test_the_next_paste_names_its_day(self):
+        self.assertIn('esc(slotTxt(h.next_publish_et))', JS)          # Christmas Eve: "6:00 PM ET" was Sunday's
+
     def test_no_card_says_today_on_its_own(self):
         self.assertNotRegex(JS, r"Expected (move|high|low) (today|this week)[\"`,]")
 
