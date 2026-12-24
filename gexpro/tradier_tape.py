@@ -17,6 +17,9 @@ session's open, when its chain window is complete: contracts first seen later ar
 the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed 455 traded contracts and
 compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
 "no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
+An SPX or SPXW contract's chain volume starts again at 20:15 ET with the next session's trades, so only chains from before
+that are compared with (_read). Until 24 Dec 2026 the later ones counted too: SPXW261224P07035000 had 74 traded on 22 Dec and
+5,501 in the check, most of it the next night's, and a complete day never passed 98.1%.
 Tradier stops serving an expired contract: on Monday 14 Dec 2026 every 11 Dec expiry answered HTTP 400 "symbol not
 found" (on 7 Dec, the same evening, they were served). Such a contract is recorded "gone" at once, never as a network
 failure: before, every one of them took three tries and five in a row ended each run, so the 11 Dec tape moved 5
@@ -374,6 +377,9 @@ class TradierTape:
         seen: dict = {"vol": {}, "at": {}}
         st["read_at"] = self.clock()
         out = self._traded(d, seen)
+        for s, (u, _) in out.items():
+            if re.match(r"[A-Z]*", s).group() in marketcal.GTH_ROOTS:
+                out[s] = (u, seen["vol"].get(s, 0))       # 0: seen only in chains of the next session's night
         st["odte"] = day_volume(seen, d)
         return out
 
@@ -396,7 +402,7 @@ class TradierTape:
         fetched after the close)."""
         for s, (u, v) in seen.items():
             old = st["want"].get(s)
-            if old is None or v > old[1]:
+            if old is None or v != old[1]:
                 st["want"][s] = [u, v]
                 if s in st["done"] and st["done"][s][0] is not None:
                     st["done"][s][2] = v
@@ -445,8 +451,10 @@ class TradierTape:
     def _check(st: dict) -> dict:
         got = [x for x in st["done"].values() if x[0] is not None]
         n = len(got)
-        equal = sum(1 for _, v, c in got if v == c)
-        return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal, "share": round(equal / n, 4) if n else None,
+        known = [(v, c) for _, v, c in got if c]          # 0: no chain of that day carried it, nothing to compare with
+        equal = sum(1 for v, c in known if v == c)
+        return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal,
+                "share": round(equal / len(known), 4) if known else None,
                 "ticks": sum(t for t, _, _ in got)}
 
     # ------------------------------------------------------------------------------------------- app component

@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Data health: the nightly record of every option trade always read "partial". An S&P option's volume starts again at 8:15 PM ET, and the check
+  compared a day's trades with the next night's volume. 22 Dec now adds up for 99.6% of contracts (it said 98.0%); no trade was missing. (#383)
 - News and Briefings: the result of a US release was missing whenever its earlier figure had been revised, so payrolls, PPI, JOLTS and retail sales
   had none in December. It is now found by the forecast too: 31 of the 34 High- and Medium-impact releases of 19 Nov to 23 Dec, it was 14. (#381)
 - Levels in futures prices, before 9:45 AM ET: they sat too high, by 3.6 NQ and 1.2 ES points on average (24 and 23 sessions, 19 Nov to
