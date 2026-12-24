@@ -29,7 +29,8 @@ NY = ZoneInfo("America/New_York")
 PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
 
 
-def etf_seconds(folder: Path, symbol: str) -> list:
+def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
+    """[(epoch s, middle)] by when each trade came to this PC, or by its own time (the futures' clock)."""
     out = {}
     for f in sorted(folder.glob("*.gz")) if folder.is_dir() else []:
         head, _, body = gzip.decompress(f.read_bytes()).partition(b"\n")
@@ -42,7 +43,7 @@ def etf_seconds(folder: Path, symbol: str) -> list:
                 continue
             bid, ask = float(e.get("bid") or 0), float(e.get("ask") or 0)
             if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - int(e["date"]) / 1000 <= 15:
-                out[came] = 0.5 * (bid + ask)
+                out[int(e["date"]) / 1000 if own else came] = 0.5 * (bid + ask)
     return sorted(out.items())
 
 
@@ -111,7 +112,8 @@ def check(base: Path, day: str) -> list:
         f = base / "trackrecord-tradier" / "minutes" / f"{day}_{m}.json"
         ends = {opened + 60 * (x[0] + 1): x[3] for x in json.loads(f.read_text(encoding="utf-8"))["bars"]} if f.exists() else {}
         # the ETF on the scale of the futures' ten newest minutes to k_to: only where all ten are the session's saved bars
-        ratio = {t: p / e for t, p in ends.items() for e in [then(series, t)] if e}
+        theirs = etf_seconds(base / "tradier_raw_stream" / under / ymd, etf, own=True)
+        ratio = {t: p / e for t, p in ends.items() for e in [then(theirs, t - 1)] if e}      # up to t, never its own second
         way, diffs = [], []
         for r in mine:
             if r.get("way") != "bars" or r["k_to"] < opened + 11 * 60 or not any(r["k_to"] - 90 <= t <= r["k_to"] for t in ratio):

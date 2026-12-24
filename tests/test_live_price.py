@@ -19,8 +19,8 @@ def calc(base=28000.0, at=T0, live=True):
 
 
 def etf(*xs, t=T0):
-    """[(seconds from t, price)] as the stream keeps them."""
-    return [(t.timestamp() + s, p) for s, p in xs]
+    """[(seconds from t, price)] as the stream keeps them: when it came, the price, the trade's own time."""
+    return [(t.timestamp() + s, p, t.timestamp() + s) for s, p in xs]
 
 
 class Price(unittest.TestCase):
@@ -53,14 +53,17 @@ class Scale(unittest.TestCase):
     """The ETF on the scale of the futures' newest free minutes, about 11 minutes old."""
     def test_the_median_of_the_ten_newest_pairs(self):
         t = T0.timestamp()
-        recent = [(t - 60 * k - 1, 700.0) for k in range(60, -1, -1)]
+        recent = [(t - 60 * k - 1, 700.0, t - 60 * k - 1) for k in range(60, -1, -1)]
         points = [(t - 60 * k, 28000.0 + (7000 if k in (12, 14, 16) else 7 * (k % 2))) for k in range(50, 10, -1)]   # three bad prints
         got = lp.scale(points, recent, t)
         self.assertEqual((got["n"], got["to"]), (10, t - 660))
         self.assertAlmostEqual(got["k"], 28007 / 700)                                       # of k = 11 .. 20: 5 odd at +7, 2 even, 3 bad
         self.assertIsNone(lp.scale(points, recent, t + 1800))                               # the newest pair is over 40 minutes old
         self.assertIsNone(lp.scale(points[-2:], recent, t))
-        self.assertIsNone(lp.scale(points, [(t - 7000, 700.0)], t))                         # no ETF trade near them
+        self.assertIsNone(lp.scale(points, [(t - 7000, 700.0, t - 7000)], t))               # no ETF trade near them
+        # this PC's clock 3 s ahead: a futures minute is paired by the trades' own time, not by when they came
+        fast = [(t - s + 3, 700.0 + (s % 60 == 2), t - s) for s in range(3000, -1, -1)]
+        self.assertAlmostEqual(lp.scale([(t - 60 * k, 28040.0) for k in range(30, 10, -1)], fast, t)["k"], 28040 / 700)
 
     def test_the_price_is_the_etf_on_that_scale_else_the_calculations(self):
         now, r = T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
@@ -109,7 +112,7 @@ class Component(unittest.TestCase):
     def test_stopped_bars_make_a_scale_from_a_few_last_trades(self):
         # 24 Dec 2026: Yahoo's futures bars ended at 11:58 PM ET, only its last trade went on, one in each answer
         t = T0.timestamp()
-        self.trades = [(t + s, 700.0) for s in range(-1500, 200, 5)]
+        self.trades = [(t + s, 700.0, t + s) for s in range(-1500, 200, 5)]
         self.c.futures = lambda ix, now: [(now.timestamp() - 603, 28000.0 + (now - T0).total_seconds() / 60)]
         for k in range(3):
             self.now = T0 + timedelta(seconds=60 * k)
@@ -129,7 +132,7 @@ class Component(unittest.TestCase):
     def test_each_futures_price_that_arrives_judges_what_was_said_at_its_time(self):
         day0 = OPEN - timedelta(hours=2)
         o = day0.timestamp()
-        self.trades = [(o + s, 700.0) for s in range(0, 7200, 20)]
+        self.trades = [(o + s, 700.0, o + s) for s in range(0, 7200, 20)]
         real = lambda a: 28000.0 + (3 if a > o + 1800 else 0)                               # from then on the estimate is 3 points low ...
         self.c.futures = lambda ix, now: [(o + 60 * k, real(o + 60 * k)) for k in range(200) if o + 60 * k <= now.timestamp() - 630]
         for k in range(14, 80):

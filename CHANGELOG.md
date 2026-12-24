@@ -24,6 +24,9 @@ pull request on GitHub (WSEVwevx/intraq).
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
 
 ### Added
+- The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
+  it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown
+  until now: 9.5 and 1.3, 24.5 and 2.8. Data health now measures the estimate against each futures price that arrives. (#379)
 - Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
   estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes. The bar on top of every
   page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372, #377)

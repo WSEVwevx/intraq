@@ -23,7 +23,9 @@ Free futures prices are about 10 minutes old, the ETF on the same index trades l
   when      in the cash session, only from fresh parts: a calculation at most BASE_S old, an ETF trade at most
             ETF_S old and one at most ETF_S before the calculation. Otherwise no price, and why. On a session's
             morning too, from the ETF's first trades (4 AM ET) to the open, the first way only: the ETF trades seldom
-            then, so its last trade may be ETF_PRE_S old. PRE_MEASURED
+            then, so its last trade may be ETF_PRE_S old. Its miss there on
+            24 Dec 2026, 4:11 to 4:59 AM ET, against the futures' trades: NQ 1.0 / 3.3 points (n = 98; the 10-minute-old
+            price 9.5 / 24.5), ES 0.2 / 0.6 (n = 102; 1.3 / 2.8). One morning so far.
   record    once a minute, at the minute, one row per market in live_price/{ET day}.jsonl. After the close each is set
             against the futures' bar that ended then (trackrecord-tradier/minutes/, saved by the Tradier record): the
             day's own miss, on Data health. Not in a roll week, when the bars can be another contract's. And as each
@@ -76,10 +78,17 @@ def before_bell(now: datetime) -> bool:
     return marketcal.is_trading_day(d) and now < marketcal.rth_open_dt(d) and marketcal.session_state(now) == "ETH"
 
 
+def own(recent: list) -> list:
+    """The ETF's [(epoch s, price)] by each trade's own time, the clock of the futures' prices (this PC's ran 2.7 s ahead on
+    24 Dec 2026: before the bell NQ's median miss was 1.6 points on the PC's times and 0.9 on these)."""
+    return [(x[2], x[1]) for x in recent]
+
+
 def scale(points: list, recent: list, t: float, near: float = ETF_S) -> Optional[dict]:
     """{"k": the median futures / ETF of the newest pairs, "n", "to": the newest one's time}. points: the futures' [(epoch s,
     price)] (basis.futures_points); recent: the ETF's; near: how old its trade may be at a futures minute. None with
     fewer than PAIRS_MIN in the last PAIRS_S."""
+    recent = own(recent)
     got, times = [], [x[0] for x in recent]
     for at_, p in reversed(points):
         if t - at_ > PAIRS_S or len(got) == PAIRS:
@@ -94,7 +103,7 @@ def candles(recent: list, k: float) -> list:
     """[[minute, open, high, low, close]] of the ETF's trades x k: an estimate of the futures' own. The page draws those
     after its last real candle."""
     out: list = []
-    for t, p in recent:
+    for t, p in own(recent):
         m, x = int(t // 60) * 60, p * k
         if out and out[-1][0] == m:
             b = out[-1]
@@ -215,7 +224,7 @@ class LivePrice:
         """Set each newly arrived futures price against what the first way said at its time: the scale it had then x the ETF
         then. Nothing from before it had a scale, so a restart judges nothing."""
         for a, p in new:
-            k, e = at(self.said[m], a), at(self.recent(ETF[m]), a)
+            k, e = at(self.said[m], a), at(own(self.recent(ETF[m])), a)
             if k and e and a - e[0] <= near:
                 w = datetime.fromtimestamp(a, timezone.utc)
                 self.judged.setdefault((w.astimezone(marketcal.NY).date(), m, "pre" if before_bell(w) else "rth"), []).append(k[1] * e[1] - p)

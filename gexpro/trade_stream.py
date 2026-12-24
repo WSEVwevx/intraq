@@ -180,7 +180,7 @@ class TradeStream:
         self.buf: dict = {m: [] for m in MARKETS}
         self.shares: dict = {m: [] for m in MARKETS}  # finished seconds of the ETF's own trades, not yet on disk
         self.second: dict = {}                       # symbol: (second, its last trade so far)
-        self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met)
+        self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met, its own time)
         self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
@@ -290,9 +290,9 @@ class TradeStream:
         m, seen, came, newest = live_price.mid(e), self.recent[sym], now.timestamp(), self.newest.get(sym, 0.0)
         if m and t / 1000 >= newest and came - t / 1000 <= LATE_S:
             if seen and int(newest) == sec:
-                seen[-1] = (came, m)
+                seen[-1] = (came, m, t / 1000)
             else:
-                seen.append((came, m))
+                seen.append((came, m, t / 1000))
             self.newest[sym] = t / 1000
         old = self.second.get(sym)
         if old and sec < old[0]:
@@ -304,9 +304,9 @@ class TradeStream:
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
 
     def recent_mids(self, symbol: str) -> list:
-        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the newest RECENT_S of them. The
-        time is this PC's when the trade came, the clock the calculations are stamped with: the PC ran up to 3 s ahead of
-        Tradier in Dec 2026, and QQQ then stood for a moment that much later than the calculation it was set against."""
+        """[(epoch s, middle of the bid and ask, epoch s)] of an ETF's trades, one a second, oldest first, the newest RECENT_S
+        of them. The first time is this PC's when the trade came, the clock the calculations are stamped with; the last is the
+        trade's own, the clock of the futures' prices. The PC ran up to 3 s ahead in Dec 2026, so each is set against its like."""
         return list(self.recent.get(symbol) or ())
 
     def count(self, e: dict, k: str, d: date) -> None:
