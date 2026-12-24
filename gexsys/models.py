@@ -25,7 +25,6 @@ class Quality(str, Enum):
     EOD = "EOD"              # end-of-day value (open interest is always this)
     PROVIDER_CALC = "PROV"   # Greek/IV computed by the data vendor
     MODEL_CALC = "CALC"      # Greek/IV computed by this system
-    MANUAL = "MAN"           # entered by the user
     SYNTHETIC = "SYN"        # generated test data - never real market data
     STALE = "STALE"          # older than the configured freshness limit
     MISSING = "NA"           # not available

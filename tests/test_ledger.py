@@ -9,6 +9,7 @@ import threading
 import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexpro import ledger as L
 from gexpro.record_backup import RecordBackup, blob_sha
@@ -454,6 +455,14 @@ class Writer(unittest.TestCase):
         stuck = self.writer(et(D, 4, 0), ready=lambda key, slot: False)
         stuck.started = True
         self.assertIsNone(stuck.sources()[0]["error"])                  # waiting for the pull is not a failure
+        # the finished day's empty half-hours stay on the row the next days (24 Dec 2026: forgotten the next morning)
+        done = self.writer(et(D, 17, 10))
+        done.run_once()
+        after = self.writer(et(D + timedelta(days=1), 10, 0))
+        after.started = True
+        with mock.patch.object(L, "LIVE_FROM", D):
+            self.assertEqual(after.earlier_gaps("NQ-TRADIER", after._now()), [(D, 4)])
+            self.assertIn(f"in the last 5 finished sessions: NQ {marketcal.day_text(D)} 4.", after.sources()[0]["detail"])
         late = self.writer(et(D, 4, 10))
         late.started = True
         self.assertIn("not written 30 minutes after their time", late.sources()[0]["error"])

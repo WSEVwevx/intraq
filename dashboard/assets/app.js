@@ -31,7 +31,7 @@ const emWindow = em => { if(em && em.daily_def === "close_v1"){
   if(!t || isNaN(t)) return "";
   const hm = t.toLocaleTimeString("en-GB", {timeZone: "America/New_York", hour: "2-digit", minute: "2-digit"});
   return hm >= "13:00" && hm <= "16:20" ? "" : `counts only from ${t.toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"})}`; };
-const bandNote = em => em && em.spot_sigma != null && isFinite(em.spot_sigma) && Math.abs(em.spot_sigma) > 1 ? `price ${signed(em.spot_sigma, 1)}σ, outside the band` : "";
+const bandNote = em => em && em.spot_sigma != null && isFinite(em.spot_sigma) && Math.abs(em.spot_sigma) > 1 ? "price is outside the band" : "";
 // the day and the week an expected move is for, as a reader counts them: after the close it is already the next session's
 // (24 Dec 2026: "Expected move today ±248 · Mon's session")
 const emDay = em => { const d = em && em.daily_def === "close_v1" && em.daily_iv_expiry;
@@ -187,7 +187,7 @@ try { localStorage.removeItem("gex.groups"); } catch(e) {}
 let view = store.get("gex.view", "all");
 let showTable = false;
 
-const GROUPS = [["key","Key levels"],["odte","0DTE"],["flow","Volume & OI"],["mp","Max pain"],["range","Expected move"]];
+const GROUPS = [["key","Key levels"],["odte","First expiry"],["flow","Volume & OI"],["mp","Max pain"],["range","Expected move"]];
 const VIEWS = [["all","All"], ...GROUPS];
 const KIND_COLOR = {ag:"var(--ag)", zg:"var(--zg)", call:"var(--pos)", put:"var(--neg)", vol:"var(--vol)", oi:"var(--oi)", mp:"var(--mp)", em:"var(--em)"};
 
@@ -864,7 +864,10 @@ function renderAbout(){
   const rows = [["Version", `${about.version || "unknown"}${about.commit ? " (commit " + about.commit + ")" : ""}`,
     about.behind == null ? (STATIC ? "the hosted copy" : "not compared with GitHub yet") : about.behind ? `${about.behind} newer commit${about.behind === 1 ? "" : "s"} on GitHub: git pull, then start it again` : "up to date with GitHub"]];
   if(!STATIC && about.data_dir) rows.push(["Data on this PC", about.data_dir, `backed up with: python -m gexpro backup · logs in ${about.logs}`]);
-  $("abList").innerHTML = rows.map(([k, v, note], i) => `<div class="hl-row"><i class="dot ${i === 0 && about.behind ? "warn" : "ok"}"></i><div><b>${esc(k)}</b><span>${esc(v)}</span></div>
+  const lb = about.last_backup;
+  if(!STATIC && "last_backup" in about) rows.push(["Last backup", lb ? `${dayName(etDay(new Date(lb.at)))}, ${tmET(Date.parse(lb.at))} ET` : "never made",
+    `${lb ? `${lb.file}${lb.here ? "" : " (not there now)"}. ` : ""}A backup on another drive survives this one: python -m gexpro backup --out D:\\ (your drive). The raw Tradier answers, the Tradier record and the levels ledger are also copied to your private GitHub repo.`]);
+  $("abList").innerHTML = rows.map(([k, v, note], i) => `<div class="hl-row"><i class="dot ${i === 0 && about.behind || k === "Last backup" && !lb ? "warn" : "ok"}"></i><div><b>${esc(k)}</b><span>${esc(v)}</span></div>
     <div>${i === 1 ? '<button class="btn ghost sm" type="button" id="abOpen">Open the folder</button>' : ""}</div><div class="hl-msg">${esc(note)}</div></div>`).join("");
   $("abNote").textContent = about.disclaimer || "Not investment advice. Levels are estimates.";
   const o = $("abOpen");
@@ -1948,7 +1951,7 @@ const HELP = {
   track_split: {title: "Where it worked", tldr: "The same results split by gamma regime and plan confidence.",
     body: `<p>Shows whether the band and the bias did better on some kinds of day. Groups here are small, so a big gap between them can easily be chance until there are many more sessions.</p>`},
   track_sources: {title: "Where the plans come from", tldr: "Which option chain made each plan, and how each chain's own record looks.",
-    body: `<p><b>The first full chain</b>: every option's quote, free until its provider closed it on 19 Nov 2026. ${STATIC ? "" : "<b>Tradier chain</b>: this PC's full quoted chain, frozen at about 10:00 AM ET from the last calculation before 9:30. When this PC is off, the private GitHub repo captures the chain at 9:20 AM ET; GitHub's upload time proves it was made before the open, so that morning still counts as live. "}<b>OCC estimate</b>: open interest with one VIX-family vol per expiry, graded on GitHub, so it needs no PC. It keeps one call and one put level (C1 and P1), and its ±1σ is the index × VIX1D × √(1/252) (NQ also × VXN / VIX), so its band is not the full chain's method.${STATIC ? "" : " <b>OCC + LSE vols</b>: the same open interest with each strike's own vol from the previous session; graded for comparison only."}</p><p><b>In the ledger</b> counts the sessions read from that chain. <b>All it graded live</b> is its whole own record, also on days the ledger reads another chain.</p>${STATIC ? "" : "<p><b>Real chain vs estimate</b>: on sessions both graded, the two are compared one to one (study tradier_vs_occ v1, written before any result; a verdict only from 20 paired sessions). Tradier data stays on this PC and in a private GitHub repo.</p>"}<p>23 and 24 Nov have no plan from any chain. Early closes are graded with a full session's ±1σ.</p>`},
+    body: `<p><b>The first full chain</b>: every option's quote, free until its provider closed it on 19 Nov 2026. ${STATIC ? "" : "<b>Tradier chain</b>: this PC's full quoted chain, frozen at about 10:00 AM ET from the last calculation before 9:30. When this PC is off, the private GitHub repo captures the chain at 9:20 AM ET; GitHub's upload time proves it was made before the open, so that morning still counts as live. "}<b>OCC estimate</b>: open interest with one VIX-family vol per expiry, graded on GitHub, so it needs no PC. It keeps one call and one put level (C1 and P1), and its ±1σ is the index × VIX1D × √(1/252) (NQ also × VXN / VIX), so its band is not the full chain's method.${STATIC ? "" : " <b>OCC + LSE vols</b>: the same open interest with each strike's own vol from the previous session; graded for comparison only."}</p><p><b>In the ledger</b> counts the sessions read from that chain. <b>All it graded live</b> is its whole own record, also on days the ledger reads another chain.</p>${STATIC ? "" : "<p><b>Real chain vs estimate</b>: on sessions both graded, the two are compared one to one (study tradier_vs_occ v1, written before any result; a verdict only from 20 paired sessions). Tradier data stays on this PC and in a private GitHub repo.</p>"}<p>23 and 24 Nov have no plan from any chain. The early close of 27 Nov was graded with a full session's ±1σ.</p>`},
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.", isnt: "Not a test of the GEX levels: it grades the implied-volatility band, which has decades of history.",
@@ -2565,7 +2568,7 @@ function renderTrackSources(){
       <td>${s.from ? `${sday(s.from)} – ${sday(s.through)}` : "-"}</td></tr>`; }).join("")}</table>`;
   const P = trk.paired || {};
   $("trkSrcNote").textContent = !P.n ? "" : P.status === "tested"
-    ? `Tradier vs the OCC estimate, ${P.n} paired sessions (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict}`).join("; ") + "."
+    ? `Tradier vs the OCC estimate, ${P.n} pairs on ${P.days} days (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict === "no difference found" ? "can't tell yet" : m.verdict}${m.ci ? ` (${sgn(100 * m.diff, 0)} points, 95% range ${sgn(100 * m.ci[0], 0)} to ${sgn(100 * m.ci[1], 0)})` : ""}`).join("; ") + "."
     : `Tradier vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} of the ${P.min_pairs} needed.`;
 }
 async function loadArchive(){
@@ -2690,7 +2693,7 @@ function renderFlow(){
     const row = (k, name) => { const [b, s] = L.customers.all[k]; return `<tr><td>${name}</td><td class="m">${n0(b)}</td><td class="m">${n0(s)}</td><td class="m"><b>${sg(b - s)}</b></td></tr>`; };
     const g = L.gamma, same = g.trades * g.assumed > 0;
     html = `<div class="qt-half"><table class="qt-tbl"><tr><th>Customers, ${mk === "ES" ? "SPX" : "NDX"} contracts</th><th>Bought</th><th>Sold</th><th>Net</th></tr>${row("call", "Calls")}${row("put", "Puts")}</table><div>
-      <div class="kv"><span>Dealer gamma from today's trades</span><b class="${g.trades >= 0 ? "c-pos" : "c-neg"}">${B(g.trades)}</b></div>
+      <div class="kv"><span>Dealer gamma from ${L.session === etDay(new Date()) ? "today's" : sday(L.session) + "'s"} trades</span><b class="${g.trades >= 0 ? "c-pos" : "c-neg"}">${B(g.trades)}</b></div>
       <div class="kv"><span>Dealer gamma the levels assume</span><b class="${g.assumed >= 0 ? "c-pos" : "c-neg"}">${B(g.assumed)}</b></div>
       <div class="expl mt-1">Today's trades put dealers on the ${same ? "same side as" : "opposite side to"} the model. $ per 1% move, at the ${etTime(L.asof)} ET calculation.</div></div></div>`;
   }
@@ -2979,7 +2982,10 @@ function renderStudies(){
   } else {
   $("stLvlSub").textContent = `${SLs.length ? "from 9:30 AM ET · " : ""}${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
   const P = X.pooled, pts = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(100 * v), 0)}`;
-  const all = !P || !P.touches ? "" : `<p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.</p>`;
+  // the test named before its first session (pooled_v1.json): new sessions only, run once
+  const clean = c => !c ? "" : !c.result ? ` The clean test uses only sessions from ${sday(c.from)} on and runs once, at ${c.need} touches: ${c.touches} so far.`
+    : ` Clean test, ${c.result.touches} touches on ${c.result.days} days from ${sday(c.from)}: ${pts(c.result.difference)} points, 95% range ${pts(c.result.interval[0])} to ${pts(c.result.interval[1])}, <b>${c.result.interval[0] > 0 ? "passed" : "no edge found"}</b>.`;
+  const all = !P || !P.touches ? "" : `<p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.${clean(P.clean)}</p>`;
   $("stLvl").innerHTML = `${all}${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table><div class="expl note">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}.</div><div class="expl">Roll-week sessions: ${M.roll_week_sessions}.</div>`;
   }
   // splits

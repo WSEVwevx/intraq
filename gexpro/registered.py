@@ -342,15 +342,16 @@ def tradier_rows(files: dict[str, bytes], market: str) -> tuple[list[dict], dict
     return out, left
 
 
-def _once(folder: Path, study: str, market: str, make: Optional[Callable[[], dict]]) -> Optional[dict]:
+def _once(folder: Path, study: str, market: str, make: Optional[Callable[[], dict]], path: Optional[Path] = None) -> Optional[dict]:
     """The saved result, or the test run now and saved for good; None with nothing to run (make None)."""
-    version = json.loads(DEFS[study].read_bytes())["version"]
+    raw = (path or DEFS[study]).read_bytes()
+    version = json.loads(raw)["version"]
     f = folder / f"{study}_v{version}_{market}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     if make is None:
         return None
-    res = {"study": study, "version": version, "market": market, "sha256": sha(study),
+    res = {"study": study, "version": version, "market": market, "sha256": hashlib.sha256(raw).hexdigest(),
            "computed_at": datetime.now(timezone.utc).isoformat(), **make()}
     folder.mkdir(parents=True, exist_ok=True)
     atomic.write_text(f, json.dumps(res, indent=1))
@@ -374,12 +375,12 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
     files: this PC's Tradier record; vol(market): the volatility index by date."""
     out, folder = {}, state / "registered"
 
-    def entry(study, m, have, need, left, basis, make):
+    def entry(study, m, have, need, left, basis, make, more=None):      # more: sessions still needed at best, when not need - have
         try:
             res = _once(folder, study, m, make)
         except Waits as e:
             res, basis = None, f"{basis} · {e}"
-        return {"have": have, "need": need, "left_out": left, "result": res, "basis": basis}
+        return {"have": have, "need": need, "left_out": left, "result": res, "basis": basis, "more": max(1, need - have if more is None else more)}
     for m in ("NQ", "ES"):
         rows, left = rr_rows(joined, m)
         n = {k: sum(r[1] == k for r in rows) for k in SIDES}
@@ -387,7 +388,8 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         out[m] = {"regime_range": entry(
             "regime_range", m, min(n.values()), RR_MIN, left,
             f"{RR_MIN} sessions of each regime: {n['POSITIVE']} positive, {n['NEGATIVE']} negative so far",
-            rr and (lambda: _with_vol(rr_test(rr), {k: [r[0] for r in rr if r[1] == k] for k in SIDES}, lambda: vol(m))))}
+            rr and (lambda: _with_vol(rr_test(rr), {k: [r[0] for r in rr if r[1] == k] for k in SIDES}, lambda: vol(m))),
+            sum(max(0, RR_MIN - v) for v in n.values()))}           # a session has one regime: 20 and 20 take 40 of them
         got, left = tradier_rows(files, m)
         every = [(g["session"], hh_session(g["rec"], labels_kept(snapshots / f"{m}-TRADIER", g["session"]))) for g in got]
         hh = [x for x in every if hh_usable(x[1])]
