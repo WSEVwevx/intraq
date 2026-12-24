@@ -38,7 +38,9 @@ import json
 import math
 import os
 import statistics
+import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,8 +58,10 @@ from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, Ra
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, risk_free_rate
 
 BASE = "https://api.tradier.com/v1"
-RATE_PER_MIN = 90             # the key allows 120 a minute; one limiter for every caller: at most 90 + BURST in any 60 s
-BURST = 15                    # this many may go back to back: about one pass of one market (5 until 24 Dec 2026)
+RATE_PER_MIN = 80             # the key allows 120 a minute; one limiter for every caller: at most 80 + BURST in any 60 s
+BURST = 35                    # this many may go back to back: about one pass of both markets (15 until 24 Dec 2026)
+AT_ONCE = 3                   # chains of one market asked for together. One after another, the 18 of a pass took 14 to 18 s of the
+                              # 22 between a price and its levels, and their quotes were that far apart (24 Dec 2026)
 FRESH_S = 120                 # near-the-money quotes this fresh at fetch time, in the session: real-time
 NEAR = 0.02                   # "near the money": strikes within 2% of the price
 NEAR_DTE = 7                  # tiers: expiries this many calendar days out or fewer are fetched on every refresh
@@ -181,6 +185,8 @@ class TradierProvider:
         self.sleep = time.sleep             # between tries of a call whose connection dropped (RETRY_WAIT_S)
         self.retry_wait_s = RETRY_WAIT_S    # () for a caller that counts its own tries (gexpro/tradier_tape.py)
         self.limiter = limiter or _SHARED
+        self.at_once = AT_ONCE if opener is urllib.request.urlopen else 1      # a replay asks in order
+        self._answer = threading.local()    # .at: the server's clock at this thread's last answer
         self.raw = raw                      # tradier_raw.RawStore: every response kept byte for byte (V17)
         self._under = None                  # the underlying being fetched: the raw folder
         self.server_now: Optional[datetime] = None   # the last response's HTTP Date (V3 times quotes by it)
@@ -293,7 +299,7 @@ class TradierProvider:
         if d:
             try:
                 srv = email.utils.parsedate_to_datetime(d)
-                self.server_now = srv
+                self.server_now = self._answer.at = srv
                 self.clock_offset_s = (srv - datetime.fromtimestamp(self.clock(), timezone.utc)).total_seconds()
             except (TypeError, ValueError):
                 pass
@@ -373,19 +379,37 @@ class TradierProvider:
         out, listed = [], set()
         tier = {"near_at": None, "far_at": None, "near_n": 0, "far_n": 0, "far_fetched": 0}
         early = self._early(sym, now)
-        for d in self.expirations(sym, now):
-            dd = _day(d)
-            dte = (dd - today).days
-            if dte < 0 or dte > max_dte or (dte == 0 and not include_0dte):
-                continue
-            listed.add(d)
-            near = dte <= NEAR_DTE
+        days = [(d, n <= NEAR_DTE) for d in self.expirations(sym, now) for n in [(_day(d) - today).days]
+                if 0 <= n <= max_dte and (n or include_0dte)]
+        def held(d: str, near: bool):
             hit = None if near else self._far.get((sym, d))
-            if hit and d not in early and 0 <= (now - hit[0]).total_seconds() < FAR_S and not (self._oi_at and hit[0] <= self._oi_at):
+            return hit, bool(hit and d not in early and 0 <= (now - hit[0]).total_seconds() < FAR_S
+                             and not (self._oi_at and hit[0] <= self._oi_at))
+        ask = [d for d, near in days if not held(d, near)[1]]
+        pool = ThreadPoolExecutor(self.at_once) if self.at_once > 1 and len(ask) > 1 else None
+        try:
+            ahead = {d: pool.submit(self._ask, sym, d) for d in ask} if pool else {}
+            self._take(days, held, ahead, sym, mult, now, listed, tier, out)
+        finally:
+            if pool:
+                pool.shutdown(cancel_futures=True)          # one that failed ends the pass: nothing is asked after it
+        for key in [x for x in self._far if x[0] == sym and x[1] not in listed]:
+            del self._far[key]                 # expired or out of range: never served again
+        self.tiers[sym] = tier
+        return out
+
+    def _take(self, days: list, held: Callable, ahead: dict, sym: str, mult: float, now: datetime, listed: set, tier: dict,
+              out: list) -> None:
+        """The answers in the order of their expiries, however they came in: `ahead` holds those already asked for. Whether a
+        later expiry's batch still stands is decided at its turn: new open interest in an earlier one ends it."""
+        for d, near in days:
+            listed.add(d)
+            hit, stands = held(d, near)
+            if stands:
                 at, rows = hit
             else:
                 try:
-                    at, rows = now, self._chain_rows(sym, d, mult, now)
+                    at, rows = now, self._chain_rows(sym, d, mult, now, ahead.get(d))
                 except ProviderUnavailable:
                     # one later expiry unanswered: its last batch stands once more, with its own time shown (far_at),
                     # rather than the whole chain giving way to the estimate; asked again on the next pass
@@ -405,10 +429,6 @@ class TradierProvider:
             tier[k + "_n"] += 1
             tier[k + "_at"] = at if tier[k + "_at"] is None else min(tier[k + "_at"], at)
             out.extend(rows)
-        for key in [x for x in self._far if x[0] == sym and x[1] not in listed]:
-            del self._far[key]                 # expired or out of range: never served again
-        self.tiers[sym] = tier
-        return out
 
     def _early(self, sym: str, now: datetime) -> set[str]:
         """The later expiries asked again on this pass although their batch is younger than FAR_S: the oldest, as many as
@@ -433,13 +453,19 @@ class TradierProvider:
         if marketcal.session_state(now) != "RTH" and any(new[s] != v for s, v in old.items() if s in new):
             self._oi_at = now
 
-    def _chain_rows(self, sym: str, d: str, mult: float, now: datetime) -> list:
-        rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
+    def _ask(self, sym: str, d: str) -> tuple[dict, Optional[datetime]]:
+        """One expiry's answer and the server's clock at it (its own, not that of another answer that came in meanwhile)."""
+        self._answer.at = None
+        got = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
+        return got, self._answer.at or self.server_now
+
+    def _chain_rows(self, sym: str, d: str, mult: float, now: datetime, asked=None) -> list:
+        rows, at = asked.result() if asked else self._ask(sym, d)
         out = []
         for o in _list((rows.get("options") or {}).get("option")):
             c = self._contract(o, sym, mult)
             if c is not None:              # with the server's clock at that response (V3), else this PC's
-                out.append((c, _ms(o.get("bid_date")), self.server_now or now))
+                out.append((c, _ms(o.get("bid_date")), at or now))
         self._oi_seen(sym, d, out, now)
         return out
 
