@@ -9,8 +9,8 @@ out so every step is 30 minutes), the move |L(t + 30 min) - L(t)|. Stayed = a mo
 Kept = a session whose level at every half-hour is within TOL of the 9:30 row's (only sessions with every half-hour).
 
 Touch odds by half-hour, slots 9:45, 10:00, ..., the last half-hour before the close: S = the index's close in the
-newest minute that ended by the slot (no older than PRICE_MAX_S), s = (em.daily_points / ref) * sqrt(share of the cash
-session left) (one whole session's move spread evenly over the cash hours, as Level odds does live), p = the Level odds
+newest minute that ended by the slot (no older than PRICE_MAX_S), s = SESSION_PART (em.daily_points / ref) * sqrt(share of the
+cash session left) (the row's move runs from close to close; its cash-hours part, spread evenly, as Level odds does), p = the Level odds
 first-passage chance odds.touch(S, L, s); touched = L lies in [min(S, low), max(S, high)] of the bars from the slot to
 the close. Per slot, pooled over the level types: a price is counted once per slot (PW = Ab1 is common) in the order
 ZG, CW, PW, Ab1, and a level at S is left out (its chance is 1 by definition).
@@ -163,7 +163,7 @@ def record(days: Sequence[dict], market: str) -> dict:
             if rng is None:
                 skipped["no_bars"] += 1
                 continue
-            s = (em / ref) * ((close - ts) / (close - marketcal.rth_open_dt(d).timestamp())) ** 0.5
+            s = odds.SESSION_PART * (em / ref) * ((close - ts) / (close - marketcal.rth_open_dt(d).timestamp())) ** 0.5
             cell = per_slot.setdefault(label, {"ps": [], "hits": [], "days": []})
             seen = set()
             for key, name in TYPES:

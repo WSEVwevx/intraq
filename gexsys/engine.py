@@ -484,17 +484,20 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     fits = parity.fit_chain(legs, s, snap.rate) if legs else {}
     usable = {k: f for k, f in fits.items() if f.forward is not None and f.ok}
     today = asof.astimezone(marketcal.NY).date()
-    same_day = sorted((f for f in usable.values() if f.expiry.astimezone(marketcal.NY).date() == today), key=lambda f: f.t)
+    # the reference comes from an expiry that still trades. On a monthly expiry morning the AM-settled SPX is over since the
+    # evening before: 18 Dec 2026, 9:20 ET, its quotes were Thursday 5:00 PM's and said 7,183.3; SPXW and the future said 7,193
+    trades = {k: f for k, f in fits.items() if asof < marketcal.option_trades_until(k[1].astimezone(marketcal.NY).date(), k[0])}
+    same_day = sorted((f for k, f in usable.items() if k in trades and f.expiry.astimezone(marketcal.NY).date() == today), key=lambda f: f.t)
     # today's own forward that only V6 refused (quotes a few cents uneven in a fast market): not used to price its options,
     # but nearer than another expiry's. 18-23 Dec 2026, 23 ES passes: 0.1-0.4 points from the passes around them, as
     # any other pass; the next expiry's, used until 24 Dec, up to 3.4
-    uneven = sorted((f for f in fits.values() if f.forward is not None and not f.ok and f.expiry.astimezone(marketcal.NY).date() == today
+    uneven = sorted((f for f in trades.values() if f.forward is not None and not f.ok and f.expiry.astimezone(marketcal.NY).date() == today
                      and f.resid_rms / math.sqrt(f.n) <= REF_ERROR * f.forward), key=lambda f: f.t)
     warnings = []
-    nearest = sorted(usable.values(), key=lambda f: f.t)
-    state = marketcal.session_state(asof)
-    # live quotes: the cash session, or Cboe's overnight session for its roots (inside the futures' hours; not weekends)
-    live = state == "RTH" or bool(nearest and nearest[0].root in marketcal.GTH_ROOTS and state == "ETH")
+    nearest = sorted((f for k, f in usable.items() if k in trades), key=lambda f: f.t)
+    # live quotes: the cash session, or Cboe's overnight hours for its roots (from 20:15 ET: until then ES showed the 17:00
+    # quotes as "now", up to 20 points off; 24 Dec 2026)
+    live = marketcal.session_state(asof) == "RTH" or bool(nearest and nearest[0].root in marketcal.GTH_ROOTS and marketcal.gth_quotes(asof))
     if not live and nearest:
         # the cash market is closed and these options do not trade now: their forward is the last session's quotes
         # (7 Dec 2026, 05:00 UTC: NDXP's read 26,859.7 against the official close 26,895.39), so the close stands

@@ -158,6 +158,41 @@ class InTheProvider(unittest.TestCase):
             kept = json.loads((Path(tmp) / "raw" / "NDX" / "sessions.json").read_text())["2026-12-07"]
             self.assertEqual(sum(kept["by_expiry"].values()), kept["contracts"])
 
+    def test_an_etf_chain_cut_short_is_seen_too(self):
+        """24 Dec 2026, by replay: SPY's chain cut in half moved ES's zero gamma 11 points, the status stayed OK and nothing said so."""
+        import json
+        from gexsys.providers import tradier_raw
+        from tests.test_tradier import Fake, NOW, Resp
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Fake()
+            p = tradier.TradierProvider(token="test-token-not-real", opener=lambda req, timeout=None: Resp(f(req).read(), "Mon, 07 Dec 2026 16:00:00 GMT"),
+                                        clock=NOW.timestamp, limiter=SimpleNamespace(wait=lambda: None),
+                                        raw=tradier_raw.RawStore(Path(tmp) / "raw"), yahoo=lambda s: (26000.0, NOW))
+            p.fetch_snapshot("NDX", 45, True)
+            self.assertIn("QQQ: 0 of 1 check passed; not comparable now: chain complete", p.health_row()["detail"])      # the first day
+            kept = Path(tmp) / "raw" / "NDX" / "sessions-QQQ.json"                              # beside the index's own
+            self.assertEqual(json.loads(kept.read_text())["2026-12-07"]["by_expiry"], {"2026-12-07": 1})
+            kept.write_text(json.dumps({"2026-12-04": {"contracts": 4, "expiries": 1, "by_expiry": {"2026-12-07": 4}}}))
+            s = p.fetch_snapshot("NDX", 45, True)
+            self.assertEqual([w for w in s.warnings if w.startswith("QQQ: check")],
+                             ["QQQ: check V2 failed: over 10% fewer than the previous session: Dec 7: 1 contracts, 4 then"])
+            self.assertIn("QQQ chain complete: over 10% fewer", p.health_row()["note"])
+            kept.write_text(json.dumps({"2026-12-04": {"contracts": 1, "expiries": 1, "by_expiry": {"2026-12-07": 1}}}))
+            p.fetch_snapshot("NDX", 45, True)
+            self.assertNotIn("QQQ", p.health_row()["note"] or "")
+
+    def test_an_answer_this_pc_could_not_save_is_said(self):
+        from unittest import mock
+        from gexsys.providers import tradier_raw
+        from tests.test_tradier import Fake, NOW
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = tradier_raw.RawStore(Path(tmp) / "raw")
+            p = tradier.TradierProvider(token="test-token-not-real", opener=Fake(), clock=NOW.timestamp, limiter=SimpleNamespace(wait=lambda: None),
+                                        raw=raw)
+            with mock.patch.object(tradier_raw.atomic, "write_bytes", side_effect=OSError("disk full")):
+                raw.save("NDX", "/markets/quotes", {}, 200, {}, b"{}", NOW)
+            self.assertIn("1 answer could not be saved on this PC since the app started (OSError: disk full)", p.health_row()["note"])
+
     def test_check_summary_in_words(self):
         res = [{"id": "V1", "status": "not comparable"}, {"id": "V2", "status": "pass"},
                {"id": "V3", "status": "fail"}, {"id": "V4", "status": "not comparable"}]

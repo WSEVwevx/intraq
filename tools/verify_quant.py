@@ -237,7 +237,7 @@ def main() -> int:
         if lo.get("status") == "ok":
             pl = next(s["plan"] for s in sessions if s["plan"]["session"] == lo["session"])
             phi = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
-            sd = pl["em"] / pl["ref"]
+            sd = (0.78 if pl.get("em_def") == "close_v1" else 1) * pl["em"] / pl["ref"]      # the session's part of a close-to-close move
             for lv in lo["levels"]:
                 x = math.log(lv["price"] / pl["ref"])          # GBM with zero price drift: reflection with the factor S/H
                 up = x > 0
@@ -482,7 +482,7 @@ def main() -> int:
                     continue
                 S = max(ended, key=lambda x: x[0])[4]
                 lo, hi = min(min(x[3] for x in rest), S), max(max(x[2] for x in rest), S)
-                sd = em / ref * math.sqrt((cl - t) / (cl - op))
+                sd = 0.78 * em / ref * math.sqrt((cl - t) / (cl - op))      # 0.78: the cash hours' part of a close-to-close move
                 cell = cells.setdefault(datetime.fromtimestamp(t, NY).strftime("%H:%M"), [])
                 prices = []
                 for k, nm in names:

@@ -510,6 +510,16 @@ class Odds(unittest.TestCase):
         self.assertEqual({x["key"]: x["touched"] for x in fin["levels"]}, {"ZG": False, "CW": True, "PW": False, "Ab1": True})
         json.dumps(fin, allow_nan=False)
 
+    def test_a_plan_whose_move_counts_from_the_last_close_leaves_the_nights_part_behind(self):
+        """From 28 Dec 2026 a plan's expected move is close to close, and the odds start at 9:20 AM ET: with all of it a level one
+        move away read 32% where 2,006 sessions (SPX and NDX, 2019 to 2026) touched it 18 to 20%."""
+        old = {"ref": 25000.0, "em": 250.0, "em_def": "now"}
+        self.assertEqual(odds.plan_sigma(old), 0.01)
+        self.assertAlmostEqual(odds.plan_sigma({**old, "em_def": "close_v1"}), 0.0078)
+        one = 25000.0 * math.exp(0.01)
+        self.assertAlmostEqual(odds.touch(25000.0, one, odds.plan_sigma(old)), 0.316, places=3)
+        self.assertAlmostEqual(odds.touch(25000.0, one, odds.plan_sigma({**old, "em_def": "close_v1"})), 0.199, places=3)
+
     def test_live_odds_use_the_move_todays_options_price(self):
         ss, mid = [plan_sess("2026-12-10")], OPEN + (CLOSE - OPEN) * 0.75
         now = {"price": 20100.0, "asof": mid.isoformat()}
@@ -650,7 +660,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v13.json", "quant-v13"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v14.json", "quant-v14"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -675,10 +685,17 @@ class Page(unittest.TestCase):
         self.assertEqual(set(v11) - set(v12), {"risk", "dist"})
         self.assertEqual({k for k in v12 if v12[k] != v11.get(k)}, {"version", "changes"})
         # v13 only changes which record the plans come from; the Edge lab's registered bias test is untouched
-        v13 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v13 = json.loads((ROOT / "studies" / "quant" / "v13.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v13 if v13[k] != v12.get(k)}, {"version", "written", "changes", "vol", "odds"})
         self.assertEqual({k for k in v13["vol"] if v13["vol"][k] != v12["vol"].get(k)}, {"implied"})
         self.assertEqual({k for k in v13["odds"] if v13["odds"][k] != v12["odds"].get(k)}, {"plans"})
+        # v14 only gives the odds the session's part of a close-to-close move
+        v14 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v14 if v14[k] != v13.get(k)}, {"version", "changes", "odds", "day"})
+        self.assertEqual({k for k in v14["odds"] if v14["odds"][k] != v13["odds"].get(k)}, {"model", "live"})
+        self.assertEqual({k for k in v14["day"] if v14["day"][k] != v13["day"].get(k)}, {"model"})
+        self.assertIn("times %.2f for a plan whose em counts from the last cash close" % odds.SESSION_PART, v14["odds"]["model"])
+        self.assertIn("s = %.2f (em.daily_points / ref)" % odds.SESSION_PART, v14["day"]["model"])
 
 
 class RecountsOneMoment(unittest.TestCase):

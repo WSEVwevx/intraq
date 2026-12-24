@@ -55,8 +55,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, marketcal
+from gexsys import atomic, marketcal, session_move
 from gexsys.storage import SnapshotStore
+from trackrecord.component import LOOKBACK_DAYS
 
 from .tradier_archive import Gh, REPO
 
@@ -785,6 +786,12 @@ class CloudCapture:
             ok = False
         if not ok:                      # skipped and named, never a stop: the pull goes on with every later capture
             self.state.setdefault("grade_differs", {})[key] = "the cloud's graded file was not a grade of that session"
+            return
+        # the cloud holds only that morning's capture, so its expected move is not the page's (from the last close). While this PC
+        # still makes the plan itself from the same sealed capture, it does: an imported file is never rewritten, and the
+        # registered studies leave it out ("another plan rule")
+        day = self._now().astimezone(marketcal.NY).date()
+        if (got.get("plan") or {}).get("em_def") != session_move.DEF and (day - date.fromisoformat(session)).days < LOOKBACK_DAYS:
             return
         dest = self.base / "trackrecord-tradier" / "sessions" / f"{key}.json"
         if atomic.write_new(dest, json.dumps(got, indent=1)):       # never over a file the record wrote meanwhile

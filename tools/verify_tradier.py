@@ -29,7 +29,7 @@ import math
 import os
 import statistics
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -486,6 +486,12 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
                          "ven": ven if ven and 0 < ven <= 5.0 else None, "oi": _num(o.get("open_interest")) or 0.0,
                          "m": float(o.get("contract_size") or 100), "bid_ms": _num(o.get("bid_date"))})
     in_session = marketcal.session_state(asof) == "RTH"
+    ny = asof.astimezone(marketcal.NY)
+    if not in_session and "options_live" in night:
+        # SPX options trade at night from 20:15 ET on, not from the futures' 18:00; NDX options not at all
+        awake = index == "SPX" and marketcal.session_state(asof) == "ETH" and not (18, 0) <= (ny.hour, ny.minute) < (20, 15)
+        if night["options_live"] and not awake:
+            raise ValueError(f"the app took {index} options for live at {ny:%H:%M} ET, when they do not trade")
     if not in_session:
         # after hours a quote is the last session's: its IV is solved with the time that was left when it was made, from
         # the close on (15 more minutes for a root that does not trade at night), docs/METHODOLOGY.md "IV order"
@@ -495,6 +501,23 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
             end = asof.timestamp() if x["root"] in ("SPX", "SPXW") else min(asof.timestamp(), shut + 900)
             left = (x["exp"].timestamp() - min(max(made, shut), end)) / YEAR
             x["tq"] = left if left > 0 else x["t"]
+        dawn = datetime.combine(ny.date(), time(7, 30), marketcal.NY)
+        if marketcal.is_trading_day(ny.date()) and dawn <= ny < datetime.combine(ny.date(), time(9, 30), marketcal.NY):
+            # QQQ and SPY options are quoted anew from 7:30 ET, their ETF's "last" is not: those quotes are solved now, at the
+            # price their own calls and puts give (C - P + K on the first expiry with 7 pairs, the middle one of the 7 smallest gaps)
+            new = [x for x in rows if x["sym"] == etf and x["bid_ms"] and x["bid_ms"] / 1000 >= dawn.timestamp()]
+            two: dict = {}
+            for x in new:
+                if x["bid"] and x["bid"] > 0 and x["ask"] and x["ask"] >= x["bid"]:
+                    two.setdefault(x["exp"], {}).setdefault(x["k0"], {})[x["call"]] = 0.5 * (x["bid"] + x["ask"])
+            for ex in sorted(two):
+                gaps = sorted((abs(v[True] - v[False]), k) for k, v in two[ex].items() if len(v) == 2)[:7]
+                if len(gaps) == 7:
+                    years = (ex - asof).total_seconds() / YEAR
+                    said = sorted(two[ex][k][True] - two[ex][k][False] + k / math.exp(r * years) for _, k in gaps)
+                    for x in new:
+                        x["tq"], x["at"] = x["t"], said[3]
+                    break
     legs, tof = {}, {}
     for x in rows:
         tof[(x["root"], x["exp"])] = x["t"]
@@ -504,6 +527,10 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     fits, _, uneven = forward_fits(legs, tof, s, r)
     uneven = {k: f for k, f in uneven.items() if k[1].astimezone(marketcal.NY).date() == today}
     same = sorted((k for k in fits if k[1].astimezone(marketcal.NY).date() == today), key=lambda k: tof[k])
+    # an AM-settled expiry last traded the session before: no reference from it that morning
+    over = {k for k in {**fits, **uneven} if k[0] in ("SPX", "NDX") and asof >= datetime.combine(
+        marketcal.previous_trading_day(k[1].astimezone(marketcal.NY).date()), time(17, 0), marketcal.NY)}
+    same, uneven = [k for k in same if k not in over], {k: f for k, f in uneven.items() if k not in over}
     if asleep:
         ref = s
     elif same:
@@ -512,7 +539,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
         ref = min((tof[k], f) for k, f in uneven.items())[1]
     elif fits:
         # the interest runs between the days the two trades are paid for (T+1), the dividends over the time itself
-        k = min(fits, key=lambda k: tof[k])
+        k = min((k for k in fits if k not in over), key=lambda k: tof[k])
         f, df = fits[k]
         held = max(0, (paid_on(k[1].astimezone(marketcal.NY).date()) - paid_on(session_of(asof))).days)
         ref = f * math.exp(math.log(df) / tof[k] * held / 365 + div(index) * tof[k])
@@ -532,7 +559,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
                 rf = -math.log(fit[1]) / x["t"]
                 x["iv"] = solve(x["call"], mid, fit[0], x["k0"], x.get("tq", x["t"]), rf, rf)
         elif mid is not None:
-            under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
+            under, q = (ref, div(index)) if x["sym"] == index else (x.get("at", e), div(etf))
             x["iv"] = solve(x["call"], mid, under, x["k0"], x.get("tq", x["t"]), r, q)
             refused = x["iv"] is None
         x["refused"] = refused
@@ -556,7 +583,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
         if not two:
             own = x["ven"]
         else:
-            under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
+            under, q = (ref, div(index)) if x["sym"] == index else (x.get("at", e), div(etf))
             own = solve(x["call"], 0.5 * (x["bid"] + x["ask"]), under, x["k0"], x.get("tq", x["t"]), r, q)
         if own is not None:
             for key in ((x["root"], x["exp"]), (None, x["exp"])):

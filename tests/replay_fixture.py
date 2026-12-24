@@ -3,6 +3,7 @@ from the synthetic chain (gexsys/providers/synthetic.py): no real quote is in it
 from __future__ import annotations
 
 import email.utils
+import http.client
 import json
 import math
 import os
@@ -162,6 +163,6 @@ class Server:
             if self.proc.poll() is None:
                 self.post("/api/replay/stop")
                 self.proc.wait(10)
-        except (OSError, AttributeError, subprocess.TimeoutExpired):       # (no url: it never started)
-            self.kill()
+        except (OSError, AttributeError, subprocess.TimeoutExpired, http.client.HTTPException, ValueError):
+            self.kill()            # no url: it never started; or gone before its last answer was read (GitHub, 24 Dec 2026)
         self.log.close()

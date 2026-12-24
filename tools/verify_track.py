@@ -91,7 +91,8 @@ for f in sorted((TRACK / "sessions").glob("*.json")):
         check(diff < 0.05 * em, f"{f.stem}: bar from {o['source']} agrees with Yahoo within {diff:.2f} pts")
         _, h, l, c = b2
         ref = p["ref"]
-        mine = {"em_close": abs(c - ref) <= em, "em_range": h <= ref + em and l >= ref - em}
+        top, bottom = (p.get("em_anchor") or ref) + em, (p.get("em_anchor") or ref) - em      # the band as the page shows it
+        mine = {"em_close": bottom <= c <= top, "em_range": h <= top and l >= bottom}
         if p["cw"] > ref:
             touched = h >= p["cw"] - 0.05 * em
             mine["cw_held"] = touched and c <= p["cw"] if touched else None

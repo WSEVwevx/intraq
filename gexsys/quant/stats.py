@@ -1,7 +1,7 @@
 """The Quant tab's statistics, in plain Python (no numpy): the samples are small and this runs everywhere, CI included.
 
 Every function takes plain lists and returns plain numbers, or None when the input cannot give an honest answer
-(too few points, no movement). Definitions and units: studies/quant/v13.json and docs/METHODOLOGY.md (Quant tab).
+(too few points, no movement). Definitions and units: studies/quant/v14.json and docs/METHODOLOGY.md (Quant tab).
 """
 from __future__ import annotations
 

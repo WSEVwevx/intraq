@@ -1,7 +1,7 @@
-"""The Quant tab's Level odds panel (studies/quant/v13.json "odds"), from plain inputs (no I/O here).
+"""The Quant tab's Level odds panel (studies/quant/v14.json "odds"), from plain inputs (no I/O here).
 
 Model: the price is a martingale, ln S a Brownian motion with drift -sigma^2/2 whose total standard deviation over the
-plan's window is s = em / ref (the frozen plan's implied move in decimals). The chance of reaching a level H before
+plan's window is s = em / ref (the frozen plan's implied move in decimals; plan_sigma). The chance of reaching a level H before
 the window ends is the first-passage probability (b = ln(H/S), m = -s^2/2):
     above:  Phi((m - b)/s) + (S/H) Phi((-b - m)/s)
     below:  Phi((b - m)/s) + (S/H) Phi((b + m)/s)
@@ -22,12 +22,21 @@ import math
 from datetime import date, datetime
 from typing import Optional, Sequence
 
-from .. import marketcal
+from .. import marketcal, session_move
 from . import stats
 
 TYPES = (("ZG", "zg", "zero gamma"), ("CW", "cw", "call wall"), ("PW", "pw", "put wall"),
          ("Ab1", "ag", "largest |gamma| strike"))
 STALE_S = 15 * 60                 # a live index price older than this is not used
+SESSION_PART = 0.78               # of a close-to-close move, what is left at the open: the 68.27% point of the open-to-close move over
+#                                   that of the close-to-close one, both over VIX, 2,006 sessions 2019-2026 (SPX 0.787, NDX 0.767)
+
+
+def plan_sigma(p: dict) -> float:
+    """The plan's move from its own price to the close, in decimals. A plan's expected move counts from the last cash close
+    since 24 Dec 2026 (close_v1), and by 9:20 AM ET the night's part of it is behind: with all of it, a level one move from the
+    open read 32% where 2,006 sessions touched it 18 to 20% of the time."""
+    return p["em"] / p["ref"] * (SESSION_PART if p.get("em_def") == session_move.DEF else 1.0)
 
 
 def age_s(at, now: datetime) -> Optional[float]:
@@ -85,7 +94,7 @@ def record(sessions: Sequence[dict], before: str) -> dict:
         p, o = g["plan"], g["outcome"]
         used.append(p["session"])
         roll += marketcal.roll_week(date.fromisoformat(p["session"]))
-        s = p["em"] / p["ref"]
+        s = plan_sigma(p)
         prices = set()
         for key, pk, _ in TYPES:
             L = p.get(pk)
@@ -148,7 +157,7 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
     d = date.fromisoformat(p["session"])
     op, cl = marketcal.rth_open_dt(d).timestamp(), marketcal.rth_close_dt(d).timestamp()
     t = now.timestamp()
-    s_full = p["em"] / p["ref"]
+    s_full = plan_sigma(p)
     S, s, mode, note, rng, quoted = p["ref"], s_full, "plan", None, None, None
     if graded(sess):
         mode, rng = "final", (o["low"], o["high"])
