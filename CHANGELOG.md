@@ -38,6 +38,7 @@ pull request on GitHub (WSEVwevx/intraq).
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
 
 ### Added
+- Briefs: on a half day the first side note is the early close, with its time. (#389)
 - Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
   days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
 - The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from
