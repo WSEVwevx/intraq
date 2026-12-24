@@ -3781,7 +3781,7 @@ function heatChart(el, tip, msg, cfg){
       hmChart.timeScale().applyOptions({rightOffset: ro2});
       hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
       // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
-      requestAnimationFrame(() => requestAnimationFrame(() => hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2})));
+      requestAnimationFrame(() => requestAnimationFrame(() => { if(!hmUser) hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2}); }));
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }
