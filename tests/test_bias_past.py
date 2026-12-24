@@ -65,5 +65,18 @@ class Drawn(unittest.TestCase):
         self.assertIn('id="biasPast"', (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NowButton(unittest.TestCase):
+    def test_it_says_live_only_in_the_session(self):
+        # 24 Dec 2026: a green "Live" stood under the chart an hour after the close
+        word = "const rpWord = " + JS.split("const rpWord = ", 1)[1].split("\n", 1)[0]
+        src = f"let rp = {{}}; {word}\nconst out = []; for(const b of [null, {{session: {{live: true}}}}, {{session: {{live: false}}}}]){{ rp = {{b}}; out.push(rpWord()); }} console.log(JSON.stringify(out));"
+        got = subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertEqual(json.loads(got), ["Latest", "Live", "Latest"])
+        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        self.assertIn(".rp-live:not(.off)[aria-pressed=true] i{background:var(--good)}", css)
+        self.assertIn('class="rp-live off" id="rpLive"', (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

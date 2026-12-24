@@ -1494,6 +1494,7 @@ function rpMarks(){
   $("biasReplay").hidden = rp.empty;
 }
 const RP_TEXT = {};                     // the chart card's own words, put back on Live
+const rpWord = () => rp.b && rp.b.session.live ? "Live" : "Latest";      // "Live" with a green dot stood there with the market shut (24 Dec 2026)
 function rpMode(live){
   const h = $("biasWhen").parentElement.querySelector("h2"), foot = $("biasLegend").nextElementSibling;
   if(!RP_TEXT.h) Object.assign(RP_TEXT, {h: h.textContent, foot: foot.textContent});
@@ -1501,9 +1502,9 @@ function rpMode(live){
   foot.textContent = live ? RP_TEXT.foot : "Each line is where the site had that level at the time (faint: earlier values). Levels come from the options data saved at the time, placed at the minute they were fetched; nothing after the cursor is shown.";
   if(!live && rp.tl){
     $("biasWhen").textContent = `Replay · ${rpDay(rp.tl)} · saved snapshots${rp.tl.estimated ? " · futures mapping estimated" : ""}`;
-    $("biasSummary").textContent = "Drag the slider, or use ← → (Shift for 15 minutes). Live or End returns to now.";
+    $("biasSummary").textContent = "Drag the slider, or use ← → (Shift for 15 minutes). " + rpWord() + " or End returns to now.";
   }
-  $("rpLive").setAttribute("aria-pressed", live);
+  $("rpLive").setAttribute("aria-pressed", live); $("rpLive").lastChild.nodeValue = rpWord(); $("rpLive").classList.toggle("off", rpWord() !== "Live");
   $("biasReplay").classList.toggle("on", !live);
   document.querySelectorAll("#biasLegend [data-live]").forEach(el => { el.hidden = !live; });
   document.querySelectorAll("#biasLegend [data-rp]").forEach(el => { el.hidden = live; });
@@ -1515,7 +1516,7 @@ function rpLive(fromRender){
   rp.min = null; rp.idx = -1;
   s.max = rp.tl && !rp.stale ? Math.max(1, rp.tl.session.now_minute)
     : b.session.live ? Math.max(1, Math.floor((Date.now() - Date.parse(b.session.open)) / 60000)) : 390;
-  s.value = s.max; s.setAttribute("aria-valuetext", "Live"); rpFill(); rpMode(true);
+  s.value = s.max; s.setAttribute("aria-valuetext", rpWord()); rpFill(); rpMode(true);
   $("rpRead").textContent = `Drag to replay ${b.session.live ? "today's session" : "the last session"}${b.via ? ` (from the ${b.via}: this PC saw less of it)` : ""}`;
   if(fromRender) drawBias(b, rp.col);
   else renderBias(curW());

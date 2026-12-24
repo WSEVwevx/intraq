@@ -95,6 +95,7 @@ pull request on GitHub (WSEVwevx/intraq).
 - The hosted site: when two builds save the track record at once, the slower one still goes live instead of losing its
   deploy; its record is left as the other build saved it (#396).
 - The Quant tab's recount no longer reports a difference when the day's grade is saved while it reads (#397).
+- Bias: the button under the chart says "Latest" outside the session; a green "Live" stood there with the market shut (#399).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
