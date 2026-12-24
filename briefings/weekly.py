@@ -16,10 +16,13 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
 
 from .schedule import TITLES
 
-VERSION = 6             # a stored recap from an older version is rewritten while its week is current
+VERSION = 7             # a stored recap from an older version is rewritten while its week is current
 MAIN = "S&P 500"
 TECH = "Nasdaq-100"
 OTHERS = ("Dow", "Russell 2000")
@@ -160,7 +163,10 @@ def _economy(data: dict) -> Optional[str]:
         seen.add(title)
         got = " and ".join(dict.fromkeys(e["actual"] + (f" against {e['consensus']} expected" if e.get("consensus") else "") for e in es))
         parts.append((f"the Fed set rates at {got}" if "interest rate" in title.lower() else f"{title} came in at {got}") + f" on {_day(day)}")
-    return "; ".join(parts) + "." if parts else None
+    if not parts:
+        return None
+    read = datetime.fromisoformat(data["economy_read"]).astimezone(NY) if data.get("economy_read") else None        # a copy says when it was read
+    return "; ".join(parts) + (f" (figures read {read:%b} {read.day}, {read.hour % 12 or 12}:{read:%M %p} ET)" if read else "") + "."
 
 
 def _backdrop(data: dict, end: date, vix: Optional[dict]) -> Optional[str]:
@@ -235,8 +241,11 @@ def recap(data: Optional[dict], end: date, slot: datetime, now: datetime) -> Opt
     for extra in (_earnings(data, end, days), _economy(data)):
         if extra:
             lines.append(extra[0].upper() + extra[1:])
-    if data.get("calendars_off"):                               # not "nothing happened": the calendars were not read
-        lines.append(f"Earnings and economic data are unavailable: {data['calendars_off']}.")
+    if data.get("economy_missing"):                             # not "nothing happened": what was not read is named
+        lines.append(f"No result is available for {' and '.join(dict.fromkeys(data['economy_missing']))}.")
+    for name, off in (("Economic data is", data.get("economy_off")), ("Earnings are", data.get("earnings_off"))):
+        if off:
+            lines.append(f"{name} unavailable: {off}.")
     behind_end = len(lines)
     back = _backdrop(data, end, vix)
     if back:

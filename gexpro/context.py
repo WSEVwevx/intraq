@@ -257,10 +257,22 @@ def week_data(feeds, end: date) -> dict:
     except Exception:
         log.warning("weekly recap: positioning could not be read", exc_info=True)
         held = {}
+    if hostswitch.why_off(weekinfo.ECONOMY):              # this PC: the releases GitHub matched, as the News page shows them
+        try:
+            r = feeds.macro.get(wait=True)["results"]
+            rows, missing = weekinfo.from_results(r["items"], monday, end)
+            economy = {"economy": rows, "economy_missing": missing, "economy_read": r["read"],
+                       "economy_off": None if r["read"] else "the hosted site's copy could not be read"}
+        except Exception:
+            log.warning("weekly recap: the releases could not be read", exc_info=True)
+            economy = {"economy": [], "economy_off": "the hosted site's copy could not be read"}
+    else:
+        economy = {"economy": weekinfo.economy(monday, end)}
+    earnings_off = "this PC does not read the calendar of past reports" if hostswitch.why_off(weekinfo.EARNINGS) else None
     return {"positioning": held, "indexes": bars(WEEK_INDEXES), "markets": bars(WEEK_MARKETS), "sectors": bars(WEEK_SECTORS), "weights": weights,
             "closes": weekinfo.closes(sorted({s for t in weights.values() for s in t})),
-            "earnings": weekinfo.earnings(monday - timedelta(days=3), end), "economy": weekinfo.economy(monday, end),
-            "calendars_off": hostswitch.why_off(weekinfo.EARNINGS), "headlines": weekinfo.headlines}
+            "earnings": [] if earnings_off else weekinfo.earnings(monday - timedelta(days=3), end), "earnings_off": earnings_off, **economy,
+            "headlines": weekinfo.headlines}
 
 
 # ---------------------------------------------------------------- track record: the levels known before an open

@@ -111,10 +111,30 @@ class TestWeekly(unittest.TestCase):
         self.assertEqual(" ".join(x["text"] for x in b["sections"]), t)                                          # nothing lost in the split
 
     def test_calendars_switched_off_here_read_unavailable(self):
-        data = dict(week_input(), calendars_off="api.nasdaq.com is switched off on this computer (GEX_OFF_HOSTS)")
+        data = dict(week_input(), earnings_off="this PC does not read them", economy_off="the copy could not be read", economy_missing=["CPI m/m"])
         t = recap(data, self.END, et(2026, 10, 30, 17), et(2026, 10, 30, 17, 5))["headline"]
-        self.assertIn("Earnings and economic data are unavailable: api.nasdaq.com is switched off on this computer (GEX_OFF_HOSTS).", t)
+        self.assertIn("No result is available for CPI m/m. Economic data is unavailable: the copy could not be read. "
+                      "Earnings are unavailable: this PC does not read them.", t)
+        row = {"date": "2026-10-30", "title": "CPI y/y", "rank": 2, "actual": "3.1%", "consensus": "2.9%"}
+        read = dict(week_input(), economy=[row], economy_read="2026-10-30T19:05:00+00:00")
+        self.assertIn("(figures read Oct 30, 3:05 PM ET).", recap(read, self.END, et(2026, 10, 30, 17), et(2026, 10, 30, 17, 5))["headline"])
         self.assertNotIn("unavailable", recap(week_input(), self.END, et(2026, 10, 30, 17), et(2026, 10, 30, 17, 5))["headline"])
+
+    def test_this_pc_takes_the_releases_from_the_news_page(self):
+        from types import SimpleNamespace as NS
+        from unittest import mock
+        from gexpro import context
+        items = [{"time": "2026-10-30T12:30:00+00:00", "title": "CPI y/y", "actual": "3.1%", "forecast": "2.9%", "status": "matched"}]
+        feeds = lambda get: NS(screener=NS(weights=lambda: {}), positioning=NS(get=lambda: {}), macro=NS(get=get))
+        page = lambda wait: {"results": {"items": items, "read": "2026-10-30T19:05:00+00:00"}}
+        with mock.patch.dict("os.environ", GEX_OFF_HOSTS="api.nasdaq.com"), mock.patch.object(context.prices, "yahoo_daily", lambda sym: {}), \
+                mock.patch.object(context.weekinfo, "closes", lambda syms: {}):
+            d = context.week_data(feeds(page), self.END)
+            self.assertEqual([(e["title"], e["actual"]) for e in d["economy"]], [("CPI y/y", "3.1%")])
+            self.assertEqual((d["economy_off"], d["earnings"]), (None, []))
+            self.assertIn("past reports", d["earnings_off"])
+            d = context.week_data(feeds(lambda wait: 1 / 0), self.END)                     # no copy: said so, and the recap is still written
+            self.assertEqual((d["economy"], d["economy_off"]), ([], "the hosted site's copy could not be read"))
 
     def test_two_tickers_of_one_company_count_once(self):
         data = week_input()

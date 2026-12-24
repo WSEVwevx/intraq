@@ -82,6 +82,23 @@ class TestParsers(unittest.TestCase):
         got = weekinfo.parse_news(raw, "2026-10-30", 1)
         self.assertEqual(got, [{"day": "2026-10-30", "title": "Stocks & bonds slide - The Wire", "source": "Wire News", "url": "https://news.google.com/a?x=1&y=2"}])
 
+    def test_the_week_from_the_matched_releases(self):
+        row = lambda t, title, actual, forecast="0.2%", status="matched": {"time": t, "title": title, "actual": actual, "forecast": forecast, "status": status}
+        got = weekinfo.from_results([
+            row("2026-12-18T13:30:00+00:00", "Core CPI m/m", "0.1%"),                                    # the week before
+            row("2026-12-22T15:00:00+00:00", "CB Consumer Confidence", "92.2"),                          # not one of the big ones
+            row("2026-12-23T13:30:00+00:00", "Core PCE Price Index m/m", "0.2%"),
+            row("2026-12-23T13:30:00+00:00", "Final GDP q/q", "4.3%", "4.4%"),
+            row("2026-12-23T13:30:00+00:00", "Final GDP Price Index q/q", None, status="unmatched"),     # left out on Nasdaq's rows too
+            row("2026-12-23T19:00:00+00:00", "Federal Funds Rate", "4.25%", None),
+            row("2026-12-24T13:30:00+00:00", "Non-Farm Employment Change", None, status="pending"),
+            row("2026-12-24T13:15:00+00:00", "ADP Non-Farm Employment Change", "100K")], date(2026, 12, 21), date(2026, 12, 24))
+        self.assertEqual([(e["date"], e["title"], e["actual"], e["consensus"]) for e in got[0]], [
+            ("2026-12-23", "Core PCE Price Index m/m", "0.2%", "0.2%"), ("2026-12-23", "Final GDP q/q", "4.3%", "4.4%"),
+            ("2026-12-23", "Fed Interest Rate", "4.25%", "")])
+        self.assertEqual(got[1], ["Non-Farm Employment Change"])
+        self.assertEqual(weekinfo.from_results(None, date(2026, 12, 21), date(2026, 12, 24)), ([], []))
+
 
 if __name__ == "__main__":
     unittest.main()
