@@ -71,10 +71,10 @@ class WhyText(unittest.TestCase):
                          " C1: {point: 28056.5, p10: 28056.5, p90: 28056.5}, P1: {point: 28100, p10: 27844, p90: 27966, most: 'iv'}}};",
                          "console.log(JSON.stringify(['PW', 'C1', 'P1'].map(r => ckBandLine(b, r, 196))));"])
         pw, c1, p1 = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertIn("band 27844–27966 ↑</span>", pw)
+        self.assertIn("wide 27844–27966 ↑</span>", pw)
         self.assertIn("the level sits below its own band: on past sessions open interest near the price grew", pw)
         self.assertNotRegex(c1, "[↑↓]|own band")
-        self.assertIn("band 27844–27966 ↓</span>", p1)
+        self.assertIn("wide 27844–27966 ↓</span>", p1)
         self.assertIn("the inputs that can move it", p1)
 
     def test_a_level_with_next_to_nothing_behind_it_is_thin(self):
