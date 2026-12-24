@@ -213,7 +213,7 @@ def _day_columns(day: Path) -> list:
     seen = _SAVED.get(str(day))
     if seen is None:
         old = (datetime.now(timezone.utc) - timedelta(days=SAVED_DAYS)).strftime("%Y%m%d")
-        for k in [k for k in _SAVED if k[-8:] < old]:
+        for k in [k for k in list(_SAVED) if k[-8:] < old]:        # a copy: the other market's chart may add to it
             _SAVED.pop(k, None)
         seen = _SAVED.setdefault(str(day), {})
     out = []
