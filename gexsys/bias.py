@@ -142,7 +142,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     if flow:
         cwt = charm_weight(o.date())
         add("Charm flow", (cwt if flow > 0 else -cwt) or 0.0,          # never -0.0
-            f"modeled time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure today; "
+            f"modeled time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure a day; "
             + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
             lean=1 if flow > 0 else -1)
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
