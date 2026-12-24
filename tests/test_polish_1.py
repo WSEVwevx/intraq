@@ -83,5 +83,13 @@ class Dated(unittest.TestCase):
         self.assertIn('(O.session ? sday(O.session) + ": " : "") + "the plan\'s chance · "', JS)
 
 
+class LastHeading(unittest.TestCase):
+    def test_it_is_left_only_over_words(self):
+        # 24 Dec 2026: "Close", "Bias right" and "Avg |move|" stood to the left of their right-aligned numbers
+        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        self.assertEqual(css.count(".trk-table th:last-child{"), 0)
+        self.assertIn(".trk-table:has(td:is(.trk-mean,.ta-l):last-child) th:last-child{text-align:left}", css)
+
+
 if __name__ == "__main__":
     unittest.main()
