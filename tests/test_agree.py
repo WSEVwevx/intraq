@@ -1,0 +1,112 @@
+"""Every page shows the Cockpit's levels: tools/verify_agree.py finds a page that does not, and Quant prints futures prices."""
+import copy
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+from tools import verify_agree as va
+
+ROOT = Path(__file__).resolve().parents[1]
+JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+F, AT, PLAN_AT = 1.01, "2026-10-27T15:00:00+00:00", "2026-10-27T13:20:00+00:00"
+tick = lambda p: round(p * F * 4) / 4
+IDX = {"ZG": 27468.8, "CW": 28010.0, "PW": 27970.0, "AG": 28010.0}
+PLAN = {"asof": PLAN_AT, "regime": "POSITIVE", "zg": 27581.38, "cw": 27980.0, "pw": 27360.0, "ag": 27980.0, "em": 197.0, "em_def": "close_v1"}
+
+
+def world():
+    walls = {va.KEYS[k]: {"price": v} for k, v in IDX.items()}
+    paste = "GEX1;fac=1.01;off=0.0000;ts=1792854000000;zg=27468.80;cw=28010.00;pw=27970.00;ag=28010.00;END"
+    levels = {k: tick(v) for k, v in IDX.items() if k != "AG"}
+    r = {"summary": dict(walls, asof=AT, regime="POSITIVE", extras={"expected_move": {"daily_def": "close_v1", "anchor_kind": "last close", "daily_points": 197.0}}),
+         "mapped": dict({va.KEYS[k]: {"price": tick(v)} for k, v in IDX.items()}, mapping={"factor": F, "offset": 0.0}), "pine": paste,
+         "session": {"levels": dict(levels, regime="POSITIVE"),
+                     "open": {"asof": PLAN_AT, "regime": "POSITIVE", "factor": F, "offset": 0.0, **{k: tick(PLAN[k.lower()]) for k in ("ZG", "CW", "PW")}}}}
+    return {"r": r, "ledger": {"sessions": [{"session": "2026-10-27", "market": "NQ", "plan": dict(PLAN)}]},
+            "pastes": {"pastes": [{"session": "2026-10-27", "market": "NQ", "paste": "zg=27581.38;cw=27980.00;pw=27360.00;ag=27980.00"}]},
+            "quant": {"odds": {"status": "ok", "session": "2026-10-27", "asof": PLAN_AT, "em": 197.0,
+                               "levels": [{"key": k, "price": PLAN[p]} for k, p in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag"))]}},
+            "heat": {"columns": [{"t": 1, "zg": 27468.8, "cw": 28010.0, "pw": 27970.0, "f": F, "o": 0.0}]},
+            "hist": {"cols": ["Zero gamma", "Call wall", "Put wall"], "rows": [[90, levels["ZG"], levels["CW"], levels["PW"]]]},
+            "w": {"published": {"payload": paste}}, "saved": {"levels": levels, "regime": "POSITIVE"}}
+
+
+CLOSE = datetime.fromisoformat("2026-10-27T16:00:00-04:00")
+
+
+def differ(x, close=CLOSE):
+    c, at = va.Compare(), lambda m, t: x["saved"]
+    va.now_side(c, "NQ", x["r"], {"summary": x["r"]["summary"]}, x["heat"], x["hist"], at)
+    va.plan_side(c, "NQ", x["r"], x["ledger"], x["pastes"], x["quant"], close)
+    va.then_side(c, "NQ", x["w"], {}, at)
+    return c
+
+
+class Agree(unittest.TestCase):
+    def test_one_set_of_levels_passes(self):
+        c = differ(world())
+        self.assertEqual((c.bad, c.left), ([], []))
+        self.assertGreater(c.n, 40)
+
+    def test_each_page_that_differs_is_named(self):
+        def put(*path):
+            def go(x):
+                for k in path[:-2]:
+                    x = x[k]
+                x[path[-2]] = path[-1]
+            return go
+        for name, change in {
+                "Cockpit CW": put("r", "session", "levels", "CW", 28254.0), "header PW": put("r", "mapped", "put_wall", {"price": 28031.75}),
+                "live paste ZG": put("r", "pine", "zg=27400.00;cw=28010.00;pw=27970.00;ag=28010.00"), "Heatmap CW": put("heat", "columns", 0, "cw", 28040.0),
+                "Bias PW": put("hist", "rows", 0, 3, 28000.0), "plan PW on the Cockpit": put("r", "session", "open", "PW", 28031.75),
+                "plan's time on the Cockpit": put("r", "session", "open", "asof", "2026-10-27T13:30:40+00:00"),
+                "Quant expected move": put("quant", "odds", "em", 24.27), "Quant AG": put("quant", "odds", "levels", 3, "price", 28010.0),
+                "plan's expected move": put("ledger", "sessions", 0, "plan", "em", 24.27),
+                "saved paste CW": put("pastes", "pastes", 0, "paste", "zg=27581.38;cw=28000.00;pw=27360.00;ag=27980.00"),
+                "half-hour paste CW": put("saved", "levels", "CW", 28000.0)}.items():
+            x = copy.deepcopy(world())
+            change(x)
+            self.assertTrue(any(name in b for b in differ(x).bad), name)
+
+    def test_after_an_early_close_the_move_is_the_next_sessions(self):
+        x = world()
+        x["r"]["summary"]["extras"]["expected_move"]["daily_points"] = 315.0
+        self.assertTrue(differ(x).bad)
+        self.assertEqual(differ(x, datetime.fromisoformat("2026-10-27T10:30:00-04:00")).bad, [])
+
+    def test_a_plan_not_frozen_yet_is_left_out_not_passed(self):
+        x = world()
+        x["ledger"]["sessions"] = []
+        self.assertEqual(differ(x).left, ["NQ plan: the Alpha Ledger has not frozen 2026-10-27 yet"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class QuantPrices(unittest.TestCase):
+    """24 Dec 2026: Quant said CW 7,500 (SPX) under a header that said CW 7,493 (ES)."""
+    def run_js(self, asof, op, mode="live"):
+        fn = re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
+        js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), quant = {{market: "ES"}};
+          const data = {{workers: [{{market: "ES", result: {{summary: {{asof: "{asof}"}}, mapped: {{mapping: {{factor: 1.02, offset: 0}}}}, session: {{open: {json.dumps(op)}}}}}}}]}};
+          {fn}
+          const f = qtFut({{session: "2026-12-24", mode: "{mode}"}}); console.log(JSON.stringify(f && [f.p(7500), f.d(10)]));"""
+        return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+    def test_the_plan_is_printed_at_its_opens_ratio(self):
+        op = {"factor": 1.008567222, "offset": 0.0, "asof": "2026-12-24T14:20:25+00:00"}
+        p, d = self.run_js("2026-12-24T17:00:00+00:00", op)
+        self.assertEqual((p, round(d, 2)), (7564.25, 10.09))
+        self.assertEqual(self.run_js("2026-12-24T14:10:00+00:00", None, "plan")[0], 7650.0)            # before the open: the ratio of now
+        self.assertIsNone(self.run_js("2026-12-28T14:40:00+00:00", dict(op, asof="2026-12-28T14:20:00+00:00")))   # another session's ratio: never
+        self.assertIsNone(self.run_js("2026-12-24T23:30:00+00:00", None, "final"))                      # the evening after: index prices, named so
+
+    def test_the_every_expiry_strike_has_one_name(self):
+        self.assertIn('qtKey = k => k === "Ab1" ? "AG" : k', JS)
+        self.assertNotIn("${esc(l.key)}", JS)
+
+
+if __name__ == "__main__":
+    unittest.main()

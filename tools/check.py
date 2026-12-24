@@ -16,6 +16,7 @@
   em         the session's expected move: the median recounted, its middle pass priced again (tools/verify_em.py)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
+  agree      every page, paste and brief shows the Cockpit's levels, value by value (tools/verify_agree.py)
   ledger     every levels-ledger row this PC wrote re-counted from the snapshot it names (tools/verify_ledger.py)
   bias       the Daily Bias, live and every snapshot of the last 3 days, recounted with independent code
              (tools/verify_bias.py)
@@ -263,6 +264,7 @@ def main() -> int:
                   ("em", em),
                   ("quant", quant),
                   ("heatmap", heatmap),
+                  ("agree", lambda: skippable(["tools/verify_agree.py"], "ALL MATCH")),
                   ("ledger", ledger),
                   ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),

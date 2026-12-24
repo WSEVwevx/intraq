@@ -1,0 +1,181 @@
+#!/usr/bin/env python
+"""Every page shows the levels the Cockpit shows. Compared value by value on the running app's own answers:
+
+  now    the header, Cockpit and Levels (`mapped`, `session.levels`) are the calculation's index levels at its own ratio, and the
+         live paste, the /api/levels answer, and the newest Heatmap column and Bias row carry the same ones for their own minute
+  plan   the Cockpit's 9:30 plan is the plan the Alpha Ledger grades, the saved 9:30 paste holds and Quant's odds start from: the
+         same calculation, walls, zero gamma, regime and expected move
+  then   the half-hour paste and today's briefs hold the levels saved for the minute they name
+
+A level is one strike or one crossing, so the walls must be equal and a crossing may differ by the page's rounding: a quarter
+point, half the last digit a paste prints. Set before the first run (24 Dec 2026: the Cockpit's plan had NQ's put wall 400
+points from the graded one, and Quant printed index prices beside the Cockpit's futures prices).
+
+  python tools/verify_agree.py [--url http://127.0.0.1:8765]"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
+TICK = 0.25
+KEYS = {"ZG": "zero_gamma", "CW": "call_wall", "PW": "put_wall", "AG": "abs_gamma"}
+
+
+def price(v):
+    return v.get("price") if isinstance(v, dict) else v
+
+
+def tokens(paste: str) -> dict:
+    return dict(t.split("=", 1) for t in (paste or "").split(";") if "=" in t)
+
+
+class Compare:
+    def __init__(self):
+        self.n, self.bad, self.left = 0, [], []
+
+    def same(self, where: str, got, want, tol: float = 0.0):
+        if want is None and got is None:
+            return
+        self.n += 1
+        ok = got == want if isinstance(want, str) or want is None or got is None else abs(float(got) - float(want)) <= tol + 1e-9
+        if not ok:
+            self.bad.append(f"{where}: {got} where the Cockpit has {want}")
+
+
+def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, at) -> None:
+    s, M, S = r["summary"], r.get("mapped"), r.get("session") or {}
+    f = (M or {}).get("mapping") or {"factor": 1.0, "offset": 0.0}
+    fut = lambda p: None if p is None else p * f["factor"] + (f.get("offset") or 0.0)
+    pine = tokens(r.get("pine"))
+    for k, key in KEYS.items():
+        index = price(s.get(key))
+        if M:
+            c.same(f"{m} header {k}", price(M.get(key)), fut(index), TICK / 2)
+        if k != "AG":
+            c.same(f"{m} Cockpit {k}", (S.get("levels") or {}).get(k), fut(index), TICK / 2)
+        c.same(f"{m} live paste {k}", pine.get(k.lower()), index, 0.005)
+        c.same(f"{m} /api/levels {k}", price(other["summary"].get(key)), index)
+    c.same(f"{m} Cockpit regime", (S.get("levels") or {}).get("regime"), s.get("regime"))
+    col = heat["columns"][-1] if heat.get("columns") else None
+    if col:
+        lv = at(m, col["t"])["levels"]
+        for k in ("ZG", "CW", "PW"):
+            if col.get(k.lower()) is not None:
+                c.same(f"{m} Heatmap {k}", col[k.lower()] * col["f"] + col["o"], lv.get(k), TICK / 2)
+    rows, cols = hist.get("rows") or [], hist.get("cols") or []
+    if rows:
+        row = dict(zip(cols, rows[-1][1:]))
+        lv = at(m, datetime.fromisoformat(s["asof"]).timestamp())["levels"]
+        for k, name in (("ZG", "Zero gamma"), ("CW", "Call wall"), ("PW", "Put wall")):
+            if name in row:
+                c.same(f"{m} Bias {k}", row[name], lv.get(k), TICK / 2)
+
+
+def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: dict | None, close: datetime | None) -> None:
+    op = (r.get("session") or {}).get("open")
+    day = datetime.fromisoformat(r["summary"]["asof"]).astimezone(NY).date().isoformat()
+    row = next((x for x in ledger.get("sessions") or [] if x["session"] == day and x["market"] == m), None)
+    plan = (row or {}).get("plan")
+    if not op or not plan:
+        c.left.append(f"{m} plan: " + ("the Cockpit has none at this hour" if not op else f"the Alpha Ledger has not frozen {day} yet"))
+    else:
+        f, o = op.get("factor") or 1.0, op.get("offset") or 0.0
+        c.same(f"{m} plan's time on the Cockpit", op["asof"], plan["asof"])
+        c.same(f"{m} plan's regime on the Cockpit", op["regime"], plan["regime"])
+        for k in ("ZG", "CW", "PW"):
+            if plan.get(k.lower()) is not None:
+                c.same(f"{m} plan {k} on the Cockpit", op.get(k), plan[k.lower()] * f + o, TICK / 2 + 0.01)
+        held = (r["summary"].get("extras") or {}).get("expected_move") or {}
+        before_close = close is not None and datetime.fromisoformat(r["summary"]["asof"]) < close          # after it the move is the next session's
+        if plan.get("em_def") == held.get("daily_def") and held.get("anchor_kind") == "last close" and before_close:
+            c.same(f"{m} plan's expected move", plan["em"], held["daily_points"], 0.005)
+        elif plan.get("em_def") != "close_v1":
+            c.left.append(f"{m} plan's expected move: frozen by the older rule ({plan.get('em_def')})")
+    for p in pastes.get("pastes") or []:
+        x = next((x for x in ledger.get("sessions") or [] if (x["session"], x["market"]) == (p["session"], m)), None)
+        if p["market"] == m and x and x.get("plan"):
+            t = tokens(p["paste"])
+            for k in KEYS:
+                if x["plan"].get(k.lower()) is not None:
+                    c.same(f"{m} {p['session']} saved paste {k}", t.get(k.lower()), x["plan"][k.lower()], 0.01)
+    odds = (quant or {}).get("odds") or {}
+    x = next((x for x in ledger.get("sessions") or [] if (x["session"], x["market"]) == (odds.get("session"), m)), None)
+    if odds.get("status") == "ok" and x and x.get("plan"):
+        c.same(f"{m} Quant plan's time", odds["asof"], x["plan"]["asof"])
+        c.same(f"{m} Quant expected move", odds["em"], x["plan"]["em"])
+        for lv in odds["levels"]:
+            k = "AG" if lv["key"] == "Ab1" else lv["key"]                  # the definition's key; the page prints AG
+            c.same(f"{m} Quant {k}", lv["price"], x["plan"][k.lower()], 0.005)
+
+
+def then_side(c: Compare, m: str, w: dict, briefs: dict, at) -> None:
+    t = tokens((w.get("published") or {}).get("payload"))
+    if t.get("ts"):
+        lv, f = at(m, int(t["ts"]) / 1000)["levels"], float(t["fac"])
+        for k in ("ZG", "CW", "PW"):
+            c.same(f"{m} half-hour paste {k}", float(t[k.lower()]) * f + float(t["off"]), lv.get(k), TICK / 2 + 0.01)
+    today = datetime.now(timezone.utc) - timedelta(hours=24)
+    for kind, b in (briefs.get("latest") or {}).items():
+        for x in (b or {}).get("markets") or []:
+            if x.get("market") == m and x.get("asof") and datetime.fromisoformat(x["asof"]) > today:
+                lv = at(m, datetime.fromisoformat(x["asof"]).timestamp())
+                c.same(f"{m} {kind} brief zero gamma", x.get("zero_gamma"), lv["levels"].get("ZG"), TICK)
+                c.same(f"{m} {kind} brief regime", x.get("regime"), lv["regime"])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", default="http://127.0.0.1:8765")
+    base = ap.parse_args().url.rstrip("/")
+
+    def get(path: str):
+        with urllib.request.urlopen(base + path, timeout=30) as r:
+            return json.load(r)
+    try:
+        every = get("/api/all")
+    except (urllib.error.URLError, OSError) as e:
+        print(f"SKIP the app does not answer at {base} ({type(e).__name__})")
+        return 1
+    c, saved = Compare(), {}
+
+    def at(m: str, t: float) -> dict:
+        key = (m, int(t) + 1)                                 # the end of the second a page names (columns and pastes drop the fraction)
+        if key not in saved:
+            saved[key] = get(f"/api/levels-at?market={m}&t={key[1]}")
+        return saved[key]
+    ledger, pastes, briefs = get("/api/alpha-ledger"), get("/api/alpha-pastes"), get("/api/briefings")
+    for w in every["workers"]:
+        m, r = w["market"], w.get("result")
+        if not r or r["summary"].get("status") == "UNAVAILABLE":
+            c.left.append(f"{m}: no calculation")
+            continue
+        try:
+            quant = get(f"/api/quant?market={m}")
+        except urllib.error.HTTPError:
+            quant = None                                      # the hosted copy has no Quant
+        for _ in range(4):                                    # the answers of one calculation: a newer one may come between two of them
+            heat, hist, other = get(f"/api/heatmap?market={m}"), get(f"/api/bias-history?market={m}"), get(f"/api/levels?market={m}")
+            if other["summary"]["asof"] == r["summary"]["asof"]:
+                break
+            w = next(x for x in get("/api/all")["workers"] if x["market"] == m)
+            r = w["result"]
+        now_side(c, m, r, other, heat, hist, at)
+        end = (hist.get("session") or {}).get("close")            # the session's own close, an early one included
+        plan_side(c, m, r, ledger, pastes, quant, datetime.fromisoformat(end) if end else None)
+        then_side(c, m, w, briefs, at)
+    for x in c.left:
+        print("  left out:", x)
+    for x in c.bad:
+        print("  DIFFERS:", x)
+    print(f"{c.n} values on every page against the Cockpit's: " + ("ALL MATCH" if c.n and not c.bad else f"{len(c.bad)} DIFFER" if c.n else "NOTHING TO CHECK"))
+    return 0 if c.n and not c.bad else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

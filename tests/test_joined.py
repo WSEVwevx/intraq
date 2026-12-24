@@ -127,7 +127,7 @@ class Ledger(unittest.TestCase):
             (t / "pastes" / "2026-12-08_NQ.txt").write_text(PASTE, encoding="utf-8")
             one = a.pastes_payload()["pastes"][0]
             self.assertEqual([(x["name"], x["price"], x["touch"]) for x in one["levels"]][:2], [("ZG", None, None), ("CW", None, None)])   # no bars yet
-            self.assertEqual([x["name"] for x in one["levels"]], ["ZG", "CW", "PW", "Ab1", "C1", "C2", "P1", "P2"])
+            self.assertEqual([x["name"] for x in one["levels"]], ["ZG", "CW", "PW", "AG", "C1", "C2", "P1", "P2"])
             # open 26,010 x 1.01 = 26,270.10; the call wall 26,300 x 1.01 = 26,563 is reached at 9:32 and price then falls back
             bars = [[i, 26280.0, 26260.0, 26270.0] for i in range(2)] + [[2, 26565.0, 26500.0, 26560.0]] + [[i, 26450.0, 26400.0, 26410.0] for i in range(3, 390)]
             (t / "minutes").mkdir()

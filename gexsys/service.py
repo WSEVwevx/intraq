@@ -185,27 +185,28 @@ class MarketWorker(threading.Thread):
             return
         folder = self.store.root / self.key
         since = session.session_start(now)
-        snaps = session.summaries_since(folder, since)
+        every = session.summaries_since(folder, min(since, session.plan_window(now.astimezone(marketcal.NY).date())[0]))
+        snaps = [s for s in every if datetime.fromisoformat(s["asof"]) >= since]
         m = (r.get("mapped") or {}).get("mapping") or {}
         f, o = m.get("factor") or 1.0, m.get("offset") or 0.0
         # past levels keep the mapping saved with their own snapshot (the open's: frozen at the open), not the latest
         # ratio, so they don't drift as the basis moves; without a saved one (or no mapping now), the current one
         own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if m.get("factor") and fm and fm.get("factor") else (f, o)
         fut = lambda p, fo=(f, o): None if p is None else round((p * fo[0] + fo[1]) * 4) / 4
-        opened = session.open_levels(snaps, now)
+        opened = session.open_levels(every, now)
         stats = self._stats(folder, now, f, o)
         row = lambda c: {k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
                {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))})
-        every = session.changes(snaps)
-        moved = [c for c in every if not session.ratio_step(c)]
+        steady = session.changes(snaps)
+        moved = [c for c in steady if not session.ratio_step(c)]
         steps: dict = {}                              # {level: how many of its changes were the ETF ratio alone}
-        for c in every:
+        for c in steady:
             if session.ratio_step(c):
                 steps[c["what"]] = steps.get(c["what"], 0) + 1
         chg = [row(c) | ({"why": why_points(c["why"], *own(c["map"]))} if c.get("why") else {}) for c in moved]
         op = own(opened["map"]) if opened else None
         r["session"] = {"changes": chg, "ratio_steps": steps, "unconfirmed": [row(c) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
-                        "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} if opened else None,
+                        "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} | {"factor": op[0], "offset": op[1]} if opened else None,
                         "stats": stats,
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}
         if r.get("pine"):

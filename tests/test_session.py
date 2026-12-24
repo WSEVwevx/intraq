@@ -1,6 +1,6 @@
 """Session context: watched levels, steady changes, the open's levels and reaction stats."""
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from gexsys import session
 from gexsys.marketcal import NY
@@ -9,8 +9,8 @@ from gexsys.marketcal import NY
 def snap(t, c1=100.0, p1=90.0, regime="POSITIVE", zg=95.0, etf_share=0.6):
     rk = {"call": [{"price": c1}, {"price": c1 + 5}], "put": [{"price": p1}], "abs": [{"price": c1}]}
     return {"asof": t.isoformat(), "regime": regime, "zero_gamma": {"price": zg}, "call_wall": {"price": 110.0},
-            "put_wall": {"price": 80.0},
-            "extras": {"nearest": {"ranked": rk, "ranked_etf": {"call": [{"price": 1.0}]}, "etf_share": etf_share,
+            "put_wall": {"price": 80.0}, "em_daily": 12.0,
+            "extras": {"expected_move": {"daily_points": 12.0}, "nearest": {"ranked": rk, "ranked_etf": {"call": [{"price": 1.0}]}, "etf_share": etf_share,
                                    "zero_gamma": {"price": 96.0}}}}
 
 
@@ -120,10 +120,34 @@ class TestSession(unittest.TestCase):
 
     def test_open_levels_window(self):
         s = [snap(T0), snap(datetime(2026, 10, 27, 9, 33, tzinfo=NY), c1=101)]
-        self.assertEqual(session.open_levels(s, datetime(2026, 10, 27, 11, 0, tzinfo=NY))["C1"], 101)
+        got = session.open_levels(s, datetime(2026, 10, 27, 11, 0, tzinfo=NY))
+        self.assertEqual((got["C1"], got["asof"]), (100, T0.isoformat()))       # the last one before 9:30, never the first after it
         self.assertIsNone(session.open_levels(s, datetime(2026, 10, 27, 9, 0, tzinfo=NY)))     # before the open
         self.assertIsNone(session.open_levels(s, datetime(2026, 10, 27, 18, 30, tzinfo=NY)))   # next session
-        self.assertIsNone(session.open_levels([snap(T0)], datetime(2026, 10, 27, 11, 0, tzinfo=NY)))  # none near 09:30
+        self.assertIsNone(session.open_levels(s[1:], datetime(2026, 10, 27, 11, 0, tzinfo=NY)))  # none saved before it
+        old = snap(datetime(2026, 10, 26, 15, 59, tzinfo=NY))
+        self.assertIsNone(session.open_levels([old], datetime(2026, 10, 27, 11, 0, tzinfo=NY)))  # the session before's, a day old
+
+    def test_the_plan_is_the_one_the_alpha_ledger_grades(self):
+        """24 Dec 2026: the Cockpit's plan came from 9:30:40 AM ET, the graded one from 9:20:25, and NQ's put wall stood at 27,760
+        on one and 27,360 on the other. Both now read the same calculation, with the mapping frozen at the open."""
+        import tempfile
+        from types import SimpleNamespace
+        from gexpro.context import pre_open
+        from gexsys.storage import SnapshotStore
+        at = lambda h, m: datetime(2026, 10, 27, h, m, tzinfo=NY)
+        cases = [(at(8, 0), 101.0, {}), (at(9, 20), 102.0, {"capture": "cloud"}), (at(9, 25), 103.0, {"chain": "occ+vix", "backup": True}), (at(9, 31), 104.0, {})]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            for t, wall, more in cases:
+                s = dict(snap(t), status="OK", chain="tradier", net=1.0, ref_price=100.0, call_wall={"price": wall}, futures_map={"factor": wall / 100, "offset": 0.0})
+                st.save("NQ-TRADIER", dict(s, **more))
+            w = SimpleNamespace(store=st, key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ", source="NDX", method="ratio"))
+            plan = pre_open(SimpleNamespace(workers={"NQ": w}), date(2026, 10, 27), chain="tradier")["NQ"]
+            got = session.open_levels(session.summaries_since(st.root / "NQ-TRADIER", at(4, 0)), at(11, 0))
+        self.assertEqual((plan["asof"], plan["cw"]), (at(9, 20).isoformat(), 102.0))       # not the stand-in's of 9:25
+        self.assertEqual((got["asof"], got["CW"], got["ZG"]), (plan["asof"], plan["cw"], plan["zg"]))
+        self.assertEqual(got["map"]["factor"], 1.04)                                        # the ratio of the open itself
 
     def test_open_and_changes_keep_their_own_futures_mapping(self):
         """The open's levels use the mapping saved at the open and each change the one saved with it, not the
@@ -135,7 +159,7 @@ class TestSession(unittest.TestCase):
         at = lambda h, m: datetime(2026, 10, 27, h, m, tzinfo=NY)
         with tempfile.TemporaryDirectory() as tmp:
             st = SnapshotStore(tmp)
-            for t, c1, fm in ((at(9, 33), 100.0, {"factor": 1.01, "offset": 0.0}), (at(10, 0), 110.0, {"factor": 1.02, "offset": 2.0}),
+            for t, c1, fm in ((at(9, 20), 100.0, {"factor": 1.0}), (at(9, 33), 100.0, {"factor": 1.01, "offset": 0.0}), (at(10, 0), 110.0, {"factor": 1.02, "offset": 2.0}),
                               (at(10, 5), 110.0, {"factor": 1.03, "offset": 0.0}), (at(10, 30), 120.0, None), (at(10, 35), 120.0, None)):
                 st.save("NQ-OCC", dict(snap(t, c1=c1), status="OK", **({"futures_map": fm} if fm else {})))
             w = SimpleNamespace(store=st, key="NQ-OCC", _stats=lambda *a: {})

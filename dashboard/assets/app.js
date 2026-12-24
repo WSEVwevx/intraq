@@ -1902,7 +1902,7 @@ const HELP = {
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives its price. A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
   changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
-    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots: C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. A level that goes back and forth between the same two places is one line, at its newest move, with how often: <b>5× since 10:54 AM</b> means two strikes of about the same size take turns as that level. A grey line is a level read at a new place once: it is confirmed, or gone, at the next reading. <b>Left out</b> counts the steps of one strike that the QQQ or SPY ratio made alone: near the middle between two index strikes a hundredth of a percent in the ratio moves the same contracts from one to the other and back. The TradingView indicator draws those open levels as faint ghosts.</p>
+    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots: C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>9:30 AM plan</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. A level that goes back and forth between the same two places is one line, at its newest move, with how often: <b>5× since 10:54 AM</b> means two strikes of about the same size take turns as that level. A grey line is a level read at a new place once: it is confirmed, or gone, at the next reading. <b>Left out</b> counts the steps of one strike that the QQQ or SPY ratio made alone: near the middle between two index strikes a hundredth of a percent in the ratio moves the same contracts from one to the other and back. The TradingView indicator draws those open levels as faint ghosts.</p>
       <p><b>Why it moved</b> (the muted line; on the Cockpit, point at a change): the change against the pass just before it, split into five parts that add up to the whole. They are taken one at a time in a fixed order: <b>contracts in or out</b> first for the ones that left (an expiry that ended, open interest gone: taken out at the old price, so they never count as price), then <b>open interest</b> (the same contracts' open interest from the new pass), then <b>price</b> (the new reference price), then the <b>ETF conversion</b> (QQQ or SPY options rescaled and grouped onto the index strikes at the new ratio), then the contracts that joined (a new listing, added to <b>contracts in or out</b>), and last <b>IV and time</b> (the remaining contracts' new IV, time to expiry and forward). Shown largest first. Another order would split the same change a little differently; this one is fixed.</p>
       <p>A strike level (C1 to Ab1, the walls) shows its own gamma at the new strike, why it now leads, and at the one it left: net gamma for C and P, total gamma for Ab1, call or put gamma for the walls. A wall moves only once another strike is over 5% bigger or price crosses it, so its split shows the last step, not the whole build-up. A ranked level also counts neighbouring strikes within a band; the split is of the strike's own gamma, in dollars per 1% move. Zero gamma and the 0DTE flip show points; their price part is always near zero, because the crossing is found over a range of prices from the positions themselves, not from where price stands. Open interest changes once a day, before the open, so during the session it reads "open interest unchanged". Every contract is repriced with the engine's own formula, and the split must give back both passes' own numbers, or it says "split unavailable" with the reason.</p>`,
     watch: ["ETF conversion = QQQ or SPY strikes moved with the ratio, not new positions", "Contracts in or out = an expiry ended or a listing was added", "Open interest unchanged = the move came from price, IV and time"]},
@@ -2689,20 +2689,28 @@ function qtK(key, label, val, meta, tone){
   quantPrev[key] = val;
   return `<div class="qt-k"><div class="qt-lab">${esc(label)}</div><div class="qt-big${tone ? " " + tone : ""}${fresh ? " qt-new" : ""}">${val}</div><div class="qt-meta">${meta}</div></div>`;
 }
+// Quant's plan prices as the Cockpit prints them: futures points, at the ratio frozen at that session's open (its own plan's),
+// before the open at the ratio of now; null (index points then) once the Cockpit has moved on to the next session
+function qtFut(O){
+  const w = data && data.workers.find(w => w.market === (quant && quant.market) && w.result), r = w && w.result, op = r && r.session && r.session.open;
+  const m = op && op.factor ? (etDay(new Date(op.asof)) <= O.session && etDay(new Date(r.summary.asof)) === O.session ? op : null) : O.mode === "final" ? null : r && r.mapped && r.mapped.mapping;
+  return m && m.factor ? {p: x => Math.round((x * m.factor + (m.offset || 0)) * 4) / 4, d: x => x * m.factor, now: r.mapped || {}} : null;
+}
+const QT_NOW = {ZG: "zero_gamma", CW: "call_wall", PW: "put_wall", Ab1: "abs_gamma"}, qtKey = k => k === "Ab1" ? "AG" : k;       // the definition's key for the every-expiry strike the other pages call AG
 const QT_SRC = {tradier: "Tradier chain", occ: "OCC estimate"};      // the plan's source, as the Alpha Ledger names it
 const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
 const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
 function qtOdds(O){
   if(!O || O.status !== "ok") return `<div class="qt-na">${esc((O && O.why) || "unavailable")}</div>`;
-  const R = O.record || {}, T = R.types || {}, fin = O.mode === "final";
+  const R = O.record || {}, T = R.types || {}, fin = O.mode === "final", F0 = qtFut(O), live = O.mode === "live" && F0, idx = O.index || "index";
   const rows = (O.levels || []).map(l => {
     const r = T[l.key] || {};
     const now = l.touched && !fin ? `<span class="qt-tag">touched</span>` : qtPc(l.p);
     const rec = r.n ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)} · n ${r.n}</span>` : `<span class="qt-dim">n 0</span>`;
     const hold = r.hold_n ? `${qtPc(r.hold_rate)} <span class="qt-dim">${qtCi(r.hold_ci)} · n ${r.hold_n}</span>` : `<span class="qt-dim">n 0</span>`;
-    return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(l.key)} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${num(l.price, 0)}</td><td>${now}</td>${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td>${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
+    return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(qtKey(l.key))} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${F0 ? `${num(F0.p(l.price), 0)} <span class="qt-dim">${esc(idx)} ${num(l.price, 0)}</span>` : num(l.price, 0)}</td>${live ? `<td>${num(pickP(F0.now[QT_NOW[l.key]]), 0)}</td>` : ""}<td>${now}</td>${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td>${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
   }).join("");
-  const head = `<tr><th>Level</th><th>Price</th><th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${fin ? "<th>Session</th>" : ""}<th>Model at plan</th><th>Record: touched</th><th>Held if touched</th></tr>`;
+  const head = `<tr><th>Level</th><th>${F0 ? "9:30 AM plan" : `Plan <span class="qt-dim">${esc(idx)}</span>`}</th>${live ? "<th>Now</th>" : ""}<th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${fin ? "<th>Session</th>" : ""}<th>Model at plan</th><th>Record: touched</th><th>Held if touched</th></tr>`;
   const F = O.first_hit;
   const fh = F ? `<div class="qt-fh"><span>${esc(F.lower)} first ${qtPc(1 - F.p_upper)}</span><svg class="qt-fhbar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${esc(F.lower)} first ${qtPc(1 - F.p_upper)}, ${esc(F.upper)} first ${qtPc(F.p_upper)}"><rect class="dn" width="${(100 * (1 - F.p_upper)).toFixed(2)}" height="8"/><rect class="up" x="${(100 * (1 - F.p_upper)).toFixed(2)}" width="${(100 * F.p_upper).toFixed(2)}" height="8"/></svg><span>${esc(F.upper)} first ${qtPc(F.p_upper)}</span></div>` : "";
   const how = O.mode === "live" ? `from ${O.index || "the index"} ${num(O.price, 2)} at ${etTime(O.price_asof)} ET · ${num(100 * O.left, 0)}% of the session left · σ ${num(O.sigma_points, 0)} pts${O.s_from === "0dte" ? " to the close, from today's options" : ""}`
@@ -2721,7 +2729,7 @@ function qtDay(D){
   const prow = ["ZG", "CW", "PW", "Ab1"].map(k => {
     const r = P[k] || {};
     const stay = r.steps ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)} · n ${r.steps}</span>` : `<span class="qt-dim">n 0</span>`;
-    return `<tr><td>${k}</td><td>${stay}</td><td>${r.median_move == null ? "-" : num(r.median_move, 1) + " pts"}</td><td>${r.kept_n ? `${r.kept} of ${r.kept_n}` : "-"}</td></tr>`;
+    return `<tr><td>${qtKey(k)}</td><td>${stay}</td><td>${r.median_move == null ? "-" : num(r.median_move, 1) + " pts"}</td><td>${r.kept_n ? `${r.kept} of ${r.kept_n}` : "-"}</td></tr>`;
   }).join("");
   const ptbl = `<table class="qt-tbl"><thead><tr><th>Level</th><th>Stayed within ${tol} pts</th><th>Median move</th><th>Kept 9:30 to close</th></tr></thead><tbody>${prow}</tbody></table>`;
   const srow = (lab, r, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td>${lab}</td><td>${num(r.n || 0, 0)}</td><td>${qtPc(r.model)}</td><td>${r.n ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)}</span>` : "-"}</td><td>${r.brier == null ? "-" : num(r.brier, 2)}</td></tr>`;
@@ -2820,12 +2828,12 @@ function renderQuant(){
   }
   const V = Q.vol || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = Q.move;
   $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)} · hypothetical, not advice`;
-  const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null;
-  k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
+  const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null, oF = nl && qtFut(O), mF = mv && qtFut({session: mv.session, mode: mv.final ? "final" : "live"});
+  k.push(nl ? qtK("odds", `Nearest level · ${esc(qtKey(nl.key))}`, qtPc(nl.p), `${oF ? num(oF.p(nl.price), 0) : `${esc(Q.index)} ${num(nl.price, 0)}`} · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
             : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
   k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: plan ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
-  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 1)}${mv.record === "one move" ? ", as on the Cockpit" : ` in the ${{alpha: "session's", "trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"}[mv.record] || "saved"} plan`}${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
+  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${mF ? `${sgn(mF.d(mv.points), 1)} pts from ${num(mF.p(mv.ref), 0)} vs ±${num(mF.d(mv.em), 0)}` : `${sgn(mv.points, 1)} ${esc(Q.index)} pts from ${num(mv.ref, 0)} vs ±${num(mv.em, 0)}`}${mv.record === "one move" ? ", as on the Cockpit" : ` in the ${{alpha: "session's", "trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"}[mv.record] || "saved"} plan`}${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
              : qtK("move", "Session move", "-", "no plan yet", "dim"));
   k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
                            : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
@@ -4410,7 +4418,7 @@ function renderPlan(w){
   const ch = S.changes || [], un = S.unconfirmed || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why).length;
   const at = x => tmET(Date.parse(x));
   const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
-  $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 AM open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
+  $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">9:30 AM plan</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
     + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">one reading, not confirmed</span></div>`).join("")
     + (ch.length ? chgFold(ch).map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
@@ -5064,7 +5072,7 @@ function ckRender(){
     [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: modeled hedging follows moves`],
     [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1`]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
-      <span class="sub">${fr ? "the levels the track record grades" : `latest reading, ${asof} ET`}</span></div>
+      <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, the levels the Alpha Ledger grades` : `latest reading, ${asof} ET`}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
   // replay badge, gauges, the ribbon, what changed, mission control
   $("ckBadge").hidden = ckReplay == null; if(ckReplay != null) $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`;

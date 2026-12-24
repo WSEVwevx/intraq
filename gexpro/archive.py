@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
+from gexsys.session import PLAN_BACK as PRE_OPEN_WINDOW
 
 log = logging.getLogger("gexpro.archive")
 NY = marketcal.NY
@@ -49,7 +50,6 @@ RULES_VERSION = 4                              # 2 (from 2026-11-19): Yahoo's li
                                                # 4 (from 2026-11-28): OCC estimates kept as {M}-{k}-estimate.json when no
                                                # usable snapshot exists (Cboe gone since 2026-11-19: every snapshot is one)
 FIRST_DAY = date(2026, 11, 18)                 # the archive starts here; earlier days are not recoverable
-PRE_OPEN_WINDOW = timedelta(hours=30)          # = gexpro.context.PRE_OPEN_WINDOW (tested)
 MIDDAY = time(12, 0)
 MIDDAY_WINDOW = timedelta(minutes=30)
 CLOSE_WINDOW = timedelta(minutes=60)

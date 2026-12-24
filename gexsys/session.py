@@ -6,7 +6,7 @@ price has reacted at each kind of level.
                           ZG CW PW (all expiries) and the regime
   changes(snaps)          the day's steady changes, e.g. C1 29800 -> 29885 at 10:42 ET; a change counts once
                           it holds for two snapshots, so one-snapshot flickers are ignored
-  open_levels(snaps)      the levels in the first snapshot at or after today's cash open
+  open_levels(snaps)      the day's one plan: the last calculation before today's cash open, the one the Alpha Ledger grades
   prior_levels(folder)    zero gamma and the walls at the close of each of the last few sessions (paste field H)
   reaction_stats(...)     every past touch of each level kind, replayed on futures candles: did price hold
                           (no close beyond it within an hour) and how far it moved back away (the bounce)
@@ -26,6 +26,7 @@ from . import marketcal
 
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
+PLAN_BACK = timedelta(hours=30)          # how far before the cash open the day's plan may come from (plan_window)
 
 
 def _p(v):
@@ -66,7 +67,7 @@ def _light(s: dict) -> dict:
     n = (s.get("extras") or {}).get("nearest") or {}
     trim = lambda rk: {side: (rk.get(side) or [])[:2] for side in ("call", "put", "abs")} if rk else rk
     mps = (s.get("extras") or {}).get("max_pain") or []
-    return {"asof": s["asof"], "status": s.get("status"), "regime": s.get("regime"), "zero_gamma": s.get("zero_gamma"),
+    return {"asof": s["asof"], "status": s.get("status"), "regime": s.get("regime"), "zero_gamma": s.get("zero_gamma"), "backup": s.get("backup"),
             "call_wall": s.get("call_wall"), "put_wall": s.get("put_wall"), "abs_gamma": s.get("abs_gamma"),
             # for the Bias chart replay (gexsys/timeline.py): the mapping saved with it, or what estimates it
             "futures_map": s.get("futures_map"), "ref_price": s.get("ref_price"), "ref_time": s.get("ref_time"),
@@ -195,16 +196,31 @@ def unconfirmed(snaps: Iterable[dict]) -> list:
     return out
 
 
+def plan_window(d: date) -> tuple[datetime, datetime]:
+    """(from, to): session d's plan is the last calculation in [from, to), to being its cash open. From the evening before
+    or later, never the previous MORNING, whose data is a day old (30 hours alone reached it)."""
+    o = marketcal.rth_open_dt(d)
+    return max(o - PLAN_BACK, marketcal.rth_close_dt(marketcal.previous_trading_day(d))), o
+
+
 def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
-    """Levels at today's cash open (the first snapshot within an hour after the open), from the open until the
-    evening session change; None outside that window or if no snapshot was taken near the open. `map` is the
-    futures mapping saved with that snapshot: the one frozen at the open."""
+    """The day's one plan, from the cash open until the evening session change: the levels of the last calculation before
+    the open, the same one the Alpha Ledger freezes and grades, Quant's odds start from and the saved 9:30 paste holds
+    (gexpro/context.py pre_open). Until 24 Dec 2026 it was the first calculation after the open: at 9:31 AM ET that day
+    the Cockpit's plan had NQ's put wall at 27,760 (index) where the graded plan had 27,360. A calculation from the
+    folder's own chain comes before a stand-in's (`backup`). None outside those hours, or when none was saved before the
+    open. `map` is the futures mapping frozen at the open: the first one saved in the hour after it, else the plan's own."""
     t = now.astimezone(marketcal.NY)
     if not marketcal.is_trading_day(t.date()) or not marketcal.RTH_OPEN <= t.time() < marketcal.GLOBEX_REOPEN:
         return None
-    o = marketcal.rth_open_dt(t.date())
-    first = next((s for s in snaps if o <= datetime.fromisoformat(s["asof"]) <= o + timedelta(hours=1)), None)
-    return dict(key_levels(first), asof=first["asof"], map=first.get("futures_map")) if first else None
+    lo, o = plan_window(t.date())
+    timed = [(datetime.fromisoformat(s["asof"]), s) for s in snaps]
+    before = [s for at, s in timed if lo <= at < o and s.get("em_daily")]
+    plan = ([s for s in before if not s.get("backup")] or before or [None])[-1]
+    if plan is None:
+        return None
+    fm = next((s["futures_map"] for at, s in timed if o <= at <= o + timedelta(hours=1) and s.get("futures_map")), None)
+    return dict(key_levels(plan), asof=plan["asof"], map=fm or plan.get("futures_map"))
 
 
 def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.0,
