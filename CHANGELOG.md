@@ -33,6 +33,9 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
+  their place: the next level below and above, how many points away each is and the one after it, with a price map of today
+  between them: the expected range, what has traded, every level by name and price, and where price is now. (#PR)
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
   crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed 53
   times, 200 points apart. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved

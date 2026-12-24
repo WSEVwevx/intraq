@@ -172,6 +172,65 @@ class Touches(unittest.TestCase):
         self.assertEqual(got["C1"], {"minute": 1, "side": 1, "out": "pending", "broke": None})
 
 
+def room(expr):
+    js = chr(10).join([SRC, piece("function ckRoom("), piece("function ckPlace("), "const lv = (xs, price, sigma) => ckLadder(xs, price, sigma);",
+                       "console.log(JSON.stringify(" + expr + "));"])
+    return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class RoomToTheNextLevel(unittest.TestCase):
+    """The strip under the banner (owner, 24 Dec 2026: a trader could tell nothing from the two charts it replaced)."""
+    LV = '[["CW", 28266], ["C1", 28266], ["C2", 28185], ["ZG", 27657], ["P1", 27973], ["P2", 28074], ["PW", 28054]]'
+
+    def names(self, xs):
+        return [x["name"] for x in xs]
+
+    def test_the_next_levels_each_way_nearest_first(self):
+        r = room(f"ckRoom(lv({self.LV}, 28196, 199), 28196, 199, [27951, 28349], [28058, 28257])")
+        self.assertEqual(self.names(r["up"]), ["CW · C1"])
+        self.assertEqual(self.names(r["dn"]), ["C2", "P2", "PW", "P1", "ZG"])
+        self.assertEqual([r["up"][0]["pts"], r["dn"][0]["pts"], r["at"]], [70, -11, []])
+        self.assertLess(r["lo"], 27951)                               # the whole expected range is on the map
+        self.assertGreater(r["hi"], 28349)
+        self.assertEqual(self.names(r["marks"]), ["P1", "PW", "P2", "C2", "CW · C1"])      # zero gamma is off it, not drawn at its edge
+
+    def test_a_price_at_a_level_names_the_one_after_it(self):
+        r = room(f"ckRoom(lv({self.LV}, 28186.5, 199), 28186.5, 199, null, null)")          # 1.5 points: under 1% of 199
+        self.assertEqual((self.names(r["at"]), r["dn"][0]["name"], r["up"][0]["name"]), (["C2"], "P2", "CW · C1"))
+        r = room(f"ckRoom(lv({self.LV}, 28187.1, 199), 28187.1, 199, null, null)")          # 2.1 points: past it
+        self.assertEqual((r["at"], r["dn"][0]["name"]), ([], "C2"))
+
+    def test_a_far_level_does_not_squeeze_the_map(self):
+        r = room("ckRoom(lv([['PW', 27000]], 28000, 200), 28000, 200, null, null)")          # 5 moves away
+        self.assertEqual((r["dn"][0]["pts"], r["marks"], r["up"]), (-1000, [], []))
+        self.assertGreater(r["lo"], 27700)
+
+    def test_what_traded_outside_the_range_is_on_the_map(self):
+        r = room("ckRoom([], 100, 10, [95, 115], [80, 101])")
+        self.assertLess(r["lo"], 80)
+
+    def test_names_never_overlap_each_other_or_the_price(self):
+        rnd = random.Random(5)
+        for _ in range(60):
+            ps = sorted(rnd.uniform(0, 100) for _ in range(rnd.randint(1, 9)))
+            px, W = rnd.uniform(0, 100), rnd.choice([300, 640, 1150])
+            marks = [{"name": f"L{i}", "p": p} for i, p in enumerate(ps)]
+            out = room(f"ckPlace({json.dumps(marks)}, 0, 100, {W}, () => 60, {px / 100 * W})")
+            self.assertEqual(sorted(m["name"] for o in out for m in o["rows"]), sorted(m["name"] for m in marks))     # none lost
+            for row in (0, 1):
+                xs = [o["x"] for o in out if o["row"] == row]
+                self.assertTrue(all(b - a >= 60 - 1e-6 for a, b in zip(xs, xs[1:])), (ps, W))
+                self.assertTrue(all(30 - 1e-6 <= x <= W - 30 + 1e-6 for x in xs))
+            self.assertTrue(all(abs(o["x"] - px / 100 * W) >= 30 - 1e-6 for o in out if o["row"] == 0))
+
+    def test_wired_in(self):
+        self.assertIn("${ckRoomHtml(rows, k, line, from, wait)}`;", CK)
+        self.assertIn("\n  ckRoomFill();\n", CK)
+        for gone in ("ckLineSvg", "function ckStrip("):
+            self.assertNotIn(gone, JS)
+
+
 def run2(expr):
     # the PR 2 helpers need num / money; plain stand-ins (their formatting is tested elsewhere)
     head = "const num=(x,d)=>Number(x).toFixed(d);const money=x=>String(x);"
