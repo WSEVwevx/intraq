@@ -4528,7 +4528,7 @@ const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!
 const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
-// the price between two calculations, seconds old (gexpro/live_price.py, this PC only, the cash session only): that
+// the price between two calculations, seconds old (gexpro/live_price.py, this PC only, from before the bell to the close): that
 // calculation's own price moved by QQQ (NQ) or SPY (ES) since. An estimate, so it is shown without the last decimals
 let livePx = {}, livePxT = 0, livePxNext = 0, calcSeen = {}; // no answer: asked again after 30 s, not every 2
 async function loadLivePx(){
