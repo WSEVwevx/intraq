@@ -42,14 +42,14 @@ class Live(unittest.TestCase):
 
     def test_zero_gamma_in_futures_prices(self):
         f = self.fig("zero-gamma")
-        self.assertEqual(f["text"], "Zero gamma 195.00. Price 200.00 is 0.5 expected moves above it: positive gamma.")     # (200 - 195) / 10
+        self.assertEqual(f["text"], "Zero gamma 195.00. Price 200.00 is above it: positive gamma.")
         self.assertEqual(f["at"], "2026-12-21T15:00:00+00:00")
         # the curve runs from 180 to 220 over x 10 to 470: 195 sits at 10 + 460 * 15 / 40
         self.assertIn('x1="182.5"', f["svg"])
 
     def test_walls(self):
         f = self.fig("walls")
-        self.assertTrue(f["text"].startswith("Call wall 205.00, 5 pts above price; put wall 190.00, 10 pts below. Price 200.00 is the solid line."))
+        self.assertTrue(f["text"].startswith("Call wall 205.00, above price; put wall 190.00, below. Price 200.00 is the solid line."))
         self.assertEqual(f["svg"].count('height="54.0"'), 1)                                    # the largest bar fills its half: the 105 strike's call
         self.assertEqual(f["svg"].count('height="36.0"'), 1)                                    # 6 of 9: the 90 strike's put
 

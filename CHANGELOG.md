@@ -40,6 +40,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Cockpit: no more "points away" and σ distances to levels, in the banner, the ladder and mission control: the price they were
   measured from is delayed. The next level each way and zero gamma now lead with their own price, and the price on the map and
   in the ladder carries its time. (#366)
+- Levels, Live table, Quant, Briefings and Library: points and σ from the price to a level are gone here too (the sentence, the tiles, the level
+  map, the level ladder, the plan's near levels, search). They name the level's price and its side. Pointing at or tapping the level map still measures. (#366)
 - Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
   their place: the next level below and above and the one after it, with a price map of today
   between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
