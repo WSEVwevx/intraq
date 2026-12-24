@@ -9,8 +9,8 @@ written from the rules in docs/METHODOLOGY.md. The app's code is asked only for 
    3:59 PM minute bar (source "Cboe 1-minute", until 17 Nov 2026) counts on the official close: the reference of the next
    session's plan in the same record, when that plan was made before that session's open.
 3. Every 9:30 paste: the ten levels (the strikes of the first expiry's ranking, R0, as the chart draws them; R in a paste
-   without one), their futures price at that morning's ratio (nearest 0.25), the minute of the first
-   touch and what price had done 15 minutes later.
+   without one), their futures price (nearest 0.25) at the ratio frozen with the plan, or at the minutes' own for a plan without
+   one (before 28 Dec 2026), the 9:30 open, the minute of the first touch and what price had done 15 minutes later.
 
 Tolerances, fixed before the first run: none. Every count, price and minute must be equal. The two readings of the rules
 corrected after that run (the official close above; a first touch is within 1% of the expected move, not the grades' 5%)
@@ -141,6 +141,16 @@ def my_levels(text):
     return [(n, x) for n, x in got if x]
 
 
+def my_scale(rec, plan):
+    """The saved minutes on the plan's own futures scale, when the plan froze one: levels x that ratio, and the futures' first
+    trade (the saved pair multiplied, to the tick) as the open. An older plan keeps the pair as saved."""
+    k = plan.get("ratio")
+    if not k:
+        return rec
+    first = math.floor(rec["index_open"] * rec["ratio"] * 4 + 0.5) / 4
+    return dict(rec, ratio=k, index_open=first / k)
+
+
 def my_touch(rec, level):
     """"open" (the level is where the session opened), None (never reached), or (minute, bounce | break | stall | None)."""
     k, day_em = rec["ratio"], rec["em"] * rec["ratio"]
@@ -221,12 +231,18 @@ def compare(raw, base, ledger, pastes):
         if rec and swap.exists():
             new = json.loads(swap.read_text(encoding="utf-8"))
             rec["bars"], rec["ratio"] = [b[:1] + b[2:] for b in new["bars"]], round(new["bars"][0][1] / rec["index_open"], 6)
+        plan = json.loads((folder / "sessions" / f"{name}.json").read_text(encoding="utf-8"))["plan"]
+        rec = my_scale(rec, plan) if rec else None
+        ratio = rec["ratio"] if rec else plan.get("ratio")
+        opened = (round(rec["index_open"], 2), math.floor(rec["index_open"] * ratio * 4 + 0.5) / 4) if rec else (None, None)
+        if (p["open_index"], p["open"]) != opened:
+            bad.append(f"{k}: the open, mine {opened}, app {(p['open_index'], p['open'])}")
         if p["paste"] != text or p["source"] != picks[k][0]:
             bad.append(f"{k}: another paste than the picked record's")
         mine = []
         for n, x in my_levels(text):
             t = my_touch(rec, x) if rec else None
-            mine.append((n, x, math.floor(x * rec["ratio"] * 4 + 0.5) / 4 if rec else None, t))
+            mine.append((n, x, math.floor(x * ratio * 4 + 0.5) / 4 if ratio else None, t))
         app = []
         for lv in p["levels"]:
             t = lv["touch"]

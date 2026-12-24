@@ -90,7 +90,9 @@ option without a Cboe IV gets one solved from its own bid/ask before conversion 
 The converted contract carries exactly the ETF option's dollar gamma. Vanna and charm are degree 0, and
 their exposures use OI·multiplier·S, which is also unchanged.
 
-The reference price S (`engine.forward_terms`, the forward path, `gexsys/parity.py`), first that applies:
+The reference price S (`engine.forward_terms`, the forward path, `gexsys/parity.py`), first that applies (an expiry counts
+here only while it still trades, `marketcal.option_trades_until`: on a monthly expiry morning the AM-settled SPX stopped the
+evening before; 18 Dec 2026, 9:20 AM ET, its 5:00 PM quotes said 7,183.3 where SPXW and the future said 7,193):
 1. today's expiry's parity forward F0 (its carry to the close is under a point);
 2. today's F0 when only V6 refused its fit (residual RMS over half the median spread), if residual RMS / sqrt(strikes) is
    at most 0.01% of F0 (`REF_ERROR`). That expiry's options are still not priced on it. V6 refuses about 5% of ES passes;
@@ -141,7 +143,9 @@ The levels stay held at the close in these cases:
 - P is more than 5% from the close (a bad print);
 - the futures are closed.
 
-SPXW trades overnight (Cboe GTH), so ES keeps its own live parity forward and never takes this path. The reference
+SPXW trades overnight (Cboe GTH, from 8:15 PM ET), so ES keeps its own live parity forward then and in the curb after the
+close (to 5 PM ET). From the futures' reopen at 6 PM until 8:15 PM ET its quotes are still the 5 PM ones: since 24 Dec 2026 ES
+takes this path too in those two hours (before, the evening's levels stood up to 20 points off the future). The reference
 text names the futures price and its time; the heatmap marks these stretches "options closed: the close's chain at
 the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma with its own Black-76.
 
@@ -152,7 +156,13 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
 * IV order: the vendor's IV (Tradier: ORATS' mid_iv, else smv_vol; any vendor IV is used only when
   0 < IV ≤ 500%, since chains carry 1000% placeholders); else solved from the bid/ask mid of a two-sided quote
   (bid above zero: a 0.00 bid is no market; 18 Dec 2026) at the quote's own time (after hours a QQQ or SPY quote's is
-  4:15 PM ET at the latest, not the ETF's 8:00 PM last trade; 23 Dec 2026); else a
+  4:15 PM ET at the latest, not the ETF's 8:00 PM last trade; 23 Dec 2026) and at the ETF price it was made for: from
+  7:30 AM ET to the open QQQ and SPY options are quoted anew while Tradier's last ETF price is still the evening's, so
+  those quotes are solved now, at the price their own calls and puts agree on (the median of K e^(-rT) + C - P over the 7
+  strikes with the smallest |C - P| of the nearest expiry that has 7; `tradier.morning_quotes`, 24 Dec 2026: at 9:20 AM ET
+  that day QQQ last traded at 677.26, its options said 679.94; the at-the-money calls read 17.7% and the puts nothing, now
+  both 22.5%, and NQ's put wall is 27,770 as after the open, not 27,360. Tradier stamps the evening's quotes anew at 3:00 and
+  6:30 AM ET, so only stamps from 7:30 count); else a
   borrowed IV (counted in the warnings). The borrowed IV, fixed 7 Dec 2026 so that it never depends
   on the order of the feed:
   - the smile: every basket contract's own IV (the two steps above), grouped by (root, expiration);
@@ -870,6 +880,22 @@ odds and this ledger all read the same calculation: the last one before 9:30 AM 
 (`gexsys/session.py` `plan_window`, `open_levels`), priced in futures at the ratio frozen at the open. `tools/verify_agree.py`
 compares the pages value by value.
 
+**Futures prices in the ledger.** From 28 Dec 2026 a plan keeps the futures / index ratio frozen at its open (`ratio`; the same
+rule as the Cockpit's, `gexsys/session.py` `open_map`), and Past levels and the first-touch reactions price every level with it. The
+9:30 open is the futures' first trade; its index price is that trade / ratio. Older plans have no ratio and are read, as before, at the one in the
+saved minutes: the futures' first trade / the index's opening print. That print still holds the last close of every stock that has
+not opened yet. Against the median ratio of 10:15 to 11:00 AM ET, in index points:
+
+| | 18 Dec | 21 Dec | 22 Dec | 23 Dec | 24 Dec |
+|---|---|---|---|---|---|
+| NQ, first trades | -33.9 | +56.1 | +63.2 | -5.1 | -6.3 |
+| NQ, frozen with the plan | +9.3 | +2.3 | +1.3 | +8.3 | +5.7 |
+| ES, first trades | +2.5 | +0.6 | +8.0 | 0.0 | +3.4 |
+| ES, frozen with the plan | +4.1 | +2.8 | +1.2 | +1.8 | +1.6 |
+
+The saved minutes keep their own ratio for good: the registered studies name it (`studies/level_reaction/v2.json` writes the
+formula, `first_expiry_levels/v1.json` and `regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
+
 The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
 kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
 chain's own record. The hosted site joins the two public records only. The smile estimate (LSE vols, this PC) is
@@ -937,7 +963,7 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v13.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v14.json`)
 
 "Session move" is measured against the one expected move the Cockpit shows (`gexsys/session_move.py`), from the Tradier plan of
 the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds read the Alpha Ledger's plans
@@ -967,7 +993,10 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **VIX premium.** VIX at a close against `100 sqrt(252 mean r^2)` of the S&P 500's next 21 daily log returns, the
   last 504 completed windows (overlapping: about 24 independent). Tradier has no VXN, so NQ shows the S&P 500's.
 * **Level odds.** The frozen plan's ZG, CW, PW and Ab1 as the chance of being reached before the close: first
-  passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window,
+  passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window (times
+  0.78 where `em` counts from the last cash close, plans from 28 Dec 2026 on: by 9:20 AM ET the night's part of the
+  move is behind; the open-to-close move's 68.27% point over the close-to-close one's, 2,006 sessions of 2019-2026,
+  is 0.787 for SPX and 0.767 for NDX; v14),
   `Phi((m - b)/s) + (S/H) Phi((-b - m)/s)` above (mirrored below), `b = ln(H/S)`, `m = -s^2/2`; in cash hours from the
   index now with `s` = the at-the-money IV of the options expiring at this close x sqrt(time left), from the newest
   quoted calculation (at most 15 minutes old), carried to now by the square root of the time left; without one, the
@@ -984,8 +1013,8 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   `|L(t + 30 min) - L(t)|` of ZG, CW, PW and Ab1 in index points; stayed = at most 25 (NQ) or 5 (ES) points, with a
   95% range and n steps, the median move, and the sessions whose level stayed within that distance of its 9:30
   value at every half-hour. *Touch odds by half-hour*: at 9:45 and each half-hour before the close, `S` = the index's
-  close in the newest minute that ended by the slot (at most 300 s old), `s = (em / ref) sqrt(share of the cash
-  session left)` from that half-hour's row (its one-session move spread evenly over the cash hours), the Level odds
+  close in the newest minute that ended by the slot (at most 300 s old), `s = 0.78 (em / ref) sqrt(share of the cash
+  session left)` from that half-hour's row (the cash hours' part of its close-to-close move, spread evenly), the Level odds
   first passage from `S`; touched = the level between `S` and the index's high and low from the slot to the close.
   Pooled per slot over the four levels, a shared price counted once and a level at `S` left out: n, the touched rate
   with its 95% range, the model's mean chance and the Brier score. The same level is scored at many half-hours of a

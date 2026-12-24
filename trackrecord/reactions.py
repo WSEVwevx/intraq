@@ -8,7 +8,8 @@ Levels      the 09:30 plan (zero gamma, call wall, put wall, abs gamma; every se
             plus, where the 09:30 paste was saved, the ranked call / put levels, the 0DTE levels, the
             expected-move edges and the volume / open-interest walls. Index points, as computed.
 Prices      1-minute bars of the futures contract NQ1! / ES1! shows (NQH27.CME, Yahoo, free), 09:30-16:00 ET.
-            Levels are converted to futures with that morning's ratio (futures open / index open at 09:30).
+            Levels are converted to futures with the ratio frozen with the plan (from 28 Dec 2026: at_plan_ratio), before
+            that with futures open / index open at 09:30.
             Sessions saved from Yahoo's continuous series on another contract are read through CORRECTED.
 Touch       a level above the open is tested from below, one below from above; the first bar that trades
             within TOUCH (1%) of the daily expected move of it. Levels that close to the open are skipped.
@@ -141,6 +142,20 @@ def corrected(rec: Optional[dict]) -> Optional[dict]:
         return rec
     return {**rec, "ratio": round(fix["bars"][0][1] / rec["index_open"], 6), "contract": fix["contract"],
             "bars": [[m, h, lo, c] for m, _o, h, lo, c in fix["bars"]]}
+
+
+def at_plan_ratio(rec: Optional[dict], plan: Optional[dict]) -> Optional[dict]:
+    """A minutes record read at the ratio frozen with its plan, the one the Cockpit priced the levels with all day. Plans
+    carry it from 28 Dec 2026; an older one is read at the record's own.
+
+    The record's own is the futures' first 9:30 trade over the index's opening print, and that print still holds the last
+    close of every stock that has not opened: on 22 Dec 2026 it put NQ's levels 63 points above where they were. It stays
+    in the saved file, because the registered studies are defined on it (studies/level_reaction/v2.json)."""
+    k = (plan or {}).get("ratio")
+    if not rec or not k:
+        return rec
+    trade = round(rec["index_open"] * rec["ratio"] * 4) / 4        # the futures' first trade: the saved pair was made from it
+    return {**rec, "ratio": k, "index_open": trade / k}
 
 
 def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:

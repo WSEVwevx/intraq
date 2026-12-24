@@ -156,6 +156,20 @@ def settlement_date(d: date) -> date:
 
 CBOE_GTH_OPEN = time(20, 15)    # Cboe Global Trading Hours (SPX, SPXW, VIX options): opens 20:15 ET the evening before
 GTH_ROOTS = frozenset({"SPX", "SPXW"})    # the option roots that trade in Cboe Global Trading Hours (quotes new overnight)
+ETF_QUOTES = time(7, 30)        # QQQ and SPY options are quoted anew from 7:30 ET, two hours before they trade (every morning, 15-24 Dec 2026)
+
+
+def gth_quotes(t: datetime) -> bool:
+    """True while the GTH roots' quotes are live outside the cash session: the curb after the close, and from 20:15 ET to
+    the next open. Between the futures' reopen (18:00) and 20:15 ET their quotes are still the 17:00 ones."""
+    return session_state(t) == "ETH" and not GLOBEX_REOPEN <= t.astimezone(NY).time() < CBOE_GTH_OPEN
+
+
+def etf_quotes_from(t: datetime) -> Optional[datetime]:
+    """Before a session's open: from when the ETF options' quotes are this morning's (07:30 ET), once they are. Else None."""
+    d = t.astimezone(NY).date()
+    start = datetime.combine(d, ETF_QUOTES, NY)
+    return start if is_trading_day(d) and start <= t < rth_open_dt(d) else None
 
 
 def option_trade_window(d: date) -> tuple[datetime, datetime]:
@@ -348,6 +362,14 @@ def option_expiry_time(d: date, root: str) -> datetime:
     if r in AM_SETTLED_ROOTS or r in FUTURES_QUARTERLY_ROOTS:
         return datetime.combine(d, time(9, 30), NY)
     return datetime.combine(d, rth_close(d), NY)
+
+
+def option_trades_until(d: date, root: str) -> datetime:
+    """When an expiry of date d stops trading: an AM-settled one with the session before (its curb, 17:00 ET; SPX and NDX
+    monthlies settle on the next morning's opening print, untraded), every other at its settlement."""
+    if root.upper() in AM_SETTLED_ROOTS:
+        return datetime.combine(previous_trading_day(d), GLOBEX_HALT, NY)
+    return option_expiry_time(d, root)
 
 
 # ---- the hedging calendar (News A6, owner 19 Dec 2026): dates that move dealer hedging, from rules only -------------

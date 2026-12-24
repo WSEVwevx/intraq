@@ -40,7 +40,7 @@ BARS = [bar(at(9, 59), 20015, 20025, 20010, 20020), bar(at(10, 0), 20020, 20120,
 
 
 def s_at(t, em=300.0, ref=20000.0):
-    return em / ref * math.sqrt((CLOSE - t).total_seconds() / (CLOSE - OPEN).total_seconds())
+    return odds.SESSION_PART * em / ref * math.sqrt((CLOSE - t).total_seconds() / (CLOSE - OPEN).total_seconds())     # the cash hours' part
 
 
 class Slots(unittest.TestCase):

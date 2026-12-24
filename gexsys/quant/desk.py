@@ -1,6 +1,6 @@
 """The Quant tab's Vol desk and the session's move, from plain inputs (no I/O here: gexpro/quant.py gathers them).
 
-Vol desk (studies/quant/v13.json "vol"):
+Vol desk (studies/quant/v14.json "vol"):
   * implied vs realized over one window: a frozen pre-open plan's expected move `em` prices one whole session, from the
     last cash close (e.g. one session at VIX1D), so the move beside it is realized from the previous session's cash close
     to this one's: ref * sqrt(sum r^2) of 5-minute futures log returns, the overnight halt's and a weekend's jumps

@@ -80,7 +80,7 @@ SAME_EVENING_SETTLE = timedelta(minutes=60)
 PRE_FIX_SOURCE = "Cboe 1-minute"     # graded on the 15:59 minute bar (until 2026-11-17): its close missed the closing print
 HISTORY_COLUMNS = ["session", "market", "status", "data_asof", "frozen_at", "ref", "em", "regime", "zero_gamma", "call_wall",
                    "put_wall", "abs_gamma", "bias", "target", "open", "high", "low", "close", "move_em", "close_in_band",
-                   "range_in_band", "call_wall_result", "put_wall_result", "bias_right", "graded_at", "note"]
+                   "range_in_band", "call_wall_result", "put_wall_result", "bias_right", "graded_at", "note", "band_center"]
 
 
 def _default_dir() -> Path:
@@ -254,7 +254,7 @@ class TrackRecordComponent:
                          o.get("move_em", ""), yn(o.get("em_close")), yn(o.get("em_range")), self._wall(o.get("cw")), self._wall(o.get("pw")),
                          yn(o.get("bias_hit")), s.get("graded_at", ""),
                          s.get("why") or (f"close corrected from {s['correction']['recorded']} (3:59 PM minute bar) to the official {s['correction']['official']}"
-                                          if s.get("correction") else "")])
+                                          if s.get("correction") else ""), p.get("em_anchor") or p.get("ref", "")])
         return rows
 
     def write_history(self) -> Path:
@@ -452,6 +452,7 @@ class TrackRecordComponent:
             key = (rec or {}).get("session"), (rec or {}).get("market")
             if not rec or key not in plans:
                 continue
+            rec = reactions.at_plan_ratio(rec, plans[key])
             pp = self._paste_path(date.fromisoformat(key[0]), key[1])
             recs.append(rec)
             levels[key] = reactions.session_levels(plans[key], pp.read_text(encoding="utf-8") if pp.exists() else None)

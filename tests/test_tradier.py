@@ -209,6 +209,53 @@ class Snapshot(unittest.TestCase):
                 tradier.TradierProvider(token="test-token-not-real", opener=f, clock=now.timestamp, limiter=lim).fetch_snapshot("NDX")
             self.assertEqual(m.call_args.kwargs["asof"], want)
 
+    def morning(self, now, stamp, price=644.0, vol=0.22, n=12):
+        """QQQ calls and puts around `price`, 7 Dec's expiry, quoted at `stamp`: the provider's rows (contract, stamp)."""
+        from gexsys import marketcal, pricing
+        from gexsys.models import OptionContract
+        e = marketcal.option_expiry_time(date(2026, 12, 7), "QQQ")
+        t, out = (e - now).total_seconds() / (365.0 * 86400), []
+        for i in range(-n, n + 1):
+            for ot in (OptionType.CALL, OptionType.PUT):
+                k = round(price) + float(i)
+                p = pricing.bsm_price(price, k, t, tradier.risk_free_rate(), 0.0, vol, ot == OptionType.CALL)
+                if p > 0.02:
+                    out.append((OptionContract(f"Q{ot.value}{k}", "QQQ", "QQQ", ot, k, e, 100.0, open_interest=10, bid=p - 0.01, ask=p + 0.01,
+                                               exercise_style="american"), stamp))
+        return out
+
+    def test_before_the_open_the_etf_options_are_read_at_the_price_they_are_quoted_for(self):
+        """24 Dec 2026, 9:20 AM ET: QQQ's last price was the evening's 677.26 while its options, quoted anew since 7:30, all said
+        679.94: its calls read 17.7% and its puts nothing where both say 22.5%, and NQ's plan had its put wall at 27,360, not 27,770."""
+        from gexsys import marketcal
+        from gexsys.providers.common import merge_etf
+        now = datetime(2026, 12, 7, 9, 20, tzinfo=marketcal.NY)
+        rows = self.morning(now, now - timedelta(minutes=1))
+        price, at, symbols = tradier.morning_quotes(rows, now)
+        self.assertAlmostEqual(price, 644.0, delta=0.02)
+        self.assertEqual((at, symbols), (now, {r[0].symbol for r in rows}))
+        atm = [r[0] for r in rows if r[0].strike == 644.0]
+        iv = lambda fresh: [c.iv for c in merge_etf([], atm, 41.0, "NDX", 100.0, etf_spot=640.0, asof=datetime(2026, 12, 4, 16, 15, tzinfo=marketcal.NY), fresh=fresh)]
+        for v in iv((price, at, symbols)):
+            self.assertAlmostEqual(v, 0.22, delta=0.004)
+        old = iv(None)                                                       # at the evening's price and time: a call and a put apart, both wrong
+        self.assertTrue(all(v is None or abs(v - 0.22) > 0.05 for v in old), old)
+        quote = merge_etf([], atm, 41.0, "NDX", 100.0, etf_spot=640.0, asof=now, fresh=(price, at, symbols))[0].etf_quote
+        self.assertEqual(quote[2], price)                                    # the bands' draws re-price the same quote at the same price
+
+    def test_the_evenings_quotes_stamped_anew_at_3_and_630_are_not_this_mornings(self):
+        from gexsys import marketcal
+        at = lambda h, m, d=7: datetime(2026, 12, d, h, m, tzinfo=marketcal.NY)
+        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 20), at(6, 30)), at(9, 20)))      # not requoted since 7:30
+        self.assertIsNone(tradier.morning_quotes(self.morning(at(7, 10), at(7, 0)), at(7, 10)))        # before 7:30
+        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 45), at(9, 44)), at(9, 45)))       # in the session QQQ's own price is live
+        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 20), at(9, 19), n=2), at(9, 20)))  # five strikes: too few to say
+        some = self.morning(at(9, 20), at(9, 19)) + [(r[0].but(symbol="old" + r[0].symbol, strike=r[0].strike + 0.5), at(3, 0))
+                                                     for r in self.morning(at(9, 20), at(3, 0), price=600.0)]
+        price, _, symbols = tradier.morning_quotes(some, at(9, 20))
+        self.assertAlmostEqual(price, 644.0, delta=0.02)                       # the old ones have no say, and keep the evening's price
+        self.assertFalse(any(x.startswith("old") for x in symbols))
+
     def test_an_index_price_stamped_after_its_close_counts_from_the_close(self):
         lim = SimpleNamespace(wait=lambda: None)
         class Late(Fake):          # QQQ's quote stamped late Sunday, as SPX's was on 6 Dec; NDX is a fixed SPX stand-in here

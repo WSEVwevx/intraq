@@ -130,7 +130,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     summary = summarize(res, cfg.levels)
     if held_why and res.forward and res.forward.get("options_live") is False:
         # held at the close, and why: in the log and with the levels (the 8 Dec 1:16 AM CT pass held without a word);
-        # only where these options are not trading (SPXW trades overnight: ES is never "held")
+        # only where these options are not trading (SPXW trades overnight from 8:15 PM ET, so ES is held only between 6 PM and then)
         log.warning("%s levels held at the close: %s", cfg.market, held_why)
         summary["warnings"].append(f"levels held at the close: {held_why}")
     summary["extras"] = compute_extras(snap, ecfg, res)

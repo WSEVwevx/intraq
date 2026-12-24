@@ -5,7 +5,7 @@ has none for that session, and never writes over one of its own (one graded file
 import json
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -99,7 +99,8 @@ class PullGraded(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
-        self.cap = cc.CloudCapture(base=self.base, workers=lambda: {}, gh=FakeGh({}))
+        self.now = et(17, 5)
+        self.cap = cc.CloudCapture(base=self.base, workers=lambda: {}, gh=FakeGh({}), clock=lambda: self.now.timestamp())
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -107,8 +108,8 @@ class PullGraded(unittest.TestCase):
     def file(self):
         return self.base / "trackrecord-tradier" / "sessions" / f"{D.isoformat()}_NQ.json"
 
-    def body(self, close=25700.0):
-        return json.dumps({"session": D.isoformat(), "market": "NQ", "status": "graded", "plan": {"ref": 25600.0},
+    def body(self, close=25700.0, em_def="close_v1"):
+        return json.dumps({"session": D.isoformat(), "market": "NQ", "status": "graded", "plan": {"ref": 25600.0, "em_def": em_def},
                            "outcome": {"close": close}, "graded_in": "cloud"}).encode("utf-8")
 
     def test_kept_where_this_pc_has_none_and_never_over_its_own(self):
@@ -122,6 +123,15 @@ class PullGraded(unittest.TestCase):
         self.assertEqual(self.file().read_bytes(), before)                     # never rewritten
         self.assertEqual(self.cap.state["grade_differs"],
                          {f"{D.isoformat()}_NQ": "this PC's grade and the cloud's differ (this PC's file is kept)"})
+
+    def test_a_grade_without_the_last_close_waits_for_this_pcs_own(self):
+        """From 28 Dec 2026 the expected move counts from the last close, which the cloud's one capture does not hold: its grade
+        of a day this PC was off had another move (NQ 190 for 246) and all three registered studies left the day out for good."""
+        self.cap._graded(D.isoformat(), "NQ", self.body(em_def="now"))
+        self.assertFalse(self.file().exists())                                  # this PC freezes and grades the same capture itself
+        self.now += timedelta(days=cc.LOOKBACK_DAYS)                            # too long ago for that: better the cloud's than none
+        self.cap._graded(D.isoformat(), "NQ", self.body(em_def="now"))
+        self.assertTrue(self.file().exists())
 
     def test_data_health_names_the_cloud_grades_and_a_difference(self):
         self.cap.started = True

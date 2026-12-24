@@ -571,18 +571,26 @@ class TradierProvider:
             lo, hi = ETF_RATIO[source_key]
             if not lo <= r <= hi:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
-            ec = [r[0].but(quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
+            er = self._chain(etf, 100, now, max_dte, include_0dte)
+            ec = [r[0].but(quote_quality=qual) for r in er]
+            whole = self.checks[etf] = [self._v2_check(etf, ec, now)]
+            fresh = morning_quotes(er, now)
             late[etf] = (self.tiers.get(etf) or {}).get("late", 0)
             # after hours eq["time"] is the ETF's last extended-hours trade (8:00 PM ET), but its options stop at 4:15 PM:
             # solved at 8:00 PM, the next day's QQQ and SPY quotes read a volatility about 12% too high (23 Dec 2026)
             et = eq.get("time") or now
             et = et if in_rth else quote_clock(etf, et, marketcal.last_close(now), now)
             contracts += merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
-                                   asof=et, etf_q=dividend_yield(etf), index_strikes=listed)
+                                   asof=et, etf_q=dividend_yield(etf), index_strikes=listed, fresh=fresh)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
+            warnings += [f"{etf}: {w}" for w in datachecks.warnings(whole)]
+            if fresh:
+                warnings.append(f"{len(fresh[2]):,} {etf} options are quoted anew this morning: their IV is solved at {fresh[0]:.2f}, the price "
+                                f"their calls and puts agree on ({etf} last traded at {eq['price']:.2f})")
             etf_ratio = r
             self.no_etf.pop(source_key, None)
         except ProviderError as e:
+            self.checks.pop(etf, None)
             self.no_etf[source_key] = (etf, str(e))
             warnings.append(f"tradier: {etf} options not used ({e}); levels from {source_key} only")
         for sym, n in late.items():
@@ -596,11 +604,7 @@ class TradierProvider:
     # ---------------------------------------------------------------- data checks V1-V4 (gexsys/datachecks.py)
     def _checks(self, sym: str, spot: float, spot_t, contracts: list, now: datetime) -> list:
         today = now.astimezone(marketcal.NY).date()
-        exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
-        prev = self._sessions(sym, today, len(contracts), len(set(exps)),
-                              record=marketcal.session_state(now) == "RTH", by_expiry=Counter(d.isoformat() for d in exps))
-        out = [self._v1_check(sym, contracts, now),
-               datachecks.v2_complete(len(contracts), exps, prev, today, now),
+        out = [self._v1_check(sym, contracts, now), self._v2_check(sym, contracts, now),
                datachecks.v3_quote_age(self._age, self.clock_offset_s, now)]
         y = None
         rth = marketcal.session_state(now) == "RTH"
@@ -619,6 +623,15 @@ class TradierProvider:
         self.checks[sym] = out
         self._log_checks(sym, now, out)
         return out
+
+    def _v2_check(self, sym: str, contracts: list, now: datetime) -> dict:
+        """V2 for an index's chain, or its ETF's: an answer cut short moves the levels as much from either. 24 Dec 2026, by replay:
+        SPY's chain cut in half moved ES's zero gamma 11 points and no check said a word."""
+        today = now.astimezone(marketcal.NY).date()
+        exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
+        prev = self._sessions(sym, today, len(contracts), len(set(exps)),
+                              record=marketcal.session_state(now) == "RTH", by_expiry=Counter(d.isoformat() for d in exps))
+        return datachecks.v2_complete(len(contracts), exps, prev, today, now)
 
     def _v1_check(self, sym: str, contracts: list, now: datetime) -> dict:
         today = now.astimezone(marketcal.NY).date()
@@ -649,10 +662,10 @@ class TradierProvider:
 
     def _sessions(self, sym: str, today, contracts: int, expiries: int, record: bool = True,
                   by_expiry: Optional[dict] = None) -> Optional[dict]:
-        """The previous session's chain size for V2, and today's recorded (raw folder: sessions.json)."""
+        """The previous session's chain size for V2, and today's recorded (raw folder: sessions.json; an ETF's beside its index's)."""
         if self.raw is None:
             return None
-        f = self.raw.root / sym / "sessions.json"
+        f = self.raw.root / sym / "sessions.json" if sym in ETF_FOR else self.raw.root / self._under / f"sessions-{sym}.json"
         try:
             seen = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
         except (OSError, ValueError):
@@ -688,6 +701,9 @@ class TradierProvider:
             bits.append(check_summary(sym, res))
             look += [f"{sym} {CHECK_NAMES.get(r['id'], r['id'])}: {r['detail']}" for r in res if r["status"] == "fail"]
         look += [f"{etf} not in the last {sym} pass: {why}" for sym, (etf, why) in sorted(self.no_etf.items())]
+        if self.raw is not None and self.raw.failed:            # they can't be asked for again: the day's record has a hole
+            n = self.raw.failed
+            look.append(f"{n} answer{'s' * (n != 1)} could not be saved on this PC since the app started ({self.raw.last_error})")
         if self.last_quality:
             bits.append({"RT": "quotes measured real-time",
                          "DL": "quote times not confirmed real-time (measured in the cash session only)"}[self.last_quality])
@@ -792,6 +808,32 @@ def quote_clock(root: str, quoted: Optional[datetime], closed: datetime, now: da
     shrinks the time to expiry."""
     t = max(quoted or closed, closed)
     return min(t, now if root in GTH_ROOTS else closed + CURB, now)
+
+
+MORNING_PAIRS = 7                         # strikes, nearest the money, whose calls and puts give the ETF's price before the open
+
+
+def morning_quotes(rows: list, now: datetime) -> Optional[tuple]:
+    """(price, now, symbols) for the ETF options quoted anew this morning, before the open; None at any other time. From
+    7:30 ET QQQ and SPY options are requoted while Tradier's "last" for the ETF stays the last session's. Solved at that
+    price and at the last close's clock, as until 24 Dec 2026, that day's 9:20 ET QQQ calls at the money read 17.7% and
+    their puts nothing, where both say 22.5%: NQ's plan had its put wall 410 points too low. The price is the one the calls
+    and puts agree on (put-call parity, the nearest expiry with enough pairs), the median over the strikes nearest the
+    money. Tradier stamps the evening's old quotes anew at 3:00 and 6:30 ET: only stamps from 7:30 on count."""
+    start = marketcal.etf_quotes_from(now)
+    new = [r[0] for r in rows if r[1] and r[1] >= start] if start else []
+    pairs: dict = {}
+    for c in new:
+        if (c.bid or 0) > 0 and (c.ask or 0) >= c.bid:
+            pairs.setdefault(c.expiration, {}).setdefault(c.strike, {})[c.option_type] = c.mid
+    for exp in sorted(pairs):
+        gap = sorted((abs(d[OptionType.CALL] - d[OptionType.PUT]), k, d[OptionType.CALL] - d[OptionType.PUT])
+                     for k, d in pairs[exp].items() if len(d) == 2)[:MORNING_PAIRS]
+        t = (exp - now).total_seconds() / (365.0 * 86400)
+        if len(gap) == MORNING_PAIRS and t > 0:
+            price = statistics.median(k * math.exp(-risk_free_rate() * t) + d for _, k, d in gap)
+            return price, now, frozenset(c.symbol for c in new)
+    return None
 
 
 class WithFallback:

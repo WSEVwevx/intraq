@@ -191,6 +191,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75              # waits at most an hour
     steps:
+      - uses: actions/checkout@v4      # for the calendar (gexsys/marketcal.py)
       - name: Wait, then start the next run (every few minutes while futures trade, hourly while they are closed)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,23 +199,22 @@ jobs:
           started=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .run_started_at)
           wait=$(python3 - "$started" <<'PY'
           import sys
-          from datetime import datetime, time, timedelta, timezone
-          from zoneinfo import ZoneInfo
-          NY = ZoneInfo("America/New_York")
-          now = datetime.now(NY)
-          d, t = now.weekday(), now.time()                    # Monday = 0
-          # Sunday 6 pm ET to Friday 5 pm ET; the daily 5-6 pm break keeps the chain going
-          futures = (d == 6 and t >= time(18)) or d <= 3 or (d == 4 and t < time(17))
-          ran = (datetime.now(timezone.utc) - datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))).total_seconds()
-          if futures:
-              cash = d <= 4 and time(9, 15) <= t < time(16, 15)
+          from datetime import datetime, timedelta, timezone
+          sys.path.insert(0, ".")
+          from gexsys import marketcal as mc
+          now = datetime.now(mc.NY)
+          state = lambda minutes=0: mc.session_state(now + timedelta(minutes=minutes))
+          ran = (now - datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))).total_seconds()
+          if state() in ("RTH", "ETH") or any(state(m) in ("RTH", "ETH") for m in (-60, 60)):      # the daily 5-6 pm ET break too
+              cash = "RTH" in (state(-15), state(), state(15))
               print(max(0, int((180 if cash else 360) - ran)))   # ~45 Yahoo calls a run: faster risks its limits
           else:
-              # closed: hourly (GitHub's own hourly schedule skips hours, e.g. every 4-5 h on 2026-11-07), and
-              # exactly at the Sunday open when that is less than an hour away
-              sunday = (now + timedelta(days=(6 - d) % 7)).replace(hour=18, minute=1, second=0, microsecond=0)
-              until = (sunday - now).total_seconds()
-              print(int(until) if 0 < until < 3600 else max(0, int(3600 - ran)))
+              # closed, holidays and half days too (24 Dec 2026: by weekday and hour it built every 3 minutes after the 1 pm
+              # close, and would have all Christmas Day): hourly, and just after the futures reopen when that is sooner
+              # (GitHub's own hourly schedule skips hours, e.g. every 4-5 h on 2026-11-07)
+              left = max(0, int(3600 - ran))
+              opens = next((m for m in range(1, 61) if state(m) in ("RTH", "ETH")), None)
+              print(min(left, opens * 60 + 60) if opens else left)
           PY
           )
           echo "next run in ${wait}s"

@@ -46,6 +46,23 @@ class TestCalendar(unittest.TestCase):
         self.assertEqual((s(2026, 4, 2, 18, 30), s(2026, 4, 3, 10)), ("CLOSED", "HOLIDAY"))
         self.assertEqual(s(2027, 1, 3, 18, 30), "ETH")                                              # Sunday reopen
 
+    def test_when_each_options_quotes_are_this_mornings(self):
+        at = lambda d, h, m=0: datetime(2026, 12, d, h, m, tzinfo=mc.NY)
+        # SPX options overnight: from 8:15 PM ET; from the futures' reopen (6:00 PM) until then their quotes are the 5:00 PM ones
+        self.assertEqual([mc.gth_quotes(at(21, h, m)) for h, m in ((15, 0), (16, 30), (18, 0), (20, 14), (20, 15), (23, 0))],
+                         [False, True, False, False, True, True])                # 3:00 PM is the cash session, which needs no such word
+        self.assertTrue(mc.gth_quotes(at(22, 9, 20)))
+        self.assertFalse(mc.gth_quotes(at(27, 18, 30)))                          # a Sunday evening before 8:15 PM ET
+        self.assertFalse(mc.gth_quotes(at(26, 21)))                              # a Saturday
+        # QQQ and SPY options: this morning's from 7:30 ET to the bell, on a trading day only
+        self.assertEqual([mc.etf_quotes_from(at(24, h, m)) for h, m in ((7, 29), (7, 30), (9, 29), (9, 30))],
+                         [None, at(24, 7, 30), at(24, 7, 30), None])
+        self.assertIsNone(mc.etf_quotes_from(at(25, 8)))
+        # an AM-settled monthly stops trading the evening before; the weekly of the same day trades to its close
+        self.assertEqual(mc.option_trades_until(date(2026, 12, 18), "SPX"), at(17, 17))
+        self.assertEqual(mc.option_trades_until(date(2026, 12, 18), "SPXW"), at(18, 16))
+        self.assertEqual(mc.option_trades_until(date(2026, 12, 24), "SPXW"), at(24, 13))
+
     def test_dst_transitions(self):
         # 2026-03-08 spring forward. 09:35 EST = 14:35Z (Fri); 09:35 EDT = 13:35Z (Mon)
         self.assertEqual(mc.session_state(datetime(2026, 3, 6, 14, 35, tzinfo=U)), "RTH")

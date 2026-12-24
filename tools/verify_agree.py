@@ -97,6 +97,12 @@ def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: di
         for k in ("ZG", "CW", "PW"):
             if plan.get(k.lower()) is not None:
                 c.same(f"{m} plan {k} on the Cockpit", op.get(k), plan[k.lower()] * f + o, TICK / 2 + 0.01)
+        past = next((p for p in pastes.get("pastes") or [] if (p["session"], p["market"]) == (day, m)), None)
+        if past and past.get("ratio_of") == "plan":
+            c.same(f"{m} plan's futures ratio in the Alpha Ledger", past["ratio"], f, 1e-9)
+            for lv in past["levels"]:
+                if lv["name"] in ("ZG", "CW", "PW"):
+                    c.same(f"{m} Past levels {lv['name']}", lv["price"], op.get(lv["name"]), TICK + 0.01 if lv["name"] == "ZG" else 0.01)
         held = (r["summary"].get("extras") or {}).get("expected_move") or {}
         before_close = close is not None and datetime.fromisoformat(r["summary"]["asof"]) < close          # after it the move is the next session's
         if plan.get("em_def") == held.get("daily_def") and held.get("anchor_kind") == "last close" and before_close:
