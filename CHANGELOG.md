@@ -99,6 +99,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Bias: the button under the chart says "Latest" outside the session; a green "Live" stood there with the market shut (#399).
 - Levels, after the close: the expected move, high and low name the session and week they are for ("Mon", "next week"), where
   they said "today" over Monday's range; the Bias page's time-decay figure says "a day", which is what it measures (#399).
+- Live table: its key levels show the price only, around the price row; the percent away from a price that can be minutes old
+  is gone, as on the Cockpit (#400).
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

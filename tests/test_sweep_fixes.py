@@ -101,6 +101,10 @@ class Sweep20261122(unittest.TestCase):
     def test_nothing_is_cut_or_covered(self):
         self.assertIn("#planCard .head{padding-right:var(--sp-6)}", CSS)
         self.assertIn(".ld-list span{overflow-wrap:anywhere}", CSS)
+        # the level's price and its side of the price row, never how far away it is (owner, 24 Dec 2026)
+        row = JS.split('$("ldLevels").innerHTML = ', 1)[1].split("\n", 1)[0]
+        self.assertNotIn("/ ref", row)
+        self.assertIn("pxRow", row)
 
 
 
