@@ -30,11 +30,18 @@ from .weekly import VERSION as WEEKLY_VERSION, recap
 log = logging.getLogger("briefings")
 KEEP = 40                 # daily briefings kept; weekly recaps are kept for good
 WEEK_RETRY_S = 1800       # a recap waiting on prices tries again this often
+LEVELS_WAIT_S = 300       # a brief waits this long for the calculation that starts at its own time
 MIRROR_URL = "https://wsevwevx.github.io/intraq/data/briefings.json"      # the public copy ($GEXPRO_BRIEFINGS_MIRROR)
 
 
 def _default_dir() -> Path:
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "briefings"
+
+
+def before(ctx: dict, slot: datetime) -> bool:
+    """Whether a market's levels were calculated before the brief's own time. The calculation of 9:00:01 takes most of a
+    minute, so on 23 Dec 2026 the brief written at 9:00:33 had the levels of 8:31, from before the 8:30 news was traded."""
+    return any(m.get("price") and m.get("asof") and datetime.fromisoformat(m["asof"]) < slot for m in ctx.get("markets", []))
 
 
 class BriefingsComponent:
@@ -112,8 +119,10 @@ class BriefingsComponent:
                 if not isinstance(b, dict) or not b.get("kind") or not b.get("slot") or self._path(sid).exists():
                     continue
                 try:
-                    if schedule.slot_id(b["kind"], datetime.fromisoformat(b["slot"])) != sid:
+                    if schedule.slot_id(b["kind"], at := datetime.fromisoformat(b["slot"])) != sid:
                         continue                                   # only well-formed briefings
+                    if self.clock() - at < timedelta(seconds=2 * LEVELS_WAIT_S):
+                        continue                                   # this app is about to write its own
                 except (ValueError, TypeError):
                     continue
                 self._save(sid, b)
@@ -161,6 +170,9 @@ class BriefingsComponent:
                             continue
                         # no zero gamma is a result (no crossing near price, as on the backup), not a wait
                         log.info("briefing %s waiting for GEX levels", sid)
+                        continue
+                    if not rebuilt and (now - slot).total_seconds() < LEVELS_WAIT_S and before(ctx, slot):
+                        log.info("briefing %s waiting for the calculation of its own time", sid)
                         continue
                     try:
                         b = compose(kind, ctx, slot, session, record=self._record(), past=self.history(),

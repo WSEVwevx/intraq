@@ -204,7 +204,7 @@ class TestGrade(unittest.TestCase):
 class TestComponent(unittest.TestCase):
     def test_brief_is_frozen_and_graded_once_from_the_record(self):
         with tempfile.TemporaryDirectory() as tmp:
-            now = [SLOT + timedelta(minutes=1)]
+            now = [SLOT + timedelta(minutes=6)]
             rec = history(20)
             c = BriefingsComponent(context=lambda: ctx(), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now[0],
                                    record=lambda: rec)
@@ -229,7 +229,7 @@ class TestComponent(unittest.TestCase):
         # 2026-11-17 audit: the Track record grades NQ and ES separately (each needs its own index bar); a brief
         # graded as soon as one market had an outcome never got the other market's grades
         with tempfile.TemporaryDirectory() as tmp:
-            now = [SLOT + timedelta(minutes=1)]
+            now = [SLOT + timedelta(minutes=6)]
             rec = history(20) + history(20, market="ES")
             two = lambda: ctx(market(), market(market="ES", price=7000.0, zero_gamma=7100.0, call_wall=7200.0, put_wall=6900.0,
                                              abs_gamma=6950.0, em={"anchor": 7000.0, "daily": 80.0},
@@ -250,7 +250,7 @@ class TestComponent(unittest.TestCase):
         # 2026-11-17 audit: one unreadable line (a write cut off by a crash) made the whole score file read as empty,
         # so every brief was graded again and its rows appended a second time
         with tempfile.TemporaryDirectory() as tmp:
-            now = [SLOT + timedelta(minutes=1)]
+            now = [SLOT + timedelta(minutes=6)]
             rec = history(20)
             c = BriefingsComponent(context=lambda: ctx(), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now[0], record=lambda: rec)
             c.tick(weekly=False)
@@ -265,7 +265,7 @@ class TestComponent(unittest.TestCase):
 
     def test_a_corrected_close_regrades_the_brief_without_rewriting_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            now = [SLOT + timedelta(minutes=1)]
+            now = [SLOT + timedelta(minutes=6)]
             rec = history(20)
             c = BriefingsComponent(context=lambda: ctx(), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now[0], record=lambda: rec)
             c.tick(weekly=False)
