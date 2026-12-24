@@ -165,13 +165,17 @@ def own_implied(src: str, raw: dict, t: datetime, cl: list[datetime], got):
     if not got:
         return None
     fut = parse(raw[got[2]])
-    ts = [x for x in fut if x <= t.timestamp()]
-    if not ts:
+    seen = {x: p for x, p in fut.items() if x <= t.timestamp()}
+    if not seen or t.timestamp() - max(seen) > 1200:        # the bars stopped: the last trade the answer names
+        meta = json.loads(raw[got[2]])["chart"]["result"][0].get("meta") or {}
+        if meta.get("regularMarketPrice") and 0 <= t.timestamp() - meta.get("regularMarketTime", 0) <= 1200:
+            seen = {meta["regularMarketTime"]: meta["regularMarketPrice"]}
+    if not seen:
         return None
-    when = datetime.fromtimestamp(max(ts), timezone.utc)
+    when = datetime.fromtimestamp(max(seen), timezone.utc)
     if t - when > timedelta(minutes=20) or when < max(c for c in cl if c <= t):
         return None
-    return fut[max(ts)] / got[0]
+    return seen[max(seen)] / got[0]
 
 
 def recount(raw: dict) -> list[str]:

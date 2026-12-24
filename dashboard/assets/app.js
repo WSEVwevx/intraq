@@ -96,8 +96,8 @@ try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[328,0,595,595,125,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[329,596,706,301,394,52,720,312,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52]},
-  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[465,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286],trackView:[464,760,487,266,320,71,712,394,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[410,449,113,138],quantView:[290,404,272,516,455,44,44,71]}};
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[318,0,595,595,125,144,369,332,332],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[329,596,706,301,394,52,720,312,395,322],backtestView:[239,262,618,618,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[378,260,121,110],quantView:[188,253,192,327,428,52,52,52]},
+  narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[493,0,429,614,166,164,371,234,324],screenerView:[285,364,208,689],biasView:[314,630,474,286],trackView:[464,760,487,266,320,71,712,394,360,324],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[410,449,113,138],quantView:[290,404,272,516,455,44,44,71]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1940,7 +1940,7 @@ const HELP = {
   settings: {title: "Settings", tldr: "Alerts, the look of the whole site and the theme, saved in this browser.",
     body: "Alerts: a level alert uses the levels frozen at the 9:30 AM open (outside the session, the latest ones) and the newest price INTRAQ has: about a minute old in the session, 10 minutes outside it. Reached means within 5% of the expected move, or crossed; each level is reported once a session. Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.", isnt: "A model of dealer hedging, not advice.",
-    body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC's file for each session, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol, QQQ and SPY options on their own quotes (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. An IV with neither is held: hover a band for the share of gamma held. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen today (from the saved snapshots, so a restart keeps it). "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. <b>↑ or ↓</b>: the whole band lies above or below its level. Open interest near the price usually grows a lot during a session (options expiring that day, within half a σ of the price: 7 to 14 times, the medians of 15 sessions, 1 to 22 Dec 2026), today's shows only tomorrow, and the draws include that growth: the level may lag. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. <b>thin</b>: a C or P level with under 5% of the first expiry's strongest one behind it; expect it to jump. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is the newest one on hand, with its source and time: in the session, the index price the levels were calculated at, in futures prices; otherwise Yahoo's delayed futures candle or quote. The chart draws the delayed candles. Levels are in futures prices with the mapping frozen at the open.</p>`,
+    body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC's file for each session, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol, QQQ and SPY options on their own quotes (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. An IV with neither is held: hover a band for the share of gamma held. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen today (from the saved snapshots, so a restart keeps it). "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. <b>↑ or ↓</b>: the whole band lies above or below its level. Open interest near the price usually grows a lot during a session (options expiring that day, within half a σ of the price: 7 to 14 times, the medians of 15 sessions, 1 to 22 Dec 2026), today's shows only tomorrow, and the draws include that growth: the level may lag. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Next level below / above</b>: the closest level on each side of the price and how many points away it is, then the one after it. The map between them runs from low to high: the pale band is today's expected range, the dark line what has traded since the futures session began (delayed 1-minute bars), each tick a level, the tall line the price. A price within 1% of the expected move of a level is <b>at</b> it, and the next one counts. Zero-gamma crossings compare the price with each saved snapshot's own zero gamma: the last 1-minute close before the snapshot, against that snapshot's level.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. <b>thin</b>: a C or P level with under 5% of the first expiry's strongest one behind it; expect it to jump. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is the newest one on hand, with its source and time: in the session, the index price the levels were calculated at, in futures prices; otherwise Yahoo's delayed futures candle or quote. The chart draws the delayed candles. Levels are in futures prices with the mapping frozen at the open.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
   clock: {title: "Charm clock", tldr: "Today's options repriced at later times in the session: where zero gamma, the walls and the levels' gamma would be if only time passed.", isnt: "A model, not a forecast: price, IV and positions all change during the day.",
     body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' hedge flow per hour from time passing alone, in dollars of the index: + is demand (their purchases), − is supply (their sales), the opposite of their delta change. The same sign as the charm flow on Levels and the Bias page. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
@@ -3466,11 +3466,15 @@ function hmHeld(times, cols){
 }
 // the futures VWAP from each session start (the 6:00 PM ET reopen, or the first bar after an hour's break): the running
 // sum of typical price x volume over the running volume. A session's first bar is a break in the line, not a jump
-// from the last session's value; bars before the session's first traded volume have no VWAP yet
+// from the last session's value; bars before the session's first traded volume have no VWAP yet. The chart library draws
+// straight across a bar without a value, so the segment that leaves the last one before the break is transparent
 function hmVwap(candles, starts){
   const out = [], st = new Set(starts); let pv = 0, vol = 0;
   candles.forEach((c, i) => {
-    if(st.has(i)){ pv = 0; vol = 0; if(i > 0){ out.push({time: c[0]}); } }
+    if(st.has(i)){
+      pv = 0; vol = 0;
+      if(i > 0){ const last = out.findLast(o => o.value != null); if(last) last.color = "transparent"; out.push({time: c[0]}); }
+    }
     const v = c[5] || 0;
     pv += (c[2] + c[3] + c[4]) / 3 * v; vol += v;
     if(vol > 0 && !(st.has(i) && i > 0)) out.push({time: c[0], value: Math.round(pv / vol * 100) / 100});
@@ -4471,9 +4475,9 @@ function ckPhase(nowMs, cal, asofIso){
   const ph = sessionPhase(new Date(nowMs), cal), old = oldDay(asofIso, nowMs), s = ph.session, at = x => tmET(Date.parse(x));
   if(ph.phase === "no cash session today") return {key: "closed", label: `Market closed today · next open ${ph.next ? dayName(ph.next.date) + " " + etTime(ph.next.open) + " ET" : "unavailable"}`, old, plan: "last"};
   if(!s) return {key: "unknown", label: "Session times unavailable", old, plan: "last"};
-  if(ph.phase === "before the open") return {key: "pre", label: `Pre-open · the plan freezes at ${at(s.open)} ET`, old, plan: "pre", open: s.open, close: s.close, roll: s.roll_week};
-  if(ph.phase === "cash session") return {key: "rth", label: `Cash session · until ${at(s.close)} ET`, old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
-  return {key: "post", label: "After the close: today in review", old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
+  if(ph.phase === "before the open") return {key: "pre", label: `Pre-open · the plan freezes at ${at(s.open)} ET`, old, plan: "pre", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
+  if(ph.phase === "cash session") return {key: "rth", label: `Cash session · until ${at(s.close)} ET`, old, plan: "frozen", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
+  return {key: "post", label: "After the close: today in review", old, plan: "frozen", open: s.open, close: s.close, early: s.early ? at(s.close) : null, roll: s.roll_week};
 }
 // a time on another New York day than today carries its day ("Fri 5:00 PM"; "Dec 4 5:00 PM" beyond six days): on a
 // Sunday, Friday's last candle read as a bare "5:00 PM", later today (site sweep, 13 Dec 2026)
@@ -4897,11 +4901,13 @@ function ckRender(){
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
   let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, kept);
+  const every = rows;                                     // focus shows three rows, but the next level each way comes from all of them
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
-  // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the regime line and the σ strip
-  // from the current futures session's start, found in the candles (hmSessions), not a fixed time
+  // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the room to the next level
+  // each way. The session's trading and zero-gamma crossings count from the current futures session's start, found in the
+  // candles (hmSessions), not a fixed time
   const ok = ckView && ckView._key === market && ckView.candles.length, wait = !(ckHm && ckHm._key === market) && ckHmBad !== market;
   // a replayed view needs only its bar times and session starts here (the chart draws the whole day under a curtain)
   if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); ckView._starts = hmSessions(ckView._times).starts; } }
@@ -4912,10 +4918,10 @@ function ckRender(){
     <div class="ck-ro"><span class="eyebrow">To zero gamma</span><b class="ck-big">${ckZgText(sz)}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)}` : "unavailable: no price"}</span></div>
     ${ckRangeHtml(k)}
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
-    <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
+    <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.early && ph.key !== "post" ? `<span class="ck-tag c-warn">Early close today, ${esc(ph.early)} ET</span>` : ""}${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
-    <div class="ck-wide"><span class="eyebrow">To zero gamma${from != null ? ` since ${esc(tmET(from * 1000))} ET` : ""}</span>${ckLineSvg(line, wait)}</div>
-    <div class="ck-wide">${ckStrip(rows, k)}</div>`;
+    ${ckRoomHtml(every, k, line, from, wait)}`;
+  ckRoomFill();
   // the field ladder
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
   const gAt = p => col && ckView.factor ? col.v[Math.round(((p - ckView.offset) / ckView.factor - col.base) / col.w)] ?? 0 : 0;
@@ -4992,26 +4998,65 @@ function ckRender(){
     ckBandStripe(bands, rows);
   }
 }
-function ckLineSvg(line, loading){
-  if(loading) return `<div class="ck-line" role="status"><span class="ck-tag">loading the 1-minute bars</span></div>`;
-  if(line.length < 2) return `<div class="expl">Unavailable: fewer than two snapshots with a candle since the session start.</div>`;
-  const W = 1000, H = 40, t0 = line[0][0], t1 = line[line.length - 1][0], mx = Math.max(1, ...line.map(x => Math.abs(x[1])));
-  const X = t => ((t - t0) / Math.max(1, t1 - t0) * W).toFixed(1), Y = s => (H / 2 - s / mx * (H / 2 - 3)).toFixed(1);
-  const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0);
-  const last = line[line.length - 1];
-  return `<svg class="ck-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="σ to zero gamma from ${esc(ckSg(line[0][1], 2))} to ${esc(ckSg(last[1], 2))}σ, ${line.length} snapshots, ${flips.length} crossing${flips.length === 1 ? "" : "s"}">
-    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="zero"/>${flips.map(x => `<line x1="${X(x[0])}" x2="${X(x[0])}" y1="0" y2="${H}" class="flip"/>`).join("")}
-    <polyline points="${line.map(x => X(x[0]) + "," + Y(x[1])).join(" ")}" class="${last[1] >= 0 ? "pos" : "neg"}"/></svg>
-    <span class="ck-tag">${line.length} snapshots · now ${ckSg(last[1], 2)}σ · ${flips.length ? `crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET` : "no crossing"} · ±${num(mx, 1)}σ scale</span>`;
+// the room from here: the next level each way with its distance, and a price map of today. A price within the first-touch
+// distance of a level is at it, so the next one each way counts. The map spans today's expected range (one move each way
+// of the price without one), what has traded and the next levels within two moves
+function ckRoom(rows, price, sigma, range, traded){
+  const tol = CK_TOUCH * sigma, lv = rows.filter(r => r.pts != null).sort((a, b) => a.p - b.p);
+  const up = lv.filter(r => r.pts > tol), dn = lv.filter(r => r.pts < -tol).reverse(), at = lv.filter(r => Math.abs(r.pts) <= tol);
+  const xs = [price, ...(range || [price - sigma, price + sigma]), ...(traded || []), ...[up[0], dn[0]].filter(r => r && Math.abs(r.pts) <= CK_FAR * sigma).map(r => r.p)];
+  const lo = Math.min(...xs), hi = Math.max(...xs), m = (hi - lo) * 0.03;
+  return {up, dn, at, lo: lo - m, hi: hi + m, marks: lv.filter(r => r.p >= lo && r.p <= hi)};
 }
-function ckStrip(rows, k){
-  if(k.price == null || !k.sigma) return `<div class="expl">σ strip unavailable: no price yet.</div>`;
-  const W = 1000, X = s => ((s + 3) / 6 * W).toFixed(1), shown = rows.filter(r => Math.abs(r.sig) <= 3);
-  return `<svg class="ck-strip" viewBox="0 0 ${W} 34" preserveAspectRatio="none" role="img" aria-label="Levels within ±3σ of the price">
-    ${[-3, -2, -1, 1, 2, 3].map(s => `<line x1="${X(s)}" x2="${X(s)}" y1="26" y2="34" class="tick"/>`).join("")}
-    ${shown.map(r => `<line x1="${X(r.sig)}" x2="${X(r.sig)}" y1="4" y2="34" class="lv ${r.names.some(n => /^(C|CW)/.test(n)) ? "pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "neg" : "zg"}"/>`).join("")}
-    <line x1="${X(0)}" x2="${X(0)}" y1="0" y2="34" class="px"/></svg>
-    <div class="ck-strip-lab">${shown.map(r => `<span>${esc(r.name)} <b>${ckSg(r.sig, 2)}σ</b></span>`).join("")}<span class="ck-tag">−3σ … +3σ around ${esc(market)} ${num(k.price, 0)} · ${rows.length - shown.length} beyond</span></div>`;
+// where each level's name goes on a map `width` pixels wide: over the bar, else under it (always when the price's line at
+// pxX would cross it), else it joins the nearest name before it. marks come lowest price first; [{x (px, the middle), row, rows}]
+function ckPlace(marks, lo, hi, width, wide, pxX){
+  const out = [], end = [-1e9, -1e9], last = [null, null];
+  for(const r of marks){
+    const w = wide(r), x = Math.min(width - w / 2, Math.max(w / 2, (r.p - lo) / (hi - lo) * width));
+    const row = x - w / 2 >= end[0] && !(Math.abs(x - pxX) < w / 2) ? 0 : x - w / 2 >= end[1] ? 1 : -1;
+    if(row < 0){                                          // the joined name is wider: it moves right and pushes the next one on
+      const o = !last[0] || last[1] && last[1].x > last[0].x ? last[1] : last[0]; o.rows.push(r);
+      const j = wide({name: o.rows.map(q => q.name).join(" · "), p: r.p});
+      o.x = Math.max(o.left + j / 2, Math.min(width - j / 2, Math.max(o.x, j / 2))); end[o.row] = o.x + j / 2; continue; }
+    out.push(last[row] = {x, row, rows: [r], left: Math.max(0, end[row])}); end[row] = x + w / 2;
+  }
+  return out;
+}
+const ckNames = r => r.names.map(n => `<b class="${/^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : ""}">${esc(n)}</b>`).join(" · ");
+let ckRoomNow = null;
+function ckRoomHtml(rows, k, line, from, loading){
+  ckRoomNow = null;
+  if(k.price == null || !k.sigma) return `<div class="ck-wide expl">Room to the next level unavailable: ${k.price == null ? "no price yet" : "no expected move in this calculation"}.</div>`;
+  const em = k.M && (k.M.extras || {}).expected_move || {}, c = ckReplay == null ? em.anchor_fut ?? em.anchor : null, range = c != null ? [c - k.sigma, c + k.sigma] : null;
+  const cs = from != null && !loading ? ckView.candles.filter(x => x[0] >= from) : [];
+  const traded = cs.length ? [Math.min(...cs.map(x => x[3])), Math.max(...cs.map(x => x[2]))] : null;
+  const m = ckRoomNow = {...ckRoom(rows, k.price, k.sigma, range, traded), price: k.price, range, traded};
+  const side = (xs, word) => { const [a, b] = xs;
+    return `<div class="ck-ro ck-side ${word}"><span class="eyebrow">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? `${ckSg(a.pts, Math.abs(a.pts) < 1 ? 1 : 0)} pts` : "none"}</b><span class="ck-tag">${
+      a ? `${ckNames(a)} ${num(a.p, 0)}` : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${ckSg(b.pts, 0)} · ${ckNames(b)}</span>` : ""}</div>`; };
+  const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
+  const say = [range ? `<span><i class="sw ck-sw-em"></i>expected range ${num(range[0], 0)}–${num(range[1], 0)}</span>` : "",
+    loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",
+    loading ? "" : line.length < 2 ? "<span>zero-gamma crossings unavailable: fewer than two readings</span>"
+      : `<span>${flips.length ? `crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET` : "zero gamma not crossed"} (${line.length} readings)</span>`];
+  const tell = r => r ? `${r.name} ${num(r.p, 0)}, ${num(Math.abs(r.pts), 0)} points away` : "none";
+  return `<div class="ck-wide ck-room">${side(m.dn, "below")}<div class="ck-mapw"><div class="ck-map" id="ckMap" role="img" aria-label="${esc(`${market} ${num(k.price, 0)}. Next level above: ${tell(m.up[0])}. Next level below: ${tell(m.dn[0])}.`)}"></div><div class="ck-tag ck-say">${say.join("")}</div></div>${side(m.up, "above")}</div>`;
+}
+// the map is drawn at its real width, so its names never overlap
+function ckRoomFill(){
+  const el = $("ckMap"), m = ckRoomNow;
+  if(!el || !m) return;
+  const W = el.clientWidth || 800, X = p => ((p - m.lo) / (m.hi - m.lo) * 100).toFixed(2) + "%", w = (a, b) => ((b - a) / (m.hi - m.lo) * 100).toFixed(2) + "%";
+  const fs = parseFloat(getComputedStyle(el).fontSize) || 11, wide = r => Math.max(r.name.length, num(r.p, 0).length) * fs * 0.66 + 10;
+  const tone = r => r.names.some(n => /^C/.test(n)) ? "pos" : r.names.some(n => /^P/.test(n)) ? "neg" : "zg";
+  const px = `${market} ${num(m.price, 0)}${m.at.length ? ` · at ${m.at.map(r => r.name).join(" · ")}` : ""}`, half = px.length * fs * 0.33 + 4;
+  const pxX = Math.min(W - half, Math.max(half, (m.price - m.lo) / (m.hi - m.lo) * W));
+  el.innerHTML = `<i class="bed"></i>${m.range ? `<i class="em" style="left:${X(m.range[0])};width:${w(...m.range)}"></i>` : ""}${m.traded ? `<i class="tr" style="left:${X(m.traded[0])};width:${w(...m.traded)}"></i>` : ""}`
+    + m.marks.map(r => `<i class="lv ${tone(r)}" style="left:${X(r.p)}"></i>`).join("")
+    + ckPlace(m.marks, m.lo, m.hi, W, wide, (m.price - m.lo) / (m.hi - m.lo) * W).map(o => { const a = o.rows[0], b = o.rows[o.rows.length - 1];
+      return `<span class="nm r${o.row}" style="left:${o.x.toFixed(1)}px">${o.rows.map(ckNames).join(" · ")}<br>${num(a.p, 0)}${b !== a ? "–" + num(b.p, 0) : ""}</span>`; }).join("")
+    + `<i class="px" style="left:${X(m.price)}"></i><span class="pn" style="left:${pxX.toFixed(1)}px">${esc(px)}</span>`;
 }
 
 // ---------- glossary: every term the site and the indicator use, searchable, by topic or A to Z
