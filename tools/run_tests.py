@@ -18,7 +18,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRST = ("test_browser", "test_hard_days", "test_verify_smile", "test_verify_bands", "test_gex_invariants", "test_catchup", "test_cloud_workflow")
+FIRST = ("test_browser", "test_hard_days", "test_verify_smile", "test_verify_bands", "test_gex_invariants", "test_catchup",
+         "test_cloud_workflow")                  # the longest, so none is left running alone at the end
+ALONE = ("test_performance",)            # it times the engine: anything beside it would make the engine look slow
 RAN = re.compile(r"^Ran (\d+) tests? in", re.M)
 
 
@@ -53,8 +55,9 @@ def main(argv: list[str] | None = None, tests: Path = ROOT / "tests") -> int:
         print("no such test file: " + ", ".join(unknown) if unknown else f"no test files in {tests}")
         return 1
     t0 = time.time()
+    done = [run_file(m, tests) for m in mods if m in ALONE]
     with ThreadPoolExecutor(max(1, a.j)) as ex:
-        done = list(ex.map(lambda m: run_file(m, tests), mods))
+        done += ex.map(lambda m: run_file(m, tests), [m for m in mods if m not in ALONE])
     bad = [d for d in done if not d[2]]
     for module, _, _, out, _ in bad:
         print(f"{'=' * 30} {module}\n{out[-6000:]}")

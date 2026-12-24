@@ -3,8 +3,10 @@ import contextlib
 import importlib.util
 import io
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("run_tests", ROOT / "tools" / "run_tests.py")
@@ -42,6 +44,22 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.go(two, "a")[0], 0)
         self.assertEqual(self.go(two, "tests/test_a.py")[0], 0)
         self.assertEqual(self.go(two, "a", "c")[0], 1)
+
+    def test_the_speed_test_runs_with_nothing_beside_it(self):
+        busy, seen = [], {}
+
+        def run(m, tests):
+            busy.append(m)
+            time.sleep(0.05)
+            seen[m] = list(busy)
+            busy.remove(m)
+            return m, 1, True, "", 0.0
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R, "run_file", run), contextlib.redirect_stdout(io.StringIO()):
+            for n in ("a", "b", "c", "performance"):
+                (Path(d) / f"test_{n}.py").write_text("", encoding="utf-8")
+            self.assertEqual(R.main(["-j", "4"], Path(d)), 0)
+        self.assertEqual(seen["test_performance"], ["test_performance"])
+        self.assertEqual(len(seen), 4)
 
     def test_nothing_to_run_is_not_a_pass(self):
         self.assertEqual(self.go({})[0], 1)
