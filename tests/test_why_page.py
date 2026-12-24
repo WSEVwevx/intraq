@@ -74,7 +74,7 @@ class WhyText(unittest.TestCase):
             (wall("CW", 28000.0, 28050.0, part(ch=8e8), part(ch=-2e8), exp0=["2026-12-24", "2026-12-28"]), "Thu, Dec 24's options expired"),
             ({"what": "flip", "frm": 1.0, "to": 2.0, "why": {"kind": "expiry", "was": "2026-12-24", "now": "2026-12-28"}}, "Thu, Dec 24's options expired"),
             ({"what": "CW", "frm": 28000.0, "to": 28100.0, "via": 28050.0, "why": None}, "in two steps, through 28,050"),
-            ({"what": "CW", "frm": 28000.0, "to": 28100.0, "why": None}, "reason not saved"),
+            ({"what": "CW", "frm": 28000.0, "to": 28100.0, "why": None}, ""),
             ({"what": "CW", "frm": 28000.0, "to": 28100.0, "why": {"unavailable": "the chain was not kept"}}, "reason unavailable"),
             ({"what": "ZG", "frm": 27400.0, "to": 27380.0, "why": {"kind": "crossing", "px": [27800.0, 27801.0], "oi": 0.0, "price": 1.0, "etf": 0.0, "iv_time": -21.0}},
              "IV and time"),
@@ -88,7 +88,7 @@ class WhyText(unittest.TestCase):
         src = "\n".join(["const esc = x => x, market = 'NQ';", cut(r"\nfunction chgSteps\(S, nm\)\{\n.*?\n\}\n"),
                          "console.log(JSON.stringify([chgSteps({ratio_steps: {P1: 1, PW: 24}}, {PW: 'Put wall'}), chgSteps({}, {}), chgSteps(null, {})]));"])
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertIn("Left out: 25 one-strike steps (Put wall 24, P1 1). The QQQ ratio alone", got[0])
+        self.assertIn("Left out: 25 one-strike steps (Put wall 24, P1 1).<span class=\"note\"> The QQQ ratio alone", got[0])
         self.assertEqual(got[1:], ["", ""])
 
     def test_a_band_to_one_side_of_its_level_says_so(self):

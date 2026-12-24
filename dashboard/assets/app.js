@@ -4457,7 +4457,7 @@ function renderPlan(w){
 // the changes left out of the list: the ETF ratio alone put the same contracts at the next index strike (session.ratio_step)
 function chgSteps(S, nm){
   const n = Object.entries(S && S.ratio_steps || {}).sort((a, b) => b[1] - a[1]), tot = n.reduce((a, x) => a + x[1], 0), etf = market === "NQ" ? "QQQ" : "SPY";
-  return tot ? `<div class="chg-why-na">Left out: ${tot} one-strike step${tot === 1 ? "" : "s"} (${n.map(([k, x]) => `${esc(nm[k] || k)} ${x}`).join(", ")}). The ${etf} ratio alone put the same contracts at the next index strike; positions, price and vol did not move the level.</div>` : "";
+  return tot ? `<div class="chg-why-na">Left out: ${tot} one-strike step${tot === 1 ? "" : "s"} (${n.map(([k, x]) => `${esc(nm[k] || k)} ${x}`).join(", ")}).<span class="note"> The ${etf} ratio alone put the same contracts at the next index strike; positions, price and vol did not move the level.</span></div>` : "";
 }
 
 // why a level moved (gexsys/why.py): one change split into open interest, price, the ETF conversion, contracts in or out,
@@ -4499,7 +4499,7 @@ function whyCross(c){
 function whyShort(c){
   const w = c.why, K = ["oi", "price", "etf", "chain", "iv_time"];
   if(c.what === "regime") return "";
-  if(!w) return c.via != null ? `in two steps, through ${num(c.via, 0)}` : "reason not saved";
+  if(!w) return c.via != null ? `in two steps, through ${num(c.via, 0)}` : "";
   if(w.kind === "expiry") return `${dayName(w.was)}'s options expired`;
   if(w.unavailable) return /first expiry changed/.test(w.unavailable) ? "the first expiry ended" : "reason unavailable";      // as saved before 25 Dec 2026
   if(whyCross(c)) return whyCross(c);
@@ -4872,6 +4872,7 @@ function ckChanges(S){
   return at.map(g => { const say = g.map(c => c.one ? "one reading, not confirmed" : whyShort(c));
     return `<div class="ck-cg"><span class="ck-ct m">${esc(tmET(Date.parse(g[0].t)))}</span><div>${g.map((c, i) => row(c)       // moves in a row for the same reason say it once
       + (say[i] && say[i + 1] !== say[i] || c.n > 1 ? `<span class="ck-cw">${say[i + 1] !== say[i] ? esc(say[i]) : ""}${chgTimes(c)}</span>` : "") + "</div>").join("")}</div></div>`; }).join("")
+    + (ch.some(c => !whyShort(c)) ? `<div class="chg-why-na">No reason beside a move: none was saved with it.</div>` : "")
     + (at.length ? "" : `<div class="expl">No level has moved and held for two readings since the session start.</div>`)
     + chgSteps(S, nm);
 }
@@ -5152,7 +5153,8 @@ function ckRender(){
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
-      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `as of ${asof} ET${ph.old ? ` (${ph.old})` : ph.key === "pre" ? "" : ` · ${tNote}, delayed bars`}`;
+      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `as of ${asof} ET${ph.old ? ` (${ph.old})` : ph.key === "pre" || /^first touches of/.test(tNote) ? "" : ` · ${tNote}`}`;
+  $("ckLadSub").title = ckReplay == null && ph.key !== "pre" ? `${tNote}, from delayed 1-minute bars` : "";
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);
@@ -5283,11 +5285,11 @@ function ckRoomHtml(rows, k, line, from, loading){
     return `<div class="ck-ro ck-side ${word}"><span class="eyebrow">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? num(a.p, 0) : "none"}</b><span class="ck-tag">${
       a ? ckNames(a) : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${num(b.p, 0)} · ${ckNames(b)}</span>` : ""}</div>`; };
   const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
-  const say = [m.field.max > 0 ? `<span><i class="sw ck-sw-f"></i>modeled gamma by price, ${esc(tmET(m.field.t * 1000))} ET</span>` : "",
-    range ? `<span><i class="sw ck-sw-em"></i>expected range ${num(range[0], 0)}–${num(range[1], 0)}</span>` : "",
+  const say = [m.field.max > 0 ? `<span><i class="sw ck-sw-f"></i>modeled gamma</span>` : "",
+    range ? `<span><i class="sw ck-sw-em"></i>expected range</span>` : "",
     loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}${hole}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",
     loading ? "" : line.length < 2 ? "<span>zero-gamma crossings unavailable: fewer than two readings</span>"
-      : `<span>${flips.length ? `crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET` : "zero gamma not crossed"} (${line.length} readings)</span>`];
+      : flips.length ? `<span title="${line.length} readings">crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET</span>` : ""];
   const tell = r => r ? `${r.name} ${num(r.p, 0)}` : "none";
   return `<div class="ck-wide ck-room">${side(m.dn, "below")}<div class="ck-mapw"><div class="ck-map" id="ckMap" role="img" aria-label="${esc(`${market} ${num(k.price, 0)}. Next level above: ${tell(m.up[0])}. Next level below: ${tell(m.dn[0])}.`)}"></div><div class="ck-tag ck-say">${say.join("")}</div></div>${side(m.up, "above")}</div>`;
 }
