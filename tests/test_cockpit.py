@@ -211,18 +211,21 @@ class RoomToTheNextLevel(unittest.TestCase):
         self.assertLess(r["lo"], 80)
 
     def test_names_never_overlap_each_other_or_the_price(self):
-        rnd = random.Random(5)
-        for _ in range(60):
+        rnd, cases = random.Random(5), []
+        for _ in range(400):
             ps = sorted(rnd.uniform(0, 100) for _ in range(rnd.randint(1, 9)))
-            px, W = rnd.uniform(0, 100), rnd.choice([300, 640, 1150])
-            marks = [{"name": f"L{i}", "p": p} for i, p in enumerate(ps)]
-            out = room(f"ckPlace({json.dumps(marks)}, 0, 100, {W}, () => 60, {px / 100 * W})")
+            cases.append([[{"name": f"L{i}", "p": p} for i, p in enumerate(ps)], rnd.choice([300, 640, 1150]), rnd.uniform(0, 100)])
+        got = room(f"{json.dumps(cases)}.map(([m, W, px]) => ckPlace(m, 0, 100, W, r => 30 + 10 * r.name.length, px / 100 * W))")
+        for (marks, W, px), out in zip(cases, got):
             self.assertEqual(sorted(m["name"] for o in out for m in o["rows"]), sorted(m["name"] for m in marks))     # none lost
             for row in (0, 1):
-                xs = [o["x"] for o in out if o["row"] == row]
-                self.assertTrue(all(b - a >= 60 - 1e-6 for a, b in zip(xs, xs[1:])), (ps, W))
-                self.assertTrue(all(30 - 1e-6 <= x <= W - 30 + 1e-6 for x in xs))
-            self.assertTrue(all(abs(o["x"] - px / 100 * W) >= 30 - 1e-6 for o in out if o["row"] == 0))
+                box = [(o["x"], (30 + 10 * len(" · ".join(m["name"] for m in o["rows"]))) / 2) for o in out if o["row"] == row]
+                self.assertTrue(all(b - bw >= a + aw - 1e-6 for (a, aw), (b, bw) in zip(box, box[1:])), (marks, W, box))
+                self.assertTrue(all(x - w >= -1e-6 for x, w in box))
+                if W > 300:                                                                    # nine names cannot fit 300 px in two rows
+                    self.assertTrue(all(x + w <= W + 1e-6 for x, w in box), (marks, W, box))
+            alone = [o for o in out if o["row"] == 0 and len(o["rows"]) == 1]
+            self.assertTrue(all(abs(o["x"] - px / 100 * W) >= 25 - 1e-6 for o in alone), (marks, W, px, out))
 
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(rows, k, line, from, wait)}`;", CK)

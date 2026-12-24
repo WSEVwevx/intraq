@@ -5009,8 +5009,11 @@ function ckPlace(marks, lo, hi, width, wide, pxX){
   for(const r of marks){
     const w = wide(r), x = Math.min(width - w / 2, Math.max(w / 2, (r.p - lo) / (hi - lo) * width));
     const row = x - w / 2 >= end[0] && !(Math.abs(x - pxX) < w / 2) ? 0 : x - w / 2 >= end[1] ? 1 : -1;
-    if(row < 0){ const o = !last[0] || last[1] && last[1].x > last[0].x ? last[1] : last[0]; o.rows.push(r); continue; }
-    out.push(last[row] = {x, row, rows: [r]}); end[row] = x + w / 2;
+    if(row < 0){                                          // the joined name is wider: it moves right and pushes the next one on
+      const o = !last[0] || last[1] && last[1].x > last[0].x ? last[1] : last[0]; o.rows.push(r);
+      const j = wide({name: o.rows.map(q => q.name).join(" · "), p: r.p});
+      o.x = Math.max(o.left + j / 2, Math.min(width - j / 2, Math.max(o.x, j / 2))); end[o.row] = o.x + j / 2; continue; }
+    out.push(last[row] = {x, row, rows: [r], left: Math.max(0, end[row])}); end[row] = x + w / 2;
   }
   return out;
 }
