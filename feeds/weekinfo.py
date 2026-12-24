@@ -2,7 +2,8 @@
 
   closes     Yahoo Finance spark: daily closes for every index member, 20 symbols a request
   earnings   Nasdaq.com's earnings calendar for a past day: who reported, and the surprise against estimates
-  economy    Nasdaq.com's economic calendar for a past day: actual vs consensus
+  economy    Nasdaq.com's economic calendar for a past day: actual vs consensus. This PC never asks Nasdaq.com: from_results()
+             takes the same week from the releases GitHub's servers matched (feeds/results.py), which the News page shows
   headlines  Google News RSS, limited to the days around one session
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from . import hostswitch
+from . import hostswitch, results
 from .drivers import HONEST
 
 log = logging.getLogger("feeds.weekinfo")
@@ -142,6 +143,24 @@ def economy(start: date, end: date) -> list:
         log.warning("economic calendar: %d of %d fixed-weekday releases on another day, left out", off, fits + off)
         return []
     return out
+
+
+def from_results(items: Optional[list], start: date, end: date) -> tuple:
+    """(economy()'s rows, the big releases without a result) for start to end, from feeds/results.py's view of the week."""
+    out, missing = [], []
+    for r in items or []:
+        day = datetime.fromisoformat(r["time"]).astimezone(NY).date()
+        names = results.ALIASES.get(" ".join(r["title"].lower().split()))
+        low = names[0] if names else r["title"].lower()
+        rank = next((i for i, k in enumerate(BIG_DATA) if k in low), None)
+        if not start <= day <= end or rank is None or any(k in low for k in NOT_DATA):
+            continue
+        title = "Fed Interest Rate" if "interest rate" in low else r["title"]
+        if r.get("status") == "matched" and r.get("actual"):
+            out.append({"date": day.isoformat(), "title": title, "rank": rank, "actual": r["actual"], "consensus": r.get("forecast") or ""})
+        else:
+            missing.append(title)
+    return out, missing
 
 
 def parse_news(raw: bytes, day: str, limit: int) -> list:
