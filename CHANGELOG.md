@@ -6,6 +6,22 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- NQ's levels between 7:30 and 9:30 AM ET, and the plan made from them, read this morning's QQQ options at this morning's QQQ price. Tradier's own QQQ price
+  is still the evening's then, so the options' volatility came out wrong or not at all: on 24 Dec the 9:20 AM ET put wall was 27,360 where it is 27,770 (27,760
+  after the open), and the 0DTE flip 27,750 instead of 27,696 (27,703 after the open). ES uses SPY the same way and gains the same. (#403)
+- ES between 6:00 and 8:15 PM ET follows the future. SPX options are not quoted anew until 8:15, and until now the 5:00 PM quotes were shown as the price now,
+  up to 20 points off. On a monthly expiry morning ES's price no longer comes from the SPX options that stopped trading the evening before (10 points low on
+  18 Dec, 9:20 AM ET). (#403)
+- Alpha Ledger: from Monday 28 Dec a session's levels are read on the future at the ratio frozen with its 9:30 plan, the one the Cockpit and the paste use. The
+  grading took a later ratio, up to a few NQ points off. Days already graded and the registered studies stay as they are. (#403)
+- Alpha Ledger: from 28 Dec the expected range is graded around the last cash close, where the Cockpit, the paste and Quant draw it, no longer around the
+  9:20 AM ET price. On 24 Dec NQ's high passed the range shown (28,055) and the record said the day stayed inside. (#403)
+- A morning this PC is off counts in the three registered studies again. The cloud's grade of such a day has another expected move (190 NQ points for 246), and
+  once filed here the day was left out for good. This PC now makes the plan itself from the same sealed 9:20 AM capture. (#403)
+- Quant: the Level odds from a plan use the part of its move that is still ahead. The expected move now runs from close to close, and with all of it a level one
+  move away read 32% where 2,006 sessions since 2019 touched it 18 to 20% of the time. Levels through the day had the same error (model 41%, touched 26%). (#403)
+- Data health says when a QQQ or SPY answer from Tradier arrives cut short (by replay, half of SPY's chain moved ES's zero gamma 11 points without a word), and
+  when an answer could not be saved on this PC. (#403)
 - The nightly trade record keeps the day's most traded contracts. Tradier refuses an answer of more than about 88,000 trades, so every night the app gave
   up on exactly those (4 contracts and 17% of the volume on 24 Dec, 26% on 21 Dec) while Data health said all was well. They are now fetched in parts, and
   lost trades show in Data health with their share of the day's volume. 18 to 23 Dec cannot be repaired: Tradier drops a contract the day after it expires. (#402)

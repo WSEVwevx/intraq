@@ -54,15 +54,16 @@ TOL_STRENGTH = 0.01                                  # the regime vote's strengt
 # the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. (21 Dec 2026: the after-close
 # NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
 # parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change. (24 Dec 2026: the
-# reference price's rules of 23 Dec 10:00 PM UTC, then the night levels' scale.)
-RULES_SINCE = datetime(2026, 12, 24, 9, 45, 0, tzinfo=timezone.utc)
+# reference price's rules of 23 Dec 10:00 PM UTC, then the night levels' scale; then the morning's QQQ and SPY quotes, ES's price from 6 to 8:15 PM ET
+# and on a monthly expiry morning: 18, 22, 23 and 24 Dec's saved passes match this file on the new code.)
+RULES_SINCE = datetime(2026, 12, 24, 22, 30, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
 # RULES_HASH, and tests/test_verify_tradier.py fails when it changes, so a rule change is never left unseen (verify-all
 # 1.4, 13 Dec 2026). On a change: python tools/replay_recount.py (the newest saved session on the new code); if it still
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
               "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "4d4f1cbbde6192e2e2581e71e620200abfff6b3d9d1f23fc5b670dcc02179ea5"
+RULES_HASH = "24470aca591ab6fbe5d319d466a5c3591b53c4df8173d56a10d6cce26e25ea28"
 YEAR = 365.0 * 86400.0
 
 
