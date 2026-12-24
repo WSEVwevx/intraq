@@ -391,7 +391,7 @@ class QuantComponent:
 
     def tick(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
-        t0 = time.process_time()
+        t0 = time.thread_time()                        # this pass only: process_time counted every thread of the app
         try:
             self.history.refresh(now)
         except Exception as e:                         # noqa: BLE001
@@ -408,7 +408,7 @@ class QuantComponent:
         except Exception as e:                         # noqa: BLE001 - the next pass retries; the row says why
             log.exception("quant pass failed")
             self.pass_status["error"] = f"{type(e).__name__}: {e}"[:200]
-        self.pass_status["seconds"] = round(time.process_time() - t0, 3)
+        self.pass_status["seconds"] = round(time.thread_time() - t0, 3)
 
     # ------------------------------------------------------------------ component
     def routes(self) -> dict:
