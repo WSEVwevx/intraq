@@ -141,6 +141,35 @@ class Ledger(unittest.TestCase):
             self.assertEqual(lv["PW"]["touch"], {"at": None, "out": {}})
             self.assertEqual((one["open"], one["open_index"], one["source"], one["rebuilt"]), (26270.0, 26010.0, "tradier", False))
 
+    def test_a_plan_with_its_ratio_is_read_at_it(self):
+        """22 Dec 2026: the index's opening print put NQ's levels 63 points above the Cockpit's plan. A plan frozen with its ratio is
+        priced and touched at it, its open is the futures' first trade, and the saved minutes are left as they are."""
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.ledger(tmp, tradier=[ses("2026-12-29", ratio=1.008)])
+            t = Path(tmp) / "tradier"
+            (t / "pastes").mkdir()
+            (t / "pastes" / "2026-12-29_NQ.txt").write_text(PASTE, encoding="utf-8")
+            one = a.pastes_payload()["pastes"][0]                                 # before the minutes: the prices are there already
+            self.assertEqual([(x["name"], x["price"], x["touch"]) for x in one["levels"]][1], ("CW", 26510.5, None))        # 26,300 x 1.008 = 26,510.4
+            self.assertEqual((one["ratio_of"], one["open"], one["open_index"]), ("plan", None, None))
+            # the futures open at 26,270 against a print of 26,010 (1.01): at 1.008 that is 26,061.51. Price reaches 26,511 at 9:32,
+            # the plan's call wall, and never the 26,563 the print's ratio made of it
+            bars = [[i, 26280.0, 26260.0, 26270.0] for i in range(2)] + [[2, 26511.0, 26480.0, 26500.0]] + [[i, 26450.0, 26400.0, 26410.0] for i in range(3, 390)]
+            (t / "minutes").mkdir()
+            f = t / "minutes" / "2026-12-29_NQ.json"
+            f.write_text(json.dumps({"session": "2026-12-29", "market": "NQ", "underlying": "NDX", "index_open": 26010.0, "ratio": 1.009996,
+                                     "em": 300.0, "close_min": 390, "bars": bars}), encoding="utf-8")
+            saved = f.read_bytes()
+            one = a.pastes_payload()["pastes"][0]
+            lv = {x["name"]: x for x in one["levels"]}
+            self.assertEqual((lv["CW"]["price"], lv["CW"]["touch"]["at"]), (26510.5, 2))
+            self.assertEqual((one["ratio"], one["open"], one["open_index"]), (1.008, 26270.0, 26061.51))
+            self.assertEqual(f.read_bytes(), saved)
+            from tools import verify_alpha
+            rec = verify_alpha.my_scale(json.loads(saved), {"ratio": 1.008})       # the recount's own code says the same
+            self.assertEqual((verify_alpha.my_touch(rec, 26300.0)[0], round(rec["index_open"], 2)), (2, 26061.51))
+            self.assertIs(J.reactions.at_plan_ratio(rec, {"em": 300.0}), rec)       # an older plan: the record as saved
+
     def test_the_slow_counts_are_ready_before_the_page_asks(self):
         """24 Dec 2026: the first look at the Alpha Ledger after a restart took 5 s, the reaction counts built from cold."""
         with tempfile.TemporaryDirectory() as tmp:

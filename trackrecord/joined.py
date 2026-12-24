@@ -110,7 +110,7 @@ class AlphaLedger:
         return rec._minutes_path(d, row["market"]) if kind == "minutes" else rec._paste_path(d, row["market"])
 
     def _minutes(self, row: dict) -> Optional[dict]:
-        return reactions.corrected(self.records[row["source"]]._read(self._file(row, "minutes")))
+        return reactions.at_plan_ratio(reactions.corrected(self.records[row["source"]]._read(self._file(row, "minutes"))), row.get("plan"))
 
     def _paste(self, row: dict) -> Optional[str]:
         try:
@@ -189,14 +189,16 @@ class AlphaLedger:
     # ---------------------------------------------------------------- the 9:30 pastes
     def pastes_payload(self) -> dict:
         """{"pastes": [...], "weeks": [...]}, newest first. A paste entry has the text, its source, the day's levels in
-        futures at that morning's 9:30 ratio (None until the session's minutes are saved) and each level's first touch."""
+        futures and each level's first touch (once the session's minutes are saved). The futures prices are the Cockpit's:
+        at the ratio frozen with the plan (ratio_of "plan"). A plan without one, before 28 Dec 2026, has the minutes' own
+        ("first prints", None until they are saved)."""
         out = []
         for r in self.rows():
             text = self._paste(r) if r["source"] else None
             if not text:
                 continue
             rec, o = self._minutes(r), r.get("outcome") or {}
-            ratio, lv = (rec or {}).get("ratio"), []
+            ratio, lv = (rec or r["plan"]).get("ratio"), []
             for name, p in day_levels(r["plan"], text):
                 x = reactions.react(rec, p) if rec else None
                 lv.append({"name": name, "index": p, "price": on_tick(p * ratio) if ratio else None,
@@ -204,7 +206,8 @@ class AlphaLedger:
                            {"at": x["minute"], "out": {str(h): v for h, v in x["out"].items()}}})
             out.append({"session": r["session"], "market": r["market"], "paste": text, "source": r["source"],
                         "rebuilt": r["rebuilt"], "status": r["status"], "asof": r["plan"].get("asof"), "ratio": ratio,
-                        "open_index": (rec or {}).get("index_open"), "open": on_tick(rec["index_open"] * ratio) if ratio else None,
+                        "ratio_of": None if not ratio else "plan" if r["plan"].get("ratio") else "first prints",
+                        "open_index": round(rec["index_open"], 2) if rec else None, "open": on_tick(rec["index_open"] * ratio) if rec else None,
                         "regime": r["plan"].get("regime"), "em": r["plan"].get("em"), "levels": lv,
                         "move_em": o.get("move_em"), "em_close": o.get("em_close")})
         return {"now": self.clock().isoformat(), "names": {s: NAMES[s] for s in self.records}, "pastes": out,

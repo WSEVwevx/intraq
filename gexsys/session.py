@@ -203,13 +203,20 @@ def plan_window(d: date) -> tuple[datetime, datetime]:
     return max(o - PLAN_BACK, marketcal.rth_close_dt(marketcal.previous_trading_day(d))), o
 
 
+def open_map(snaps: Iterable[dict], open_: datetime, plan: dict) -> Optional[dict]:
+    """The futures mapping frozen at an open: the first one saved in the hour after it, else the plan's own. The Cockpit
+    prices the day's plan with it, and the Alpha Ledger reads that plan with it (gexpro/context.py pre_open)."""
+    return next((s["futures_map"] for s in snaps if s.get("futures_map")
+                 and open_ <= datetime.fromisoformat(s["asof"]) <= open_ + timedelta(hours=1)), None) or plan.get("futures_map")
+
+
 def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
     """The day's one plan, from the cash open until the evening session change: the levels of the last calculation before
     the open, the same one the Alpha Ledger freezes and grades, Quant's odds start from and the saved 9:30 paste holds
     (gexpro/context.py pre_open). Until 24 Dec 2026 it was the first calculation after the open: at 9:31 AM ET that day
     the Cockpit's plan had NQ's put wall at 27,760 (index) where the graded plan had 27,360. A calculation from the
     folder's own chain comes before a stand-in's (`backup`). None outside those hours, or when none was saved before the
-    open. `map` is the futures mapping frozen at the open: the first one saved in the hour after it, else the plan's own."""
+    open. `map` is the futures mapping frozen at the open (open_map)."""
     t = now.astimezone(marketcal.NY)
     if not marketcal.is_trading_day(t.date()) or not marketcal.RTH_OPEN <= t.time() < marketcal.GLOBEX_REOPEN:
         return None
@@ -219,8 +226,7 @@ def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
     plan = ([s for s in before if not s.get("backup")] or before or [None])[-1]
     if plan is None:
         return None
-    fm = next((s["futures_map"] for at, s in timed if o <= at <= o + timedelta(hours=1) and s.get("futures_map")), None)
-    return dict(key_levels(plan), asof=plan["asof"], map=fm or plan.get("futures_map"))
+    return dict(key_levels(plan), asof=plan["asof"], map=open_map((s for _, s in timed), o, plan))
 
 
 def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.0,

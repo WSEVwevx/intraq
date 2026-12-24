@@ -78,7 +78,7 @@ class Series(unittest.TestCase):
         self.assertFalse(occ_seed.in_series(None))
 
     def test_live_pre_open_takes_both_forms_never_the_smile(self):
-        g = lambda files: SimpleNamespace(workers={"w": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), store=None, key="k")})
+        g = lambda files: SimpleNamespace(workers={"w": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), store=SimpleNamespace(root=Path("none saved")), key="k")})
         for s, want in ((snap(at(D3, 9, 0)), True), (snap(at(D3, 9, 0), chain=None), True),
                         (snap(at(D3, 9, 0), chain="occ+lse"), False), (snap(at(D3, 9, 0), smile={"x": 1}), False)):
             with BIAS, mock.patch.object(context, "_before_open", return_value=[(datetime.fromisoformat(s["asof"]), s)]), \

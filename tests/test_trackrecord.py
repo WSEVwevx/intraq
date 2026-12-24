@@ -403,12 +403,39 @@ class TestPreOpen(unittest.TestCase):
             w.store.save(w.key, dict(no_em, asof=(o - timedelta(seconds=30)).astimezone(timezone.utc).isoformat(), ref_price=9.0))
             with mock.patch("gexpro.context.json.loads", side_effect=json.loads) as read:
                 got = pre_open(GexComponent.from_workers({w.key: w}), date(2026, 10, 22))["NQ"]
-            self.assertLessEqual(read.call_count, 3)                   # newest first, by the file's name: the unusable one, the last
+            self.assertLessEqual(read.call_count, 4)                   # newest first, by the file's name: the unusable one, the last; and the first after the open, for its ratio
             self.assertEqual(got["ref"], 3.0)                          # the last one before 09:30, never after
             self.assertEqual(got["underlying"], s["underlying"])
             self.assertIsNotNone(got["em"])
             self.assertIsNotNone(got["bias"])
             self.assertIsNone(pre_open(GexComponent.from_workers({w.key: w}), date(2026, 10, 27))["NQ"])
+
+    def test_the_plan_keeps_the_ratio_the_cockpit_prices_it_with(self):
+        """The first mapping saved in the hour after the open, as session.open_levels; else the plan's own; never a later one."""
+        from gexpro.context import pre_open
+        from gexsys import session
+        from gexsys.component import GexComponent
+        from gexsys.service import MarketWorker
+        from tests.test_integration import synth_cfg
+        with tempfile.TemporaryDirectory() as tmp:
+            w = MarketWorker(synth_cfg(tmp))
+            w.step()
+            s, o = w.result["summary"], datetime(2026, 10, 22, 9, 30, tzinfo=NY)
+            gex = GexComponent.from_workers({w.key: w})
+
+            def save(t, f, method="ratio"):
+                w.store.save(w.key, dict(s, asof=t.astimezone(timezone.utc).isoformat(), futures_map={"factor": f, "offset": 0.0, "method": method}))
+            cockpit = lambda: session.open_levels(session.summaries_since(w.store.root / w.key, o - timedelta(hours=20)), o + timedelta(hours=2))["map"]["factor"]
+            save(o - timedelta(minutes=10), 1.0101)
+            save(o + timedelta(minutes=61), 1.0104)
+            self.assertEqual((pre_open(gex, o.date())["NQ"]["ratio"], cockpit()), (1.0101, 1.0101))         # nothing within the hour: the plan's own
+            save(o + timedelta(seconds=40), 1.0102)
+            save(o + timedelta(minutes=30), 1.0103)
+            self.assertEqual((pre_open(gex, o.date())["NQ"]["ratio"], cockpit()), (1.0102, 1.0102))
+            self.assertEqual(make_plan(pre_open(gex, o.date())["NQ"], "2026-10-22", "x")["ratio"], 1.0102)
+            save(o + timedelta(seconds=20), 1.0, "identity")                                                # not a ratio: none kept
+            self.assertIsNone(pre_open(gex, o.date())["NQ"]["ratio"])
+            self.assertNotIn("ratio", make_plan(pre_open(gex, o.date())["NQ"], "2026-10-22", "x"))
 
 
 if __name__ == "__main__":
