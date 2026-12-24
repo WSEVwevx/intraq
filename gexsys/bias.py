@@ -125,18 +125,22 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         side = {"POSITIVE": "positive", "NEGATIVE": "negative"}.get(L.get("regime"), "pivot")
     else:
         side = "positive" if sig > 0.3 else "negative" if sig < -0.3 else "pivot"
+    # the words agree with the regime card (24 Dec 2026: "no clear regime" there, "positive gamma ... (range day)" here); the
+    # score's own rule, the distance alone, is unchanged. No distances in the words: they come from a delayed price
+    unclear = L.get("regime") == "INDETERMINATE" and side != "pivot"
     add("Gamma side", 0.0,
-        ("price is %.1f expected moves %s zero gamma: " % (abs(sig), "above" if sig >= 0 else "below") if sig is not None else "")
-        + {"positive": "positive gamma, modeled hedging leans against moves (range day)",
-           "negative": "negative gamma, modeled hedging follows moves (trend day)",
-           "pivot": "right at the flip, so the day type depends on which side of zero gamma price holds"}[side])
+        ("price is %s zero gamma: " % ("above" if sig >= 0 else "below") if sig is not None and side != "pivot" else "")
+        + ("the model names no clear regime, so the type of day is open" if unclear else
+           {"positive": "positive gamma, modeled hedging leans against moves (range day)",
+            "negative": "negative gamma, modeled hedging follows moves (trend day)",
+            "pivot": "price is right at zero gamma, so the type of day depends on which side of it price holds"}[side]))
 
     # ---- directional factors
     magnet = ag if ag is not None and abs(ag - ref) <= emd else (mpos if mpos is not None and abs(mpos - ref) <= emd else None)
     if magnet is not None:
         w = 1.0 if side == "positive" else 0.5
         add("Magnet strike", w * _clip((magnet - ref) / (0.5 * emd)),
-            f"the {'biggest gamma (all expirations)' if magnet == ag else 'largest +GEX'} strike {magnet:,.2f} is {abs(magnet - ref):,.1f} pts {'above' if magnet >= ref else 'below'}; "
+            f"the {'biggest gamma (all expirations)' if magnet == ag else 'largest +GEX'} strike {magnet:,.2f} is {'above' if magnet >= ref else 'below'} the price; "
             + ("full weight in positive gamma" if side == "positive" else "half weight outside positive gamma"))
     flow = g.get("charm_flow_usd_per_day")
     if flow:
@@ -146,9 +150,9 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
             lean=1 if flow > 0 else -1)
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
-        add("Call wall overhead", -0.5, f"price is only {cw - ref:,.1f} pts under the call wall {cw:,.2f}")
+        add("Call wall overhead", -0.5, f"the call wall {cw:,.2f} is right above the price")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:
-        add("Put wall below", 0.5, f"price is only {ref - pw:,.1f} pts over the put wall {pw:,.2f}")
+        add("Put wall below", 0.5, f"the put wall {pw:,.2f} is right below the price")
     v = g.get("vanna_usd_per_vol_pt")
     if v:
         # hedge flow for IV +1pt is -v; positive gamma days usually see IV ease (flow +v), negative gamma days see it rise (flow -v)
@@ -163,7 +167,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         mp = mps[0]["price"]
         if abs(mp - ref) <= emd:
             add("0DTE max pain", 0.5 * _clip((mp - ref) / (0.5 * emd)),
-                f"today's max pain {mp:,.2f} is {abs(mp - ref):,.1f} pts {'above' if mp >= ref else 'below'}")
+                f"today's max pain {mp:,.2f} is {'above' if mp >= ref else 'below'} the price")
 
     score = sum(f["score"] for f in factors)
     says = "Bullish" if score >= 0.75 else "Bearish" if score <= -0.75 else "Neutral"
@@ -223,7 +227,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         m = min(total, m + step_min)
 
     lead = {"Bullish": "leans higher", "Bearish": "leans lower", "Neutral": "has no clear direction"}[bias]
-    summary = (f"{day}. Positioning {lead} ({conf.lower()} confidence): base case {target:,.2f} by the close, "
+    summary = (f"{'No clear regime' if unclear else day}. Positioning {lead} ({conf.lower()} confidence): base case {target:,.2f} by the close, "
                f"expected range {lo:,.2f} to {hi:,.2f}.")
     if side == "pivot" and zg is not None:
         summary += f" The model turns positive above {zg:,.2f} and negative below it."

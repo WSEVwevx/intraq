@@ -308,7 +308,9 @@ class GexComponent:
                                       f"OCC open interest + VIX-family closes{vxn} (Yahoo) + Yahoo prices ({w.cfg.source})"),
                          "pages": ["Levels", "Live table", "Heatmap", "Bias", "TradingView paste"],
                          "last_ok": ok or _last_saved(w),
-                         "error": w.last_error if w.failures else None, "fresh_h": 2,
+                         # a refresh that ran but gave nothing usable is trouble too, unless nothing newer can exist (24 Dec 2026:
+                         # this row stayed green for two hours of them)
+                         "error": w.last_error if w.failures or getattr(w, "rejected", 0) and not h.get("holds_latest") else None, "fresh_h": 2,
                          "note": "first refresh in progress" if not ok and not w.failures
                          else on_backup(w, summ) or (f"the last calculation was {calc}" if calc and calc != "OK" else None),
                          "detail": detail})

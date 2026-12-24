@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from gexsys import atomic
 from gexsys.logfmt import UtcFormatter
 
 from . import __version__
@@ -29,6 +30,7 @@ from . import __version__
 ROOT = Path(__file__).resolve().parents[1]
 BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger")
 OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
+LAST = "last_backup.json"
 LOG_BYTES, LOG_KEEP = 10 * 1024 * 1024, 5
 DISCLAIMER = "Not investment advice. Levels are estimates."
 
@@ -80,7 +82,17 @@ def backup(out: Optional[Path] = None, src: Optional[Path] = None, now: Optional
                 for f in sorted(p.rglob("*")):
                     if f.is_file():
                         z.write(f, f.relative_to(src).as_posix())
+    atomic.write_text(src / LAST, json.dumps({"at": (now or datetime.now(timezone.utc)).isoformat(), "file": str(path.resolve())}))
     return path
+
+
+def last_backup(src: Optional[Path] = None) -> Optional[dict]:
+    """{"at", "file", "here": whether the file is still there} of the newest backup, None when none was ever made."""
+    try:
+        x = json.loads(((src or data_dir()) / LAST).read_text(encoding="utf-8"))
+        return dict(x, here=Path(x["file"]).exists())
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
@@ -137,7 +149,7 @@ class AboutComponent:
         out = {"version": self.version, "label": label(self.version), "commit": self.commit, "disclaimer": DISCLAIMER}
         if local:
             from . import awake
-            out.update(data_dir=str(data_dir()), behind=self.behind(), backed_up=list(BACKED_UP),
+            out.update(data_dir=str(data_dir()), behind=self.behind(), backed_up=list(BACKED_UP), last_backup=last_backup(),
                        logs=str(data_dir() / "logs"), awake=awake.status())
         return out
 

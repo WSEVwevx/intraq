@@ -100,6 +100,13 @@ class Backup(unittest.TestCase):
         names = sorted(zipfile.ZipFile(z).namelist())
         self.assertEqual(names, ["snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json", "trackrecord/history.csv"])
 
+    def test_the_about_card_knows_the_last_backup(self):
+        self.assertIsNone(A.last_backup(self.src))                                 # never made: the card says so
+        z = A.backup(self.tmp / "out", self.src, now=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc))
+        self.assertEqual(A.last_backup(self.src), {"at": "2026-11-29T02:00:00+00:00", "file": str(z.resolve()), "here": True})
+        z.unlink()
+        self.assertFalse(A.last_backup(self.src)["here"])
+
     def test_an_older_backup_still_restores(self):
         old = self.tmp / "old.zip"
         with zipfile.ZipFile(old, "w") as z:

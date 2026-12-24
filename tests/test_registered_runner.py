@@ -227,9 +227,34 @@ class OnThePage(unittest.TestCase):
             rows = out["markets"]["NQ"]["needs"]
             self.assertEqual([(r["study"], r["have"], r["need"], r["reached"]) for r in rows],
                              [("regime_range", 0, 20, False), ("regime_half_hour", 0, 40, False), ("first_expiry_levels", 0, 40, False)])
-            self.assertTrue(all(r["est_date"] > G.START for r in rows))
+            # 20 sessions of each regime take 40 at best (it said 26 Jan, 24 Dec 2026)
+            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels"), "2027-02-24"))
             self.assertFalse((Path(tmp) / "registered").exists())
             self.assertNotIn("%", " ".join(r["basis"] for r in rows))
+
+    def test_the_clean_test_of_all_levels_runs_once_at_its_minimum(self):
+        """studies/level_reaction/pooled_v1.json named it and nothing would have run it (24 Dec 2026)."""
+        L = studies.L
+        rows = lambda s, rules: [{"cat": "touch", "outcome": "reject"}] * 30
+        day = lambda d, m: {"session": d, "market": m}
+        ran = []
+        def run(ss):
+            ran.append(sorted({s["session"] for s in ss}))
+            return {"pooled": {"touches": 30 * len(ss), "days": len(ran[-1]), "difference": 0.05, "interval": [0.01, 0.09]}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(L, "session_levels", rows), mock.patch.object(L, "run", run):
+            go = lambda ss: studies.clean_pooled(ss, Path(tmp))
+            old = [day("2026-12-24", m) for m in ("NQ", "ES")]
+            self.assertEqual(go(old), {"from": "2026-12-28", "touches": 0, "need": 400, "days": 0, "result": None})
+            days = [f"2027-01-{n:02d}" for n in range(4, 14)]
+            six = [day(d, m) for d in days[:6] for m in ("NQ", "ES")]
+            self.assertEqual((go(old + six)["touches"], ran), (360, []))
+            half = go(old + six + [day(days[6], "NQ")])                       # ES not graded yet: that day waits
+            self.assertEqual((half["touches"], half["result"], ran), (360, None, []))
+            full = [day(d, m) for d in days for m in ("NQ", "ES")]
+            x = go(old + full)
+            self.assertEqual((x["touches"], x["days"], ran), (420, 7, [days[:7]]))     # the shortest run of days, no more
+            self.assertEqual((x["result"]["touches"], x["result"]["market"]), (420, "NQ+ES"))
+            self.assertEqual((go(old + full)["result"], len(ran)), (x["result"], 1))   # saved: never run again
 
     def test_a_failure_leaves_the_other_studies(self):
         out = {"markets": {"NQ": {"needs": [1]}}}

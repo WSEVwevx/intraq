@@ -25,9 +25,21 @@ def levels(ref=20000.0, zg=19800.0, cw=20300.0, pw=19700.0, ag=20100.0, charm=5e
 class TestBiasScenarios(unittest.TestCase):
     def test_the_magnet_is_named_for_what_it_is(self):
         why = lambda L: next(f["why"] for f in compute(L, TUE_1100)["factors"] if f["name"] == "Magnet strike")
-        self.assertTrue(why(levels()).startswith("the biggest gamma (all expirations) strike 20,100.00 is 100.0 pts above"))
+        self.assertTrue(why(levels()).startswith("the biggest gamma (all expirations) strike 20,100.00 is above the price"))
         far = dict(levels(ag=21000.0), max_positive={"price": 20100.0})         # absolute gamma beyond one expected move
-        self.assertTrue(why(far).startswith("the largest +GEX strike 20,100.00 is 100.0 pts above"))
+        self.assertTrue(why(far).startswith("the largest +GEX strike 20,100.00 is above the price"))
+
+    def test_without_a_clear_regime_the_words_name_no_type_of_day_and_the_score_stays(self):
+        """23 Dec 2026, 9:20 AM ET, NQ: the regime card said "no clear regime", this one "positive gamma ... (range day)"."""
+        clear, un = compute(levels(), TUE_1100), compute(dict(levels(), regime="INDETERMINATE"), TUE_1100)
+        why = lambda b: next(f["why"] for f in b["factors"] if f["name"] == "Gamma side")
+        self.assertEqual(why(clear), "price is above zero gamma: positive gamma, modeled hedging leans against moves (range day)")
+        self.assertEqual(why(un), "price is above zero gamma: the model names no clear regime, so the type of day is open")
+        self.assertTrue(un["summary"].startswith("No clear regime. "))
+        for k in ("score", "bias", "side", "target", "range", "day_type"):
+            self.assertEqual(un[k], clear[k], k)
+        for f in un["factors"]:
+            self.assertNotRegex(f["why"], r"\bpts\b|expected moves")            # no distances from a delayed price
 
     def test_positive_gamma_magnet_above_is_bullish_range_day(self):
         b = compute(levels(), TUE_1100)

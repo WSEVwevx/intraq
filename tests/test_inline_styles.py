@@ -19,7 +19,8 @@ class InlineStyles(unittest.TestCase):
         # +2: the Alpha Ledger's strip: its number of days, and how many days each option chain spans (21 Dec 2026)
         # +1: the Bias headline's colour, that of the gamma side it names (23 Dec 2026)
         # +3: the Cockpit's price map: its bands, ticks and names at their prices (24 Dec 2026)
-        self.assertLessEqual(len(lines), 72, "a new inline style: use a class in terminal.css unless the value is data")
+        # +8: the Cockpit's session timeline: its marks, hours, cash session, sides of zero gamma and playhead at their times (24 Dec 2026)
+        self.assertLessEqual(len(lines), 80, "a new inline style: use a class in terminal.css unless the value is data")
 
     def test_no_static_colour_or_display_toggle(self):
         self.assertNotRegex(JS, r'style="color:var\(--[a-z0-9]+\)"')         # a fixed colour is a class

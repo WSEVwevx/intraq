@@ -32,6 +32,7 @@ preflight, which this server never answers, so only INTRAQ's own page can start 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -44,6 +45,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
 
+log = logging.getLogger("gexpro.mathcheck")
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = (("Pricing formulas", "pricing"),
           ("Levels (OCC + VIX curve)", "math"),
@@ -140,6 +142,7 @@ class MathCheckComponent:
         self.path = Path(base) / "mathcheck.json" if base and local else None
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._said = ""                               # the last fault the loop wrote down
         self.history: list = []
         self.state: dict = {"running": False, "started": None, "finished": None, "seconds": None, "checks": [],
                             "trigger": None}
@@ -227,8 +230,10 @@ class MathCheckComponent:
         while not self._stop.wait(TICK_S):
             try:
                 self.tick()
-            except Exception:                         # a bad tick waits for the next one
-                pass
+            except Exception as e:                    # a bad tick waits for the next one, and is written down once
+                if repr(e) != self._said:
+                    self._said = repr(e)
+                    log.exception("tick failed")
 
     # ---------------------------------------------------------------- component contract
     def routes(self) -> dict:

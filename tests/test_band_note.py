@@ -25,8 +25,7 @@ def notes(cases):
 class BandNote(unittest.TestCase):
     def test_outside_above_and_below(self):
         up, down = notes([{"spot_sigma": 1.99}, {"spot_sigma": -1.79}])
-        self.assertEqual(up, "price +2.0σ, outside the band")
-        self.assertEqual(down, "price -1.8σ, outside the band")
+        self.assertEqual((up, down), ("price is outside the band",) * 2)
 
     def test_silent_inside_or_unknown(self):
         self.assertEqual(notes([{"spot_sigma": 0.99}, {"spot_sigma": -1.0}, {}, None, {"spot_sigma": None}]), [""] * 5)

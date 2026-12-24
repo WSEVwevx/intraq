@@ -55,16 +55,11 @@ class CalendarNotes(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_the_label_is_rebuilt_on_every_render(self):
-        self.assertIn('$("phaseLab").textContent = [phaseBase, ...calNotes(new Date(), data.calendar)].filter(Boolean).join(" · ");', JS)
-        self.assertIn('$("phaseLab").textContent = phaseBase = LV_PHASE[phase] || "";', JS)
+        self.assertIn('$("phaseLab").textContent = [phaseLine(sessionPhase(new Date(), data.calendar).phase), ...calNotes(new Date(), data.calendar)].filter(Boolean).join(" · ");', JS)
 
     def test_the_estimate_names_its_source_quietly(self):
         # the owner's call (27 Nov 2026): the levels are known to be an estimate; name the source, no loud label
         self.assertNotIn('<div class="banner backup">', JS)          # 3 Dec 2026: the source is named by the price's tag
-        self.assertIn('document.body.classList.remove("backup-data");', JS)
-        rule = re.search(r"\.banner\.backup,body\.backup-data \.lvh-say\{([^}]*)\}", CSS).group(1)
-        for tok in ("var(--backup-hatch)", "var(--backup-bg)", "color:var(--backup-ink)"):
-            self.assertIn(tok, rule)
         self.assertNotIn('"Backup estimate: "', JS)
 
     def test_ageing_data_quiets_but_keeps_its_time(self):

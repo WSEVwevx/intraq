@@ -67,9 +67,9 @@ class HeldOnTheChart(unittest.TestCase):
 
     def test_the_label_and_the_tooltip(self):
         self.assertIn("hm._held = hmHeld(hm._times, hm._cols);", JS)
-        self.assertIn('"held from the close: these options are not trading now"', JS)
+        self.assertIn('"held from the close: these options were not trading"', JS)
         self.assertIn("options closed: the close's chain at the futures' price", JS)
-        self.assertIn("held from the last close: these options are not trading now", JS)
+        self.assertIn("held from the last close: these options were not trading", JS)
 
 
 if __name__ == "__main__":

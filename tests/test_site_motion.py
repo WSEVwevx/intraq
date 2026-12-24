@@ -233,7 +233,7 @@ class TestBiasPage(unittest.TestCase):
     def test_plan_zones_name_their_scope(self):
         """Today's plan: the Regime row counts every expiry, the zones use the first expiry's flip; on 2026-11-19 NQ read
         "negative gamma" with price in a "positive gamma" zone. The zones now say 0DTE and the note says which is which."""
-        self.assertIn('g0 = lv.flip != null ? "0DTE " : ""', JS)
+        self.assertIn('g0 = lv.flip != null ? (/^next/.test((X.nearest || {}).label || "") ? "first-expiry " : "0DTE ") : ""', JS)
         self.assertIn("`positive ${g0}gamma: modeled hedging leans against moves`", JS)
         self.assertIn("`negative ${g0}gamma: modeled hedging follows moves`", JS)
         self.assertIn("Zones: first expiry. Regime: every expiry.", JS)

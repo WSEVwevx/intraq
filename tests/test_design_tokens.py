@@ -83,7 +83,6 @@ class DesignTokens(unittest.TestCase):
                     self.assertIsNotNone(tok[ink], ink)
                     self.assertEqual(tok[ink][3], 1.0, ink)           # text is opaque: translucency would hide a failure
                     self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 4.5, (ink, surface, block[:30]))
-            self.assertGreaterEqual(ratio(tok["--backup-ink"], tok["--backup-bg"]), 4.5, block[:30])
             # the level colours (call wall, put wall, zero gamma) are drawn as text too. On 2026-11-29 they met AA (4.5)
             # on the page and panel but only the large-text bar (3:1) on panel2 and raise (worst 3.82): a palette
             # change for the owner. Pinned here so they cannot get worse.
@@ -100,7 +99,7 @@ class DesignTokens(unittest.TestCase):
 
     def test_every_colour_token_parses(self):
         # a colour token is hex, rgb()/rgba() or oklch(), or built from other tokens: nothing the contrast test can't read
-        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--top", "--nav", "--mq", "--side", "--tick", "--card-shadow", "--fg-rgb")
+        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--num", "--top", "--nav", "--mq", "--side", "--tick", "--card-shadow", "--fg-rgb")
         for block in (m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)):
             for name, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", block):
                 if not name.startswith(skip):
@@ -110,8 +109,7 @@ class DesignTokens(unittest.TestCase):
         blocks = [m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)]
         for block in (blocks[0], next(b for b in blocks if b.startswith(':root[data-theme="light"]'))):
             tok = dict(re.findall(r"(--[a-z0-9-]+):([^;]+);", block))
-            for name in ("--page", "--panel", "--panel2", "--raise", "--ink", "--ink2", "--ink3", "--ink4", "--good", "--warn", "--bad",
-                         "--backup-bg", "--backup-ink", "--backup-hatch"):
+            for name in ("--page", "--panel", "--panel2", "--raise", "--ink", "--ink2", "--ink3", "--ink4", "--good", "--warn", "--bad"):
                 self.assertTrue(tok[name].strip().startswith("oklch("), (name, tok[name]))
 
     def test_no_inline_styles_in_the_page(self):

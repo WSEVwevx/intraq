@@ -21,7 +21,7 @@ class Lean(unittest.TestCase):
     def test_the_facts_stay_with_their_samples(self):
         self.assertIn("Rebuilt, counted apart: ${R.sessions} session${R.sessions === 1 ? \"\" : \"s\"}, close inside the expected move", JS)
         self.assertIn("paired session${P.n === 1 ? \"\" : \"s\"} of the ${P.min_pairs} needed.`", JS)     # the hash with the result
-        self.assertIn("paired sessions (${P.definition} ${P.hash}): ", JS)
+        self.assertIn("pairs on ${P.days} days (${P.definition} ${P.hash}): ", JS)
         self.assertIn("A verdict needs ${need}+ touches.</div>", JS)
         self.assertIn("Every public plan and grade, as it was committed", JS)
 
