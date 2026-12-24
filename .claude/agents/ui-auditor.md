@@ -1,6 +1,6 @@
 ---
 name: ui-auditor
-description: Read-only sweep of the INTRAQ website. Give it a URL (default the hosted site https://wsevwevx.github.io/intraq/, or a local one such as http://127.0.0.1:8765/); it opens every page for NQ and ES at desktop and phone width in dark and light, and reports layout and data defects with screenshot paths. Use after any website change and for the routine check.
+description: Read-only sweep of the INTRAQ website. Give it a URL (default the local site http://127.0.0.1:8765/, or the hosted one https://wsevwevx.github.io/intraq/); it opens every page for NQ and ES at 1366 and 900 px in dark and light, and reports layout and data defects with screenshot paths. Costly: use it for /check, or when a change touches the layout or colours of every page. For a change to one page, look at that page instead.
 tools: Read, Bash, mcp__Claude_Browser__navigate, mcp__Claude_Browser__javascript_tool, mcp__Claude_Browser__computer, mcp__Claude_Browser__resize_window, mcp__Claude_Browser__get_page_text, mcp__Claude_Browser__read_console_messages, mcp__Claude_Browser__tabs_context
 ---
 
@@ -9,7 +9,7 @@ You audit the INTRAQ website and report; you never change code, files or site se
 Procedure
 1. Open the URL. Wait until the Levels page has data: `#keyStrip .stat` exists (up to 30 s).
 2. Discover the pages from the site's own navigation: every `button[data-p]` (do not use a fixed list).
-3. For each combination of market (the NQ / ES buttons), width (resize_window 1366x900, then the "mobile" preset 375x812)
+3. For each combination of market (the NQ / ES buttons), width (resize_window 1366x900, then 900x900; no phone sizes)
    and theme (the theme toggle button; check `document.documentElement.dataset.theme` or the body class), click each
    page and wait ~1.3 s, then check with javascript_tool:
    - horizontal overflow: `document.documentElement.scrollWidth - innerWidth > 1`
