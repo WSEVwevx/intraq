@@ -30,11 +30,16 @@ PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
 
 
 def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
-    """[(epoch s, middle)] by when each trade came to this PC, or by its own time (the futures' clock)."""
-    out = {}
+    """[(epoch s, middle)] by when each trade came to this PC, or by its own time (the futures' clock): then the minutes
+    without one, when the app was not running, have the close of Tradier's saved 1-minute bar."""
+    out, bars = {}, {}
     for f in sorted(folder.glob("*.gz")) if folder.is_dir() else []:
         head, _, body = gzip.decompress(f.read_bytes()).partition(b"\n")
-        if json.loads(head).get("path") != "/markets/events/shares":
+        h = json.loads(head)
+        if own and h.get("path") == "/markets/timesales" and h["params"].get("symbol") == symbol and body:
+            data = (json.loads(body).get("series") or {}).get("data") or []
+            bars.update({int(x["timestamp"]): float(x["close"]) for x in (data if isinstance(data, list) else [data])})
+        if h.get("path") != "/markets/events/shares":
             continue
         for line in body.decode("utf-8").splitlines():
             row = json.loads(line)
@@ -44,7 +49,8 @@ def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
             bid, ask = float(e.get("bid") or 0), float(e.get("ask") or 0)
             if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - int(e["date"]) / 1000 <= 15:
                 out[int(e["date"]) / 1000 if own else came] = 0.5 * (bid + ask)
-    return sorted(out.items())
+    heard = {int(t // 60) for t in out}
+    return sorted([*out.items(), *((a + 59.5, c) for a, c in bars.items() if a // 60 not in heard)])
 
 
 def then(series: list, t: float):

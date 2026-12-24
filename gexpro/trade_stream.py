@@ -20,8 +20,11 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
             the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.
   shares    on the same connection, the trades of SPY and QQQ themselves: the last one of each second, with the moment it
-            arrived here ({"received": epoch ms, "event": the line as sent}), path /markets/events/shares. The last half
-            hour of them is kept in memory too (recent_mids): the live futures price moves with it (gexpro/live_price.py).
+            arrived here ({"received": epoch ms, "event": the line as sent}), path /markets/events/shares. The last two
+            hours of them are kept in memory too (recent_mids): the live futures price moves with them (gexpro/live_price.py).
+            After a start or a sleep the minutes before the connection come from Tradier's 1-minute bars, one request for each
+            (past), saved here as /markets/timesales. 24 Dec 2026, 3:50 to 5:49 AM ET: a bar's close was within 0.03 of the
+            last trade's middle at the median, 0.14 in 95% (QQQ, 103 minutes; SPY 0.03 and 0.08, 92).
 Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
 or account call. Nothing here deletes anything.
 """
@@ -53,6 +56,7 @@ PATH = "/markets/events"
 MARKETS = ("NDX", "SPX")
 OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
 RECENT_S = 7200                          # seconds of the ETFs' own prices kept in memory
+PAST_S = 120                             # a hole in them longer than this is filled from Tradier's 1-minute bars
 LATE_S = 15                              # an ETF trade that took longer to come is no price of now (normally under 3 s)
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
@@ -182,6 +186,7 @@ class TradeStream:
         self.second: dict = {}                       # symbol: (second, its last trade so far)
         self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met, its own time)
         self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
+        self.provider = None                         # a TradierProvider for past(), made at start
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
         self.down_since: Optional[datetime] = None
@@ -232,6 +237,25 @@ class TradeStream:
             raise OSError(f"HTTP {e.code} when asking for a stream session") from None
         except (KeyError, TypeError, ValueError):
             raise OSError("Tradier's answer held no stream session") from None
+
+    def past(self, now: datetime) -> None:
+        """The ETFs' minutes nobody heard, so the live price has its scale at once and not 13 minutes after a start. A
+        bar's open and close only: its high and low can be trades reported late at an old price."""
+        for s, m in SHARES.items():
+            since = max(now.timestamp() - RECENT_S, self.newest.get(s, 0.0))
+            if self.provider is None or now.timestamp() - since < PAST_S:
+                continue
+            try:
+                self.provider._under = m
+                got = self.provider._get("/markets/timesales", symbol=s, interval="1min", session_filter="all",
+                                         start=datetime.fromtimestamp(since, marketcal.NY).strftime("%Y-%m-%d %H:%M"))
+                for r in tradier._list((got.get("series") or {}).get("data")):
+                    a, o, c = tradier._f(r.get("timestamp")), tradier._f(r.get("open")), tradier._f(r.get("close"))
+                    if a and o and c and since <= a and a + 65 <= now.timestamp():         # over, on a clock 5 s fast too
+                        self.recent[s] += [(a + 1.0, o, a + 1.0), (a + 59.5, c, a + 59.5)]
+                        self.newest[s] = a + 59.5
+            except Exception as e:                         # noqa: BLE001 - the live trades still come
+                log.warning("trade stream: %s's past minutes: %s", s, f"{type(e).__name__}: {e}"[:160])
 
     def _pick(self, d: date, now: datetime) -> bool:
         """Choose the contracts again; True when they changed. A market without a recent saved chain keeps its own."""
@@ -349,6 +373,7 @@ class TradeStream:
         self._pick(d, now)
         if not any(self.symbols.values()):
             raise OSError("no saved chain to choose the contracts from yet")
+        self.past(now)
         sid = self._session()
         ws = self.connect(STREAM_URL)
         try:
@@ -417,6 +442,7 @@ class TradeStream:
         if tradier.why_not_here() or not tradier.enabled():
             return
         self.started = True
+        self.provider = tradier.TradierProvider(raw=self.raw)
 
         def loop():
             fails, wait = 0, 5.0
