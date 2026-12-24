@@ -73,7 +73,7 @@ class Sweep2(unittest.TestCase):
 
     def test_the_first_view_keeps_its_span(self):
         # the first load showed the library's default zoom (~155 bars) instead of "2 days"
-        self.assertIn("requestAnimationFrame(() => requestAnimationFrame(() => hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2})));", JS)
+        self.assertIn("requestAnimationFrame(() => requestAnimationFrame(() => { if(!hmUser) hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2}); }));", JS)
 
     def test_backup_volume_is_unavailable_not_zero(self):
         self.assertIn('${s.backup ? "no volume (OCC open interest only)" : `volume calls', JS)
