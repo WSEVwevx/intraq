@@ -80,9 +80,8 @@ def unread(row: dict, tape_state: dict) -> bool:
 def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
     """{"ticks": {symbol: [(t, price, size)]} of d's trade
     window up to the cutoff, "index": [(t, last)] for the whole of d}. Times: epoch seconds."""
-    start, _ = marketcal.option_trade_window(d)
-    want = (start.strftime("%Y-%m-%d %H:%M"))
-    ticks: dict = {}
+    first, last = (x.strftime("%Y-%m-%d %H:%M") for x in marketcal.option_trade_window(d))
+    parts: dict = {}                                            # {symbol: {(start, end): trades}}
     index: list = []
     c = cutoff.timestamp()
     folders = day_folders(raw_root, under, d)
@@ -99,16 +98,17 @@ def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
             path, params = head.get("path"), head.get("params") or {}
             t = datetime.fromisoformat(head["fetched_at"]).timestamp()
             if path == "/markets/timesales":
-                if params.get("start") != want:
+                a, b = params.get("start") or "", params.get("end") or ""
+                if params.get("interval") != "tick" or not first <= a < b <= last:
                     continue
                 data = json.loads(body)
                 rows = ((data.get("series") or {}) if isinstance(data.get("series"), dict) else {}).get("data") or []
                 rows = rows if isinstance(rows, list) else [rows]
                 got = [(x["timestamp"] / 1000.0, float(x["price"]), float(x.get("volume") or 0)) for x in rows
                        if x.get("timestamp") is not None and x.get("price") is not None and x["timestamp"] / 1000.0 < c]
-                old = ticks.get(params.get("symbol"))
-                if old is None or len(got) > len(old):          # a settled refetch is complete: the longer wins
-                    ticks[params.get("symbol")] = sorted(got)
+                own = parts.setdefault(params.get("symbol"), {})
+                if (a, b) not in own or len(got) > len(own[a, b]):         # a settled refetch is complete: the longer wins
+                    own[a, b] = got
                 continue
             if i:                                               # the index quotes: day d's own folder only
                 continue
@@ -118,7 +118,25 @@ def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
                 if q and q.get("last") is not None:
                     index.append((t, float(q["last"])))
     index.sort()
+    ticks = {s: sorted(t) for s, own in parts.items() if (t := join_parts(own, first, last)) is not None}
     return {"ticks": ticks, "index": index}
+
+
+def join_parts(own: dict, first: str, last: str) -> Optional[list]:
+    """One contract's trades of a day from {(start, end): trades}: the whole day's answer, or the parts it was fetched in
+    where one answer would have been too big (gexpro/tradier_tape.py _trades); None when they do not cover the day. A try
+    that stopped half way leaves parts with other borders: any unbroken row of parts will do."""
+    by = {first: None}                                          # a border reached: the part that ends there
+    for a, b in sorted(own):
+        if a in by and b not in by:
+            by[b] = (a, b)
+    if last not in by:
+        return None
+    out, part = [], by[last]
+    while part:
+        out += own[part]
+        part = by[part[0]]
+    return out
 
 
 def cause(row: dict, tape_state: dict) -> Optional[str]:
