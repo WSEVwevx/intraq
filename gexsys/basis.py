@@ -151,10 +151,10 @@ MAX_MOVE = 0.05                       # a futures-implied price this far from th
 def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     """The index price the futures imply now, while the cash index is closed and the futures trade (ETH):
     the newest futures 1-minute close (or, when Yahoo's bars have stopped, the last trade the same answer names: on
-    24 Dec 2026 they ended at 11:58 PM ET while that price stayed 10 minutes old) divided by the measured futures / index basis of the last close (the same
-    ratio the levels are mapped with, so the levels' futures price is the futures' own). Without a usable price the
-    levels stay held at the close and {"why": ...} says why (bars missing or stale, no basis, an implausible move).
-    Inputs are bars at or before `asof` only."""
+    24 Dec 2026 they ended at 11:58 PM ET while that price stayed 10 minutes old) divided by the measured futures / index basis of the last
+    close (the same ratio the levels are mapped with, so the levels' futures price is the futures' own). Without a
+    usable price the levels stay held at the close and {"why": ...} says why (bars missing or stale, no basis, an
+    implausible move). Inputs are bars and trades at or before `asof` only."""
     if source_key not in OBSERVED or not held or marketcal.session_state(asof) != "ETH":
         return {"why": "the futures are not trading" if marketcal.session_state(asof) != "ETH" else "no close to move from"}
     # the futures price comes from the series the basis was measured on: the levels' contract (yahoo_contract), or
