@@ -25,6 +25,8 @@
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   registered the three studies registered on 23 Dec 2026 against the verifier's own code, on made-up sessions
              (tools/verify_registered.py)
+  liveprice  the live futures price of the newest recorded session, recounted from Tradier's saved trades and the
+             snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
   site       the hosted website's data files: present, filled in, and recent
 
 --quick skips the live checks (math, basis, smile, audit, track, heatmap, bias, gauges, bands, site). Exits 1 if anything failed.
@@ -266,6 +268,7 @@ def main() -> int:
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
+                  ("liveprice", lambda: run(["tools/verify_live_price.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
     if only:

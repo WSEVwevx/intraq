@@ -20,8 +20,8 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
             the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.
   shares    on the same connection, the trades of SPY and QQQ themselves: the last one of each second, with the moment it
-            arrived here ({"received": epoch ms, "event": the line as sent}), path /markets/events/shares. They are for one
-            test: does a price made from them follow the futures better than the delayed candle? Nothing shows them.
+            arrived here ({"received": epoch ms, "event": the line as sent}), path /markets/events/shares. The last half
+            hour of them is kept in memory too (recent_mids): the live futures price moves with it (gexpro/live_price.py).
 Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
 or account call. Nothing here deletes anything.
 """
@@ -33,7 +33,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections import Counter
+from collections import Counter, deque
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -41,6 +41,8 @@ from typing import Callable, Optional
 from gexsys import atomic, marketcal
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.lse_stream import WebSocket
+
+from . import live_price
 
 log = logging.getLogger("gexpro.trade_stream")
 
@@ -50,6 +52,7 @@ STREAM_URL = "wss://ws.tradier.com/v1/markets/events"
 PATH = "/markets/events"
 MARKETS = ("NDX", "SPX")
 OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
+RECENT_S = 1800                          # seconds of the ETFs' own prices kept in memory
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
 BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
@@ -176,6 +179,7 @@ class TradeStream:
         self.buf: dict = {m: [] for m in MARKETS}
         self.shares: dict = {m: [] for m in MARKETS}  # finished seconds of the ETF's own trades, not yet on disk
         self.second: dict = {}                       # symbol: (second, its last trade so far)
+        self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (epoch s, middle of the market it met)
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
         self.down_since: Optional[datetime] = None
@@ -281,6 +285,12 @@ class TradeStream:
         if e.get("type") != "timesale" or e.get("cancel") or e.get("correction") or not t or not tradier._f(e.get("last")):
             return
         sym, sec = e["symbol"], int(t // 1000)
+        m, seen = live_price.mid(e), self.recent[sym]
+        if m and (not seen or t / 1000 >= seen[-1][0]):
+            if seen and int(seen[-1][0]) == sec:
+                seen[-1] = (t / 1000, m)
+            else:
+                seen.append((t / 1000, m))
         old = self.second.get(sym)
         if old and sec < old[0]:
             return                                         # late: its second is already closed
@@ -289,6 +299,10 @@ class TradeStream:
             n = day.setdefault("shares", {})
             n[sym] = n.get(sym, 0) + 1
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
+
+    def recent_mids(self, symbol: str) -> list:
+        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the last half hour."""
+        return list(self.recent.get(symbol) or ())
 
     def count(self, e: dict, k: str, d: date) -> None:
         """Who bought, who sold, per contract, from the cash open: [bought, sold, no side], to 11:00 AM ET and to the close
@@ -462,7 +476,7 @@ class TradeStream:
         elif not self.connected:
             detail.append("no trade saved yet")
         if days and (n := self.state["days"][days[-1]].get("shares")):
-            detail.append("and the last SPY and QQQ trade of each second, for the live-price test: "
+            detail.append("and the last SPY and QQQ trade of each second, for the live futures price: "
                           + ", ".join(f"{k} {v:,}" for k, v in sorted(dict(n).items())))
         detail.append("saved for later study; no level uses them")
         return {"name": "Tradier live option trades", "provider": "Tradier market stream (your key, this PC only)",

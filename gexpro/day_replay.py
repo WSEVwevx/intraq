@@ -50,7 +50,7 @@ WHY = "not part of a replay: it was not saved with the day's option chains"
 # the app's routes a replay has nothing real to answer with; tests/test_day_replay.py checks the list against the app's own
 NOT_HERE = ("/api/briefings", "/api/trackrecord", "/api/pastes", "/api/alpha-ledger", "/api/alpha-pastes",
             "/api/trackrecord-occ", "/api/trackrecord-smile", "/api/trackrecord-tradier", "/api/archive", "/api/studies",
-            "/api/flow", "/api/quant", "/api/mathcheck", "/api/passcheck", "/api/pine", "/api/pine/all")
+            "/api/flow", "/api/quant", "/api/mathcheck", "/api/passcheck", "/api/live-price", "/api/pine", "/api/pine/all")
 SECRETS = ("TRADIER_KEY", "LSE_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 
 

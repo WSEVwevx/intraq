@@ -735,6 +735,31 @@ March bars and showed the website's futures levels about 279 NQ / 63 ES points b
 
 Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
+### The price between two calculations (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
+
+Free futures prices are about 10 minutes old; a calculation, every minute or two in the session, gives its own. Between two:
+
+    price(t) = F0 x E(t) / E(t0)
+
+F0 is the calculation's reference price through the levels' mapping (the options' parity forward, section 4a), t0 its time, E the
+middle of the bid and ask that the newest QQQ (NQ) or SPY (ES) trade met, from Tradier's stream. Only in the cash session, with
+a calculation at most 10 minutes old, an ETF trade at most 10 s old, and one at most 10 s before t0; otherwise the newest of the
+calculation's own price, the quote and the candle is shown, with its source and time. It is an estimate and says so.
+
+Measured before it was built, on 18, 21, 22 and 23 Dec 2026, against the futures' own 1-minute closes read between minutes, at
+20, 40, 60 and 80 s after a calculation (the ETF's price then came from the saved quotes, read between passes):
+
+| | n | F0 left standing, median / 95% | moved by the ETF |
+|---|---|---|---|
+| NQ | 2,554 | 4.1 / 17.7 points | 2.9 / 10.6 |
+| ES | 2,485 | 0.7 / 3.3 points | 0.5 / 2.0 |
+
+The miss of the moved price did not grow with the calculation's age: at 0, 60, 180, 300 and 600 s its median stayed at 2.7 to
+3.1 (NQ) and 0.5 (ES); left standing, F0 missed by 14.3 and 2.7 after 10 minutes. The middle of the last 3 to 15 calculations
+was no closer. Yahoo's 10-minute-old candle missed NQ by 15 to 29 points at the median. Tradier's own NDX quote is not used anywhere for this:
+it was up to 200 NQ points away. Each session's own miss is on Data health. Recount: `tools/verify_live_price.py` (check.py step
+liveprice).
+
 ## 12. Calibration and evaluation
 
 `gexsys/replay.py` measures the calculations, not trading outcomes:

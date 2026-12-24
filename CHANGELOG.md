@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
+  estimate: the price the options gave the latest calculation, moved by QQQ's or SPY's trades since. The bar on top of every
+  page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372)
 - With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
   month when the free minutes left are needed for the day sessions. (#368)
 - With this PC off, the cloud also saves every expiry past 45 days once a day, with the session's last capture. (#371)
