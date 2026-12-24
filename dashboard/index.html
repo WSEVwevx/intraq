@@ -54,7 +54,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
   <!-- top bar: brand, command line, clock, the TradingView paste -->
   <header class="topbar">
     <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect class="lg-bg" width="22" height="22" rx="6"/><rect class="lg-c" x="5" y="6" width="12" height="2" rx="1"/><rect class="lg-z" x="5" y="10" width="8" height="2" rx="1"/><rect class="lg-p" x="5" y="14" width="10" height="2" rx="1"/></svg>INTRA<b class="pro">Q</b></div>
-    <div class="cmd" id="cmdWrap">
+    <div class="cmd">
       <span class="prompt" aria-hidden="true">&gt;</span>
       <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Search  ( / or Ctrl K )" aria-label="Search pages, levels, terms or commands" role="combobox" aria-expanded="false" aria-controls="cmdList" aria-autocomplete="list">
       <div class="cmdlist" id="cmdList" role="listbox" hidden></div>
@@ -188,7 +188,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card ck-plan" data-help="cockpit" id="ckPlan" data-card="cockpit.plan" data-card-title="Session plan"><div class="skeleton">Loading</div></section>
         <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2><span class="sub" id="ckGauSub"></span></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
       </div>
-      <section class="card ck-clk" data-help="clock" data-card="cockpit.charm-clock"><div class="head"><h2>Charm clock</h2><span class="sub" id="ckClkSub">model: only time passes</span></div><div id="ckClk"><div class="skeleton">Loading</div></div></section>
+      <section class="card ck-clk" data-help="clock" data-card="cockpit.charm-clock"><div class="head"><h2>Charm clock</h2><span class="sub">model: only time passes</span></div><div id="ckClk"><div class="skeleton">Loading</div></div></section>
     </div>
 
     <!-- SCREENER: the stocks that move NQ / ES -->
@@ -248,7 +248,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Why: factor by factor</h2></div>
         <div id="biasFactors"></div>
       </section>
-      <section class="card mt-3" data-help="regime_strip" id="lgCard" data-card="bias.regime-strip">
+      <section class="card mt-3" data-help="regime_strip" data-card="bias.regime-strip">
         <div class="head"><h2>Regime by half-hour</h2><span class="spacer"></span><span class="sub" id="lgSub"></span></div>
         <div id="lgBody"><div class="skeleton">Loading</div></div>
       </section>
@@ -331,7 +331,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card" data-card="briefings.calendar" data-card-title="Briefing calendar"><div id="briefCal"></div></section>
         <section class="card" data-card="briefings.posts"><div class="head"><h2 id="briefPostsTitle">Market-moving posts</h2></div><div id="briefPosts"></div></section>
       </div>
-      <p class="foot" id="briefFoot">Model estimates, not trading advice.<span class="note"> NY AM briefing at 9:00 AM ET on trading days; Asia session briefing at 7:00 PM ET on the evening before each trading day; weekly recap after the week's last close.
+      <p class="foot">Model estimates, not trading advice.<span class="note"> NY AM briefing at 9:00 AM ET on trading days; Asia session briefing at 7:00 PM ET on the evening before each trading day; weekly recap after the week's last close.
         Both briefs state computed facts only and are frozen when written; the NY AM brief is then graded against the session after the close. In the weekly recap, what was behind a move is measured by index weight and timing, which is not proof of cause.</span></p>
     </div>
 
@@ -375,7 +375,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         </div>
         <div class="lib-path" id="libPath" aria-label="Course path"></div>
       </section>
-      <div class="lib" id="libCourse">
+      <div class="lib">
         <nav class="lib-toc card" id="libToc" aria-label="Lessons" data-card="library.toc" data-card-title="Lessons"></nav>
         <article class="card lib-article" id="libArticle" data-card="library.article" data-card-title="Lesson"></article>
       </div>
@@ -425,7 +425,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="pd-bar" id="wkBar"><select class="bsel" id="wkPick" aria-label="Week"></select><button class="btn" id="wkBoth" type="button">Copy NQ + ES</button><button class="btn ghost" id="wkNQ" type="button">Copy NQ</button><button class="btn ghost" id="wkES" type="button">Copy ES</button></div>
         <div class="expl" id="wkNone" hidden>The first week appears after the next 9:30 AM open.</div>
       </section>
-      <section class="card mt-3" data-help="archive" id="archiveCard" data-card="backtest.archive" data-rc="past">
+      <section class="card mt-3" data-help="archive" data-card="backtest.archive" data-rc="past">
         <div class="head"><h2>History archive</h2><span class="sub" id="arcSub"></span></div>
         <div class="trk-kpis" id="arcKpis"></div>
       </section>
@@ -441,7 +441,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 
     <!-- QUANT: the quant desk (local app only: its inputs include Tradier data, which never leaves this PC) -->
     <div id="quantView" hidden>
-      <section class="card" data-help="quant" id="qtCard" data-card="quant.desk">
+      <section class="card" data-help="quant" data-card="quant.desk">
         <div class="head"><h2>Quant desk</h2><span class="sub" id="qtSub"></span></div>
         <div class="qt-hero" id="qtHero"><div class="skeleton">Loading</div></div>
       </section>
@@ -507,7 +507,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Math check</h2><span class="sub" id="mcSub"></span><span class="spacer"></span><button class="btn ghost sm ml-2" id="mcRun" type="button">Run</button></div>
         <div class="hl-list" id="mcList"></div>
       </section>
-      <section class="card" data-help="about" id="abCard" data-card="health.about">
+      <section class="card" data-help="about" data-card="health.about">
         <div class="head"><h2>About</h2><span class="sub" id="abSub"></span></div>
         <div class="hl-list" id="abList"></div>
         <div class="expl" id="abNote"></div>
@@ -525,7 +525,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
             <button class="btn" id="indCopy">Copy code</button>
             <button class="btn ghost" id="indDownload">Download .pine</button>
           </div>
-          <div class="expl note" id="indNote">Always the latest version: this page reads the script every time it changes.</div>
+          <div class="expl note">Always the latest version: this page reads the script every time it changes.</div>
         </div>
         <div class="card" data-card="indicator.install">
           <div class="eyebrow">Install or update (about 1 minute)</div>
@@ -627,7 +627,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <div class="overlay" id="copyBox" hidden>
   <div class="keys-card" role="dialog" aria-modal="true" aria-labelledby="copyTitle">
     <div class="ex-head"><h3 id="copyTitle">Copy this</h3><button class="ex-close" id="copyClose" aria-label="Close">×</button></div>
-    <div class="copy-body"><div class="expl" id="copyHint">Your browser blocked automatic copying. The text below is selected: press Ctrl+C (Cmd+C on a Mac).</div>
+    <div class="copy-body"><div class="expl">Your browser blocked automatic copying. The text below is selected: press Ctrl+C (Cmd+C on a Mac).</div>
       <textarea id="copyText" readonly spellcheck="false" aria-label="Text to copy"></textarea></div>
   </div>
 </div>

@@ -95,7 +95,7 @@ class Placement(unittest.TestCase):
     def test_under_the_price_and_escaped(self):
         hero = JS.split("function renderHero(", 1)[1].split("\n}\n", 1)[0]
         self.assertIn('<p class="lvh-say" id="lvSay">${esc(stateSentence({m: market, regime: s.regime, ref, zg: zgp,', hero)
-        self.assertIn("cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), backup: !!s.backup, past: rOld}))}</p>", hero)
+        self.assertIn("cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), past: rOld}))}</p>", hero)
 
 
 if __name__ == "__main__":

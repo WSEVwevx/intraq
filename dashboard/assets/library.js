@@ -173,7 +173,7 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "The price at which total dealer gamma changes sign.",
       body: `<p>Gamma exposure changes as price moves. INTRAQ re-prices every option across a range of hypothetical prices and finds where the total crosses <b>zero</b>. That price is <b>zero gamma</b>, also called the gamma flip.</p>{{d:flip}}
         <p><b>Above</b> zero gamma, modeled dealer hedging leans against moves. <b>Below</b> it, hedging follows them. Close to zero gamma the net effect is small and the model does not call a side.</p>
-        <p>The <b>σ figure</b> next to it gives the distance in expected moves. Under 0.3σ, a small move can change the regime.</p>`,
+        <p>With price right beside it, a small move can change the regime.</p>`,
       points: ["Zero gamma is a modeled estimate, not an exchange-published level.", "Above it hedging leans against moves; below it hedging follows them.", "Near it: the regime can change quickly."],
       example: `NQ at 29,000 with zero gamma at 29,800: price is below the flip, so negative gamma applies. Back above 29,800 the model turns positive.`,
       gex: ["levels", "Zero gamma and the regime are on the Levels page"],
@@ -293,14 +293,14 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "A stock is 5% of the index and rises 2%, with the future at 30,000. Roughly how many points does it add?", choices: ["3", "30", "300"], answer: 1, why: "0.05 × 0.02 × 30,000 = 30 points."}}),
     L({id: "daily-routine", chapter: "use", title: "A trading day with INTRAQ", minutes: 4,
       oneLiner: "Know the regime, the levels and the range before the open, then manage the session around them.",
-      body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, the gamma flip, C1 and P1, and the day's IV band. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
+      body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, zero gamma, the walls and the day's expected range. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
         <li><b>Update the chart</b>: paste the latest levels into the indicator.</li>
         <li><b>Set expectations by regime</b>. Positive gamma: modeled hedging leans against moves. Negative gamma: it follows them. Check the Alpha Ledger for how the levels really did before leaning on one.</li>
         <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at heatmap bands. Paste again for fresher levels.</li>
         <li><b>Into the close</b>: modeled charm flow is largest in the final hours, and today's expiry ends at the close, its levels with it.</li>
         <li><b>Evening</b>: the <b>Asia briefing</b> sets up the overnight session.</li></ol>`,
       points: ["Know the regime and the key levels before the open.", "The regime says how modeled hedging works, not which way price goes.", "Refresh the paste during the day."],
-      example: `Briefing: "ES negative gamma, P1 7,600, flip 7,750." Read: below 7,750 modeled hedging follows moves; above it, it leans against them. 7,600 is the strongest put-side strike.`,
+      example: `Briefing: "ES negative gamma, put wall 7,600, zero gamma 7,750." Read: below 7,750 modeled hedging follows moves; above it, it leans against them. 7,600 is the strike with the most put gamma.`,
       gex: ["briefings", "Open today's briefing"],
       quiz: {q: "Positive gamma, and price reaches C1. What does the model say?", choices: ["Hedging pushes price through", "Hedging leans against the move", "Price must turn"], answer: 1, why: "C1 holds the most positive gamma, so modeled hedging leans against moves there. It says nothing certain about price: the Alpha Ledger counts how often C1 held."}}),
     L({id: "limits", chapter: "use", title: "What GEX cannot tell you", minutes: 3,
@@ -346,7 +346,7 @@ window.GEX_LIBRARY = (() => {
     ["Negative gamma", "Dealers short gamma: they sell into drops and buy into rallies to stay hedged.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
     ["Gamma regime", "Which side of zero gamma price is on: positive, negative, or no clear regime (too close to call).", "positive-negative-gamma", "GEX & levels", "Levels page, ticker, indicator panel"],
     ["Zero gamma (gamma flip)", "The price where modeled dealer gamma flips sign. An estimate: above it modeled hedging leans against moves, below it follows them.", "zero-gamma", "GEX & levels", "ZG tag, Levels page, heatmap axis label"],
-    ["Flip zone", "The band around zero gamma where dealer gamma is close to zero and the regime can change with a small move.", "zero-gamma", "GEX & levels", "Regime card (σ distance)"],
+    ["Flip zone", "The band around zero gamma where dealer gamma is close to zero and the regime can change with a small move.", "zero-gamma", "GEX & levels", "Regime card"],
     ["Call wall", "The strike above price with the most call gamma (all expiries).", "walls", "GEX & levels", "CW tag, Levels page, heatmap"],
     ["Put wall", "The strike below price with the most put gamma (all expiries).", "walls", "GEX & levels", "PW tag, Levels page, heatmap"],
     ["Absolute gamma strike", "The strike with the most total gamma, calls and puts together, sign ignored.", "walls", "GEX & levels", "AG tag, Levels page"],
@@ -371,7 +371,7 @@ window.GEX_LIBRARY = (() => {
     // ---- volatility
     ["Implied volatility (IV)", "The market's forecast of how much price will move, backed out of option prices, as an annual %.", "implied-volatility", "Volatility", "Levels page stats, IV bands"],
     ["ATM IV", "Implied volatility at the money: the average of the call and the put at the strike nearest price. What the IV bands use.", "implied-volatility", "Volatility", "IV band hover, Levels page"],
-    ["σ (standard deviation)", "One unit of expected movement. Price ends inside ±1σ about 68% of the time and inside ±2σ about 95%.", "iv-bands", "Volatility", "IV bands, regime σ distance"],
+    ["σ (standard deviation)", "One unit of expected movement. Price ends inside ±1σ about 68% of the time and inside ±2σ about 95%.", "iv-bands", "Volatility", "IV bands"],
     ["Expected move", "The ±1σ range options price in for the session, from the previous close.", "implied-volatility", "Volatility", "Levels page, Bias page"],
     ["IV range bands", "Price levels set by implied volatility: ±1σ and ±2σ for the day (D), week (W) and monthly expiry (M), each from its own expiry's ATM IV.", "iv-bands", "Volatility", "D+1σ / W-2σ / M+1σ tags"],
     ["Skew", "How much more downside puts cost than upside calls, in volatility points.", "skew", "Volatility", "Library"],
