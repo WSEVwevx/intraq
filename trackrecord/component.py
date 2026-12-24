@@ -58,6 +58,9 @@ FREEZE_AFTER = timedelta(minutes=30)
 GIVE_UP = timedelta(days=7)          # no final bar after a week: graded as "no prices"
 LOOKBACK_DAYS = 10
 MINUTES_KEPT_BY_SOURCE = timedelta(days=28)    # Yahoo serves 1-minute bars for about 30 days
+# Yahoo's futures bars stopped for hours on 24 Dec 2026 and can come back in pieces. A session's bars are saved once and
+# for good, and a level reached in a missing stretch would read "not touched" for good: wait this long for the whole day
+WHOLE_DAY_WAIT = timedelta(days=5)
 BACKTEST_MAX_AGE = timedelta(hours=20)
 MIRROR_URL = "https://wsevwevx.github.io/intraq/data/trackrecord.json"      # the public record ($GEXPRO_TRACK_MIRROR)
 
@@ -418,6 +421,10 @@ class TrackRecordComponent:
                 log.warning("1-minute bars for %s failed: %s", key, e)
                 continue
             if rec and len(rec.get("bars") or []) >= 0.75 * rec.get("close_min", 390):   # a full session (early closes included); records saved before close_min existed are full 390-minute days
+                gap = reactions.missing(rec)
+                if gap > reactions.MISSING_OK and now - datetime.combine(d, OPEN, NY) < WHOLE_DAY_WAIT:
+                    log.warning("1-minute bars for %s: %d minutes in a row are missing; asked again in an hour", key, gap)
+                    continue
                 self._put(path, json.dumps(rec, separators=(",", ":")))
                 done.append(f"{d}_{s['market']} minutes")
         return done

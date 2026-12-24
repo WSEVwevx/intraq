@@ -24,6 +24,8 @@ pull request on GitHub (WSEVwevx/intraq).
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
 
 ### Added
+- Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
+  days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
 - The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
   it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown
   until now: 9.5 and 1.3, 24.5 and 2.8. Data health now measures the estimate against each futures price that arrives. (#379)
