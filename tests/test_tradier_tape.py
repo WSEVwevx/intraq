@@ -450,6 +450,24 @@ class Expired(Base):
         self.assertEqual(st["days"]["2026-12-04"]["gone"], 3)
         self.assertEqual(st["days"]["2026-12-04"]["status"], "done")
 
+    def test_a_contract_asked_for_again_is_counted_once(self):
+        """18 Dec 2026: Data health said "no trades for -1 contracts". One contract had failed once, was then gone, was
+        asked for again in parts and was gone again."""
+        day = self.tape.run_once(TUE)["days"]["2026-12-04"]
+        day.pop("split")
+        day["fail"] = {"NDXP261207C2": 1}
+        day = self.tape.run_once(TUE)["days"]["2026-12-04"]
+        self.assertEqual((day["gone"], day["check"]["gone"], day["check"]["failed"]), (3, 3, 0))
+        day["gone"], day["check"] = 4, {**day["check"], "gone": 4, "failed": -1}          # as 18 Dec was saved
+        self.tape._save()
+        tape = self.make(clock=TUE.timestamp)
+        day = tape.state["days"]["2026-12-04"]
+        self.assertEqual((day["gone"], day["check"]["gone"], day["check"]["failed"]), (3, 3, 0))
+        tape.started = True
+        detail = tape.sources()[0]["detail"]
+        self.assertIn("3 contracts had expired and Tradier no longer serves their trades, 100% of the day's volume", detail)
+        self.assertNotIn("gave no trades", detail)
+
     def test_an_expired_contract_still_served_is_fetched(self):
         # C2 is served, C3 is not: an expiry with a contract served is never skipped, so QQQ is still asked
         self.fake.gone = {"NDXP261207C3"}

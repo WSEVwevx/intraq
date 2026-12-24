@@ -240,7 +240,11 @@ class TradierTape:
 
     def _load(self) -> dict:
         try:
-            return json.loads(self.state_path.read_text(encoding="utf-8"))
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            for st in state.get("days", {}).values():
+                if (st.get("check") or {}).get("failed", 0) < 0:          # 18 Dec 2026, saved with a contract counted twice
+                    st["check"] = self._check(st)
+            return state
         except (OSError, ValueError):
             return {"days": {}, "last_ok": None, "error": None}
 
@@ -483,7 +487,14 @@ class TradierTape:
         known = [(v, c) for _, v, c in got if c]          # 0: no chain of that day carried it, nothing to compare with
         equal = sum(1 for v, c in known if v == c)
         vol = sum(c or 0 for _, _, c in st["done"].values())
-        return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal,
+        # from the contracts' own marks: the running count took one that was asked for again as two (18 Dec 2026)
+        failed = sum(x[0] is None and st.get("fail", {}).get(s, 0) >= TRIES for s, x in st["done"].items())
+        gone = len(st["done"]) - n - failed
+        if gone:
+            st["gone"] = gone
+        else:
+            st.pop("gone", None)
+        return {"n": n, "failed": failed, "gone": gone, "equal": equal,
                 "lost": round(sum(c or 0 for v, _, c in st["done"].values() if v is None) / vol, 4) if vol else 0,
                 "share": round(equal / len(known), 4) if known else None,
                 "ticks": sum(t for t, _, _ in got)}
@@ -533,7 +544,8 @@ class TradierTape:
                                                   if last and last["share"] is not None else "")
                   + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
                   + "".join(f"; {k}: {v['gone']:,} contracts had expired and Tradier no longer serves their trades"
-                            for k, v in sorted(days.items()) if v.get("gone"))
+                            + (f", {c['lost']:.0%} of the day's volume" if c.get("lost") and not c.get("failed") else "")
+                            for k, v, c in ((k, v, v.get("check") or {}) for k, v in sorted(days.items())) if v.get("gone"))
                   + "".join(f"; {k}: Tradier gave no trades for {c['failed']:,} contracts" + (f", {c['lost']:.0%} of the day's volume" if c.get("lost") else "")
                             for k, c in ((k, v.get("check") or {}) for k, v in sorted(days.items())) if c.get("failed"))
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
