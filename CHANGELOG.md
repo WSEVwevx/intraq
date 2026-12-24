@@ -35,8 +35,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Changed
 - Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
   their place: the next level below and above, how many points away each is and the one after it, with a price map of today
-  between them: the expected range, what has traded, every level by name and price, and where price is now. (#PR)
-- Cockpit: the Session readout says when today's session closes early, and at what time. (#PR)
+  between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
+- Cockpit: the Session readout says when today's session closes early, and at what time. (#363)
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
   crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed 53
   times, 200 points apart. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
@@ -118,7 +118,7 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ### Fixed
 - Charts: the VWAP line no longer draws a near-vertical spike from yesterday's last value to the new session's first one at
-  6 PM ET. (#PR)
+  6 PM ET. (#363)
 - The "Recounted" check now runs day and night, not only in the cash session. The first evening it checked, the NQ recount
   itself was wrong: it priced the closed NDX options at the close, while the app prices their gamma where the futures are.
   With that fixed, the NQ and ES evening passes match. No level changes. (#361)
