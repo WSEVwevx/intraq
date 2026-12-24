@@ -1092,6 +1092,8 @@ Context, never graded, and left out of a brief rebuilt after the open (it would 
   Cboe's overnight trades count in the next day. Only expiries the app reads count (about 45 days; the last one is named), so
   the share of the whole market is lower. A product needs a chain expiring on D and a later one, both read after D's close +
   15 minutes, or it has no figure. It is a share of trading; the Library's 0DTE figure is a share of gamma.
-- **CFTC groups**: net = long - short contracts in the E-mini; "pct" is how many of the 156 weeks before had a lower net position.
+- **CFTC groups**: net = long - short contracts in the E-mini; "pct" is how many of the 156 weeks before had a lower net position,
+  "wk" the change over one week. The CFTC publishes twice a week since 16 Dec 2026, so each week before counts once: the report nearest to the same
+  weekday, 3 days off at most.
 - **Release results** are shown only for releases out before the brief was written, and compared with the forecast only when the
   matched row's forecast is still the calendar's.

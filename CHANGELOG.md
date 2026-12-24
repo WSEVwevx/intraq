@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Briefs: the change and the 3-year rank of the CFTC's groups are in weeks again. Since 16 Dec 2026 the CFTC publishes two reports a week, and the 24 Dec
+  brief showed a 5-day change as a week's (NQ asset managers +1,003; over the week it was -6,059). (#389)
 - The briefs and the calculation's notes name the day of their open interest. A close's figures come out about 6:30 AM ET on the next trading day, so
   the 7:00 PM ET brief used those of the close before, and said "from the last close". (#388)
 - The morning and evening briefs wait up to five minutes for the calculation of their own time. On 23 Dec the 9:00 AM ET brief had the levels of

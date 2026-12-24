@@ -187,7 +187,7 @@ class FeedsComponent:
             oldest = min(dates) if dates and all(dates) else None
             rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Briefings"], "last_ok": pos.get("fetched_at"),
                          "data_asof": oldest, "error": pos.get("error") or (None if len(dates) == 2 else "a market's report is missing"),
-                         "fresh_h": 11 * 24, "detail": "weekly report: positions as of a Tuesday, normally, published on a Friday"
+                         "fresh_h": 10 * 24, "detail": "two reports a week: Monday's positions, normally, come out on Wednesday, Wednesday's on Friday"
                          + (f"; latest positions {_short_date(oldest)}" if oldest else "")})
         return rows + self.macro.sources()
 

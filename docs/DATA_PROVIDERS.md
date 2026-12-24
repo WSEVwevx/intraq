@@ -168,6 +168,6 @@ Multipliers: 50 for ES options, 20 for NQ, 5 and 2 for the micros. Timestamps ne
 | TreasuryDirect | coupon auctions: coming ones and results | `feeds/auctions.py` |
 | federalreserve.gov | FOMC dates, monetary policy releases, speeches | `feeds/fed.py` |
 | FRED `WALCL`, Treasury Fiscal Data (TGA), NY Fed (reverse repo) | net liquidity; FRED refuses this PC (HTTP 403), so it copies the hosted build's value | `feeds/liquidity.py` |
-| CFTC Traders in Financial Futures | weekly E-mini positioning (Tuesday's data, published Friday) | `feeds/positioning.py` |
+| CFTC Traders in Financial Futures | E-mini positioning, two reports a week since 16 Dec 2026 (Monday's data out on Wednesday, Wednesday's on Friday; before, Tuesday's on Friday) | `feeds/positioning.py` |
 
 Each one is optional: if a source fails, its sentence or card is left out and the rest still works.
