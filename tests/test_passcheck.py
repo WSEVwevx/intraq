@@ -134,7 +134,7 @@ class Runner(unittest.TestCase):
         self.assertIsNone(p.running)
 
     def test_an_evening_pass_is_recounted_too(self):
-        # ES's overnight net gamma was up to 9% off until 23 Dec 2026 while only the cash session was recounted
+        # ES's overnight net gamma was often 5% off, at times by more than half, until 23 Dec 2026 while only the cash session was recounted
         p = self.make()
         p.tick()
         self.now = CLOSE + timedelta(hours=5)

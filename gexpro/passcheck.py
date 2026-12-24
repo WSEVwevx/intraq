@@ -7,7 +7,7 @@ exact, walls exact, net within 0.5%, zero gamma within 0.05% of price). The chip
 "Recounted 10:30 AM ET: match", or "Recount 10:30 AM ET: mismatch, see Data health", whose row has the lines.
 
 When: at any hour, for a market whose newest saved pass is not the one recounted last, at most once every EVERY. (Until
-23 Dec 2026 only in the cash session: ES's overnight net gamma was up to 9% off for days and nothing here said so.) One recount took about 10 s of CPU (NQ, 19 Dec 2026); after
+23 Dec 2026 only in the cash session: ES's overnight net gamma was often 5% off, at times by more than half, for days and nothing here said so.) One recount took about 10 s of CPU (NQ, 19 Dec 2026); after
 every 60-second pass both markets would keep a third of a core busy all session, so it runs every 5 minutes (the far
 tier's own cycle), one market at a time, below normal priority. verify_tradier.py picks the newest pass itself and
 prints which one it recounted; a pass saved before its RULES_SINCE is a skip (no chip).

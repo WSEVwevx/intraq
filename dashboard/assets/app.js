@@ -4453,7 +4453,7 @@ function ckKept(touches, open, now, sigma){
   for(const [name, L] of now) if(touches[name] && L != null && was[name] != null && Math.abs(L - was[name]) <= 0.03 * sigma) out[name] = touches[name];
   return out;
 }
-// the ladder: each level with its distance from price in points and σ and its state; levels at one price merge ("P1 · PW")
+// the ladder: each level with its price and its state; levels at one price merge ("P1 · PW")
 function ckLadder(levels, price, sigma, touches){
   const rows = [];
   for(const [name, p] of levels){
