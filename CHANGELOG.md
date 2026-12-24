@@ -5,7 +5,29 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Changed
+- Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the
+  expected range, where price traded since 9:30 AM ET and where it is now; the next level below and above are at its two ends, by their own price. Under
+  the chart, the session timeline: price, every level move and the side of zero gamma (drag it to replay the day). "What changed" gives each move its
+  reason. (#404)
+- Alpha Ledger: every hit rate is drawn with its 95% range and the mark it has to beat (68% for a fair band, plain levels, always picking the commoner
+  side), so "not proven" is something you see. Edge tests open with all levels against random ones: one number, one bar. (#404)
+- No page gives a distance from the delayed futures price any more, in points or in σ: the briefs, Bias and the level map lead with the level's own
+  price. The level map's click-to-measure tape is gone with it. (#404)
+
 ### Fixed
+- Words that were untrue at some hour: "15-min delayed" before any price had come, "waiting for the close" after it, "0DTE" on a weekend for an expiry
+  days away, a heatmap's held levels in the present tense, "traded today" on a Saturday, a 1:00 PM close called 4:00. (#404)
+- With INTRAQ stopped, an open page looked alive: its ages stood still. They go on counting, the header says "not updating", and the banner stays when
+  you change pages. (#404)
+- Failures that hid: calculations that gave nothing usable left Data health green while the page kept the last good one; two background checks passed over
+  every error in silence; a `git fetch` that hung held the Edge tests for as long as it hung; the window's log only ever grew. The levels ledger's row
+  keeps the last five sessions' missing half-hours, and Data health shows the last backup, or that there never was one. (#404)
+- Edge tests: the page gets the saved result at once and a check runs behind it (15 seconds after a restart on 24 Dec). The clean test that
+  pooled_v1 names (sessions from 28 Dec on, once, at 400 touches) had no code: it has, and its count shows. "Regime and the day's range" said 26 Jan;
+  20 sessions of each regime cannot be there before 24 Feb. Tradier vs OCC says "can't tell yet" with its ranges, where it said "no difference
+  found" from 11 days. (#404)
+- GitHub's tests run with numpy too, as this PC does: 36 of the level bands' and the profile's 45 tests only skipped there. (#404)
 - NQ's levels between 7:30 and 9:30 AM ET, and the plan made from them, read this morning's QQQ options at this morning's QQQ price. Tradier's own QQQ price
   is still the evening's then, so the options' volatility came out wrong or not at all: on 24 Dec the 9:20 AM ET put wall was 27,360 where it is 27,770 (27,760
   after the open), and the 0DTE flip 27,750 instead of 27,696 (27,703 after the open). ES uses SPY the same way and gains the same. (#403)
