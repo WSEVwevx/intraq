@@ -66,6 +66,7 @@ SPREAD_OVER = 5               # up to this many later expiries are simply asked 
 FAR_KEEP_S = 600              # one that does not answer keeps its last batch until it is this old
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 RETRY_S = 60                  # after a failed refresh in the session Tradier is asked again this soon (5 minutes until 22 Dec 2026)
+OI_AGAIN_S = 60               # outside the session: a pass that saw open interest change is followed by a whole one this soon
 BACKUP_S = 300                # and the backup's answer serves this long, so a retry never asks the backup's sources more often
 SOURCE, LABEL = "tradier", "TRADIER"
 # a dropped or refused connection, a timeout, or a gateway error (502/503/504) is tried again after these waits (13 Dec
@@ -200,6 +201,8 @@ class TradierProvider:
         self._exps: dict = {}               # symbol -> (ET day, expirations): the list once a day
         self._far: dict = {}                # (symbol, expiration) -> (fetched at, rows): the far tier's last batch
         self._chained: dict = {}            # symbol -> when its last pass began
+        self._oi: dict = {}                 # (symbol, expiration) -> {contract: open interest} at its last answer
+        self._oi_at = self._pass_at = None  # the last pass that saw open interest change; the last pass
         self.tiers: dict = {}               # symbol -> the last fetch's tiers: as-of times, counts, quote ages
         self.ratelimit: Optional[dict] = None   # the last response's X-Ratelimit-* headers (Data health headroom)
 
@@ -378,7 +381,7 @@ class TradierProvider:
             listed.add(d)
             near = dte <= NEAR_DTE
             hit = None if near else self._far.get((sym, d))
-            if hit and d not in early and 0 <= (now - hit[0]).total_seconds() < FAR_S:
+            if hit and d not in early and 0 <= (now - hit[0]).total_seconds() < FAR_S and not (self._oi_at and hit[0] <= self._oi_at):
                 at, rows = hit
             else:
                 try:
@@ -417,6 +420,19 @@ class TradierProvider:
         share = (now - last).total_seconds() / FAR_S if last else 0.0
         return {d for _, d in held[:math.ceil(len(held) * share)]} if len(held) > SPREAD_OVER and 0 < share < 1 else set()
 
+    @property
+    def oi_coming(self) -> bool:
+        """Whether the last pass saw open interest change outside the session. The new day's arrives at about 6:30 AM ET, one
+        expiry after another: the 6:30:01 pass of 24 Dec 2026 took 22 of NDX's and QQQ's 39 expiries new and 8 old (zero gamma
+        27,456, a minute later 27,496) and would have stood until 7:00. So a whole pass follows until one sees no change."""
+        return self._oi_at is not None and self._oi_at == self._pass_at
+
+    def _oi_seen(self, sym: str, d: str, rows: list, now: datetime) -> None:
+        new, old = {r[0].symbol: r[0].open_interest for r in rows}, self._oi.get((sym, d)) or {}
+        self._oi[(sym, d)] = new
+        if marketcal.session_state(now) != "RTH" and any(new[s] != v for s, v in old.items() if s in new):
+            self._oi_at = now
+
     def _chain_rows(self, sym: str, d: str, mult: float, now: datetime) -> list:
         rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
         out = []
@@ -424,6 +440,7 @@ class TradierProvider:
             c = self._contract(o, sym, mult)
             if c is not None:              # with the server's clock at that response (V3), else this PC's
                 out.append((c, _ms(o.get("bid_date")), self.server_now or now))
+        self._oi_seen(sym, d, out, now)
         return out
 
     def tier_ages(self, rows: list, spot: float, now: datetime) -> dict:
@@ -441,9 +458,11 @@ class TradierProvider:
 
     def refresh_s(self, now: datetime) -> Optional[int]:
         """The worker's cadence in the session: every minute while Tradier answers (the near tier), and as soon again after a
-        failure; None (the config's cadence) for a refused key and outside the session."""
-        if self.refused or marketcal.session_state(now) != "RTH":
+        failure; None (the config's cadence) for a refused key and outside the session, unless open interest is coming in."""
+        if self.refused:
             return None
+        if marketcal.session_state(now) != "RTH":
+            return OI_AGAIN_S if self.oi_coming else None
         return TIER_RTH_S if self.last_error is None else RETRY_S
 
     @staticmethod
@@ -467,7 +486,7 @@ class TradierProvider:
 
     def _fetch(self, source_key: str, max_dte: float, include_0dte: bool) -> ChainSnapshot:
         now = datetime.fromtimestamp(self.clock(), timezone.utc)
-        self._under, self.server_now = source_key, None   # server_now: set by each response's Date
+        self._under, self.server_now, self._pass_at = source_key, None, now   # server_now: set by each response's Date
         src, etf = SOURCES[source_key], ETF_FOR[source_key]
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
@@ -506,6 +525,9 @@ class TradierProvider:
         if tier.get("far_at") and tier.get("near_at") and tier["far_at"] < tier["near_at"]:
             warnings.append(f"expiries 0-{NEAR_DTE} days out: this refresh; later expiries as of "
                             f"{marketcal.clock(tier['far_at'], seconds=True)} ET (refreshed every {FAR_S // 60} min)")
+        if self.oi_coming:
+            warnings.append("open interest changed during this refresh, so some of it may still be the day before's; "
+                            "calculated again in a minute")
         if not rt:
             warnings.append(f"quotes not shown to be real-time: near-the-money quotes {age:.0f}s old"
                             if age is not None and in_rth else "market closed: quotes are from the last session")
@@ -776,6 +798,10 @@ class WithFallback:
 
     def refresh_s(self, now: datetime) -> Optional[int]:
         return self.primary.refresh_s(now)
+
+    @property
+    def oi_coming(self) -> bool:
+        return self.primary.oi_coming
 
     def __getattr__(self, k):          # vol_date, live_info, ... from the OCC provider for the pages that read them
         if k in ("primary", "fallback") or k.startswith("__"):

@@ -262,7 +262,7 @@ class MarketWorker(threading.Thread):
                 "regime": s.get("regime"), "zero_gamma": zg, "status": s.get("status"), "provider": self.label,
                 "space": "futures" if self.result["mapped"] else "options-underlying"}
         self.published = dict(info, payload=self.result["pine"])
-        self._republish = False
+        self._republish = bool(getattr(getattr(self, "provider", None), "oi_coming", False))   # half the new open interest: replaced by the next
         self.published_slot = slot
         self._save_published()
         log.info("published %s payload for slot %s", self.key, info["slot_et"])

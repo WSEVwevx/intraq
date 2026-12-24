@@ -427,6 +427,12 @@ class TestNeverPastedNorGraded(unittest.TestCase):
             w.result = dict(w.result, pine="GEX1;fv=5;R0=C9:1;END")
             w._maybe_publish(now + timedelta(minutes=5))                              # not again before 10:30
         self.assertNotIn("C9", w.published["payload"])
+        with mock.patch.dict("os.environ", {}, clear=True):          # 6:30 AM: the paste made while open interest came in is replaced
+            w.provider, w.published_slot = SimpleNamespace(oi_coming=True), None
+            for coming, pine, want in ((True, "HALF", "HALF"), (True, "MORE", "MORE"), (False, "WHOLE", "WHOLE"), (False, "LATER", "WHOLE")):
+                w.provider.oi_coming, w.result = coming, dict(w.result, pine=f"GEX1;fv=5;R0={pine}:1;END")
+                w._maybe_publish(now + timedelta(minutes=6))
+                self.assertIn(want, w.published["payload"])
         with tempfile.TemporaryDirectory() as tmp:
             w.cfg.storage = {"root": tmp}
             self.assertFalse(MarketWorker(w.cfg)._republish)          # a hosted build's single step keeps its paste
