@@ -4,7 +4,8 @@
 
 For every minute the app recorded in live_price/{day}.jsonl (newest day by default):
   1. the ETF's price then and at the calculation, from Tradier's saved lines (tradier_raw_stream, /markets/events/shares: the
-     last trade of each second): the middle of its bid and ask;
+     last trade of each second, at the time it came to this PC, whose clock the calculations carry): the middle of its bid
+     and ask;
   2. the calculation's own futures price, from its saved snapshot: ref_price x the mapping's factor + offset;
   3. price = 2 x ETF then / ETF at the calculation, against the recorded one;
   4. the day's miss against the futures' saved 1-minute closes, against what Data health says.
@@ -35,12 +36,13 @@ def etf_seconds(folder: Path, symbol: str) -> list:
         if json.loads(head).get("path") != "/markets/events/shares":
             continue
         for line in body.decode("utf-8").splitlines():
-            e = json.loads(line)["event"]
+            row = json.loads(line)
+            e, came = row["event"], row["received"] / 1000
             if e["symbol"] != symbol:
                 continue
             bid, ask = float(e.get("bid") or 0), float(e.get("ask") or 0)
-            if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001:
-                out[int(e["date"]) / 1000] = 0.5 * (bid + ask)
+            if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - int(e["date"]) / 1000 <= 15:
+                out[came] = 0.5 * (bid + ask)
     return sorted(out.items())
 
 

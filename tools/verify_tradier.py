@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import marketcal  # noqa: E402
 from gexsys.providers import tradier_raw  # noqa: E402
+from tools.verify_basis import interest, paid_on, session_of  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"}, "SPY")}
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
@@ -44,6 +45,8 @@ HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.05    # studies/wall_hold/
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
+# 24 Dec 2026, the reference price: today's forward also when only V6 refused it, the next expiry's carried back over the
+# payment days, and overnight the interest to the next session (replays of 18 and 23 Dec match). Before it:
 # 18 Dec 2026, the smile's own IV solved only from a two-sided quote (bid above zero, as this file and the provider's
 # "two-sided" rule always had it): a 0.00 / 4.00 far call put 50-90% IVs into the engine's smile and moved the NQ
 # 14 Dec 9:30:40 AM ET pass 1.09% off this recount; on the new code all 61 passes of 14 Dec match. The cut-off is
@@ -51,14 +54,14 @@ TOL_STRENGTH = 0.01                                  # the regime vote's strengt
 # the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. (21 Dec 2026: the after-close
 # NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
 # parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change.
-RULES_SINCE = datetime(2026, 12, 18, 22, 0, 0, tzinfo=timezone.utc)
+RULES_SINCE = datetime(2026, 12, 23, 22, 0, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
 # RULES_HASH, and tests/test_verify_tradier.py fails when it changes, so a rule change is never left unseen (verify-all
 # 1.4, 13 Dec 2026). On a change: python tools/replay_recount.py (the newest saved session on the new code); if it still
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
               "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "c40312e33df2fc33112cad83d6dfb15b431d8a3c4032ff2e594dc2c8821f9307"
+RULES_HASH = "6532511dcdf278226d9a8253b16fe6ffa41de3f7110b7a722bda48bb2018eddf"
 YEAR = 365.0 * 86400.0
 
 
@@ -360,12 +363,13 @@ def wmedian(xs, ws):
             return x
 
 
-def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, float]:
+def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, float, dict]:
     """{(root, expiry): (F, DF)} from put-call parity, and the short-expiry rate. Expiries 30 days or more out: weighted
     least squares of C - P = DF (F - K) over strikes within 2% of F (weights 1 / (spread_C^2 + spread_P^2), at
     least 5 strikes, DF in [0.80, 1.02]), kept when the implied rate is within 1.5 points of r0 (V7) and the residual
     RMS is at most half the median C - P spread (V6). The rate for the rest is the median of the kept ones (r0 without
-    any); their F is the weighted median of K + (C - P) / DF, kept when it passes V6 too."""
+    any); their F is the weighted median of K + (C - P) / DF, kept when it passes V6 too. Third: {key: F} of the short
+    ones V6 refused whose residual RMS over the root of their strikes stays within 0.01% of F."""
     def pts(key, f):
         return [(k, d["C"][0] - d["P"][0], 1.0 / (d["C"][1] ** 2 + d["P"][1] ** 2))
                 for k, d in legs[key].items() if "C" in d and "P" in d and abs(k - f) / f <= 0.02]
@@ -377,7 +381,7 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
             return False
         res = math.sqrt(sum((legs[key][k]["C"][0] - legs[key][k]["P"][0] - df * (f - k)) ** 2 for k, *_ in p) / len(p))
         return res <= 0.5 * statistics.median(legs[key][k]["C"][1] + legs[key][k]["P"][1] for k, *_ in p) + 1e-12
-    fits = {}
+    fits, uneven = {}, {}
     for key in legs:
         if tof[key] * 365 < 30:
             continue
@@ -423,13 +427,17 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
         # on the next day's forward carried back while this recount took today's, 0.2-0.5 points apart (7 Dec, ES)
         if f is not None and v6(key, f, df):
             fits[key] = (f, df)
-    return fits, rr
+        elif f is not None:
+            off = [legs[key][k]["C"][0] - legs[key][k]["P"][0] - df * (f - k) for k, *_ in pts(key, f)]
+            if math.sqrt(sum(x * x for x in off)) / len(off) <= 1e-4 * f:
+                uneven[key] = f
+    return fits, rr, uneven
 
 
 def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None = None) -> dict:
     """The forward path (engine forward_math, docs/METHODOLOGY.md 4a): each index (root, expiry) priced on its own
-    parity forward and discount; the reference is today's forward (else the nearest, carried back); ETF options in
-    index terms at ratio = reference / ETF price (index close / ETF close outside the cash session), with IVs solved at the ETF's own price; an index contract without
+    parity forward and discount; the reference is today's forward (one
+    that only V6 refused too, when close enough; else the nearest, carried back); ETF options in index terms at ratio = reference / ETF price (index close / ETF close outside the cash session), with IVs solved at the ETF's own price; an index contract without
     a fit, and every ETF option, on the old BSM path at the reference. IV: the quote's (fitted expiries: V5 quotes
     only), on a fitted expiry else the other type's quote IV at the same strike, else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
     the old path), else the nearest strike's of the same expiry date.
@@ -492,16 +500,21 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
         if x["sym"] == index and v5(x["root"], x["bid"], x["ask"]):
             legs.setdefault((x["root"], x["exp"]), {}).setdefault(x["k0"], {})["C" if x["call"] else "P"] = (
                 0.5 * (x["bid"] + x["ask"]), x["ask"] - x["bid"])
-    fits, _ = forward_fits(legs, tof, s, r)
+    fits, _, uneven = forward_fits(legs, tof, s, r)
+    uneven = {k: f for k, f in uneven.items() if k[1].astimezone(marketcal.NY).date() == today}
     same = sorted((k for k in fits if k[1].astimezone(marketcal.NY).date() == today), key=lambda k: tof[k])
     if asleep:
         ref = s
     elif same:
         ref = fits[same[0]][0]
+    elif uneven:
+        ref = min((tof[k], f) for k, f in uneven.items())[1]
     elif fits:
+        # the interest runs between the days the two trades are paid for (T+1), the dividends over the time itself
         k = min(fits, key=lambda k: tof[k])
         f, df = fits[k]
-        ref = f * math.exp(-(-math.log(df) / tof[k] - div(index)) * tof[k])
+        held = max(0, (paid_on(k[1].astimezone(marketcal.NY).date()) - paid_on(session_of(asof))).days)
+        ref = f * math.exp(math.log(df) / tof[k] * held / 365 + div(index) * tof[k])
     else:
         ref = s
     # outside the cash session the ETF's price is its close's, and so is the index price it is compared with
@@ -558,6 +571,11 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     held = ref
     if asleep and night.get("moved_futures"):
         ref = night["moved_futures"] / night["moved_basis"]
+        # the expiries' forwards move with the futures, that price rises by the interest between the two sessions on top
+        # (a pass saved before 24 Dec 2026 names no interest: its price left it out)
+        a, b = marketcal.last_close(asof).astimezone(marketcal.NY).date(), session_of(asof)
+        if "moved_interest" in night and b > a:
+            held /= interest(index, a, b)
 
     def expo(x, p):
         sv = x["iv"] * math.sqrt(x["t"])

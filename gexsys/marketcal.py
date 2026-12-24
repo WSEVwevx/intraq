@@ -142,6 +142,18 @@ def previous_trading_day(d: date) -> date:
     return p
 
 
+@lru_cache(maxsize=None)
+def settlement_date(d: date) -> date:
+    """The day a stock traded in session d is paid for: the next trading day (T+1), except Columbus Day and Veterans
+    Day, when the exchanges trade but the banks are closed and nothing settles. Between two sessions the interest in
+    a futures price runs from one of these days to the other: 23 to 24 Dec 2026 is one night but four days (24 to
+    28 Dec); a Friday to its Monday is one."""
+    s = d + timedelta(days=1)
+    while not is_trading_day(s) or s in (_nth_weekday(s.year, 10, 0, 2), date(s.year, 11, 11)):
+        s += timedelta(days=1)
+    return s
+
+
 CBOE_GTH_OPEN = time(20, 15)    # Cboe Global Trading Hours (SPX, SPXW, VIX options): opens 20:15 ET the evening before
 GTH_ROOTS = frozenset({"SPX", "SPXW"})    # the option roots that trade in Cboe Global Trading Hours (quotes new overnight)
 

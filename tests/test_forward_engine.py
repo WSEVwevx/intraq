@@ -16,17 +16,23 @@ def vol(k):
     return 0.17 - 0.5 * math.log(k / S) + 1.5 * math.log(k / S) ** 2
 
 
-def chain(strike_step=25, n=40, etf=False, wide=()):
+PAID = {date(2026, 12, 7): 0, date(2026, 12, 9): 2, date(2026, 12, 18): 13, date(2027, 1, 22): 48}     # days between the two payment days
+
+
+def chain(strike_step=25, n=40, etf=False, wide=(), paid=False, uneven=0.0):
+    """paid: the forwards carry interest between the settlement days, as the market's do (T+1), not over the time left.
+    uneven: today's calls and puts are off by this much, up and down by turns (quotes a moment apart)."""
     out = []
     for root, d in EXPS:
         e = marketcal.option_expiry_time(d, root)
         t = (e - ASOF).total_seconds() / engine.YEAR_SECONDS
-        f, df = S * math.exp((R - Q) * t), math.exp(-R * t)
+        f, df = S * math.exp(R * PAID[d] / 365 - Q * t if paid else (R - Q) * t), math.exp(-R * t)
         for i in range(-n, n + 1):
             k = S + strike_step * i
             for ot in (OptionType.CALL, OptionType.PUT):
                 p = parity.black_price(f, k, t, df, vol(k), ot == OptionType.CALL)
                 h = 0.5 * parity.tick(root, p) if (root, d, k) not in wide else 0.3 * p + 1
+                p += uneven * (-1) ** i * (d == ASOF.date() and ot == OptionType.CALL)
                 if p - h <= 0.05:
                     continue
                 out.append(OptionContract(f"{root}{d}{ot.value}{k}", root, "NDX", ot, k, e, 100.0, open_interest=100 + i,
@@ -106,11 +112,23 @@ class ForwardEngine(unittest.TestCase):
         self.assertEqual(res.forward["iv_source"]["vendor"], self.res.forward["iv_source"]["vendor"] + len(rows))
 
     def test_without_a_same_day_expiry_the_nearest_forward_is_carried_back(self):
-        no_today = chain()
+        no_today = chain(paid=True)
         no_today.contracts = [c for c in no_today.contracts if c.expiration.date() != date(2026, 12, 7)]
         res = engine.compute(no_today, CFG, ASOF)
-        self.assertIn("carried back", res.forward["reference_source"])
+        self.assertIn("NDXP 2026-12-09 parity forward carried back 2 settlement days (r 4.00%", res.forward["reference_source"])
         self.assertLess(abs(res.spot - S), 0.01)                           # the true spot, not the quoted S + 40
+
+    def test_todays_own_forward_stands_when_its_quotes_are_only_uneven(self):
+        # 23 Dec 2026, 13 of 259 ES passes: 58 strikes, a residual a few cents over the limit, and the next day's forward
+        # was used instead, 2.9 points high
+        few = chain(paid=True, uneven=1.0)
+        res = engine.compute(few, CFG, ASOF)
+        self.assertFalse(next(f for f in res.forward["fits"] if f["expiry"].startswith("2026-12-07"))["ok"])       # V6 refuses it
+        self.assertEqual(res.forward["reference_source"], "NDXP 2026-12-07 parity forward (its quotes are uneven)")
+        self.assertLess(abs(res.spot - S), 1.5)
+        res = engine.compute(chain(paid=True, uneven=60.0), CFG, ASOF)    # too uneven to say: the next expiry's
+        self.assertIn("carried back", res.forward["reference_source"])
+        self.assertLess(abs(res.spot - S), 0.01)
 
     def test_switched_off_nothing_changes(self):
         off = engine.compute(chain(), engine.EngineConfig(max_dte=60), ASOF)

@@ -245,7 +245,7 @@ class Stream(Base):
     def test_the_etfs_own_trades_one_a_second_and_never_counted_as_options(self):
         self.saved_chain()
         spy = lambda ms, last, **kw: trade("SPY", bid="729.9", ask="730.1", last=last, size="100", date=str(ms), **kw)
-        t = 1797950000000
+        t = int(at("10:00:00").timestamp() * 1000)
         opt = trade()
         s = self.make([spy(t, "730.00"), spy(t + 900, "730.05"), opt, 2.0, spy(t + 1100, "730.10"), spy(t + 500, "1.00"),
                        spy(t + 2100, "730.20", cancel=True), spy(t + 3000, "730.30"), trade("QQQ", last="600", date=str(t))])
@@ -254,12 +254,15 @@ class Stream(Base):
                 if h["path"] == ts.PATH + "/shares" for x in b.decode().splitlines()]
         self.assertEqual([r["event"]["last"] for r in rows], ["730.05", "730.10"])       # the last of each finished second
         self.assertEqual(rows[1]["received"], int(at("10:00:02").timestamp() * 1000))    # when it came, for its delay
-        self.assertEqual([(round(t - 1797950000, 1), m) for t, m in s.recent_mids("SPY")], [(0.9, 730.0), (1.1, 730.0), (3.0, 730.0)])
+        # by the time they came, on the clock the calculations carry; the 730.00 gave way to the last of its second
+        self.assertEqual([(round(x - t / 1000, 1), m) for x, m in s.recent_mids("SPY")], [(0.0, 730.0), (2.0, 730.0), (2.0, 730.0)])
         self.assertEqual(s.recent_mids("IWM"), [])
         self.assertEqual(self.lines("SPX"), [opt])
         day = s.state["days"]["2026-12-22"]
         self.assertEqual((day["trades"], day["volume"], day["shares"]), (1, {"SPX": {"buy": 3}}, {"SPY": 2}))
         self.assertIn("for the live futures price: SPY 2", s.row(self.clock_now())["detail"])
+        s.handle(spy(t + 4000, "731.00"), DAY, at("10:00:30"))                               # 26 s on the way: no price of now
+        self.assertEqual(len(s.recent_mids("SPY")), 3)
 
     def test_the_etfs_seconds_wait_too_when_the_disk_refuses(self):
         s = self.make([])

@@ -115,14 +115,28 @@ class TestPineStatic(unittest.TestCase):
         self.assertIn("MAP_N = 15", CODE)
         self.assertIn("float f = array.size(bR) > 0 ? array.median(bR) : na", CODE)
         self.assertIn("float o = array.size(bD) > 0 ? array.median(bD) : na", CODE)
-        self.assertIn("[lfA, loA] = useMedian(bRA, bDA, hdA)", CODE)
-        self.assertIn("[lfB0, loB0] = useMedian(bRB, bDB, hdB)", CODE)
+        self.assertIn("[lfA, loA, ltA] = useMedian(bTA, bRA, bDA, hdA)", CODE)
+        self.assertIn("[lfB0, loB0, ltB0] = useMedian(bTB, bRB, bDB, hdB)", CODE)
         self.assertIn("> 3600000", CODE)
         # 23 Dec 2026: until the session has its 15 minutes the last one's median stands (as gexsys/basis.median_ratio),
         # unless the chart rolled: the next contract sits 0.65% or more away
         self.assertIn("array.set(hold, 0, array.median(bR))", CODE)
         self.assertIn("bool keep = array.size(bR) < MAP_N and not na(f) and not na(h) and math.abs(f / h - 1) <= 0.004", CODE)
         self.assertNotIn("matchPair", CODE)
+
+    def test_a_newer_paste_brings_the_new_sessions_ratio(self):
+        # 24 Dec 2026: the last session's ratio leaves out the interest to the next one (6 to 13 NQ points on Fridays);
+        # the paste's own ratio holds it (gexsys/basis.settle_carry). Only while the chart has no 15 minutes of the new
+        # session (its newest minute is over an hour old), only from a paste newer than that minute, never on bars long
+        # before the paste, never another contract's
+        own = next(x for x in CODE.splitlines() if x.strip().startswith("bool own = "))
+        for part in ("time - lt > 3600000", "s.ts > lt", "time >= s.ts - 57600000", "math.abs(s.fac / lf - 1) <= 0.004", 's.mapm == "ratio"'):
+            self.assertIn(part, own)
+        self.assertIn("(own ? s.fac : lf)", CODE)
+        self.assertIn("array.set(hold, 2, array.get(bT, n - 1))", CODE)
+        self.assertIn("keep ? array.get(hold, 2) : t]", CODE)
+        for h in ("hdA", "hdB"):
+            self.assertIn(f"var {h} = array.new<float>(3)", CODE)
 
     def test_continuation_lines_are_not_block_indented(self):
         # Pine reads a line indented by a multiple of 4 as a new statement in a block; a wrapped line must use

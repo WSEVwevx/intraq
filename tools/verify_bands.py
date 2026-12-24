@@ -69,7 +69,7 @@ def _night_move(fwd: dict) -> dict:
     if abs(price / fwd["reference"] - 1) > 1e-12:
         raise ValueError(f"the saved reference {fwd['reference']} is not the futures {fwd['moved_futures']} / {fwd['moved_basis']}")
     return {"price": price, "time": datetime.fromisoformat(fwd["moved_at"]), "futures": fwd["moved_futures"],
-            "basis": fwd["moved_basis"], "label": fwd["reference_source"]}
+            "basis": fwd["moved_basis"], "interest": fwd.get("moved_interest", 1.0), "label": fwd["reference_source"]}
 
 
 def _yahoo_close(saved: dict, sym: str):

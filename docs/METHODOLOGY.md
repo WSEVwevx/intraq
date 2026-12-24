@@ -90,8 +90,21 @@ option without a Cboe IV gets one solved from its own bid/ask before conversion 
 The converted contract carries exactly the ETF option's dollar gamma. Vanna and charm are degree 0, and
 their exposures use OI·multiplier·S, which is also unchanged.
 
-With the forward path on (`EngineConfig.forward_math`, `gexsys/parity.py`) the reference price is the same-day
-parity forward F0, not the quoted index price the ratio was taken against. The converted ETF options are moved onto
+The reference price S (`engine.forward_terms`, the forward path, `gexsys/parity.py`), first that applies:
+1. today's expiry's parity forward F0 (its carry to the close is under a point);
+2. today's F0 when only V6 refused its fit (residual RMS over half the median spread), if residual RMS / sqrt(strikes) is
+   at most 0.01% of F0 (`REF_ERROR`). That expiry's options are still not priced on it. V6 refuses about 5% of ES passes;
+   their own forward was 0.1 to 0.4 points from the passes around them, as any other pass's, while the next expiry's, which
+   stood in until 24 Dec 2026, was up to 3.4 points off;
+3. the nearest fitted expiry's F, carried back over the interest between the two payment days (a stock is paid for one
+   trading day after the trade, T+1; `marketcal.settlement_date`): S = F exp(-r D / 365 + q t), D the days from the
+   payment day of the pass's session to the expiry's. NQ takes it for the last 10 to 35 minutes of a session, ES rarely.
+   Until 24 Dec 2026 D was the time to the expiry: 11 NDX points high on 23 Dec, whose next day is paid for on the 28th,
+   and 7 low on Friday 18 Dec, whose Monday is one payment day away;
+4. the quoted index price.
+
+With the forward path on (`EngineConfig.forward_math`) the reference price is therefore the parity
+forward F0, not the quoted index price the ratio was taken against. The converted ETF options are moved onto
 F0 (`rebase_etf`): r becomes r·F0/S_quoted, so K and OI scale by F0/S_quoted and its inverse and each ETF option keeps
 its own moneyness K/S and, by the identity above, its dollar gamma. Without this, a quoted index off the forward
 shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read 0.16% (about 43 points)
@@ -114,9 +127,11 @@ close's chain at the index price the futures imply:
 F_fut is the newest 1-minute close (when Yahoo's bars are over 20 minutes old, the last trade the same answer names, if
 that is newer: since 24 Dec 2026) of the levels' futures contract (Yahoo's bars of it, NQH27.CME from the 10 Dec 2026
 roll date, about 10 minutes behind, at or before the snapshot; section 11), and b_close is the measured futures / index
-basis of the last close, on the same bars. That is the same ratio the levels are mapped with, so the
+basis of the last close, on the same bars, moved to the next session by the interest i between the two (section 11). That
+is the same ratio the levels are mapped with, so the
 levels' futures price is the futures' own. Each IV stays solved at the close's quotes, on its own parity forward F.
-Gamma is then priced sticky-strike at P: F' = c_T·P with c_T = F / S_close unchanged. The same holds for the exposure
+Gamma is then priced sticky-strike at P: F' = c_T·P with c_T = i·F / S_close, so each forward moves exactly as the futures
+did (i = 1 until 5 PM ET). The same holds for the exposure
 scale (P²), the walls, the first-expiry tags and the heat bands. Zero gamma is a sweep over prices of the same
 contracts, so it does not move with P.
 
@@ -710,8 +725,32 @@ before (`marketcal.chart_contract`). TradingView switches a continuous chart by 
 average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
 the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
 The 15 minutes are always one session's: until today's has 15, the last session's median stands (since 23 Dec 2026, the
-indicator too). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
+indicator too), moved to the new session (below; the indicator takes the paste's ratio when the paste is newer). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
 points off over 20 sessions; the last close's median was at most 8 / 2 off.
+
+From one session to the next the ratio falls by interest: a futures price holds the interest from the day a stock bought
+now is paid for (T+1) to the expiry. So the median of session a, read for a later session b (from 5 PM ET, the futures'
+next day), is multiplied by i = exp(-(r D - q N) / 365), D the days between the two payment days
+(`marketcal.settlement_date`: the next trading day that is not Columbus Day or Veterans Day, when the banks are closed), N the
+days between the two sessions, r 4%, q 0.7% NDX / 1.3% SPX (`basis.settle_carry`, since 24 Dec 2026). Most nights D is 1. It is
+3 from a Thursday to its Friday, whose trades are paid for on Monday, and 4 from 23 to 24 Dec 2026. The held ratio
+against the next session's own 9:45 to 10:15 AM ET median, in index points, 19 Nov to 23 Dec 2026 (the same weeks the rule was
+found on, so its next sessions are the real test):
+
+| | sessions | mean | rms |
+|---|---|---|---|
+| NQ, as it was | 24 | 3.6 high | 5.1 |
+| NQ, moved | 24 | 0.1 high | 2.8 |
+| ES, as it was | 23 | 1.2 high | 1.7 |
+| ES, moved | 23 | 0.4 high | 1.2 |
+
+Recounted by separate code from the archived bars. The smaller miss beats chance for both (D shuffled across the sessions: NQ
+p 0.001, ES p 0.009). Payment days beat plain calendar days for NQ (closer on 10 of the 11 sessions where they differ); for
+ES, 7 of 10, that is not proven. No 4-day gap and no bank holiday fell in these weeks: 24 Dec 2026 is the first.
+
+When Yahoo does not answer, the bars of its last answer stand, with their own times, and the checks below decide whether
+they are recent enough. (On 21 Dec 2026 one time-out put a whole ES pass on the carry model, 19 points low.)
+
 It is accepted when:
 - its newest minute is no more than an hour before the last close;
 - it lies in 0.98-1.05;
@@ -743,7 +782,8 @@ Free futures prices are about 10 minutes old; a calculation, every minute or two
 
 F0 is the calculation's reference price through the levels' mapping (the options' parity forward, section 4a), t0 its time, E the
 middle of the bid and ask that the newest QQQ (NQ) or SPY (ES) trade met, from Tradier's stream. Only in the cash session, with
-a calculation at most 10 minutes old, an ETF trade at most 10 s old, and one at most 10 s before t0; otherwise the newest of the
+a calculation at most 10 minutes old, an ETF trade at most 10 s old, and one at most 10 s before t0 (an ETF trade counts from
+when it came to this PC, whose clock stamps the calculations too: it ran up to 3 s ahead of the exchange's in Dec 2026); otherwise the newest of the
 calculation's own price, the quote and the candle is shown, with its source and time. It is an estimate and says so.
 
 Measured before it was built, on 18, 21, 22 and 23 Dec 2026, against the futures' own 1-minute closes read between minutes, at

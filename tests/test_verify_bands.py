@@ -187,7 +187,8 @@ class ANightPass(unittest.TestCase):
 
     def test_the_saved_futures_bar_is_what_the_engine_gets(self):
         got = V._night_move(self.FWD)
-        self.assertEqual((got["price"], got["futures"], got["basis"]), (self.FWD["reference"], 27689.25, 1.010721))
+        self.assertEqual((got["price"], got["futures"], got["basis"], got["interest"]), (self.FWD["reference"], 27689.25, 1.010721, 1.0))
+        self.assertEqual(V._night_move(dict(self.FWD, moved_interest=0.9996))["interest"], 0.9996)
         self.assertEqual(got["time"], datetime(2026, 12, 23, 5, 21, tzinfo=timezone.utc))
         self.assertEqual(got["label"], "NQH7 futures 27,689.25")
 

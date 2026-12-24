@@ -178,7 +178,10 @@ class TestCombined(unittest.TestCase):
             futures = lambda sym: sym.endswith(("=F", ".CME"))
             basis._yahoo_1m = lambda sym, asof: fut if futures(sym) else idx
             ob = basis.observed_basis("NDX", datetime(2026, 11, 9, 23, 0, tzinfo=NY))
-            self.assertAlmostEqual(ob[0], 1.004, places=12)
+            # read for the next session: Monday's trades are paid for on Tuesday, Tuesday's on Thursday (the banks are
+            # closed on Veterans Day), so 2 days of interest and 1 of dividends
+            self.assertAlmostEqual(ob[0], 1.004 * math.exp(-(0.04 * 2 - 0.007) / 365), places=12)
+            self.assertIn("with 2 days of interest to Nov 10's session", ob[2])
             self.assertEqual(ob[3], "NQZ26.CME")                         # the levels' contract, not NQ=F
             self.assertIn("NQZ26.CME", ob[2])
             self.assertIsNone(basis.observed_basis("NDX", datetime(2026, 11, 20, 12, 0, tzinfo=NY)))   # stale

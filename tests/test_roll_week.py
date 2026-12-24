@@ -9,6 +9,8 @@ contract (NQH27.CME), NQ=F only when it matches that contract's carry model with
 Expected values are worked by hand here (third Fridays, roll dates, exp((r - q) T)), sharing only the synthetic bars.
 Tolerances fixed before running: contracts, symbols, labels and accept/reject exact; ratios 1e-12; the model 1e-12.
 """
+import io
+import json
 import math
 import unittest
 from datetime import date, datetime, timedelta
@@ -28,6 +30,9 @@ def bars(start: datetime, n: int, base: float, ratio: float = 1.0) -> dict:
     """{minute: price}: n minutes from start, moving every minute (the futures and index move together)."""
     t0 = int(start.timestamp())
     return {t0 + 60 * i: ratio * (base + 10.0 * (i * 7 % 5)) for i in range(n)}
+
+
+NIGHT = 1.0107 * math.exp(-(0.04 - 0.007) / 365)        # NDX, Tue 15 Dec's close to Wed: one day of interest and dividends
 
 
 def stub(series: dict):
@@ -160,14 +165,14 @@ class OvernightInARollWeek(unittest.TestCase):
         with mock.patch.object(basis, "_yahoo_1m", stub(self.series())):
             got = basis.futures_implied("NDX", 26000.0, self.ASOF)
         self.assertEqual(got["futures"], 26500.0)
-        self.assertAlmostEqual(got["basis"], 1.0107, delta=1e-12)
+        self.assertAlmostEqual(got["basis"], NIGHT, delta=1e-12)
         self.assertAlmostEqual(got["price"], 26500.0 / got["basis"], delta=1e-9)
-        self.assertTrue(got["label"].startswith("NQH7 futures 26,500.00 (8:50 PM ET) / the close's basis 1.010700"), got["label"])
+        self.assertTrue(got["label"].startswith("NQH7 futures 26,500.00 (8:50 PM ET) / the close's basis, with interest to the next session, 1.010609"), got["label"])
 
     def test_the_price_comes_from_the_series_the_basis_was_measured_on(self):
         with mock.patch.object(basis, "_yahoo_1m", stub(self.series("NQ=F"))):
             got = basis.futures_implied("NDX", 26000.0, self.ASOF)
-        self.assertEqual((got["futures"], round(got["basis"], 12)), (26500.0, 1.0107))
+        self.assertEqual((got["futures"], round(got["basis"], 12)), (26500.0, round(NIGHT, 12)))
         with mock.patch.object(basis, "_yahoo_1m", stub(self.series("NQ=F", ratio=1.0006))):   # NQ=F on December
             got = basis.futures_implied("NDX", 26000.0, self.ASOF)
         self.assertNotIn("price", got)
@@ -237,6 +242,55 @@ class StitchedCandles(unittest.TestCase):
         with self.assertRaises(OSError):
             heatmap.fetch_candles("NQ", "5m", now=at(2026, 12, 18, 12),
                                   fetch=self.fake({}, [], fail=("NQH27.CME", "NQ%3DF")))
+
+
+class InterestToTheNextSession(unittest.TestCase):
+    """The held ratio falls by the interest between two sessions' payment days (24 Dec 2026)."""
+
+    def test_the_day_a_trade_is_paid_for(self):
+        paid = lambda *d: marketcal.settlement_date(date(*d))
+        for d, want in (((2026, 12, 22), (2026, 12, 23)), ((2026, 12, 23), (2026, 12, 24)), ((2026, 12, 24), (2026, 12, 28)),
+                        ((2026, 12, 18), (2026, 12, 21)), ((2026, 11, 25), (2026, 11, 27)), ((2026, 12, 31), (2027, 1, 4)),
+                        ((2026, 10, 9), (2026, 10, 13)), ((2026, 10, 12), (2026, 10, 13)), ((2026, 11, 10), (2026, 11, 12))):
+            self.assertEqual(paid(*d), date(*want), d)
+
+    def test_a_morning_before_its_own_15_minutes(self):
+        close = at(2026, 12, 23, 16, 0)
+        fut, idx = bars(close - timedelta(minutes=60), 60, 27800.0, 1.0095), bars(close - timedelta(minutes=60), 60, 27800.0)
+        o = at(2026, 12, 24, 9, 30)
+        fut.update(bars(o, 60, 27800.0, 1.0091)); idx.update(bars(o, 60, 27800.0))
+        with mock.patch.object(basis, "_yahoo_1m", stub({"NQH27.CME": fut, "^NDX": idx})):
+            get = lambda *t: basis.observed_basis("NDX", at(2026, 12, *t))
+            self.assertAlmostEqual(get(23, 16, 30)[0], 1.0095, delta=1e-12)              # the close's own hour: as measured
+            held = 1.0095 * math.exp(-(0.04 * 4 - 0.007 * 1) / 365)                      # paid for on the 24th and on the 28th
+            for t in ((23, 20, 0), (24, 8, 0), (24, 9, 30), (24, 9, 40)):
+                got = get(*t)
+                self.assertAlmostEqual(got[0], held, delta=1e-12, msg=str(t))
+                self.assertIn("to Dec 23, 3:59 PM ET, with 4 days of interest to Dec 24's session)", got[2])
+            self.assertAlmostEqual((1.0095 - held) * 27800, 11.8, delta=0.1)             # NQ points the levels were too high
+            self.assertAlmostEqual(get(24, 9, 45)[0], 1.0091, delta=1e-12)               # its own 15 minutes: as measured
+            self.assertNotIn("interest", get(24, 9, 45)[2])
+
+
+class YahooDoesNotAnswer(unittest.TestCase):
+    def test_the_last_good_bars_stand(self):
+        # 21 Dec 2026, 9:22:41 AM CT: one time-out put a whole ES pass on the carry model, 19 points low
+        t = at(2026, 12, 21, 10, 20)
+        good = lambda b: io.BytesIO(json.dumps({"chart": {"result": [{"timestamp": list(b), "meta": {}, "indicators": {"quote": [{"close": list(b.values())}]}}]}}).encode())
+        fut, idx = bars(t - timedelta(minutes=40), 40, 7340.0, 1.0091), bars(t - timedelta(minutes=40), 40, 7340.0)
+        up = lambda req, timeout=15: good(fut if "ESH27" in req.full_url else idx)
+        def down(req, timeout=15):
+            raise OSError("The handshake operation timed out")
+        with mock.patch.dict(basis._cache, clear=True), mock.patch.dict(basis._last, clear=True):
+            with mock.patch.object(basis.urllib.request, "urlopen", down), self.assertLogs("gexsys.basis"):
+                self.assertIsNone(basis.observed_basis("SPX", t))                        # nothing to stand on yet
+            with mock.patch.object(basis.urllib.request, "urlopen", up):
+                first = basis.observed_basis("SPX", t)
+            with mock.patch.object(basis.urllib.request, "urlopen", down), self.assertLogs("gexsys.basis") as log:
+                got = basis.observed_basis("SPX", t + timedelta(minutes=3))
+                self.assertEqual(got, first)
+                self.assertIn("its last good bars stand", log.output[0])
+                self.assertIsNone(basis.observed_basis("SPX", at(2026, 12, 23, 10, 20)))  # too old by then: as before
 
 
 if __name__ == "__main__":
