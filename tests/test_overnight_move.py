@@ -134,6 +134,21 @@ class FuturesImplied(unittest.TestCase):
         with mock.patch.object(basis, "_yahoo_1m", side_effect=OSError("offline")):
             self.assertIn("unavailable (OSError: offline)", why(basis.futures_implied("NDX", 26454.18, self.ASOF)))
 
+    def test_the_last_trade_when_the_bars_stop(self):
+        # 24 Dec 2026, 12:30 AM ET: Yahoo's NQ bars ended at 11:58 PM, the last trade in the same answer was 10 minutes old
+        old, at = {self.T - 1500: 26690.0}, lambda m: self.ASOF - timedelta(minutes=m)
+        def got(bars, *q):
+            with mock.patch.dict(basis._last, {"NQZ26.CME": q or None}, clear=True):
+                return self.run_with(bars)
+        r = got(old, at(10), 26701.0)
+        self.assertEqual((r["futures"], r["price"], r["time"]), (26701.0, 26701.0 / 1.001426, at(10)))
+        self.assertIn("1:38 AM ET, last trade", r["label"])
+        self.assertEqual(got({}, at(10), 26701.0)["futures"], 26701.0)
+        self.assertEqual(got({self.T: 26690.0}, at(1), 26701.0)["futures"], 26690.0)     # fresh bars come first
+        self.assertIn("35 minutes old", got(old, at(21), 26701.0)["why"])                 # stale too
+        self.assertIn("35 minutes old", got(old, at(-1), 26701.0)["why"])                 # after asof: never used
+        self.assertIn("35 minutes old", got(old)["why"])
+
     def test_only_inputs_before_asof(self):
         self.assertEqual(marketcal.session_state(self.ASOF), "ETH")
         got = self.run_with({self.T: 26701.0})
@@ -162,6 +177,18 @@ class BarCache(unittest.TestCase):
         self.assertEqual(len(calls), 2)                                  # refetched for now, then served from the cache
         self.assertEqual(max(got), int(now.timestamp()) - 60 - (int(now.timestamp()) - 60) % 60)
         self.assertIs(got, again)
+
+    def test_the_last_trade_is_read_from_the_same_answer(self):
+        import io, json as js
+        now = datetime(2026, 12, 24, 5, 30, tzinfo=timezone.utc)
+        for meta, want in (({"regularMarketTime": 1798089731, "regularMarketPrice": 28174.5},
+                            (datetime(2026, 12, 24, 5, 22, 11, tzinfo=timezone.utc), 28174.5)),
+                           ({"regularMarketTime": None, "regularMarketPrice": 28174.5}, None), ({}, None)):
+            body = {"chart": {"result": [{"meta": meta, "timestamp": [], "indicators": {"quote": [{"close": []}]}}]}}
+            with mock.patch.dict(basis._cache, clear=True), mock.patch.dict(basis._last, clear=True), \
+                    mock.patch.object(basis.urllib.request, "urlopen", lambda req, timeout=15: io.BytesIO(js.dumps(body).encode())):
+                basis._yahoo_1m("NQH27.CME", now)
+                self.assertEqual(basis._last["NQH27.CME"], want)
 
 class HeatmapSaysWhich(unittest.TestCase):
     def test_moved_columns_are_marked(self):
