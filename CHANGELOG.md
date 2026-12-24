@@ -8,7 +8,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - Levels in futures prices, before 9:45 AM ET: they sat too high, by 3.6 NQ and 1.2 ES points on average (24 and 23 sessions, 19 Nov to
   23 Dec) and by 6 to 13 NQ on Fridays, in the 9:30 plan too. The last close's futures/index ratio was used as it was, without
-  the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. (#373)
+  the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. The same
+  before the bell and overnight. (#373, #376)
 - TradingView indicator: the same, whenever the paste is newer than the last session. Paste the script again to get it. (#374)
 - Levels are newer in the cash session: a calculation every 60 seconds (it was 85). Each does half the work for the same numbers, and the
   later expiries are asked for a few at a time: all at once they made every fifth calculation 30 to 50 seconds late. The opening

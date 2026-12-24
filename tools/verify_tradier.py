@@ -53,8 +53,9 @@ TOL_STRENGTH = 0.01                                  # the regime vote's strengt
 # that day's close plus an hour: only cash-session passes are recounted, and the app restarts on the new code before
 # the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. (21 Dec 2026: the after-close
 # NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
-# parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change.
-RULES_SINCE = datetime(2026, 12, 23, 22, 0, 0, tzinfo=timezone.utc)
+# parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change. (24 Dec 2026: the
+# reference price's rules of 23 Dec 10:00 PM UTC, then the night levels' scale.)
+RULES_SINCE = datetime(2026, 12, 24, 9, 45, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
 # RULES_HASH, and tests/test_verify_tradier.py fails when it changes, so a rule change is never left unseen (verify-all
 # 1.4, 13 Dec 2026). On a change: python tools/replay_recount.py (the newest saved session on the new code); if it still
@@ -701,6 +702,12 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
         may, weak = regime_of(mine)
         out.append(("regime", app["regime"] in may and abs(v["strength"] - weak) <= TOL_STRENGTH,
                     f"app {app['regime']} at {v['strength']:.1%} recount {' or '.join(sorted(may))} at {weak:.1%}"))
+    # at night the reference comes from a futures trade: put back on the futures scale it must be that trade, to a tick.
+    # (24 Dec 2026: the scale lacked the interest to the next session, 11.8 NQ points, and nothing here compared them)
+    trade, m = (app.get("forward") or {}).get("moved_futures"), app.get("futures_map") or {}
+    if trade and m.get("factor"):
+        got = app["ref_price"] * m["factor"] + (m.get("offset") or 0.0)
+        out.append(("futures price", abs(got - trade) <= 0.25, f"app {got:.2f} the futures trade it came from {trade:.2f}"))
     return out
 
 
