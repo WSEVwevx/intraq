@@ -77,7 +77,7 @@ def day_levels(plan: dict, paste: str) -> list[tuple[str, float]]:
     """The levels a day's paste shows first, in index points: zero gamma, the walls, abs gamma, C1-C3 and P1-P3 (the first
     expiry's ranking, as the indicator draws them and a week's paste carries them: weeks.day_entry)."""
     t = reactions.paste_tokens(paste)
-    rows = [("ZG", t.get("zg")), ("CW", t.get("cw")), ("PW", t.get("pw")), ("Ab1", t.get("ag"))]
+    rows = [("ZG", t.get("zg")), ("CW", t.get("cw")), ("PW", t.get("pw")), ("AG", t.get("ag"))]       # AG, as on Levels: every expiry (Ab1 is the first expiry's)
     for side in "CP":
         ranked = [x for x in (t.get("R0") or t.get("R") or "").split(",") if x[:1] == side][:3]
         rows += [(f"{side}{i + 1}", x[1:].split(":")[0]) for i, x in enumerate(ranked)]

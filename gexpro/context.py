@@ -259,8 +259,6 @@ def week_data(feeds, end: date) -> dict:
 
 
 # ---------------------------------------------------------------- track record: the levels known before an open
-PRE_OPEN_WINDOW = timedelta(hours=30)          # the plan must come from the evening before or later
-
 
 def plan_input(market: str, s: dict, bias: dict | None) -> dict:
     """A stored summary (index points) in the shape the track record freezes (see trackrecord/score.py)."""
@@ -334,9 +332,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
 
 def _before_open(w, d: date):
     """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d."""
-    open_ = marketcal.rth_open_dt(d)
-    # the evening before or later: never the previous MORNING, whose data is a day old (30 h alone reached it)
-    lo = max(open_ - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
+    lo, open_ = session.plan_window(d)             # the same window as the Cockpit's plan (session.open_levels)
     base = w.store.root / w.key
     for day in sorted({lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}):
         for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json")):

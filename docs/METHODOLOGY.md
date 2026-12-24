@@ -864,6 +864,11 @@ Their files are never rewritten or merged. The ledger reads them and uses one pl
    Rebuilt: frozen later, from data saved before the open;
 2. then the source: Cboe full chain, Tradier chain, OCC estimate.
 
+**One plan on every page (24 Dec 2026).** The Cockpit's plan, its first touches, the alerts, the paste's `O` field, Quant's
+odds and this ledger all read the same calculation: the last one before 9:30 AM ET from the evening before or later
+(`gexsys/session.py` `plan_window`, `open_levels`), priced in futures at the ratio frozen at the open. `tools/verify_agree.py`
+compares the pages value by value.
+
 The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
 kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
 chain's own record. The hosted site joins the two public records only. The smile estimate (LSE vols, this PC) is

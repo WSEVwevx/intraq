@@ -9,8 +9,7 @@ import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
-from gexpro import context
-from gexsys import marketcal
+from gexsys import marketcal, session
 from gexpro import archive as A
 
 NY = marketcal.NY
@@ -58,7 +57,7 @@ class TestChoose(unittest.TestCase):
         self.assertEqual(A.choose(cs, D)["open"]["asof"], et(D, 9, 29, 59).isoformat())
 
     def test_open_window_is_the_plans(self):
-        self.assertEqual(A.PRE_OPEN_WINDOW, context.PRE_OPEN_WINDOW)
+        self.assertEqual(A.PRE_OPEN_WINDOW, session.PLAN_BACK)
         self.assertIsNone(A.choose([cand(et(D, 9, 30) - timedelta(hours=30, seconds=1))], D)["open"])
 
     def test_midday_nearest_noon_ties_take_the_earlier(self):

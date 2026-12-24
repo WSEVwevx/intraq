@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import marketcal
+from gexsys.session import plan_window
 
 log = logging.getLogger("gexpro.catchup")
 
@@ -39,7 +40,6 @@ BRANCHES = ("raw", "archive", "track-record")
 LOOKBACK_DAYS = 10                       # = trackrecord.component.LOOKBACK_DAYS: older days are never planned
 EVERY = timedelta(minutes=10)
 LOCK_WAIT_S = 2.0                        # two fetches of one branch at once: the later one waits and asks again
-PRE_OPEN_WINDOW = timedelta(hours=30)    # = gexpro.context.PRE_OPEN_WINDOW: a snapshot the plan can use
 
 
 def git(*a: str, cwd: Path = ROOT, timeout: float = 120) -> str:
@@ -147,8 +147,7 @@ def has_morning(store_root: Path, market: str, d: date) -> bool:
     """A snapshot of the OCC chain (either flavour) stamped after the previous session's close and before d's open.
     (Not the plan's whole 30-hour window: that reaches back to the previous MORNING, whose data is a day old; the
     weekend test found Tuesday planned from Monday's 08:00 snapshot that way.)"""
-    opens = marketcal.rth_open_dt(d)
-    lo = max(opens - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
+    lo, opens = plan_window(d)
     for folder in store_root.glob(f"{market}-OCC*"):
         for day in {lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}:
             for f in (folder / day.strftime("%Y%m%d")).glob("*.json"):

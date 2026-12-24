@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from gexsys import atomic, freshness, marketcal, publish
+from gexsys.session import PLAN_BACK as PRE_OPEN_WINDOW        # the plan's own window
 
 log = logging.getLogger("gexpro.ledger")
 
@@ -66,7 +67,6 @@ LIVE_FROM = date(2026, 12, 15)          # the first ledger day with a row for ev
 WRITE_AFTER = timedelta(minutes=3)      # a slot's row is written this long after it at the earliest
 LATE_AFTER = timedelta(minutes=30)      # a row written later than this after its slot is marked rebuilt
 WAIT_MAX = timedelta(hours=6)           # how long a row waits for the cloud pull before it is written without it
-PRE_OPEN_WINDOW = timedelta(hours=30)   # the plan's own window (gexpro/context.py, gexpro/archive.py)
 LOOK_BACK = timedelta(days=3)           # how far `why` looks for the newest calculation before a slot
 EVERY_S = 60
 MIN = timedelta(minutes=1)

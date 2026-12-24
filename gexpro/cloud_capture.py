@@ -71,6 +71,7 @@ MARGIN_S = 3 * 60                      # ...to its last good pass + its cadence 
 CLOUD_PER_MIN = 115                    # the cloud with the PC off, in any 60 s: the key allows 120 a minute (X-Ratelimit)
 SEAL_PER_MIN = 90                      # at the seal the PC may pass too: its own pace (gexsys/providers/tradier.py)
 PULL_S = 10 * 60
+OPEN_PULL_S = 150                      # in the last 7 minutes before the open: the 9:20 capture is the day's plan, so it must be here
 KEEP_DAYS = 10                         # releases looked at by each pull
 KEY_FILE = Path.home() / ".tradier_key"     # only its date is read here (gexsys/providers/tradier.py reads the key)
 MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
@@ -159,6 +160,13 @@ def seal(d: date) -> Optional[datetime]:
     """Day d's seal: the capture 10 minutes before the open (UTC-aware), or None on a day without a session."""
     s = slots(d)
     return s[0] if s else None
+
+
+def pull_every(now: datetime) -> int:
+    """Seconds between two pulls: sooner in the last 7 minutes before an open. On 14 Dec 2026 the 9:20 AM ET capture reached
+    this PC at 9:30:31, after the Cockpit had begun the session's first calculation."""
+    s = seal(now.astimezone(marketcal.NY).date())
+    return OPEN_PULL_S if s and s + timedelta(minutes=3) <= now < s + timedelta(minutes=10) else PULL_S
 
 
 def next_seal(now: datetime) -> Optional[datetime]:
@@ -853,7 +861,7 @@ class CloudCapture:
             while not self._stop.wait(60):
                 try:
                     self.heartbeat()
-                    if time.time() - last_pull >= PULL_S:
+                    if time.time() - last_pull >= pull_every(self._now()):
                         last_pull = time.time()
                         self.pull()
                     else:

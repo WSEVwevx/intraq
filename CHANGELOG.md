@@ -65,8 +65,16 @@ pull request on GitHub (WSEVwevx/intraq).
   with how often and since when ("5× since 10:54 AM"). By 11:55 AM ET on 24 Dec, ES 69 lines, now 42. (#389)
 - Bias: the session's price line shows at once after switching NQ/ES while it loads, and soon after the app starts; it could stay away
   for a minute. (#390)
+- One plan for the open on every page: the Cockpit's "frozen at the open" levels, first touches, alerts and the paste's open levels now
+  come from the last calculation before 9:30 AM ET, the plan the Alpha Ledger grades and Quant's odds use. They came from the first
+  one after the open: on 24 Dec NQ's put wall was 400 index points from the graded plan's. The PC also fetches the 9:20 AM ET
+  capture before the bell, so the plan is settled when the session starts. (#391)
+- Quant: the plan's levels and the session's move are in futures prices, as everywhere else, with where each level is now beside
+  it. It printed index prices (CW 7,500) under a header in futures prices (CW 7,493). The largest-gamma strike of every
+  expiry is AG on every page; Quant and the saved pastes called it Ab1, the first expiry's name on the Cockpit. (#391)
 
 ### Added
+- A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
 - Briefs: on a half day the first side note is the early close, with its time. (#389)
 - Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
   days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
