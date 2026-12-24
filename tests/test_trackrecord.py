@@ -193,6 +193,21 @@ class TestSchedule(unittest.TestCase):
             self.assertNotIn(date(2026, 10, 22), asked)          # both markets frozen: not read again
             self.assertIn(date(2026, 10, 21), asked)              # ES had nothing that day and no "missed" yet: still read
 
+    def test_a_new_start_skips_days_already_on_file(self):
+        """24 Dec 2026: each start looked for the morning calculations of 8 days again, in three records: 35 s before the Alpha
+        Ledger answered. The stopped main record gets no paste any more, so its files alone settle a day."""
+        inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE"}
+        both = lambda paste: lambda d: {m: dict(inp, market=m, paste=paste) for m in ("NQ", "ES")}
+        for paste, stop, again in (("GEX1;x", None, False), (None, None, True), (None, {"after": "2026-10-01", "why": "x"}, False)):
+            with self.subTest(paste=paste, stop=stop), tempfile.TemporaryDirectory() as tmp:
+                now = datetime(2026, 10, 22, 10, 5, tzinfo=NY)
+                self.make(tmp, now, both(paste)).tick()
+                asked = []
+                c = self.make(tmp, now, lambda d: asked.append(d) or both(paste)(d))
+                c.stopped = stop
+                self.assertEqual(c.tick(), [])
+                self.assertEqual(bool(asked), again)
+
     def test_freeze_once_then_grade(self):
         inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE", "cw": 108.0}
         with tempfile.TemporaryDirectory() as tmp:
@@ -386,7 +401,9 @@ class TestPreOpen(unittest.TestCase):
                 w.store.save(w.key, dict(s, asof=t.astimezone(timezone.utc).isoformat(), ref_price=ref))
             no_em = dict(s, extras=dict(s["extras"], expected_move=None))                 # unusable: skipped, not chosen
             w.store.save(w.key, dict(no_em, asof=(o - timedelta(seconds=30)).astimezone(timezone.utc).isoformat(), ref_price=9.0))
-            got = pre_open(GexComponent.from_workers({w.key: w}), date(2026, 10, 22))["NQ"]
+            with mock.patch("gexpro.context.json.loads", side_effect=json.loads) as read:
+                got = pre_open(GexComponent.from_workers({w.key: w}), date(2026, 10, 22))["NQ"]
+            self.assertLessEqual(read.call_count, 3)                   # newest first, by the file's name: the unusable one, the last
             self.assertEqual(got["ref"], 3.0)                          # the last one before 09:30, never after
             self.assertEqual(got["underlying"], s["underlying"])
             self.assertIsNotNone(got["em"])

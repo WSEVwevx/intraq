@@ -71,10 +71,16 @@ def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, a
     rows, cols = hist.get("rows") or [], hist.get("cols") or []
     if rows:
         row = dict(zip(cols, rows[-1][1:]))
-        lv = at(m, datetime.fromisoformat(s["asof"]).timestamp())["levels"]
+        shut = datetime.fromisoformat(hist["session"]["close"])          # the replay ends there, the Cockpit goes on
+        lv = at(m, min(datetime.fromisoformat(s["asof"]), shut).timestamp())["levels"]
         for k, name in (("ZG", "Zero gamma"), ("CW", "Call wall"), ("PW", "Put wall")):
             if name in row:
                 c.same(f"{m} Bias {k}", row[name], lv.get(k), TICK / 2)
+    b, em = r.get("bias") or {}, ((M or s).get("extras") or {}).get("expected_move") or {}
+    if b and not b["session"]["live"] and em.get("anchor_label") == "last close":
+        mid, day = em.get("anchor_fut") or em["anchor"], em.get("daily_points_fut") or em["daily_points"]
+        for side, got, x in (("low", b["cone"][-1][1], mid - day), ("high", b["cone"][-1][2], mid + day)):
+            c.same(f"{m} Bias expected range, {side}", got, x, 0.01)
 
 
 def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: dict | None, close: datetime | None) -> None:

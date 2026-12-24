@@ -31,7 +31,8 @@ def world():
             "quant": {"odds": {"status": "ok", "session": "2026-10-27", "asof": PLAN_AT, "em": 197.0,
                                "levels": [{"key": k, "price": PLAN[p]} for k, p in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag"))]}},
             "heat": {"columns": [{"t": 1, "zg": 27468.8, "cw": 28010.0, "pw": 27970.0, "f": F, "o": 0.0}]},
-            "hist": {"cols": ["Zero gamma", "Call wall", "Put wall"], "rows": [[90, levels["ZG"], levels["CW"], levels["PW"]]]},
+            "hist": {"cols": ["Zero gamma", "Call wall", "Put wall"], "rows": [[90, levels["ZG"], levels["CW"], levels["PW"]]],
+                     "session": {"close": "2026-10-27T16:00:00-04:00"}},
             "w": {"published": {"payload": paste}}, "saved": {"levels": levels, "regime": "POSITIVE"}}
 
 
@@ -47,6 +48,21 @@ def differ(x, close=CLOSE):
 
 
 class Agree(unittest.TestCase):
+    def test_after_the_close_bias_is_compared_at_the_close_and_its_range_is_the_cockpits(self):
+        """24 Dec 2026, 1:03 PM ET: the replay ended at 1:00 PM and the levels moved on; the range was centred on two prices."""
+        x, at_ = world(), []
+        x["r"]["summary"]["asof"] = "2026-10-27T20:03:00+00:00"
+        em = {"anchor_label": "last close", "anchor": 28000.0, "daily_points": 197.0, "anchor_fut": 28100.0, "daily_points_fut": 198.0}
+        x["r"]["mapped"]["extras"] = {"expected_move": em}
+        x["r"]["bias"] = {"session": {"live": False}, "cone": [[0, 28100.0, 28100.0], [390, 27902.0, 28298.0]]}
+        c = va.Compare()
+        go = lambda: va.now_side(c, "NQ", x["r"], {"summary": x["r"]["summary"]}, x["heat"], x["hist"], lambda m, t: at_.append(t) or x["saved"])
+        go()
+        self.assertEqual((c.bad, at_[-1]), ([], CLOSE.timestamp()))
+        x["r"]["bias"]["cone"][-1] = [390, 27905.0, 28301.0]
+        go()
+        self.assertEqual(len(c.bad), 2)
+
     def test_one_set_of_levels_passes(self):
         c = differ(world())
         self.assertEqual((c.bad, c.left), ([], []))

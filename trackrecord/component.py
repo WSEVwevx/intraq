@@ -89,6 +89,7 @@ def _default_dir() -> Path:
 
 class TrackRecordComponent:
     name = "trackrecord"
+    PASTES = True                                    # each session also gets its 9:30 paste
 
     def __init__(self, pre_open: Callable[[date], dict], is_trading_day: Callable[[date], bool],
                  session_close: Callable[[date], datetime], store_dir: Optional[Path] = None,
@@ -345,6 +346,12 @@ class TrackRecordComponent:
         return self._daily_bars(underlying, now, fresh_after=close + settle).get(d.isoformat())
 
     # ---------------------------------------------------------------- freezing and grading
+    def _on_file(self, d: date) -> bool:
+        """Nothing left to freeze for session d: every market has its file, and its paste where this record can still get one.
+        Known without looking for the morning's calculation again, which each start did for every day looked back on."""
+        pastes = self.PASTES and not (self.stopped and d.isoformat() > self.stopped["after"])
+        return all(self._path(d, m).exists() and (not pastes or self._paste_path(d, m).exists()) for m in reactions.FUTURES)
+
     def tick(self) -> list[str]:
         """Freeze every plan that is due, grade every plan whose session is final. Returns what changed."""
         changed = []
@@ -357,6 +364,9 @@ class TrackRecordComponent:
                 if d in self._frozen or not self.is_trading_day(d) or now < datetime.combine(d, OPEN, NY) + FREEZE_AFTER:
                     continue
                 if self.defer and self.defer(d):         # neither frozen nor missed yet: its inputs are on their way
+                    continue
+                if self._on_file(d):
+                    self._frozen.add(d)
                     continue
                 ins = self._pre_open(d) or {}
                 for m, inp in ins.items():

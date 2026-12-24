@@ -168,9 +168,14 @@ def snapshot_before_open(gex, feeds, d: date, now: datetime | None = None) -> di
     for w in gex.workers.values():
         if getattr(w, "silent", False):
             continue
-        seen = sorted(_before_open(w, d), key=lambda ts: (not ts[1].get("backup"), ts[0]))
-        if seen:
-            ctx["markets"].append(saved_market(w, seen[-1][1]))
+        best = None
+        for _, s in _before_open(w, d):                  # newest first
+            best = best or s
+            if not s.get("backup"):
+                best = s
+                break
+        if best:
+            ctx["markets"].append(saved_market(w, best))
     for m in ctx["markets"]:
         m["overnight"] = overnight(m["market"], m.get("asof"))
     return ctx
@@ -307,9 +312,10 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
         best = None
         take = (in_series if chain == "occ+vix" else (lambda s: s.get("chain") == chain and not (chain == "tradier" and s.get("backup")))) if chain \
             else (lambda s: not s.get("backup") and s.get("chain") not in LOCAL_ONLY)
-        for t, s in _before_open(w, d):
-            if take(s) and (best is None or t > best[0]):
+        for t, s in _before_open(w, d):                  # newest first
+            if take(s):
                 best = (t, s)
+                break
         if best:
             t, s = best
             if chain == "tradier" and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_def") != session_move.DEF:
@@ -331,12 +337,20 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
 
 
 def _before_open(w, d: date):
-    """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d."""
+    """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d, newest first (a file
+    is named by its time). Whoever wants the last one stops there: reading them all, for each day a record looks back on,
+    kept the Alpha Ledger's first answer after a start waiting 35 s (24 Dec 2026)."""
+    def outside(day: str, stem: str) -> bool:
+        try:
+            t = datetime.strptime(day + stem[:6], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+        except ValueError:                         # not one of the store's own names: its asof decides
+            return False
+        return not lo - timedelta(seconds=1) < t < open_
     lo, open_ = session.plan_window(d)             # the same window as the Cockpit's plan (session.open_levels)
     base = w.store.root / w.key
-    for day in sorted({lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}):
-        for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json")):
-            if f.name.endswith(".chain.json"):
+    for day in sorted({lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}, reverse=True):
+        for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json"), reverse=True):
+            if f.name.endswith(".chain.json") or outside(f.parent.name, f.stem):
                 continue
             try:
                 s = json.loads(f.read_text(encoding="utf-8"))

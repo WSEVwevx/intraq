@@ -137,6 +137,17 @@ class TestPathAndSession(unittest.TestCase):
             got = compute(L, at)
             self.assertEqual((got["cone_from"], got["cone"]), ("daily", compute(levels(), at)["cone"]))
 
+    def test_before_the_open_the_cone_is_the_cockpits_expected_range(self):
+        """24 Dec 2026: Bias said 7,453-7,541 around the price and the Cockpit 7,450-7,538 around the close."""
+        L = levels()
+        L["extras"]["expected_move"] = {"daily_points_fut": 200.0, "anchor_fut": 19990.0, "anchor": 19800.0, "anchor_label": "last close"}
+        early = datetime(2026, 10, 20, 9, 0, tzinfo=NY)
+        b, plain = compute(L, early), compute(levels(), early)
+        self.assertEqual((b["cone_mid"], b["cone"][0][1:], b["cone"][-1][1:]), (19990.0, [19990.0, 19990.0], [19790.0, 20190.0]))
+        self.assertEqual((b["path"], b["range"], b["score"]), (plain["path"], plain["range"], plain["score"]))    # only the cone moves
+        self.assertEqual(plain["cone_mid"], 20000.0)                                 # no close in it: around the price, as before
+        self.assertEqual(compute(L, TUE_1100)["cone"][0][1:], [20000.0, 20000.0])    # in the session: from the price
+
     def test_after_close_plans_next_session_from_the_open(self):
         o, c, start, live = session_window(datetime(2026, 10, 23, 18, 0, tzinfo=NY))   # Friday evening
         self.assertEqual((o.date().isoformat(), live, start), ("2026-10-26", False, o))

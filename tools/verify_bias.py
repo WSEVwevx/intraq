@@ -198,6 +198,10 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
         rest = L["ref_price"] * x["atm_iv"] * math.sqrt(x["t_years"]) * ((L.get("mapping") or {}).get("factor") or 1.0)
         target = min(ref + rest, max(ref - rest, target))           # the base case stays inside that move
         trace["target_unrounded"] = target
+    # before the session: the day's move either side of the last close, which the close-to-close move starts from
+    y = (L.get("extras") or {}).get("expected_move") or {}
+    base = (y.get("anchor_fut") if y.get("daily_points_fut") else y.get("anchor")) if not live and y.get("anchor_label") == "last close" else None
+    base = base or ref
     path, cone = [], []
     m = m0
     while True:
@@ -205,9 +209,9 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
         e = u * u * (3 - 2 * u) if side == "positive" else u ** 1.5 if side == "negative" else 1 - (1 - u) ** 2
         path.append([round(m), round(ref + (target - ref) * e, 2)])
         w = rest * math.sqrt(max(0, m - m0) / span) if rest else emd * math.sqrt(max(0, m - m0) / total)
-        cone.append([round(m), round(ref - w, 2), round(ref + w, 2)])
+        cone.append([round(m), round(base - w, 2), round(base + w, 2)])
         trace.setdefault("path_raw", []).append(ref + (target - ref) * e)
-        trace.setdefault("cone_raw", []).append((ref - w, ref + w))
+        trace.setdefault("cone_raw", []).append((base - w, base + w))
         if m >= total:
             break
         m = min(total, m + cfg["step"])
