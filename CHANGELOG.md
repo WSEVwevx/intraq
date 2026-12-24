@@ -5,6 +5,10 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Added
+- A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
+  side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
+
 ### Changed
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the
   expected range, where price traded since 9:30 AM ET and where it is now; the next level below and above are at its two ends, by their own price. Under

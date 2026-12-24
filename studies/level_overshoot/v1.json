@@ -1,0 +1,21 @@
+{
+ "study": "level_overshoot",
+ "version": 1,
+ "written": "2026-12-24, before any session it counts. A first look at 10 sessions from 7 to 24 Dec 2026 (94 touches of levels, 86 of mirror prices) had shown a median of 0.06 against 0.10 expected moves, difference -0.04, 95% range -0.13 to 0.00: those sessions are for looking and are not counted",
+ "question": "After a touch, does price go less far past INTRAQ's levels than past the price just as far away on the other side?",
+ "why": "Held or not held throws most of a touch away. How far past is one number per touch, needs fewer sessions, and is what a trader needs to place a stop",
+ "inputs": "the levels ledger's Tradier rows of NQ and ES at 10:00, 10:30 ... 3:30 PM ET, in index points; the session's expected move and futures ratio, both as frozen with its plan before 9:30 AM ET; the 1-minute futures record",
+ "sessions": "from 2026-12-28 on: full cash sessions with a plan that was not rebuilt and a 1-minute record. Roll-week sessions stay in and are counted",
+ "price": "the close of the last 1-minute bar before the half hour, divided by the ratio",
+ "levels": "the row's first-expiry C1 and P1 and its call wall and put wall. C1 and the call wall only when above the price, P1 and the put wall only when below it, each at least 0.02 expected moves away. A price that is two of them counts once",
+ "mirror": "for each level, the price the same distance on the other side of the price above: the null",
+ "touch": "the first bar, from the second minute of the half hour to its end, that comes within 0.02 expected moves. A half hour with fewer than 25 bars is left out",
+ "past": "the furthest that the bars of the 30 minutes from the touch, the touching bar included and never after the close, go beyond the level or mirror price, in expected moves; below 0 when it was never reached",
+ "statistic": "median past of the level touches minus median past of the mirror touches, NQ and ES together",
+ "sample": "the first 60 sessions with at least one touch of either kind",
+ "test": "10,000 resamples of whole days, both markets of a day together, seed 20261227; 95% percentile interval. Run once. Pass: the whole interval is below 0",
+ "power": "the first look's interval is about 0.033 expected moves of standard error on 10 days; 60 days see a true difference of 0.04 about 8 times in 10",
+ "also_shown": "the median, 75th and 90th percentile of past, for each market and in points: a measurement of how much room a level needs, not an edge",
+ "reading": "an interval below 0: price respects the levels more than plain prices. Including 0: no edge found",
+ "limits": "a level that stands at the same strike for hours is counted in each half hour it is touched: the resampling of whole days allows for it. No costs, no trade"
+}
