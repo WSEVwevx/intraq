@@ -53,15 +53,13 @@ def move(atm: dict, ref: float, at: datetime, close: datetime) -> float:
 def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     folder = base / "snapshots" / f"{m}-TRADIER"
     close = marketcal.last_close(now)
-    held = []
-    for t, f in passes(folder, close, now):
+    held, since = [], passes(folder, close, now)
+    for t, f in since:
         s = json.loads(f.read_text(encoding="utf-8"))
         em = (s.get("extras") or {}).get("expected_move") or {}
         if em.get("daily_def") == "close_v1":
             held.append((t, em["daily_points"], em["daily_from"]))
-    if not held:
-        return None, f"{m}: no saved pass holds a move yet"
-    if len({(p, a) for _, p, a in held}) != 1:
+    if len({(p, a) for _, p, a in held}) > 1:
         return False, f"{m}: {len(held)} passes since the close hold different moves: {sorted({round(p, 2) for _, p, _ in held})}"
     src = []
     for t, f in passes(folder, close - timedelta(minutes=15), close - timedelta(seconds=1)):
@@ -69,8 +67,10 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
         em = (s.get("extras") or {}).get("expected_move") or {}
         if s.get("status") != "UNAVAILABLE" and s.get("chain") == "tradier" and em.get("daily_points"):
             src.append((em.get("daily_now", em["daily_points"]), s["asof"]))
-    if not src:
-        return None, f"{m}: no Tradier pass saved in the last 15 minutes before {close.astimezone(NY):%a %H:%M} ET"
+    if not src or not since:
+        return None, f"{m}: no Tradier pass saved in the last 15 minutes before {close.astimezone(NY):%a %H:%M} ET, or none since"
+    if not held:                                                  # so it would have gone unseen on 28 Dec 2026
+        return False, f"{m}: none of the {len(since)} passes since the close holds a move, though {len(src)} priced it"
     src.sort()
     mid = (src[(len(src) - 1) // 2], src[len(src) // 2])
     if abs((mid[0][0] + mid[1][0]) / 2 - held[-1][1]) > 1e-6:

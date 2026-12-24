@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from feeds import hostswitch, weekinfo
-from gexsys import bias, datachecks, export, heatmap, marketcal, session
+from gexsys import bias, datachecks, export, heatmap, marketcal, session, session_move
 from gexsys.mapping import FUTURES, round_to_tick
 from trackrecord import prices
 
@@ -313,7 +313,11 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
             if take(s) and (best is None or t > best[0]):
                 best = (t, s)
         if best:
-            s = best[1]
+            t, s = best
+            if chain == "tradier" and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_def") != session_move.DEF:
+                # the sealed 9:20 capture is made in the cloud, which has no calculation of the last close; this PC has. On 24 Dec
+                # 2026 ES's plan said ±24, what was left from 9:20 AM ET, where the Cockpit said ±38
+                session_move.apply(s, w.store.root / w.key, t)
             inp = plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1)))
             if chain == "occ+vix":
                 out[m] = dict(inp, chain=chain, early_close=early_close(d), paste=open_paste(w, s, d, open_))

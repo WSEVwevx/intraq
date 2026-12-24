@@ -6,6 +6,10 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- The session's one expected move works on every day, not only the first. A calculation that shows the held move no longer said how its own was made, so the
+  next session found none: Monday 28 Dec's levels and plan would have had the moving number again. (#389)
+- The plan graded for the day has the Cockpit's expected move also when it comes from the sealed 9:20 AM cloud capture (24 Dec: ES ±24 in the plan, ±38 on the
+  Cockpit). And the OCC + LSE comparison no longer takes a later session's move for this one's (24 Dec: ±416 on NQ, Tradier ±197). (#389)
 - The OCC + LSE calculation kept beside Tradier's for comparison runs 2.5 minutes after the open. On its 30-minute overnight pace it slept until 9:54 AM ET
   on 24 Dec, so its record had no 9:45 levels. (#389)
 - Alerts: INTRAQ behind another window checked the price once a minute, and with one up to two minutes old, because browsers slow a hidden page's
