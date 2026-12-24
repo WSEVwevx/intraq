@@ -57,6 +57,8 @@ TAPE_RATE = 55                    # a minute, on top of the shared 80: at least 
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
 FAMILY = {"NDX": ("NDX", "NDXP"), "QQQ": ("QQQ",), "SPX": ("SPX", "SPXW"), "SPY": ("SPY",)}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
+TOO_BIG = b"toobigbody"           # in Tradier's HTTP 502 for an answer over about 88,000 trades: the day's most traded contracts
+SPLITS = 10                       # halvings of one contract's day before that answer counts as a failure
 REREAD_S = 3600                   # a day read before its last chains were here is read again at most this often (90 s of disk)
 GONE_AFTER = 3                    # "symbol not found" answers for one expired expiry date before the rest are not asked
 _OCC = re.compile(r"^[A-Z]+(\d{2})(\d{2})(\d{2})[CP]")
@@ -72,11 +74,12 @@ class _LastAnswer:
     tools/verify_tradier.py RULE_FILES: the code behind the levels)."""
 
     def __init__(self, store):
-        self.store, self.last = store, None
+        self.store, self.last, self.kept = store, None, None
 
     def save(self, underlying, path, params, status, headers, body, now=None):
         self.last = (status, bytes(body[:300]))
-        return self.store.save(underlying, path, params, status, headers, body, now=now)
+        self.kept = self.store.save(underlying, path, params, status, headers, body, now=now)      # None: not written
+        return self.kept
 
     def __getattr__(self, name):
         return getattr(self.store, name)
@@ -290,9 +293,11 @@ class TradierTape:
                 # the rest: 11 Dec's 16,700 live-expiry contracts would otherwise hold 14 Dec's own expiries for hours
                 for urgent, d in [(u, x) for u in (True, False) for x in self.window(now)]:
                     key = d.isoformat()
-                    st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW})
+                    st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW, "split": True})
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
                         self._requeue(st)
+                    if not st.get("split") and st["status"] in ("done", "partial"):
+                        self._ask_in_parts(st)
                     if "want" in st and not st.get("settled") and now >= settles(d) and st["status"] != "missed":
                         self._settle(st, self._read(st, d))
                         if st["status"] == "no chain":
@@ -427,6 +432,19 @@ class TradierTape:
         st.pop("gone", None)
         st.update(status="partial", window=WINDOW, redone=len(redo))
 
+    @staticmethod
+    def _ask_in_parts(st: dict) -> None:
+        """A day fetched before 24 Dec 2026, when an answer too big for Tradier counted as a failure after three tries: its
+        failed contracts are asked for once more, now in parts."""
+        st["split"] = True
+        redo = [s for s, x in st["done"].items() if x[0] is None and s in st.get("fail", {})]
+        if redo:
+            for s in redo:
+                del st["done"][s]
+            for k in ("fail", "check"):
+                st.pop(k, None)
+            st["status"] = "partial"
+
     def _fetch(self, sym: str, under: str, d: date, chain_vol: float) -> list:
         """[ticks, summed volume, chain volume]."""
         p = self.provider or tradier.TradierProvider(raw=tradier_raw.RawStore(self.raw_root), limiter=_Both())
@@ -435,7 +453,13 @@ class TradierTape:
         p._under = under                      # the raw folder: the contract's underlying
         if p.raw is not None and not isinstance(p.raw, _LastAnswer):
             p.raw = _LastAnswer(p.raw)
-        start, end = marketcal.option_trade_window(d)
+        t = self._trades(p, sym, *marketcal.option_trade_window(d))
+        return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
+
+    def _trades(self, p, sym: str, start: datetime, end: datetime, left: int = SPLITS) -> list:
+        """The contract's trades from start up to end. Where the answer is too big for Tradier, its two halves: up to the
+        middle, and from it (checked 24 Dec 2026 on that day's four largest contracts: no trade in both parts, and their sizes
+        sum to the chain's volume exactly). The middle is of the time already past: Tradier refuses a start in the future."""
         try:
             body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
                           end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
@@ -443,9 +467,14 @@ class TradierTape:
             last = p.raw.last if p.raw is not None else None
             if last and last[0] == 400 and b"symbol not found" in last[1].lower():
                 raise SymbolNotFound(f"HTTP 400 from Tradier: {last[1].decode('utf-8', 'replace').strip()[:120]}") from e
+            now = datetime.fromtimestamp(self.clock(), timezone.utc)
+            mid = (start + (min(end, now) - start) / 2).replace(second=0, microsecond=0)
+            if last and last[0] == 502 and TOO_BIG in last[1].lower() and left and start < mid < end:
+                return self._trades(p, sym, start, mid, left - 1) + self._trades(p, sym, mid, end, left - 1)
             raise
-        t = ticks(body)
-        return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
+        if p.raw is not None and p.raw.kept is None:
+            raise ProviderError("Tradier's answer could not be written to this disk, so it does not count as fetched")
+        return ticks(body)
 
     @staticmethod
     def _check(st: dict) -> dict:
@@ -453,7 +482,9 @@ class TradierTape:
         n = len(got)
         known = [(v, c) for _, v, c in got if c]          # 0: no chain of that day carried it, nothing to compare with
         equal = sum(1 for v, c in known if v == c)
+        vol = sum(c or 0 for _, _, c in st["done"].values())
         return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal,
+                "lost": round(sum(c or 0 for v, _, c in st["done"].values() if v is None) / vol, 4) if vol else 0,
                 "share": round(equal / len(known), 4) if known else None,
                 "ticks": sum(t for t, _, _ in got)}
 
@@ -503,6 +534,8 @@ class TradierTape:
                   + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
                   + "".join(f"; {k}: {v['gone']:,} contracts had expired and Tradier no longer serves their trades"
                             for k, v in sorted(days.items()) if v.get("gone"))
+                  + "".join(f"; {k}: Tradier gave no trades for {c['failed']:,} contracts" + (f", {c['lost']:.0%} of the day's volume" if c.get("lost") else "")
+                            for k, c in ((k, v.get("check") or {}) for k, v in sorted(days.items())) if c.get("failed"))
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
                   + (f"; {lost}" if missed else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
@@ -510,6 +543,9 @@ class TradierTape:
         gone = {k: v["gone"] for k, v in sorted(days.items()) if v.get("gone")}
         if done and done[-1] in gone:        # the newest finished day lost trades: look. Older losses stay in the detail
             note = f"trades lost: {done[-1]} {gone[done[-1]]:,} contracts (expired before the tape reached them)"
+        elif last and last.get("failed"):
+            note = (f"trades lost: {done[-1]} {last['failed']:,} contracts" + (f", {last['lost']:.0%} of the day's volume" if last.get("lost") else "")
+                    + " (Tradier gave no answer for them)")
         elif missed and (not done or missed[-1] > done[-1]):
             note = lost
         elif last and last["share"] is not None and last["share"] < 0.99:

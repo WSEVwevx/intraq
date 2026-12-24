@@ -250,10 +250,10 @@ class LateTape(unittest.TestCase):
     D = date(2026, 12, 14)
 
     def save(self, root, when, price=1.15):
-        start, _ = marketcal.option_trade_window(self.D)
+        start, end = (x.strftime("%Y-%m-%d %H:%M") for x in marketcal.option_trade_window(self.D))
         body = {"series": {"data": [{"timestamp": 1000 * datetime(2026, 12, 14, 10, 0, tzinfo=marketcal.NY).timestamp(),
                                      "price": price, "volume": 7}]}}
-        tradier_raw.RawStore(root).save("NDX", "/markets/timesales", {"symbol": "X", "start": start.strftime("%Y-%m-%d %H:%M")},
+        tradier_raw.RawStore(root).save("NDX", "/markets/timesales", {"symbol": "X", "interval": "tick", "start": start, "end": end},
                                         200, {}, json.dumps(body).encode(), now=when)
 
     def test_trades_fetched_on_the_last_night_are_read(self):
