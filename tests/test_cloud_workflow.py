@@ -36,6 +36,31 @@ def slot_at(et_iso: str, force: str = "0") -> str:
     return r.stdout.strip()
 
 
+def site_wait_at(et_iso: str, ran_s: int = 180) -> int:
+    """The same for the hosted build (website.yml), whose run began ran_s seconds before."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    yml = (ROOT / ".github" / "workflows" / "website.yml").read_text(encoding="utf-8")
+    src = "\n".join(l[10:] for l in yml.split('- "$started" <<\'PY\'\n')[1].split("\n          PY\n", 1)[0].splitlines())
+    src = src.replace("datetime.now(mc.NY)", f"datetime.fromisoformat({et_iso!r}).replace(tzinfo=mc.NY)")
+    assert src.count("fromisoformat") == 2
+    began = datetime.fromisoformat(et_iso).replace(tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc) - timedelta(seconds=ran_s)
+    r = subprocess.run([sys.executable, "-c", src, began.strftime("%Y-%m-%dT%H:%M:%SZ")], cwd=ROOT, capture_output=True, encoding="utf-8", check=True)
+    return int(r.stdout.strip())
+
+
+class HostedPace(unittest.TestCase):
+    def test_every_few_minutes_while_futures_trade_hourly_on_holidays_half_days_and_weekends(self):
+        """24 Dec 2026: by weekday and hour the hosted copy was built every 3 minutes after the 1:00 PM ET close, and would have been
+        all through Christmas Day; each build asks Yahoo some 45 times."""
+        got = {t: site_wait_at(t) for t in ("2026-12-23T11:00", "2026-12-23T09:20", "2026-12-23T03:00", "2026-12-23T17:30", "2026-12-24T12:00",
+                                            "2026-12-24T15:50", "2026-12-25T11:00", "2026-12-26T11:00", "2026-12-27T17:10", "2026-12-27T18:30",
+                                            "2026-12-27T16:30", "2026-07-08T15:59")}
+        self.assertEqual(got, {"2026-12-23T11:00": 0, "2026-12-23T09:20": 0, "2026-12-23T03:00": 180, "2026-12-23T17:30": 180, "2026-12-24T12:00": 0,
+                               "2026-12-24T15:50": 3420, "2026-12-25T11:00": 3420, "2026-12-26T11:00": 3420, "2026-12-27T17:10": 180, "2026-12-27T18:30": 180,
+                               "2026-12-27T16:30": 3420, "2026-07-08T15:59": 0})
+
+
 class Gate(unittest.TestCase):
     def test_a_winter_day(self):
         got = {t: slot_at(f"2026-11-30T{t}") for t in ("08:59", "09:00", "09:29", "09:30", "10:00", "10:44", "10:45",

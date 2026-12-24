@@ -161,9 +161,11 @@ class InTheProvider(unittest.TestCase):
     def test_an_etf_chain_cut_short_is_seen_too(self):
         """24 Dec 2026, by replay: SPY's chain cut in half moved ES's zero gamma 11 points, the status stayed OK and nothing said so."""
         import json
+        import os
+        from unittest import mock
         from gexsys.providers import tradier_raw
-        from tests.test_tradier import Fake, NOW, Resp
-        with tempfile.TemporaryDirectory() as tmp:
+        from tests.test_tradier import CLEAN, Fake, NOW, Resp
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, CLEAN, clear=True):
             f = Fake()
             p = tradier.TradierProvider(token="test-token-not-real", opener=lambda req, timeout=None: Resp(f(req).read(), "Mon, 07 Dec 2026 16:00:00 GMT"),
                                         clock=NOW.timestamp, limiter=SimpleNamespace(wait=lambda: None),

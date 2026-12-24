@@ -20,6 +20,8 @@ pull request on GitHub (WSEVwevx/intraq).
   once filed here the day was left out for good. This PC now makes the plan itself from the same sealed 9:20 AM capture. (#403)
 - Quant: the Level odds from a plan use the part of its move that is still ahead. The expected move now runs from close to close, and with all of it a level one
   move away read 32% where 2,006 sessions since 2019 touched it 18 to 20% of the time. Levels through the day had the same error (model 41%, touched 26%). (#403)
+- The hosted copy is built hourly, not every 3 minutes, while the market is shut on a holiday or after an early close. Its timer went by weekday and hour, so
+  it rebuilt all afternoon on 24 Dec and would have all Christmas Day, some 45 requests to Yahoo each time. (#403)
 - Data health says when a QQQ or SPY answer from Tradier arrives cut short (by replay, half of SPY's chain moved ES's zero gamma 11 points without a word), and
   when an answer could not be saved on this PC. (#403)
 - The nightly trade record keeps the day's most traded contracts. Tradier refuses an answer of more than about 88,000 trades, so every night the app gave
