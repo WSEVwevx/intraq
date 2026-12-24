@@ -595,7 +595,8 @@ reason is shown.
 **The chart:**
 - An eased path from now (or the 09:30 open) to the base case. In the session the base case is kept inside the 1σ that
   today's own options price for the time left (23 Dec 2026).
-- Before the open, a ±1σ·√(elapsed/session) cone of the daily expected move. In the session, the cone starts at the price
+- Before the open, a ±1σ·√(elapsed/session) cone of the daily expected move, either side of the last close: at the bell it is
+  the Cockpit's expected range (until 24 Dec 2026 it was centred on the price). In the session, the cone starts at the price
   now and ends at ± S·IV·√T of today's own expiration (section 5's Expected move: at-the-money IV, time left), growing with
   √(elapsed/time left): the daily move is the next session's then, and a clock share of it is not today's (23 Dec 2026,
   1:41 PM ET, NDX: ±113 against ±73). Without a quoted chain expiring today (the OCC backup), the clock share stays.

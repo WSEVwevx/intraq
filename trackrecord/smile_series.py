@@ -35,6 +35,7 @@ def _default_dir() -> Path:
 
 class SmileTrackRecord(TrackRecordComponent):
     name = "trackrecord_smile"
+    PASTES = False
 
     def __init__(self, *a, store_dir=None, **k):
         super().__init__(*a, store_dir=store_dir or _default_dir(), **k)

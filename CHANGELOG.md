@@ -72,6 +72,11 @@ pull request on GitHub (WSEVwevx/intraq).
 - Quant: the plan's levels and the session's move are in futures prices, as everywhere else, with where each level is now beside
   it. It printed index prices (CW 7,500) under a header in futures prices (CW 7,493). The largest-gamma strike of every
   expiry is AG on every page; Quant and the saved pastes called it Ab1, the first expiry's name on the Cockpit. (#391)
+- Bias: before the open its expected range is the Cockpit's, either side of the last close; it was centred on the price (24 Dec,
+  ES: 7,453-7,541 against 7,450-7,538). In the session it says "now to the close". (#392)
+- Alpha Ledger: its first answer after a start took 35 s, because three records looked for the morning calculation of 8 past days
+  again. Days on file are skipped, and the search reads the newest file first: the same plans, 87 s of work now 17. (#392)
+- The check that every page agrees compares the Bias replay at the session's close, where it ends. (#392)
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)

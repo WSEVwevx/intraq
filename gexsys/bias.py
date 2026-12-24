@@ -24,7 +24,7 @@ The 9:30 plan, the one that is graded, takes the score's own direction.
 
 Path: from "now" (or the 09:30 open before the session) to a base-case close target, eased per day type,
 plus a +/-1 sigma cone that widens with the square root of remaining time. Before the open it ends at the day's expected
-move. In the session it ends at the move today's own options price for the time left (rest_of_day).
+move either side of the close that move is priced from, the Cockpit's expected range. In the session it ends at the move today's own options price for the time left (rest_of_day).
 """
 from __future__ import annotations
 
@@ -202,6 +202,9 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     rest = rest_of_day(L, c.date()) if live else None
     if rest:                                       # the base case never lies beyond what is priced for the time left
         target = min(max(target, ref - rest), ref + rest)
+    # one expected range on every page: around the price it read 7,453-7,541 here and 7,450-7,538 on the Cockpit (24 Dec 2026)
+    close = em.get("anchor_fut") if em.get("daily_points_fut") else em.get("anchor")
+    mid = close if close and not live and em.get("anchor_label") == "last close" else ref
     path, cone = [], []
     m = m0
     while True:
@@ -214,7 +217,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             e = 1 - (1 - u) ** 2                    # quick test of zero gamma, then holds
         path.append([round(m), round(ref + (target - ref) * e, 2)])
         w = rest * math.sqrt(max(0.0, m - m0) / span) if rest else emd * math.sqrt(max(0.0, m - m0) / total)
-        cone.append([round(m), round(ref - w, 2), round(ref + w, 2)])
+        cone.append([round(m), round(mid - w, 2), round(mid + w, 2)])
         if m >= total:
             break
         m = min(total, m + step_min)
@@ -230,7 +233,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             "range": [round(lo, 2), round(hi, 2)], "ref": ref, "expected_move": emd, "factors": factors,
             "summary": summary, "session": {"open": o.isoformat(), "close": c.isoformat(), "live": live,
                                              "minutes": round(total), "start_minute": round(m0)},
-            "path": path, "cone": cone, "cone_from": "0dte" if rest else "daily",
+            "path": path, "cone": cone, "cone_from": "0dte" if rest else "daily", "cone_mid": mid,
             "levels": {k: v for k, v in (("Call wall", cw), ("Put wall", pw), ("Zero gamma", zg), ("Abs gamma", ag),
                                          ("Max pain 0DTE", mps[0]["price"] if near.get("label") == "0DTE" and mps else None))
                        if v is not None}}
