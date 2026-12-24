@@ -150,7 +150,9 @@ def changes(snaps: Iterable[dict]) -> list:
     """[{t, what, frm, to, map, why?}] newest first: a watched level (or the regime) moved and the new value held for
     two snapshots in a row. `map` is the futures mapping saved with the snapshot of the change (None if none). `why`
     (gexsys/why.py) is the split saved with that snapshot, kept only when it was made against the snapshot just
-    before it and from the value shown as `frm` (a change across a missing value has none). Every one of them: a cut at
+    before it and from the value shown as `frm` (a change across a missing value has none). A level that stood at a third
+    value for one snapshot on its way has `via` instead: the split saved with it is of its last step only (47 of NQ's 120
+    changes of 24 Dec 2026, which had no reason at all). Every one of them: a cut at
     40 left the page saying "40 changes since 6:00 PM" while NQ had 118 by 1:45 PM (23 Dec 2026)."""
     snaps = list(snaps)
     seq = [(s["asof"], key_levels(s), s.get("futures_map")) for s in snaps]
@@ -169,7 +171,9 @@ def changes(snaps: Iterable[dict]) -> list:
                 c = {"t": t, "what": k, "frm": cur, "to": v, "map": seq[i][2]}
                 w = snaps[i].get("why") or {}
                 if i and w.get("prev") == seq[i - 1][0] and vals[i - 1][1] == cur and k in (w.get("levels") or {}):
-                    c["why"] = dict(w["levels"][k], px=w.get("px"))
+                    c["why"] = dict(w["levels"][k], px=w.get("px"), **({"exp0": w["exp0"]} if w.get("exp0") else {}))
+                elif k != "regime" and vals[i - 1][1] not in (None, cur):
+                    c["via"] = vals[i - 1][1]
                 out.append(c)
                 cur = v
     out.sort(key=lambda c: c["t"], reverse=True)

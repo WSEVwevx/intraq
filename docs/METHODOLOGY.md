@@ -683,8 +683,12 @@ the whole change exactly:
   strikes: the new one and the one it left.
 - Every contract is repriced with the engine's own terms (`engine.profile_term`: sticky strike, its IV, time to expiry
   and forward). X0 and X6 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
-  crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. So does a first-expiry
-  level when the first expiry changed between the passes.
+  crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. When the first expiry
+  ended between the passes, its levels are another expiry's: the entry names both days and nothing is split.
+- A change is confirmed by a second pass with the same value. A level that stood at a third value for one pass on its way
+  carries that value (`via`) and no split: the one saved is of its last step only.
+- The Cockpit's line in few words ("ETF conversion 67%, IV and time 31%") is what put the new strike ahead of the old: per part,
+  the new strike's change less the old one's, as a share of all parts that pushed that way; the two biggest, from 20% on.
 - An ETF option in index terms has strike = its own × ratio and open interest = its own ÷ ratio
   (`gexsys/providers/common.py`): in X2 it takes the new pass's own open interest in the previous conversion (open
   interest × strike is the same in every conversion), so a moved ratio lands in the ETF part, never in open

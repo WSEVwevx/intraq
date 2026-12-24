@@ -178,7 +178,7 @@ def explain(a: Pass, b: Pass) -> dict:
             continue
         first = STRIKE[name][1] if name in STRIKE else CROSSING[name]
         if first and a.exp0 != b.exp0:
-            out[name] = {"unavailable": "the first expiry changed between the two passes"}
+            out[name] = {"kind": "expiry", "was": a.exp0, "now": b.exp0}        # the level of another expiry: nothing to split
             continue
         if first not in states:
             states[first] = _states(a, b, first)
@@ -253,4 +253,5 @@ def offer(key: str, res, snap, cfg, summary: dict) -> Optional[dict]:
     if prev is None:
         return None
     got = explain(prev, cur)
-    return {"prev": prev.asof, "unit": cfg.unit, "px": [prev.spot, cur.spot], "levels": got} if got else None
+    return {"prev": prev.asof, "unit": cfg.unit, "px": [prev.spot, cur.spot], "levels": got,
+            **({"exp0": [prev.exp0, cur.exp0]} if prev.exp0 != cur.exp0 else {})} if got else None

@@ -196,7 +196,7 @@ class MarketWorker(threading.Thread):
         opened = session.open_levels(every, now)
         stats = self._stats(folder, now, f, o)
         row = lambda c: {k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
-               {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))})
+               {x: fut(c[x], own(c["map"])) for x in ("frm", "to", "via") if x in c})
         steady = session.changes(snaps)
         moved = [c for c in steady if not session.ratio_step(c)]
         steps: dict = {}                              # {level: how many of its changes were the ETF ratio alone}
