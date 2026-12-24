@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Alerts: INTRAQ behind another window checked the price once a minute, and with one up to two minutes old, because browsers slow a hidden page's
+  timers. It now looks every 10 seconds there too, so a short touch of a level is not missed. (#389)
 - Briefs: the change and the 3-year rank of the CFTC's groups are in weeks again. Since 16 Dec 2026 the CFTC publishes two reports a week, and the 24 Dec
   brief showed a 5-day change as a week's (NQ asset managers +1,003; over the week it was -6,059). (#389)
 - The briefs and the calculation's notes name the day of their open interest. A close's figures come out about 6:30 AM ET on the next trading day, so

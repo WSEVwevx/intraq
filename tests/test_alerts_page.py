@@ -24,6 +24,14 @@ const run = (px, o = {}, prev = {}) => alertEvents({now: T, workers: [w(o)], new
 """
 
 
+class Hidden(unittest.TestCase):
+    def test_a_window_behind_another_one_still_looks_every_10_seconds(self):
+        """A page's own timers run once a minute there (24 Dec 2026: 60 s apart, and the live price counted as too old)."""
+        body = JS.split("const look = () => {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("if(document.hidden) loadLivePx().then(alertsRun);", body)
+        self.assertRegex(body, r'new Worker\(.*setInterval\(\(\) => postMessage\(0\), 10000\).*hiddenTick\.onmessage = look')
+
+
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Events(unittest.TestCase):
     def run_js(self, expr):
