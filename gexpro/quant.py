@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, heatmap, marketcal, session_move
+from gexsys import atomic, freshness, heatmap, marketcal, session_move
 from gexsys.bias import rest_of_day
 from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
@@ -156,7 +156,7 @@ class QuantComponent:
                 st.update(ok=now.isoformat(), error=None)
             except Exception as e:                     # noqa: BLE001 - kept bars still serve; the row says why
                 st["error"] = f"{type(e).__name__}: {e}"[:200]
-            st["n"] = len(held)
+            st.update(n=len(held), newest=held[-1][0] if held else None)
         return held
 
     def fit(self, sym: str) -> Optional[dict]:
@@ -436,9 +436,10 @@ class QuantComponent:
                  "detail": hist + ". Fetched after each close, only the days not held yet; GARCH and the variance "
                                   "premium use it"}]
         for m, st in sorted(self.bars_status.items()):
+            old = freshness.stopped(st.get("newest"), st.get("ok"), 300)
             rows.append({"name": f"Quant: {m} 5-minute bars", "provider": "Yahoo Finance (delayed), kept on this PC",
-                         "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1,
-                         "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, the levels' contract's own"})
+                         "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1} | old
+                        | {"detail": "; ".join(x for x in (old.get("detail"), f"{st.get('n', 0)} bars kept; every 5 minutes, the levels' contract's own") if x)})
         got = {u: v["res"] for u, v in self._options.items()}
         et = lambda s: (lambda t: f"{t:%b} {t.day} {marketcal.clock(t)} ET")(datetime.fromisoformat(s).astimezone(marketcal.NY)) if s else "-"
         det = "; ".join(f"{u} chain saved {et(r.get('chain_saved_at'))}, quotes {et(r['quotes_at'])}, "

@@ -6,10 +6,10 @@ import re
 import shutil
 import subprocess
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from gexpro import ledger
+from gexpro import health, ledger
 from gexsys import freshness
 from gexsys.providers import tradier
 
@@ -34,6 +34,35 @@ class Table(unittest.TestCase):
             self.assertGreater(pc["HOLIDAY"] * 60, r["closed_seconds"])
         self.assertGreaterEqual(freshness.PAGE_RTH_TRADIER * 60, 2 * tradier.TIER_RTH_S)   # two missed passes
         self.assertLess(freshness.PAGE_RTH_TRADIER, freshness.LEVELS["pc"]["RTH"])
+
+
+class Stopped(unittest.TestCase):
+    """Data health's candle rows: a source that answers with old candles is late, not ok (24 Dec 2026)."""
+    LAST = datetime(2026, 12, 24, 4, 58, tzinfo=timezone.utc).timestamp()          # 11:58 PM ET on 23 Dec: the last one Yahoo gave
+
+    def row(self, *utc, newest=None, bar_s=60):
+        at = datetime(*utc, tzinfo=timezone.utc).isoformat()
+        r = {"last_ok": at, "fresh_h": 2} | freshness.stopped(self.LAST if newest is None else newest, at, bar_s)
+        return health.status(r, datetime.fromisoformat(at)), r.get("detail")
+
+    def test_old_candles_are_late(self):
+        self.assertEqual(self.row(2026, 12, 24, 9, 33), ("late", "Yahoo answers, but its newest candle ended Dec 23, 11:59 PM ET"))
+        self.assertEqual(self.row(2026, 12, 24, 14, 45)[0], "late")
+        self.assertEqual(self.row(2026, 12, 24, 5, 10), ("ok", None))                                    # their normal delay
+        self.assertEqual(self.row(2026, 12, 24, 5, 32, bar_s=300), ("ok", None))
+        self.assertEqual(self.row(2026, 12, 24, 5, 50, bar_s=300)[0], "late")
+
+    def test_no_candles_are_due_while_the_futures_are_shut(self):
+        fri = datetime(2026, 12, 18, 21, 59, tzinfo=timezone.utc).timestamp()                            # 4:59 PM ET
+        for at in ((2026, 12, 18, 22, 40), (2026, 12, 20, 12, 0), (2026, 12, 20, 23, 15)):               # shut; Sunday; just after 6 PM
+            self.assertEqual(self.row(*at, newest=fri), ("ok", None), at)
+        self.assertEqual(self.row(2026, 12, 20, 23, 45, newest=fri)[0], "late")
+        self.assertEqual(freshness.stopped(None, "2026-12-24T09:33:00+00:00"), {})
+        self.assertEqual(freshness.stopped(self.LAST, None), {})
+
+    def test_the_rows_use_it(self):
+        for f in ("gexsys/component.py", "gexpro/quant.py"):
+            self.assertIn("freshness.stopped(", (ROOT / f).read_text(encoding="utf-8"))
 
 
 def piece(start, end="\n}"):

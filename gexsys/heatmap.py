@@ -356,12 +356,13 @@ class HeatmapCache:
         self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
 
-    def note(self, market: str, error: Optional[str] = None) -> None:
+    def note(self, market: str, error: Optional[str] = None, newest: Optional[float] = None, bar_s: int = 60) -> None:
+        """newest: the start of the newest candle that came, bar_s its length: a source can answer with old candles."""
         s = self.status.setdefault(market, {"ok": None, "error": None})
         if error:
             s["error"] = error
         else:
-            s.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
+            s.update(ok=datetime.now(timezone.utc).isoformat(), error=None, newest=newest, bar_s=bar_s)
 
     def hosted(self, market: str, tf: str) -> tuple:
         """(columns, None) from the hosted copy, cached HOSTED_TTL_S; on a failure the last good copy, else
@@ -394,7 +395,7 @@ class HeatmapCache:
         hc, herr = self.hosted(worker.cfg.market, tf)
         try:
             out = build(worker, tf, hosted=hc, hosted_error=herr)
-            self.note(worker.cfg.market)
+            self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)
             self.note(worker.cfg.market, f"{type(e).__name__}: {e}")

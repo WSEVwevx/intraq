@@ -20,6 +20,8 @@ pull request on GitHub (WSEVwevx/intraq).
 
 - Cockpit chart: your zoom and position stay when the page refreshes. They were lost about once a minute. Zooming into the morning no
   longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
+- Data health: futures candles that have stopped are now marked late, with the time of the newest one. The rows said "ok" as long as Yahoo
+  answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#378)
 
 ### Added
 - Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
