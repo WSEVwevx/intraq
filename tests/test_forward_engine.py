@@ -118,6 +118,45 @@ class ForwardEngine(unittest.TestCase):
         self.assertIn("NDXP 2026-12-09 parity forward carried back 2 settlement days (r 4.00%", res.forward["reference_source"])
         self.assertLess(abs(res.spot - S), 0.01)                           # the true spot, not the quoted S + 40
 
+    def test_an_expiry_that_stopped_trading_the_evening_before_is_no_reference(self):
+        # 18 Dec 2026, 9:20 AM ET: ES's levels were read at 7,183.3, Thursday 5:00 PM's quotes of the AM-settled SPX; the weekly
+        # of the same day and the future both said 7,193
+        at, fri = datetime(2026, 12, 18, 9, 20, tzinfo=marketcal.NY), date(2026, 12, 18)
+        out = []
+        for root, s in (("SPX", 6990.0), ("SPXW", 7000.0)):
+            e = marketcal.option_expiry_time(fri, root)
+            t = (e - at).total_seconds() / engine.YEAR_SECONDS
+            for i in range(-30, 31):
+                for ot in (OptionType.CALL, OptionType.PUT):
+                    k = 7000.0 + 5 * i
+                    p = parity.black_price(s, k, t, 1.0, 0.2, ot == OptionType.CALL)
+                    h = 0.5 * parity.tick(root, p)
+                    if p - h > 0.05:
+                        out.append(OptionContract(f"{root}{ot.value}{k}", root, "SPX", ot, k, e, 100.0, open_interest=100, bid=p - h, ask=p + h,
+                                                  exercise_style="european"))
+        snap = ChainSnapshot("SPX", SourceKind.INDEX, 6980.0, at, Quality.REALTIME, out, "synthetic", at, rate=0.0, div_yield=0.0)
+        res = engine.compute(snap, CFG, at)
+        self.assertEqual(res.forward["reference_source"], "SPXW 2026-12-18 parity forward")
+        self.assertLess(abs(res.spot - 7000.0), 0.5)
+        self.assertTrue(any(f["root"] == "SPX" for f in res.forward["fits"]))        # its options still count: they settle at the bell
+
+    def test_from_6_to_815_pm_et_the_close_stands(self):
+        # until 24 Dec 2026 ES showed the 5:00 PM quotes as the price now for those two hours, up to 20 points off the future
+        for h, m, live in ((18, 30, False), (20, 10, False), (20, 20, True)):
+            at, e = datetime(2026, 12, 7, h, m, tzinfo=marketcal.NY), marketcal.option_expiry_time(date(2026, 12, 8), "SPXW")
+            t, out = (e - at).total_seconds() / engine.YEAR_SECONDS, []
+            for i in range(-30, 31):
+                for ot in (OptionType.CALL, OptionType.PUT):
+                    k = 7000.0 + 5 * i
+                    p = parity.black_price(7000.0, k, t, 1.0, 0.2, ot == OptionType.CALL)
+                    h_ = 0.5 * parity.tick("SPXW", p)
+                    if p - h_ > 0.05:
+                        out.append(OptionContract(f"W{ot.value}{k}", "SPXW", "SPX", ot, k, e, 100.0, open_interest=100, bid=p - h_, ask=p + h_,
+                                                  exercise_style="european"))
+            snap = ChainSnapshot("SPX", SourceKind.INDEX, 6980.0, at, Quality.REALTIME, out, "synthetic", at, rate=0.0, div_yield=0.0)
+            res = engine.compute(snap, CFG, at)
+            self.assertAlmostEqual(res.spot, 7000.0 if live else 6980.0, delta=0.5, msg=f"{h}:{m} {res.forward['reference_source']}")
+
     def test_todays_own_forward_stands_when_its_quotes_are_only_uneven(self):
         # 23 Dec 2026, 13 of 259 ES passes: 58 strikes, a residual a few cents over the limit, and the next day's forward
         # was used instead, 2.9 points high

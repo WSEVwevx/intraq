@@ -41,6 +41,16 @@ class TestGrade(unittest.TestCase):
         self.assertFalse(g["magnet"])                                  # opened 1 from 101, closed 2 away
         self.assertEqual(g["zg"], {"open_side": "above", "crossed": False})
 
+    def test_the_band_graded_is_the_band_shown_around_the_last_close(self):
+        """24 Dec 2026: the page's band for NQ ended at 28,055 and the high was 28,118, yet the record said the session stayed inside:
+        it had put the same move around the 9:20 price. The walls and the bias are still judged from the plan's price."""
+        p = plan(em_anchor=96.0)
+        g = grade(p, bar(100, 107.0, 99, 105.9))
+        self.assertEqual((g["em_close"], g["em_range"], g["em_up_break"], g["em_down_break"]), (True, False, True, False))      # 86 to 106
+        self.assertEqual((g["move"], g["move_em"], g["bias_hit"]), (5.9, 0.99, True))
+        self.assertFalse(grade(p, bar(100, 107.0, 99, 106.1))["em_close"])
+        self.assertTrue(grade(plan(), bar(100, 107.0, 99, 106.1))["em_close"])          # a plan without the last close: as before
+
     def test_breakdown_day(self):
         g = grade(plan(), bar(99, 100, 88, 89))
         self.assertFalse(g["em_close"] or g["em_range"])

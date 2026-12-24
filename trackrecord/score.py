@@ -72,10 +72,14 @@ def grade(plan: dict, bar: dict) -> dict:
     """bar: {"open", "high", "low", "close", "source"} for the plan's session, in index points."""
     o, h, l, c = (float(bar[k]) for k in ("open", "high", "low", "close"))
     ref, em = plan["ref"], plan["em"]
+    # the expected range as the page and the paste draw it: around the last cash close its move counts from (plans from 28 Dec
+    # 2026 on); before, around the plan's own price. Around the 9:20 price, a close-to-close move of the right size would hold 79%
+    # of closes, not 68% (2,006 sessions). The walls and the bias are judged from the plan's price, as ever.
+    mid = plan.get("em_anchor") or ref
     out = {"open": _r(o), "high": _r(h), "low": _r(l), "close": _r(c), "source": bar.get("source"),
-           "move": _r(c - ref), "move_em": _r((c - ref) / em, 3), "range_em": _r((h - l) / em, 3),
-           "em_close": abs(c - ref) <= em, "em_range": h <= ref + em and l >= ref - em,
-           "em_up_break": h > ref + em, "em_down_break": l < ref - em,
+           "move": _r(c - ref), "move_em": _r((c - mid) / em, 3), "range_em": _r((h - l) / em, 3),
+           "em_close": abs(c - mid) <= em, "em_range": h <= mid + em and l >= mid - em,
+           "em_up_break": h > mid + em, "em_down_break": l < mid - em,
            "cw": _wall(plan.get("cw"), ref, em, h, l, c, True), "pw": _wall(plan.get("pw"), ref, em, h, l, c, False),
            "zg": None, "bias_hit": None, "target_beat": None, "magnet": None}
     zg = plan.get("zg")
