@@ -789,9 +789,9 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .ld-cards{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:10px}
 .ld-cards>div{padding:9px 10px;border:0;border-radius:var(--r-2);background:var(--panel2)}
 .ld-cards b{display:block;font:600 var(--fs-lg) var(--mono);margin-top:3px}.ld-cards span{font-size:var(--fs-xs);color:var(--ink3)}
-.ld-list>div{display:grid;grid-template-columns:36px minmax(0,1fr) auto 50px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--ink2)}
+.ld-list>div{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--ink2)}
 .ld-list>div:last-child{border-bottom:0}
-.ld-list em{font:600 var(--fs-sm) var(--mono);font-style:normal;color:var(--ink)}.ld-list i{font:var(--fs-xs) var(--mono);font-style:normal;text-align:right}
+.ld-list em{font:600 var(--fs-sm) var(--mono);font-style:normal;color:var(--ink)}
 .ld-list span{overflow-wrap:anywhere}
 @media(max-width:820px){.ld-table-card{overflow-x:auto}.ld-head,.ld-rows{min-width:720px}.ld-head,.ld-row{grid-template-columns:120px minmax(0,1fr) minmax(0,1.6fr) minmax(0,.9fr) 64px minmax(0,.9fr)}}
 

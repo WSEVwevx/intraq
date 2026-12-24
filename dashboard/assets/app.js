@@ -1958,7 +1958,7 @@ const HELP = {
   ladder_side: {title: "Net exposure", tldr: "Totals for the expirations selected.", isnt: "Net DEX is a model, not a measurement: it assumes dealers are long every call and short every put that is open.",
     body: `<p>Net GEX and net DEX added up over the selected expirations (all strikes, not just the rows shown). The regime line always uses every expiration.</p><p>Public open interest cannot show who holds what, so a call and a put at the same strike (often box spreads, which carry about zero delta) count as a full long position, and the total can run far larger than real dealer delta.</p>`},
   ladder_levels: {title: "Key levels", tldr: "Every level on the table, highest first.",
-    body: `<p>+G = the strikes near price with the most positive net GEX, −G = the most negative, AG = the most total gamma, each over every expiry (so they are not the indicator's first-expiry C1 / P1 / Ab1). ZG = zero gamma, CW / PW = the main walls, EM = today's expected move.</p>`},
+    body: `<p>+G = the strikes near price with the most positive net GEX, −G = the most negative, AG = the most total gamma, each over every expiry (so they are not the indicator's first-expiry C1 / P1 / Ab1). ZG = zero gamma, CW / PW = the main walls, EM = the session's expected move.</p>`},
   ladder_activity: {title: "Chain activity", tldr: "Who is positioned, and what is trading today.",
     body: `<p>Put/call ratios over every strike of the selected expirations (with all selected, the same as the Levels page's): above 1 means more puts. Open interest is from yesterday's close; volume is today's. The most traded strike and the biggest net GEX strike are from the rows shown.</p>`},
   heatmap: {title: "GEX heatmap", tldr: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.", isnt: "Not an order book: each column is one saved model snapshot of dealer gamma.",
@@ -3313,8 +3313,8 @@ function renderLiveTable(){
     <div class="expl mt-2">${all ? "All expirations" : "Selected expirations only"}. Regime (all expirations): <b>${esc(regWord(s.regime))}</b>.</div>`;
   const lvs = lv.filter((l, i, a) => a.findIndex(z => z.code === l.code) === i).sort((a, b) => b.p - a.p);
   // the price in its place among them (it was squeezed under the last level, 23 Dec 2026)
-  const pxRow = `<div class="ld-pxr"><b class="ld-chip px">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span><em>${num(ref, 2)}</em><i></i></div>`;
-  $("ldLevels").innerHTML = `<div class="ld-list">${lvs.map((l, i) => `${l.p < ref && (i === 0 || lvs[i - 1].p >= ref) ? pxRow : ""}<div><b class="ld-chip ${l.cls}">${esc(l.code)}</b><span${l.share ? ` title="${num(100 * l.share, 1)}% of gamma"` : ""}>${esc(l.name)}</span><em>${num(l.p, 2)}</em><i class="${l.p >= ref ? "c-pos" : "c-neg"}">${signed((l.p / ref - 1) * 100, 2)}%</i></div>`).join("")}${lvs.length && lvs[lvs.length - 1].p < ref ? "" : pxRow}</div>`;
+  const pxRow = `<div class="ld-pxr"><b class="ld-chip px">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span><em>${num(ref, 2)}</em></div>`;
+  $("ldLevels").innerHTML = `<div class="ld-list">${lvs.map((l, i) => `${l.p < ref && (i === 0 || lvs[i - 1].p >= ref) ? pxRow : ""}<div><b class="ld-chip ${l.cls}">${esc(l.code)}</b><span${l.share ? ` title="${num(100 * l.share, 1)}% of gamma"` : ""}>${esc(l.name)}</span><em>${num(l.p, 2)}</em></div>`).join("")}${lvs.length && lvs[lvs.length - 1].p < ref ? "" : pxRow}</div>`;
   // put/call over every strike of the selected expirations (the ladder's per-expiration totals: over all of them, the
   // Levels page's ratios); a reading saved before those totals sums only its rows near price, and says so
   const F = E.every(e => e.oi && e.vol) ? E.reduce((t, e, i) => { if(on(i)){ t[0] += e.oi[0]; t[1] += e.oi[1]; t[2] += e.vol[0]; t[3] += e.vol[1]; } return t; }, [0, 0, 0, 0]) : null;
