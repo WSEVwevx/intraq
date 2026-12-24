@@ -870,6 +870,22 @@ odds and this ledger all read the same calculation: the last one before 9:30 AM 
 (`gexsys/session.py` `plan_window`, `open_levels`), priced in futures at the ratio frozen at the open. `tools/verify_agree.py`
 compares the pages value by value.
 
+**Futures prices in the ledger.** From 28 Dec 2026 a plan keeps the futures / index ratio frozen at its open (`ratio`; the same
+rule as the Cockpit's, `gexsys/session.py` `open_map`), and Past levels and the first-touch reactions price every level with it. The
+9:30 open is the futures' first trade; its index price is that trade / ratio. Older plans have no ratio and are read, as before, at the one in the
+saved minutes: the futures' first trade / the index's opening print. That print still holds the last close of every stock that has
+not opened yet. Against the median ratio of 10:15 to 11:00 AM ET, in index points:
+
+| | 18 Dec | 21 Dec | 22 Dec | 23 Dec | 24 Dec |
+|---|---|---|---|---|---|
+| NQ, first trades | -33.9 | +56.1 | +63.2 | -5.1 | -6.3 |
+| NQ, frozen with the plan | +9.3 | +2.3 | +1.3 | +8.3 | +5.7 |
+| ES, first trades | +2.5 | +0.6 | +8.0 | 0.0 | +3.4 |
+| ES, frozen with the plan | +4.1 | +2.8 | +1.2 | +1.8 | +1.6 |
+
+The saved minutes keep their own ratio for good: the registered studies name it (`studies/level_reaction/v2.json` writes the
+formula, `first_expiry_levels/v1.json` and `regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
+
 The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
 kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
 chain's own record. The hosted site joins the two public records only. The smile estimate (LSE vols, this PC) is

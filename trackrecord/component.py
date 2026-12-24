@@ -452,6 +452,7 @@ class TrackRecordComponent:
             key = (rec or {}).get("session"), (rec or {}).get("market")
             if not rec or key not in plans:
                 continue
+            rec = reactions.at_plan_ratio(rec, plans[key])
             pp = self._paste_path(date.fromisoformat(key[0]), key[1])
             recs.append(rec)
             levels[key] = reactions.session_levels(plans[key], pp.read_text(encoding="utf-8") if pp.exists() else None)

@@ -76,7 +76,8 @@ level as a *modeled concentration of option gamma*.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
   type gathers about one touch every few sessions; most types need 30+ sessions for 15 touches. The free 1-minute
   source keeps about 30 days, so a session whose bars were not saved in time is left out for good. Levels are
-  converted to futures with the 9:30 ratio, so a basis change during the day shifts them by a few points.
+  converted to futures with one 9:30 ratio, so a basis change during the day shifts them by a few points. The Edge tests'
+  ratio is the futures' first trade over the index's opening print: on some days tens of NQ points off (METHODOLOGY 12).
   Bounce, break and stall are fixed rules (a quarter of the move expected over the horizon), not a trading
   strategy: no entries, stops, costs or slippage.
 

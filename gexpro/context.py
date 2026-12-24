@@ -289,6 +289,13 @@ def open_paste(w, s: dict, d: date, open_: datetime) -> str | None:
     return export.add_tokens(p, {"bt": f"{d:%Y%m%d}", "H": session.history_token(prior)})
 
 
+def plan_ratio(w, s: dict, open_: datetime) -> float | None:
+    """The futures / index ratio frozen with the plan made from calculation `s`: the Cockpit's own (session.open_map). None
+    for a mapping that is not a plain ratio, or when none was saved."""
+    fm = session.open_map((x for _, x in _saved(w, open_, open_ + timedelta(hours=1, seconds=1))), open_, s) or {}
+    return fm.get("factor") if fm.get("method") == "ratio" else None
+
+
 def pre_open(gex, d: date, chain: str | None = None) -> dict:
     """{market: plan input or None} from the last saved calculation timestamped before d's 09:30 ET open.
 
@@ -322,7 +329,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
                 # the sealed 9:20 capture is made in the cloud, which has no calculation of the last close; this PC has. On 24 Dec
                 # 2026 ES's plan said ±24, what was left from 9:20 AM ET, where the Cockpit said ±38
                 session_move.apply(s, w.store.root / w.key, t)
-            inp = plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1)))
+            inp = dict(plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1))), ratio=plan_ratio(w, s, open_))
             if chain == "occ+vix":
                 out[m] = dict(inp, chain=chain, early_close=early_close(d), paste=open_paste(w, s, d, open_))
             elif chain == "tradier":
@@ -337,19 +344,28 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
 
 
 def _before_open(w, d: date):
-    """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d, newest first (a file
-    is named by its time). Whoever wants the last one stops there: reading them all, for each day a record looks back on,
-    kept the Alpha Ledger's first answer after a start waiting 35 s (24 Dec 2026)."""
+    """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d, newest first."""
+    lo, open_ = session.plan_window(d)             # the same window as the Cockpit's plan (session.open_levels)
+    for t, s in _saved(w, lo, open_, newest_first=True):
+        if ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"):
+            yield t, s
+
+
+def _saved(w, lo: datetime, hi: datetime, newest_first: bool = False):
+    """(asof, summary) of every calculation a worker saved in [lo, hi), in order of time (a file is named by its time), read
+    one by one. Whoever wants the first one stops there: reading them all, for each day a record looks back on, kept the
+    Alpha Ledger's first answer after a start waiting 35 s (24 Dec 2026)."""
     def outside(day: str, stem: str) -> bool:
         try:
             t = datetime.strptime(day + stem[:6], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
         except ValueError:                         # not one of the store's own names: its asof decides
             return False
-        return not lo - timedelta(seconds=1) < t < open_
-    lo, open_ = session.plan_window(d)             # the same window as the Cockpit's plan (session.open_levels)
-    base = w.store.root / w.key
-    for day in sorted({lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}, reverse=True):
-        for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json"), reverse=True):
+        return not lo - timedelta(seconds=1) < t < hi
+    base, day, days = w.store.root / w.key, lo.astimezone(timezone.utc).date(), []
+    while day <= hi.astimezone(timezone.utc).date():
+        days, day = [*days, day], day + timedelta(days=1)
+    for day in sorted(days, reverse=newest_first):
+        for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json"), reverse=newest_first):
             if f.name.endswith(".chain.json") or outside(f.parent.name, f.stem):
                 continue
             try:
@@ -357,8 +373,7 @@ def _before_open(w, d: date):
                 t = datetime.fromisoformat(s["asof"])
             except (OSError, ValueError, KeyError):
                 continue
-            if lo <= t < open_ and s.get("status") != "UNAVAILABLE" \
-                    and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"):
+            if lo <= t < hi and s.get("status") != "UNAVAILABLE":
                 yield t, s
 
 
