@@ -175,6 +175,15 @@ def minutes_record(session: dict, bars: list[list], end: int = 390) -> Optional[
             "bars": [[m, round(h, 2), round(lo, 2), round(c, 2)] for m, _o, h, lo, c in bars]}
 
 
+MISSING_OK = 10              # most minutes in a row a whole day may lack: 9 at worst in the 141 records saved by 24 Dec 2026
+
+
+def missing(rec: dict) -> int:
+    """The longest run of minutes without a bar, from 09:30 to the close."""
+    at = [-1] + [b[0] for b in rec["bars"]] + [rec.get("close_min", 390)]
+    return max(b - a - 1 for a, b in zip(at, at[1:]))
+
+
 # ---------------------------------------------------------------------------- one level, one session
 def react(rec: dict, level_idx: float) -> Optional[dict]:
     """The first touch of one level (index points) in one session: {"side", "dist", "touched", out per horizon}.
