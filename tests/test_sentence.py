@@ -1,5 +1,5 @@
 """The sentence under the Levels price (2040 redesign, Phase 4): fixed templates, never a banned word, and every number
-the same as the key-level tiles show (distance in points and in expected moves, from the same price)."""
+a level's own price. No distances: the price they would be measured from is delayed (owner, 24 Dec 2026)."""
 import itertools
 import json
 import re
@@ -34,22 +34,22 @@ class Templates(unittest.TestCase):
     def test_no_crossing(self):
         self.assertEqual(say([BASE])[0],
                          "NQ has no zero-gamma crossing within ±5.0% of the price; modeled dealer gamma is negative throughout "
-                         "that range, where hedging tends to add to moves. The put wall, 24,770.00, is 330 pts (0.3σ) below; "
-                         "the call wall, 28,881.50, is 3,782 pts (3.0σ) above.")
+                         "that range, where hedging tends to add to moves. The put wall, 24,770.00, is below the price; "
+                         "the call wall, 28,881.50, is above the price.")
 
     def test_an_earlier_sessions_reading_is_past_tense_with_its_day(self):
         got = say([dict(BASE, past="Wed, Nov 25"), dict(BASE, zgStatus="", past="Wed, Nov 25")])
         self.assertEqual(got[0], "As of Wed, Nov 25, NQ had no zero-gamma crossing within ±5.0% of the price; modeled dealer "
                                  "gamma was negative throughout that range, where hedging tends to add to moves. The put wall, "
-                                 "24,770.00, was 330 pts (0.3σ) below; the call wall, 28,881.50, was 3,782 pts (3.0σ) above.")
+                                 "24,770.00, was below the price; the call wall, 28,881.50, was above the price.")
         self.assertTrue(got[1].startswith("As of Wed, Nov 25, zero gamma for NQ was unavailable;"), got[1])
         self.assertNotRegex(got[0], r"\b(is|has)\b")
 
     def test_a_crossing_and_its_side(self):
         below, above = say([{**BASE, "zg": 25510.25, "regime": "NEGATIVE"}, {**BASE, "zg": 24600.0, "regime": "POSITIVE"}])
-        self.assertTrue(below.startswith("NQ is 410 pts (0.3σ) below zero gamma (25,510.25); modeled dealer gamma is negative, "
+        self.assertTrue(below.startswith("NQ is below zero gamma (25,510.25); modeled dealer gamma is negative, "
                                          "where hedging tends to add to moves."), below)
-        self.assertTrue(above.startswith("NQ is 500 pts (0.4σ) above zero gamma (24,600.00); modeled dealer gamma is positive, "
+        self.assertTrue(above.startswith("NQ is above zero gamma (24,600.00); modeled dealer gamma is positive, "
                                          "where hedging tends to lean against moves."), above)
 
     def test_on_a_level_reads_at(self):
@@ -62,8 +62,7 @@ class Templates(unittest.TestCase):
                        {**BASE, "emd": None}])
         self.assertTrue(a.startswith("Zero gamma for NQ is unavailable; modeled dealer gamma is unavailable."), a)
         self.assertIn("The put wall is unavailable; the call wall is unavailable.", b)
-        self.assertIn("is 330 pts below", c)                     # no expected move: no σ, nothing invented
-        self.assertNotIn("σ", c)
+        self.assertEqual(c, say([BASE])[0])                      # the expected move is not in the sentence
 
     def test_an_estimate_reads_like_any_reading(self):
         # the owner's call (27 Nov 2026): the levels are known to be an estimate; the source line names it, not the sentence
@@ -83,21 +82,20 @@ class Templates(unittest.TestCase):
             self.assertNotIn("undefined", s)
             self.assertNotIn("NaN", s)
 
-    def test_the_numbers_are_the_tiles_numbers(self):
-        # the key-level tiles: num(|v - fut|, 0) + " pts above|below · " + num(|v - fut| / emd, 1) + "σ", fut = ref
+    def test_the_sides_are_the_tiles_sides_and_no_distance_is_written(self):
         strip = JS.split('$("keyStrip").innerHTML', 1)[0].rsplit("function renderStats", 1)[1]
-        self.assertIn('const away = v => v == null ? "" : `${num(Math.abs(v - fut), 0)} pts ${v >= fut ? "above" : "below"}${emd ? ` · ${num(Math.abs(v - fut) / emd, 1)}σ` : ""}`;', strip)
+        self.assertIn('const away = v => v == null ? "" : num(Math.abs(v - fut), 0) === "0" ? "at the price" : `${v > fut ? "above" : "below"} the price`;', strip)
         self.assertIn("const fut = L.futures_equiv_of_ref ?? s.ref_price", strip)
         self.assertIn("const ref = L.futures_equiv_of_ref ?? s.ref_price;", JS)
-        self.assertIn('const gap = (v, from = "level") => { const d = Math.abs(v - o.ref), pts = num(d, 0);', JS)
-        self.assertIn("num(d / o.emd, 1)}σ)", JS)
+        for s in say([BASE, {**BASE, "zg": 25510.25}]):
+            self.assertNotRegex(s, r"pts|σ")
 
 
 class Placement(unittest.TestCase):
     def test_under_the_price_and_escaped(self):
         hero = JS.split("function renderHero(", 1)[1].split("\n}\n", 1)[0]
         self.assertIn('<p class="lvh-say" id="lvSay">${esc(stateSentence({m: market, regime: s.regime, ref, zg: zgp,', hero)
-        self.assertIn("emd, cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), backup: !!s.backup, past: rOld}))}</p>", hero)
+        self.assertIn("cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), backup: !!s.backup, past: rOld}))}</p>", hero)
 
 
 if __name__ == "__main__":

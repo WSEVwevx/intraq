@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
+  month when the free minutes left are needed for the day sessions. (#368)
 - Alpha Ledger, Edge tests, "Sample needed": the three tests written down on 23 Dec now count their sessions by themselves (does the
   regime say how far the day, or the next half hour, will range; do the first expiry's C1-C3 and P1-P3 hold better than plain
   strikes). Counts only until each has its minimum, about 40 sessions from 28 Dec; then one result per market, kept as it is.
@@ -37,8 +39,13 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- Cockpit: no more "points away" and σ distances to levels, in the banner, the ladder and mission control: the price they were
+  measured from is delayed. The next level each way and zero gamma now lead with their own price, and the price on the map and
+  in the ladder carries its time. (#366)
+- Levels, Live table, Quant, Briefings and Library: points and σ from the price to a level are gone here too (the sentence, the tiles, the level
+  map, the level ladder, the plan's near levels, search). They name the level's price and its side. Pointing at or tapping the level map still measures. (#366)
 - Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
-  their place: the next level below and above, how many points away each is and the one after it, with a price map of today
+  their place: the next level below and above and the one after it, with a price map of today
   between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
 - Cockpit: the Session readout says when today's session closes early, and at what time. (#363)
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price

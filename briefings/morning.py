@@ -125,7 +125,7 @@ def regime_block(m: dict, graded: list, record_name: Optional[str] = None) -> di
     sig = None if zg is None or not em else (m["price"] - zg) / em
     line = f"{m['market']} {_f(m['price'])} {'has' if regime == 'INDETERMINATE' else 'is in'} {REGIME.get(regime, 'no clear regime')}"
     if sig is not None:
-        line += f", {abs(sig):.1f}σ {'above' if sig >= 0 else 'below'} zero gamma {_f(zg)}"
+        line += f", {'above' if sig >= 0 else 'below'} zero gamma {_f(zg)}"
     elif zg is None:
         line += ", with no zero-gamma crossing near price"
     same = [r["outcome"] for r in graded if r["plan"].get("regime") == regime and r["outcome"].get("range_em") is not None]
@@ -369,7 +369,7 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
         for c in cals:
             c["unavailable"] = ctx["calendar_off"]
     head = " ".join(f"{mb['market']}: {REGIME.get(mb['regime'], 'no clear regime')}"
-                    + (f", {abs(mb['sigma']):.1f}σ {'above' if mb['sigma'] >= 0 else 'below'} zero gamma." if mb["sigma"] is not None else ".")
+                    + (f", {'above' if mb['sigma'] >= 0 else 'below'} zero gamma." if mb["sigma"] is not None else ".")
                     for mb in markets) or "No GEX levels available yet."
     if high:
         head += f" {len(high)} high-impact release{'s' if len(high) > 1 else ''}: " + ", ".join(f"{e['title']} {e['clock']}" for e in high[:3]) + "."

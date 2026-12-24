@@ -5,7 +5,7 @@ Shares only the raw input with the page: each market's newest calculation in /ap
 gauges read, and result.mapped for the price and zero gamma). The page's own code (ckGauges, the banner's ckZgText and the num /
 money formatters, cut from dashboard/assets/app.js and run in node) is fed the same input; this file computes each gauge
 again from the definition and compares:
-  sz     sigma to zero gamma = (price - zero gamma) / daily expected move (the banner's number, no arc)
+  zg     zero gamma as a whole price, and which side of it the price is on (the banner's words, no arc)
   pc     put / call gamma = |put_total| / call_total; the arc fills pc / 2; "neg" when above 1
   near   the nearest DTE bucket's |abs| / gross, as a percent with one decimal
   hedge  net, in $ billions with 2 decimals at or above $1B (else $ millions); the arc fills |net| / gross
@@ -36,8 +36,8 @@ def page_code() -> str:
     return "\n".join([*lines, body])
 
 
-def page_gauges(s: dict, sz) -> list:
-    src = page_code() + "\nconsole.log(JSON.stringify([{key: 'sz', text: ckZgText(" + json.dumps(sz) + "), frac: 0, tone: ''}, ...ckGauges(" + json.dumps(s) + ")]));"
+def page_gauges(s: dict, price, zg) -> list:
+    src = page_code() + "\nconsole.log(JSON.stringify([{key: 'zg', text: ckZgText(" + json.dumps(price) + ", " + json.dumps(zg) + ").join(' | '), frac: 0, tone: ''}, ...ckGauges(" + json.dumps(s) + ")]));"
     out = subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout
     return json.loads(out)
 
@@ -50,12 +50,13 @@ def fmt(x: float, d: int) -> str:
     return f"{q:,.{d}f}"
 
 
-def expected(s: dict, sz) -> dict:
+def expected(s: dict, price, zg) -> dict:
     out = {}
-    if sz is None:
-        out["sz"] = ("-", 0.0, "")
+    if zg is None:
+        out["zg"] = ("- | unavailable", 0.0, "")
     else:
-        out["sz"] = (("+" if sz > 0 else "\u2212" if sz < 0 else "") + fmt(abs(sz), 2) + "\u03c3", 0.0, "")
+        side = "no price to compare" if price is None else f"price is {'at' if price == zg else 'above' if price > zg else 'below'} it"
+        out["zg"] = (f"{fmt(zg, 0)} | {side}", 0.0, "")
     c, p = s.get("call_total"), s.get("put_total")
     if c is not None and c > 0 and p is not None:
         pc = abs(p) / c
@@ -79,13 +80,11 @@ def expected(s: dict, sz) -> dict:
     return out
 
 
-def sigma_to_zg(m: dict):
-    em = (m.get("extras") or {}).get("expected_move") or {}
-    sig = em.get("daily_points_fut") or em.get("daily_points")
+def price_and_zg(m: dict) -> tuple:
     ref = m.get("futures_equiv_of_ref") or m.get("ref_price")
     zg = m.get("zero_gamma")
     zg = zg.get("price") if isinstance(zg, dict) else zg
-    return (ref - zg) / sig if None not in (ref, zg) and sig else None
+    return ref, zg
 
 
 def check(workers: list) -> list[str]:
@@ -95,9 +94,9 @@ def check(workers: list) -> list[str]:
         s, m = r.get("summary"), r.get("mapped") or r.get("summary")
         if not s:
             continue
-        sz = sigma_to_zg(m)
-        got = {g["key"]: g for g in page_gauges(s, sz)}
-        for k, (text, frac, tone) in expected(s, sz).items():
+        price, zg = price_and_zg(m)
+        got = {g["key"]: g for g in page_gauges(s, price, zg)}
+        for k, (text, frac, tone) in expected(s, price, zg).items():
             g = got.get(k)
             if g is None:
                 bad.append(f"{w['market']} {k}: the page made no such gauge")

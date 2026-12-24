@@ -56,7 +56,7 @@ class TestText(unittest.TestCase):
         rec = history(20, range_em=1.25, cw=touched) + history(4, "POSITIVE", 0.75, market="ES")
         b = compose("nyam", ctx(events=[CPI]), SLOT, SESSION, record=rec, past=[])
         m = b["markets"][0]
-        self.assertEqual(m["regime_line"], "NQ 28,000.00 is in negative gamma, 1.2σ below zero gamma 28,500.00.")
+        self.assertEqual(m["regime_line"], "NQ 28,000.00 is in negative gamma, below zero gamma 28,500.00.")
         self.assertEqual(m["history"], "20 negative gamma sessions graded across ES and NQ: range averaged 1.25× the expected move "
                                        "(all 24: 1.17×). Walls held on 20 of 20 touches.")
         self.assertEqual([(x["name"], x["price"], x["dist"], x["dist_em"], x["why"]) for x in m["levels"]], [
@@ -69,7 +69,7 @@ class TestText(unittest.TestCase):
             "Unchanged: call wall."]})
         self.assertEqual(m["yesterday"]["text"], "Fri Nov 13: closed inside the expected range (move +0.25σ), range 1.25× the expected move; "
                                                  "call wall held; zero gamma not crossed.")
-        self.assertEqual(b["headline"], "NQ: negative gamma, 1.2σ below zero gamma. 1 high-impact release: CPI m/m 8:30 AM.")
+        self.assertEqual(b["headline"], "NQ: negative gamma, below zero gamma. 1 high-impact release: CPI m/m 8:30 AM.")
         self.assertEqual(b["rule"], morning.RULE)
         self.assertEqual([e["title"] for e in b["calendar"][0]["items"]], ["CPI m/m"])
         self.assertEqual(b["calendar"][0]["history"], "High-impact days graded so far: 0 of the 20 needed to say how they range.")

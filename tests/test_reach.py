@@ -158,7 +158,7 @@ class TestPrice(unittest.TestCase):
         m = self.brief(backup=True, overnight=self.ON)
         self.assertEqual((m["price"], m["price_at"], m["price_why"]), (28150.0, self.ON["to"], None))
         self.assertEqual([(x["name"], x["dist"]) for x in m["levels"]][0], ("0DTE call wall", 50.0))      # nearest to the futures
-        self.assertEqual(m["regime_line"], "NQ 28,150.00 is in negative gamma, 0.9σ below zero gamma 28,500.00.")
+        self.assertEqual(m["regime_line"], "NQ 28,150.00 is in negative gamma, below zero gamma 28,500.00.")
 
     def test_no_fresh_futures_price_says_so(self):
         old = dict(self.ON, to=(SLOT - timedelta(hours=3)).isoformat())

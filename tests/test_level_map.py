@@ -52,7 +52,7 @@ class LevelMap(unittest.TestCase):
         svg = draw()["svg"]
         self.assertIn("↑ CW <tspan", svg)                                # the call wall is 4.1σ away: beyond 3.3σ
         self.assertRegex(svg, r'class="m-lv pos off"')
-        self.assertIn("+2,265 pts · +4.1σ", svg)                         # its real distance is still printed
+        self.assertNotIn(" pts", svg)                                    # prices only: the price is delayed (owner, 24 Dec 2026)
 
     def test_the_same_price_twice_is_one_line(self):
         svg = draw()["svg"]
@@ -64,7 +64,7 @@ class LevelMap(unittest.TestCase):
             svg = draw(width)["svg"]
             H = int(re.search(r'viewBox="0 0 \d+ (\d+)"', svg).group(1))
             ys = [float(v) for v in re.findall(r'<text x="0" y="([\d.]+)" class="m-k', svg)]
-            pill = [float(v) + 9 for v in re.findall(r'<rect x="0" y="([\d.-]+)" width="[\d.]+" height="22"', svg)]   # its centre less 2, like a label's
+            pill = [float(v) + 15 for v in re.findall(r'<rect x="0" y="([\d.-]+)" width="[\d.]+" height="22"', svg)]   # its text's baseline, like a label's
             ys = sorted(ys + pill)
             self.assertTrue(all(b - a >= 27.9 for a, b in zip(ys, ys[1:])), ys)
             self.assertTrue(all(0 < v < H for v in ys), ys)

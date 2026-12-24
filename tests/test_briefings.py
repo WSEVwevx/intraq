@@ -223,7 +223,7 @@ class TestCompose(unittest.TestCase):
         b = compose("nyam", ctx(slot + timedelta(minutes=1)), slot, date(2026, 10, 20))
         m = b["markets"][0]                                  # the five-block brief: tests/test_morning_brief.py
         self.assertEqual(b["version"], 2)
-        self.assertEqual(m["regime_line"], "NQ 29,100.00 is in negative gamma, 2.2σ below zero gamma 30,000.00.")
+        self.assertEqual(m["regime_line"], "NQ 29,100.00 is in negative gamma, below zero gamma 30,000.00.")
         self.assertIn("28,650.00 to 29,450.00", m["range"]["text"])
         self.assertEqual([e["title"] for e in b["calendar"][0]["items"]], ["CPI m/m"])          # USD, high/med, today only
         self.assertIn("CPI m/m 8:30 AM", b["headline"])

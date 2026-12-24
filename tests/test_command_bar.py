@@ -68,7 +68,6 @@ class Wiring(unittest.TestCase):
     def test_levels_use_the_same_prices_as_the_levels_page(self):
         fn = JS.split("function cmdLevels(){", 1)[1].split("\n}\n", 1)[0]
         self.assertIn("const s = r.mapped || r.summary", fn)
-        self.assertIn("ref = (r.mapped || {}).futures_equiv_of_ref ?? s.ref_price", fn)
         self.assertIn("unavailable (Levels says why)", fn)
 
     def test_terms_open_the_glossary_at_that_term(self):

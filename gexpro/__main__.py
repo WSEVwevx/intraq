@@ -89,8 +89,9 @@ def main(argv=None) -> int:
     if a.cmd == "cloud-next":
         from datetime import datetime, timezone
 
-        from .cloud_capture import trigger_plan
-        wait, slot = trigger_plan(datetime.now(timezone.utc))
+        from .cloud_capture import minutes_used, trigger_plan
+        now = datetime.now(timezone.utc)
+        wait, slot = trigger_plan(now, used=lambda: minutes_used(now))
         print(wait, slot if slot is not None else "-")
         return 0
     if a.cmd == "cloud-capture":

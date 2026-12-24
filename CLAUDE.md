@@ -68,8 +68,9 @@ When goals pull against each other: correct, then current, then clear, then fast
 - The key number first, readable in a second from across the desk. Explanations go behind "?".
 - Dense but calm: one colour per meaning, numbers aligned, nothing that moves without a reason. No hype, no "signals".
 - Keyboard first: a new page or action gets a command-bar entry.
-- NQ and ES, dark and light, at 1920, 1366 and 900 px: no horizontal scroll, no layout jump. New cards go in
-  `DEFAULT_H` (`dashboard/assets/app.js`); anything filled in later reserves its space. Desktop only, no phone work.
+- NQ and ES, dark and light, at 1920, 1366 and 900 px (check them all only when layout changes): no horizontal scroll,
+  no layout jump. New cards go in `DEFAULT_H` (`dashboard/assets/app.js`); anything filled in later reserves its space.
+  Desktop only, no phone work.
 - Colours and spacing come from the tokens in `terminal.css`. Look at the page in a browser before calling it done.
 
 ## Safety
@@ -86,13 +87,21 @@ When goals pull against each other: correct, then current, then clear, then fast
 - Find the cause before the fix, and leave a test that would have caught it. Fix what the task needs; report the rest.
 - One worktree and branch per task. Never switch branches or stash in the main checkout: the running app serves the
   dashboard from it, and other sessions share it.
-- Before a PR: all tests pass on the final commit (`python -m unittest discover -s tests`), pyflakes, `/code-review`,
-  and a body saying what was and was not verified.
+- **Spend time and usage only where the change needs it.** Pick the smallest check that would catch the mistake, run it
+  once, and don't repeat a check that passed unless that code changed since.
+  - Every change: the test files that cover it (`python tools/run_tests.py cockpit level_map`) and pyflakes on changed
+    Python. GitHub runs the whole suite on the PR and that is the gate before a merge, so don't also run it here.
+  - The whole suite here, `/code-review`, `python tools/check.py` (or `--only=` the parts touched) and the `verifier`:
+    only when a number, formula, data source, capture, grading or shared engine code changes.
+  - Page changes: one look at the changed page. All sizes, both markets and both themes only when layout or colours change.
+  - Words, docs, notes: no tests beyond GitHub's.
+  - Subagents, sweeps, stress runs and long studies: only when the owner asks or nothing smaller can answer.
+- The PR body says what was and was not verified.
 - Merge your own PR once its `tests` check passes: `python tools/merge_deploy.py <n>` (merges, waits for main's tests,
   deploys, confirms the commit). Never push to `main` or merge a failed check.
 - Trading days, 8:30 AM to 3:15 PM CT: no app restart, no `git pull` in the main checkout, no merge that touches the
   capture, the hosted build or the cloud jobs. The running app keeps its old code until a restart after the cash close.
-- Done means tests pass, `python tools/check.py` passes, it is deployed, and you have seen it work.
+- Done means the checks this change needs passed, it is deployed, and you have seen it work.
 - Tell the owner in short plain words, times as 12-hour CT: what changed, what it means for a trader, what is left.
 
 ## Traps
