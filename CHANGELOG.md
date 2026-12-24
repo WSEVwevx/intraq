@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- The briefs and the calculation's notes name the day of their open interest. A close's figures come out about 6:30 AM ET on the next trading day, so
+  the 7:00 PM ET brief used those of the close before, and said "from the last close". (#388)
 - The morning and evening briefs wait up to five minutes for the calculation of their own time. On 23 Dec the 9:00 AM ET brief had the levels of
   8:31, from before the 8:30 news was traded: the new calculation was still running. (#387)
 - The 6:30 AM ET levels and paste: the new day's open interest arrives at Tradier just then, one expiry after another, and the calculation of

@@ -20,6 +20,13 @@ class V1(unittest.TestCase):
         r = D.v1_open_interest(oi, dict(oi), MON_1100, MON_1100 - timedelta(hours=3))
         self.assertEqual((r["status"], r["n"]), ("pass", 200))
 
+    def test_whose_close_the_open_interest_is(self):
+        from gexsys.marketcal import NY
+        for at, day in (((2026, 12, 23, 19, 0), (2026, 12, 22)), ((2026, 12, 24, 6, 0), (2026, 12, 22)), ((2026, 12, 24, 6, 31), (2026, 12, 23)),
+                        ((2026, 12, 24, 13, 30), (2026, 12, 23)), ((2026, 12, 25, 12, 0), (2026, 12, 23)), ((2026, 12, 27, 19, 0), (2026, 12, 23)),
+                        ((2026, 12, 28, 9, 0), (2026, 12, 24)), ((2026, 12, 13, 12, 0), (2026, 12, 10)), ((2026, 12, 14, 7, 0), (2026, 12, 11))):
+            self.assertEqual(D.oi_close(datetime(*at, tzinfo=NY)), date(*day), at)
+
     def test_a_few_different_contracts_fail_and_are_named(self):
         t = {K(i): 100.0 for i in range(100)}
         o = dict(t)
