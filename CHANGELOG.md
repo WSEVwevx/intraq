@@ -88,6 +88,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Checks: the Alpha Ledger's recount still called the every-expiry strike by its old name and reported 72 differences with every price
   equal; the live price's recount took a trade from after the calculation's moment; a result on Data health is the check's own
   last word, not a warning printed after it. (#394)
+- The math check after every close now also compares what every page shows with the Cockpit, and recounts the day's live futures prices:
+  19 parts. (#395)
 
 ### Added
 - A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
