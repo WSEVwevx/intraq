@@ -63,6 +63,8 @@ pull request on GitHub (WSEVwevx/intraq).
   that is graded is unchanged. (#389)
 - What changed (Cockpit and Levels): a level that goes back and forth between the same two places is one line, at its newest move,
   with how often and since when ("5× since 10:54 AM"). By 11:55 AM ET on 24 Dec, ES 69 lines, now 42. (#389)
+- Bias: the session's price line shows at once after switching NQ/ES while it loads, and soon after the app starts; it could stay away
+  for a minute. (#390)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)

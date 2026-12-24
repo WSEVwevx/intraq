@@ -1449,7 +1449,10 @@ function rpSync(b, col){
     rpLive(true);
     if(b.session.live && page === "bias" && rp.stale && Date.now() - rp.at > 55e3){       // the price so far: a new bar a minute
       rp.at = Date.now();
-      rpLoad().then(() => { if(rp.min == null && rp.tl && page === "bias") drawBias(rp.b, rp.col); });
+      rpLoad().then(() => {
+        if(rp.stale || !rp.tl.price.length) rp.at = Date.now() - 45e3;      // no answer, or no price in it (an app just started): ask again soon
+        if(rp.min == null && rp.tl && page === "bias") drawBias(rp.b, rp.col);
+      });
     }
     return;
   }
@@ -1459,8 +1462,9 @@ function rpSync(b, col){
 }
 async function rpLoad(){
   if(rp.tl && !rp.stale) return rp.tl;
+  if(rp.busy && rp.want !== market) await rp.busy;           // the other market's answer, dropped when it comes: then ask for this one
   if(!rp.busy) rp.busy = (async () => {
-    const want = market;
+    const want = rp.want = market;
     try {
       const tl = await okJson(await fetchFresh(rpUrl()));
       if(want === market){ rp.tl = tl; rp.stale = false; rp.empty = !tl.rows.length; rpMarks(); }
