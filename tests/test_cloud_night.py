@@ -1,8 +1,9 @@
 """Overnight ES every 30 minutes in the private repo (owner, STOP 1, 14 Dec 2026: "Add ES Tradier every 30 min",
 6 PM-9 AM ET), on since 24 Dec 2026. It may never use the free minutes the session's captures need."""
 import json
+import subprocess
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 from gexpro import cloud_capture as cc
@@ -45,9 +46,12 @@ class Night(unittest.TestCase):
 
         def refused():
             raise RuntimeError("HTTP 403")
+
+        def hung():
+            raise subprocess.TimeoutExpired("gh", 1)
         self.assertEqual(cc.trigger_plan(now, used=lambda: 100), (1200, int(night.timestamp())))
         with self.assertLogs(cc.log, "WARNING"):
-            for used in (None, refused, lambda: 1990):
+            for used in (None, refused, hung, lambda: 1990):
                 self.assertEqual(cc.trigger_plan(now, used=used), (2400, int(seal.timestamp())))
         # a day slot is never held back, and asks for no count
         self.assertEqual(cc.trigger_plan(et(2026, 12, 15, 9, 40), used=refused)[1], int(et(2026, 12, 15, 9, 45).timestamp()))
@@ -59,6 +63,11 @@ class Night(unittest.TestCase):
         runs = [run("12-15", 74), run("12-15", 12, "failure"), run("12-16", 5, "skipped"), run("11-30", 200), run("12-17", 60)]
         gh = mock.Mock(run=lambda args: json.dumps(runs))
         self.assertEqual(cc.minutes_used(et(2026, 12, 20, 12, 0), gh), 2 + 1 + 1)
+        # every start of the busiest month fits in the list, skipped ones too: a short list would count too few minutes
+        busiest = max(sum(len(cc.slots(d)) + len(cc.night_slots(d)) for i in range(31) if (d := date(2027, m, 1) + timedelta(days=i)).month == m)
+                      for m in range(1, 13))
+        self.assertGreater(busiest, 1000)
+        self.assertLess(busiest * 1.5, cc.RUNS)
 
     def test_data_health_says_it_is_on(self):
         import tempfile

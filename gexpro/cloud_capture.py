@@ -28,10 +28,10 @@ How it runs:
 
 Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
 the close (grading and history), about 28 a day; ES alone every 30 minutes overnight, 6 PM to 9 AM ET, while the
-month's free minutes still cover every day capture left in it (night_affordable). Each capture asks both markets at once on one limiter: 115 calls a
-minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC may be passing too; a day
-capture took 68 to 90 seconds in Dec 2026, 2 billed minutes: about 1,300 a month at 100% PC off, of 2,000 free (owner,
-STOP 1, 14 Dec 2026: "Budget" approved).
+month's free minutes still cover every day capture left in it (night_affordable). A day capture asks both markets at
+once on one limiter: 115 calls a minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC
+may be passing too. It took 68 to 90 seconds in Dec 2026, 2 billed minutes: about 1,300 a month at 100% PC off, of
+2,000 free (owner, STOP 1, 14 Dec 2026: "Budget" approved).
 None runs while the PC captures, except the seal.
 """
 from __future__ import annotations
@@ -79,6 +79,7 @@ RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
 CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
 READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
 CATCH_UP = timedelta(minutes=30)       # after the app starts, the Tradier record waits this long at most for a pull
+RUNS = 3000                            # runs listed: a month starts up to about 1,400, skipped ones included
 RELEASES = 200                         # releases listed per pull: about 8 months of cloud days plus the archive's
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
@@ -211,7 +212,7 @@ def trigger_plan(now: datetime, max_wait_s: int = 3300,
         try:
             ok = used is not None and night_affordable(now, used())
             why = "the month's free minutes are kept for the day's captures"
-        except (RuntimeError, ValueError, KeyError) as e:
+        except Exception as e:                    # noqa: BLE001 - whatever failed, the day captures must go on
             ok, why = False, f"the month's minutes could not be read ({str(e)[:120]})"
         if not ok:
             log.warning("overnight capture passed over: %s", why)
@@ -477,7 +478,7 @@ def _ran(r: dict) -> bool:
 
 def list_runs(gh: Gh) -> list:
     """The private repo's capture runs from GitHub's list, newest first."""
-    out = gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", "1000", "--json",
+    out = gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", str(RUNS), "--json",
                   "createdAt,startedAt,updatedAt,conclusion,status"])
     return sorted(json.loads(out or "[]"), key=lambda r: str(r.get("createdAt", "")), reverse=True)
 
