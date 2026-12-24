@@ -21,11 +21,11 @@ def cut(pattern):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class WhyText(unittest.TestCase):
-    def page(self, changes):
+    def page(self, changes, fn="whyText"):
         src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst money = [^\n]*"), cut(r"\nconst signed = [^\n]*"),
-                         cut(r"\nconst WHY_PART = [^\n]*"), cut(r"\nconst WHY_MEASURE = [^\n]*"),
-                         cut(r"\nfunction whyText\(c\)\{\n.*?\n\}\n"),
-                         f"console.log(JSON.stringify({json.dumps(changes)}.map(whyText)));"])
+                         cut(r"\nconst WHY_PART = [^\n]*"), cut(r"\nconst WHY_MEASURE = [^\n]*"), cut(r"\nconst dayName = [^\n]*"),
+                         *(cut(rf"\nfunction {f}\(c\)\{{\n.*?\n\}}\n") for f in ("whyText", "whyCross", "whyShort")),
+                         f"console.log(JSON.stringify({json.dumps(changes)}.map({fn})));"])
         return json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
 
     def test_a_level_going_back_and_forth_is_one_line(self):
@@ -56,6 +56,33 @@ class WhyText(unittest.TestCase):
         c = {"what": "ZG", "frm": 27194.5, "to": 27215.0, "why": {"kind": "crossing", "px": [27300.0, 27300.2],
              "before": 27194.5, "after": 27215.0, "oi": 1.2, "price": -0.02, "etf": -2.69, "iv_time": 22.0}}
         self.assertEqual(self.page([c])[0], "IV and time +22.0 pts, ETF conversion -2.7 pts, open interest +1.2 pts.")
+
+    def test_the_reason_in_a_few_words(self):
+        """24 Dec 2026: 47 of NQ's 120 moves and 43 of ES's 97 had no reason on the Cockpit. Each says one now, or why there is none."""
+        part = lambda oi=0.0, pr=0.0, etf=0.0, iv=0.0, ch=0.0: dict(before=0.0, after=1e9, oi=oi, price=pr, etf=etf, iv_time=iv, chain=ch)
+        wall = lambda what, frm, to, new, old, px=(27800.0, 27810.0), measure="call", **kw: {
+            "what": what, "frm": frm, "to": to, "why": {"kind": "strike", "measure": measure, "px": list(px), "new": new, "old": old, **kw}}
+        cases = [
+            # the call wall can't be below the price: price went past it, then came back
+            (wall("CW", 27900.0, 27950.0, part(iv=5e8), part(iv=-1e8), px=(27890.0, 27905.0)), "price went above 27,900"),
+            (wall("CW", 27950.0, 27900.0, part(iv=5e8), part(iv=-1e8), px=(27905.0, 27890.0)), "price came back below 27,900"),
+            (wall("PW", 27700.0, 27650.0, part(iv=-5e8), part(iv=1e8), px=(27705.0, 27690.0), measure="put"), "price went below 27,700"),
+            # what put the new strike ahead: its gains less the old one's losses, the two biggest, from a fifth of it
+            (wall("CW", 28000.0, 28050.0, part(iv=6e8, pr=1e8), part(iv=-1e8, pr=-1e8)), "IV and time 78%, price 22%"),
+            (wall("PW", 27500.0, 27450.0, part(etf=-9e8), part(etf=1e8), measure="put"), "ETF conversion"),       # put gamma is negative: it gains by falling
+            (wall("C2", 28100.0, 28200.0, part(iv=-3e8), part(iv=1e8)), "its rank, not its own gamma"),
+            (wall("CW", 28000.0, 28050.0, part(ch=8e8), part(ch=-2e8), exp0=["2026-12-24", "2026-12-28"]), "Thu, Dec 24's options expired"),
+            ({"what": "flip", "frm": 1.0, "to": 2.0, "why": {"kind": "expiry", "was": "2026-12-24", "now": "2026-12-28"}}, "Thu, Dec 24's options expired"),
+            ({"what": "CW", "frm": 28000.0, "to": 28100.0, "via": 28050.0, "why": None}, "in two steps, through 28,050"),
+            ({"what": "CW", "frm": 28000.0, "to": 28100.0, "why": None}, "reason not saved"),
+            ({"what": "CW", "frm": 28000.0, "to": 28100.0, "why": {"unavailable": "the chain was not kept"}}, "reason unavailable"),
+            ({"what": "ZG", "frm": 27400.0, "to": 27380.0, "why": {"kind": "crossing", "px": [27800.0, 27801.0], "oi": 0.0, "price": 1.0, "etf": 0.0, "iv_time": -21.0}},
+             "IV and time"),
+            ({"what": "regime", "frm": "POSITIVE", "to": "INDETERMINATE"}, ""),
+        ]
+        got = self.page([c for c, _ in cases], "whyShort")
+        for (c, want), said in zip(cases, got):
+            self.assertEqual(said, want, c)
 
     def test_the_steps_left_out_are_counted_by_level(self):
         src = "\n".join(["const esc = x => x, market = 'NQ';", cut(r"\nfunction chgSteps\(S, nm\)\{\n.*?\n\}\n"),
