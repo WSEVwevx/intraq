@@ -28,3 +28,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python tools/run_tests.py
+      # the app on the PC has numpy and uses it for the profile and the level bands: 36 of their 45 tests only skipped here
+      - run: pip install -q numpy==2.5.4 && python tools/run_tests.py bands profile_numpy verify_bands

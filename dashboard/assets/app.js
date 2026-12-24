@@ -2890,10 +2890,13 @@ function renderQuant(){
   $("qtFoot").innerHTML = `Definition ${esc(Q.version)} · sha256 ${sha8(Q.def_sha256)}<span class="note"> · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${esc(s)} ${num(h.n, 0)} days to ${sday(h.last)}`).join(", ")} (Tradier, this PC only)</span>`;
   settle();
 }
+let stAgain = null;
 async function loadStudies(){
   try { studies = await okJson(await fetchFresh(API.studies)); }
   catch(e){ studies = {unavailable: offline(e)}; }
   renderStudies();
+  clearTimeout(stAgain);                       // the saved result came at once; the check for a newer one is still running
+  if(studies.checking) stAgain = setTimeout(() => { if(page === "backtest") loadStudies(); }, 4000);
 }
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
                     weekday: "Weekday", opex_week: "Opex week", zero_dte_tercile: "0DTE share third"};

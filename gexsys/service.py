@@ -95,7 +95,8 @@ class MarketWorker(threading.Thread):
         self.result: Optional[dict] = None
         self.last_success: Optional[float] = None
         self.last_error: Optional[str] = None
-        self.failures = 0
+        self.failures = 0                 # refreshes in a row that failed
+        self.rejected = 0                 # calculations in a row that gave nothing usable while a good one is kept (_accept)
         self.next_run = 0.0
         self._pruned_at = 0.0
         self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else _futures_candles   # reaction stats
@@ -173,7 +174,11 @@ class MarketWorker(threading.Thread):
             why = (r["summary"].get("warnings") or ["unusable data"])[-1]
             kept = self.result["summary"].get("asof", "")[:16].replace("T", " ")
             self.last_error = f"latest data unusable ({why}); keeping the result from {kept} UTC"
+            self.rejected += 1
+            if self.rejected == 1:
+                log.warning("%s: %s", self.key, self.last_error)
             return False
+        self.rejected = 0
         self.result = r
         if not new_bad:
             self._save_last_good(r)

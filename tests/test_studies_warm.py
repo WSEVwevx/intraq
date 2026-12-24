@@ -61,6 +61,41 @@ class Warm(unittest.TestCase):
         with mock.patch.object(studies, "current", current), self.assertLogs("gexpro.studies", "ERROR"):
             self.assertEqual(studies.StudiesComponent(Path("."), tradier=True).warm(), [])
 
+    def test_a_page_gets_the_saved_result_at_once_and_the_check_runs_behind_it(self):
+        """24 Dec 2026: after a restart the first visitor waited 15 seconds for the recompute."""
+        go, done = threading.Event(), []
+        def current(state, s="main"):
+            done.append(s)
+            go.wait(5)
+            return {}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(studies, "current", current):
+            c = studies.StudiesComponent(Path(tmp), tradier=True)
+            studies._saved(Path(tmp), "joined").write_text('{"computed_at": "x"}', encoding="utf-8")
+            self.assertEqual(c.answer(), {"computed_at": "x", "checking": True})
+            self.assertEqual(c.answer(), {"computed_at": "x", "checking": True})        # still running: not started twice
+            go.set()
+            for _ in range(100):
+                if c._checked is not None:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((c.answer(), done), ({"computed_at": "x"}, ["joined"]))    # checked a moment ago: no new check
+            c._checked -= studies.RECHECK_S
+            self.assertTrue(c.answer()["checking"])
+
+    def test_the_first_run_ever_is_waited_for(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(studies, "current", lambda state, s="main": {"fresh": s}):
+            self.assertEqual(studies.StudiesComponent(Path(tmp), tradier=True).answer(), {"fresh": "joined"})
+
+    def test_a_fetch_that_hangs_ends_and_the_copy_here_is_read(self):
+        from gexpro import reaction_lab
+        def run(args, **kw):
+            if args[1] == "fetch":
+                self.assertEqual(kw["timeout"], reaction_lab.FETCH_S)
+                raise reaction_lab.subprocess.TimeoutExpired(args, kw["timeout"])
+            return SimpleNamespace(stdout=b"" if args[1] == "ls-tree" else b"")
+        with mock.patch.object(reaction_lab.subprocess, "run", run):
+            self.assertEqual(reaction_lab.read_branch(), {})
+
     def test_the_loop_runs_every_warm_interval(self):
         self.assertEqual(studies.WARM_EVERY_S, 300)
         self.assertEqual(studies.FETCH_EVERY_S, 300)

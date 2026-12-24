@@ -247,6 +247,24 @@ class Chip(unittest.TestCase):
         self.assertEqual(chips([[self.res(), "NQ", self.S]], static=True), [""])
 
 
+class Loop(unittest.TestCase):
+    def test_a_fault_in_the_loop_is_written_down_once(self):
+        """Both loops passed over every fault in silence (24 Dec 2026)."""
+        from gexpro import mathcheck, passcheck
+        with tempfile.TemporaryDirectory() as tmp:
+            for mod, c in ((passcheck, passcheck.PassCheck(Path(tmp))), (mathcheck, mathcheck.MathCheckComponent())):
+                n = []
+                def tick():
+                    n.append(1)
+                    if len(n) == 3:
+                        c._stop.set()
+                    raise RuntimeError("boom")
+                c.tick = tick
+                with unittest.mock.patch.object(mod, "TICK_S", 0.001), self.assertLogs(mod.log.name, "ERROR") as said:
+                    c._loop()
+                self.assertEqual((len(n), len(said.output)), (3, 1), mod.__name__)
+
+
 class Page(unittest.TestCase):
     def test_asked_beside_the_page_data_and_shown_beside_the_as_of_time(self):
         self.assertIn("const pcp = pcLoad();", JS)

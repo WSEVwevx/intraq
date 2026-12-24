@@ -74,11 +74,23 @@ def _roll_week(d: date) -> bool:
     return marketcal.roll_date(d.year, m) <= d <= marketcal.quarterly_expiry(d.year, m)
 
 
+FETCH_S = 30
+
+
+def fetch(*branches: str) -> None:
+    """The branches' newest commits from GitHub, or after FETCH_S seconds without an answer the copy already on this disk: a
+    connection that hangs held every study, and the page waiting for them, for as long as it hung."""
+    try:
+        subprocess.run(["git", "fetch", "-q", "origin", *branches], cwd=ROOT, capture_output=True, timeout=FETCH_S)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def read_branch(branch: str = BRANCH, want: Optional[Callable[[str], bool]] = None) -> dict[str, bytes]:
     """{path: bytes} of a remote branch's files (default: the track record's sessions, minutes and pastes), read with
     one git process."""
     git = lambda *a, **k: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, **k).stdout
-    git("fetch", "-q", "origin", branch.split("/", 1)[1])
+    fetch(branch.split("/", 1)[1])
     want = want or (lambda f: f.startswith(("sessions/", "minutes/", "pastes/")))
     paths = [f for f in git("ls-tree", "-r", "--name-only", branch).decode().split() if want(f)]
     out, buf = {}, git("cat-file", "--batch", input="".join(f"{branch}:{f}\n" for f in paths).encode())
