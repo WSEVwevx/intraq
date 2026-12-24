@@ -58,6 +58,9 @@ pull request on GitHub (WSEVwevx/intraq).
   the backup could stand in with "Tradier had nothing then" where Tradier's was saved. (#389)
 - Bias: the live chart shows the session's futures price up to now, beside the levels and the rest of the day's range. That side was
   empty until the replay slider was dragged. (#389)
+- Bias: the direction lean no longer flips back and forth in the session. A new one counts once it has lasted 15 minutes, as a wall
+  does; the score stays live and the card says what it points to meanwhile. NQ on 23 Dec: 49 changes, now 2. The 9:30 plan
+  that is graded is unchanged. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)

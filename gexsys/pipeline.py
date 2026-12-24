@@ -14,7 +14,7 @@ from .alerts import AlertEngine
 from .config import MarketConfig
 from .export import pine_payload
 from .ladder import build_ladder, heat_profile
-from .bias import compute as compute_bias
+from .bias import compute as compute_bias, lean as bias_lean
 from .extras import compute_extras
 from .levels import summarize
 from .mapping import FUTURES, SOURCES, MappingContext, MappingError, map_summary
@@ -202,6 +202,12 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         summary["why"] = moved
     if prev and prev.get("seeded"):           # history restored from the state-seed branch: levels only, not a full result
         prev = None
+    # the direction shown: a new one counts once it has lasted (from the index prices, as saved and as the plan reads them)
+    lean = bias_lean(summary, snap.fetched_at, prev)
+    if lean:
+        summary["lean"] = lean
+        if mapped:
+            mapped["lean"] = lean
     delta = eng.diff(prev, summary) if prev else None
     gq = "SYN" if snap.spot_quality == Quality.SYNTHETIC else _greeks_label(res)
     factor = mapped["mapping"]["factor"] if mapped else None

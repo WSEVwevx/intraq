@@ -9,6 +9,7 @@ calendar only, never gexsys/bias.py) recomputes each Bias and compares it with:
              (result.bias in /api/all) against that claim in every field that does not depend on the clock: the
              engine made it a few milliseconds before computed_at, so its path, cone and session start may differ
   snapshot   the engine's Bias for that snapshot at its own asof (gexsys.bias.compute, the claim)
+  lean       the direction in force saved with each session calculation, a step at a time from the one before (steps)
 Tolerance, fixed before running: categorical fields exact; numbers exact after their rounding (2 decimals); a
 one-unit difference in the last digit whose unrounded value sits within 1e-9 of a .5 boundary is reported as a
 rounding tie, never as a match. First run, 19 Dec 2026: 630 readings (2 live), all match; the verifier's own
@@ -152,9 +153,12 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
     score = sum(s for _, s in factors)
     trace["score_unrounded"] = score
     trace["factor_raw"] = raw_factor
-    b = "Bullish" if score >= cfg["bull"] else "Bearish" if score <= cfg["bear"] else "Neutral"
+    says = b = "Bullish" if score >= cfg["bull"] else "Bearish" if score <= cfg["bear"] else "Neutral"
+    held = L.get("lean")                                       # the direction in force, saved with the levels (steps() recounts it)
+    if live and held and held["session"] == o.strftime("%Y-%m-%d"):
+        b = held["bias"]
     a = abs(score)
-    conf = "Low" if side == "pivot" or a < cfg["conf_low"] else "Medium" if a < cfg["conf_med"] else "High"
+    conf = "Low" if side == "pivot" or a < cfg["conf_low"] or says != b else "Medium" if a < cfg["conf_med"] else "High"
 
     if side == "positive":
         lo, hi = ref - cfg["pos_range"] * emd, ref + cfg["pos_range"] * emd
@@ -208,7 +212,7 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
             break
         m = min(total, m + cfg["step"])
 
-    return dict(bias=b, confidence=conf, score=round(score, 2), side=side,
+    return dict(bias=b, says=says, confidence=conf, score=round(score, 2), side=side,
                 sigma_from_zero_gamma=None if sig is None else round(sig, 2), target=round(target, 2),
                 range=[round(lo, 2), round(hi, 2)], day_type=day, factors=factors, path=path, cone=cone,
                 session=dict(minutes=round(total), start_minute=round(m0), live=live,
@@ -242,7 +246,7 @@ def compare(mine, claim, trace):
         else:
             out.append((field, a, b, "mismatch"))
 
-    for k in ("bias", "confidence", "side", "day_type"):
+    for k in ("bias", "says", "confidence", "side", "day_type"):
         if mine[k] != claim.get(k):
             out.append((k, mine[k], claim.get(k), "mismatch"))
     num("score", mine["score"], claim.get("score"), trace.get("score_unrounded"))
@@ -328,6 +332,31 @@ def check(items) -> tuple[int, list, list]:
     return n, bad, ties
 
 
+def steps(rows) -> tuple[int, list]:
+    """The direction in force, recounted a calculation at a time from the saved files: (count, mismatches). rows: (name,
+    summary) of one folder and day in the order saved. The one before it had `was`; the score's own direction replaces
+    it when it is a new session, when that one is over 2 hours old, or once it has been the same other one for 15 minutes."""
+    n, bad, was = 0, [], None
+    for name, s in rows:
+        if s.get("status") == "UNAVAILABLE":
+            continue
+        if s.get("lean") and (was is None or was.get("capture") != "cloud"):      # a capture pulled later was not there then
+            t, L = datetime.fromisoformat(s["asof"]), {k: v for k, v in s.items() if k != "lean"}
+            day, says = t.astimezone(MC.NY).strftime("%Y-%m-%d"), bias(L, t)["says"]
+            old, want = (was or {}).get("lean"), {"bias": says}
+            if old and old["session"] == day and old["bias"] != says and t - datetime.fromisoformat(was["asof"]) <= timedelta(hours=2):
+                b = old.get("beside")
+                began = b["since"] if b and b["bias"] == says else s["asof"]
+                if t - datetime.fromisoformat(began) < timedelta(minutes=15):
+                    want = {"bias": old["bias"], "beside": {"bias": says, "since": began}}
+            got = {k: v for k, v in s["lean"].items() if k != "session"}
+            n += 1
+            if got != want or s["lean"]["session"] != day:
+                bad.append(f"{name} lean: recount {want!r} vs saved {s['lean']!r}")
+        was = s
+    return n, bad
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8765")
@@ -350,10 +379,15 @@ def main(argv=None) -> int:
         print(f"live: the app does not answer at {a.url} ({getattr(e, 'reason', e)}); snapshots only")
     root = a.root or default_root()
     now = datetime.now(timezone.utc)
+    held, runs = 0, {}
     if (root / "snapshots").is_dir():
         for name, s in snapshots(root, a.days, now):
             t = datetime.fromisoformat(s["asof"])
             items.append((name, s, t, engine.compute(s, t)))
+            runs.setdefault(name.rsplit("/", 1)[0], []).append((name, s))
+    for rows in runs.values():
+        k, wrong = steps(rows)
+        held, shown_bad = held + k, shown_bad + wrong
     if not items:
         print("SKIP: no live answer and no saved snapshot")
         return 0
@@ -363,7 +397,7 @@ def main(argv=None) -> int:
         print("MISMATCH", b)
     for t in ties[:20]:
         print("TIE", t)
-    print(f"{n} Bias reading(s), {sum(1 for i in items if i[0].startswith('live'))} live: "
+    print(f"{n} Bias reading(s), {sum(1 for i in items if i[0].startswith('live'))} live, {held} direction(s) in force: "
           + ("ALL MATCH" if not bad and not ties else f"{len(bad)} MISMATCH, {len(ties)} rounding tie(s)"))
     return 1 if bad or ties else 0
 

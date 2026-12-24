@@ -579,6 +579,11 @@ reason is shown.
 - Score ≥ +0.75 is bullish, ≤ −0.75 bearish, otherwise neutral.
 - Confidence is from |score|: below 1.25 low, below 2 medium, otherwise high. Pivot days are always
   low.
+- In the cash session a new direction counts once it has lasted 15 minutes (`bias.lean`, the walls' SETTLE; 24 Dec 2026). The
+  score is live and the page says what it points to meanwhile, with low confidence. Before this, NQ's direction changed 109
+  times in the five sessions of 18 to 24 Dec (to 11:54 AM ET), 49 of them on 23 Dec, most of them undone within minutes; with
+  it 4 times (ES 55, now 6). A last calculation over 2 hours old holds nothing. The state is saved with each calculation (`lean`), so a restart keeps it. The plan taken before the
+  open is the score's own direction, as always: no graded call changes.
 
 **Base case and range by day type:**
 - **Range day:** the magnet, within ±0.7σ capped by the walls.
@@ -597,7 +602,8 @@ reason is shown.
   The graded plan is frozen before the open, so no record changes. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`; recounted with independent code by `tools/verify_bias.py` (the live Bias and every
-snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match).
+snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match), the direction in force a calculation at
+a time.
 
 **Study bias v1** (`studies/bias/v1.json`, `gexpro/bias_study.py`, 19 Dec 2026). Every graded session of the OCC
 estimate's record, 25 Nov to 18 Dec 2026 (17 a market), replayed from its archived 9:30 AM ET snapshot with the call
