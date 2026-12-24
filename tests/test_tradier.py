@@ -481,6 +481,27 @@ class Tiers(unittest.TestCase):
         self.assertEqual(self.count(f"symbol=NDX&expiration={FAR}"), 2)
         self.assertFalse(any("later expiries as of" in w for w in s.warnings))
 
+    def test_many_later_expiries_come_round_a_few_on_each_pass(self):
+        # 14 of them, a pass a minute: 3 a pass, none ever 5 minutes old, never all at once again (23 Dec 2026: 28 chains
+        # on every fifth pass made it 30-50 s long)
+        first = datetime.fromtimestamp(self.t[0], timezone.utc).date() + timedelta(days=tradier.NEAR_DTE + 1)
+        days = [(first + timedelta(days=n)).isoformat() for n in range(14)]
+        self.p.expirations = lambda sym, now=None: [EXP] + days if sym == "NDX" else [EXP]
+        asked = []
+        for i in range(12):
+            n = len(self.f.urls)
+            self.p.fetch_snapshot("NDX", 45, True)
+            asked.append(sum("symbol=NDX&expiration=" in u and EXP not in u for u in self.f.urls[n:]))
+            oldest = min(at for at, _ in self.p._far.values())
+            self.assertLess(self.t[0] - oldest.timestamp(), tradier.FAR_S)
+            self.t[0] += 60
+        self.assertEqual(asked[0], 14)
+        self.assertEqual(asked[1:], [3] * 11)
+        self.t[0] += 1800                                                   # after a gap every one is asked again
+        n = len(self.f.urls)
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(sum("symbol=NDX&expiration=" in u and EXP not in u for u in self.f.urls[n:]), 14)
+
     def test_the_expirations_list_is_asked_again_the_next_day(self):
         self.p.fetch_snapshot("NDX", 45, True)
         self.t[0] += 86400
@@ -555,6 +576,21 @@ class Tiers(unittest.TestCase):
             t0 = time.time()
             w.step(sat)
             self.assertAlmostEqual(w.next_run - t0, 3600, delta=5)
+            # counted from the start of the pass: a slow answer does not push the next one back
+            whole = w.provider.fetch_snapshot
+            w.provider.fetch_snapshot = lambda *a: (time.sleep(2), whole(*a))[1]
+            w.provider.refresh_s = lambda now: 45
+            t0 = time.time()
+            w.step(sat)
+            self.assertGreater(time.time() - t0, 2)
+            self.assertAlmostEqual(w.next_run - t0, 45, delta=1)
+            # a paste's own calculation starts at its time; the open's 40 s later, when NDX options have opened
+            w.provider.fetch_snapshot, w.provider.refresh_s = whole, lambda now: None
+            for at, wait in ((datetime(2026, 11, 23, 14, 25, tzinfo=timezone.utc), 5 * 60 + 40),
+                             (datetime(2026, 11, 23, 14, 56, tzinfo=timezone.utc), 4 * 60 + 1)):
+                t0 = time.time()
+                w.step(at)
+                self.assertAlmostEqual(w.next_run - t0, wait, delta=1)
 
 
 class LateFake(Fake):
@@ -589,12 +625,12 @@ class OneRateBudget(unittest.TestCase):
         self.assertIs(a.limiter, b.limiter)
         from gexsys.providers.base import RateLimiter
         t, sent = [0.0], []
-        lim = RateLimiter(tradier.RATE_PER_MIN, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d), burst=5)
+        lim = RateLimiter(tradier.RATE_PER_MIN, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d), burst=tradier.BURST)
         for _ in range(400):
             lim.wait()
             sent.append(t[0])
         worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
-        self.assertLessEqual(worst, 95)                                     # 90 a minute + the burst, under 120
+        self.assertLessEqual(worst, 105)                                    # 90 a minute + the burst, under 120
 
 
 class Dropped(unittest.TestCase):

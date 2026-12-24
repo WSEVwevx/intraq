@@ -91,7 +91,7 @@ def normalize(snap: ChainSnapshot, check_occ: bool = False, max_quote_age_s: Opt
             upd["quote_quality"] = Quality.STALE
             counts["stale_quote"] += 1
         if upd:
-            c = replace(c, **upd)
+            c = c.but(**upd)
         k = c.key()
         if k in seen:
             counts["duplicate"] += 1

@@ -10,6 +10,9 @@ pull request on GitHub (WSEVwevx/intraq).
   23 Dec) and by 6 to 13 NQ on Fridays, in the 9:30 plan too. The last close's futures/index ratio was used as it was, without
   the interest between the two days. On those sessions the average miss is now 0.1 NQ and 0.4 ES. Index levels do not change. (#373)
 - TradingView indicator: the same, whenever the paste is newer than the last session. Paste the script again to get it. (#374)
+- Levels are newer in the cash session: a calculation every 60 seconds (it was 85). Each does half the work for the same numbers, and the
+  later expiries are asked for a few at a time: all at once they made every fifth calculation 30 to 50 seconds late. The opening
+  calculation still waits 40 seconds, for NDX options to open. (#375)
 - ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (about 1 ES calculation in 20) or, on NQ, in the
   last half hour, the price came from the next expiry and could be 3 ES or 11 NQ points off. (#373)
 - One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)

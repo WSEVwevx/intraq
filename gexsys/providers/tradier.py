@@ -22,7 +22,7 @@ What the docs say, and what follows from it:
   * Rate limits come back as HTTP 400 with "Quota Violation" in the body; requests are paced under RATE_PER_MIN.
   * Open interest is the OCC's from the previous close (end of day), as with every source.
   * Tiers (notes/prompts/tradier.md step 3): expiries 0-NEAR_DTE days out are fetched on every refresh (TIER_RTH_S in
-    the session), later ones at most every FAR_S, the expirations list once per ET day. Measured 6 Dec 2026 from the
+    the session), later ones at least every FAR_S, a few on each pass, the expirations list once per ET day. Measured 6 Dec 2026 from the
     raw files: a full refresh is 41 calls for NDX+QQQ and 44 for SPX+SPY (1 quote, 2 expiration lists, 38/41 chains),
     12 of them chains within 7 days; so about 38 calls a minute for both markets in the session, inside RATE_PER_MIN.
     Each expiry's quotes come from one response, so its parity forward and IVs stay internally consistent; each
@@ -35,14 +35,16 @@ from __future__ import annotations
 import email.utils
 import http.client
 import json
+import math
 import os
 import statistics
 from collections import Counter
-from dataclasses import replace
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from time import monotonic
 from typing import Callable, Optional
@@ -54,11 +56,13 @@ from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, Ra
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, risk_free_rate
 
 BASE = "https://api.tradier.com/v1"
-RATE_PER_MIN = 90             # the key allows 120 a minute; one limiter for every caller: at most 95 in any 60 s
+RATE_PER_MIN = 90             # the key allows 120 a minute; one limiter for every caller: at most 90 + BURST in any 60 s
+BURST = 15                    # this many may go back to back: about one pass of one market (5 until 24 Dec 2026)
 FRESH_S = 120                 # near-the-money quotes this fresh at fetch time, in the session: real-time
 NEAR = 0.02                   # "near the money": strikes within 2% of the price
 NEAR_DTE = 7                  # tiers: expiries this many calendar days out or fewer are fetched on every refresh
-FAR_S = 300                   # later expiries at most this often
+FAR_S = 300                   # later expiries: never older than this, the oldest few asked again on every pass (_early)
+SPREAD_OVER = 5               # up to this many later expiries are simply asked for together
 FAR_KEEP_S = 600              # one that does not answer keeps its last batch until it is this old
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 RETRY_S = 60                  # after a failed refresh in the session Tradier is asked again this soon (5 minutes until 22 Dec 2026)
@@ -73,7 +77,18 @@ RETRY_HTTP = (502, 503, 504)
 # more; a refusal that stands, or the first answer ever, is final. A rate limit that says when it ends is waited out once.
 ACCEPTED_S = 600.0
 QUOTA_WAIT_S = 61.0
-_SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
+_SHARED = RateLimiter(RATE_PER_MIN, burst=BURST)   # NQ and ES share it: two limiters of 100 could send 200 a minute
+
+
+@lru_cache(maxsize=4096)
+def _day(s: str) -> date:
+    """A chain's expiration_date (the same few dozen texts in 20,000 rows)."""
+    return datetime.strptime(s, "%Y-%m-%d").date()
+
+
+@lru_cache(maxsize=4096)
+def _stamp(s: str) -> datetime:
+    return datetime.strptime(s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
 
 
 def _fault(body: str) -> Optional[str]:
@@ -184,6 +199,7 @@ class TradierProvider:
         self.calls = 0
         self._exps: dict = {}               # symbol -> (ET day, expirations): the list once a day
         self._far: dict = {}                # (symbol, expiration) -> (fetched at, rows): the far tier's last batch
+        self._chained: dict = {}            # symbol -> when its last pass began
         self.tiers: dict = {}               # symbol -> the last fetch's tiers: as-of times, counts, quote ages
         self.ratelimit: Optional[dict] = None   # the last response's X-Ratelimit-* headers (Data health headroom)
 
@@ -318,7 +334,7 @@ class TradierProvider:
             root = (o.get("root_symbol") or sym).upper()
             if root not in STANDARD_ROOTS.get(sym, {sym}):
                 return None
-            exp = datetime.strptime(o["expiration_date"], "%Y-%m-%d").date()
+            exp = _day(o["expiration_date"])
             bid, ask = _f(o.get("bid")), _f(o.get("ask"))
             g = o.get("greeks") or {}
             two_sided = bid is not None and ask is not None and bid > 0 and ask >= bid
@@ -326,7 +342,7 @@ class TradierProvider:
             gt = None
             if g.get("updated_at"):
                 try:      # the docs give no zone; the 5 Dec value 21:00:03 for the 16:00 ET close says UTC
-                    gt = datetime.strptime(g["updated_at"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                    gt = _stamp(g["updated_at"])
                 except ValueError:
                     gt = None
             return OptionContract(
@@ -349,19 +365,20 @@ class TradierProvider:
 
     def _chain(self, sym: str, mult: float, now: datetime, max_dte: float, include_0dte: bool) -> list[OptionContract]:
         """Rows (contract, bid time, the server's clock at that response) for every expiry in range: 0-NEAR_DTE days
-        fetched now, later ones from their last batch while it is younger than FAR_S."""
+        fetched now, later ones from their last batch while it is younger than FAR_S and not in turn (_early)."""
         today = now.astimezone(marketcal.NY).date()
         out, listed = [], set()
         tier = {"near_at": None, "far_at": None, "near_n": 0, "far_n": 0, "far_fetched": 0}
+        early = self._early(sym, now)
         for d in self.expirations(sym, now):
-            dd = datetime.strptime(d, "%Y-%m-%d").date()
+            dd = _day(d)
             dte = (dd - today).days
             if dte < 0 or dte > max_dte or (dte == 0 and not include_0dte):
                 continue
             listed.add(d)
             near = dte <= NEAR_DTE
             hit = None if near else self._far.get((sym, d))
-            if hit and 0 <= (now - hit[0]).total_seconds() < FAR_S:
+            if hit and d not in early and 0 <= (now - hit[0]).total_seconds() < FAR_S:
                 at, rows = hit
             else:
                 try:
@@ -389,6 +406,16 @@ class TradierProvider:
             del self._far[key]                 # expired or out of range: never served again
         self.tiers[sym] = tier
         return out
+
+    def _early(self, sym: str, now: datetime) -> set[str]:
+        """The later expiries asked again on this pass although their batch is younger than FAR_S: the oldest, as many as
+        the share of FAR_S since the last pass, so that all come round in FAR_S and no pass asks for all of them. All
+        together (28 chains on every fifth pass) that pass took 30 to 50 s to fetch, and its near quotes were that old by
+        the time its levels were made (23 Dec 2026)."""
+        last, self._chained[sym] = self._chained.get(sym), now
+        held = sorted((at, d) for (s, d), (at, _) in self._far.items() if s == sym)
+        share = (now - last).total_seconds() / FAR_S if last else 0.0
+        return {d for _, d in held[:math.ceil(len(held) * share)]} if len(held) > SPREAD_OVER and 0 < share < 1 else set()
 
     def _chain_rows(self, sym: str, d: str, mult: float, now: datetime) -> list:
         rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
@@ -459,7 +486,7 @@ class TradierProvider:
         rt = in_rth and age is not None and age <= FRESH_S
         qual = Quality.REALTIME if rt else Quality.DELAYED
         self.last_quality = qual.value
-        contracts = [replace(r[0], quote_quality=qual) for r in rows]
+        contracts = [r[0].but(quote_quality=qual) for r in rows]
         if not in_rth:
             # outside cash hours the quotes are the last session's: solve each IV at its own quote time (the bid's, at least
             # the last close), then price gamma now (engine: greeks_time). Solved at now, Sunday 6 Dec 2026 read an
@@ -468,7 +495,7 @@ class TradierProvider:
             # (the close + the 15-minute index/ETF curb). Mon 7 Dec 2026 08:00 UTC Tradier restamped Friday's NDXP
             # quotes (183.9/197.6, unchanged) to 03:00 ET, and the NQ daily IV went 21.8% -> 51.3%.
             closed = marketcal.last_close(now)
-            contracts = [replace(c, greeks_time=quote_clock(c.root, r[1], closed, now)) if c.greeks_time is None and c.iv is None
+            contracts = [c.but(greeks_time=quote_clock(c.root, r[1], closed, now)) if c.greeks_time is None and c.iv is None
                          else c for c, r in zip(contracts, rows)]
         warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
                     "previous close's"]
@@ -495,7 +522,7 @@ class TradierProvider:
             lo, hi = ETF_RATIO[source_key]
             if not lo <= r <= hi:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
-            ec = [replace(r[0], quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
+            ec = [r[0].but(quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
             late[etf] = (self.tiers.get(etf) or {}).get("late", 0)
             # after hours eq["time"] is the ETF's last extended-hours trade (8:00 PM ET), but its options stop at 4:15 PM:
             # solved at 8:00 PM, the next day's QQQ and SPY quotes read a volatility about 12% too high (23 Dec 2026)

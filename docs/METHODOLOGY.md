@@ -54,7 +54,7 @@ much the levels depend on this choice. Labels always say "modeled".
 * Vendor Greeks are used as supplied and tagged `PROV`, with the vendor timestamp.
 * When gamma is missing:
   - if IV is present, gamma comes from the model;
-  - if IV is also missing and the quote has a valid bid/ask, IV is solved from the mid by bisection,
+  - if IV is also missing and the quote has a valid bid/ask, IV is solved from the mid,
     then gamma is computed.
   - Either way the result is tagged `CALC`. Otherwise the contract is excluded and counted.
 * Models:
@@ -164,7 +164,7 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
     between the nearest IVs below and above; beyond the ends, the end's IV.
   - fixed details (a recount, 7 Dec, found these unstated): "expiration" is the exact expiry time, so
     SPX (AM) and SPXW (PM) on one date are two curves; the smile takes every basket contract, open
-    interest or not; the mid is solved European (BSM) by bisection on [0.01%, 500%] and refused when
+    interest or not; the mid is solved European (BSM) in log-vol, to 1e-12, on [0.01%, 500%] and refused when
     half a cent of price moves the vol more than 2 points (`gexsys/pricing.py`), which is the
     usual case for a deep in-the-money mid below intrinsic value. A refused solve borrows; it does not
     fall back to the vendor's IV, because the Tradier provider keeps ORATS' hourly IV only for a
@@ -323,7 +323,7 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   erfc(-x / sqrt 2) / 2), vega = DF F n(d1) sqrt T, v = clip(v - (p - u) / vega, 1e-4, 5.0) (no step where vega = 0).
   After the 8 steps, p and vega are evaluated again at the final v; the solve is kept when |p - u| <= 1e-9 max(u, 1), vega > 0 and 0.005 / vega <= 0.02 (the engine's
   QUOTE_TOL / vega <= QUOTE_MAX_VOL_ERR); otherwise the contract keeps v0 and is counted (`refused_share`: refusals in
-  the 400 combined draws / (400 x the quoted contracts)). The solve agrees with the engine's bisection to 1e-8
+  the 400 combined draws / (400 x the quoted contracts)). The solve agrees with the engine's own to 1e-8
   (`tests/test_bands.py`).
 * Borrowed (drawn): an index contract on its forward whose IV is one of the IV order's fallbacks. Its alternatives
   (IVs in (0, 5.0], duplicates removed, ascending): parity twin: its own IV and the vendor's (`vendor_iv`, else the

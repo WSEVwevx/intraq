@@ -115,6 +115,22 @@ def volume_and_oi_walls(snap: ChainSnapshot, basket: list[str], window_pct: floa
 _MAX_PAIN: dict = {}
 
 
+def _payouts(calls: list, puts: list, strikes: list) -> list[float]:
+    """What the calls and puts [(strike, open interest)] pay at each of the sorted settlement prices."""
+    out = [0.0] * len(strikes)
+    for legs, order, side in ((sorted(calls), range(len(strikes)), 1.0),
+                              (sorted(puts, reverse=True), range(len(strikes) - 1, -1, -1), -1.0)):
+        i, oi, oik = 0, 0.0, 0.0                    # the legs in the money so far: open interest, open interest x strike
+        for j in order:
+            s = strikes[j]
+            while i < len(legs) and (s - legs[i][0]) * side > 0:
+                oi += legs[i][1]
+                oik += legs[i][1] * legs[i][0]
+                i += 1
+            out[j] += side * (s * oi - oik)
+    return out
+
+
 def max_pain(contracts: list[OptionContract]) -> Optional[float]:
     """Strike minimising total intrinsic payout to holders (ties -> lower strike)."""
     calls = [(c.strike, c.open_interest) for c in contracts if c.option_type == OptionType.CALL and c.open_interest]
@@ -128,8 +144,11 @@ def max_pain(contracts: list[OptionContract]) -> Optional[float]:
     key = (tuple(calls), tuple(puts), tuple(strikes))
     if key in _MAX_PAIN:
         return _MAX_PAIN[key]
+    # the payout at every candidate from running totals, then the sum itself at the few within a millionth of the least
+    rough = _payouts(calls, puts, strikes)
+    near = min(rough) * (1 + 1e-6) + 1e-6
     best, best_pay = None, math.inf
-    for s in strikes:
+    for s in (s for s, x in zip(strikes, rough) if x <= near):
         pay = sum(oi * max(0.0, s - k) for k, oi in calls) + sum(oi * max(0.0, k - s) for k, oi in puts)
         if pay < best_pay - 1e-9:
             best, best_pay = s, pay
@@ -374,7 +393,7 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     # on the forward path's reference
     em_snap = snap if quoted is None or marketcal.session_state(res.asof) == "RTH" else dataclasses.replace(snap, spot=quoted)
     # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
-    with_iv = [r.contract if r.contract.iv else dataclasses.replace(r.contract, iv=r.iv) for r in res.rows if r.iv]
+    with_iv = [r.contract if r.contract.iv else r.contract.but(iv=r.iv) for r in res.rows if r.iv]
     # overnight on the futures' price (engine move_to): the first-expiry tags are computed the same way, from the
     # close's reference with the same move, never from the moved price as if the options' quotes were there
     held = (res.forward or {}).get("held_reference")

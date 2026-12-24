@@ -73,6 +73,14 @@ class OptionContract:
                                            # quote in the ETF's terms (bid, ask, ETF price, strike, T years, rate, q),
                                            # drawn by the level bands (gexsys/bands.py); the engine never reads it
 
+    def but(self, **changes) -> "OptionContract":
+        """dataclasses.replace for the chain's own loops: a calculation makes 150,000 of these copies, and replace, which
+        runs __init__ over all 27 fields, took a tenth of its time."""
+        c = object.__new__(OptionContract)
+        c.__dict__.update(self.__dict__)
+        c.__dict__.update(changes)
+        return c
+
     @property
     def level_strike(self) -> float:
         return self.strike if self.group_strike is None else self.group_strike

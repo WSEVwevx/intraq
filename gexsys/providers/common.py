@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import bisect
 import os
-from dataclasses import replace
 from datetime import datetime
 from typing import Iterable, Optional
 
@@ -49,6 +48,7 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
     without it, the index contracts' strikes stand in. An ETF option without an IV gets one solved from its own
     bid/ask first (IV is unchanged by the scaling)."""
     strikes = sorted(set(index_strikes) if index_strikes else {c.strike for c in index_contracts})
+    tol = group_tolerance(strikes)
     out: list[OptionContract] = []
     rate = risk_free_rate()
     for c in etf_contracts:
@@ -63,9 +63,9 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
             ok = bool(iv and iv <= 5.0)
             # the quote it came from, for the level bands' IV draws (a two-sided quote only: a 0.00 bid is no market)
             quote = (c.bid, c.ask, etf_spot, c.strike, yrs, rate, etf_q) if ok and (c.bid or 0) > 0 else None
-            c = replace(c, iv=iv if ok else None, etf_quote=quote)
+            c = c.but(iv=iv if ok else None, etf_quote=quote)
         k = c.strike * ratio
-        out.append(replace(c, symbol=f"{c.symbol}@{index_key}", strike=k, group_strike=group_strike(strikes, k),
+        out.append(c.but(symbol=f"{c.symbol}@{index_key}", strike=k, group_strike=group_strike(strikes, k, tol),
                            multiplier=index_multiplier,
                            open_interest=None if c.open_interest is None else c.open_interest / ratio,
                            volume=None if c.volume is None else c.volume / ratio,
@@ -74,11 +74,17 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
     return out
 
 
-def group_strike(strikes: list[float], k: float) -> float:
-    """The listed index strike that groups a converted ETF strike k: the nearest of the sorted `strikes`, if within
-    0.75 x their usual (median) spacing, else k itself to the cent."""
+def group_tolerance(strikes: list[float]) -> float:
+    """0.75 x the usual (median) spacing of the sorted `strikes`."""
     gaps = sorted(b - a for a, b in zip(strikes, strikes[1:]) if b > a)
-    tol = 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
+    return 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
+
+
+def group_strike(strikes: list[float], k: float, tol: Optional[float] = None) -> float:
+    """The listed index strike that groups a converted ETF strike k: the nearest of the sorted `strikes`, if within
+    0.75 x their usual (median) spacing, else k itself to the cent. tol: group_tolerance(strikes), worked out once by a
+    caller with many strikes to group (once per option it was a sixth of a calculation's time)."""
+    tol = group_tolerance(strikes) if tol is None else tol
     i = bisect.bisect_left(strikes, k)
     near = min((strikes[j] for j in (i - 1, i) if 0 <= j < len(strikes)), key=lambda s: abs(s - k), default=None)
     return near if near is not None and abs(near - k) <= tol else round(k, 2)
@@ -94,11 +100,12 @@ def rebase_etf(contracts: list[OptionContract], factor: float) -> list[OptionCon
     if factor == 1.0:
         return contracts
     strikes = sorted({c.strike for c in contracts if c.div_yield is None})
+    tol = group_tolerance(strikes)
     out = []
     for c in contracts:
         if c.div_yield is not None:
             k = c.strike * factor
-            c = replace(c, strike=k, group_strike=group_strike(strikes, k),
+            c = c.but(strike=k, group_strike=group_strike(strikes, k, tol),
                         open_interest=None if c.open_interest is None else c.open_interest / factor,
                         volume=None if c.volume is None else c.volume / factor)
         out.append(c)
