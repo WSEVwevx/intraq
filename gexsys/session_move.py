@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from statistics import median
 from typing import Optional
@@ -24,14 +24,28 @@ from . import marketcal
 
 log = logging.getLogger("gexsys.session_move")
 DEF = "close_v1"
+FORWARD = "forward variance between session expirations"     # gexsys/extras.py's words for it
 FROM, LAST = time(9, 45), timedelta(minutes=15)
 _found: dict = {}                 # {(folder, close, chain): source}: read once per close
 
 
-def _raw(s: dict) -> Optional[dict]:
+def _next(close: datetime) -> date:
+    d = close.astimezone(marketcal.NY).date() + timedelta(days=1)
+    while not marketcal.is_trading_day(d):
+        d += timedelta(days=1)
+    return d
+
+
+def _raw(s: dict, session: date) -> Optional[dict]:
+    """The engine's own move in a saved calculation, when it is the one of `session`. OCC + LSE leaves the same-day options
+    out, so its two nearest closes are one session further on: on 23 Dec 2026 it gave the holiday weekend's 416 points for
+    the half day of the 24th, where Tradier had 197. A calculation that shows a held move has the engine's own beside it."""
     em = ((s.get("extras") or {}).get("expected_move")) or {}
     pts = em.get("daily_now", em.get("daily_points"))
-    if s.get("status") == "UNAVAILABLE" or not pts or not math.isfinite(pts) or em.get("daily_method") != "forward variance between session expirations":
+    method, expiry = (em.get(k) for k in (("method_now", "expiry_now") if "method_now" in em else ("daily_method", "daily_iv_expiry")))
+    if em.get("daily_def") == DEF and "method_now" not in em and s.get("chain") == "tradier":
+        method, expiry = FORWARD, session.isoformat()       # saved on 23 and 24 Dec 2026 without them; Tradier's chain has both closes
+    if s.get("status") == "UNAVAILABLE" or not pts or not math.isfinite(pts) or (method, expiry) != (FORWARD, session.isoformat()):
         return None
     return {"points": pts, "iv": em.get("iv_now", em.get("daily_iv")), "asof": s["asof"]}
 
@@ -49,7 +63,7 @@ def source(folder: Path, close: datetime, chain: Optional[str]) -> Optional[dict
             if at < lo or (got and at < close - LAST):
                 break
             s = json.loads(f.read_text(encoding="utf-8"))
-            one = _raw(s) if s.get("chain") == chain else None
+            one = _raw(s, _next(close)) if s.get("chain") == chain else None
         except (OSError, ValueError, KeyError):
             continue
         if one:
@@ -67,17 +81,14 @@ def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
     if not em or not em.get("daily_points"):
         return
     now, close = em["daily_points"], marketcal.last_close(asof)
-    em.update(daily_now=now, iv_now=em.get("daily_iv"), daily_def="now")
+    em.update(daily_now=now, iv_now=em.get("daily_iv"), method_now=em.get("daily_method"), expiry_now=em.get("daily_iv_expiry"), daily_def="now")
     key = (str(folder), close.isoformat(), summary.get("chain"))
     got = _found.get(key) or (source(folder, close, summary.get("chain")) if folder else None)
     if got:
         _found[key] = got
     if not got:
         return
-    pts = got["points"]
-    nxt = close.astimezone(marketcal.NY).date() + timedelta(days=1)
-    while not marketcal.is_trading_day(nxt):
-        nxt += timedelta(days=1)
+    pts, nxt = got["points"], _next(close)
     rth = marketcal.session_state(asof) == "RTH"
     if not rth:                                             # overnight the reference moves; the window starts at the close
         em["anchor"] = (summary.get("forward") or {}).get("quoted_price") or em["anchor"]

@@ -1,7 +1,8 @@
-"""Who holds E-mini S&P 500 and Nasdaq-100 futures: the CFTC's weekly Traders in Financial Futures report.
+"""Who holds E-mini S&P 500 and Nasdaq-100 futures: the CFTC's Traders in Financial Futures report.
 
-Free US government data (publicreporting.cftc.gov). Positions are as of Tuesday and published the following
-Friday afternoon, so this is weekly context, never an intraday signal. E-mini contracts only, not the micros.
+Free US government data (publicreporting.cftc.gov). Two reports a week since 16 Dec 2026: Monday's positions come out on
+Wednesday at 3:30 PM ET, Wednesday's on Friday; before that one a week, Tuesday's on Friday. So this is background,
+never an intraday signal. Changes and ranks stay in weeks (weekly()). E-mini contracts only, not the micros.
 
 Raw net positions mislead: leveraged funds run a large short against cash holdings year after year, so a big
 short in ES can be perfectly normal. Each net position is therefore ranked against its own last 3 years.
@@ -14,7 +15,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -23,9 +24,10 @@ URL = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
 UA = {"User-Agent": "Mozilla/5.0 (INTRAQ)", "Accept": "application/json"}
 CONTRACTS = {"ES": ("13874A", "E-mini S&P 500"), "NQ": ("209742", "E-mini Nasdaq-100")}
 GROUPS = (("lev_money", "Leveraged funds"), ("asset_mgr", "Asset managers"))
-WEEKS = 156             # 3 years of weekly reports to rank against
+WEEKS = 156             # 3 years to rank against, one report a week
+ROWS = 2 * WEEKS + 10   # enough reports for them at two a week
 MIN_WEEKS = 26
-TTL_S = 6 * 3600        # the report is weekly; a few checks a day catch it soon after it appears
+TTL_S = 6 * 3600        # two reports a week; a few checks a day catch one soon after it appears
 
 
 def label(rank: float, net: int = 0) -> str:
@@ -50,15 +52,29 @@ def parse_rows(rows: list) -> list:
     return sorted(out, key=lambda x: x["date"])
 
 
-def summarize(market: str, weeks: list) -> Optional[dict]:
-    if len(weeks) < MIN_WEEKS + 1:
+def weekly(reports: list) -> list:
+    """For each of the WEEKS weeks before the newest report, the report nearest to that weekday (3 days at most), newest
+    first; None for a week without one. Counting every report would give the weeks with two of them double weight."""
+    days = [date.fromisoformat(r["date"]) for r in reports]
+    out = []
+    for k in range(1, WEEKS + 1):
+        want = days[-1] - timedelta(weeks=k)
+        i = min(range(len(days)), key=lambda j: abs(days[j] - want))
+        out.append(reports[i] if abs(days[i] - want) <= timedelta(days=3) else None)
+    return out
+
+
+def summarize(market: str, reports: list) -> Optional[dict]:
+    before = weekly(reports) if reports else []
+    past = [r for r in before if r]
+    if len(past) < MIN_WEEKS:
         return None
-    now, prev, past = weeks[-1], weeks[-2], weeks[-WEEKS - 1:-1]
+    now, prev = reports[-1], before[0]
     groups = []
     for g, name in GROUPS:
         net = now["nets"][g]
         rank = round(100 * sum(w["nets"][g] < net for w in past) / len(past))
-        groups.append({"key": g, "name": name, "net": net, "change": net - prev["nets"][g],
+        groups.append({"key": g, "name": name, "net": net, "change": net - prev["nets"][g] if prev else None,
                        "pct_oi": round(100 * net / now["oi"], 1) if now["oi"] else None, "rank": rank, "label": label(rank, net)})
     return {"market": market, "contract": CONTRACTS[market][1], "asof": now["date"], "open_interest": now["oi"], "weeks": len(past), "groups": groups}
 
@@ -85,7 +101,7 @@ class Positioning:
             return r.read()
 
     def _market(self, market: str) -> Optional[dict]:
-        q = urllib.parse.urlencode({"cftc_contract_market_code": CONTRACTS[market][0], "$order": "report_date_as_yyyy_mm_dd DESC", "$limit": WEEKS + 1})
+        q = urllib.parse.urlencode({"cftc_contract_market_code": CONTRACTS[market][0], "$order": "report_date_as_yyyy_mm_dd DESC", "$limit": ROWS})
         return summarize(market, parse_rows(json.loads(self._fetch(f"{URL}?{q}"))))
 
     def peek(self) -> Optional[dict]:

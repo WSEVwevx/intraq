@@ -67,6 +67,7 @@ AUTH_RETRY_S = 900
 # the first calculation of a session waits this long after the bell: NDX options take that long to open (14 Dec 2026,
 # 41 s in: every quote of the next day's expiry was still from 8:15 AM ET and half its strikes had no bid)
 OPEN_WAIT_S = 40.0
+SILENT_OPEN_S = 150.0     # the comparison beside Tradier (silent): after the main levels' first two calculations, not in their way
 # the provider keys used before the OCC chain became the only one (2026-11-28): their last result and paste carry
 # over once, so a restart (or a hosted run with an older state cache) keeps them
 RETIRED_LABELS = ("CBOE",)
@@ -316,7 +317,10 @@ class MarketWorker(threading.Thread):
         # a refresh every `interval` is counted from the start of this one, a wait after a failure from its end. Counted from
         # the end, "every minute" came 85 s apart (23 Dec 2026) and the half-hour paste began as late as the pass before was long
         base = time.time() if self.failures else started
-        if self.silent:
+        if self.silent:                 # its overnight pace is 30 minutes: on 24 Dec 2026 a pass at 9:24 slept until 9:54
+            opens = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date()) + timedelta(seconds=SILENT_OPEN_S)
+            if now < opens and marketcal.is_trading_day(opens.date()):
+                interval = min(interval, (opens - now).total_seconds())
             self.next_run = max(time.time() + 1.0, base + interval)
             return
         self.alerts.stale_check(self.key, self.last_success)

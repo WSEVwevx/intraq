@@ -50,12 +50,13 @@ def _clock_at(t: datetime):
     raise ValueError(f"no timestamp gives back {t.isoformat()}")
 
 
-def _starts(raw_root: Path, sym: str, asof: datetime):
+def _starts(raw_root: Path, sym: str, asof: datetime, since: datetime = None):
+    """The day's answers and pass starts; since: only what a pass from then on can use (tradier_replay.load)."""
     from gexsys.providers.tradier_replay import load
     folder = raw_root / sym / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
     if not folder.is_dir():
         return None, []
-    calls, starts = load(folder)
+    calls, starts = load(folder, since=since)
     return calls, sorted(t for t, s in starts if s.split(",")[0] == sym)
 
 
@@ -191,7 +192,7 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
     good = bad = 0
     for row in rows:
         asof = datetime.fromisoformat(row["asof"])
-        calls, starts = _starts(root / "tradier_raw", sym, asof)
+        calls, starts = _starts(root / "tradier_raw", sym, asof, since=asof)
         t0 = next((t for t in starts if asof <= t <= asof + timedelta(seconds=30)), None)
         if t0 is None:
             print(f"SKIP {market} {row['asof']}: no saved Tradier answers for this pass")

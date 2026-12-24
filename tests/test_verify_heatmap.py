@@ -50,6 +50,16 @@ class Columns(unittest.TestCase):
             self.assertEqual(len(problems), 1, bad)
             self.assertIn(word, problems[0])
 
+    def test_a_saved_calculation_the_page_leaves_out_is_a_mismatch(self):
+        """24 Dec 2026: thinning dropped the night's, and the backup stood in where Tradier had been saved."""
+        s = dict(snap(), provider="TRADIER")
+        snaps = {T: [s], T + 1800: [s], T + 3600: [s], T + 3000: [dict(s, status="UNAVAILABLE")]}
+        self.assertEqual(V.holes([col(), col(t=T + 1500), col(t=T + 3600)], snaps), [])
+        out = V.holes([col(), col(t=T + 3600)], snaps)
+        self.assertEqual((len(out), "no column within 15 minutes" in out[0]), (1, True))
+        out = V.holes([col(), col(t=T + 2100, backup=True), col(t=T + 3600)], snaps)
+        self.assertEqual((len(out), "Tradier's was saved within 10 minutes" in out[0]), (1, True))
+
     def test_hosted_columns_are_counted_apart_and_an_app_without_mappings_is_said(self):
         old = {k: v for k, v in col().items() if k not in ("f", "o")}
         problems, n = V.check({"columns": [old, col(t=T + 60, src=V.HOSTED, f=1.1)]}, self.snaps)

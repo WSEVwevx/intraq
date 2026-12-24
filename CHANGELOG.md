@@ -6,6 +6,19 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- Quant: the Level odds and the Vol desk read the Alpha Ledger's plan of the session, the levels every other page shows, not the
+  OCC + LSE comparison's (24 Dec, ES: a call wall of 7,400 there, 7,450 to 7,500 on the Cockpit and in the plan). The odds'
+  own record goes from 15 to 32 sessions. No formula changed; the Edge lab's bias test keeps the record it was registered on. (#389)
+- The session's one expected move works on every day, not only the first. A calculation that shows the held move no longer said how its own was made, so the
+  next session found none: Monday 28 Dec's levels and plan would have had the moving number again. (#389)
+- The plan graded for the day has the Cockpit's expected move also when it comes from the sealed 9:20 AM cloud capture (24 Dec: ES ±24 in the plan, ±38 on the
+  Cockpit). And the OCC + LSE comparison no longer takes a later session's move for this one's (24 Dec: ±416 on NQ, Tradier ±197). (#389)
+- The OCC + LSE calculation kept beside Tradier's for comparison runs 2.5 minutes after the open. On its 30-minute overnight pace it slept until 9:54 AM ET
+  on 24 Dec, so its record had no 9:45 levels. (#389)
+- Alerts: INTRAQ behind another window checked the price once a minute, and with one up to two minutes old, because browsers slow a hidden page's
+  timers. It now looks every 10 seconds there too, so a short touch of a level is not missed. (#389)
+- Briefs: the change and the 3-year rank of the CFTC's groups are in weeks again. Since 16 Dec 2026 the CFTC publishes two reports a week, and the 24 Dec
+  brief showed a 5-day change as a week's (NQ asset managers +1,003; over the week it was -6,059). (#389)
 - The briefs and the calculation's notes name the day of their open interest. A close's figures come out about 6:30 AM ET on the next trading day, so
   the 7:00 PM ET brief used those of the close before, and said "from the last close". (#388)
 - The morning and evening briefs wait up to five minutes for the calculation of their own time. On 23 Dec the 9:00 AM ET brief had the levels of
@@ -36,8 +49,23 @@ pull request on GitHub (WSEVwevx/intraq).
   longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
 - Data health: futures candles that have stopped are now marked late, with the time of the newest one. The rows said "ok" as long as Yahoo
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
+- The app no longer takes 1 GB more memory for a moment after 11:00 AM ET: the flow study read a whole morning of saved Tradier
+  answers to rebuild one calculation; it keeps only the ones that calculation can use. (#389)
+- The Alpha Ledger opens at once after a restart: its reaction counts, about 5 seconds the first time, are now made in the
+  background. (#389)
+- Cockpit chart and Heatmap: each saved calculation is read once, not all of them again every minute (2 s of processor time a
+  time, up to 9 s of waiting). A long history is thinned by time: it kept every nth calculation, so the night's went missing and
+  the backup could stand in with "Tradier had nothing then" where Tradier's was saved. (#389)
+- Bias: the live chart shows the session's futures price up to now, beside the levels and the rest of the day's range. That side was
+  empty until the replay slider was dragged. (#389)
+- Bias: the direction lean no longer flips back and forth in the session. A new one counts once it has lasted 15 minutes, as a wall
+  does; the score stays live and the card says what it points to meanwhile. NQ on 23 Dec: 49 changes, now 2. The 9:30 plan
+  that is graded is unchanged. (#389)
+- What changed (Cockpit and Levels): a level that goes back and forth between the same two places is one line, at its newest move,
+  with how often and since when ("5× since 10:54 AM"). By 11:55 AM ET on 24 Dec, ES 69 lines, now 42. (#389)
 
 ### Added
+- Briefs: on a half day the first side note is the early close, with its time. (#389)
 - Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
   days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
 - The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexsys import marketcal, session_move
 
@@ -14,7 +15,7 @@ FWD, NIGHT = "forward variance between session expirations", "variance to the ne
 
 def summary(at, pts, method=FWD, chain="tradier", **em):
     return {"asof": at.astimezone(timezone.utc).isoformat(), "status": "OK", "chain": chain, "ref_price": 7360.0, "forward": {"quoted_price": 7355.0},
-            "extras": {"expected_move": {"daily_points": pts, "daily_iv": 0.1, "daily_method": method, "anchor": 7340.0, "anchor_kind": "previous close",
+            "extras": {"expected_move": {"daily_points": pts, "daily_iv": 0.1, "daily_method": method, "daily_iv_expiry": session_move._next(at).isoformat(), "anchor": 7340.0, "anchor_kind": "previous close",
                                          "anchor_label": "prior close", "weekly_points": 80.0, **em}}}
 
 
@@ -91,8 +92,49 @@ class Held(unittest.TestCase):
         em = self.em(datetime(2026, 12, 23, 11, 0, tzinfo=NY))
         self.assertEqual((em["daily_points"], em["daily_iv"]), (55.0, 0.2))
 
+    def test_a_day_that_holds_one_prices_the_next(self):
+        """As the app saves it: from the second day on every calculation shows a held move, under the held one's words. The
+        next session found nothing, and its plan would have had the moving number again (28 Dec 2026)."""
+        self.save(datetime(2026, 12, 22, 15, 59, tzinfo=NY), 55.0)
+        at = datetime(2026, 12, 23, 15, 59, tzinfo=NY)
+        for old in (False, True):                               # old: without the engine's own words, as saved on 24 Dec 2026
+            s = summary(at, 41.0)
+            session_move.apply(s, self.dir, at)
+            em = s["extras"]["expected_move"]
+            self.assertEqual((em["daily_points"], em["daily_def"], em["expiry_now"]), (55.0, "close_v1", "2026-12-24"))
+            if old:
+                del em["method_now"], em["expiry_now"]
+            for f in (self.dir / "20261223").glob("*.json"):
+                f.unlink()
+            (self.dir / "20261223").mkdir(exist_ok=True)
+            (self.dir / "20261223" / "205900_000001.json").write_text(json.dumps(s), encoding="utf-8")
+            session_move._found.clear()
+            got = self.em(datetime(2026, 12, 24, 9, 0, tzinfo=NY))
+            self.assertEqual((got["daily_points"], got["daily_def"], got["daily_iv_expiry"]), (41.0, "close_v1", "2026-12-24"), old)
+
+    def test_the_move_of_a_later_session_is_not_this_one_s(self):
+        """OCC + LSE has no same-day options: on 23 Dec 2026 its number was the move of Monday the 28th, 416 points against 197."""
+        self.save(datetime(2026, 12, 23, 15, 55, tzinfo=NY), 416.0, daily_iv_expiry="2026-12-28")
+        em = self.em(datetime(2026, 12, 24, 9, 0, tzinfo=NY), 290.0)
+        self.assertEqual((em["daily_points"], em["daily_def"]), (290.0, "now"))
+
 
 class Plan(unittest.TestCase):
+    def test_a_sealed_cloud_capture_gets_this_pc_s_held_move(self):
+        from types import SimpleNamespace
+        from gexpro.context import pre_open
+        session_move._found.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            save = lambda at, s: ((f := Path(tmp) / "ES-TRADIER" / f"{at.astimezone(timezone.utc):%Y%m%d}").mkdir(parents=True, exist_ok=True),
+                                  (f / f"{at.astimezone(timezone.utc):%H%M%S}_000001.json").write_text(json.dumps(s), encoding="utf-8"))
+            close, seal = datetime(2026, 12, 23, 15, 58, tzinfo=NY), datetime(2026, 12, 24, 9, 20, tzinfo=NY)
+            save(close, summary(close, 38.0))
+            save(seal, dict(summary(seal, 24.0, NIGHT, daily_now=24.0, daily_def="now"), capture="cloud"))
+            w = SimpleNamespace(cfg=SimpleNamespace(market="ES"), key="ES-TRADIER", store=SimpleNamespace(root=Path(tmp)))
+            with mock.patch("gexpro.context.open_paste", return_value=None), mock.patch("gexpro.context.bias.compute", return_value=None):
+                got = pre_open(SimpleNamespace(workers={w.key: w}), seal.date(), chain="tradier")["ES"]
+        self.assertEqual((got["em"], got["em_def"], got["frozen_from"]), (38.0, session_move.DEF, "cloud"))
+
     def test_the_plan_keeps_the_close_its_move_counts_from(self):
         from gexpro.context import plan_input
         from trackrecord.score import make_plan

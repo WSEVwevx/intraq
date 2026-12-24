@@ -11,7 +11,9 @@ saved at the column's second and checks, with its own reading of the file:
   flags    "held" when the snapshot's options were not trading (forward.options_live false); a capture the private
            repo made is named as one in the column's source
 and that the columns are in time order with no two at one second. Tolerance, fixed before running: exact (a column
-copies its snapshot; it computes nothing). Prints ALL MATCH, or each mismatch; SKIP when the app is not running.
+copies its snapshot; it computes nothing). And nothing saved is left out: between the first and the last column every
+usable snapshot has a column within HOLE_S, and no column says "Tradier had nothing then" within 10 minutes of a saved
+Tradier calculation (24 Dec 2026: both happened, and copying was all this checked). Prints ALL MATCH, or each mismatch; SKIP when the app is not running.
 """
 from __future__ import annotations
 
@@ -21,10 +23,12 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from bisect import bisect_left
 from datetime import datetime, timezone
 from pathlib import Path
 
 HOSTED = "hosted build"                   # the hosted build's columns' source (gexsys/heatmap.py): not this PC's files
+HOLE_S = 900                              # a long history is thinned to one column in up to 10 minutes
 CLOUD = "GitHub: Tradier cloud capture"   # a capture the private repo made: the column says so in its source
 
 
@@ -114,7 +118,19 @@ def check(page: dict, snaps: dict) -> tuple[list, dict]:
         if best:
             problems.append(f"{datetime.fromtimestamp(c['t'], timezone.utc).isoformat()} UTC ({c.get('src')}): " + "; ".join(best))
         n["checked"] += 1
-    return problems, n
+    return problems + holes(cols, snaps), n
+
+
+def holes(cols: list, snaps: dict) -> list:
+    ts, out = [c["t"] for c in cols], []
+    near = lambda xs, t, s: (i := bisect_left(xs, t - s)) < len(xs) and xs[i] <= t + s
+    usable = lambda s: s.get("status") != "UNAVAILABLE" and expected(s)["v"]
+    for t in sorted(snaps):
+        if ts and ts[0] <= t <= ts[-1] and not near(ts, t, HOLE_S) and any(map(usable, snaps[t])):
+            out.append(f"{datetime.fromtimestamp(t, timezone.utc).isoformat()} UTC: saved, but no column within {HOLE_S // 60} minutes")
+    own = sorted(t for t, ss in snaps.items() if any(s.get("provider") == "TRADIER" and usable(s) for s in ss))
+    return out + [f"{datetime.fromtimestamp(c['t'], timezone.utc).isoformat()} UTC ({c.get('src')}): Tradier's was saved within 10 minutes"
+                  for c in cols if c.get("backup") and near(own, c["t"], 600)]
 
 
 def fetch(url: str, market: str, tf: str) -> dict:

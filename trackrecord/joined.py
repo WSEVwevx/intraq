@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -31,6 +32,7 @@ log = logging.getLogger("trackrecord.joined")
 ORDER = ("cboe", "tradier", "occ")
 NAMES = {"cboe": "Cboe full chain", "tradier": "Tradier chain", "occ": "OCC estimate", "smile": "OCC + LSE vols"}
 TICK = 0.25                                     # NQ and ES futures
+WARM_EVERY_S = 300
 
 
 def choose(records: dict[str, Iterable[dict]]) -> list[dict]:
@@ -97,6 +99,7 @@ class AlphaLedger:
         self.compare = dict(compare)                 # shown beside them, never joined: the smile estimate (LSE, this PC)
         self.session_close, self.clock = session_close, clock
         self._rx: Optional[tuple] = None
+        self._stop = threading.Event()
 
     # ---------------------------------------------------------------- the pick
     def rows(self) -> list[dict]:
@@ -218,11 +221,23 @@ class AlphaLedger:
             return 200, self.payload()
         return {"/api/alpha-ledger": get, "/api/alpha-pastes": lambda q: (200, self.pastes_payload())}
 
+    def warm(self) -> None:
+        """The reaction counts take seconds from cold: made here, so the first look after a start or a new grade never waits."""
+        try:
+            self.reaction_stats(self.rows())
+        except Exception:                            # noqa: BLE001 - the page builds them itself, and shows the failure
+            log.exception("the ledger's warm-up failed")
+
     def start(self) -> None:
-        pass                                         # the records run their own loops
+        def loop():                                  # the records run their own loops
+            wait = 60
+            while not self._stop.wait(wait):
+                self.warm()
+                wait = WARM_EVERY_S
+        threading.Thread(target=loop, daemon=True, name="alpha-ledger-warm").start()
 
     def stop(self) -> None:
-        pass
+        self._stop.set()
 
     def build_static(self, data: Path, state: Path) -> dict:
         """After the records' own builds: they point their folders at the track-record branch."""

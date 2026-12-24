@@ -351,6 +351,31 @@ class Component(unittest.TestCase):
             self.assertEqual((len(got), name), (1, "b"))
             self.assertEqual(read_sessions([a, b], "ES"), ([], None))
 
+    def test_the_plans_are_the_alpha_ledgers_one_a_session(self):
+        """24 Dec 2026: Quant read the OCC + LSE comparison and named an ES call wall the Cockpit did not have."""
+        from gexpro.quant import ledger_sessions
+        row = lambda day, m="NQ", rebuilt=False, **p: {"session": day, "market": m, "source": "tradier", "rebuilt": rebuilt,
+                                                       "plan": dict({"session": day, "asof": f"{day}T14:20:00+00:00", "ref": 20000.0, "em": 200.0}, **p)}
+        gap = {"session": "2026-12-09", "market": "NQ", "source": None, "rebuilt": False, "plan": None}
+        rows = [row("2026-12-11"), row("2026-12-10", rebuilt=True), gap, row("2026-12-08"), row("2026-12-11", "ES")]
+        self.assertEqual([r["session"] for r in ledger_sessions(rows, "NQ")], ["2026-12-08", "2026-12-11"])       # a rebuilt plan is not counted
+        self.assertEqual([r["session"] for r in ledger_sessions(rows[1:], "NQ")], ["2026-12-08", "2026-12-10"])   # but shown while it is the newest
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp) / "trackrecord-smile" / "sessions"
+            rec.mkdir(parents=True)
+            rec.joinpath("2026-12-11_NQ.json").write_text(json.dumps({"session": "2026-12-11", "outcome": {"bias_hit": True}, "plan": {
+                "session": "2026-12-11", "asof": "2026-12-11T14:20:00+00:00", "ref": 20000.0, "em": 416.0, "cw": 20100.0}}))
+            ledger = [row("2026-12-11", cw=20300.0)]
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[rec.parent], tradier=lambda: None, quiet=lambda n: True,
+                               local=True, fetch=lambda *a: [], ledger=lambda: ledger)
+            now = datetime(2026, 12, 11, 14, 25, tzinfo=UTC)
+            got = c.compute("NQ", None, now, c.ledger())
+            self.assertEqual((got["record"], got["odds"]["source"], got["odds"]["em"]), ("alpha", "tradier", 200.0))
+            self.assertEqual([(x["key"], x["price"]) for x in got["odds"]["levels"]], [("CW", 20300.0)])
+            self.assertEqual((got["edge"]["record"], got["edge"]["rows"][0]["n"]), ("trackrecord-smile", 1))     # the bias test keeps its own
+            got = c.compute("NQ", None, now, [])                                                                  # no ledger plan: the record's
+            self.assertEqual((got["record"], got["odds"]["source"], got["odds"]["em"]), ("trackrecord-smile", None, 416.0))
+
     def test_hosted_build_serves_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
@@ -625,7 +650,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v12.json", "quant-v12"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v13.json", "quant-v13"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -646,9 +671,14 @@ class Page(unittest.TestCase):
         self.assertEqual({k for k in v11 if v11[k] != v10.get(k)}, {"version", "changes", "odds"})
         self.assertEqual({k for k in v11["odds"] if v11["odds"][k] != v10["odds"].get(k)}, {"live"})
         # v12 only drops two panels
-        v12 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v12 = json.loads((ROOT / "studies" / "quant" / "v12.json").read_text(encoding="utf-8"))
         self.assertEqual(set(v11) - set(v12), {"risk", "dist"})
         self.assertEqual({k for k in v12 if v12[k] != v11.get(k)}, {"version", "changes"})
+        # v13 only changes which record the plans come from; the Edge lab's registered bias test is untouched
+        v13 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v13 if v13[k] != v12.get(k)}, {"version", "written", "changes", "vol", "odds"})
+        self.assertEqual({k for k in v13["vol"] if v13["vol"][k] != v12["vol"].get(k)}, {"implied"})
+        self.assertEqual({k for k in v13["odds"] if v13["odds"][k] != v12["odds"].get(k)}, {"plans"})
 
 
 if __name__ == "__main__":

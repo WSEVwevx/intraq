@@ -529,7 +529,7 @@ says nothing about whether price reacts at a wall.
 | OI walls | Strike within ±5% of S with the most raw call (put) open interest. |
 | Max pain (per expiration) | argmin over that expiration's strikes K* of Σ calls OI·max(0, K*−K) + Σ puts OI·max(0, K−K*). A popular statistic, not a price target. |
 | Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: one full session of forward variance, (w(e₂) − w(e₁)) ÷ n, with e₁ < e₂ the first two session closes that have an expiration with an IV (normally today's and the next session's, n = 1) and n the sessions after e₁ through e₂ (until 13 Dec 2026, with no next-session expiration or no IV for today's, the variance from now was divided by the sessions left, which counted today's remaining hours as a whole session). Only one expiration: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
-| Session's expected move, as shown and saved with the plan (`gexsys/session_move.py`, from 24 Dec 2026) | One number per session, NQ and ES alike: the move from the previous cash close to this session's close. It is the median of the daily expected moves (row above, market open: forward variance from that close to the next) saved in the last 15 minutes before the previous close; none there, the last one after 9:45 AM ET; none at all, the row above as it is, marked `daily_def: now`. Held until this session's close, centred on the previous close. A median because NQ's quotes widen around the close (21 Dec 2026: 264 points at 3:59:54 PM ET, 290 at 4:00:14). Before this, ES counted from the present minute overnight and both showed the *next* session's move in the session: 23 Dec, NQ read 186 at 2:15 PM ET with 313 priced for the day. Weekly and monthly: the day's variance inside them is replaced by the held one. ATM IV: the index's own options, an ETF's only without them. Recount: `tools/verify_em.py`. |
+| Session's expected move, as shown and saved with the plan (`gexsys/session_move.py`, from 24 Dec 2026) | One number per session, NQ and ES alike: the move from the previous cash close to this session's close. It is the median of the daily expected moves (row above, market open: forward variance from that close to the next) saved in the last 15 minutes before the previous close; none there, the last one after 9:45 AM ET; none at all, the row above as it is, marked `daily_def: now`. Only calculations whose number is that session's count: OCC + LSE, on a day without same-day options, gives the one after it (23 Dec 2026: 416 points for the holiday weekend, 197 for the half day). A plan taken from the sealed 9:20 AM cloud capture gets this PC's held move. Held until this session's close, centred on the previous close. A median because NQ's quotes widen around the close (21 Dec 2026: 264 points at 3:59:54 PM ET, 290 at 4:00:14). Before this, ES counted from the present minute overnight and both showed the *next* session's move in the session: 23 Dec, NQ read 186 at 2:15 PM ET with 313 priced for the day. Weekly and monthly: the day's variance inside them is replaced by the held one. ATM IV: the index's own options, an ETF's only without them. Recount: `tools/verify_em.py`. |
 | Weekly expected move | anchor ± S·√V, V = w(this week's last expiration), never less than the daily V; during RTH today's full-session variance + w(week) − w(today). |
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |
@@ -579,6 +579,11 @@ reason is shown.
 - Score ≥ +0.75 is bullish, ≤ −0.75 bearish, otherwise neutral.
 - Confidence is from |score|: below 1.25 low, below 2 medium, otherwise high. Pivot days are always
   low.
+- In the cash session a new direction counts once it has lasted 15 minutes (`bias.lean`, the walls' SETTLE; 24 Dec 2026). The
+  score is live and the page says what it points to meanwhile, with low confidence. Before this, NQ's direction changed 109
+  times in the five sessions of 18 to 24 Dec (to 11:54 AM ET), 49 of them on 23 Dec, most of them undone within minutes; with
+  it 4 times (ES 55, now 6). A last calculation over 2 hours old holds nothing. The state is saved with each calculation (`lean`), so a restart keeps it. The plan taken before the
+  open is the score's own direction, as always: no graded call changes.
 
 **Base case and range by day type:**
 - **Range day:** the magnet, within ±0.7σ capped by the walls.
@@ -597,7 +602,8 @@ reason is shown.
   The graded plan is frozen before the open, so no record changes. Early closes shorten the session.
 
 Tested in `tests/test_bias.py`; recounted with independent code by `tools/verify_bias.py` (the live Bias and every
-snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match).
+snapshot of the last 3 days; first run 19 Dec 2026: 630 readings, 2 live, all match), the direction in force a calculation at
+a time.
 
 **Study bias v1** (`studies/bias/v1.json`, `gexpro/bias_study.py`, 19 Dec 2026). Every graded session of the OCC
 estimate's record, 25 Nov to 18 Dec 2026 (17 a market), replayed from its archived 9:30 AM ET snapshot with the call
@@ -819,13 +825,13 @@ no better than 10 at the 95% end by more than 0.02 points. Both are recorded eve
 F(s) and E(s) are paired by the exchange's clock, each ETF trade by its own time: this PC's clock ran 2.7 s ahead that day.
 
 Before the bell (from the ETFs' first trades at 4 AM ET, on a session's own morning) the ETF's last trade may be 60 s old, and only this
-way is used: NDX options do not trade then. Measured on 24 Dec 2026, 4:11 to 4:59 AM ET, against the futures' last trades as Yahoo gave them 10
+way is used: NDX options do not trade then. Measured on 24 Dec 2026, 4:11 to 7:59 AM ET, against the futures' last trades as Yahoo gave them 10
 minutes later (one morning so far):
 
 | | n | the 10-minute-old price, median / 95% | E x median F / E |
 |---|---|---|---|
-| NQ | 98 | 9.5 / 24.5 points | 1.0 / 3.3 |
-| ES | 102 | 1.3 / 2.8 points | 0.2 / 0.6 |
+| NQ | 622 | 9.0 / 24.3 points | 0.8 / 2.9 |
+| ES | 626 | 1.3 / 3.3 points | 0.2 / 0.6 |
 
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell and in the session apart, from 30 on.
@@ -925,11 +931,12 @@ counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v12.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v13.json`)
 
 "Session move" is measured against the one expected move the Cockpit shows (`gexsys/session_move.py`), from the Tradier plan of
-the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds keep the OCC + LSE
-record, the one with enough sessions to count.
+the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds read the Alpha Ledger's plans
+(v13, 24 Dec 2026), one a session as on every other page: the live ones, and a rebuilt one only while its session is the
+newest. The Edge lab's bias test keeps the OCC + LSE record it was registered on.
 
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
@@ -1092,6 +1099,8 @@ Context, never graded, and left out of a brief rebuilt after the open (it would 
   Cboe's overnight trades count in the next day. Only expiries the app reads count (about 45 days; the last one is named), so
   the share of the whole market is lower. A product needs a chain expiring on D and a later one, both read after D's close +
   15 minutes, or it has no figure. It is a share of trading; the Library's 0DTE figure is a share of gamma.
-- **CFTC groups**: net = long - short contracts in the E-mini; "pct" is how many of the 156 weeks before had a lower net position.
+- **CFTC groups**: net = long - short contracts in the E-mini; "pct" is how many of the 156 weeks before had a lower net position,
+  "wk" the change over one week. The CFTC publishes twice a week since 16 Dec 2026, so each week before counts once: the report nearest to the same
+  weekday, 3 days off at most.
 - **Release results** are shown only for releases out before the brief was written, and compared with the forecast only when the
   matched row's forecast is still the calendar's.

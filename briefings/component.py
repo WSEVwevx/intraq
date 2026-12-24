@@ -31,6 +31,7 @@ log = logging.getLogger("briefings")
 KEEP = 40                 # daily briefings kept; weekly recaps are kept for good
 WEEK_RETRY_S = 1800       # a recap waiting on prices tries again this often
 LEVELS_WAIT_S = 300       # a brief waits this long for the calculation that starts at its own time
+OWN_TIME_S = 120          # one that started this long before it counts: Windows had set the clock back 3 s, so 24 Dec 2026's began at 8:59:58
 MIRROR_URL = "https://wsevwevx.github.io/intraq/data/briefings.json"      # the public copy ($GEXPRO_BRIEFINGS_MIRROR)
 
 
@@ -41,7 +42,16 @@ def _default_dir() -> Path:
 def before(ctx: dict, slot: datetime) -> bool:
     """Whether a market's levels were calculated before the brief's own time. The calculation of 9:00:01 takes most of a
     minute, so on 23 Dec 2026 the brief written at 9:00:33 had the levels of 8:31, from before the 8:30 news was traded."""
-    return any(m.get("price") and m.get("asof") and datetime.fromisoformat(m["asof"]) < slot for m in ctx.get("markets", []))
+    return any(m.get("price") and m.get("asof") and datetime.fromisoformat(m["asof"]) < slot - timedelta(seconds=OWN_TIME_S)
+               for m in ctx.get("markets", []))
+
+
+def early_close(close: Optional[datetime]) -> list[dict]:
+    """The brief's line on a half day."""
+    et = close.astimezone(schedule.NY) if close else None
+    if not et or et.time() >= schedule.CASH_CLOSE:
+        return []
+    return [{"label": "Session", "text": f"Early close: {et:%I:%M %p} ET. The expected range is for the half session.".replace(" 0", " ")}]
 
 
 class BriefingsComponent:
@@ -180,6 +190,7 @@ class BriefingsComponent:
                     except ValueError as e:                # data stamped after the brief's own time: wait for a clean read
                         log.warning("briefing %s not written: %s", sid, e)
                         continue
+                    b["also"] = early_close(self.session_close(session) if self.session_close else None) + (b.get("also") or [])
                     if rebuilt:
                         b["rebuilt"] = morning.rebuilt_note(ctx.get("markets", []), now)
                 self._save(sid, b)

@@ -8,7 +8,9 @@ Inputs, per market:
             has it, so the sample grows day by day. (bars-<M>.json, until 23 Dec 2026, held Yahoo's continuous series
             with its 14 Dec contract change inside a session, and 4 in 10 of its bars as they stood before they were
             complete: no longer read, left as it is)
-  sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
+  sessions  frozen pre-open plans and their grades: the Alpha Ledger's (one plan per session, as every other page shows
+            it), else the smile record's session files, else the OCC record's. The Edge lab's bias test keeps the
+            smile record it was registered on
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
   studies   the Edge tests' saved result (<state>/studies-joined.json; never recomputed here) and the band and pin
             studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
@@ -44,11 +46,11 @@ from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v12.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v13.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v12"
+VERSION = "quant-v13"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -99,16 +101,25 @@ def read_sessions(dirs, market: str) -> tuple[list, Optional[str]]:
     return [], None
 
 
+def ledger_sessions(rows: list, market: str) -> list:
+    """The Alpha Ledger's plans of one market, oldest first: the live ones, and a rebuilt one only while it is the newest
+    (the session's own plan is shown; its result is never counted with the live ones)."""
+    own = sorted((r for r in rows if r["market"] == market and r.get("plan")), key=lambda r: r["session"])
+    return [r for i, r in enumerate(own) if not r.get("rebuilt") or i == len(own) - 1]
+
+
 class QuantComponent:
     name = "quant"
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
-                 archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None):
+                 archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None,
+                 ledger: Optional[Callable[[], list]] = None):
         self.workers = workers
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
+        self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py choose), one a session
         self.move_dir = move_dir                         # the Tradier plans: the session's move the Cockpit shows
         self.local = local
         self.fetch = fetch
@@ -353,9 +364,12 @@ class QuantComponent:
         got = desk.session_move(sessions, now, index_now)
         return dict(got, record=record) if got else None
 
-    def compute(self, market: str, w, now: datetime) -> dict:
+    def compute(self, market: str, w, now: datetime, rows: list = ()) -> dict:
         bars = self.bars(market, now)
-        sessions, record = read_sessions(self.record_dirs, market)
+        registered, own = read_sessions(self.record_dirs, market)
+        sessions, record = ledger_sessions(list(rows), market), "alpha"
+        if not sessions:
+            sessions, record = registered, own
         s = ((getattr(w, "result", None) or {}).get("summary") or {}) if w else {}
         index_now = {"price": s.get("ref_price"), "asof": s.get("ref_time") or s.get("asof")} if s.get("ref_price") else None
         left = rest_of_day(s, now.astimezone(marketcal.NY).date())     # 1 sigma to today's close, index points
@@ -367,32 +381,34 @@ class QuantComponent:
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "move": self.move(market, sessions, record, now, index_now),
-                "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
+                "odds": dict(odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
+                             source=sessions[-1].get("source") if sessions else None),
                 "day": self.through_day(market, w, now),
-                "edge": self.edge_lab(market, sessions),
+                "edge": dict(self.edge_lab(market, registered), record=own),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
                 "options": self.options(market),
                 "history": self.history.summary()}
 
     def tick(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
-        t0 = time.process_time()
+        t0 = time.thread_time()                        # this pass only: process_time counted every thread of the app
         try:
             self.history.refresh(now)
         except Exception as e:                         # noqa: BLE001
             self.history.error = f"{type(e).__name__}: {e}"[:200]
         try:
+            rows = self.ledger() if self.ledger else []
             for w in primary(list(self.workers().values())):
                 m = w.cfg.market
                 if m in INDEX:
-                    got = self.compute(m, w, now)
+                    got = self.compute(m, w, now, rows)
                     with self._lock:
                         self.out[m] = got
             self.pass_status.update(ok=now.isoformat(), error=None)
         except Exception as e:                         # noqa: BLE001 - the next pass retries; the row says why
             log.exception("quant pass failed")
             self.pass_status["error"] = f"{type(e).__name__}: {e}"[:200]
-        self.pass_status["seconds"] = round(time.process_time() - t0, 3)
+        self.pass_status["seconds"] = round(time.thread_time() - t0, 3)
 
     # ------------------------------------------------------------------ component
     def routes(self) -> dict:

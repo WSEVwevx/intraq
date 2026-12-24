@@ -1,7 +1,9 @@
 """The Quant tab re-derived with independent code from the files saved on this PC: python tools/verify_quant.py [quant folder]
 
 Shares only the raw inputs with gexsys/quant/: the 5-minute bars (<root>/quant/contract-bars-<M>.json), the Tradier daily
-history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. Recomputes, with its own code:
+history (<root>/quant/history-<SYM>.json) and the records' session files. Recomputes, with its own code:
+  plans    the Alpha Ledger's one plan per session (live before rebuilt, then Cboe, Tradier, OCC) and its graded range,
+           against what the tab reads
   golden   the formula sheet's worked numbers the tab uses (5.1, the normal coverage constants)
   windows  every complete Vol desk window: realized, Parkinson, implied - realized, the gamma P&L model
   garch    the log-likelihood at the fitted parameters, and that no nearby point beats it
@@ -74,6 +76,54 @@ def same(a, b, tol=TOL) -> bool:
     return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
 
 
+def my_ledger(b: Path, m: str, trading_day) -> list:
+    """The one plan per session, picked again from the files: a plan is live when it was frozen, or its cloud copy reached
+    GitHub, by 11:00 AM ET of its session; live before rebuilt, then Cboe, Tradier, OCC. Up to and on 17 Nov 2026 Cboe closes
+    were the 3:59 PM bar's: the next morning's plan holds the official one."""
+    best, plans = {}, {}
+    for rank, (src, folder) in enumerate((("cboe", "trackrecord"), ("tradier", "trackrecord-tradier"), ("occ", "trackrecord-occ-public"))):
+        for f in (b / folder / "sessions").glob(f"*_{m}.json"):
+            s = json.loads(f.read_text(encoding="utf-8"))
+            p, day = s.get("plan"), s["session"]
+            if not p:
+                continue
+            by = datetime.combine(date.fromisoformat(day), dtime(11), NY)
+            times = [p.get("frozen_at"), (p.get("cloud_seal") or {}).get("uploaded_at")]
+            live = not p.get("rebuilt") and (not times[0] or any(t and datetime.fromisoformat(t) <= by for t in times))
+            plans[(src, day)] = p
+            if day not in best or (not live, rank) < best[day][:2]:
+                best[day] = (not live, rank, src, s)
+    out = []
+    for day in sorted(best):
+        late, _, src, s = best[day]
+        if late and day != max(best):
+            continue
+        o = s.get("outcome")
+        if src == "cboe" and s.get("status") == "graded" and "official" not in (o.get("source") or "") and day <= "2026-11-17":
+            nxt = date.fromisoformat(day) + timedelta(days=1)
+            while not trading_day(nxt):
+                nxt += timedelta(days=1)
+            p = plans.get((src, nxt.isoformat()))
+            nine30 = datetime.combine(nxt, dtime(9, 30), NY).timestamp()
+            if p and close_of(day) < datetime.fromisoformat(p["asof"]).timestamp() < nine30:
+                o = dict(o, close=p["ref"], high=max(o["high"], p["ref"]), low=min(o["low"], p["ref"]))
+        out.append(dict(s, source=src, outcome=o))
+    return out
+
+
+def tab_ledger(b: Path, m: str) -> list:
+    """What the tab reads: the Alpha Ledger's own rows, from the same folders."""
+    from gexpro.quant import ledger_sessions
+    from gexsys import marketcal
+    from trackrecord.component import TrackRecordComponent
+    from trackrecord.joined import AlphaLedger
+    rec = lambda folder: TrackRecordComponent(pre_open=None, is_trading_day=marketcal.is_trading_day, session_close=close_dt,
+                                              store_dir=b / folder)
+    close_dt = lambda d: datetime.combine(d, marketcal.rth_close(d), NY)
+    return ledger_sessions(AlphaLedger([("cboe", rec("trackrecord")), ("tradier", rec("trackrecord-tradier")),
+                                        ("occ", rec("trackrecord-occ-public"))], close_dt).rows(), m)
+
+
 def main() -> int:
     from gexsys import marketcal                                     # the calendar only: which days trade
     from gexsys.bias import rest_of_day
@@ -101,7 +151,17 @@ def main() -> int:
     now = datetime.now(NY)
     for m, sym in (("NQ", "NDX"), ("ES", "SPX")):
         bars = json.loads((q / f"contract-bars-{m}.json").read_text())
-        sessions, _ = read_sessions([b / "trackrecord-smile", b / "trackrecord-occ"], m)
+        registered, _ = read_sessions([b / "trackrecord-smile", b / "trackrecord-occ"], m)      # the bias test's own record
+        sessions = my_ledger(b, m, marketcal.is_trading_day)
+        tab = tab_ledger(b, m)
+        check(f"{m} plans", len(sessions), len(tab))
+        for x, y in zip(sessions, tab):
+            named = (x["session"], x["source"]) == (y["session"], y["source"])
+            check(f"{m} {x['session']} the same plan ({x['source']} vs {y['session']} {y['source']})", 1, int(named))
+            for k in ("ref", "em", "zg", "cw", "pw", "ag", "net"):
+                check(f"{m} {x['session']} {k}", x["plan"].get(k), y["plan"].get(k))
+            for k in ("high", "low", "close"):
+                check(f"{m} {x['session']} {k}", (x["outcome"] or {}).get(k), (y["outcome"] or {}).get(k))
         fit = None
         if sym in hist and len(hist[sym]) > 501:
             use = hist[sym][-(desk.GARCH_N + 1):]
@@ -216,11 +276,11 @@ def main() -> int:
                         check(f"{m} {day} {lv['key']} live touch chance", mine, lv["p"], 1e-6)
                 break
         # edge lab: the bias row's counts and its 95% Wilson interval by hand
-        hits = [s["outcome"]["bias_hit"] for s in sessions if (s.get("outcome") or {}).get("bias_hit") is not None]
+        hits = [s["outcome"]["bias_hit"] for s in registered if (s.get("outcome") or {}).get("bias_hit") is not None]
         k_, n_ = sum(map(bool, hits)), len(hits)
         from gexsys.quant import edge as edge_mod
         from gexpro import rules
-        row = edge_mod.bias_row(sessions, json.loads((ROOT / "studies" / "quant" / "v3.json").read_text())["edge"]["bias"], rules.tries())
+        row = edge_mod.bias_row(registered, json.loads((ROOT / "studies" / "quant" / "v3.json").read_text())["edge"]["bias"], rules.tries())
         check(f"{m} bias n", n_, row["n"])
         check(f"{m} bias hits", k_, row["k"])
         if n_:

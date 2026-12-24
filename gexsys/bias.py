@@ -18,7 +18,9 @@ Factors (score > 0 leans up, < 0 leans down)
   vanna          hedge flow if IV eases (positive gamma) or rises (negative gamma)        weight 0.5
   0DTE max pain  late-day pull toward today's max pain when within one expected move      weight up to 0.5
 Bias: score >= +0.75 bullish, <= -0.75 bearish, else neutral. Confidence from |score|; a pivot day is
-always low confidence.
+always low confidence. In the session a new direction counts once it has lasted 15 minutes (lean, below): the score crosses
+those lines on a few points of price, and on 23 Dec 2026 NQ's direction changed 49 times, 40 of them undone in 10 minutes.
+The 9:30 plan, the one that is graded, takes the score's own direction.
 
 Path: from "now" (or the 09:30 open before the session) to a base-case close target, eased per day type,
 plus a +/-1 sigma cone that widens with the square root of remaining time. Before the open it ends at the day's expected
@@ -31,6 +33,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import marketcal
+from .steady import KEEP, SETTLE     # a wall's own rule: a change counts once it has lasted, and an old reading holds nothing
 
 OPEN = marketcal.RTH_OPEN
 
@@ -77,6 +80,22 @@ def rest_of_day(L: dict, day: date) -> Optional[float]:
     if L.get("backup") or x.get("expiration") != day.isoformat() or not v or not math.isfinite(v) or v <= 0:
         return None                                      # the backup's IV is a VIX-family curve, not today's options
     return v
+
+
+def lean(L: dict, now: datetime, prev: Optional[dict]) -> Optional[dict]:
+    """The direction in force at this calculation, saved with it as "lean": {"bias", "session", and while the score says
+    another one "beside": {"bias", "since"}}. prev: the last saved calculation of the same source. None outside the session."""
+    b = compute({**L, "lean": None}, now) if L else None
+    if not b or not b["session"]["live"]:
+        return None
+    says, day, was = b["says"], b["session"]["open"][:10], (prev or {}).get("lean") or {}
+    if was.get("session") != day or says == was.get("bias") or not timedelta(0) <= now - datetime.fromisoformat(prev["asof"]) <= KEEP:
+        return {"bias": says, "session": day}
+    beside = was.get("beside") or {}
+    since = beside["since"] if beside.get("bias") == says else now.isoformat()
+    if now - datetime.fromisoformat(since) >= SETTLE:
+        return {"bias": says, "session": day}
+    return {"bias": was["bias"], "session": day, "beside": {"bias": says, "since": since}}
 
 
 def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
@@ -147,8 +166,10 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
                 f"today's max pain {mp:,.2f} is {abs(mp - ref):,.1f} pts {'above' if mp >= ref else 'below'}")
 
     score = sum(f["score"] for f in factors)
-    bias = "Bullish" if score >= 0.75 else "Bearish" if score <= -0.75 else "Neutral"
-    conf = "Low" if side == "pivot" or abs(score) < 1.25 else ("Medium" if abs(score) < 2.0 else "High")
+    says = "Bullish" if score >= 0.75 else "Bearish" if score <= -0.75 else "Neutral"
+    kept = L.get("lean") or {}
+    bias = kept["bias"] if live and kept.get("session") == o.date().isoformat() else says
+    conf = "Low" if side == "pivot" or bias != says or abs(score) < 1.25 else ("Medium" if abs(score) < 2.0 else "High")
 
     # ---- expected range and base-case close target
     if side == "positive":
@@ -169,9 +190,9 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         target = zg if zg is not None else ref
         day = "Pivot around zero gamma"
     # the base case must agree with the stated bias: a bullish read never draws a falling path, and vice versa
-    lean = 1 if bias == "Bullish" else -1 if bias == "Bearish" else 0
-    if lean and (target - ref) * lean <= 0:
-        target = ref + lean * min(abs(score) / 3.0, 1.0) * 0.4 * emd
+    way = 1 if bias == "Bullish" else -1 if bias == "Bearish" else 0
+    if way and (target - ref) * way <= 0:
+        target = ref + way * min(abs(score) / 3.0, 1.0) * 0.4 * emd
     target = min(max(target, lo), hi)
 
     # ---- illustrative path and cone over the session
@@ -203,7 +224,8 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
                f"expected range {lo:,.2f} to {hi:,.2f}.")
     if side == "pivot" and zg is not None:
         summary += f" The model turns positive above {zg:,.2f} and negative below it."
-    return {"bias": bias, "confidence": conf, "score": round(score, 2), "day_type": day, "side": side,
+    return {"bias": bias, "says": says, "says_since": (kept.get("beside") or {}).get("since") if bias != says else None,
+            "confidence": conf, "score": round(score, 2), "day_type": day, "side": side,
             "sigma_from_zero_gamma": None if sig is None else round(sig, 2), "target": round(target, 2),
             "range": [round(lo, 2), round(hi, 2)], "ref": ref, "expected_move": emd, "factors": factors,
             "summary": summary, "session": {"open": o.isoformat(), "close": c.isoformat(), "live": live,

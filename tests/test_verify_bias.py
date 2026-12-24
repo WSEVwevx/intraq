@@ -79,6 +79,31 @@ class AgainstTheEngine(unittest.TestCase):
             got = [n for n, _ in V.snapshots(root, 3, datetime(2026, 12, 19, 12, 0, tzinfo=NY) + timedelta(0))]
             self.assertEqual(got, ["NQ-TRADIER/20261218/100000_1.json"])
 
+    def test_the_direction_in_force_is_recounted_a_step_at_a_time(self):
+        import random
+        rnd, t, rows, shown = random.Random(24), datetime(2026, 12, 21, 9, 20, tzinfo=NY), [], []
+        ags = [ag for _ in range(80) for ag in [rnd.choice((20050.0, 20100.0))] * rnd.choice((1, 1, 2, 3, 8, 20))]
+        for i in range(330):                                       # each side of the line for 1 to 20 minutes, a gap, the close
+            t += timedelta(minutes=1 if i != 200 else 150)
+            s = dict(levels(ag=ags[i], vanna=0, near="1DTE"), asof=t.isoformat())
+            if kept := engine.lean(s, t, rows[-1][1] if rows else None):
+                s["lean"] = kept
+            rows.append((str(i), s))
+            shown.append(engine.compute(s, t))
+        turns = [sum(a[k] != b[k] for a, b in zip(shown, shown[1:])) for k in ("says", "bias")]
+        self.assertTrue(turns[0] > 2 * turns[1] > 0, turns)
+        n, bad = V.steps(rows)
+        self.assertEqual((n, bad), (sum("lean" in s for _, s in rows), []))
+        self.assertEqual(V.check([(n, s, datetime.fromisoformat(s["asof"]), b) for (n, s), b in zip(rows, shown)]), (330, [], []))
+        with mock.patch.object(engine, "SETTLE", timedelta(minutes=5)):
+            again = []
+            for name, s in rows:
+                x = {k: v for k, v in s.items() if k != "lean"}
+                if kept := engine.lean(x, datetime.fromisoformat(x["asof"]), again[-1][1] if again else None):
+                    x["lean"] = kept
+                again.append((name, x))
+        self.assertTrue(V.steps(again)[1])                         # a rule of 5 minutes is caught
+
 
 if __name__ == "__main__":
     unittest.main()

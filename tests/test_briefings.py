@@ -282,7 +282,7 @@ class TestComponent(unittest.TestCase):
             self.assertEqual(c.tick(), [])
             theirs = {"by_id": {"2026-10-20-nyam": {"kind": "nyam", "slot": et(2026, 10, 20, 9).isoformat()}}}
             self.assertEqual(c.mirror("x", fetch=lambda u: __import__("json").dumps(theirs).encode()), [])      # the public copy does not slip in
-            now[0], made[0] = et(2026, 10, 20, 9, 1), et(2026, 10, 20, 9, 0) + timedelta(seconds=1)
+            now[0], made[0] = et(2026, 10, 20, 9, 1), et(2026, 10, 20, 9, 0) - timedelta(seconds=2)       # the clock was set back
             self.assertEqual(c.tick(), ["2026-10-20-nyam"])
         with tempfile.TemporaryDirectory() as tmp:
             now[0], made[0] = et(2026, 10, 20, 9, 4), et(2026, 10, 20, 8, 31)                      # no new calculation comes
@@ -290,6 +290,19 @@ class TestComponent(unittest.TestCase):
             self.assertEqual(c.tick(), [])
             now[0] = et(2026, 10, 20, 9, 5)
             self.assertEqual(c.tick(), ["2026-10-20-nyam"])                                         # with their own time shown
+
+    def test_a_half_day_is_said_first(self):
+        from gexsys import marketcal
+        close = lambda d: datetime.combine(d, marketcal.rth_close(d), NY)
+        for day, want in (((2026, 12, 24), ["Session"]), ((2026, 12, 23), [])):
+            with tempfile.TemporaryDirectory() as tmp:
+                now = et(*day, 9, 1)
+                c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, session_close=close, store_dir=tmp, clock=lambda: now)
+                c.tick(weekly=False)
+                also = c.payload()["latest"]["nyam"]["also"]
+                self.assertEqual([x["label"] for x in also if x["label"] == "Session"], want)
+        self.assertEqual(__import__("briefings.component", fromlist=["x"]).early_close(close(date(2026, 12, 24)))[0]["text"],
+                         "Early close: 1:00 PM ET. The expected range is for the half session.")
 
     def test_no_zero_gamma_does_not_hold_a_brief(self):
         # 22 Nov 2026: the backup found no crossing in NQ or ES, and the Asia brief waited for hours

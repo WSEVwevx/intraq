@@ -1,9 +1,12 @@
 """Bias engine: scenarios with known answers, path/cone geometry, and session timing."""
+import json
 import math
+import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from unittest import mock
 
-from gexsys.bias import charm_weight, compute, session_window
+from gexsys.bias import charm_weight, compute, lean, session_window
 from gexsys.marketcal import NY
 
 TUE_1100 = datetime(2026, 10, 20, 11, 0, tzinfo=NY)
@@ -143,6 +146,66 @@ class TestPathAndSession(unittest.TestCase):
     def test_early_close_session_is_shorter(self):
         o, c, _, _ = session_window(datetime(2026, 11, 27, 10, 0, tzinfo=NY))
         self.assertEqual((c - o).total_seconds() / 60, 210)            # 09:30 to 13:00
+
+
+UP, FLAT = levels(charm=0, vanna=0, near="next", ag=20100.0), levels(charm=0, vanna=0, near="next", ag=20050.0)   # +1.0 and +0.5
+
+
+class TestLean(unittest.TestCase):
+    """In the session a new direction counts once it has lasted 15 minutes (23 Dec 2026: NQ's changed 49 times)."""
+
+    def walk(self, *steps):
+        """steps: (minute after 11:00, levels). Returns the direction shown at each, as saved and read back."""
+        prev, out = None, []
+        for m, L in steps:
+            t = TUE_1100 + timedelta(minutes=m)
+            s = {**L, "asof": t.isoformat()}
+            if kept := lean(s, t, prev):
+                s["lean"] = kept
+            b = compute(s, t)
+            out.append((b["bias"], b["says"]))
+            prev = json.loads(json.dumps(s))
+        self.last = b
+        return out
+
+    def test_a_brief_change_never_shows(self):
+        self.assertEqual(self.walk((0, UP), (1, FLAT), (5, FLAT), (6, UP), (14, FLAT), (20, UP)),
+                         [("Bullish", "Bullish"), ("Bullish", "Neutral"), ("Bullish", "Neutral"), ("Bullish", "Bullish"),
+                          ("Bullish", "Neutral"), ("Bullish", "Bullish")])
+
+    def test_a_change_that_lasts_counts_after_15_minutes(self):
+        self.assertEqual([b for b, _ in self.walk((0, UP), (1, FLAT), (15, FLAT), (16, FLAT))],
+                         ["Bullish", "Bullish", "Bullish", "Neutral"])
+        self.assertIsNone(self.last["says_since"])
+        self.walk((0, UP), (1, FLAT), (15, FLAT))
+        self.assertEqual((self.last["says_since"], self.last["confidence"]), ((TUE_1100 + timedelta(minutes=1)).isoformat(), "Low"))
+        self.assertGreaterEqual(self.last["target"], self.last["ref"])           # the base case follows the direction shown
+
+    def test_an_old_reading_or_another_session_holds_nothing(self):
+        self.assertEqual(self.walk((0, UP), (121, FLAT))[-1], ("Neutral", "Neutral"))
+        self.assertEqual(self.walk((0, UP), (24 * 60, FLAT))[-1], ("Neutral", "Neutral"))
+
+    def test_the_plan_before_the_open_is_the_scores_own_direction(self):
+        early = datetime(2026, 10, 20, 9, 29, tzinfo=NY)
+        self.assertIsNone(lean(UP, early, None))
+        held = dict(FLAT, lean={"bias": "Bullish", "session": "2026-10-20"})     # even with a direction saved beside it
+        self.assertEqual(compute(held, early)["bias"], "Neutral")
+        self.assertEqual(compute(held, TUE_1100)["bias"], "Bullish")
+
+    def test_a_calculation_saves_the_direction_and_the_next_reads_it(self):
+        from gexsys.config import make_provider
+        from gexsys.pipeline import run_once
+        from gexsys.service import SnapshotStore
+        from tests.test_integration import synth_cfg
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg, store = synth_cfg(tmp), SnapshotStore(tmp)
+            one = run_once(cfg, make_provider(cfg), store)
+            key = f"NQ-{one['summary']['provider']}"
+            self.assertEqual(store.latest(key)["lean"], one["summary"]["lean"])
+            self.assertEqual(one["bias"]["bias"], one["summary"]["lean"]["bias"])
+            with mock.patch("gexsys.pipeline.bias_lean", wraps=lean) as seen:
+                run_once(cfg, make_provider(cfg), store)
+            self.assertEqual(seen.call_args.args[2]["lean"], one["summary"]["lean"])
 
 
 if __name__ == "__main__":

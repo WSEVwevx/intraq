@@ -30,6 +30,22 @@ class TestPositioning(unittest.TestCase):
         self.assertEqual((asset["net"], asset["rank"], asset["label"]), (461, 0, "much less long than usual"))
         self.assertEqual(lev["pct_oi"], -46.1)
 
+    def test_two_reports_a_week_count_as_one_week(self):
+        """The CFTC's own dates of December 2026: Tuesday the 8th, then Monday the 14th, Wednesday the 16th, Monday the 21st."""
+        def raw(day, n):
+            return {"report_date_as_yyyy_mm_dd": f"{day}T00:00:00.000", "open_interest_all": "1000", "lev_money_positions_long": str(n),
+                    "lev_money_positions_short": "0", "asset_mgr_positions_long": "0", "asset_mgr_positions_short": "0"}
+        old = [raw(date(2026, 12, 8) - timedelta(weeks=i), 100 + i) for i in range(200)]
+        new = [raw("2026-12-14", 500), raw("2026-12-16", 900), raw("2026-12-21", 600)]
+        lev = lambda rs: (lambda s: (s["weeks"], s["groups"][0]["change"], s["groups"][0]["rank"]))(pos.summarize("ES", pos.parse_rows(rs)))
+        self.assertEqual(lev(old + new), (156, 100, 100))              # against the 14th, not the 16th; the 16th's 900 is not a week of its own
+        self.assertEqual(lev(old + new[:2]), (156, 800, 100))          # Wednesday the 16th against Tuesday the 8th
+        twice = [raw(date(2026, 12, 21) - timedelta(weeks=i, days=d), 100 + i) for i in range(200) for d in (0, 5)]
+        self.assertEqual(lev(twice)[:2], (156, -1))                    # three years, not a year and a half
+        self.assertGreaterEqual(pos.ROWS, 2 * pos.WEEKS + 1)
+        gone = [r for r in old if r["report_date_as_yyyy_mm_dd"][:10] != "2026-12-01"]
+        self.assertEqual(lev(gone)[:2], (155, None))                   # a week without a report has no change, it does not borrow an older one
+
     def test_labels(self):
         self.assertEqual([pos.label(r) for r in (95, 75, 50, 25, 5)],
                          ["very long for them", "longer than usual", "normal range", "shorter than usual", "very short for them"])

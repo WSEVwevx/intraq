@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexsys import marketcal
 from trackrecord import joined as J
@@ -137,6 +138,20 @@ class Ledger(unittest.TestCase):
             self.assertEqual((lv["CW"]["price"], lv["CW"]["touch"]["at"], lv["CW"]["touch"]["out"]["15"]), (26563.0, 2, "bounce"))
             self.assertEqual(lv["PW"]["touch"], {"at": None, "out": {}})
             self.assertEqual((one["open"], one["open_index"], one["source"], one["rebuilt"]), (26270.0, 26010.0, "tradier", False))
+
+    def test_the_slow_counts_are_ready_before_the_page_asks(self):
+        """24 Dec 2026: the first look at the Alpha Ledger after a restart took 5 s, the reaction counts built from cold."""
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.ledger(tmp, tradier=[ses("2026-12-08")])
+            (Path(tmp) / "tradier" / "minutes").mkdir()
+            (Path(tmp) / "tradier" / "minutes" / "2026-12-08_NQ.json").write_text(json.dumps({
+                "session": "2026-12-08", "market": "NQ", "underlying": "NDX", "index_open": 26010.0, "ratio": 1.01, "em": 300.0,
+                "close_min": 390, "bars": [[i, 26280.0, 26260.0, 26270.0] for i in range(390)]}), encoding="utf-8")
+            a.warm()
+            with mock.patch.object(J.reactions, "summarize", side_effect=AssertionError("built again")):
+                self.assertIsNotNone(a.payload()["reactions"])
+            with mock.patch.object(a, "rows", side_effect=OSError("disk")), self.assertLogs("trackrecord.joined", "ERROR"):
+                a.warm()                                                       # a failure is logged, the loop goes on
 
     def test_health_names_what_is_late(self):
         with tempfile.TemporaryDirectory() as tmp:
