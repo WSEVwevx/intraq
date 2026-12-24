@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 // links from outside feeds: web addresses only (a "javascript:" address would run as code when clicked)
 const link = u => /^https?:[/][/]/i.test(String(u ?? "").trim()) ? esc(String(u).trim()) : "#";
-const num = (x, d=2) => x == null || !isFinite(x) ? "-" : Number(x).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const num = (x, d=2) => x == null || !isFinite(x) ? "-" : (num[d] || (num[d] = new Intl.NumberFormat("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}))).format(x);   // one kept formatter per count of decimals: toLocaleString builds a new one each call (24 Dec 2026)
 const money = x => x == null || !isFinite(x) ? "-" : (x<0?"-":"+") + "$" + (Math.abs(x)>=1e9 ? num(Math.abs(x)/1e9,2)+"B" : num(Math.abs(x)/1e6,0)+"M");
 const signed = (x, d=2) => x == null || !isFinite(x) ? "" : (Math.abs(x) < 0.5 * 10 ** -d ? "" : x > 0 ? "+" : "-") + num(Math.abs(x), d);   // no "-0.00"
 // price outside the prior-close band, in band widths (engine spot_sigma, decision 001 C1); "" while inside or unknown
@@ -349,7 +349,7 @@ async function loadNews(){
 }
 const ET = {timeZone: "America/New_York"};
 const dur = ms => { const m = Math.max(0, Math.round(ms/60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m/60)}h ${m%60}m` : `${Math.floor(m/1440)}d ${Math.floor(m%1440/60)}h`; };
-const etTime = iso => new Date(iso).toLocaleTimeString("en-US", {...ET, hour:"numeric", minute:"2-digit"});
+const etTime = iso => { const d = new Date(iso); return isNaN(d) ? "Invalid Date" : (etTime.f || (etTime.f = new Intl.DateTimeFormat("en-US", {...ET, hour:"numeric", minute:"2-digit"}))).format(d); };
 function newsFilter(e){
   const imp = {high:["High"], med:["High","Medium"], all:["High","Medium","Low","Holiday"]}[impactF] || ["High"];
   return imp.includes(e.impact) && (curF === "all" || e.country === curF);
@@ -1689,7 +1689,7 @@ const curW = (mk = market) => data && (data.workers.find(x => x.market === mk &&
 // ---------- clock and session state (New York)
 // Times come only from the build's market calendar (gexsys/marketcal.py via data.calendar): the state changes and the
 // cash sessions in UTC. Without them the page says the session is unknown instead of assuming 9:30 AM or 4:00 PM.
-const etDay = d => d.toLocaleDateString("en-CA", ET);
+const etDay = d => isNaN(d) ? "Invalid Date" : (etDay.f || (etDay.f = new Intl.DateTimeFormat("en-CA", ET))).format(d);
 function calState(d, cal){
   const st = (cal && cal.states) || [];
   if(!st.length || d < Date.parse(st[0][0])) return null;
@@ -4545,7 +4545,7 @@ function ckPhase(nowMs, cal, asofIso){
 // a time on another New York day than today carries its day ("Fri 5:00 PM"; "Dec 4 5:00 PM" beyond six days): on a
 // Sunday, Friday's last candle read as a bare "5:00 PM", later today (site sweep, 13 Dec 2026)
 const tmET = ms => {
-  const d = new Date(ms), t = d.toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
+  const d = new Date(ms), t = isNaN(d) ? "Invalid Date" : (tmET.f || (tmET.f = new Intl.DateTimeFormat("en-US", {...ET, hour: "numeric", minute: "2-digit"}))).format(d);
   if(etDay(d) === etDay(new Date())) return t;
   const far = Math.abs(Date.now() - ms) > 6 * 864e5;
   return `${d.toLocaleDateString("en-US", far ? {...ET, month: "short", day: "numeric"} : {...ET, weekday: "short"})} ${t}`;
