@@ -49,6 +49,8 @@ pull request on GitHub (WSEVwevx/intraq).
   longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
 - Data health: futures candles that have stopped are now marked late, with the time of the newest one. The rows said "ok" as long as Yahoo
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
+- The app no longer takes 1 GB more memory for a moment after 11:00 AM ET: the flow study read a whole morning of saved Tradier
+  answers to rebuild one calculation; it keeps only the ones that calculation can use. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)

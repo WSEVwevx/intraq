@@ -21,11 +21,13 @@ def key(path: str, params: dict) -> str:
     return path + "?" + "&".join(f"{k}={params[k]}" for k in sorted(params))
 
 
-def load(folder: Path, until: Optional[str] = None) -> tuple[dict, list]:
+def load(folder: Path, until: Optional[str] = None, since: Optional[datetime] = None) -> tuple[dict, list]:
     """{call key: [(time, body bytes, Date header or None, HTTP status), ...] sorted}, and the pass start times (the
     index quotes answered 200). until: "HHMMSS" ET, files saved later are skipped (their names start with the ET time
     they were fetched). Failed answers (a 504 from Tradier's gateway on 7 Dec 2026) are kept: Opener(faithful=True)
-    serves them as the HTTP errors they were."""
+    serves them as the HTTP errors they were.
+    since: for a pass that starts at or after it. Of a call's answers before it only the newest good one is kept, the one
+    Opener falls back to; a whole morning held at once was 1 GB (24 Dec 2026, in the session)."""
     calls, starts = {}, []
     for f in sorted(folder.glob("*.gz")):
         if until and f.name[:6] > until:
@@ -39,7 +41,13 @@ def load(folder: Path, until: Optional[str] = None) -> tuple[dict, list]:
         if body is None:
             continue
         t = datetime.fromisoformat(head["fetched_at"])
-        calls.setdefault(key(head["path"], head["params"]), []).append((t, body, head.get("date"), head.get("status")))
+        k, good = key(head["path"], head["params"]), head.get("status") in (None, 200)
+        if since and t < since:
+            old = calls.get(k)
+            if good and (not old or old[0][0] <= t):
+                calls[k] = [(t, body, head.get("date"), head.get("status"))]
+        else:
+            calls.setdefault(k, []).append((t, body, head.get("date"), head.get("status")))
         if head["path"] == "/markets/quotes" and head.get("status") == 200:
             starts.append((t, head["params"].get("symbols", "")))
     for v in calls.values():

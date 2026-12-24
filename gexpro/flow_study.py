@@ -138,13 +138,16 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     of it was fetched before the cutoff), rebuilt through the provider and the engine, dated when(start) if given (the
     saved snapshot's as-of time: the live pass took its clock just before its first response, and a rebuild dated at
     that response, 0.8 s later, gave a net 6e-7 off, so every session would have failed the 1e-9 check; 12 Dec 2026)."""
-    calls, starts = load(folder, until=cutoff.astimezone(marketcal.NY).strftime("%H%M%S"))
+    until, since = cutoff.astimezone(marketcal.NY).strftime("%H%M%S"), cutoff - 3 * MAX_PASS_AGE
+    calls, starts = load(folder, until=until, since=since)
     st = sorted(t for t, s in starts if s.split(",")[0] == under)
     open_ = marketcal.rth_open_dt(cutoff.astimezone(marketcal.NY).date())
     ok = [(a, b) for a, b in zip(st, st[1:]) if b <= cutoff and a >= open_ and cutoff - b <= MAX_PASS_AGE]
     if not ok:
         return None, "no complete calculation pass was saved between 10:55 and 11:00 AM ET", None
     t0, t1 = ok[-1]
+    if t0 < since:                             # a pass that ran long: its answers were not all kept
+        calls, _ = load(folder, until=until)
     at = when(t0) or t0
     p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1), clock=at.timestamp,
                                 limiter=type("L", (), {"wait": lambda self: None})())

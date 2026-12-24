@@ -60,6 +60,26 @@ class ReplayHeaders(unittest.TestCase):
             self.assertTrue(all(len(x) == 4 and x[3] == 200 for v in calls.values() for x in v))
 
 
+class OnlyWhatThePassNeeds(unittest.TestCase):
+    def test_of_the_answers_before_the_pass_only_the_newest_good_one_is_kept(self):
+        """24 Dec 2026: the flow study held a whole morning of answers, 1 GB, to rebuild one pass."""
+        t0, call = datetime(2026, 12, 7, 15, 45, tzinfo=UTC), ("/markets/options/chains", {"symbol": "NDX", "expiration": "2027-01-15"})
+        answers = [(-40, b"a", 200), (-30, b"b", 200), (-20, b"down", 504), (1, b"c", 200), (2, b"d", 504)]
+        with mock.patch.dict(os.environ, CLEAN, clear=True), tempfile.TemporaryDirectory() as tmp:
+            store = tradier_raw.RawStore(Path(tmp))
+            for m, body, status in answers:
+                store.save("NDX", *call, status, {}, body, now=t0 + timedelta(minutes=m))
+            folder = Path(tmp) / "NDX" / "20261207"
+            every, some = load(folder)[0][key(*call)], load(folder, since=t0)[0][key(*call)]
+        self.assertEqual([x[1] for x in every], [b"a", b"b", b"down", b"c", b"d"])
+        self.assertEqual([x[1] for x in some], [b"b", b"c", b"d"])
+        req = SimpleNamespace(full_url="https://api.tradier.com/v1" + call[0] + "?symbol=NDX&expiration=2027-01-15")
+        for a, b in ((0, 5), (5, 9)):                 # one inside the pass, one only before it: the same answers either way
+            span = (t0 + timedelta(minutes=a), t0 + timedelta(minutes=b))
+            self.assertEqual(Opener({key(*call): some}, *span)(req).read(), Opener({key(*call): every}, *span)(req).read())
+        self.assertEqual(Opener({key(*call): some}, t0, t0 + timedelta(seconds=30))(req).read(), b"b")
+
+
 class FailedAnswers(unittest.TestCase):
     PATH, PARAMS = "/markets/options/chains", {"symbol": "QQQ", "expiration": "2026-12-14", "greeks": "true"}
     T = datetime(2026, 12, 7, 16, 59, 59, tzinfo=UTC)
