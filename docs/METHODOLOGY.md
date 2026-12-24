@@ -782,7 +782,8 @@ Free futures prices are about 10 minutes old; a calculation, every minute or two
 
 F0 is the calculation's reference price through the levels' mapping (the options' parity forward, section 4a), t0 its time, E the
 middle of the bid and ask that the newest QQQ (NQ) or SPY (ES) trade met, from Tradier's stream. Only in the cash session, with
-a calculation at most 10 minutes old, an ETF trade at most 10 s old, and one at most 10 s before t0; otherwise the newest of the
+a calculation at most 10 minutes old, an ETF trade at most 10 s old, and one at most 10 s before t0 (an ETF trade counts from
+when it came to this PC, whose clock stamps the calculations too: it ran up to 3 s ahead of the exchange's in Dec 2026); otherwise the newest of the
 calculation's own price, the quote and the candle is shown, with its source and time. It is an estimate and says so.
 
 Measured before it was built, on 18, 21, 22 and 23 Dec 2026, against the futures' own 1-minute closes read between minutes, at

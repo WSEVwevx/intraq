@@ -55,7 +55,7 @@ def at(recent: list, t: float) -> Optional[tuple]:
 
 
 def price(result: Optional[dict], recent: list, now: datetime) -> dict:
-    """{"price", "t" (the ETF trade's time), "base", "base_t"} or {"price": None, "why"}. result: the market's latest
+    """{"price", "t" (when the ETF's trade came), "base", "base_t"} or {"price": None, "why"}. result: the market's latest
     calculation; recent: the ETF's [(epoch s, middle)], oldest first."""
     no = lambda why: {"price": None, "why": why}
     if marketcal.session_state(now) != "RTH":

@@ -53,6 +53,7 @@ PATH = "/markets/events"
 MARKETS = ("NDX", "SPX")
 OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
 RECENT_S = 1800                          # seconds of the ETFs' own prices kept in memory
+LATE_S = 15                              # an ETF trade that took longer to come is no price of now (normally under 3 s)
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
 BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
@@ -179,7 +180,8 @@ class TradeStream:
         self.buf: dict = {m: [] for m in MARKETS}
         self.shares: dict = {m: [] for m in MARKETS}  # finished seconds of the ETF's own trades, not yet on disk
         self.second: dict = {}                       # symbol: (second, its last trade so far)
-        self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (epoch s, middle of the market it met)
+        self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met)
+        self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
         self.down_since: Optional[datetime] = None
@@ -285,12 +287,13 @@ class TradeStream:
         if e.get("type") != "timesale" or e.get("cancel") or e.get("correction") or not t or not tradier._f(e.get("last")):
             return
         sym, sec = e["symbol"], int(t // 1000)
-        m, seen = live_price.mid(e), self.recent[sym]
-        if m and (not seen or t / 1000 >= seen[-1][0]):
-            if seen and int(seen[-1][0]) == sec:
-                seen[-1] = (t / 1000, m)
+        m, seen, came, newest = live_price.mid(e), self.recent[sym], now.timestamp(), self.newest.get(sym, 0.0)
+        if m and t / 1000 >= newest and came - t / 1000 <= LATE_S:
+            if seen and int(newest) == sec:
+                seen[-1] = (came, m)
             else:
-                seen.append((t / 1000, m))
+                seen.append((came, m))
+            self.newest[sym] = t / 1000
         old = self.second.get(sym)
         if old and sec < old[0]:
             return                                         # late: its second is already closed
@@ -301,7 +304,9 @@ class TradeStream:
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
 
     def recent_mids(self, symbol: str) -> list:
-        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the last half hour."""
+        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the last half hour. The
+        time is this PC's when the trade came, the clock the calculations are stamped with: the PC ran up to 3 s ahead of
+        Tradier in Dec 2026, and QQQ then stood for a moment that much later than the calculation it was set against."""
         return list(self.recent.get(symbol) or ())
 
     def count(self, e: dict, k: str, d: date) -> None:
