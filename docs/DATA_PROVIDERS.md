@@ -27,7 +27,7 @@ Tradier data never reaches the public site, the archive or git (raw responses go
 | `/markets/options/chains`, expiries past 45 days (`gexpro/far_chain.py`) | saved only: no level uses them | about hourly in the session, at most 8 a minute |
 | `POST /markets/events/session`, then `wss://ws.tradier.com/v1/markets/events`, `timesale` (`gexpro/trade_stream.py`) | each trade of up to 800 near contracts with its own bid and ask: saved, and counted as bought or sold for Quant's "Who bought, who sold" (no level uses it) | one connection, 8:15 PM ET the evening before to an hour after the close |
 
-**Timing.** In the session a refresh runs every 60 s (about 41 calls for NDX+QQQ and 44 for SPX+SPY; 90 a minute
+**Timing.** In the session a refresh runs every 60 s (about 41 calls for NDX+QQQ and 44 for SPX+SPY, three at a time for each market; 80 a minute
 allowed of Tradier's 120). Outside it, every 30 minutes.
 
 **What each number is built from.**

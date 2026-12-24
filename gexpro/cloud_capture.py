@@ -30,7 +30,7 @@ Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes 
 the close (grading and history), about 28 a day; ES alone every 30 minutes overnight, 6 PM to 9 AM ET, while the
 month's free minutes still cover every day capture left in it (night_affordable). A day capture asks both markets at
 once on one limiter: at most 115 calls in any 60 seconds with the PC off (the key allows 120), so its 85 or so go out
-without a wait; the PC's own pace of 90 a minute at the seal, when the PC may be passing too. Spread evenly at 115 a
+without a wait; 90 a minute at the seal, when the PC may be passing too. Spread evenly at 115 a
 minute it took 68 to 90 seconds, 2 billed minutes: about 1,300 a month at 100% PC off, of 2,000 free (owner, STOP 1,
 14 Dec 2026: "Budget" approved). An overnight one took 44 seconds (24 Dec 2026): 1 minute.
 The last capture of the session also saves every expiry past the levels' 45 days, once, as the PC does hourly
@@ -69,7 +69,7 @@ GRADE_AFTER = timedelta(minutes=65)    # the grade: the record takes the daily b
 BEAT_S = 3 * 60                        # the PC's heartbeat is renewed at most this often...
 MARGIN_S = 3 * 60                      # ...to its last good pass + its cadence + this (cover_s)
 CLOUD_PER_MIN = 115                    # the cloud with the PC off, in any 60 s: the key allows 120 a minute (X-Ratelimit)
-SEAL_PER_MIN = 90                      # at the seal the PC may pass too: its own pace (gexsys/providers/tradier.py)
+SEAL_PER_MIN = 90                      # at the seal the PC may pass too (gexsys/providers/tradier.py)
 PULL_S = 10 * 60
 OPEN_PULL_S = 150                      # in the last 7 minutes before the open: the 9:20 capture is the day's plan, so it must be here
 KEEP_DAYS = 10                         # releases looked at by each pull
