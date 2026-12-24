@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- The morning and evening briefs wait up to five minutes for the calculation of their own time. On 23 Dec the 9:00 AM ET brief had the levels of
+  8:31, from before the 8:30 news was traded: the new calculation was still running. (#387)
 - The 6:30 AM ET levels and paste: the new day's open interest arrives at Tradier just then, one expiry after another, and the calculation of
   6:30:01 took part of it (24 Dec: NQ zero gamma 27,456, complete a minute later 27,496 in index points). A complete calculation now follows
   within a minute and replaces the paste; before, the mix would have stood until 7:00. (#386)

@@ -269,6 +269,28 @@ class TestComponent(unittest.TestCase):
             status, body = c.routes()["/api/briefings"]({})
             self.assertEqual((status, body["latest"]["nyam"]["session"]), (200, "2026-10-20"))
 
+    def test_a_brief_waits_for_the_levels_of_its_own_time_but_not_for_ever(self):
+        """23 Dec 2026: written at 9:00:33 AM ET with the levels of 8:31, the 9:00 calculation was half a minute from done."""
+        with tempfile.TemporaryDirectory() as tmp:
+            now, made = [et(2026, 10, 20, 9, 0) + timedelta(seconds=33)], [et(2026, 10, 20, 8, 31)]
+            def context():
+                c = ctx(now[0])
+                c["markets"][0]["asof"] = made[0].astimezone(timezone.utc).isoformat()
+                return c
+            new = lambda: BriefingsComponent(context=context, is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now[0])
+            c = new()
+            self.assertEqual(c.tick(), [])
+            theirs = {"by_id": {"2026-10-20-nyam": {"kind": "nyam", "slot": et(2026, 10, 20, 9).isoformat()}}}
+            self.assertEqual(c.mirror("x", fetch=lambda u: __import__("json").dumps(theirs).encode()), [])      # the public copy does not slip in
+            now[0], made[0] = et(2026, 10, 20, 9, 1), et(2026, 10, 20, 9, 0) + timedelta(seconds=1)
+            self.assertEqual(c.tick(), ["2026-10-20-nyam"])
+        with tempfile.TemporaryDirectory() as tmp:
+            now[0], made[0] = et(2026, 10, 20, 9, 4), et(2026, 10, 20, 8, 31)                      # no new calculation comes
+            c = new()
+            self.assertEqual(c.tick(), [])
+            now[0] = et(2026, 10, 20, 9, 5)
+            self.assertEqual(c.tick(), ["2026-10-20-nyam"])                                         # with their own time shown
+
     def test_no_zero_gamma_does_not_hold_a_brief(self):
         # 22 Nov 2026: the backup found no crossing in NQ or ES, and the Asia brief waited for hours
         import json
