@@ -2,7 +2,10 @@
 the smile record and the local OCC estimate stay alive. It saves its own snapshots but never alerts, publishes,
 notifies, or shows on the pages, the paste or the briefs."""
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest import mock
 
 from gexsys import config as cfgmod
@@ -35,6 +38,15 @@ class BesideTradier(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_the_silent_worker_does_not_sleep_through_the_open(self):
+        self.shadow.cfg.refresh = SimpleNamespace(rth_seconds=300, eth_seconds=1800, closed_seconds=3600)
+        utc = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=timezone.utc)
+        for at, wait in ((utc(24, 14, 24), 6 * 60 + 150), (utc(24, 13, 0), 1800), (utc(24, 14, 40), 300), (utc(25, 14, 24), None)):
+            t0 = time.time()
+            self.shadow.step(at)
+            got = self.shadow.next_run - t0
+            self.assertAlmostEqual(got, wait, delta=2) if wait else self.assertGreater(got, 1000)         # a holiday has no open
 
     def test_a_silent_worker_is_added_only_beside_tradier(self):
         self.assertEqual(self.main.key, "NQ-TRADIER")

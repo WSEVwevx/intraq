@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- The OCC + LSE calculation kept beside Tradier's for comparison runs 2.5 minutes after the open. On its 30-minute overnight pace it slept until 9:54 AM ET
+  on 24 Dec, so its record had no 9:45 levels. (#389)
 - Alerts: INTRAQ behind another window checked the price once a minute, and with one up to two minutes old, because browsers slow a hidden page's
   timers. It now looks every 10 seconds there too, so a short touch of a level is not missed. (#389)
 - Briefs: the change and the 3-year rank of the CFTC's groups are in weeks again. Since 16 Dec 2026 the CFTC publishes two reports a week, and the 24 Dec
