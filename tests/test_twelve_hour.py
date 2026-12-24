@@ -40,7 +40,7 @@ class NoTwentyFourHourText(unittest.TestCase):
         js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
         self.assertFalse("{...ET, hour12:false}" in js, "the top-bar clock is 24-hour")    # (an hour read as a number for logic may be)
         self.assertIn("${hm12(slot.slice(11))} ET", js)                    # the Copy for TradingView button
-        self.assertIn("hm12(h.next_publish_et.slice(11))", js)             # the Next paste chip
+        self.assertIn("slotTxt(h.next_publish_et)", js)             # the Next paste chip
         self.assertIsNone(re.search(r"\(1[3-9]:[0-5]\d ET\)", js))
         # fixed times in the help and notes: 9:30 AM, never 09:30 (code that matches "09:30" keeps it, without " ET")
         for f in ("assets/app.js", "assets/library.js", "index.html"):
