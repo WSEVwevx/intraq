@@ -6,6 +6,10 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Alpha Ledger, Edge tests, "Sample needed": the three tests written down on 23 Dec now count their sessions by themselves (does the
+  regime say how far the day, or the next half hour, will range; do the first expiry's C1-C3 and P1-P3 hold better than plain
+  strikes). Counts only until each has its minimum, about 40 sessions from 28 Dec; then one result per market, kept as it is.
+  This PC only. (#PR)
 - Alerts, in Settings: the regime changes, price reaches a level, big US news in 5 minutes, the levels stop updating. Each has
   its own sound and pop-up switch, with a volume, a pop-up size and an optional Windows notification. All off until switched
   on; they use only what the page already loads. (#353)

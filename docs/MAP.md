@@ -161,6 +161,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/slot_study.py` | study level_reaction_slots v1 (`studies/level_reaction/slots_v1.json`): v2 started at each later half-hour from the levels ledger; Tradier series on this PC only |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
+| `gexpro/registered.py` | the studies registered on 23 Dec 2026 (regime_range v2, regime_half_hour v1, first_expiry_levels v1), this PC only: counts until each minimum, then one saved result per market in `<state>/registered`; recount `tools/verify_registered.py` |
 | `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |
 | `gexpro/uncertainty.py` | intervals for the Edge tests rates |
 
@@ -237,6 +238,7 @@ All append-only: never rewrite them.
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
 | `tools/verify_basis.py` | independent recount of the futures mapping: the contract, Yahoo symbol, expiry and carry model every 15 minutes Sep 2026 - Dec 2027, and the measured basis and futures-implied price from the same raw Yahoo bars (`tools/check.py` step basis) |
+| `tools/verify_registered.py` | independent recount of `gexpro/registered.py` (the verifier's own code, written from the definition files): samples, statistics, p-values and intervals on made-up sessions (`tools/check.py` step registered) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_em.py` | independent recount of the session's expected move: the median of the last close's 15 minutes, its middle pass priced again from Tradier's raw answers (`tools/check.py` step em) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
