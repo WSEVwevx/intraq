@@ -8,6 +8,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Added
 - A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
   side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
+- New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
+  levels at the futures ratio frozen with the plan, as the Cockpit does. The old ratio was up to 63 NQ points off on a morning. Nothing else changes, and
+  the first versions, which had counted nothing, are never run. (#405)
 
 ### Changed
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the

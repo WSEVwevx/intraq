@@ -2,8 +2,8 @@
 
   regime_range v2          does the regime frozen before 9:30 say how far the session ranges?      studies/regime_range/v2.json
   regime_half_hour v1      ... and the regime on screen, how far the next half hour ranges?         studies/regime_half_hour/v1.json
-  first_expiry_levels v1   does a first touch of the first expiry's C1-C3 / P1-P3 hold more often than one of a plain
-                           strike the same distance from the open?                                  studies/first_expiry_levels/v1.json
+  first_expiry_levels v2   does a first touch of the first expiry's C1-C3 / P1-P3 hold more often than one of a plain
+                           strike the same distance from the open?                                  studies/first_expiry_levels/v2.json
 
 Until a market has its minimum only counts are given, never a rate. The sample is then fixed: the shortest run of
 sessions from the start date that reaches the minimum, so later sessions cannot move it. The test runs once and its
@@ -27,13 +27,13 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from gexsys import atomic, marketcal
-from trackrecord.reactions import corrected, paste_tokens
+from trackrecord.reactions import at_plan_ratio, corrected, paste_tokens
 from trackrecord.tradier_series import rebuilt
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFS = {"regime_range": ROOT / "studies" / "regime_range" / "v2.json",
         "regime_half_hour": ROOT / "studies" / "regime_half_hour" / "v1.json",
-        "first_expiry_levels": ROOT / "studies" / "first_expiry_levels" / "v1.json"}
+        "first_expiry_levels": ROOT / "studies" / "first_expiry_levels" / "v2.json"}
 START = "2026-12-28"
 REPS = 10_000
 SIDES = ("POSITIVE", "NEGATIVE")
@@ -234,7 +234,7 @@ def labels_of(folder: Path, d: str) -> list[Optional[str]]:
     return out
 
 
-# ---------------------------------------------------------------- first_expiry_levels v1
+# ---------------------------------------------------------------- first_expiry_levels v2
 def r0_levels(paste: str) -> list[tuple[str, float]]:
     """[(side C or P, index price)]: the first three C and the first three P of R0; a price listed twice counts once."""
     n, out = {"C": 0, "P": 0}, []
@@ -338,7 +338,8 @@ def tradier_rows(files: dict[str, bytes], market: str) -> tuple[list[dict], dict
             left[why] = left.get(why, 0) + 1
         else:
             paste = files.get(f"pastes/{d}_{market}.txt")
-            out.append({"session": d, "rec": rec, "paste": paste.decode("utf-8") if paste else None})
+            out.append({"session": d, "rec": rec, "paste": paste.decode("utf-8") if paste else None,
+                        "at_plan": at_plan_ratio(rec, s["plan"]) if s["plan"].get("ratio") else None})     # first_expiry_levels v2
     return out, left
 
 
@@ -400,10 +401,13 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
             f"{HH_MIN} sessions, {HH_SIDE} with a half hour of each regime: {n['POSITIVE']} positive, {n['NEGATIVE']} negative so far",
             half and (lambda: _with_vol(hh_test(half), {k: [d for d, w in half for x in w if x[0] == k and x[1] is not None] for k in SIDES},
                                         lambda: vol(m))))
-        fe = [(g["session"], g["rec"], r0_levels(g["paste"])) for g in got if g["paste"]]
+        fe = [(g["session"], g["at_plan"], r0_levels(g["paste"])) for g in got if g["paste"] and g["at_plan"]]
+        for g in got:
+            if not g["at_plan"] and g["paste"]:
+                left = dict(left, **{"no futures ratio in the plan": left.get("no futures ratio in the plan", 0) + 1})
         touches, first = sum(_tally(r)[1] for r in fe_real(fe)), fe_sample(fe)
         out[m]["first_expiry_levels"] = entry(
-            "first_expiry_levels", m, len(fe), FE_MIN, dict(left, **{"no 9:30 paste": len(got) - len(fe)} if len(fe) < len(got) else {}),
+            "first_expiry_levels", m, len(fe), FE_MIN, dict(left, **{"no 9:30 paste": n} if (n := sum(not g["paste"] for g in got)) else {}),
             f"{FE_MIN} sessions and {FE_TOUCHES} touches: {touches} touches so far", first and (lambda: fe_test(first, m)))
     return out
 

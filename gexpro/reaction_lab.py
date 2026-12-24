@@ -101,8 +101,8 @@ def read_branch(branch: str = BRANCH, want: Optional[Callable[[str], bool]] = No
     return out
 
 
-def load(branch: str = BRANCH, files: Optional[dict] = None, skipped: Optional[list] = None) -> list[dict]:
-    """Every graded session with a 1-minute record and an expected move, oldest first. Sessions left out, and sessions
+def load(branch: str = BRANCH, files: Optional[dict] = None, skipped: Optional[list] = None, at_plan: bool = False) -> list[dict]:
+    """Every graded session with a 1-minute record and an expected move, oldest first (at_plan: read at the plan's own futures ratio). Sessions left out, and sessions
     whose previous trading day has no graded close (all their levels: no_prior_close), are named in `skipped`."""
     files = read_branch(branch) if files is None else files
     skipped = [] if skipped is None else skipped
@@ -124,7 +124,8 @@ def load(branch: str = BRANCH, files: Optional[dict] = None, skipped: Optional[l
         if prev is None:
             skipped.append(f"{name}: the previous trading day has no graded close (levels counted as no_prior_close)")
         paste = files[f"pastes/{name}.txt"].decode() if f"pastes/{name}.txt" in files else None
-        out.append(session_input(s, reactions.corrected(json.loads(files[f"minutes/{name}.json"])), paste,
+        rec = reactions.corrected(json.loads(files[f"minutes/{name}.json"]))
+        out.append(session_input(s, reactions.at_plan_ratio(rec, s["plan"]) if at_plan else rec, paste,
                                  prev["outcome"]["close"] if prev else None))
     return out
 
@@ -260,7 +261,7 @@ def cell(real: list[dict], rand: list[dict], st: dict, seed: int, reps: int) -> 
     return out
 
 
-POOLED = DEFINITION.with_name("pooled_v1.json")
+POOLED, POOLED_CLEAN = DEFINITION.with_name("pooled_v1.json"), DEFINITION.with_name("pooled_v2.json")     # v2: the clean test's futures ratio
 
 
 def pooled(real: list[dict], rand: list[dict], reps: int, seed: int) -> dict:

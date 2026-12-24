@@ -1,5 +1,5 @@
 """Independent recount of the three studies registered on 23 Dec 2026: regime_range v2, regime_half_hour v1 and
-first_expiry_levels v1.
+first_expiry_levels v2 (v1 but for the futures ratio, which the record handed in already carries).
 
 Written from the definitions (studies/<name>/v<n>.json) before gexpro/registered.py was opened. It shares with the app
 only those definitions, the raw inputs (1-minute record, label row, paste text) and gexsys/marketcal.py; the app's
@@ -194,7 +194,7 @@ def half_hour_study(sess, reps=MY_REPS, seed=2):
             "stat": stat, "p": (1 + hits) / (reps + 1), "ci": interval95(draws), "residuals": res}
 
 
-# ---- (c) first_expiry_levels v1 -------------------------------------------------------------------------------------
+# ---- (c) first_expiry_levels v2 -------------------------------------------------------------------------------------
 def first_levels(paste):
     """[(side letter, index price)]: the first three C and the first three P entries of R0, in the order written (the
     definition's words, so a price that is both a C and a P is the one written first); a price is taken once."""

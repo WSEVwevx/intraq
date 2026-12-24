@@ -57,7 +57,7 @@ from . import splits as S
 log = logging.getLogger("gexpro.studies")
 CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py", "registered.py"]
 DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION,
-        "level_reaction_pooled": L.POOLED, **G.DEFS}
+        "level_reaction_pooled": L.POOLED, "level_reaction_pooled_clean": L.POOLED_CLEAN, **G.DEFS}
 STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
 STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
@@ -360,7 +360,7 @@ def compute(series: str = "main") -> dict:
         with_slot_edges(out)
     if series == "joined":
         if out.get("pooled"):
-            out["pooled"]["clean"] = clean_pooled(sessions, tradier_dir().parent)
+            out["pooled"]["clean"] = clean_pooled(L.load(files=files, at_plan=True), tradier_dir().parent)
         with_registered(out, files)
     return out
 
@@ -369,8 +369,8 @@ CLEAN_FROM, CLEAN_TOUCHES = "2026-12-28", 400
 
 
 def clean_pooled(sessions: list[dict], state: Path) -> dict:
-    """The clean test that studies/level_reaction/pooled_v1.json names: the number on the page, on sessions from 28 Dec 2026
-    on, once, when they hold 400 counted touches. {"touches", "need", "days", "result" or None}: only the count until then.
+    """The clean test that studies/level_reaction/pooled_v2.json names: the number on the page, on sessions from 28 Dec 2026
+    on (loaded at their plans' own ratio), once, when they hold 400 counted touches. {"touches", "need", "days", "result" or None}: only the count until then.
     Its sample is the shortest run of days that holds them; the newest day counts once both markets are graded."""
     rules, days = L.definition()[0]["rules"], {}
     for s in sessions:
@@ -382,9 +382,9 @@ def clean_pooled(sessions: list[dict], state: Path) -> dict:
     for d in sorted(days):
         if n < CLEAN_TOUCHES:
             n, take = n + sum(len(L.counted(L.session_levels(s, rules))) for s in days[d]), take + days[d]
-    make = (lambda: L.run(take)["pooled"]) if n >= CLEAN_TOUCHES else None
+    make = (lambda: dict(L.run(take)["pooled"], definition_sha256=hashlib.sha256(L.POOLED_CLEAN.read_bytes()).hexdigest())) if n >= CLEAN_TOUCHES else None
     return {"from": CLEAN_FROM, "touches": n, "need": CLEAN_TOUCHES, "days": len({s["session"] for s in take}),
-            "result": G._once(state / "registered", "level_reaction_pooled", "NQ+ES", make, L.POOLED)}
+            "result": G._once(state / "registered", "level_reaction_pooled", "NQ+ES", make, L.POOLED_CLEAN)}
 
 
 def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] = None) -> dict:

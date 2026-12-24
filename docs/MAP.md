@@ -162,7 +162,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/slot_study.py` | study level_reaction_slots v1 (`studies/level_reaction/slots_v1.json`): v2 started at each later half-hour from the levels ledger; Tradier series on this PC only |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
-| `gexpro/registered.py` | the studies registered on 23 Dec 2026 (regime_range v2, regime_half_hour v1, first_expiry_levels v1), this PC only: counts until each minimum, then one saved result per market in `<state>/registered` (also the clean test of all levels, `studies.clean_pooled`); recount `tools/verify_registered.py` |
+| `gexpro/registered.py` | the studies registered on 23 Dec 2026 (regime_range v2, regime_half_hour v1, first_expiry_levels v2), this PC only: counts until each minimum, then one saved result per market in `<state>/registered` (also the clean test of all levels, `studies.clean_pooled`); recount `tools/verify_registered.py` |
 | `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |
 | `gexpro/uncertainty.py` | intervals for the Edge tests rates |
 
