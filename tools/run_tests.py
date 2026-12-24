@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRST = ("test_hard_days", "test_verify_smile", "test_verify_bands", "test_gex_invariants", "test_catchup", "test_cloud_workflow")
+FIRST = ("test_browser", "test_hard_days", "test_verify_smile", "test_verify_bands", "test_gex_invariants", "test_catchup", "test_cloud_workflow")
 RAN = re.compile(r"^Ran (\d+) tests? in", re.M)
 
 
