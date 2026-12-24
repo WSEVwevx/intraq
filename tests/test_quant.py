@@ -681,5 +681,21 @@ class Page(unittest.TestCase):
         self.assertEqual({k for k in v13["odds"] if v13["odds"][k] != v12["odds"].get(k)}, {"plans"})
 
 
+class RecountsOneMoment(unittest.TestCase):
+    def test_a_grade_saved_between_the_two_readings_is_not_a_difference(self):
+        # 24 Dec 2026: the record was graded between the recount's reading and the tab's: a false "3 MISMATCH"
+        from tools.verify_quant import same_moment
+        disk = {"close": None}
+
+        def theirs():
+            disk["close"] = 7430.93
+            return dict(disk)
+        self.assertEqual(same_moment(lambda: dict(disk), theirs), ({"close": 7430.93}, {"close": 7430.93}))
+
+    def test_a_real_difference_stays(self):
+        from tools.verify_quant import same_moment
+        self.assertEqual(same_moment(lambda: 1, lambda: 2), (1, 2))
+
+
 if __name__ == "__main__":
     unittest.main()
