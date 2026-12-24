@@ -241,8 +241,9 @@ class RoomToTheNextLevel(unittest.TestCase):
         self.assertIn('ph.early && ph.key !== "post"', CK)
 
     def test_wired_in(self):
-        self.assertIn("${ckRoomHtml(rows, k, line, from, wait)}`;", CK)
+        self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
         self.assertIn("\n  ckRoomFill();\n", CK)
+        self.assertLess(CK.index("const every = rows;"), CK.index('if(ckMode === "focus" && k.price != null) rows'))   # all levels, not focus's three
         for gone in ("ckLineSvg", "function ckStrip("):
             self.assertNotIn(gone, JS)
 

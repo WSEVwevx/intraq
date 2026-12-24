@@ -4900,6 +4900,7 @@ function ckRender(){
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
   let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, kept);
+  const every = rows;                                     // focus shows three rows, but the next level each way comes from all of them
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
@@ -4918,7 +4919,7 @@ function ckRender(){
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `${esc(k.priceSrc)} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.early && ph.key !== "post" ? `<span class="ck-tag c-warn">Early close today, ${esc(ph.early)} ET</span>` : ""}${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
-    ${ckRoomHtml(rows, k, line, from, wait)}`;
+    ${ckRoomHtml(every, k, line, from, wait)}`;
   ckRoomFill();
   // the field ladder
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
@@ -5031,7 +5032,7 @@ function ckRoomHtml(rows, k, line, from, loading){
   const traded = cs.length ? [Math.min(...cs.map(x => x[3])), Math.max(...cs.map(x => x[2]))] : null;
   const m = ckRoomNow = {...ckRoom(rows, k.price, k.sigma, range, traded), price: k.price, range, traded};
   const side = (xs, word) => { const [a, b] = xs;
-    return `<div class="ck-ro ck-side ${word}"><span class="eyebrow">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? `${ckSg(a.pts, 0)} pts` : "none"}</b><span class="ck-tag">${
+    return `<div class="ck-ro ck-side ${word}"><span class="eyebrow">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? `${ckSg(a.pts, Math.abs(a.pts) < 1 ? 1 : 0)} pts` : "none"}</b><span class="ck-tag">${
       a ? `${ckNames(a)} ${num(a.p, 0)}` : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${ckSg(b.pts, 0)} · ${ckNames(b)}</span>` : ""}</div>`; };
   const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
   const say = [range ? `<span><i class="sw ck-sw-em"></i>expected range ${num(range[0], 0)}–${num(range[1], 0)}</span>` : "",
