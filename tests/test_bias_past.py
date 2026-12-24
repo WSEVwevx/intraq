@@ -27,6 +27,37 @@ console.log(JSON.stringify(rpPast({{session: {{live: {json.dumps(live)}, open: "
         self.assertEqual(self.past(live=False), [])
 
 
+LOAD = "async function rpLoad(){" + JS.split("async function rpLoad(){", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+SYNC = "function rpSync(b, col){" + JS.split("function rpSync(b, col){", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Loaded(unittest.TestCase):
+    def run_js(self, body):
+        src = """const rp = {tl: null, key: null, stale: true, min: null, empty: false, idx: -1, at: 0, busy: null, ver: null}, asked = [], drawn = [];
+let market = "NQ", page = "bias", data = {now: 1}, answer = () => ({rows: [1], price: [[0, 1], [1, 2]]});
+const rpUrl = () => market, okJson = r => r, rpMarks = () => 0, rpLive = () => 0, $ = () => ({}), sleep = ms => new Promise(r => setTimeout(r, ms));
+const fetchFresh = async m => { asked.push(m); await sleep(20); return {m, ...answer()}; };
+const drawBias = () => drawn.push(rp.tl.m), b = {session: {live: true}};
+""" + LOAD + SYNC + "(async () => {" + body + "})().then(x => console.log(JSON.stringify(x)));"
+        got = subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8")
+        self.assertEqual(got.returncode, 0, got.stderr[-600:])
+        return json.loads(got.stdout)
+
+    def test_the_other_market_chosen_while_one_loads_gets_its_own_price(self):
+        self.assertEqual(self.run_js('rpSync(b); await sleep(5); market = "ES"; rpSync(b); await sleep(80); return [asked, rp.tl.m, drawn.at(-1)];'),
+                         [["NQ", "ES"], "ES", "ES"])
+
+    def test_an_answer_without_a_price_is_asked_again_soon(self):
+        again = 'await sleep(40); const n = asked.length; data = {now: 2}; rp.at -= %d; rpSync(b); await sleep(40); return [n, asked.length];'
+        empty = 'answer = () => ({rows: [1], price: []}); rpSync(b); '
+        fails = 'answer = () => { throw Error("starting"); }; rpSync(b); '
+        for first in (empty, fails):
+            self.assertEqual(self.run_js(first + again % 12000), [1, 2])
+        self.assertEqual(self.run_js("rpSync(b); " + again % 12000), [1, 1])         # a good answer lasts its minute
+        self.assertEqual(self.run_js("rpSync(b); " + again % 56000), [1, 2])
+
+
 class Drawn(unittest.TestCase):
     def test_the_price_counts_for_the_axis_and_has_its_legend(self):
         self.assertIn("...pp];", DRAW)
