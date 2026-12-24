@@ -4532,7 +4532,7 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
 // calculation's own price moved by QQQ (NQ) or SPY (ES) since. An estimate, so it is shown without the last decimals
 let livePx = {}, livePxT = 0, livePxNext = 0;                // no answer: asked again after 30 s, not every 2
 async function loadLivePx(){
-  if(STATIC || !data || ckPhase(Date.now(), data.calendar, null).key !== "rth"){ livePx = {}; return; }
+  if(STATIC || !data || !["pre", "rth"].includes(ckPhase(Date.now(), data.calendar, null).key)){ livePx = {}; return; }
   if(Date.now() < livePxNext) return;
   try { livePx = (await okJson(await fetchFresh("/api/live-price"))).markets || {}; livePxT = Date.now(); } catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
 }

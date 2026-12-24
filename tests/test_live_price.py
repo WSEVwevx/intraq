@@ -19,8 +19,8 @@ def calc(base=28000.0, at=T0, live=True):
 
 
 def etf(*xs, t=T0):
-    """[(seconds from t, price)] as the stream keeps them."""
-    return [(t.timestamp() + s, p) for s, p in xs]
+    """[(seconds from t, price)] as the stream keeps them: when it came, the price, the trade's own time."""
+    return [(t.timestamp() + s, p, t.timestamp() + s) for s, p in xs]
 
 
 class Price(unittest.TestCase):
@@ -53,14 +53,17 @@ class Scale(unittest.TestCase):
     """The ETF on the scale of the futures' newest free minutes, about 11 minutes old."""
     def test_the_median_of_the_ten_newest_pairs(self):
         t = T0.timestamp()
-        recent = [(t - 60 * k - 1, 700.0) for k in range(60, -1, -1)]
+        recent = [(t - 60 * k - 1, 700.0, t - 60 * k - 1) for k in range(60, -1, -1)]
         points = [(t - 60 * k, 28000.0 + (7000 if k in (12, 14, 16) else 7 * (k % 2))) for k in range(50, 10, -1)]   # three bad prints
         got = lp.scale(points, recent, t)
         self.assertEqual((got["n"], got["to"]), (10, t - 660))
         self.assertAlmostEqual(got["k"], 28007 / 700)                                       # of k = 11 .. 20: 5 odd at +7, 2 even, 3 bad
         self.assertIsNone(lp.scale(points, recent, t + 1800))                               # the newest pair is over 40 minutes old
         self.assertIsNone(lp.scale(points[-2:], recent, t))
-        self.assertIsNone(lp.scale(points, [(t - 7000, 700.0)], t))                         # no ETF trade near them
+        self.assertIsNone(lp.scale(points, [(t - 7000, 700.0, t - 7000)], t))               # no ETF trade near them
+        # this PC's clock 3 s ahead: a futures minute is paired by the trades' own time, not by when they came
+        fast = [(t - s + 3, 700.0 + (s % 60 == 2), t - s) for s in range(3000, -1, -1)]
+        self.assertAlmostEqual(lp.scale([(t - 60 * k, 28040.0) for k in range(30, 10, -1)], fast, t)["k"], 28040 / 700)
 
     def test_the_price_is_the_etf_on_that_scale_else_the_calculations(self):
         now, r = T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
@@ -72,6 +75,17 @@ class Scale(unittest.TestCase):
             self.assertEqual([lp.price(calc(), r, now, s)[k] for k in ("price", "way")], [28280.0, "calculation"])
         self.assertIsNone(lp.price(calc(), etf((-1, 700)), now, sc)["price"])               # an old ETF trade is no price
         self.assertIsNone(lp.price(calc(), r, OPEN - timedelta(minutes=1), sc)["price"])
+
+    def test_before_the_bell_the_etf_on_that_scale_only(self):
+        now = OPEN - timedelta(hours=3)                                                     # 6:30 AM ET
+        r, sc = etf((-30, 700), (-20, 702), t=now), {"k": 40.0, "n": 10, "to": now.timestamp() - 660}
+        self.assertEqual([lp.price(calc(at=now), r, now, sc)[k] for k in ("price", "way", "calc")], [28080.0, "bars", None])
+        self.assertIsNone(lp.price(calc(at=now), r, now)["price"])                           # never the calculation's: its options are shut
+        self.assertIsNone(lp.price(None, etf((-61, 700), t=now), now, sc)["price"])
+        self.assertIsNotNone(lp.price(None, etf((-61, 700), t=now), now + timedelta(seconds=-2), sc)["price"])
+        for t in (marketcal.rth_close_dt(DAY) + timedelta(minutes=30), OPEN - timedelta(days=3)):          # after the close; a Saturday
+            self.assertIsNone(lp.price(None, etf((-1, 700), t=t), t, dict(sc, to=t.timestamp() - 660))["price"], t)
+        self.assertEqual([lp.before_bell(OPEN + timedelta(seconds=s)) for s in (-1, 0)], [True, False])
 
     def test_candles_are_the_etfs_minutes_on_that_scale(self):
         got = lp.candles(etf((0, 700), (20, 702), (59, 701), (60, 699), (61, 700)), 40.0)
@@ -98,14 +112,14 @@ class Component(unittest.TestCase):
     def test_stopped_bars_make_a_scale_from_a_few_last_trades(self):
         # 24 Dec 2026: Yahoo's futures bars ended at 11:58 PM ET, only its last trade went on, one in each answer
         t = T0.timestamp()
-        self.trades = [(t + s, 700.0) for s in range(-1500, 200, 5)]
+        self.trades = [(t + s, 700.0, t + s) for s in range(-1500, 200, 5)]
         self.c.futures = lambda ix, now: [(now.timestamp() - 603, 28000.0 + (now - T0).total_seconds() / 60)]
         for k in range(3):
             self.now = T0 + timedelta(seconds=60 * k)
             self.assertIsNone(self.c.scales.get("NQ"))
             self.c.read_futures()
         self.assertEqual(self.c.scales["NQ"], {"k": 28001 / 700, "n": 3, "to": t + 120 - 603})
-        self.assertIsNone(self.c.scales["ES"])
+        self.assertIsNone(self.c.scales.get("ES"))
         got = self.c.payload()["markets"]["NQ"]
         self.assertEqual((got["way"], got["price"]), ("bars", 28001.0))
         self.assertEqual(got["candles"][-1][0], int(t) + 180)
@@ -114,6 +128,25 @@ class Component(unittest.TestCase):
         self.assertEqual(self.c.scales["NQ"]["n"], 3)                                       # the one it had stands
         self.assertEqual(self.c.record(self.now), 1)
         self.assertEqual({k: self.c.rows(DAY, "NQ")[0][k] for k in ("way", "price", "k_to")}, {"way": "bars", "price": 28001.0, "k_to": t - 483})
+
+    def test_each_futures_price_that_arrives_judges_what_was_said_at_its_time(self):
+        day0 = OPEN - timedelta(hours=2)
+        o = day0.timestamp()
+        self.trades = [(o + s, 700.0, o + s) for s in range(0, 7200, 20)]
+        real = lambda a: 28000.0 + (3 if a > o + 1800 else 0)                               # from then on the estimate is 3 points low ...
+        self.c.futures = lambda ix, now: [(o + 60 * k, real(o + 60 * k)) for k in range(200) if o + 60 * k <= now.timestamp() - 630]
+        for k in range(14, 80):
+            self.now = day0 + timedelta(seconds=60 * k)
+            self.c.read_futures()
+        got = self.c.judged[(DAY, "NQ", "pre")]
+        self.assertEqual(len(got), 79 - 11 - 14 + 1)                                        # minutes 14 (its first scale) to 68 (the newest come)
+        self.assertEqual([round(x, 6) for x in (got[0], got[16], got[17])], [0.0, 0.0, -3.0])
+        self.assertAlmostEqual(got[-1], 0.0)                                                # ... until those prices are in its scale
+        self.assertNotIn((DAY, "ES", "pre"), self.c.judged)
+        self.assertIn("today before the bell, against the NQ prices that came 10 minutes later: within 0.0 points half the time and 3.0 in 95% (n = 55)",
+                      self.c.row(self.now)["detail"])
+        self.c.row(self.now + timedelta(days=1))
+        self.assertEqual(self.c.judged, {})
 
     def test_a_minute_is_recorded_and_set_against_the_bar_that_ended_then(self):
         self.now = T0

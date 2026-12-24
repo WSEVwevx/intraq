@@ -255,7 +255,8 @@ class Stream(Base):
         self.assertEqual([r["event"]["last"] for r in rows], ["730.05", "730.10"])       # the last of each finished second
         self.assertEqual(rows[1]["received"], int(at("10:00:02").timestamp() * 1000))    # when it came, for its delay
         # by the time they came, on the clock the calculations carry; the 730.00 gave way to the last of its second
-        self.assertEqual([(round(x - t / 1000, 1), m) for x, m in s.recent_mids("SPY")], [(0.0, 730.0), (2.0, 730.0), (2.0, 730.0)])
+        self.assertEqual([(round(x - t / 1000, 1), m) for x, m, _ in s.recent_mids("SPY")], [(0.0, 730.0), (2.0, 730.0), (2.0, 730.0)])
+        self.assertEqual([round(x[2] * 1000) - t for x in s.recent_mids("SPY")], [900, 1100, 3000])       # and by their own time
         self.assertEqual(s.recent_mids("IWM"), [])
         self.assertEqual(self.lines("SPX"), [opt])
         day = s.state["days"]["2026-12-22"]

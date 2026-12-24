@@ -776,7 +776,7 @@ Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
 ### The live futures price (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
 
-Free futures prices are about 10 minutes old; QQQ and SPY trade live on this PC. The price shown in the cash session:
+Free futures prices are about 10 minutes old; QQQ and SPY trade live on this PC. The price shown before the bell and in the cash session:
 
     price(t) = E(t) x median of F(s) / E(s) over the 10 newest futures minutes s there are, none older than 40 minutes
 
@@ -815,6 +815,20 @@ The two ways compared on the same moments of those four sessions, the futures' c
 
 The second leaned to neither side (a day's mean miss -0.6 to +0.4 NQ points; the first -5.0 to +2.5). Medians of 3, 5 and 15 minutes did
 no better than 10 at the 95% end by more than 0.02 points. Both are recorded every minute, and both are recounted.
+
+F(s) and E(s) are paired by the exchange's clock, each ETF trade by its own time: this PC's clock ran 2.7 s ahead that day.
+
+Before the bell (from the ETFs' first trades at 4 AM ET, on a session's own morning) the ETF's last trade may be 60 s old, and only this
+way is used: NDX options do not trade then. Measured on 24 Dec 2026, 4:11 to 4:59 AM ET, against the futures' last trades as Yahoo gave them 10
+minutes later (one morning so far):
+
+| | n | the 10-minute-old price, median / 95% | E x median F / E |
+|---|---|---|---|
+| NQ | 98 | 9.5 / 24.5 points | 1.0 / 3.3 |
+| ES | 102 | 1.3 / 2.8 points | 0.2 / 0.6 |
+
+From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
+shows the day's median and 95% miss, before the bell and in the session apart, from 30 on.
 
 The Cockpit's chart uses the same estimate: after the last free 1-minute candle it draws E's own minutes on that scale, faded,
 up to now. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
