@@ -357,13 +357,15 @@ if hasB
 // ratio is noisy, because the index prints a beat behind the futures: it moved an NQ level 10 points (95th
 // percentile) from one minute to the next. The 15-minute median cuts that to 1 point and sits 3x closer to the
 // basis (window chosen on 10 sessions, checked on 10 others: tools/stress/mapping_accuracy.py). It restarts each
-// session, because the basis moves overnight; until the session has its 15 minutes, the last session's median stands.
+// session, because the basis moves overnight; until the session has its 15 minutes, the paste's own ratio stands when the
+// paste is newer (it is moved by the interest to the new session), else the last session's median (3.6 NQ points high on
+// average, 6 to 13 on Fridays).
 // The first minutes alone are no median: the index opens on stocks that have not traded yet (up to 26 NQ points off).
 // Above 1 minute: the 1-minute closes inside the bar, matched by time. At 1 minute or below: the bar itself.
 useIntra = not timeframe.isticks and not timeframe.isseconds and timeframe.in_seconds() > 60
 MAP_N = 15
 // add one matched minute (t in ms) to a slot's buffer: a newer minute is appended, the same minute replaced. hold: the
-// last session's full median [ratio, difference]
+// last session's full median [ratio, difference, time of its last minute]
 addMinute(array<int> bT, array<float> bR, array<float> bD, array<float> hold, int t, float r, float d) =>
     int n = array.size(bT)
     if n > 0 and t == array.get(bT, n - 1)
@@ -374,6 +376,7 @@ addMinute(array<int> bT, array<float> bR, array<float> bD, array<float> hold, in
             if n >= MAP_N
                 array.set(hold, 0, array.median(bR))
                 array.set(hold, 1, array.median(bD))
+                array.set(hold, 2, array.get(bT, n - 1))
             array.clear(bT)
             array.clear(bR)
             array.clear(bD)
@@ -409,11 +412,11 @@ addPairs(array<int> rt, array<float> rc, array<int> ct, array<float> cc, array<i
 var bTA = array.new<int>()
 var bRA = array.new<float>()
 var bDA = array.new<float>()
-var hdA = array.new<float>(2)
+var hdA = array.new<float>(3)
 var bTB = array.new<int>()
 var bRB = array.new<float>()
 var bDB = array.new<float>()
-var hdB = array.new<float>(2)
+var hdB = array.new<float>(3)
 // one request per source that exists, none twice for the same symbol (requests are the costliest per-bar work)
 bool liveA = false
 bool liveB = false
@@ -441,20 +444,23 @@ else
 if sameB
     liveB := liveA
 // the mapping in use: the median of the buffer (held from the last matched minute when this bar has none); while it has
-// under 15 minutes the last session's, unless the two are over 0.4% apart (the chart rolled to the next contract)
-useMedian(array<float> bR, array<float> bD, array<float> hold) =>
+// under 15 minutes the last session's, unless the two are over 0.4% apart (the chart rolled to the next contract); and
+// the time of the last minute it was measured on
+useMedian(array<int> bT, array<float> bR, array<float> bD, array<float> hold) =>
     float f = array.size(bR) > 0 ? array.median(bR) : na
     float o = array.size(bD) > 0 ? array.median(bD) : na
     float h = array.get(hold, 0)
     bool keep = array.size(bR) < MAP_N and not na(f) and not na(h) and math.abs(f / h - 1) <= 0.004
-    [keep ? h : f, keep ? array.get(hold, 1) : o]
-[lfA, loA] = useMedian(bRA, bDA, hdA)
-[lfB0, loB0] = useMedian(bRB, bDB, hdB)
+    float t = array.size(bT) > 0 ? array.get(bT, array.size(bT) - 1) : na
+    [keep ? h : f, keep ? array.get(hold, 1) : o, keep ? array.get(hold, 2) : t]
+[lfA, loA, ltA] = useMedian(bTA, bRA, bDA, hdA)
+[lfB0, loB0, ltB0] = useMedian(bTB, bRB, bDB, hdB)
 float lfB = sameB ? lfA : lfB0
 float loB = sameB ? loA : loB0
+float ltB = sameB ? ltA : ltB0
 
 // the status text is only built on the last bar (the info panel), not on every bar of history
-mapInfo(Snap s, float lf, float lo, bool live, string sym, bool txt) =>
+mapInfo(Snap s, float lf, float lo, float lt, bool live, string sym, bool txt) =>
     float f = na
     float o = 0.0
     string st = "n/a"
@@ -479,10 +485,13 @@ mapInfo(Snap s, float lf, float lo, bool live, string sym, bool txt) =>
                 st := "UNAVAILABLE (no snapshot factor)"
         else
             if not na(lf)
-                f := s.mapm == "ratio" ? lf : 1.0
+                // the ratio is another session's (over an hour old) and the paste is newer: its own. Never on bars from
+                // more than 16 hours before the paste, never another contract's (over 0.4% away)
+                bool own = s.mapm == "ratio" and not na(s.fac) and s.fac > 0 and time - lt > 3600000 and s.ts > lt and time >= s.ts - 57600000 and math.abs(s.fac / lf - 1) <= 0.004
+                f := s.mapm == "ratio" ? (own ? s.fac : lf) : 1.0
                 o := s.mapm == "offset" ? lo : 0.0
                 if txt
-                    st := (live ? "live " : "held ") + s.mapm + " vs " + sym
+                    st := own ? "paste ratio (new session)" : (live ? "live " : "held ") + s.mapm + " vs " + sym
             else if not na(s.fac) and s.fac > 0
                 f := s.mapm == "ratio" ? s.fac : 1.0
                 o := s.mapm == "offset" ? s.off : 0.0
@@ -493,8 +502,8 @@ mapInfo(Snap s, float lf, float lo, bool live, string sym, bool txt) =>
                     st := "UNAVAILABLE (no " + sym + " data)"
     [f, o, st]
 
-[facA, offA, mstA] = mapInfo(sA, lfA, loA, liveA, symA, barstate.islast)
-[facB, offB, mstB] = mapInfo(sB, lfB, loB, liveB, symB, barstate.islast)
+[facA, offA, mstA] = mapInfo(sA, lfA, loA, ltA, liveA, symA, barstate.islast)
+[facB, offB, mstB] = mapInfo(sB, lfB, loB, ltB, liveB, symB, barstate.islast)
 
 // the live ratio each ET day ended with, so an earlier day's levels are drawn at that day's basis, not today's (across
 // a futures roll today's is about 1% off); a day without one (chart history too short) uses today's

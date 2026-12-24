@@ -725,7 +725,7 @@ before (`marketcal.chart_contract`). TradingView switches a continuous chart by 
 average 6 business days before the expiration": the roll date. The factor F/U is the median futures / index ratio of
 the last 15 minutes both traded, from Yahoo's 1-minute bars of that contract (NQH27.CME / ^NDX, ESH27.CME / ^GSPC).
 The 15 minutes are always one session's: until today's has 15, the last session's median stands (since 23 Dec 2026, the
-indicator too). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
+indicator too), moved to the new session (below; the indicator takes the paste's ratio when the paste is newer). The index opens on stocks that have not traded yet, so the first minutes alone were up to 26 NQ / 4 ES
 points off over 20 sessions; the last close's median was at most 8 / 2 off.
 
 From one session to the next the ratio falls by interest: a futures price holds the interest from the day a stock bought
