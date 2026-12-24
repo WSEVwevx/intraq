@@ -29,9 +29,12 @@ How it runs:
 Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
 the close (grading and history), about 28 a day; ES alone every 30 minutes overnight, 6 PM to 9 AM ET, while the
 month's free minutes still cover every day capture left in it (night_affordable). A day capture asks both markets at
-once on one limiter: 115 calls a minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC
-may be passing too. It took 68 to 90 seconds in Dec 2026, 2 billed minutes: about 1,300 a month at 100% PC off, of
-2,000 free (owner, STOP 1, 14 Dec 2026: "Budget" approved).
+once on one limiter: at most 115 calls in any 60 seconds with the PC off (the key allows 120), so its 85 or so go out
+without a wait; the PC's own pace of 90 a minute at the seal, when the PC may be passing too. Spread evenly at 115 a
+minute it took 68 to 90 seconds, 2 billed minutes: about 1,300 a month at 100% PC off, of 2,000 free (owner, STOP 1,
+14 Dec 2026: "Budget" approved). An overnight one took 44 seconds (24 Dec 2026): 1 minute.
+The last capture of the session also saves every expiry past the levels' 45 days, once, as the PC does hourly
+(gexpro/far_chain.py), after the levels' own chains; what fails there is named in the report and costs nothing else.
 None runs while the PC captures, except the seal.
 """
 from __future__ import annotations
@@ -46,6 +49,7 @@ import tarfile
 import tempfile
 import threading
 import time
+from collections import deque
 from datetime import time as time_of_day
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -64,7 +68,7 @@ AFTER_CLOSE = timedelta(minutes=20)    # after the close: history (the 4:00 PM l
 GRADE_AFTER = timedelta(minutes=65)    # the grade: the record takes the daily bar an hour after the close (component.py)
 BEAT_S = 3 * 60                        # the PC's heartbeat is renewed at most this often...
 MARGIN_S = 3 * 60                      # ...to its last good pass + its cadence + this (cover_s)
-CLOUD_PER_MIN = 115                    # the cloud's pace with the PC off: the key allows 120 a minute (X-Ratelimit)
+CLOUD_PER_MIN = 115                    # the cloud with the PC off, in any 60 s: the key allows 120 a minute (X-Ratelimit)
 SEAL_PER_MIN = 90                      # at the seal the PC may pass too: its own pace (gexsys/providers/tradier.py)
 PULL_S = 10 * 60
 KEEP_DAYS = 10                         # releases looked at by each pull
@@ -77,6 +81,9 @@ LEDGER_ROWS = re.compile(r"^ledger/((NQ|ES)-TRADIER)/(\d{4}-\d{2}-\d{2})\.jsonl$
 CAPTURE_NAME = re.compile(r"^cloud-(\d{8})-(\d{6})\.tar\.gz$")
 RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
 CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
+FAR = re.compile(r"^tradier_raw_far/([A-Z]+)/(\d{8})/([\w.-]+)$")
+CLOUD_FAR = "tradier_raw_cloud_far"    # the later expiries' own copy: the tape would ask for the trades of every one
+FAR_WAIT_S = 240                       # the later expiries may take this long; the job's own limit is 10 minutes
 READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
 CATCH_UP = timedelta(minutes=30)       # after the app starts, the Tradier record waits this long at most for a pull
 RUNS = 3000                            # runs listed: a month starts up to about 1,400, skipped ones included
@@ -84,11 +91,11 @@ RELEASES = 200                         # releases listed per pull: about 8 month
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
 # Overnight ES every 30 minutes (owner, STOP 1, 14 Dec 2026: "Add ES Tradier every 30 min", 6 PM-9 AM ET, in this
-# private repo), on since 24 Dec 2026 ("cloud capture data at all times"). The day's captures take 68 to 90 seconds, so
-# each bills 2 minutes: a night capture is started only when the month's free minutes still cover every day capture
-# left in the month (night_affordable). The night gives way, never the session.
+# private repo), on since 24 Dec 2026 ("cloud capture data at all times"). A night capture is started only when the
+# month's free minutes still cover every day capture left in the month (night_affordable). The night gives way, never
+# the session.
 OVERNIGHT_ES = True
-DAY_BILLED, NIGHT_BILLED = 2, 2        # billed minutes a capture may take (a night one asks ES only: 1 or 2)
+DAY_BILLED, NIGHT_BILLED = 2, 1        # billed minutes a capture may take (a night one asks ES only: 44 s on 24 Dec 2026)
 MINUTES_SPARE = 100                    # kept free for reruns and the repo's other jobs
 NIGHT_CONFIGS = ("configs/free_es.json",)
 NIGHT_FROM, NIGHT_UNTIL = time_of_day(18, 0), time_of_day(9, 0)   # the owner's window, ET; marketcal says if ES trades
@@ -168,6 +175,29 @@ def at_seal(now: datetime) -> bool:
     return s is not None and s - timedelta(minutes=1) <= now < marketcal.rth_open_dt(d) + timedelta(minutes=5)
 
 
+def at_far(now: datetime) -> bool:
+    """now is the session's last capture, from its slot to the close: the later expiries are saved with it, while they
+    still trade."""
+    d = now.astimezone(marketcal.NY).date()
+    return marketcal.is_trading_day(d) and marketcal.rth_close_dt(d) - EVERY <= now < marketcal.rth_close_dt(d)
+
+
+class WindowLimiter:
+    """At most n calls in any `per` seconds, and no wait below that: the key counts calls per minute, it does not ask
+    for a gap between them. Thread-safe."""
+    def __init__(self, n: int, per: float = 60.0, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep):
+        self.per, self._at, self._lock, self._clock, self._sleep = per, deque(maxlen=n), threading.Lock(), clock, sleep
+
+    def wait(self) -> None:
+        with self._lock:
+            now = self._clock()
+            t = max(now, self._at[0] + self.per) if len(self._at) == self._at.maxlen else now
+            self._at.append(t)
+        if t > now:
+            self._sleep(t - now)
+
+
 @functools.lru_cache(maxsize=None)
 def cover_s(state: str) -> int:
     """How long after its last good Tradier pass the PC still counts as capturing, by that pass's session state: its
@@ -244,7 +274,8 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     if tuple(configs) == FREE_CONFIGS and at_night(now):
         configs = NIGHT_CONFIGS                    # overnight: ES only (the owner's choice)
     pace = SEAL_PER_MIN if at_seal(now) else CLOUD_PER_MIN
-    limiter = RateLimiter(pace, burst=5)       # both markets on one limiter: each calculates while the other fetches
+    # both markets on one limiter: each calculates while the other fetches
+    limiter = RateLimiter(pace, burst=5) if at_seal(now) else WindowLimiter(pace)
     report = {"started": now.isoformat(), "markets": {}, "pace_per_min": pace}
     cfgs = [cfgmod.load(path) for path in configs]
 
@@ -264,9 +295,35 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     for t in threads:
         t.join()
     report["markets"] = {c.market: report["markets"][c.market] for c in cfgs}    # the configs' order, whoever ended first
+    if at_far(now):
+        report["far"] = later_expiries(out, {c.source: c.engine.max_dte for c in cfgs}, limiter, now)
     report["raw_saved"], report["raw_failed"] = raw.saved, raw.failed
     atomic.write_text(out / "report.json", json.dumps(report, indent=1, sort_keys=True))
     return report
+
+
+def later_expiries(out: Path, max_dte: dict, limiter, now: datetime) -> dict:
+    """Every expiry past the levels' own, saved once into out/tradier_raw_far/ (gexpro/far_chain.py's own sweep). Never
+    raising and never longer than FAR_WAIT_S: the capture itself must reach the release. Returns the sweep's counts."""
+    from gexsys.providers import tradier
+    from gexsys.providers.tradier_raw import RawStore
+
+    from . import far_chain
+    got: dict = {}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:        # its state file is this PC's bookkeeping, not data
+            far = far_chain.FarChain(Path(tmp), max_dte, provider=tradier.TradierProvider(
+                raw=RawStore(Path(out) / far_chain.FOLDER), limiter=limiter))
+            t = threading.Thread(target=lambda: got.update(far.sweep(now)), daemon=True, name="capture-far")
+            t.start()
+            t.join(FAR_WAIT_S)
+            if t.is_alive():
+                far.stop()                                # it ends at its next expiry; what it saved is kept
+                t.join(30)
+    except Exception as e:                        # noqa: BLE001 - the levels' chains are already saved
+        got.setdefault("error", f"{type(e).__name__}: {str(e)[:160]}")
+    rec = {k: got.get(k) for k in ("want", "saved", "contracts", "missing")}
+    return dict(rec, error=got.get("error") or (None if got else f"not finished in {FAR_WAIT_S} s"))
 
 
 def capture_time(name: str) -> Optional[datetime]:
@@ -514,7 +571,7 @@ class CloudCapture:
                  clock: Callable[[], float] = time.time):
         self.base = Path(base)
         self.snapshots = self.base / "snapshots"
-        self.cloud_raw = self.base / CLOUD_RAW
+        self.cloud_raw, self.cloud_far = self.base / CLOUD_RAW, self.base / CLOUD_FAR
         self.workers = workers
         self.gh = gh or Gh()
         self.clock = clock
@@ -693,10 +750,12 @@ class CloudCapture:
                                                      {"release": tag, "asset": name, "sha256": want,
                                                       "uploaded_at": uploaded_at})
                         continue
-                    g = RAW.match(m.name)
+                    g, root = RAW.match(m.name), self.cloud_raw
+                    if not g:
+                        g, root = FAR.match(m.name), self.cloud_far
                     if not g:
                         continue
-                    dest = self.cloud_raw / g.group(1) / g.group(2) / g.group(3)
+                    dest = root / g.group(1) / g.group(2) / g.group(3)
                     if dest.exists():
                         continue
                     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -865,7 +924,7 @@ class CloudCapture:
                   + (f". {st['graded_in']} session{'' if st['graded_in'] == 1 else 's'} graded in the cloud "
                      f"(the newest {(st.get('graded_newest') or '').replace('_', ' ')})" if st.get("graded_in") else "")
                   + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
-                    f"session and 20 minutes after the close, and grades the Tradier record an hour after the close, "
+                    f"session (the last one with every later expiry) and 20 minutes after the close, and grades the Tradier record an hour after the close, "
                     f"in the private repo {REPO}; the PC's own captures and grades always win. "
                   + ("ES also every 30 minutes overnight (6 PM to 9 AM ET), while the month's free minutes still cover "
                      "every session." if OVERNIGHT_ES else "Overnight ES is switched off."))

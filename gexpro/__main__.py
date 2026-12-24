@@ -116,6 +116,9 @@ def main(argv=None) -> int:
         (Path(a.pack) / "tag").write_text(tag, encoding="utf-8")
         for m, r in rep["markets"].items():                 # statuses and counts only: never a quote or the key
             print(m, r.get("status") or "FAILED", r.get("asof", ""), f"{r.get('calls', 0)} calls", r.get("error", ""))
+        if rep.get("far"):
+            f = rep["far"]
+            print(f"later expiries: {f['saved']} of {f['want']}, {len(f['missing'] or {})} missing", f["error"] or "")
         print(f"{tgz.name}: {tgz.stat().st_size:,} bytes, {rep['raw_saved']} responses kept ({rep['raw_failed']} failed)")
         return 0 if any("asof" in r for r in rep["markets"].values()) else 1
     if a.cmd == "rawsave":

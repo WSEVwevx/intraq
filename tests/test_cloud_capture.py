@@ -7,6 +7,7 @@ import json
 import os
 import tarfile
 import tempfile
+import time
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -154,6 +155,7 @@ class Pull(unittest.TestCase):
                                    "ES-TRADIER/20261208/150002_000002": snap("2026-12-08T15:00:02+00:00"),
                                    "NQ-TRADIER/20261208/151500_000003": snap("2026-12-08T15:15:00+00:00")},
                                   et(2026, 12, 8, 10, 0), extra={"tradier_raw/NDX/20261208/100000_1.gz": b"x",
+                                                                 "tradier_raw_far/SPX/20261208/154600_1.gz": b"far",
                                                                  "report.json": b"{}"})
         self.assertEqual(tag, "cloud-20261208")
         own = self.base / "snapshots" / "NQ-TRADIER" / "20261208"
@@ -161,7 +163,7 @@ class Pull(unittest.TestCase):
         (own / "151530_000000.json").write_text('{"mine": 1}')       # the PC's own pass 30 s later: it wins
         gh = FakeGh({tag: files, "2026-12": {}})
         c = self.comp(gh)
-        self.assertEqual(c.pull(), {"captures": 1, "snapshots": 2, "raw": 1})
+        self.assertEqual(c.pull(), {"captures": 1, "snapshots": 2, "raw": 2})
         self.assertTrue((own / "150001_000001.json").exists())
         seal = json.loads((own / "150001_000001.json").read_text())["cloud_seal"]
         tgz = next(p for n, p in files.items() if n.endswith(".tar.gz"))
@@ -172,6 +174,9 @@ class Pull(unittest.TestCase):
         self.assertFalse((self.base / "tradier_raw").exists())         # never mixed with this PC's own responses
         cloud_raw = self.base / "tradier_raw_cloud" / "NDX" / "20261208" / "100000_1.gz"
         self.assertEqual(cloud_raw.read_bytes(), b"x")                 # their own folder, for the tape
+        far = self.base / "tradier_raw_cloud_far" / "SPX" / "20261208" / "154600_1.gz"
+        self.assertEqual(far.read_bytes(), b"far")                     # apart: the tape must not ask for these contracts
+        self.assertFalse((self.base / "tradier_raw_far").exists())
         self.assertFalse((self.base / "tradier_raw_cloud" / "report.json").exists())
         self.assertIsNone(c.state["error"])
         self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0, "raw": 0})    # once only
@@ -335,9 +340,52 @@ class Pace(unittest.TestCase):
         self.assertEqual(rep["pace_per_min"], 115)
         self.assertEqual(list(rep["markets"]), ["NQ", "ES"])
         self.assertIs(seen["limiters"][0], seen["limiters"][1])                 # one limiter for both
-        self.assertAlmostEqual(seen["limiters"][0].interval, 60 / 115)
+        self.assertIsInstance(seen["limiters"][0], cc.WindowLimiter)
+        self.assertNotIn("far", rep)                                            # only with the session's last capture
         self.assertEqual(seen["threads"], {"capture-NQ", "capture-ES"})
         self.assertTrue(all("seconds" in m for m in rep["markets"].values()))
+
+    def test_a_captures_calls_go_out_at_once_and_never_120_in_a_minute(self):
+        t, sent = [0.0], []
+        lim = cc.WindowLimiter(cc.CLOUD_PER_MIN, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d))
+        for i in range(400):
+            lim.wait()
+            sent.append(t[0])
+            t[0] += 0.1                                                          # what an answer takes, at best
+        self.assertAlmostEqual(sent[84], 8.4)                                    # 85 calls: a day capture never waits
+        self.assertEqual(max(sum(1 for x in sent if a <= x < a + 60) for a in sent), cc.CLOUD_PER_MIN)
+
+    def test_the_last_capture_of_the_session_is_the_one_with_the_later_expiries(self):
+        d = date(2026, 12, 8)
+        self.assertEqual([f"{t.astimezone(marketcal.NY):%H:%M}" for t in cc.slots(d) if cc.at_far(t)], ["15:45"])
+        self.assertTrue(cc.at_far(et(2026, 12, 8, 15, 52)))                      # started late by GitHub
+        early = date(2026, 12, 24)
+        self.assertEqual([f"{t.astimezone(marketcal.NY):%H:%M}" for t in cc.slots(early) if cc.at_far(t)], ["12:45"])
+        self.assertFalse(cc.at_far(et(2026, 12, 25, 15, 45)))
+
+    def test_the_later_expiries_are_saved_beside_the_capture(self):
+        from tests.test_far_chain import FAR, FakeTradier
+        fake, real, now = FakeTradier(), tradier.TradierProvider, et(2026, 12, 22, 15, 45)
+        make = lambda **kw: real(token="t", opener=fake, clock=now.timestamp, **kw)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tradier, "TradierProvider", make), \
+                mock.patch.object(tradier, "why_not_here", lambda: None):
+            got = cc.later_expiries(Path(tmp), {"NDX": 45, "SPX": 45}, cc.WindowLimiter(115), now)
+            names = [f.relative_to(tmp).as_posix() for f in Path(tmp).rglob("*") if f.is_file()]
+        self.assertEqual((got["want"], got["saved"], got["missing"], got["error"]), (4 * len(FAR), 4 * len(FAR), {}, None))
+        self.assertEqual(len(names), 4 * len(FAR) + 4 + 2)                      # the lists of expirations, the two prices
+        self.assertTrue(all(cc.FAR.match(n) and not cc.RAW.match(n) for n in names), names)
+
+    def test_the_later_expiries_never_cost_the_capture(self):
+        now = et(2026, 12, 8, 15, 45)
+        with mock.patch.object(cc, "later_expiries", return_value={"want": 2}) as far:
+            rep, _ = self.run_capture(now)
+        self.assertEqual((rep["far"], far.call_args.args[1]), ({"want": 2}, {"NDX": 45, "SPX": 45}))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cc, "FAR_WAIT_S", 0.05), \
+                mock.patch.object(tradier, "TradierProvider", mock.Mock()), \
+                mock.patch("gexpro.far_chain.FarChain.sweep", side_effect=lambda s: time.sleep(0.3) or {}):
+            self.assertIn("not finished", cc.later_expiries(Path(tmp), {"NDX": 45}, None, now)["error"])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tradier, "TradierProvider", side_effect=ValueError("x")):
+            self.assertIn("ValueError", cc.later_expiries(Path(tmp), {"NDX": 45}, None, now)["error"])
 
     def test_the_seal_keeps_the_pcs_pace(self):
         rep, seen = self.run_capture(et(2026, 12, 8, 9, 20) + timedelta(seconds=40))
