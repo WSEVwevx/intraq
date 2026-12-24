@@ -20,6 +20,9 @@ pull request on GitHub (WSEVwevx/intraq).
   price. The level map's click-to-measure tape is gone with it. (#404)
 
 ### Fixed
+- The first look quoted in `studies/level_overshoot/v1.json` (price runs 0.04 expected moves less far past our levels than past plain prices) was wrong: it
+  read 14 Dec on the old futures contract and the levels at the saved futures ratio. Counted again, twice and separately: -0.01, 95% range -0.09 to 0.03, so
+  no difference seen. The test itself stays as registered; it uses the ratio frozen with the plan. (#406)
 - Words that were untrue at some hour: "15-min delayed" before any price had come, "waiting for the close" after it, "0DTE" on a weekend for an expiry
   days away, a heatmap's held levels in the present tense, "traded today" on a Saturday, a 1:00 PM close called 4:00. (#404)
 - With INTRAQ stopped, an open page looked alive: its ages stood still. They go on counting, the header says "not updating", and the banner stays when
