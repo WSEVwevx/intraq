@@ -51,6 +51,8 @@ pull request on GitHub (WSEVwevx/intraq).
   answered, and on 24 Dec its answers held no candle after 11:58 PM ET. (#377)
 - The app no longer takes 1 GB more memory for a moment after 11:00 AM ET: the flow study read a whole morning of saved Tradier
   answers to rebuild one calculation; it keeps only the ones that calculation can use. (#389)
+- The Alpha Ledger opens at once after a restart: its reaction counts, about 5 seconds the first time, are now made in the
+  background. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)
