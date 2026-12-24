@@ -1776,9 +1776,9 @@ function renderTicker(){
     const s = w.result.summary, L = w.result.mapped || s, em = (L.extras || {}).expected_move || {};
     const ref = L.futures_equiv_of_ref ?? s.ref_price, emd = em.daily_points_fut ?? em.daily_points;
     const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR"}[s.regime] || "-";
-    const q = ckLive(w.market);
+    const q = ckNowPx(w.market, w.result);
     return `<div class="tk${w.market === market ? " on" : ""}" data-m="${esc(w.market)}" title="Switch to ${esc(w.market)} (${w.market === "NQ" ? "N" : "E"})">
-      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q ? "Live estimate. " + CK_LIVE_TIP[w.market] : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
+      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q && q.live ? "Live estimate. " + CK_LIVE_TIP[w.market] : q ? `${q.src}, ${ckAtTxt(q)} ET` : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
       <span><em>ZG</em> <b>${num(pickP(L.zero_gamma), 0)}</b></span><span><em>CW</em> <b class="c-pos">${num(pickP(L.call_wall), 0)}</b></span>
       <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span title="${esc(`Expected move today, 1σ${emWindow(em) ? " · " + emWindow(em) : ""}`)}"><em>EM</em> <b>±${num(emd, 0)}</b></span>
       <span class="tk-net"><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
@@ -2066,7 +2066,7 @@ function alertEvents(x, prev){
 function alertsRun(){
   if(TILE || EMBED || !data) return;
   const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar,
-    price: w => ckNewest([ckLive(w.market), ckQuote(w.market), ckPassPrice(w.result, ckPhase(Date.now(), data.calendar, w.result.summary.asof).key)])}, alPrev);
+    price: w => ckNowPx(w.market, w.result)}, alPrev);
   alPrev = got.next;
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
   const fresh = got.out.filter(e => !seen[e.key]);
@@ -3326,6 +3326,7 @@ let quotes = null;
 async function loadQuotes(){
   try { quotes = await okJson(await fetchFresh(API.quotes)); } catch(e){ return; }
   renderTape();
+  renderTicker();
 }
 function renderTape(){
   const qs = (quotes && quotes.quotes) || [];
@@ -4591,18 +4592,24 @@ async function loadCockpit(){
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; ckHmBad = null; }
   catch(e){ if(want === market) ckHmBad = want; $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
-  if(want === market && data) renderCockpit();
+  if(want === market && data){ renderCockpit(); renderTicker(); }
 }
 // the quote tape's futures last, or null
 function ckQuote(m){
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null);
   return q ? {price: q.price, t: Date.parse(q.time), src: "Yahoo quote, delayed"} : null;
 }
+// the newest 1-minute close on hand for the market, or null
+const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null;
+  return c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}; };
+// a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
+// 24 Dec 2026, 1:19 PM ET: the bar on top had ES at 7,496.97, the price of a calculation 16 minutes old, the Cockpit at 7,488.75
+const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
   const em = M && (M.extras || {}).expected_move || {}, sigma = em.daily_points_fut ?? em.daily_points ?? null;
-  const H = ckView || ckHm, c = H && H._key === market && H.candles.length ? H.candles[H.candles.length - 1] : null;
+  const H = ckView || ckHm;
   // in a replay: every level of the newest snapshot this PC saved by then (/api/levels-at, with that snapshot's own
   // mapping and σ); the public site keeps only zero gamma and the walls for past times (the heatmap's columns)
   // (futures prices only: a snapshot saved without a futures mapping has index levels, which the chart can't show)
@@ -4617,8 +4624,7 @@ function ckState(){
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
-  const px = ckNewest([c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"},
-    ...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key), ckLive(market)] : [])]) || {price: null, t: null};
+  const px = (ckReplay == null ? ckNowPx(market, r) : ckBar(H, market)) || {price: null, t: null};
   return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass, live: !!px.live,
     ph};
 }
@@ -4795,7 +4801,7 @@ function ckMission(){
     const w = data && (data.workers.find(x => x.market === m && x.result)), r = w && w.result;
     if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
     const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = r.session && r.session.levels || {};
-    const q = ckNewest([ckLive(m), ckQuote(m), ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key)]), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
+    const q = ckNowPx(m, r), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
     const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big" data-px="${m}">${q ? ckPxTxt(m, q) : num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"}</b></div>
