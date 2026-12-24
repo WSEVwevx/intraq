@@ -131,7 +131,7 @@ class Page(unittest.TestCase):
         self.assertTrue("(cashNow ? ageS > 60 * rthMin" in JS, "(cashNow ? ageS > 60 * rthMin")
         self.assertTrue(': !!overAge(Date.parse(s.asof), "levels"));' in JS, ': !!overAge(Date.parse(s.asof), "levels"));')
         self.assertTrue('"the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}' in JS, '"the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}')
-        self.assertTrue('hmAsOf(ckView, "1m", ckReplay == null)' in JS, 'hmAsOf(ckView, "1m", ckReplay == null)')                                # not in a replay
+        self.assertTrue('hmAsOf(ckView, "1m", ckReplay == null' in JS, 'hmAsOf(ckView, "1m", ckReplay == null')                                # not in a replay
         self.assertTrue('overAge((c[0] + tfS) * 1000, "candles")' in JS, 'overAge((c[0] + tfS) * 1000, "candles")')                                 # a bar from its end
         self.assertTrue('overAge(Date.parse(scr.prices_asof), "stocks")' in JS, 'overAge(Date.parse(scr.prices_asof), "stocks")')
         self.assertTrue("newest price ${when} ET" in JS, "newest price ${when} ET")

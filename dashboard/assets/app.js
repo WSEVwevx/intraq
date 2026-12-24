@@ -3387,11 +3387,11 @@ function hmLevelRuns(C, k, factor, offset){
 }
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 // live: say when the newest snapshot or bar is older than its limit (gexsys/freshness.py); not in a replay
-function hmAsOf(h, tf, live = true){
+function hmAsOf(h, tf, live = true, est = ""){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}`
+  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
@@ -3530,7 +3530,7 @@ class HeatPrimitive {
       // a snapshot before the first candle has no bar: it sits at the left edge
       const xOf = bt => bt == null ? 0 : ts.timeToCoordinate(bt);
       // the clear space right of the last candle holds the latest profile (the heat image ends at the last bar)
-      const lastX = times.length ? ts.timeToCoordinate(times[times.length - 1]) : null, bar = ts.options().barSpacing || 6;
+      const lastX = times.length ? ts.timeToCoordinate(hm._end ?? times[times.length - 1]) : null, bar = ts.options().barSpacing || 6;
       const key = [hmOpacity, pos, neg].join(), heat = !this.cfg.heat || this.cfg.heat();   // cfg.heat(): false draws no heat image
       if(heat && hm._atlasKey !== key){ hm._atlas = hmAtlas(hm, pos, neg, maxA); hm._atlasKey = key; }
       const A = heat ? hm._atlas : null;
@@ -3681,14 +3681,36 @@ function hmPrep(hm){
 }
 // one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
 // cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), optional heat() (false: no heat image), redraw() (the owner's full
-// redraw after a real resize), and optional lens(price, col): more lines for the hover readout
+// redraw after a real resize), optional lens(price, col): more lines for the hover readout, and optional est(hm): the
+// estimated candles after the last real one, drawn faded; grow() keeps them up to date between two draws; optional key():
+// the data it is meant to show (default: the Heatmap tab's). A double click goes back to the chart's own view
+// where the reader's own zoom stands on the new bars: a view that reached the last bar follows it, any other keeps its times.
+// r {from, to} in bars; was, now: the times of the bars drawn before and now. null: it can't be placed
+function hmKeep(r, was, now){
+  if(!r || !was.length || !now.length) return null;
+  const last = was.length - 1, i = Math.min(last, Math.max(0, Math.round(r.from))), j = now.findIndex(t => t >= was[i]);
+  const by = r.to >= last ? now.length - 1 - last : j < 0 ? null : j - i;
+  return by == null ? null : {from: r.from + by, to: r.to + by};
+}
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
+  let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
+  const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
+    addEventListener("pointerup", () => setTimeout(() => { const t1 = hmChart.timeScale().getVisibleLogicalRange();
+      if(t0 && t1 && (Math.abs(t1.from - t0.from) > .5 || Math.abs(t1.to - t0.to) > .5) || !hmCandles.priceScale().options().autoScale) hmUser = true; }, 0), {once: true}); };
   let hmReset = true;          // next draw starts at the latest candles with auto-scaled prices (open, market or timeframe change)
   // the plot's real width (the chart minus its price axis); the old 300 px floor overstated a phone's plot, and the
   // profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
   const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
+  const fade = c => `rgba(${rgbOf(c)},.5)`;
+  const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
+  function grow(){
+    const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
+    const from = hm._end;
+    for(const c of cfg.est(hm)) if(c[0] >= from && c[0] > (hm._times[hm._times.length - 1] ?? 0)){ hmCandles.update(estBar(c)); hm._end = c[0]; if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
+    if(hm._end !== from) hmPrim.requestUpdate && hmPrim.requestUpdate();
+  }
   function draw(){
   const LC = window.LightweightCharts, hm = cfg.data();
     el.classList.remove("hm-wait");
@@ -3712,17 +3734,24 @@ function heatChart(el, tip, msg, cfg){
       let roTimer = null;
       hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
         const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
-        if(Math.abs(want - hmChart.timeScale().options().rightOffset) > 2) hmChart.timeScale().applyOptions({rightOffset: want}); }, 150); });
+        // only when the last candle is in view with too little room beside it: else a zoom into the morning jumped to now
+        const room = hmChart.timeScale().scrollPosition();
+        if(room >= 0 && want - room > 2) hmChart.timeScale().applyOptions({rightOffset: want}); }, 150); });
+      el.addEventListener("wheel", () => { hmUser = true; }, {passive: true, capture: true});
+      el.addEventListener("pointerdown", hmMine, true);
+      el.addEventListener("dblclick", () => { hmReset = true; cfg.redraw(); });
       el.appendChild(tip); el.appendChild(msg);   // keep them above the chart's canvases
     } else { hmChart.applyOptions(hmColors()); hmChart.applyOptions(hmTimeOpts()); }
     hmCandles.applyOptions({upColor: chUp(), downColor: chDn(), wickUpColor: chUp(), wickDownColor: chDn()});
+    // keep the reader's zoom only for a redraw of the same data's market and timeframe (a range picked while
+    // another timeframe loads applies when that data arrives). Until 24 Dec 2026 the Cockpit's was lost at every redraw
+    const est = cfg.est ? cfg.est(hm) : [], times = [...hm._times, ...est.map(c => c[0])], same = !hmReset && hmMarket === hm._key;
+    if(!same) hmUser = false;
+    const keep = same && hmUser ? hmKeep(hmChart.timeScale().getVisibleLogicalRange(), hmDrawnT, times) : null;
     // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
-    const ro = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
-    hmChart.timeScale().applyOptions({rightOffset: ro});
-    // keep the user's zoom only for a redraw of the same data's market and timeframe (a range picked while
-    // another timeframe loads applies when that data arrives)
-    const keep = !hmReset && hmMarket === hm._key ? hmChart.timeScale().getVisibleLogicalRange() : null;
-    hmCandles.setData(hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
+    if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
+    hmCandles.setData([...hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
+    hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
     hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
     hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
@@ -3742,9 +3771,9 @@ function heatChart(el, tip, msg, cfg){
       if(!hmWait){ hmWait = new ResizeObserver(() => { if(el.clientWidth >= 100){ hmWait.disconnect(); hmWait = null; cfg.redraw(); } }); hmWait.observe(el); }
     } else {
       hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
-      const n = hm.candles.length, st = hm._starts || [0];
+      const n = hm.candles.length + est.length, st = hm._starts || [0];
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
-      const young = st.length > 1 && n && hm._times[n - 1] - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
+      const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
       const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
       // pick the right offset so the profile space is hmGexW() once the candles fill the rest of the width
       const plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
@@ -3754,7 +3783,7 @@ function heatChart(el, tip, msg, cfg){
       // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
       requestAnimationFrame(() => requestAnimationFrame(() => hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2})));
     }
-    if(hm._key === market + hmTf) hmMarket = hm._key;
+    if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }
   function hmHover(p){
     const hm = cfg.data(), until = cfg.until && cfg.until();
@@ -3772,12 +3801,13 @@ function heatChart(el, tip, msg, cfg){
     const held = !col.held ? "" : col.moved
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>`;
-    tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
+    const est = p.time > hm._times[hm._times.length - 1] ? `<br><span class="c-ink3">an estimated candle: the free ones have not come this far yet</span>` : "";
+    tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
       + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
     tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
   }
-  return {draw, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
+  return {draw, grow, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
     hold: () => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.innerHTML = `<span class="skeleton sk-line">Loading the chart</span>`; msg.hidden = false; } },
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
@@ -4508,12 +4538,15 @@ async function loadLivePx(){
 }
 const CK_LIVE_MS = 20000;                                    // no answer for this long: the newest of the others is shown again
 const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: x.price, t: x.t * 1000, pass: true, live: true, src: "live estimate"} : null; };
+// the minutes the free candles do not reach yet, estimated the same way (the ETF's trades on the futures' scale); [] without
+const ckEst = h => { const x = livePx[market], K = h && h._key === market ? h.candles : [];
+  return ckReplay != null || !K.length || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] > K[K.length - 1][0]); };
 const ckPxTxt = (m, q) => num(q.price, q.live ? (m === "ES" ? 1 : 0) : 2);
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
-  redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay});
+  redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
 async function loadCockpit(){
   if(data) renderCockpit();
   if(!(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
@@ -4669,7 +4702,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading){      
 }
 let ckRpRaf = 0;
 function ckWire(){
-  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ch) ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
@@ -4892,7 +4925,8 @@ function ckRangeHtml(k){
   return `<div class="ck-ro"><span class="eyebrow">Expected range${k.win ? "" : " today"}</span><b class="ck-big">${live ? `${num(c - d, 0)}–${num(c + d, 0)}` : "±" + num(d, 0)}</b><span class="ck-tag">${live ? `±${num(d, 0)}${em.anchor_label ? " from the " + esc(em.anchor_label) : ""}` : ""}${k.win ? " · " + esc(k.win) : ""}${
     z != null && Math.abs(z) > 1 ? ` · <b class="c-warn">price is outside it</b>` : ""}</span></div>`;
 }
-const CK_LIVE_TIP = Object.fromEntries([["NQ", "NDX", "QQQ"], ["ES", "SPX", "SPY"]].map(([m, i, e]) => [m, `The price ${i} options gave the latest calculation, in ${m} prices, moved by ${e}'s trades since. Seconds old; Data health says how far it was from ${m}'s own bars.`]));
+const CK_ETF = {NQ: "QQQ", ES: "SPY"};
+const CK_LIVE_TIP = Object.fromEntries([["NQ", "NDX"], ["ES", "SPX"]].map(([m, i]) => [m, `${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${i} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`]));
 // between two drawings only the price's own texts and its mark on the map change (every 2 s): nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
 const ckSide = k => { const rows = ckLadder(ckLevels(k.lv), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
@@ -4906,6 +4940,7 @@ function ckTick(){
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
+  CKC.grow();
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true});
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
@@ -5007,7 +5042,7 @@ function ckRender(){
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null) : "";
+  $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null, ckEst(ckHm).length ? `, then estimated from ${CK_ETF[market]} (faded)` : "") : "";
   if(ckHm && ckHm._key === market && window.LightweightCharts){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
@@ -5053,13 +5088,21 @@ function ckPlace(marks, lo, hi, width, wide, pxX){
   }
   return out;
 }
+// the stretch of the session no candle covers (24 Dec 2026: Yahoo's ended at 11:58 PM ET), in words; "" when there is none
+function ckHole(real, est){
+  if(!real.length) return "";
+  const end = real[real.length - 1][0] + 60, at = t => esc(tmET(t * 1000));
+  if(est.length) return est[0][0] - end > 180 ? `, but no candles from ${at(end)} to ${at(est[0][0])} ET` : "";
+  return ckReplay == null && overAge(end * 1000, "candles") ? `, but no candles after ${at(end)} ET` : "";
+}
 const ckNames = r => r.names.map(n => `<b class="${/^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : ""}">${esc(n)}</b>`).join(" · ");
 let ckRoomNow = null;
 function ckRoomHtml(rows, k, line, from, loading){
   ckRoomNow = null;
   if(k.price == null || !k.sigma) return `<div class="ck-wide expl">Next levels unavailable: ${k.price == null ? "no price yet" : "no expected move in this calculation"}.</div>`;
   const em = k.M && (k.M.extras || {}).expected_move || {}, c = ckReplay == null ? em.anchor_fut ?? em.anchor : null, range = c != null ? [c - k.sigma, c + k.sigma] : null;
-  const cs = from != null && !loading ? ckView.candles.filter(x => x[0] >= from) : [];
+  const real = from != null && !loading ? ckView.candles.filter(x => x[0] >= from) : [], est = real.length ? ckEst(ckHm) : [], cs = [...real, ...est];
+  const hole = ckHole(real, est);
   const traded = cs.length ? [Math.min(...cs.map(x => x[3])), Math.max(...cs.map(x => x[2]))] : null;
   const m = ckRoomNow = {...ckRoom(rows, k.price, k.sigma, range, traded), price: k.price, t: k.priceT, range, traded};
   const side = (xs, word) => { const [a, b] = xs;
@@ -5067,7 +5110,7 @@ function ckRoomHtml(rows, k, line, from, loading){
       a ? ckNames(a) : `every level is ${word === "above" ? "below" : "above"} the price`}</span>${b ? `<span class="ck-tag">then ${num(b.p, 0)} · ${ckNames(b)}</span>` : ""}</div>`; };
   const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
   const say = [range ? `<span><i class="sw ck-sw-em"></i>expected range ${num(range[0], 0)}–${num(range[1], 0)}</span>` : "",
-    loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",
+    loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}${hole}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",
     loading ? "" : line.length < 2 ? "<span>zero-gamma crossings unavailable: fewer than two readings</span>"
       : `<span>${flips.length ? `crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET` : "zero gamma not crossed"} (${line.length} readings)</span>`];
   const tell = r => r ? `${r.name} ${num(r.p, 0)}` : "none";

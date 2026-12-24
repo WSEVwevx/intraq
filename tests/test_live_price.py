@@ -49,6 +49,36 @@ class Price(unittest.TestCase):
             self.assertIsNone(lp.mid(e))
 
 
+class Scale(unittest.TestCase):
+    """The ETF on the scale of the futures' newest free minutes, about 11 minutes old."""
+    def test_the_median_of_the_ten_newest_pairs(self):
+        t = T0.timestamp()
+        recent = [(t - 60 * k - 1, 700.0) for k in range(60, -1, -1)]
+        points = [(t - 60 * k, 28000.0 + (7000 if k in (12, 14, 16) else 7 * (k % 2))) for k in range(50, 10, -1)]   # three bad prints
+        got = lp.scale(points, recent, t)
+        self.assertEqual((got["n"], got["to"]), (10, t - 660))
+        self.assertAlmostEqual(got["k"], 28007 / 700)                                       # of k = 11 .. 20: 5 odd at +7, 2 even, 3 bad
+        self.assertIsNone(lp.scale(points, recent, t + 1800))                               # the newest pair is over 40 minutes old
+        self.assertIsNone(lp.scale(points[-2:], recent, t))
+        self.assertIsNone(lp.scale(points, [(t - 7000, 700.0)], t))                         # no ETF trade near them
+
+    def test_the_price_is_the_etf_on_that_scale_else_the_calculations(self):
+        now, r = T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
+        sc = {"k": 40.1, "n": 10, "to": now.timestamp() - 660}
+        got = lp.price(calc(), r, now, sc)
+        self.assertEqual((got["price"], got["way"], got["calc"], got["base"]), (28350.7, "bars", 28280.0, 28000.0))
+        self.assertEqual(lp.price(None, r, now, sc)["price"], 28350.7)                      # no calculation is needed
+        for s in (None, dict(sc, to=now.timestamp() - 2401)):
+            self.assertEqual([lp.price(calc(), r, now, s)[k] for k in ("price", "way")], [28280.0, "calculation"])
+        self.assertIsNone(lp.price(calc(), etf((-1, 700)), now, sc)["price"])               # an old ETF trade is no price
+        self.assertIsNone(lp.price(calc(), r, OPEN - timedelta(minutes=1), sc)["price"])
+
+    def test_candles_are_the_etfs_minutes_on_that_scale(self):
+        got = lp.candles(etf((0, 700), (20, 702), (59, 701), (60, 699), (61, 700)), 40.0)
+        t = int(T0.timestamp())
+        self.assertEqual(got, [[t, 28000.0, 28080.0, 28000.0, 28040.0], [t + 60, 27960.0, 28000.0, 27960.0, 28000.0]])
+
+
 class Component(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -56,13 +86,34 @@ class Component(unittest.TestCase):
         self.base, self.now, self.trades = Path(t.name), T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
         w = lambda m, r: SimpleNamespace(cfg=SimpleNamespace(market=m), result=r)
         self.c = lp.LivePrice(self.base, lambda: {"NQ-TRADIER": w("NQ", calc()), "NQ-OCCLSE": w("NQ", calc(1.0)), "ES-TRADIER": w("ES", None)},
-                              lambda s: self.trades if s == "QQQ" else [], clock=lambda: self.now.timestamp())
+                              lambda s: self.trades if s == "QQQ" else [], clock=lambda: self.now.timestamp(),
+                              futures=lambda ix, now: [])
 
     def test_the_route_answers_for_both_markets(self):
         got = self.c.routes()["/api/live-price"]({})[1]["markets"]
         self.assertEqual((got["NQ"]["price"], got["NQ"]["etf"]), (28280.0, "QQQ"))
         self.assertEqual((got["ES"]["price"], got["ES"]["why"]), (None, "no calculation from live option quotes"))
         self.assertEqual(set(got), {"NQ", "ES"})
+
+    def test_stopped_bars_make_a_scale_from_a_few_last_trades(self):
+        # 24 Dec 2026: Yahoo's futures bars ended at 11:58 PM ET, only its last trade went on, one in each answer
+        t = T0.timestamp()
+        self.trades = [(t + s, 700.0) for s in range(-1500, 200, 5)]
+        self.c.futures = lambda ix, now: [(now.timestamp() - 603, 28000.0 + (now - T0).total_seconds() / 60)]
+        for k in range(3):
+            self.now = T0 + timedelta(seconds=60 * k)
+            self.assertIsNone(self.c.scales.get("NQ"))
+            self.c.read_futures()
+        self.assertEqual(self.c.scales["NQ"], {"k": 28001 / 700, "n": 3, "to": t + 120 - 603})
+        self.assertIsNone(self.c.scales["ES"])
+        got = self.c.payload()["markets"]["NQ"]
+        self.assertEqual((got["way"], got["price"]), ("bars", 28001.0))
+        self.assertEqual(got["candles"][-1][0], int(t) + 180)
+        self.c.futures = lambda ix, now: (_ for _ in ()).throw(OSError("no answer"))
+        self.c.read_futures()
+        self.assertEqual(self.c.scales["NQ"]["n"], 3)                                       # the one it had stands
+        self.assertEqual(self.c.record(self.now), 1)
+        self.assertEqual({k: self.c.rows(DAY, "NQ")[0][k] for k in ("way", "price", "k_to")}, {"way": "bars", "price": 28001.0, "k_to": t - 483})
 
     def test_a_minute_is_recorded_and_set_against_the_bar_that_ended_then(self):
         self.now = T0
@@ -107,12 +158,12 @@ class Component(unittest.TestCase):
         res, folder = {}, self.base / "snapshots" / "NQ-TRADIER" / f"{DAY:%Y%m%d}"
         folder.mkdir(parents=True)
         c = lp.LivePrice(self.base, lambda: {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), result=res.get("r"))},
-                         s.recent_mids, clock=lambda: self.now.timestamp())
-        px = lambda i: 700 + 0.03 * (i % 17)
+                         s.recent_mids, clock=lambda: self.now.timestamp(), futures=lambda ix, now: [])
+        px = lambda i: 700 + 0.003 * (i % 17)
         for i in range(0, 40 * 60, 5):                                                     # a trade every 5 s for 40 minutes
             self.now = OPEN + timedelta(seconds=i + 0.4)
             t = int(self.now.timestamp() * 1000)
-            s.handle(json.dumps({"type": "timesale", "symbol": "QQQ", "date": str(t), "last": "1", "size": "1", "bid": f"{px(i) - .01:.2f}", "ask": f"{px(i) + .01:.2f}"}), DAY, self.now)
+            s.handle(json.dumps({"type": "timesale", "symbol": "QQQ", "date": str(t), "last": "1", "size": "1", "bid": f"{px(i) - .01:.3f}", "ask": f"{px(i) + .01:.3f}"}), DAY, self.now)
             if i % 85 == 0:
                 asof = self.now + timedelta(seconds=0.2)
                 snap = {"asof": asof.isoformat(), "ref_price": 27700 + i / 50, "futures_map": {"factor": 1.009, "offset": 0.0}}
@@ -128,10 +179,26 @@ class Component(unittest.TestCase):
         p.parent.mkdir(parents=True)
         p.write_text(json.dumps({"bars": [[k, 0, 0, rows[0]["price"] + k / 10] for k in range(40)]}), encoding="utf-8")
         got = v.check(self.base, str(DAY))
-        self.assertEqual([(w, ok) for w, ok, _ in got], [("NQ price", True), ("NQ miss against its own bars", True)], got)
+        self.assertEqual([(w, ok) for w, ok, _ in got], [("NQ price from the calculation", True), ("NQ miss against its own bars", True)], got)
         f = self.base / lp.FOLDER / f"{DAY}.jsonl"
-        f.write_text("".join(json.dumps(dict(r, price=r["price"] + 3)) + "\n" for r in rows), encoding="utf-8")
+        f.write_text("".join(json.dumps(dict(r, calc=r["calc"] + 3)) + "\n" for r in rows), encoding="utf-8")
         self.assertFalse(v.check(self.base, str(DAY))[0][1])
+        # the same minutes from the futures' free bars, which come 11 minutes late
+        fut = [(OPEN.timestamp() + 60 * (k + 1), 40.0 * px(60 * (k + 1)) + (k % 3)) for k in range(40)]
+        p.write_text(json.dumps({"bars": [[k, 0, 0, x] for k, (_, x) in enumerate(fut)]}), encoding="utf-8")
+        f.unlink()
+        c.futures = lambda ix, now: [x for x in fut if x[0] <= now.timestamp() - 660]
+        mids = s.recent_mids("QQQ")
+        c.recent = lambda sym: [x for x in mids if x[0] <= self.now.timestamp()]
+        for i in range(0, 40):
+            self.now = OPEN + timedelta(minutes=i, seconds=0.9)
+            c.read_futures()
+            c.record(OPEN + timedelta(minutes=i))
+        got = {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
+        self.assertIs(got.get("NQ price from the futures' minutes"), True, v.check(self.base, str(DAY)))
+        f.write_text("".join(json.dumps(dict(r, price=r["price"] + 3)) + "\n" for r in c.rows(DAY, "NQ")), encoding="utf-8")
+        got = {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
+        self.assertIs(got["NQ price from the futures' minutes"], False)
 
     def test_never_on_github(self):
         from unittest import mock

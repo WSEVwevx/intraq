@@ -52,7 +52,7 @@ STREAM_URL = "wss://ws.tradier.com/v1/markets/events"
 PATH = "/markets/events"
 MARKETS = ("NDX", "SPX")
 OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "SPY": "SPX"}      # root: market
-RECENT_S = 1800                          # seconds of the ETFs' own prices kept in memory
+RECENT_S = 7200                          # seconds of the ETFs' own prices kept in memory
 LATE_S = 15                              # an ETF trade that took longer to come is no price of now (normally under 3 s)
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
@@ -304,7 +304,7 @@ class TradeStream:
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
 
     def recent_mids(self, symbol: str) -> list:
-        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the last half hour. The
+        """[(epoch s, middle of the bid and ask)] of an ETF's trades, one a second, oldest first, the newest RECENT_S of them. The
         time is this PC's when the trade came, the clock the calculations are stamped with: the PC ran up to 3 s ahead of
         Tradier in Dec 2026, and QQQ then stood for a moment that much later than the calculation it was set against."""
         return list(self.recent.get(symbol) or ())

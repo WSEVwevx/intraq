@@ -18,10 +18,16 @@ pull request on GitHub (WSEVwevx/intraq).
   last half hour, the price came from the next expiry and could be 3 ES or 11 NQ points off. (#373)
 - One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)
 
+- Cockpit chart: your zoom and position stay when the page refreshes. They were lost about once a minute. Zooming into the morning no
+  longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
+
 ### Added
 - Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
-  estimate: the price the options gave the latest calculation, moved by QQQ's or SPY's trades since. The bar on top of every
-  page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372)
+  estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes. The bar on top of every
+  page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372, #377)
+- Cockpit chart: in the cash session it now reaches the current minute. After the last free candle, about 10 minutes old, it draws estimated ones,
+  faded, made the same way as the live price. On 18 to 23 Dec that price was within 2.4 NQ and 0.4 ES points half the time and 8.9 and
+  1.8 in 95% (4,570 moments). When the free candles stop, as on 24 Dec at 11:58 PM ET, the chart goes on and the page names the gap. (#377)
 - With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
   month when the free minutes left are needed for the day sessions. (#368)
 - With this PC off, the cloud also saves every expiry past 45 days once a day, with the session's last capture. (#371)
