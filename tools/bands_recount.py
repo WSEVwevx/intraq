@@ -371,7 +371,7 @@ def newton(F, K, T, DF, v0, call, u):
     if NEWTON_FINAL_EVAL:
         p, d1 = b76(F, K, T, DF, v, call)
         vega = DF * F * npdf(d1) * np.sqrt(T)
-    with np.errstate(divide="ignore"):
+    with np.errstate(divide="ignore", over="ignore"):              # a vega next to nothing: refused by the limit, as it should be
         ok = (np.abs(p - u) <= 1e-9 * np.maximum(u, 1.0)) & (vega > 0) & (QUOTE_TOL / np.where(vega > 0, vega, 1) <= QUOTE_MAX_VOL_ERR)
     return np.where(ok, v, v0), ~ok
 
