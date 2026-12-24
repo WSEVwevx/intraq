@@ -27,7 +27,7 @@ SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) f
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
-                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide")]])
+                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
 
 def run(expr):
@@ -68,8 +68,10 @@ class LivePrice(unittest.TestCase):
                          ["28144", "7393.5", "28143.50"])
 
     def test_the_rest_is_drawn_again_only_when_the_price_changes_side(self):
-        k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}}, [{{p: 7400}}, {{p: 7350}}])'
-        self.assertEqual(run(f"[{k(7374)}, {k(7399)}, {k(7373)}, {k(7400)}, {k(7421)}, {k(7339)}]"), [3, 3, 2, 4, 5, 0])
+        k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, lv: {{CW: 7400, PW: 7350}}, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}})'
+        got = run(f"[{k(7375)}, {k(7378)}, {k(7372)}, {k(7401)}, {k(7399)}, {k(7421)}]")
+        self.assertEqual(got[0], got[1])                                          # nothing passed: only the price's text changes
+        self.assertEqual(len({got[1], got[2], got[3], got[4], got[5]}), 5)        # under zero gamma, over CW, near CW, over the range
 
     def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
         self.assertIn("...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key), ckLive(market)] : [])", CK)

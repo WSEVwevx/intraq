@@ -2036,7 +2036,7 @@ function alertEvents(x, prev){
     for(const [p0, ns] of Object.entries(byP)){
       const p = Number(p0), near = Math.abs(px.price - p) <= 0.05 * sg, crossed = was != null && (was - p) * (px.price - p) < 0;
       if(near || crossed) out.push({kind: "level", key: `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|${ns.join("+")}`,
-        title: `${m} ${near ? "at" : "through"} ${ns.map(n => AL_LEVELS[n]).join(" and ")} ${num(p, 0)}`, line: `Price ${num(px.price, 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
+        title: `${m} ${near ? "at" : "through"} ${ns.map(n => AL_LEVELS[n]).join(" and ")} ${num(p, 0)}`, line: `Price ${num(px.price, px.live ? 0 : 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
     }
   }
   const soon = (x.news || []).filter(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > x.now && Date.parse(e.time) - x.now <= 300e3);
@@ -4893,8 +4893,8 @@ function ckRangeHtml(k){
 }
 const CK_LIVE_TIP = Object.fromEntries([["NQ", "NDX", "QQQ"], ["ES", "SPX", "SPY"]].map(([m, i, e]) => [m, `The price ${i} options gave the latest calculation, in ${m} prices, moved by ${e}'s trades since. Seconds old; Data health says how far it was from ${m}'s own bars.`]));
 // between two drawings only the price's own texts and its mark on the map change (every 2 s): nothing else is drawn again,
-// unless the price is now on the other side of a level, zero gamma or the expected range's edge (ckSide)
-const ckSide = (k, rows) => { const em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length; };
+// unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
+const ckSide = k => { const rows = ckLadder(ckLevels(k.lv), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
 let ckSideWas = null;
 function ckTick(){
   if(document.hidden || !data) return;
@@ -4905,9 +4905,9 @@ function ckTick(){
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
-  if(ckSideWas !== ckSide(k, ckLadder(ckLevels(k.lv), k.price, k.sigma)) || !ckRoomNow) return renderCockpit();
+  const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true});
-  Object.assign(ckRoomNow, {price: k.price, t: k.priceT}); ckRoomFill();
+  if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
 }
 function ckRender(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
@@ -4931,7 +4931,7 @@ function ckRender(){
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
   let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, kept);
-  ckSideWas = k.price != null ? ckSide(k, rows) : null;
+  ckSideWas = k.price != null ? ckSide(k) : null;
   const every = rows;                                     // focus shows three rows, but the next level each way comes from all of them
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
