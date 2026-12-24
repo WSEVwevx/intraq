@@ -138,6 +138,28 @@ class FuturesImplied(unittest.TestCase):
         self.assertEqual(got["time"], datetime.fromtimestamp(self.T, timezone.utc))
         self.assertIn("1:38 AM ET", got["label"])
 
+    def test_the_levels_scale_gives_the_futures_price_back(self):
+        # 24 Dec 2026, 4:01 AM ET: the price was 28,182.50 / the ratio with 4 days of interest, but the levels were put on
+        # the futures scale with the close's ratio without it: 11.8 NQ points above the futures. Both must be one ratio.
+        from types import SimpleNamespace
+        from gexsys import pipeline
+        close, now = datetime(2026, 12, 23, 21, 0, tzinfo=timezone.utc), datetime(2026, 12, 24, 9, 1, tzinfo=timezone.utc)
+        mins = [int(close.timestamp()) - 60 * i for i in range(30)]
+        for src, market, s, ratio in (("NDX", "NQ", 27865.0, 1.010222), ("SPX", "ES", 7378.44, 1.008957)):
+            wave = {t: s + 0.001 * s * math.sin(t / 240) for t in mins}
+            index, fut = wave, {t: p * ratio for t, p in wave.items()} | {int(now.timestamp()) - 600: s * 1.0114}
+            cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source=src, market=market)
+            snap = SimpleNamespace(spot=s, spot_time=close, fetched_at=now)
+            with mock.patch.object(basis, "_yahoo_1m", side_effect=lambda sym, asof: index if sym.startswith("^") else fut):
+                fp, _, mode, sp, st = pipeline._futures_ref(cfg, snap, None)
+                implied = basis.futures_implied(src, s, now)
+            self.assertAlmostEqual(implied["price"] * fp / sp, s * 1.0114, places=6, msg=market)
+            self.assertIn("4 days of interest to Dec 24's session", mode)
+            self.assertEqual(st, close)                                    # the index price is still the close's, and says so
+            snap.fetched_at = close + timedelta(minutes=30)               # until 5:00 PM ET it is the close's own session
+            with mock.patch.object(basis, "_yahoo_1m", side_effect=lambda sym, asof: index if sym.startswith("^") else fut):
+                self.assertAlmostEqual(pipeline._futures_ref(cfg, snap, None)[0] / s, ratio, places=9)
+
     def test_held_when_it_cannot_be_trusted(self):
         why = lambda r: (self.assertNotIn("price", r), r["why"])[1]
         self.assertEqual(why(self.run_with({self.T - 1500: 26701.0})), "the newest NQZ26.CME bar is 1:13 AM ET, 35 minutes old")

@@ -9,7 +9,7 @@ from typing import Optional
 
 from . import clock as clk
 from . import engine as eng
-from . import regime, session_move, steady
+from . import marketcal, regime, session_move, steady
 from .alerts import AlertEngine
 from .config import MarketConfig
 from .export import pine_payload
@@ -27,9 +27,9 @@ from .storage import SnapshotStore
 log = logging.getLogger(__name__)
 
 
-def _carry(cfg: MarketConfig, s, st, note: str = "") -> Optional[tuple]:
+def _carry(cfg: MarketConfig, s, st, at, note: str = "") -> Optional[tuple]:
     from .basis import carry_fair_value
-    fv = carry_fair_value(cfg.market, cfg.source, s, st, cfg.futures_ref.get("rate"), cfg.futures_ref.get("div_yield"))
+    fv = carry_fair_value(cfg.market, cfg.source, s, at, cfg.futures_ref.get("rate"), cfg.futures_ref.get("div_yield"))
     if not fv:
         return None
     fp, code, r, q = fv
@@ -47,6 +47,10 @@ def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=No
     # no futures mapping at all on the Tradier path (fac=0 in the paste, 7 Dec 2026). The shown "as of" is unchanged.
     if mode in ("observed", "carry") and st is None and s:
         st = snap.fetched_at
+    # the session these levels are for: from 5:00 PM ET on the next one's, although the index price is still the close's.
+    # Looked up at the close, the premarket ratio lacked the interest between the two (24 Dec 2026, 4:01 AM ET: NQ levels
+    # 11.8 points above the futures their own price came from)
+    at = snap.fetched_at if st is None or marketcal.globex_date(snap.fetched_at) > marketcal.globex_date(st) else st
     if mode == "manual" and cfg.futures_ref.get("price"):
         t = cfg.futures_ref.get("time")
         return float(cfg.futures_ref["price"]), datetime.fromisoformat(t) if t else st, "manual", s, st
@@ -54,14 +58,14 @@ def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=No
         return s * float(cfg.futures_ref.get("factor", 1.0105)), st, "synthetic", s, st
     if mode == "observed" and s and st:
         from .basis import observed_basis
-        ob = observed_basis(cfg.source, st)
+        ob = observed_basis(cfg.source, at)
         if ob:
             return s * ob[0], st, ob[2], s, st
-        c = _carry(cfg, s, st, " - measured basis unavailable")
+        c = _carry(cfg, s, st, at, " - measured basis unavailable")
         if c:
             return c
     if mode == "carry" and s and st:
-        c = _carry(cfg, s, st)
+        c = _carry(cfg, s, st, at)
         if c:
             return c
     return None, None, "none", s, st
@@ -93,7 +97,6 @@ def _saved_map(m: dict) -> dict:
 def _forward_overnight(fwd: Optional[dict], asof: datetime) -> bool:
     """True when the reference is a parity forward from options trading outside the cash session (Cboe's GTH)."""
     import re
-    from . import marketcal
     # "SPXW 2026-12-14 parity forward", never "quoted price (no parity forward fitted)"
     return bool(fwd and fwd.get("options_live") and re.match(r"\S+ \d{4}-\d{2}-\d{2} parity forward", fwd.get("reference_source") or "")
                 and marketcal.session_state(asof) != "RTH")

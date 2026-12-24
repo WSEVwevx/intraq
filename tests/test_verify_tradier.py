@@ -292,7 +292,7 @@ class RulesAge(unittest.TestCase):
         self.assertNotIn("ALL MATCH", buf.getvalue())
 
     def test_the_cutoff_is_the_last_rule_change(self):
-        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 23, 22, 0, 0, tzinfo=UTC))      # the reference price's three rules of 24 Dec
+        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 24, 9, 45, 0, tzinfo=UTC))      # the night levels' scale, 24 Dec
 
     def test_a_failed_call_is_handled_as_the_app_handles_it(self):
         # 7 Dec 2026: Tradier's gateway answered 504 (an HTML page) for one chain call of two passes
