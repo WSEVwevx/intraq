@@ -119,6 +119,8 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - Charts: the VWAP line no longer draws a near-vertical spike from yesterday's last value to the new session's first one at
   6 PM ET. (#363)
+- NQ's overnight levels no longer fall back to the 4 PM close when Yahoo's 1-minute bars stop while its last price keeps
+  coming (23 Dec, 11:58 PM to after 12:30 AM ET): that last price is used, with its own time. (#362)
 - The "Recounted" check now runs day and night, not only in the cash session. The first evening it checked, the NQ recount
   itself was wrong: it priced the closed NDX options at the close, while the app prices their gamma where the futures are.
   With that fixed, the NQ and ES evening passes match. No level changes. (#361)

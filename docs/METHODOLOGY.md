@@ -111,7 +111,8 @@ close's chain at the index price the futures imply:
 
   P = F_fut / b_close
 
-F_fut is the newest 1-minute close of the levels' futures contract (Yahoo's bars of it, NQH27.CME from the 10 Dec 2026
+F_fut is the newest 1-minute close (when Yahoo's bars are over 20 minutes old, the last trade the same answer names, if
+that is newer: since 24 Dec 2026) of the levels' futures contract (Yahoo's bars of it, NQH27.CME from the 10 Dec 2026
 roll date, about 10 minutes behind, at or before the snapshot; section 11), and b_close is the measured futures / index
 basis of the last close, on the same bars. That is the same ratio the levels are mapped with, so the
 levels' futures price is the futures' own. Each IV stays solved at the close's quotes, on its own parity forward F.
@@ -120,7 +121,7 @@ scale (P²), the walls, the first-expiry tags and the heat bands. Zero gamma is 
 contracts, so it does not move with P.
 
 The levels stay held at the close in these cases:
-- the futures bar is over 20 minutes old;
+- the futures bar and the last trade are both over 20 minutes old;
 - the basis is unavailable;
 - P is more than 5% from the close (a bad print);
 - the futures are closed.
