@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Fixed
+- The 6:30 AM ET levels and paste: the new day's open interest arrives at Tradier just then, one expiry after another, and the calculation of
+  6:30:01 took part of it (24 Dec: NQ zero gamma 27,456, complete a minute later 27,496 in index points). A complete calculation now follows
+  within a minute and replaces the paste; before, the mix would have stood until 7:00. (#386)
 - Charts: a dropped connection to Yahoo is asked again before the continuous futures series stands in, which can be the other contract in a roll
   week (5 times from 19 to 24 Dec). (#385)
 - Data health: the nightly record of every option trade always read "partial". An S&P option's volume starts again at 8:15 PM ET, and the check

@@ -502,6 +502,36 @@ class Tiers(unittest.TestCase):
         self.p.fetch_snapshot("NDX", 45, True)
         self.assertEqual(sum("symbol=NDX&expiration=" in u and EXP not in u for u in self.f.urls[n:]), 14)
 
+    def test_new_open_interest_is_followed_by_whole_passes_until_none_changes(self):
+        """24 Dec 2026, 6:30:01 AM ET: 22 of 39 expiries came with the new day's open interest, 8 with the old, and that
+        mix would have stood until 7:00."""
+        self.t[0] = datetime(2026, 12, 7, 11, 0, 1, tzinfo=timezone.utc).timestamp()                   # 6:00:01 AM ET
+        oi = {EXP: 100, FAR: 100}
+        real = self.p._contract
+        self.p._contract = lambda o, sym, mult: (c := real(o, sym, mult)) and c.but(open_interest=float(oi[o["expiration_date"]]))
+        far = lambda: self.count(f"symbol=NDX&expiration={FAR}")
+        def go(s):
+            self.t[0] += s
+            snap = self.p.fetch_snapshot("NDX", 45, True)
+            now = datetime.fromtimestamp(self.t[0], timezone.utc)
+            return self.p.oi_coming, self.p.refresh_s(now), any("open interest changed" in w for w in snap.warnings), far()
+        self.assertEqual(go(0), (False, None, False, 1))                       # nothing to compare with yet
+        oi[EXP] = 140                                                          # 6:30: the near expiry is new, the later one is not
+        self.assertEqual(go(1800), (True, tradier.OI_AGAIN_S, True, 2))
+        oi[FAR] = 150
+        self.assertEqual(go(60), (True, tradier.OI_AGAIN_S, True, 3))          # the later one too, though its batch is a minute old
+        self.assertEqual(go(60), (False, None, False, 4))                      # all whole now: back to the usual cadence
+        self.assertEqual(go(60), (False, None, False, 4))
+        self.assertTrue(tradier.WithFallback(SimpleNamespace(oi_coming=True), SimpleNamespace()).oi_coming)
+
+    def test_open_interest_never_changes_the_cadence_of_the_session(self):
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.p._oi = {k: {s: 1.0 for s in v} for k, v in self.p._oi.items()}
+        self.t[0] += 60
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.assertFalse(self.p.oi_coming)
+        self.assertEqual(self.p.refresh_s(NOW), tradier.TIER_RTH_S)
+
     def test_the_expirations_list_is_asked_again_the_next_day(self):
         self.p.fetch_snapshot("NDX", 45, True)
         self.t[0] += 86400
