@@ -232,6 +232,7 @@ All append-only: never rewrite them.
 | `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
+| `tools/run_tests.py` | the whole suite with its files side by side (GitHub's `tests` check), or only the files named: `python tools/run_tests.py cockpit level_map` |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
@@ -265,7 +266,7 @@ All append-only: never rewrite them.
 | `.claude/launch.json` | the local preview (`gexpro`, http://127.0.0.1:8765) |
 
 ## Tests (`tests/`)
-`python -m unittest discover -s tests`. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
+`python tools/run_tests.py`, or `python -m unittest discover -s tests` for one process. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
 (`contract`, `chain`), `tests/browser.py` (a real Chrome or Edge), `tests/replay_fixture.py` (a made-up day for replay mode) and
 `tests/page_look.py` (what each page must show; `python -m tests.page_look` writes its list again). Fixtures: `tests/fixtures/`, `tests/data/`. Tests never touch the network: hosted fetches
 raise under unittest (`gexsys/hosted.py` `offline_in_tests`).

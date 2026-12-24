@@ -89,8 +89,8 @@ When goals pull against each other: correct, then current, then clear, then fast
   dashboard from it, and other sessions share it.
 - **Spend time and usage only where the change needs it.** Pick the smallest check that would catch the mistake, run it
   once, and don't repeat a check that passed unless that code changed since.
-  - Every change: the test files that cover it, and pyflakes on changed Python. GitHub runs the whole suite on the PR
-    and that is the gate before a merge, so don't also run it here.
+  - Every change: the test files that cover it (`python tools/run_tests.py cockpit level_map`) and pyflakes on changed
+    Python. GitHub runs the whole suite on the PR and that is the gate before a merge, so don't also run it here.
   - The whole suite here, `/code-review`, `python tools/check.py` (or `--only=` the parts touched) and the `verifier`:
     only when a number, formula, data source, capture, grading or shared engine code changes.
   - Page changes: one look at the changed page. All sizes, both markets and both themes only when layout or colours change.

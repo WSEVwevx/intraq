@@ -84,7 +84,7 @@ pip install -r requirements.txt
 ```
 
 ```bash
-python -m unittest discover -s tests -t .
+python tools/run_tests.py
 ```
 
 Every check at once (tests, lint, pricing, independent math, live audit, hosted data; `--quick` skips the live ones):
