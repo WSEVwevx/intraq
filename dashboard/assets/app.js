@@ -2672,7 +2672,7 @@ function qtK(key, label, val, meta, tone){
   quantPrev[key] = val;
   return `<div class="qt-k"><div class="qt-lab">${esc(label)}</div><div class="qt-big${tone ? " " + tone : ""}${fresh ? " qt-new" : ""}">${val}</div><div class="qt-meta">${meta}</div></div>`;
 }
-const QT_SRC = {cboe: "Cboe chain", tradier: "Tradier chain", occ: "OCC estimate"};      // the plan's source, as the Alpha Ledger names it
+const QT_SRC = {tradier: "Tradier chain", occ: "OCC estimate"};      // the plan's source, as the Alpha Ledger names it
 const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
 const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
 function qtOdds(O){
