@@ -61,6 +61,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - Bias: the direction lean no longer flips back and forth in the session. A new one counts once it has lasted 15 minutes, as a wall
   does; the score stays live and the card says what it points to meanwhile. NQ on 23 Dec: 49 changes, now 2. The 9:30 plan
   that is graded is unchanged. (#389)
+- What changed (Cockpit and Levels): a level that goes back and forth between the same two places is one line, at its newest move,
+  with how often and since when ("5× since 10:54 AM"). By 11:55 AM ET on 24 Dec, ES 69 lines, now 42. (#389)
 
 ### Added
 - Briefs: on a half day the first side note is the early close, with its time. (#389)

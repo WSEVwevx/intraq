@@ -28,6 +28,21 @@ class WhyText(unittest.TestCase):
                          f"console.log(JSON.stringify({json.dumps(changes)}.map(whyText)));"])
         return json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
 
+    def test_a_level_going_back_and_forth_is_one_line(self):
+        row = lambda m, what, a, b: {"t": f"2026-12-24T16:{m:02d}:01+00:00", "what": what, "frm": a, "to": b, "why": {"at": m}}
+        ch = [row(1, "PW", 7462.0, 7059.0), row(5, "PW", 7059.25, 7462.25), row(6, "CW", 7512.0, 7492.0),
+              row(9, "PW", 7462.5, 7058.75), row(12, "PW", 7058.75, 7411.0), row(20, "PW", 7411.0, 7058.75),
+              row(21, "regime", "POSITIVE", "NEGATIVE"), row(30, "regime", "NEGATIVE", "POSITIVE"), row(31, "CW", 7492.0, 7482.0)]
+        src = "\n".join([cut(r"\nfunction chgFold\(ch\)\{\n.*?\n\}\n"), f"console.log(JSON.stringify(chgFold({json.dumps(ch[::-1])})));"])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([(c["t"][14:16], c["what"], c["frm"], c["to"], c["n"], c["first"][14:16], c["why"]["at"]) for c in got],
+                         [("31", "CW", 7492.0, 7482.0, 1, "31", 31),                 # on to a third strike: its own line
+                          ("30", "regime", "NEGATIVE", "POSITIVE", 2, "21", 30),
+                          ("20", "PW", 7411.0, 7058.75, 2, "12", 20),
+                          ("09", "PW", 7462.5, 7058.75, 3, "01", 9),                 # the newest move and its own split
+                          ("06", "CW", 7512.0, 7492.0, 1, "06", 6)])
+        self.assertEqual(sum(c["n"] for c in got), len(ch))                          # no move is lost
+
     def test_a_wall_moved_by_the_etf_conversion(self):
         part = lambda b, a, oi, pr, etf, iv: dict(before=b, after=a, oi=oi, price=pr, etf=etf, iv_time=iv)
         c = {"what": "CW", "frm": 27925, "to": 27920, "why": {"kind": "strike", "measure": "call", "px": [27300.0, 27312.4],
