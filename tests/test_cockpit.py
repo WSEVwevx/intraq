@@ -240,6 +240,15 @@ class RoomToTheNextLevel(unittest.TestCase):
             self.assertTrue(got is None if want is None else got.endswith(want), got)
         self.assertIn('ph.early && ph.key !== "post"', CK)
 
+    def test_no_distance_to_a_level_is_shown(self):
+        # owner, 24 Dec 2026: "i dont ever really give a shit about the stats of how close the levels are since they arent
+        # live": the price is delayed. The banner, the ladder and mission control name levels by price
+        shown = "".join(JS[JS.index(a):JS.index(a) + n] for a, n in (("function ckMission(", 2600), ("function ckRoomHtml(", 3600)))
+        shown += JS[JS.index("function ckRender("):JS.index('$("ckLadSub").classList')]
+        self.assertNotRegex(shown, r"ckSg\([a-z.]*(pts|sig)\b|points away|\} pts")
+        self.assertNotIn("ck-ring", JS)
+        self.assertIn('${m.t ? ` · ${tmET(m.t)}` : ""}', JS)                                        # the map's price says when it is from
+
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
         self.assertIn("\n  ckRoomFill();\n", CK)

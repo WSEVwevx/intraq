@@ -1036,7 +1036,6 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-row.dim .ck-p,.ck-row.dim .ck-n,.ck-row.dim .ck-n b{color:var(--ink3)}
 .ck-row.broken .ck-p,.ck-row.broken .ck-n,.ck-row.broken .ck-n b{text-decoration:line-through;color:var(--ink3)}
 .ck-px .ck-n{font-weight:600;color:var(--ink)}.ck-px .ck-p{font-size:var(--fs-lg)}
-.ck-ring{width:18px;height:18px}.ck-ring circle{fill:none;stroke-width:3}.ck-ring .trk{stroke:var(--line3)}.ck-ring .fil{stroke:var(--ink);transform:rotate(-90deg);transform-origin:center}
 .ck-gap{display:block;height:3px;margin:0 var(--sp-2);border-radius:999px;background:var(--line)}
 .ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}
 .ck-gap.neg.g1{background:color-mix(in srgb,var(--neg) 20%,transparent)}.ck-gap.neg.g2{background:color-mix(in srgb,var(--neg) 40%,transparent)}.ck-gap.neg.g3,.ck-gap.neg.g4{background:color-mix(in srgb,var(--neg) 65%,transparent)}

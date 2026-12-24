@@ -37,8 +37,11 @@ pull request on GitHub (WSEVwevx/intraq).
   data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
 
 ### Changed
+- Cockpit: no more "points away" and σ distances to levels, in the banner, the ladder and mission control: the price they were
+  measured from is delayed. The next level each way and zero gamma now lead with their own price, and the price on the map and
+  in the ladder carries its time. (#PR)
 - Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
-  their place: the next level below and above, how many points away each is and the one after it, with a price map of today
+  their place: the next level below and above and the one after it, with a price map of today
   between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
 - Cockpit: the Session readout says when today's session closes early, and at what time. (#363)
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
