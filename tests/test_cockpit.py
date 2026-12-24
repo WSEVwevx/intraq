@@ -26,7 +26,8 @@ def piece(start, end="\n}"):
 SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
-                   next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};")])
+                   next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
+                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide")]])
 
 
 def run(expr):
@@ -47,6 +48,34 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
         self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma)", CK)
         self.assertIn("ckLadder(ckLevels(k.lv), k.price, k.sigma, kept)", CK)
         self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class LivePrice(unittest.TestCase):
+    """The price between two calculations (gexpro/live_price.py) is the one shown while it is there, and never when it is not."""
+    HAVE = '(livePx = {NQ: {price: 28143.62, t: Date.now() / 1000 - 1}, ES: {price: null, why: "x"}}, livePxT = Date.now() - AGE, X)'
+
+    def test_it_is_the_newest_while_the_app_answers(self):
+        pick = 'ckNewest([{price: 28100, t: Date.now() - 30000}, ckLive("NQ")])'
+        self.assertEqual(run(self.HAVE.replace("AGE", "3000").replace("X)", pick + ")"))["price"], 28143.62)
+        self.assertEqual(run(self.HAVE.replace("AGE", "21000").replace("X)", pick + ")"))["price"], 28100)      # the app stopped answering
+        self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
+        self.assertIsNone(run('ckLive("NQ")'))
+
+    def test_an_estimate_shows_no_false_decimals(self):
+        num = "globalThis.num = (x, d) => x.toFixed(d), "
+        self.assertEqual(run(f'({num}[ckPxTxt("NQ", {{price: 28143.62, live: true}}), ckPxTxt("ES", {{price: 7393.47, live: true}}), ckPxTxt("NQ", {{price: 28143.5}})])'),
+                         ["28144", "7393.5", "28143.50"])
+
+    def test_the_rest_is_drawn_again_only_when_the_price_changes_side(self):
+        k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}}, [{{p: 7400}}, {{p: 7350}}])'
+        self.assertEqual(run(f"[{k(7374)}, {k(7399)}, {k(7373)}, {k(7400)}, {k(7421)}, {k(7339)}]"), [3, 3, 2, 4, 5, 0])
+
+    def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
+        self.assertIn("...(ckReplay == null ? [ckQuote(market), r && ckPassPrice(r, ph.key), ckLive(market)] : [])", CK)
+        self.assertEqual(JS.count("ckNewest([ckLive("), 2)                       # mission control and the level alerts
+        self.assertIn('if(page !== "cockpit" || ckReplay != null) return;', CK)
+        self.assertIn('${q ? ckPxTxt(w.market, q) : num(ref)}', JS)             # and in the bar on top of every page
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

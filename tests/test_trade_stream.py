@@ -254,10 +254,12 @@ class Stream(Base):
                 if h["path"] == ts.PATH + "/shares" for x in b.decode().splitlines()]
         self.assertEqual([r["event"]["last"] for r in rows], ["730.05", "730.10"])       # the last of each finished second
         self.assertEqual(rows[1]["received"], int(at("10:00:02").timestamp() * 1000))    # when it came, for its delay
+        self.assertEqual([(round(t - 1797950000, 1), m) for t, m in s.recent_mids("SPY")], [(0.9, 730.0), (1.1, 730.0), (3.0, 730.0)])
+        self.assertEqual(s.recent_mids("IWM"), [])
         self.assertEqual(self.lines("SPX"), [opt])
         day = s.state["days"]["2026-12-22"]
         self.assertEqual((day["trades"], day["volume"], day["shares"]), (1, {"SPX": {"buy": 3}}, {"SPY": 2}))
-        self.assertIn("for the live-price test: SPY 2", s.row(self.clock_now())["detail"])
+        self.assertIn("for the live futures price: SPY 2", s.row(self.clock_now())["detail"])
 
     def test_the_etfs_seconds_wait_too_when_the_disk_refuses(self):
         s = self.make([])

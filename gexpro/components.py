@@ -41,6 +41,7 @@ from .passcheck import PassCheck
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
+from .live_price import LivePrice
 from .trade_stream import TradeStream
 from .page_errors import PageErrors
 from .flow_study import FlowStudy
@@ -129,7 +130,10 @@ def default_components(gex_configs) -> list:
     # every expiry past the levels' 45 days, saved about hourly in the session; no level reads them (owner, 22 Dec 2026)
     far = [FarChain(tradier_root(gex.configs), {c.source: c.engine.max_dte for c in gex.configs})] if tradier_series_on() else []
     # every option trade near the money with its own bid and ask, live; no level reads them yet (owner, 22 Dec 2026)
-    far += [TradeStream(tradier_root(gex.configs))] if tradier_series_on() else []
+    if tradier_series_on():
+        far.append(TradeStream(tradier_root(gex.configs)))
+        # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
+        far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
