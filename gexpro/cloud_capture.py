@@ -27,9 +27,11 @@ How it runs:
      Each pull scans back to the day before its last good pull, however long the PC was off.
 
 Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
-the close (grading and history). About 28 a day. Each capture asks both markets at once on one limiter: 115 calls a
-minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC may be passing too; the job then
-fits in a billed minute (owner, STOP 1, 14 Dec 2026: "Budget" approved, about 1,240 minutes a month at 100% PC off).
+the close (grading and history), about 28 a day; ES alone every 30 minutes overnight, 6 PM to 9 AM ET, while the
+month's free minutes still cover every day capture left in it (night_affordable). Each capture asks both markets at once on one limiter: 115 calls a
+minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC may be passing too; a day
+capture took 68 to 90 seconds in Dec 2026, 2 billed minutes: about 1,300 a month at 100% PC off, of 2,000 free (owner,
+STOP 1, 14 Dec 2026: "Budget" approved).
 None runs while the PC captures, except the seal.
 """
 from __future__ import annotations
@@ -81,8 +83,12 @@ RELEASES = 200                         # releases listed per pull: about 8 month
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
 # Overnight ES every 30 minutes (owner, STOP 1, 14 Dec 2026: "Add ES Tradier every 30 min", 6 PM-9 AM ET, in this
-# private repo), switched on only once the 1-minute captures are proven on real runs: until then no night slot exists.
-OVERNIGHT_ES = False
+# private repo), on since 24 Dec 2026 ("cloud capture data at all times"). The day's captures take 68 to 90 seconds, so
+# each bills 2 minutes: a night capture is started only when the month's free minutes still cover every day capture
+# left in the month (night_affordable). The night gives way, never the session.
+OVERNIGHT_ES = True
+DAY_BILLED, NIGHT_BILLED = 2, 2        # billed minutes a capture may take (a night one asks ES only: 1 or 2)
+MINUTES_SPARE = 100                    # kept free for reruns and the repo's other jobs
 NIGHT_CONFIGS = ("configs/free_es.json",)
 NIGHT_FROM, NIGHT_UNTIL = time_of_day(18, 0), time_of_day(9, 0)   # the owner's window, ET; marketcal says if ES trades
 NIGHT_EVERY = timedelta(minutes=30)
@@ -172,20 +178,44 @@ def cover_s(state: str) -> int:
     return int(every + MARGIN_S)
 
 
-def next_slot(now: datetime) -> datetime:
-    """The first capture time more than 30 seconds after now (within the next two weeks)."""
+def next_slot(now: datetime, night: bool = True) -> datetime:
+    """The first capture time more than 30 seconds after now (within the next two weeks); night=False: the first one
+    that is not an overnight capture."""
     d0 = now.astimezone(marketcal.NY).date()
     for i in range(15):
-        for t in sorted(set(night_slots(d0 + timedelta(days=i)) + slots(d0 + timedelta(days=i)))):
+        d = d0 + timedelta(days=i)
+        for t in sorted(set((night_slots(d) if night else []) + slots(d))):
             if t > now + timedelta(seconds=30):
                 return t
     raise RuntimeError("no capture time in the next two weeks")
 
 
-def trigger_plan(now: datetime, max_wait_s: int = 3300) -> tuple[int, Optional[int]]:
+def night_affordable(now: datetime, used: int) -> bool:
+    """One more overnight capture leaves enough of the month's free minutes for every day capture still to come in
+    this UTC month (as if the PC stayed off throughout), plus MINUTES_SPARE. used: minutes billed so far this month."""
+    d, left = now.astimezone(marketcal.NY).date(), 0
+    while (d.year, d.month) == (now.year, now.month) or d <= now.date():
+        left += sum(1 for t in slots(d) if t > now and (t.year, t.month) == (now.year, now.month))
+        d += timedelta(days=1)
+    return used + NIGHT_BILLED + left * DAY_BILLED + MINUTES_SPARE <= MINUTES_FREE
+
+
+def trigger_plan(now: datetime, max_wait_s: int = 3300,
+                 used: Optional[Callable[[], int]] = None) -> tuple[int, Optional[int]]:
     """(seconds to wait, the slot to start then as unix seconds, or None when the next slot is further than
-    max_wait_s: the chain then just waits and starts its next link)."""
-    t = next_slot(now)
+    max_wait_s: the chain then just waits and starts its next link). used() gives the month's billed minutes, asked
+    only when the next slot is an overnight one; when it is missing or fails, or the minutes are needed for the day's
+    captures, the overnight slot is passed over."""
+    t, day = next_slot(now), next_slot(now, night=False)
+    if t != day:
+        try:
+            ok = used is not None and night_affordable(now, used())
+            why = "the month's free minutes are kept for the day's captures"
+        except (RuntimeError, ValueError, KeyError) as e:
+            ok, why = False, f"the month's minutes could not be read ({str(e)[:120]})"
+        if not ok:
+            log.warning("overnight capture passed over: %s", why)
+            t = day
     wait = (t - now).total_seconds()
     return (max(0, math.ceil(wait)), int(t.timestamp())) if wait <= max_wait_s else (max_wait_s, None)
 
@@ -443,6 +473,24 @@ def _ran(r: dict) -> bool:
     costs nothing; a failure ran, even one Tradier refused in 12 seconds (12 Dec 2026: 83 such failures were left out
     of the month's count and its minutes by a 20-second rule)."""
     return r.get("conclusion") in ("success", "failure") and bool(r.get("startedAt")) and bool(r.get("updatedAt"))
+
+
+def list_runs(gh: Gh) -> list:
+    """The private repo's capture runs from GitHub's list, newest first."""
+    out = gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", "1000", "--json",
+                  "createdAt,startedAt,updatedAt,conclusion,status"])
+    return sorted(json.loads(out or "[]"), key=lambda r: str(r.get("createdAt", "")), reverse=True)
+
+
+def billed(runs: list, month: str) -> int:
+    """Minutes billed in a month ("2026-12"): each job that ran, rounded up to a whole minute as GitHub bills."""
+    return sum(max(1, math.ceil(_secs_run(r) / 60)) for r in runs
+               if str(r.get("createdAt", "")).startswith(month) and _ran(r))
+
+
+def minutes_used(now: datetime, gh: Optional[Gh] = None) -> int:
+    """The billed minutes of this month's capture runs."""
+    return billed(list_runs(gh or Gh()), now.strftime("%Y-%m"))
 
 
 def _secs(stem: str) -> int:
@@ -707,15 +755,12 @@ class CloudCapture:
         minutes (each job that ran rounded up to a whole minute, as GitHub bills; from the runs' start and end times).
         Over every run listed: how many of the newest ones that ran failed in a row (skipped runs passed over) and
         since when, and whether one is still queued or running."""
-        out = self.gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", "500", "--json",
-                           "createdAt,startedAt,updatedAt,conclusion,status"])
-        every = sorted(json.loads(out or "[]"), key=lambda r: str(r.get("createdAt", "")), reverse=True)
+        every = list_runs(self.gh)
         month = now.strftime("%Y-%m")
         runs = [r for r in every if str(r.get("createdAt", "")).startswith(month)]
-        mins = ran = failed = 0
+        mins, ran, failed = billed(runs, month), 0, 0
         for r in runs:
             if _ran(r):
-                mins += max(1, math.ceil(_secs_run(r) / 60))       # GitHub bills each job at least a minute
                 ran += r.get("conclusion") == "success"
                 failed += r.get("conclusion") == "failure"
         streak, since = 0, None
@@ -805,7 +850,8 @@ class CloudCapture:
                  f"{marketcal.clock(datetime.fromtimestamp(until, timezone.utc))} ET; the seal 10 minutes before the "
                  f"open runs anyway)"
                  if isinstance(until, int) and until > now.timestamp() else
-                 "this PC is not capturing now: the cloud captures every 15 minutes in the session")
+                 "this PC is not capturing now: the cloud captures every 15 minutes in the session"
+                 + (", ES every 30 minutes overnight" if OVERNIGHT_ES else ""))
         detail = (f"{cover}. {n} cloud capture{'' if n == 1 else 's'} brought in"
                   + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'}"
                      + (f" and {runs['failed']} failed run{'' if runs['failed'] == 1 else 's'}" if runs.get("failed") else "")
@@ -820,9 +866,8 @@ class CloudCapture:
                   + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
                     f"session and 20 minutes after the close, and grades the Tradier record an hour after the close, "
                     f"in the private repo {REPO}; the PC's own captures and grades always win. "
-                  + ("ES also every 30 minutes overnight (6 PM to 9 AM ET)." if OVERNIGHT_ES else
-                     "Overnight ES every 30 minutes is built and not switched on yet: it starts once the cloud's "
-                     "1-minute captures are proven on real runs."))
+                  + ("ES also every 30 minutes overnight (6 PM to 9 AM ET), while the month's free minutes still cover "
+                     "every session." if OVERNIGHT_ES else "Overnight ES is switched off."))
         streak = runs.get("failed_in_a_row") or 0
         failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
                               + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")

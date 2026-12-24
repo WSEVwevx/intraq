@@ -50,7 +50,7 @@ class Slots(unittest.TestCase):
         self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 30)), et(2026, 12, 8, 9, 45))     # never the one now
         self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 29, )), et(2026, 12, 8, 9, 30))
         self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 0)), et(2026, 12, 11, 17, 5))   # Friday's grade
-        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 10)), et(2026, 12, 14, 9, 20))  # Friday -> Monday
+        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 10), night=False), et(2026, 12, 14, 9, 20))  # Friday -> Monday
         self.assertEqual(cc.trigger_plan(et(2026, 12, 8, 9, 40)), (300, int(et(2026, 12, 8, 9, 45).timestamp())))
         self.assertEqual(cc.trigger_plan(et(2026, 12, 11, 17, 10)), (3300, None))          # far away: wait, next link
 

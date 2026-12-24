@@ -1,6 +1,6 @@
 # Starts the PRIVATE repo's Tradier capture at each capture time (gexpro/cloud_capture.py slots(): 10 minutes before
-# the open, every 15 minutes in the session, 20 minutes after the close; all from marketcal). It only dispatches: no
-# key, no data. The capture skips itself while the owner's PC captures (its PC_ACTIVE_UNTIL heartbeat).
+# the open, every 15 minutes in the session, 20 minutes after the close, ES every 30 minutes overnight while the
+# month's free minutes allow; all from marketcal). It only dispatches and reads the list of runs: no key, no data. The capture skips itself while the owner's PC captures (its PC_ACTIVE_UNTIL heartbeat).
 # GitHub's schedule is not reliable here (cloud.yml: 1 scheduled run of about 70), so, like cloud.yml, each run waits
 # for the next capture time (at most 55 minutes), starts it, then starts the next run. The hourly cron only restarts
 # the chain if it ever stops; overlapping chains collapse (concurrency: one running, one waiting).
