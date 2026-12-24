@@ -9,8 +9,10 @@ For every minute the app recorded in live_price/{day}.jsonl (newest day by defau
   2. the calculation's own futures price, from its saved snapshot: ref_price x the mapping's factor + offset;
   3. price = 2 x ETF then / ETF at the calculation, against the recorded one;
   4. the day's miss against the futures' saved 1-minute closes, against what Data health says.
-The app may have used an earlier trade of the same second than the one saved, so a row may differ by what an ETF moves in a
-second. Tolerances, fixed on 24 Dec 2026 before any session was recorded: half the rows within 0.5 NQ / 0.15 ES points, 99%
+The app may have used an earlier trade of the same second than the one saved, or the one before it when the saved one came
+after the calculation; the files cannot tell. So at 99% a row counts with the nearer of the two (24 Dec 2026, the first
+session: 4 of 206 NQ minutes were 5.2 to 6.6 points apart only because of a trade up to 0.9 s after the app's moment); the
+median counts the second's saved trade alone. Tolerances, fixed on 24 Dec 2026 before any session was recorded: half the rows within 0.5 NQ / 0.15 ES points, 99%
 within 5 / 1.25, at least 95% of the rows recountable; the day's median and 95% miss within 0.05 points of the app's.
 Prints no price: only counts and differences. Exit 1 on a mismatch; a day without a record is a skip."""
 from __future__ import annotations
@@ -59,6 +61,12 @@ def then(series: list, t: float):
     return series[i - 1][1] if i and t - series[i - 1][0] <= 11 else None
 
 
+def either(series: list, t: float) -> list:
+    """The trades the app can have had at t: the second's saved one (its last, maybe after t) and the newest from before it."""
+    i, j, one = bisect_right(series, (int(t) + 1, 0.0)), bisect_right(series, (float(int(t)), 0.0)), then(series, t)
+    return [] if one is None else [one] + ([series[j - 1][1]] if 0 < j < i and t - series[j - 1][0] <= 11 else [])
+
+
 def bases(folder: Path) -> dict:
     out = {}
     for f in folder.glob("*.json") if folder.is_dir() else []:
@@ -100,19 +108,20 @@ def check(base: Path, day: str) -> list:
         b, first = {}, next((r["base_t"] for r in mine if r.get("base_t")), None)
         for u in {ymd} | ({f"{datetime.fromtimestamp(first, timezone.utc):%Y%m%d}"} if first else set()):
             b.update(bases(base / "snapshots" / f"{m}-TRADIER" / u))
-        def say(name, rows_, diffs, note=""):
-            n = len(diffs)
-            ok = n >= 0.95 * len(rows_) and n > 0 and q(diffs, 0.5) <= half and q(diffs, 0.99) <= most
+        def say(name, rows_, diffs, note=""):                          # diffs: (with the second's saved trade, with the nearer)
+            n, mid, far = len(diffs), [x for x, _ in diffs], [x for _, x in diffs]
+            ok = n >= 0.95 * len(rows_) and n > 0 and q(mid, 0.5) <= half and q(far, 0.99) <= most
             out.append((name, ok, f"{n} of {len(rows_)} minutes recounted" + (
-                f", apart by {q(diffs, 0.5):.2f} points at the median and {q(diffs, 0.99):.2f} at 99%" if n else "") + note))
+                f", apart by {q(mid, 0.5):.2f} points at the median and {q(far, 0.99):.2f} at 99%" if n else "") + note))
 
         # the calculation's own price, moved by the ETF ("calc"; all a row had before 24 Dec 2026)
         calc = [r for r in mine if r.get("calc", r["price"]) and r.get("base_t")]
         diffs = []
         for r in calc:
-            p0, e1, e0 = b.get(round(r["base_t"], 3)), then(series, r["t"]), then(series, r["base_t"])
+            p0, e1, e0 = b.get(round(r["base_t"], 3)), either(series, r["t"]), either(series, r["base_t"])
             if p0 and e1 and e0:
-                diffs.append(abs(p0 * e1 / e0 - r.get("calc", r["price"])))
+                off = [abs(p0 * x / y - r.get("calc", r["price"])) for x in e1 for y in e0]
+                diffs.append((off[0], min(off)))
         if calc:
             say(f"{m} price from the calculation", calc, diffs)
         f = base / "trackrecord-tradier" / "minutes" / f"{day}_{m}.json"
@@ -125,10 +134,11 @@ def check(base: Path, day: str) -> list:
             if r.get("way") != "bars" or r["k_to"] < opened + 11 * 60 or not any(r["k_to"] - 90 <= t <= r["k_to"] for t in ratio):
                 continue
             way.append(r)
-            ks, e1 = sorted((t, k) for t, k in ratio.items() if t <= r["k_to"] + 1)[-10:], then(series, r["t"])
+            ks, e1 = sorted((t, k) for t, k in ratio.items() if t <= r["k_to"] + 1)[-10:], either(series, r["t"])
             mid = sorted(k for _, k in ks)
             if len(mid) == 10 and e1:
-                diffs.append(abs(0.5 * (mid[4] + mid[5]) * e1 - r["price"]))
+                off = [abs(0.5 * (mid[4] + mid[5]) * x - r["price"]) for x in e1]
+                diffs.append((off[0], min(off)))
         if way:
             say(f"{m} price from the futures' minutes", way, diffs)
         if not ends:
