@@ -4530,11 +4530,21 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
 // the price between two calculations, seconds old (gexpro/live_price.py, this PC only, the cash session only): that
 // calculation's own price moved by QQQ (NQ) or SPY (ES) since. An estimate, so it is shown without the last decimals
-let livePx = {}, livePxT = 0, livePxNext = 0;                // no answer: asked again after 30 s, not every 2
+let livePx = {}, livePxT = 0, livePxNext = 0, calcSeen = {}; // no answer: asked again after 30 s, not every 2
 async function loadLivePx(){
   if(STATIC || !data || !["pre", "rth"].includes(ckPhase(Date.now(), data.calendar, null).key)){ livePx = {}; return; }
   if(Date.now() < livePxNext) return;
   try { livePx = (await okJson(await fetchFresh("/api/live-price"))).markets || {}; livePxT = Date.now(); } catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
+  if(calcNew()) load();
+}
+// a calculation newer than the levels on screen: they are read at once, not at the next look every 20 s. Once for each
+function calcNew(){
+  let found = false;
+  for(const [m, x] of Object.entries(livePx)){
+    const w = data.workers.find(w => w.market === m && w.result);
+    if(w && x.calc_at && x.calc_at !== calcSeen[m] && Date.parse(x.calc_at) > Date.parse(w.result.summary.asof)){ calcSeen[m] = x.calc_at; found = true; }
+  }
+  return found;
 }
 const CK_LIVE_MS = 20000;                                    // no answer for this long: the newest of the others is shown again
 const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: x.price, t: x.t * 1000, pass: true, live: true, src: "live estimate"} : null; };

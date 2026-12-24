@@ -62,6 +62,15 @@ class LivePrice(unittest.TestCase):
         self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
         self.assertIsNone(run('ckLive("NQ")'))
 
+    def test_a_newer_calculation_is_read_at_once_and_only_once(self):
+        js = """let calcSeen = {}, livePx = {NQ: {calc_at: "2026-12-24T15:01:02.123456+00:00"}, ES: {calc_at: null}};
+          const at = t => ({market: "NQ", result: {summary: {asof: t}}}), data = {workers: [at("2026-12-24T15:00:02.5+00:00"), {market: "ES", result: null}]};
+          """ + piece("function calcNew(") + """
+          const a = [calcNew(), calcNew()]; livePx.NQ.calc_at = "2026-12-24T15:02:02+00:00"; a.push(calcNew()); calcSeen = {};
+          data.workers[0] = at("2026-12-24T15:02:02+00:00"); a.push(calcNew()); console.log(JSON.stringify(a));"""
+        self.assertEqual(json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout), [True, False, True, False])
+        self.assertIn("if(calcNew()) load();", JS)
+
     def test_estimated_candles_follow_the_last_real_one(self):
         # the free candles end about 10 minutes ago; on 24 Dec 2026 they had stopped at 11:58 PM ET
         src = piece("const ckEst = ", "); };") + "\n" + piece("function ckHole(") + """

@@ -195,7 +195,7 @@ class LivePrice:
             if k == f"{m}-TRADIER" and m in ETF:
                 recent, sc = self.recent(ETF[m]), self.scales.get(m)
                 got = price(w.result, recent, now, sc)
-                out[m] = dict(got, etf=ETF[m])
+                out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
                 if got.get("way") == "bars":
                     out[m]["candles"] = candles(recent, sc["k"])
                 self.why[m] = got.get("why")
