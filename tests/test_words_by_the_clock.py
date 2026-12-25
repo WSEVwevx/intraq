@@ -66,7 +66,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('rt ? (slow || down ? "not updating" : "real-time")', JS)
 
     def test_the_day_a_number_is_for(self):
-        self.assertIn('Priced in ${moveDay === "today" ? "today" : "for " + esc(moveDay)}', JS)
+        self.assertIn('Priced in ${ownMove ? "for its session" : moveDay === "today" ? "today" : "for " + esc(moveDay)}', JS)
         self.assertEqual(JS.count('Data ${nx ? esc(day) : "today"} (ET)'), 2)
 
     def test_the_screener_says_today_only_with_todays_prices(self):
