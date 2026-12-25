@@ -991,7 +991,8 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .news-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3) var(--sp-5);margin-bottom:var(--sp-4);padding:var(--sp-4);background:var(--raise);border-radius:var(--r-2)}
 .news-hero:empty{display:none}.nh-title{font-size:var(--fs-lg);font-weight:650;margin:var(--sp-1) 0}.nh-meta{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;color:var(--ink2);font-size:var(--fs-sm)}
 .nh-move{display:grid;align-content:start;gap:var(--sp-1);text-align:right}.nh-move b{font-size:var(--fs-lg)}
-.nh-week{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:var(--sp-2)}.nh-week>div{display:grid;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-2);font-size:var(--fs-sm)}
+.nh-week{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:var(--sp-2)}.nh-week>div{display:grid;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-2);font-size:var(--fs-sm)}
+.nh-cap{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:calc(-1*var(--sp-2))}.nh-week .m{color:var(--ink2);white-space:nowrap}.nh-week .m.hi{color:var(--ink);font-weight:750}.nh-dots{min-height:10px}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
 /* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
    Holo: no rules here), Gamma field and σ-space, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */

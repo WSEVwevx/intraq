@@ -3,9 +3,11 @@
 
 The app takes the median of the calculations of the previous session's last 15 minutes and holds it to this session's close
 (gexsys/session_move.py). For each market this finds those calculations itself, takes the median, prices the middle one
-from its raw chains, and checks that every pass saved since the close holds that number.
+from its raw chains, and checks that every pass saved since the close holds that number. The same for the price of each
+coming session alone (extras.priced_days, from 25 Dec 2026): held by date at the median, the middle pass's own priced again.
 
-Tolerance: 0.1% of the move for the pass priced again (six sessions of 18 to 22 Dec 2026 matched to 0.01%); the median exact.
+Tolerance: 0.1% of the move for the pass priced again (six sessions of 18 to 22 Dec 2026 matched to 0.01%), 0.5% for a coming
+session, the difference of two such prices (fixed before the first run); the medians exact.
 
   python tools/verify_em.py [--market NQ|ES]"""
 from __future__ import annotations
@@ -16,12 +18,13 @@ import math
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from statistics import median
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal                                      # noqa: E402  the exchange calendar only
 from tools import verify_tradier as vt                            # noqa: E402
 
-TOL = 0.001
+TOL, DAY_TOL = 0.001, 0.005
 NY = marketcal.NY
 
 
@@ -50,6 +53,36 @@ def move(atm: dict, ref: float, at: datetime, close: datetime) -> float:
     return ref * math.sqrt((left[days[1]] - left[days[0]]) / n)
 
 
+def coming(atm: dict, ref: float) -> dict:
+    """{date: points} of each session after the first expiry's day, alone: what its last expiry has more than the day before."""
+    left, out = {}, {}
+    for e in sorted(atm):
+        left[e.astimezone(NY).date()] = atm[e]
+    days = sorted(left)
+    for a, b in zip(days, days[1:]):
+        if len(out) == 8 or sum(marketcal.is_trading_day(a + timedelta(days=i)) for i in range(1, (b - a).days + 1)) != 1:
+            break
+        out[b.isoformat()] = ref * math.sqrt(left[b] - left[a]) if left[b] > left[a] else None
+    return out
+
+
+def check_days(src: list, held: list, own: list, got: dict) -> tuple[bool | None, str]:
+    """src: the days of each pass that priced the close; held: those shown since; own: the middle pass's; got: its recount."""
+    if not own:
+        return None, "the coming sessions' prices were not saved yet"
+    by: dict = {}
+    for d in (d for days in src for d in days if d["points"]):
+        by.setdefault(d["date"], []).append(d["points"])
+    want, have = {k: median(v) for k, v in by.items()}, {d["date"]: d["points"] for d in held if d["points"]}
+    if have and (set(have) != set(want) or any(abs(have[k] - want[k]) > 1e-6 for k in want)):
+        return False, f"the coming sessions held {have} are not the medians {want}"
+    app, mine = {d["date"]: d["points"] for d in own}, coming(got["atm"], got["ref"])
+    if list(app) != list(mine) or any((app[k] is None) != (mine[k] is None) for k in app):
+        return False, f"coming sessions {app}, recount {mine}"
+    off = max((abs(mine[k] / app[k] - 1) for k in app if app[k]), default=0.0)
+    return off <= DAY_TOL, f"{len(app)} coming sessions, {off:.2%} off at most"
+
+
 def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     folder = base / "snapshots" / f"{m}-TRADIER"
     close = marketcal.last_close(now)
@@ -58,20 +91,20 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
         s = json.loads(f.read_text(encoding="utf-8"))
         em = (s.get("extras") or {}).get("expected_move") or {}
         if em.get("daily_def") == "close_v1":
-            held.append((t, em["daily_points"], em["daily_from"]))
-    if len({(p, a) for _, p, a in held}) > 1:
-        return False, f"{m}: {len(held)} passes since the close hold different moves: {sorted({round(p, 2) for _, p, _ in held})}"
+            held.append((t, em["daily_points"], em["daily_from"], (em.get("days") or []) if em.get("days_from") == em["daily_from"] else []))
+    if len({(p, a) for _, p, a, _ in held}) > 1:
+        return False, f"{m}: {len(held)} passes since the close hold different moves: {sorted({round(p, 2) for _, p, _, _ in held})}"
     src = []
     for t, f in passes(folder, close - timedelta(minutes=15), close - timedelta(seconds=1)):
         s = json.loads(f.read_text(encoding="utf-8"))
         em = (s.get("extras") or {}).get("expected_move") or {}
         if s.get("status") != "UNAVAILABLE" and s.get("chain") == "tradier" and em.get("daily_points"):
-            src.append((em.get("daily_now", em["daily_points"]), s["asof"]))
+            src.append((em.get("daily_now", em["daily_points"]), s["asof"], em.get("days") or []))
     if not src or not since:
         return None, f"{m}: no Tradier pass saved in the last 15 minutes before {close.astimezone(NY):%a %H:%M} ET, or none since"
     if not held:                                                  # so it would have gone unseen on 28 Dec 2026
         return False, f"{m}: none of the {len(since)} passes since the close holds a move, though {len(src)} priced it"
-    src.sort()
+    src.sort(key=lambda x: x[:2])
     mid = (src[(len(src) - 1) // 2], src[len(src) // 2])
     if abs((mid[0][0] + mid[1][0]) / 2 - held[-1][1]) > 1e-6:
         return False, f"{m}: held ±{held[-1][1]:.2f}, the median of the {len(src)} passes is ±{(mid[0][0] + mid[1][0]) / 2:.2f}"
@@ -79,8 +112,10 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     raw = base / "tradier_raw" / vt.MARKETS[m][0] / f"{at.astimezone(NY):%Y%m%d}"
     got = vt.recount_forward(raw, m, at)
     mine = move(got["atm"], got["ref"], at, close)
-    return abs(mine / app - 1) <= TOL, (f"{m}: {len(held)} passes hold ±{held[-1][1]:.2f} index points, the median of {len(src)}; the "
-                                        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%})")
+    ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], got)
+    return abs(mine / app - 1) <= TOL and ok is not False, (
+        f"{m}: {len(held)} passes hold ±{held[-1][1]:.2f} index points, the median of {len(src)}; the "
+        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%}); {days}")
 
 
 def main(argv=None) -> int:

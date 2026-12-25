@@ -612,6 +612,19 @@ function hedgeLine(now){
   return `<span class="eyebrow">Hedging dates</span>` + ds.map(d => { const nm = new Date(d.date + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
     return `<span class="${d.date === today ? "today" : ""}" title="${esc(d.label)}"><b class="m">${esc(nm)}</b> ${esc(d.short)}${d.date === today ? " (today)" : ""}</span>`; }).join("");
 }
+// What options charge for each coming session alone, close to close, one sigma (extras.priced_days), by date and market; the
+// session the expected move is for has that very number. Nothing on a chain without live quotes (the hosted copy).
+function pricedDays(){
+  const by = {}, put = (d, m, p) => { if(d) (by[d] = by[d] || {})[m] = p; }; let from = Infinity;
+  for(const w of (data && data.workers) || []){
+    const M = w.result && (w.result.mapped || w.result.summary), e = M && M.extras && M.extras.expected_move;
+    if(!e || !(e.days || []).length) continue;
+    for(const d of e.days) put(d.date, w.market, d.points_fut ?? d.points);
+    if(e.daily_def === "close_v1") put(e.daily_iv_expiry, w.market, e.daily_points_fut ?? e.daily_points);
+    from = Math.min(from, Date.parse(e.days_from));           // the older of the two markets
+  }
+  return {by, from};
+}
 function newsHero(nh, now){
   const em = m => { const w = data && data.workers.find(x => x.market === m && x.result); const M = w && (w.result.mapped || w.result.summary);
     const e = M && M.extras && M.extras.expected_move; const d = e && (e.daily_points_fut ?? e.daily_points); return d ? `${m} ±${num(d, 0)}` : null; };
@@ -620,14 +633,25 @@ function newsHero(nh, now){
   const usd = ((news && news.events) || []).filter(e => e.country === "USD" && (e.impact === "High" || e.impact === "Medium"));
   const days = [...new Set(usd.map(e => new Date(e.time).toLocaleDateString("en-CA", ET)))].sort();
   const today = new Date(now).toLocaleDateString("en-CA", ET);
-  const week = days.map(d => { const es = usd.filter(e => new Date(e.time).toLocaleDateString("en-CA", ET) === d);
-    const nm = new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", day: "numeric"});
-    return `<div class="${d === today ? "today" : d < today ? "past" : ""}" title="${esc(es.map(e => etTime(e.time) + " " + e.title + " (" + e.impact + ")").join(" · "))}"><b>${esc(nm)}</b><span>${es.map(e => `<i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>`).join("")}</span></div>`; }).join("");
+  // with prices the row looks ahead: today and the coming sessions. The calendar feed holds one week, Sunday to Saturday:
+  // later days have no releases listed yet, which is not "none"
+  const P = pricedDays(), ahead = Object.keys(P.by).filter(d => d >= today).sort(), MK = ["NQ", "ES"];
+  const top = Object.fromEntries(MK.map(m => [m, ahead.length > 2 ? Math.max(...ahead.map(d => P.by[d][m] || 0)) : 0]));
+  const last = ((news && news.events) || []).reduce((a, e) => Math.max(a, Date.parse(e.time) || 0), 0), end = new Date(new Date(last).toLocaleDateString("en-CA", ET) + "T12:00:00Z");
+  const known = last ? new Date(+end + (6 - end.getUTCDay()) * 864e5).toISOString().slice(0, 10) : "";
+  const nameOf = (d, o) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", day: "numeric", ...o});
+  const week = (ahead.length ? [...new Set([...ahead, ...days.filter(d => d >= today)])].sort() : days).map(d => {
+    const es = usd.filter(e => new Date(e.time).toLocaleDateString("en-CA", ET) === d), pr = P.by[d], on = MK.filter(m => pr && m in pr);
+    const why = on.map(m => pr[m] ? `${m}: options charge ±${num(pr[m], 0)} points from the close before to this one${pr[m] === top[m] ? ", the most of these sessions" : ""}` : `${m}: unavailable, the two days' quotes do not fit together`)
+      .concat(es.map(e => etTime(e.time) + " " + e.title + " (" + e.impact + ")"), es.length || !pr ? [] : d <= known ? "no US release of high or medium impact" : "its US releases are not listed yet");
+    return `<div class="${d === today ? "today" : d < today ? "past" : ""}" title="${esc(why.join(" · "))}"><b>${esc(nameOf(d))}</b>${on.map(m => `<span class="m${pr[m] && pr[m] === top[m] ? " hi" : ""}">${m} ${pr[m] ? "±" + num(pr[m], 0) : "-"}</span>`).join("")}<span class="nh-dots">${es.map(e => `<i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>`).join("")}</span></div>`; }).join("");
+  const cap = ahead.length ? `<div class="nh-cap"><span class="eyebrow">What options charge for each session (±1<i class="sg">σ</i>)</span><span class="expl">Close to close, as of ${esc(new Date(P.from).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET. Bold: the most.${known && ahead.some(d => d > known) ? ` US releases (dots) are listed through ${esc(nameOf(known, {month: "short"}))}.` : " Dots: US releases."}</span></div>` : "";
+  const own = nh && P.by[new Date(nh.time).toLocaleDateString("en-CA", ET)], ownMove = own ? MK.filter(m => own[m]).map(m => `${m} ±${num(own[m], 0)}`).join(" · ") : "";
   const hero = nh ? `<div class="nh-main"><span class="eyebrow">Next up · ${nh.impact === "High" ? "high" : "medium"} impact</span>
       <div class="nh-title">${esc(nh.title)}</div>
       <div class="nh-meta"><b class="m">${esc(new Date(nh.time).toLocaleDateString("en-US", {...ET, weekday: "short"}))} ${esc(etTime(nh.time))} ET</b><span class="chip">in ${dur(Date.parse(nh.time) - now)}</span>${nh.forecast ? `<span>Forecast <b class="m">${esc(nh.forecast)}</b></span>` : ""}${nh.previous ? `<span>Previous <b class="m">${esc(nh.previous)}</b></span>` : ""}</div></div>
-      ${move ? `<div class="nh-move"><span class="eyebrow">Priced in ${moveDay === "today" ? "today" : "for " + esc(moveDay)} (±1<i class="sg">σ</i>)</span><b class="m">${esc(move)}</b></div>` : ""}` : "";
-  return hero || week ? `${hero}${week ? `<div class="nh-week" aria-label="This week's US releases">${week}</div>` : ""}` : "";
+      ${ownMove || move ? `<div class="nh-move"><span class="eyebrow">Priced in ${ownMove ? "for its session" : moveDay === "today" ? "today" : "for " + esc(moveDay)} (±1<i class="sg">σ</i>)</span><b class="m">${esc(ownMove || move)}</b></div>` : ""}` : "";
+  return hero || week ? `${hero}${cap}${week ? `<div class="nh-week" aria-label="${ahead.length ? "The coming sessions: what options charge, and the US releases" : "This week's US releases"}">${week}</div>` : ""}` : "";
 }
 // ---------- News: the backdrop (feeds/macro.py). One tile per subject: the key number first, each value with its own time or
 // date; a source that did not answer says so in its tile. Everything is computed by the service, only the words are made here.
@@ -1847,6 +1871,7 @@ const HELP = {
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
     body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most.</p>
+      <p><b>What options charge for each session</b>: the move priced from one cash close to the next, one standard deviation, in futures points. It is the price of the options through that day less the price of those through the day before, read like the Cockpit's expected move, so the first one is that number. If options are priced right, about 2 of 3 sessions close inside it. A session after a weekend or a holiday carries the closed days too. In the session it follows the live quotes; after the close it stands still, as priced in the last 15 minutes. It is what options cost, not a forecast.</p>
       <p><b>Hedging dates</b>: the next days on which a large block of options expires or resets, so dealer hedging and the levels change. Monthly options expire on the third Friday (in March, June, September and December that is quad witching, when the S&P 500 and Nasdaq-100 also rebalance at the close); VIX expires on the Wednesday 30 days before the next month's third Friday, at the 9:30 AM open; ES and NQ roll 8 days before the quarterly expiry; the JPMorgan Hedged Equity collar, a large SPX options position, resets on the last trading day of each quarter. All from exchange rules and the holiday calendar, nothing fetched; holidays move a date to the trading day before. Point at a date for its rule.</p>`,
     watch: ["Quad witching and the collar reset = the biggest one-day changes in positioning"]},
   macro: {title: "Backdrop", tldr: "What sits behind the levels today: volatility, the Fed, Treasury supply, large reports and cash in the system.", isnt: "Context, not a signal: nothing here changes a level or the bias.",
