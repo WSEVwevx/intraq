@@ -229,28 +229,62 @@ def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof
 DAYS_AHEAD, CLOCK_GAP = 8, timedelta(minutes=30)
 
 
-def priced_days(w: dict, clock: dict, spot: float, first: date, rth: bool) -> list[dict]:
-    """What the options charge for each coming session alone, close to close, 1 sigma: S x sqrt(w(B) - w(A)) for two sessions
-    in a row, w the variance left at the at-the-money IV. Market closed: the first is w itself, counted from the last close;
-    in the session it is the one after today's. The list ends at the first session without an expiration. points is None
-    where the later expiry holds no more variance than the earlier one, or their quotes are over 30 minutes apart."""
-    out, d = [], first
-    prev = _session_close_expiry(w, first) if rth else None
-    if rth and prev is None:
-        return out
-    while len(out) < DAYS_AHEAD:
-        if rth or out:
+def _straddle_vol(k: float, price: float) -> float:
+    """sigma x sqrt(T) at which a straddle costs `price`, in units of the discounted forward; k = ln(strike / forward)."""
+    cdf, lo, hi = (lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))), 1e-7, 2.0
+    for _ in range(50):
+        v = (lo + hi) / 2
+        d = -k / v + v / 2
+        call = cdf(d) - math.exp(k) * cdf(d - v)
+        lo, hi = (v, hi) if 2 * call - 1 + math.exp(k) < price else (lo, v)     # put = call - 1 + K/F
+    return (lo + hi) / 2
+
+
+def straddle_variance(contracts: list[OptionContract], e: datetime, spot: float, rate: float, asof: datetime) -> Optional[tuple]:
+    """(total variance to expiry e at the money, time of its quotes), or None: the median of the 5 strikes nearest the forward,
+    each from its own call and put mids. Quotes alone, whatever the open interest and without a clock: atm_pair needs open
+    interest on both sides, and on 7 Dec 2026 that read NDX's 15 Dec expiry at 27,500 with the index at 26,430 (the skew
+    made 15 Dec no number and 16 Dec 826 points, where the quotes at the money say about 550)."""
+    by: dict = {}
+    for c in contracts:
+        if c.bid and c.ask and c.ask >= c.bid > 0:
+            by.setdefault(c.strike, {})[c.option_type] = c
+    mid = {k: [(v[t].bid + v[t].ask) / 2 for t in (OptionType.CALL, OptionType.PUT)] for k, v in by.items() if len(v) == 2}
+    if len(mid) < 5:
+        return None
+    df = math.exp(-rate * (e - asof).total_seconds() / eng.YEAR_SECONDS)
+    f = median(k + (mid[k][0] - mid[k][1]) / df for k in sorted(mid, key=lambda k: abs(k - spot))[:15])
+    near = sorted(mid, key=lambda k: abs(k - f))[:5]
+    ts = sorted(c.greeks_time for k in near for c in by[k].values() if c.greeks_time)
+    return median(_straddle_vol(math.log(k / f), sum(mid[k]) / (f * df)) for k in near) ** 2, ts[len(ts) // 2] if ts else asof
+
+
+def priced_days(snap: ChainSnapshot, first: date, rth: bool, asof: datetime) -> tuple[list[dict], datetime]:
+    """What the options charge for each coming session alone, close to close, 1 sigma, and the time of the quotes: S x
+    sqrt(w(B) - w(A)) for two sessions in a row, w the variance the index's own straddles hold. Market closed: the first is
+    w itself; in the session it is the one after today's. The list ends at the first session without an expiration. points is
+    None where the later expiry holds no more variance than the earlier one, or their quotes are over 30 minutes apart."""
+    own: dict = {}
+    for c in snap.contracts:
+        if c.group_strike is None and c.expiration > asof:
+            own.setdefault(c.expiration, []).append(c)
+
+    def left(d):
+        e = _session_close_expiry(own, d)
+        return straddle_variance(own[e], e, snap.spot, snap.rate, asof) if e else None
+
+    out, d, since, prev = [], first, asof, None
+    while len(out) < DAYS_AHEAD and (now := left(d)):
+        if not out and prev is None:
+            since = now[1]
+        if prev or not rth:
+            v = now[0] - (prev[0] if prev else 0.0)
+            ok = v > 0 and (prev is None or abs(now[1] - prev[1]) <= CLOCK_GAP)
+            out.append({"date": d.isoformat(), "points": snap.spot * math.sqrt(v) if ok else None})
+        prev, d = now, d + timedelta(days=1)
+        while not marketcal.is_trading_day(d):
             d += timedelta(days=1)
-            while not marketcal.is_trading_day(d):
-                d += timedelta(days=1)
-        e = _session_close_expiry(w, d)
-        if e is None:
-            break
-        v = w[e] - (w[prev] if prev else 0.0)
-        ok = v > 0 and (prev is None or abs(clock[e] - clock[prev]) <= CLOCK_GAP)
-        out.append({"date": d.isoformat(), "points": spot * math.sqrt(v) if ok else None})
-        prev = e
-    return out
+    return out, since
 
 
 def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_from: list[OptionContract]) -> Optional[dict]:
@@ -272,7 +306,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
     b = set(basket)
     days = sorted({c.expiration.date().isoformat() for c in ivs_from if c.iv and c.expiration > asof
                    and c.expiration.date().isoformat() in b})
-    w, iv_of, clock = {}, {}, {}
+    w, iv_of = {}, {}
     for e in sorted({c.expiration for c in ivs_from if c.iv and c.expiration > asof and c.expiration.date().isoformat() in b}):
         iv = atm_iv([c for c in ivs_from if c.expiration == e], e.date().isoformat(), snap.spot)
         # the backup's IVs are not frozen quotes: they are its vol curve read at the time left from now, which rises
@@ -281,8 +315,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         if iv and snap.vol_points and t0 < asof:
             iv = curve_iv(snap.vol_points, (e - t0).total_seconds() / 86400)
         if iv:
-            clock[e] = quote_clock(ivs_from, e, t0, asof, snap.spot)
-            w[e], iv_of[e] = iv * iv * (e - clock[e]).total_seconds() / eng.YEAR_SECONDS, iv
+            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof, snap.spot)).total_seconds() / eng.YEAR_SECONDS, iv
     if not w or not days:
         return None                     # no usable IV for the session's expirations: no band (not a centre alone)
     nxt = sd + timedelta(days=1)
@@ -318,9 +351,10 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         dvar, day_iv, method = one * one / SESSIONS_A_YEAR, one, "one session at VIX1D (backup, market closed)"
     out.update(daily_points=snap.spot * math.sqrt(dvar), daily_iv=day_iv,
                daily_iv_expiry=used.date().isoformat(), daily_method=method,
-               variance_from=clock[used].isoformat())
+               variance_from=quote_clock(ivs_from, used, t0, asof, snap.spot).isoformat())
     if snap.source == "tradier":                            # live quotes of each expiry; a vol curve would only draw itself
-        out.update(days=priced_days(w, clock, snap.spot, sd, rth), days_from=clock[used].isoformat())
+        days, since = priced_days(snap, sd, rth, asof)
+        out.update(days=days, days_from=since.isoformat())
     # where price sits in the prior-close band, in band widths (decision 001, C1). Only while the band is centred on
     # the prior close (RTH); elsewhere it is centred on price and the figure would always be 0. NQ 2026-11-23 17:39 UTC:
     # +1.99 after a +7% day, which the page did not say. Unitless, so the futures mapping leaves it unchanged.

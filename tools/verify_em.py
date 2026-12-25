@@ -16,9 +16,9 @@ import argparse
 import json
 import math
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from statistics import median
+from statistics import NormalDist, median
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal                                      # noqa: E402  the exchange calendar only
@@ -53,21 +53,50 @@ def move(atm: dict, ref: float, at: datetime, close: datetime) -> float:
     return ref * math.sqrt((left[days[1]] - left[days[0]]) / n)
 
 
-def coming(atm: dict, ref: float) -> dict:
-    """{date: points} of each session after the first expiry's day, alone: what its last expiry has more than the day before."""
-    left, out = {}, {}
-    for e in sorted(atm):
-        left[e.astimezone(NY).date()] = atm[e]
-    days = sorted(left)
+def coming(raw: Path, m: str, at: datetime) -> dict:
+    """{date: points} of each session after the first expiry's day, alone, from the saved chains: what the straddles of its
+    last expiry hold (the 5 strikes nearest the forward, the median) more than those of the day before."""
+    index, roots, _ = vt.MARKETS[m]
+    qf, chains = vt.pass_files(raw, at)
+    spot = next(float(q["last"]) for q in json.loads(vt.body(raw, qf))["quotes"]["quote"] if q["symbol"] == index)
+    left: dict = {}
+    for (sym, day), name in chains.items():
+        if sym != index or name is None:
+            continue
+        mids: dict = {}
+        for o in (json.loads(vt.body(raw, name)).get("options") or {}).get("option") or []:
+            if (o.get("root_symbol") or sym) in roots and (o.get("bid") or 0) > 0 and (o.get("ask") or 0) >= o["bid"]:
+                end = marketcal.option_expiry_time(date.fromisoformat(day), o.get("root_symbol") or sym)
+                mids.setdefault(end, {}).setdefault(float(o["strike"]), {})[o["option_type"]] = (o["bid"] + o["ask"]) / 2
+        if mids and max(mids) > at:                               # the afternoon's expiry, not the monthly morning one
+            left[date.fromisoformat(day)] = held_variance(mids[max(mids)], spot, math.exp(-vt.rate() * (max(mids) - at).total_seconds() / (365 * 86400)))
+    out, days = {}, sorted(left)
     for a, b in zip(days, days[1:]):
-        if len(out) == 8 or sum(marketcal.is_trading_day(a + timedelta(days=i)) for i in range(1, (b - a).days + 1)) != 1:
+        if len(out) == 8 or left[a] is None or left[b] is None or sum(marketcal.is_trading_day(a + timedelta(days=i)) for i in range(1, (b - a).days + 1)) != 1:
             break
-        out[b.isoformat()] = ref * math.sqrt(left[b] - left[a]) if left[b] > left[a] else None
+        out[b.isoformat()] = spot * math.sqrt(left[b] - left[a]) if left[b] > left[a] else None
     return out
 
 
-def check_days(src: list, held: list, own: list, got: dict) -> tuple[bool | None, str]:
-    """src: the days of each pass that priced the close; held: those shown since; own: the middle pass's; got: its recount."""
+def held_variance(mids: dict, spot: float, df: float) -> float | None:
+    """The total variance at the money: Newton's method on each straddle, the median of the 5 nearest the forward."""
+    two = {k: (x["call"], x["put"]) for k, x in mids.items() if len(x) == 2}
+    if len(two) < 5:
+        return None
+    fwd = median(k + (two[k][0] - two[k][1]) / df for k in sorted(two, key=lambda k: abs(k - spot))[:15])
+    got, n = [], NormalDist()
+    for k in sorted(two, key=lambda k: abs(k - fwd))[:5]:
+        price, v = sum(two[k]) / df, sum(two[k]) / df / fwd * math.sqrt(math.pi / 2)
+        for _ in range(40):
+            d1 = math.log(fwd / k) / v + v / 2
+            worth = fwd * (2 * n.cdf(d1) - 1) - k * (2 * n.cdf(d1 - v) - 1)
+            v = max(v + (price - worth) / (2 * fwd * n.pdf(d1) + 1e-12), v / 4)
+        got.append(v * v)
+    return median(got)
+
+
+def check_days(src: list, held: list, own: list, mine: dict) -> tuple[bool | None, str]:
+    """src: the days of each pass that priced the close; held: those shown since; own: the middle pass's; mine: its recount."""
     if not own:
         return None, "the coming sessions' prices were not saved yet"
     by: dict = {}
@@ -76,7 +105,7 @@ def check_days(src: list, held: list, own: list, got: dict) -> tuple[bool | None
     want, have = {k: median(v) for k, v in by.items()}, {d["date"]: d["points"] for d in held if d["points"]}
     if have and (set(have) != set(want) or any(abs(have[k] - want[k]) > 1e-6 for k in want)):
         return False, f"the coming sessions held {have} are not the medians {want}"
-    app, mine = {d["date"]: d["points"] for d in own}, coming(got["atm"], got["ref"])
+    app = {d["date"]: d["points"] for d in own}
     if list(app) != list(mine) or any((app[k] is None) != (mine[k] is None) for k in app):
         return False, f"coming sessions {app}, recount {mine}"
     off = max((abs(mine[k] / app[k] - 1) for k in app if app[k]), default=0.0)
@@ -112,7 +141,7 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     raw = base / "tradier_raw" / vt.MARKETS[m][0] / f"{at.astimezone(NY):%Y%m%d}"
     got = vt.recount_forward(raw, m, at)
     mine = move(got["atm"], got["ref"], at, close)
-    ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], got)
+    ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], coming(raw, m, at) if mid[1][2] else {})
     return abs(mine / app - 1) <= TOL and ok is not False, (
         f"{m}: {len(held)} passes hold ±{held[-1][1]:.2f} index points, the median of {len(src)}; the "
         f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%}); {days}")
