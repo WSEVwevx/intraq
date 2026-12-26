@@ -61,6 +61,8 @@ today's numbers and times, how fast every answer is, the log in plain words, and
 - One page of the site is one file in `dashboard/js/`. One part of the app is one component
   ([the list](ARCHITECTURE.md#components)).
 - Why something is the way it is: [decisions/](decisions/), then [history/](README.md#history), then `git log -S "words"`.
+- A comment that names `notes/…` points at the owner's private plans, which are not in the repository. What you need to
+  know stands in the comment, in the methodology or in the history.
 
 Words the code uses:
 
