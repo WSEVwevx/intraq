@@ -19,6 +19,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   last 20 saved sessions beside the app, sixty times as fast. What reached this PC since your last visit. (#412)
 - News: what options charge for each of the coming sessions, NQ and ES, beside that day's US releases, the largest in bold; "Next up" shows the price of the release's own
   session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
+- Alpha Ledger, Edge tests: every table there now has a second count by separate code, after each close and in `tools/check.py`: levels against random ones,
+  alone and all together, by kind of day, by half-hour, and Tradier's chain against the estimate. First run on the whole record: every one of 3,918 level
+  readings and 280,000 random ones came out the same. It also names a session whose saved price bars and plan belong to two futures contracts. (#414)
+- The test "How far past a level price runs", written down on 24 Dec, has its code and its recount before its first session on 28 Dec. Backtesting shows how
+  many of its 60 sessions are in. (#414)
 - `python tools/demo.py`: the whole app on a made-up trading day, for a first look. No key, no request to anyone, and every page says that its numbers
   are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 

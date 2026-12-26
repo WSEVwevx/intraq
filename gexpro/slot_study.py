@@ -31,7 +31,7 @@ from . import reaction_lab as L
 from . import splits
 
 DEFINITION = L.ROOT / "studies" / "level_reaction" / "slots_v1.json"
-STEPS = range(1, 12)               # open + 30 x k minutes: 10:00 AM to 3:00 PM ET on a full day
+STEPS = range(1, 13)               # open + 30 x k minutes: 10:00 AM to 3:30 PM ET on a full day
 LAST_BEFORE_CLOSE = 60             # a slot must leave this many minutes to the close
 PRICE_MAX_MIN = 5
 NAMES = {"ZG": "zero_gamma", "CW": "call_wall", "PW": "put_wall", "Ab1": "abs_gamma", "C1": "call_1", "C2": "call_2",
@@ -44,10 +44,10 @@ def definition() -> tuple[dict, str]:
     return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
 
-def slot_times(d: date) -> list[datetime]:
-    """The half-hours after the open that leave LAST_BEFORE_CLOSE minutes to the close (marketcal)."""
+def slot_times(d: date, leave: int = LAST_BEFORE_CLOSE) -> list[datetime]:
+    """The half-hours after the open that leave this many minutes to the close (marketcal)."""
     op, cl = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
-    return [op + timedelta(minutes=30 * k) for k in STEPS if op + timedelta(minutes=30 * k + LAST_BEFORE_CLOSE) <= cl]
+    return [op + timedelta(minutes=30 * k) for k in STEPS if op + timedelta(minutes=30 * k + leave) <= cl]
 
 
 def label(t: datetime) -> str:
@@ -111,8 +111,8 @@ def rows_reader(base: Path) -> Callable[[str, str, datetime], Optional[dict]]:
 
 
 def rows_key(base: Path, sessions: list[str]) -> bytes:
-    """A digest of only the rows this study reads: the half-hours of each graded "<day>_<market>" (a day file keeps
-    gaining evening rows after the close; those never change the result)."""
+    """A digest of only the rows that studies read, this one to 3:00 PM ET and level_overshoot to 3:30: the half-hours of each
+    graded "<day>_<market>" (a day file keeps gaining evening rows after the close; those never change a result)."""
     h, rows = hashlib.sha256(), rows_reader(base)
     for sm in sorted(sessions):
         day, _, m = sm.partition("_")
@@ -120,7 +120,7 @@ def rows_key(base: Path, sessions: list[str]) -> bytes:
             d = date.fromisoformat(day)
         except ValueError:
             continue
-        for t in slot_times(d):
+        for t in slot_times(d, 30):
             r = rows(day, m, t)
             h.update(f"{sm} {label(t)} ".encode() + json.dumps(r, sort_keys=True).encode())
     return h.digest()

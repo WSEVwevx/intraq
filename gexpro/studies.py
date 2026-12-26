@@ -389,13 +389,13 @@ def clean_pooled(sessions: list[dict], state: Path) -> dict:
 
 
 def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] = None) -> dict:
-    """The studies registered on 23 Dec 2026 (gexpro/registered.py): a "Sample needed" row each, counts only until its
+    """The registered studies (gexpro/registered.py): a "Sample needed" row each, counts only until its
     minimum, then its one result. A failure leaves the other studies standing and says so."""
     from trackrecord import prices
     now, root = now or datetime.now(timezone.utc), tradier_dir().parent
     try:
         got = G.run([json.loads(b) for f, b in files.items() if f.startswith("sessions/")], read_folder(tradier_dir()),
-                    root / "snapshots", root, lambda m: prices.vol_index(S.VOL[m]))
+                    root / "snapshots", root, lambda m: prices.vol_index(S.VOL[m]), SL.rows_reader(ledger_dir()))
     except Exception as e:                           # noqa: BLE001
         log.exception("the registered studies failed")
         out["registered"] = {"unavailable": f"{type(e).__name__}: {e}"[:300]}

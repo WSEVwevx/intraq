@@ -166,7 +166,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/slot_study.py` | study level_reaction_slots v1 (`studies/level_reaction/slots_v1.json`): v2 started at each later half-hour from the levels ledger; Tradier series on this PC only |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
-| `gexpro/registered.py` | the studies registered on 23 Dec 2026 (regime_range v2, regime_half_hour v1, first_expiry_levels v2), this PC only: counts until each minimum, then one saved result per market in `<state>/registered` (also the clean test of all levels, `studies.clean_pooled`); recount `tools/verify_registered.py` |
+| `gexpro/registered.py` | the registered studies (regime_range v2, regime_half_hour v1, first_expiry_levels v2, level_overshoot v1: how far past a level price runs), this PC only: counts until each minimum, then one saved result per market, or for both together, in `<state>/registered` (also the clean test of all levels, `studies.clean_pooled`); recount `tools/verify_registered.py` |
 | `gexpro/bias_study.py` | study bias v1 (`studies/bias/v1.json`): the Bias and each factor replayed from the archive's 9:30 AM ET snapshots, graded on the session's direction |
 | `gexpro/uncertainty.py` | intervals for the Edge tests rates |
 
@@ -250,7 +250,8 @@ All append-only: never rewrite them.
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
 | `tools/verify_basis.py` | independent recount of the futures mapping: the contract, Yahoo symbol, expiry and carry model every 15 minutes Sep 2026 - Dec 2027, and the measured basis and futures-implied price from the same raw Yahoo bars (`tools/check.py` step basis) |
 | `tools/verify_live_price.py` | independent recount of `gexpro/live_price.py` (check.py step liveprice): each recorded minute's price both ways, from Tradier's saved trades and the snapshot or the futures' saved minutes, and the day's miss against the futures' saved 1-minute closes; tolerances fixed before the first session |
-| `tools/verify_registered.py` | independent recount of `gexpro/registered.py` (the verifier's own code, written from the definition files): samples, statistics, p-values and intervals on made-up sessions (`tools/check.py` step registered) |
+| `tools/verify_edge.py` | independent recount of the Edge tests' tables (`gexpro/reaction_lab.py`, `splits.py`, `slot_study.py`, `studies.py`, `trackrecord/tradier_series.py`): every real and random level judged again from the raw records, the intervals and p-values within what their draws allow, first on made-up sessions with enough touches (`tools/check.py` step edge) |
+| `tools/verify_registered.py` | independent recount of `gexpro/registered.py` (written from the definition files): samples, statistics, p-values and intervals on made-up sessions (`tools/check.py` step registered) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_agree.py` | every page, paste and brief shows the Cockpit's levels, compared value by value on the running app's answers (`tools/check.py` step agree) |
 | `tools/verify_em.py` | independent recount of the session's expected move: the median of the last close's 15 minutes, its middle pass priced again from Tradier's raw answers (`tools/check.py` step em) |
