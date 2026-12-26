@@ -1,6 +1,6 @@
 """Tests written for the engine mutants that survived tools/stress/mutants.py (2026-11-29, seed 20261129): each
 pins one boundary or one formula the other tests left loose. Equivalent mutants (no input can tell them apart) are
-listed in the JOURNAL with the reason; they get no test."""
+listed in docs/history/JOURNAL.md with the reason; they get no test."""
 import math
 import unittest
 from datetime import timedelta

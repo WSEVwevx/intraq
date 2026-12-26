@@ -1,3 +1,4 @@
+"""Option prices, Greeks and the IV solver (gexsys/pricing.py) against known values, finite differences and put-call parity."""
 import math
 import unittest
 

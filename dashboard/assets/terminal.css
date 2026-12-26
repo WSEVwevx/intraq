@@ -1016,6 +1016,10 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-nums .ck-big{white-space:nowrap}
 @container ban (min-width:1000px){.ck-nums{grid-template-columns:1.6fr .8fr 1.35fr 1.15fr 1.45fr 1fr}}
 @container ban (max-width:1399px){.ck-nums .ck-big,.ck-side .ck-big{font-size:var(--fs-x2)}}
+/* a narrow banner (a half-width Sandbox tile): the regime has a line of its own and the session the room of two, so no word lies over a number; a range
+   too long for wide letters goes on after its dash */
+@container ban (max-width:640px){.ck-nums .ck-big{white-space:normal}.ck-nums .ck-reg{grid-column:1/-1}.ck-nums .ck-ses{grid-column:span 2}.ck-nums .ck-ev{margin-left:0;text-align:left}}
+@container ban (max-width:440px){.ck-nums{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-auto-flow:dense}}
 .sg{font-style:normal;text-transform:none}.ck-ro{display:flex;flex-direction:column;min-width:0}.ck-big.dim{color:var(--ink3)}.ck-ev{margin-left:auto;text-align:right}
 .ck-big{font-family:var(--num);font-size:var(--fs-x3);font-weight:400;line-height:1.15}.ck-big.pos{color:var(--pos)}.ck-big.neg{color:var(--neg)}
 .ck-mid{font-size:var(--fs-lg);font-weight:500}.ck-tag{font-size:var(--fs-sm);color:var(--ink3)}

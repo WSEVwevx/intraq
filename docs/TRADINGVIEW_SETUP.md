@@ -1,7 +1,7 @@
 # TradingView setup and validation
 
 > **Checked in the Pine Editor, not yet on a chart.** `pine/nq_es_gex_levels.pine` (Pine v6) shows no errors in
-> TradingView's editor (last checked 2026-12-23) and passes the project's static checks. How it behaves on a
+> TradingView's editor (last checked 2026-12-24) and passes the project's static checks. How it behaves on a
 > live chart has not been tested automatically: run the checklist below before you rely on it.
 
 ## Install

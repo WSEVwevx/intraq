@@ -1,5 +1,5 @@
 # Hosted copy of the GEX website on GitHub Pages: free, runs on GitHub's computers, not yours.
-# Every run fetches fresh Cboe (15-min delayed) data, ForexFactory and Truth Social, rebuilds the
+# Every run reads the free public sources again (OCC's open interest, Yahoo's prices, the calendar, posts), rebuilds the
 # site and publishes it. See docs/HOSTING.md.
 name: Website
 run-name: ${{ inputs.lane && format('Website (lane {0})', inputs.lane) || 'Website' }}

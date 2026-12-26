@@ -1,3 +1,4 @@
+"""What every source shares (gexsys/providers/base.py: the rate limit, refusals) and the CSV adapter."""
 import unittest
 from pathlib import Path
 

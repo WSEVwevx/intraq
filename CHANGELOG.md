@@ -5,7 +5,11 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
-### Added
+By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
+
+### 26 Dec 2026
+
+#### Added
 - Developer dashboard, this PC only (`DEV` in the search bar, or Data health, About; http://127.0.0.1:8765/dev). How this copy of INTRAQ runs: one number's
   way from the quote to your screen, every answer's speed, the log's messages with what they mean, the recounts, what each data folder holds and where its
   second copy is, and a search for which file does what. Beside it, ideas and new looks on live numbers, to mark "Build it", "Not now" or "No". (#411)
@@ -13,21 +17,67 @@ pull request on GitHub (WSEVwevx/intraq).
   reads, and your wish becomes a ready prompt or goes on your list. Every trouble, error and slow answer can be copied for Claude the same way. Write
   your own ideas; make your own look with colours, lettering, spacing and corners on the live app, with a warning where text gets too faint. Play any of the
   last 20 saved sessions beside the app, sixty times as fast. What reached this PC since your last visit. (#412)
-- A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
-  side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
-- New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
-  levels at the futures ratio frozen with the plan, as the Cockpit does. The old ratio was up to 63 NQ points off on a morning. Nothing else changes, and
-  the first versions, which had counted nothing, are never run. (#405)
 - News: what options charge for each of the coming sessions, NQ and ES, beside that day's US releases, the largest in bold; "Next up" shows the price of the release's own
   session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
+- `python tools/demo.py`: the whole app on a made-up trading day, for a first look. No key, no request to anyone, and every page says that its numbers
+  are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 
-### Changed
+#### Changed
+- The documents, for whoever opens this project for the first time: a short front page with a picture, a user guide (a trading day by the clock, the
+  pages, the keys, the paste), a guide to the code that follows one number from the quote to the screen, an index of everything written down, and a
+  page each for the tests, the tools and the studies. The journal and finished plans are in `docs/history/`. A test keeps every link and list true. The methodology's sections are in order, with a contents list, and this file goes by
+  days, with the lines for 6 to 20 Dec that were missing. (#413)
 - Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4), the levels after 1.5 s (was 7.5), the Cockpit's chart less than
   2 s after the window. Pages answer from what is already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). What was read
   from the saved calculations is kept for the next start, and the start waits for GitHub only when a morning is missing. The level bands, the edge tests
   and the pin counts, hours of computing a day, run in a second process and no longer hold up a page or a calculation. Same numbers to the last
   digit. (#411)
 - For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
+
+#### Fixed
+- Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a
+  line of its own there. The grey loading bars no longer show behind a card that is already drawn. (#413)
+- `python tools/check.py --help` started the whole check, and a misspelled option was passed over in silence. (#413)
+- Data health showed the options chains amber for the first minute after every start ("first refresh in progress") while levels a few minutes old were on
+  the screen. The last saved levels now count by their age until the first calculation is through, and the row says so. (#412)
+- `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both
+  work again. The nightly copies to the private repository were never affected. (#411)
+- Data health named the last script error of a page load. With one file broken the files that use it fail too, so it now names the first, the cause. (#411)
+- Tradier backup: the month's list of saved files had grown past what a Windows command line can carry, so from 25 Dec no day could be marked as
+  saved. The files themselves were uploaded and checked. The list now goes as a file (#410).
+
+### 24 Dec 2026
+
+#### Added
+- A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
+  side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
+- New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
+  levels at the futures ratio frozen with the plan, as the Cockpit does. The old ratio was up to 63 NQ points off on a morning. Nothing else changes, and
+  the first versions, which had counted nothing, are never run. (#405)
+- A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
+- Briefs: on a half day the first side note is the early close, with its time. (#389)
+- Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
+  days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
+- The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from
+  Tradier's 1-minute bars. (#382)
+- The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
+  it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown
+  until now: 9.5 and 1.3, 24.5 and 2.8. Data health now measures the estimate against each futures price that arrives. (#379)
+- Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
+  estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes. The bar on top of every
+  page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372, #377)
+- Cockpit chart: in the cash session it now reaches the current minute. After the last free candle, about 10 minutes old, it draws estimated ones,
+  faded, made the same way as the live price. On 18 to 23 Dec that price was within 2.4 NQ and 0.4 ES points half the time and 8.9 and
+  1.8 in 95% (4,570 moments). When the free candles stop, as on 24 Dec at 11:58 PM ET, the chart goes on and the page names the gap. (#377)
+- With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
+  month when the free minutes left are needed for the day sessions. (#368)
+- With this PC off, the cloud also saves every expiry past 45 days once a day, with the session's last capture. (#371)
+- Alpha Ledger, Edge tests, "Sample needed": the three tests written down on 23 Dec now count their sessions by themselves (does the
+  regime say how far the day, or the next half hour, will range; do the first expiry's C1-C3 and P1-P3 hold better than plain
+  strikes). Counts only until each has its minimum, about 40 sessions from 28 Dec; then one result per market, kept as it is.
+  This PC only. (#364, #365)
+
+#### Changed
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the
   expected range, where price traded since 9:30 AM ET and where it is now; the next level below and above are at its two ends, by their own price. Under
   the chart, the session timeline: price, every level move and the side of zero gamma (drag it to replay the day). "What changed" gives each move its
@@ -36,13 +86,17 @@ pull request on GitHub (WSEVwevx/intraq).
   side), so "not proven" is something you see. Edge tests open with all levels against random ones: one number, one bar. (#404)
 - No page gives a distance from the delayed futures price any more, in points or in σ: the briefs, Bias and the level map lead with the level's own
   price. The level map's click-to-measure tape is gone with it. (#404)
+- Cockpit: no more "points away" and σ distances to levels, in the banner, the ladder and mission control: the price they were
+  measured from is delayed. The next level each way and zero gamma now lead with their own price, and the price on the map and
+  in the ladder carries its time. (#366)
+- Levels, Live table, Quant, Briefings and Library: points and σ from the price to a level are gone here too (the sentence, the tiles, the level
+  map, the level ladder, the plan's near levels, search). They name the level's price and its side. Pointing at or tapping the level map still measures. (#366)
+- Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
+  their place: the next level below and above and the one after it, with a price map of today
+  between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
+- Cockpit: the Session readout says when today's session closes early, and at what time. (#363)
 
-### Fixed
-- Data health showed the options chains amber for the first minute after every start ("first refresh in progress") while levels a few minutes old were on
-  the screen. The last saved levels now count by their age until the first calculation is through, and the row says so. (#412)
-- `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both
-  work again. The nightly copies to the private repository were never affected. (#411)
-- Data health named the last script error of a page load. With one file broken the files that use it fail too, so it now names the first, the cause. (#411)
+#### Fixed
 - Data health said "Tradier gave no trades for -1 contracts" for 18 Dec: a contract asked for twice was counted twice. The saved day is put right at the
   next start, and the lost share of the volume stands beside the contracts that had expired. The saved trades were never affected. (#407)
 - The weekly recap said the week's economic data was unavailable, with the name of a setting: it now takes the big releases from the results the News
@@ -121,7 +175,6 @@ pull request on GitHub (WSEVwevx/intraq).
 - ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (about 1 ES calculation in 20) or, on NQ, in the
   last half hour, the price came from the next expiry and could be 3 ES or 11 NQ points off. (#373)
 - One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)
-
 - Cockpit chart: your zoom and position stay when the page refreshes. They were lost about once a minute. Zooming into the morning no
   longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
 - Data health: futures candles that have stopped are now marked late, with the time of the newest one. The rows said "ok" as long as Yahoo
@@ -179,68 +232,29 @@ pull request on GitHub (WSEVwevx/intraq).
 - Live table: its key levels show the price only, around the price row; the percent away from a price that can be minutes old
   is gone, as on the Cockpit (#400).
 - The header's "Next paste" names its day when that is not today: over a weekend or holiday it read as tonight (#401).
-- Tradier backup: the month's list of saved files had grown past what a Windows command line can carry, so from 25 Dec no day could be marked as
-  saved. The files themselves were uploaded and checked. The list now goes as a file (#410).
+- Charts: the VWAP line no longer draws a near-vertical spike from yesterday's last value to the new session's first one at
+  6 PM ET. (#363)
+- NQ's overnight levels no longer fall back to the 4 PM close when Yahoo's 1-minute bars stop while its last price keeps
+  coming (23 Dec, 11:58 PM to after 12:30 AM ET): that last price is used, with its own time. (#362)
 
-### Added
-- A check that every page, paste and brief shows the Cockpit's levels, value by value (`tools/verify_agree.py`, step agree). (#391)
-- Briefs: on a half day the first side note is the early close, with its time. (#389)
-- Alpha Ledger: a session's 1-minute candles are saved once and for good, so a day with more than 10 minutes in a row missing now waits up to five
-  days for the rest. Yahoo's futures candles stopped for hours on 24 Dec; a level reached in such a hole would have stayed "not touched". (#380)
-- The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from
-  Tradier's 1-minute bars. (#382)
-- The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
-  it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown
-  until now: 9.5 and 1.3, 24.5 and 2.8. Data health now measures the estimate against each futures price that arrives. (#379)
-- Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
-  estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes. The bar on top of every
-  page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372, #377)
-- Cockpit chart: in the cash session it now reaches the current minute. After the last free candle, about 10 minutes old, it draws estimated ones,
-  faded, made the same way as the live price. On 18 to 23 Dec that price was within 2.4 NQ and 0.4 ES points half the time and 8.9 and
-  1.8 in 95% (4,570 moments). When the free candles stop, as on 24 Dec at 11:58 PM ET, the chart goes on and the page names the gap. (#377)
-- With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
-  month when the free minutes left are needed for the day sessions. (#368)
-- With this PC off, the cloud also saves every expiry past 45 days once a day, with the session's last capture. (#371)
-- Alpha Ledger, Edge tests, "Sample needed": the three tests written down on 23 Dec now count their sessions by themselves (does the
-  regime say how far the day, or the next half hour, will range; do the first expiry's C1-C3 and P1-P3 hold better than plain
-  strikes). Counts only until each has its minimum, about 40 sessions from 28 Dec; then one result per market, kept as it is.
-  This PC only. (#364, #365)
+### 23 Dec 2026
+
+#### Added
 - Alerts, in Settings: the regime changes, price reaches a level, big US news in 5 minutes, the levels stop updating. Each has
   its own sound and pop-up switch, with a volume, a pop-up size and an optional Windows notification. All off until switched
   on; they use only what the page already loads. (#353)
-- Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
-  the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
-  each day's sweeps. (#326)
-- Every option trade near the money is now saved live on this PC with the bid and ask it met, so later work can measure
-  who bought and who sold instead of assuming it. No level uses it, so no level moves. Data health, "Tradier live option
-  trades", counts them and the session minutes covered. (#328)
-- An error in the page itself is now recorded on this PC and shown in Data health, "Page errors (this PC)". Before, a
-  card could stay blank, or say the service was not answering, and leave no trace. (#329)
 - Replay mode: a saved Tradier day played through the real app, faster than real time, in its own window and temporary
   folder. Every page is marked REPLAY and nothing in it can reach the live app. The tests now open every page in a real
   browser on such a day, for NQ and ES, and fail when a card stays blank. (#331)
-
 - Alpha Ledger: a second way to read the walls, beside the first and never instead of it. "Walls held to within 5%"
   counts a wall as held only when price never went further through it than 5% of the expected move, at any time in the
   cash session. To 22 Dec 2 of 43 touched walls held that way (5%); plain price levels at the same distances: 13%. "Every
   session" now shows how far price went through each wall. The rule was written down before any result
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
+- Two tests written down before their first session: does the regime say how far price goes in the next half hour, and do the first expiry's levels
+  hold more often than plain strikes as far away. (#358)
 
-### Removed
-- Four cards that changed nothing a day trader does: Quant "Risk" (what one contract could lose overnight, for a trader who is
-  flat by the close, and its tile), Quant "Distribution" (the shape of 5-minute returns), Bias "Big trader positioning" (weekly
-  data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
-
-### Changed
-- Cockpit: no more "points away" and σ distances to levels, in the banner, the ladder and mission control: the price they were
-  measured from is delayed. The next level each way and zero gamma now lead with their own price, and the price on the map and
-  in the ladder carries its time. (#366)
-- Levels, Live table, Quant, Briefings and Library: points and σ from the price to a level are gone here too (the sentence, the tiles, the level
-  map, the level ladder, the plan's near levels, search). They name the level's price and its side. Pointing at or tapping the level map still measures. (#366)
-- Cockpit: the two charts under the banner are gone (a flat line of the distance to zero gamma, and unlabeled ticks in σ). In
-  their place: the next level below and above and the one after it, with a price map of today
-  between them: the expected range, what has traded, every level by name and price, and where price is now. (#363)
-- Cockpit: the Session readout says when today's session closes early, and at what time. (#363)
+#### Changed
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
   crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed 53
   times, 200 points apart. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
@@ -307,24 +321,8 @@ pull request on GitHub (WSEVwevx/intraq).
   TradingView script is unchanged and still has its old words. (#333)
 - The version now counts the updates since 1.0, for example 1.0.177, in the window title and on Data health. It read "1.0"
   for 176 updates, so two copies of the app could not be told apart. (#332)
-- The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
-  joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
-  before rebuilt, by a rule that never looks at the result. The headline, the Edge tests, the hit rates beside the
-  levels and the Levels page's history all read it, so nothing stops at 20 Nov any more. Rebuilt plans (22 of 82) are
-  counted apart. (#322)
-- Alpha Ledger, Live record: every session in one strip (inside or outside the band, which chain), and one table of
-  what each chain contributed, in place of three separate record cards. (#322)
-- Alpha Ledger, Past levels: one drop-down of dates for the 9:30 AM New York levels. Pick a day to see NQ and ES as
-  price ladders with the open, each level's first touch and what followed, and copy one or both. (#322)
-- Track record and Backtesting are one tab in three parts: Live record (each session's levels graded after the close),
-  Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste). `TRK`, `BT` and
-  `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
 
-### Fixed
-- Charts: the VWAP line no longer draws a near-vertical spike from yesterday's last value to the new session's first one at
-  6 PM ET. (#363)
-- NQ's overnight levels no longer fall back to the 4 PM close when Yahoo's 1-minute bars stop while its last price keeps
-  coming (23 Dec, 11:58 PM to after 12:30 AM ET): that last price is used, with its own time. (#362)
+#### Fixed
 - The "Recounted" check now runs day and night, not only in the cash session. The first evening it checked, the NQ recount
   itself was wrong: it priced the closed NDX options at the close, while the app prices their gamma where the futures are.
   With that fixed, the NQ and ES evening passes match. No level changes. (#361)
@@ -430,6 +428,25 @@ pull request on GitHub (WSEVwevx/intraq).
   the service was running: it let only 5 connections wait. It now lets 128. (#331)
 - Briefings, Screener, the Edge tests and the level history said "Loading" for good, or drew nothing, when their data
   came back as an error. They now say it is unavailable and why. (#331)
+
+#### Removed
+- Four cards that changed nothing a day trader does: Quant "Risk" (what one contract could lose overnight, for a trader who is
+  flat by the close, and its tile), Quant "Distribution" (the shape of 5-minute returns), Bias "Big trader positioning" (weekly
+  data, never part of the bias; the weekly recap still reads it) and Alpha Ledger "Size of the daily move". (#354)
+
+### 22 Dec 2026
+
+#### Added
+- Every option expiry Tradier lists is now saved on this PC, not only the next 45 days: the later ones about hourly in
+  the session, for later study. No level uses them, so no level moves. Data health, "Tradier later expiries", counts
+  each day's sweeps. (#326)
+- Every option trade near the money is now saved live on this PC with the bid and ask it met, so later work can measure
+  who bought and who sold instead of assuming it. No level uses it, so no level moves. Data health, "Tradier live option
+  trades", counts them and the session minutes covered. (#328)
+- An error in the page itself is now recorded on this PC and shown in Data health, "Page errors (this PC)". Before, a
+  card could stay blank, or say the service was not answering, and leave no trace. (#329)
+
+#### Fixed
 - Math check, "Level bands": the recount could name the wrong Ab1 and report a difference that was its own mistake
   (22 Dec, ES). It now adds up neighbouring strikes before it ranks them, as the app does; no level changed. (#330)
 - When Tradier does not answer in the session, it is asked again after 1 minute instead of 5, so the backup estimate is
@@ -438,28 +455,15 @@ pull request on GitHub (WSEVwevx/intraq).
   none (14 Dec, "0% classified"). It now reads the whole time Tradier serves them, and works that day out again. (#327)
 - The brief's "since the close" and the paste's past levels: NQ's closing levels came from a reading 14 seconds after the
   close, priced on Tradier's NDX, which carries no time and was 0.16% to 0.70% off on 14-21 Dec (a false +192 points on
-  both walls on 21 Dec). They now come from that evening's first reading on the official close.
-- Cockpit: the ladder's "broke 9:54 AM" is said only of a level that stood there at 9:30, not of a later one.
-- The local server answers only requests addressed to this PC (127.0.0.1 or localhost).
+  both walls on 21 Dec). They now come from that evening's first reading on the official close. (#324)
+- Cockpit: the ladder's "broke 9:54 AM" is said only of a level that stood there at 9:30, not of a later one. (#324)
+- The local server answers only requests addressed to this PC (127.0.0.1 or localhost). (#324)
 - Wording that said more than the record shows: the indicator's hold rate called a level "reliable" from 3 touches (now
-  no such word below 20), the regime test's "as modeled" tag, and "price tends to stall or pin" on the heatmap.
-- Data health: three warnings that were not problems are gone: Tradier's open interest checked late at night against the
-  next day's OCC file, its chain compared with a record too old to compare, and a trade tape day that can no longer be
-  fetched (still named in the details). (#323)
-- `python -m gexpro backup` now includes the Tradier and OCC track records and the levels ledger; it left them out. (#323)
-- Quant on a PC without a Tradier key reads the current Edge tests, not an old file. (#323)
-- The log gets one line when a source does not answer, not a page of code; that was half its size. (#323)
-- Tradier: a key pasted with quotes, spaces or a stray character still works and never shows in an error; a dropped
-  connection is tried again, a full rate limit waits its turn, and one late expiry that does not answer no longer
-  costs the whole update. (#322)
-- Data health, Tradier: the completeness check no longer fails a whole chain after a big expiry, and the clock check
-  allows for the server's whole-second times. (#322)
-- OCC and LSE estimates: a failed download falls back to the same day's saved copy, and when LSE has not published a
-  session the vols come from the option trades this PC saved from its live stream, NQ and ES. (#322)
-- Data health: one dropped connection to GitHub no longer turns the cloud capture red; it is asked again first. (#322)
-- History archive: days that hold the OCC estimate are counted (it stood at 20 Nov). (#322)
+  no such word below 20), the regime test's "as modeled" tag, and "price tends to stall or pin" on the heatmap. (#324)
 
-### Added
+### 21 Dec 2026
+
+#### Added
 - Briefings, NY AM: beside each of the three levels, how often sessions get that far ("78% of days go this far"),
   counted from the roughly 1,250 sessions since 2017 whose VXN or VIX was nearest to today's. The score's "A key level
   was reached" line now compares the levels with those odds instead of a random-walk formula that was up to 27 points
@@ -488,6 +492,48 @@ pull request on GitHub (WSEVwevx/intraq).
   10 minutes behind, so the end time is shown). On NQ it also says that NDX and QQQ options do not trade overnight,
   so its levels and expected move are the last close's quotes until the open. The expected-move change shows its
   percent. (#313)
+
+#### Changed
+- The tab with the graded levels is now called **Alpha Ledger** (`LDGR`; it was Receipts for an evening), and its records are
+  joined: one plan per session whichever option chain made it (the first full chain, Tradier, the OCC estimate), live
+  before rebuilt, by a rule that never looks at the result. The headline, the Edge tests, the hit rates beside the
+  levels and the Levels page's history all read it, so nothing stops at 20 Nov any more. Rebuilt plans (22 of 82) are
+  counted apart. (#322)
+- Alpha Ledger, Live record: every session in one strip (inside or outside the band, which chain), and one table of
+  what each chain contributed, in place of three separate record cards. (#322)
+- Alpha Ledger, Past levels: one drop-down of dates for the 9:30 AM New York levels. Pick a day to see NQ and ES as
+  price ladders with the open, each level's first touch and what followed, and copy one or both. (#322)
+- Track record and Backtesting are one tab in three parts: Live record (each session's levels graded after the close),
+  Edge tests (do the levels beat random ones) and Past levels (each day's and week's 9:30 AM paste). `TRK`, `BT` and
+  `PASTES` still open their part, and saved Sandbox tiles keep working. (#320, #321)
+
+#### Fixed
+- Data health: three warnings that were not problems are gone: Tradier's open interest checked late at night against the
+  next day's OCC file, its chain compared with a record too old to compare, and a trade tape day that can no longer be
+  fetched (still named in the details). (#323)
+- `python -m gexpro backup` now includes the Tradier and OCC track records and the levels ledger; it left them out. (#323)
+- Quant on a PC without a Tradier key reads the current Edge tests, not an old file. (#323)
+- The log gets one line when a source does not answer, not a page of code; that was half its size. (#323)
+- Tradier: a key pasted with quotes, spaces or a stray character still works and never shows in an error; a dropped
+  connection is tried again, a full rate limit waits its turn, and one late expiry that does not answer no longer
+  costs the whole update. (#322)
+- Data health, Tradier: the completeness check no longer fails a whole chain after a big expiry, and the clock check
+  allows for the server's whole-second times. (#322)
+- OCC and LSE estimates: a failed download falls back to the same day's saved copy, and when LSE has not published a
+  session the vols come from the option trades this PC saved from its live stream, NQ and ES. (#322)
+- Data health: one dropped connection to GitHub no longer turns the cloud capture red; it is asked again first. (#322)
+- History archive: days that hold the OCC estimate are counted (it stood at 20 Nov). (#322)
+- Briefings: a brief written on GitHub while this PC is off showed the last close as the price (21 Dec: NQ 28,119.83
+  with the futures about 110 points higher). It now shows the futures' price with its time, and picks the nearest levels
+  from it; without a fresh one it says the price is the last close, and why. The same for an NQ brief written here when
+  no futures price could be read. (#319, #320)
+- NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
+  Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
+  "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)
+
+### 20 Dec 2026
+
+#### Added
 - Library: a course path under the title, one step per chapter with its count read ("Volatility 2/4"; a step opens
   that chapter's next lesson), a Continue button that opens the first lesson not read yet, and the quick checks
   answered right kept in this browser beside the lessons read ("12 of 26 read · 9 of 26 quick checks right"). (#312)
@@ -498,15 +544,33 @@ pull request on GitHub (WSEVwevx/intraq).
   draws the newest band row of each market again from the same saved answers and must match it. (#310)
 - News: the next hedging dates above the calendar (monthly expiry, quad witching with the index rebalances, VIX
   expiry, the futures roll, the quarter-end JPMorgan collar reset), from exchange rules and the holiday calendar; point
-  at one for its rule.
+  at one for its rule. (#307)
 - Levels: why each level moved. Under every change in "What changed today" (and on the Cockpit, when you point at a
   change) a muted line splits it against the pass before into open interest, price, the ETF conversion, contracts
   in or out, and IV and time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
-  change; the order is fixed and stated in the help.
+  change; the order is fixed and stated in the help. (#306)
 - Levels: each level's own record beside it in "Levels near price": "held 1 of 2" is how many of that level's first
   touches after 9:30 AM ET held, from the same study as Backtesting's Levels vs random (this PC: the Tradier record;
   the public site: the main track record, with the last session it includes). The share shows from 15 touches;
-  below that, the counts only.
+  below that, the counts only. (#305)
+- Data health, "Check the math": two more independent recounts, twelve in all. The Daily Bias (live, and every
+  snapshot of the last three days) and the four Cockpit gauges are each recomputed by their own code and must match
+  what the page shows. (#304)
+
+#### Changed
+- Levels: the 80% bands are now version 2. The open-interest draws pair one OCC file per pair of consecutive
+  sessions; weekend copies no longer count as days. QQQ and SPY options are drawn from their own quotes, which
+  are most of NQ's nearest-expiry exposure. The ETF ratio range comes from the session's saved snapshots, so a
+  restart no longer resets it. The band tooltip says how much of the exposure kept its IV. Older band rows stay
+  as they are, and the band-width study starts again on version 2 rows (definition v2). (#310)
+
+#### Fixed
+- Roll weeks: the levels stand in prices of the contract NQ1! and ES1! show, measured on that contract's own prices. From 14 Dec to the open of 18 Dec
+  they had stood about 279 NQ and 63 ES points too low on the site. (#309)
+
+### 19 Dec 2026
+
+#### Added
 - Quant: a "Levels through the day" card. From the half-hour levels this PC saved, how often each level (zero
   gamma, the walls, the largest gamma strike) stayed within 25 NQ or 5 ES points from one half-hour to the next,
   and its median move. Beside it, at each half-hour from 9:45 AM, the model's chance that a level is reached by the
@@ -527,27 +591,164 @@ pull request on GitHub (WSEVwevx/intraq).
   in this browser. Three templates are always there: NQ, ES and NQ + ES side by side. Each tile is the real card
   with its live data, help, Explain and links; tiles share one request per address, so a full screen costs no
   more than one page. Layouts export and import as text. (#297)
-- Data health, "Check the math": two more independent recounts, twelve in all. The Daily Bias (live, and every
-  snapshot of the last three days) and the four Cockpit gauges are each recomputed by their own code and must match
-  what the page shows.
+- Data health, "Check the math": every recount runs by itself after each cash close. (#294)
 
-### Changed
-- Levels: the 80% bands are now version 2. The open-interest draws pair one OCC file per pair of consecutive
-  sessions; weekend copies no longer count as days. QQQ and SPY options are drawn from their own quotes, which
-  are most of NQ's nearest-expiry exposure. The ETF ratio range comes from the session's saved snapshots, so a
-  restart no longer resets it. The band tooltip says how much of the exposure kept its IV. Older band rows stay
-  as they are, and the band-width study starts again on version 2 rows (definition v2). (#310)
+#### Changed
 - Bias: charm flow is listed as context only from the 21 Dec 2026 session and no longer moves the score. It pointed
   up on 17 of 17 NQ and 16 of 17 ES sessions, so it acted as a standing Bullish tilt. The record line under the call
   now shows its 95% range and reads "No proven edge yet" until a study shows one: study bias v1 replayed every
   session from 25 Nov to 18 Dec from its 9:30 AM ET snapshot and found no factor that calls the direction better
   than chance (17 sessions a market, too few to prove anything but a large edge). (#301)
+
+#### Fixed
+- Cockpit: the replay slider stays under the pointer, and with the market closed it ends at the last bar. (#295, #296)
+
+### 18 Dec 2026
+
+#### Added
+- With this PC off, the private repository also writes the ledger's rows and grades the session. (#288)
+- Bias shows the regime by half-hour, from the levels ledger. Separate code recounts every row of the ledger and every column of the heatmap. (#287,
+  #289)
+
+#### Changed
 - The product is now called INTRAQ (it was GEX PRO): the window, the website, the indicator, the Library, the
   docs and the messages. Old records keep the old name; the internal package and folder names are unchanged. (#291)
 - The GitHub repositories are renamed `intraq` and `intraq-data` (were `gex-pro` and `gex-pro-data`). The public site moved
   to https://wsevwevx.github.io/intraq/; the old address no longer answers. (#293)
+- Explain: one line, what it is not, one paragraph, and the rest behind More. (#282)
+- Captures with this PC off read both markets at once. (#283)
+- An implied vol is taken only from a quote with both sides. (#285)
+
+#### Fixed
+- Briefings read the record that is still growing, not the one that stopped on 20 Nov. A morning slept through is rebuilt from what was saved before
+  the open. (#284)
+- The nightly download of trades stopped at contracts that had expired; they are now counted as gone. (#281)
+- Cockpit: the plan's outer zones start where the Levels page's do. (#286)
+
+### 15 Dec 2026
+
+#### Added
+- The levels ledger on GitHub too, for the free estimate: each finished day is added once. (#276)
+
+#### Changed
+- One table says how old each number may be in each part of the day; past that, the page says it is behind. (#279)
+- Live table: put/call counts every strike of the chosen expirations. (#278)
+
+#### Fixed
+- Heatmap and Cockpit: each column's levels stand at the futures ratio of their own time, never a later one. (#280)
+
+### 14 Dec 2026
+
+#### Added
+- The levels ledger: one row for every half-hour of every day, kept for good. (#275)
+
+#### Fixed
+- Cockpit's replay: nothing after the slider's time is drawn or used, and every level is the one saved by then. (#277)
+- Tradier: a dropped call is asked again instead of losing the calculation. (#269)
+- Prices carry their own time, and every dash says its reason. (#271, #273)
+
+### 13 Dec 2026
+
+#### Changed
+- Level history shows every session, each from the fullest record that has it. (#258)
+- Shorter, plainer texts on Data health, Quant and the Track record. (#259, #260, #261, #262, #263)
+
+#### Fixed
+- The paste and the site put every level on the same tick; some were a quarter point apart. (#268)
+- Cockpit's chart: one label per level, not a pile of tags. (#264)
+
+### 12 Dec 2026
+
+#### Added
+- Quant, this PC only: implied against realized moves, the distribution, the odds of reaching each level, an edge lab, risk, regime and options.
+  (#237, #238, #239, #240, #241, #242, #243)
+- The levels from Tradier have a graded record of their own, compared with the free estimate's, and the Edge tests read it. (#250, #251)
+- A test of the assumption under every level: who bought and who sold, from the morning's real trades. (#252, #254, #256)
+
+#### Changed
+- What was captured while this PC was off carries GitHub's own upload time, so a morning caught that way counts as frozen before the open. (#249,
+  #253, #255)
+- Settings: the chart's colours can be chosen. (#235)
+
+#### Fixed
+- Data health names its gaps, and levels that went stale in the session say so. (#236)
+
+### 11 Dec 2026
+
+#### Added
+- Charm clock: today's options priced again at later times of the session, with nothing changing but time. (#230, #231)
+- An 80% band around each level: how far it moves when open interest, implied vol and the ETF ratio move the way they have before. (#233)
+
+#### Changed
+- Cockpit: the replay slider can be dragged. (#232, #234)
+
+### 9 Dec 2026
+
+#### Added
+- Cockpit, now the start page: the session on one screen, with the regime, the ladder of levels, the chart, what changed, gauges and a slider that
+  replays the day. (#224, #225, #229)
+- Settings: four looks (Holo terminal, Gamma field, σ-space, Classic), dark or light. A look changes how things are drawn, never a number. (#226,
+  #227)
+
+### 8 Dec 2026
+
+#### Added
+- The hosted copy shows the VIX against the S&P 500 over five years. (#222, #223)
+- Heatmap: VWAP, with a switch. Hours in which this PC slept are filled with the hosted estimate and marked. (#206, #220, #221)
+
+#### Changed
+- NQ's levels move with the futures overnight: the close's options, priced at the futures' price. When they are held at the close instead, the page
+  says why. (#208, #210)
+- A contract whose own quote is unusable takes the implied vol of the other option at the same strike before the vendor's figure. (#216)
+
+#### Fixed
+- A chain that was answered after its expiry is never priced. (#201)
+- Old futures prices kept from before a restart no longer hold NQ's levels at the close. (#212)
+
+### 7 Dec 2026
+
+#### Added
+- With this PC off, the private repository reads Tradier in its place, every 15 minutes of the session, and this PC collects what it missed. (#200)
+- `tools/verify_tradier.py`: the levels from Tradier's chain, recounted by separate code. (#190, #199)
+
+#### Changed
+- Each expiry is priced on its own forward price and discount rate, taken from the options themselves (put-call parity), and the ETF options are moved
+  onto the same base. Tradier's chain only: the free sources have no quotes for it. (#168, #170, #192)
+- Times are 12-hour everywhere a trader reads them. (#195)
+- The documents are in `docs/`, with a map of every file. (#196)
+
+#### Fixed
+- Indicator: old levels never alert as current, a new paste that moves a level past the price is not a cross, and hiding a line no longer switches its
+  alert off. (#191)
+- Outside cash hours: NQ uses the Nasdaq-100's last close with its own time, and each implied vol is solved at the time of its quote. (#179, #180,
+  #182, #186, #194)
+- ES: the 0DTE levels stand in futures prices like the others. (#181)
+
+### 6 Dec 2026
+
+#### Added
+- Levels from Tradier's full option chain, on this PC: every strike with its quotes, open interest and implied vol. When Tradier does not answer, the
+  free estimate takes over and says so. Every answer is kept byte for byte. (#166)
+- Each night the day's Tradier answers go to the owner's private repository and are checked there, and every option trade of the day is saved. (#167,
+  #172)
+
+#### Changed
+- Expiries up to a week away are read every minute in the session, later ones every five. (#174)
+- INTRAQ stays up, and this PC awake, through the night before a session. (#173, #175, #176)
+
+### 5 Dec 2026
+
+#### Changed
 - Track record: the OCC estimate's own record is now graded on GitHub and shown on the public site too. It starts on 25 Nov 2026, from the archive's
   pre-open snapshots (labelled rebuilt, counted apart from plans frozen live), keeps each session's 09:30 paste and flags early closes. Your PC keeps a copy. (#165)
+
+#### Fixed
+- Backtesting: a study whose track record has stopped growing says "paused since <date>" (with the reason behind
+  its ?) instead of a "~date" it could never reach; the Rule tester's "Have" counts the sessions it can use. (#164)
+
+### 3 Dec 2026
+
+#### Changed
 - Indicator panel: "Day vs ±1σ" (how much of today's expected move the day's high and low have used, up and
   down) and, in the Data row, when the next paste comes ("next 12m"), or NEW PASTE READY once it is out. The
   paste carries the next slot from the market calendar (nx; paste format 6). (#162)
@@ -559,21 +760,16 @@ pull request on GitHub (WSEVwevx/intraq).
   move for NQ and ES) and the week's US releases at a glance. (#158)
 - Data health checks the Heatmap's sources seconds after the first levels, not minutes later. (#158)
 
-### Fixed
-- Briefings: a brief written on GitHub while this PC is off showed the last close as the price (21 Dec: NQ 28,119.83
-  with the futures about 110 points higher). It now shows the futures' price with its time, and picks the nearest levels
-  from it; without a fresh one it says the price is the last close, and why. The same for an NQ brief written here when
-  no futures price could be read. (#319, #320)
-- NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
-  Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
-  "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)
-- Backtesting: a study whose track record has stopped growing says "paused since <date>" (with the reason behind
-  its ?) instead of a "~date" it could never reach; the Rule tester's "Have" counts the sessions it can use. (#164)
+#### Fixed
 - Indicator: alert cooldowns now hold on a live bar (they were reset between ticks, so a touch alert could
   repeat every bar); no "-$NaN" in the hover text when a paste has no net GEX. (#161)
 - News: the week strip's release dots were invisible (zero size); they show now. (#160)
 - After midnight the first expiry (today's) has no vols in the previous session's smile; the next expiry now stands
   in, so the plan and the paste keep C1-C7, P1-P7 and Ab before the open. (#158)
+
+### 2 Dec 2026
+
+#### Fixed
 - The full ladder is back on the OCC + LSE smile chain: C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip and the largest -GEX
   are in the TradingView paste and on the site again (1.0.0 still trimmed them to C1 and P1). The VIX-family fallback
   keeps only the levels that matched a full chain. (#155)

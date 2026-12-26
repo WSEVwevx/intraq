@@ -156,6 +156,7 @@ function sbxTile(t){
 // what a tile says (embed side: tileTell): its card's height, whether it is still loading, its last data pull
 function sbxReport(frame, o){
   const el = [...sbxFrames.values()].find(x => x.querySelector("iframe") === frame); if(!el || !sbx) return;
+  el.classList.add("ready");                              // the card is drawn or shows its own bars: the tile's would lie under its words
   if(o.h) el._h = o.h;
   if(o.ok != null){ el._ok = el._ok || o.ok; const at = el.querySelector(".sbx-at"); at.textContent = o.ok ? (o.calc ? "as of " + tmET(Date.parse(o.calc)) + " ET" : o.asof ? "checked " + tmET(Date.parse(o.asof)) + " ET" : "") : "offline, retrying";
     at.title = o.ok ? (o.calc ? "When these levels were worked out (ET)." : "When this tile last asked for its data (ET), not when its numbers were worked out.") : ""; at.classList.toggle("c-warn", !o.ok); }

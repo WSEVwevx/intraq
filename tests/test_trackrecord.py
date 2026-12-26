@@ -380,7 +380,7 @@ class TestSchedule(unittest.TestCase):
 
 class TestStopped(unittest.TestCase):
     """The main record's end is named with its cause (owner, STOP 1, 14 Dec 2026), only while nothing later is graded."""
-    STOP = {"after": "2026-11-20", "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"}
+    STOP = {"after": "2026-11-20", "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/history/JOURNAL.md)"}
 
     def comp(self, tmp, stopped=STOP):
         return TrackRecordComponent(pre_open=lambda d: {}, is_trading_day=lambda d: d.weekday() < 5,

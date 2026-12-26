@@ -244,6 +244,13 @@ def skippable(args: list, want: str):
 
 def main() -> int:
     sys.stdout.reconfigure(errors="replace")          # a failure message with an unusual character must still print
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        print(__doc__)
+        return 0
+    odd = [a for a in sys.argv[1:] if a not in ("--quick", "--local") and not a.startswith("--only=")]
+    if odd:                                           # a slip of the pen must not start the whole run
+        print("FAILED: no such option: " + ", ".join(odd) + " (--help lists them)")
+        return 1
     quick = "--quick" in sys.argv
     if "--local" in sys.argv:
         os.environ.update(local_env(dict(os.environ)))

@@ -7,7 +7,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -121,6 +124,40 @@ class EveryPage(unittest.TestCase):
             b.js(f"setTheme('{theme}'), true")
             bad += [f"{theme} {width}: {x}" for p in PAGES for x in problems(b, p) if "wider than" in x]
         self.assertEqual(bad, [])
+
+
+    def test_no_word_lies_over_a_number_in_a_narrow_banner(self):
+        """26 Dec 2026: in the Sandbox's half-width tiles "+γ positive gamma" ran into the zero gamma beside it, and ranges were cut off.
+        Also with the wide letters of a computer that lacks Bahnschrift (GitHub's), where a range was cut off after the first repair."""
+        over = """(() => { const out = [], tiles = [...document.querySelectorAll('#sandboxView iframe')].map(f => f.contentDocument.querySelector('.ck-nums')).filter(n => n && n.offsetParent);
+          for(const n of tiles){ const W = n.getBoundingClientRect(), box = [...n.querySelectorAll('.ck-ro > *')].filter(e => e.textContent.trim()).map(e => { const r = n.ownerDocument.createRange(); r.selectNodeContents(e); return [e.textContent.trim(), r.getBoundingClientRect()]; });
+            for(const [t, r] of box){ if(r.right > W.right + 1) out.push('cut off: ' + t); for(const [s, q] of box) if(t < s && r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3 && q.top < r.bottom - 3) out.push(t + ' over ' + s); } }
+          return JSON.stringify([tiles.length, out]); })()"""
+        b = open_page(MAIN)
+        for width in (1366, 900):
+            b.size(width)
+            look(b, "sandbox")
+            b.wait("[...document.querySelectorAll('#sandboxView iframe')].filter(f => f.contentDocument && f.contentDocument.querySelector('.ck-nums')).length >= 2", 20, "both markets' banner tiles")
+            for letters in ("", "Courier New"):
+                b.js(f"document.querySelectorAll('#sandboxView iframe').forEach(f => f.contentDocument.documentElement.style.setProperty('--num', '{letters}')), true")
+                self.assertEqual(json.loads(b.js(over)), [2, []], (width, letters or "the page's own letters"))
+
+
+@unittest.skipUnless(os.name == "nt", "GitHub throws its whole runner away")
+class CutOff(unittest.TestCase):
+    def test_a_run_that_is_cut_off_leaves_no_browser_behind(self):
+        """26 Dec 2026: eight windowless browsers of runs that a time limit had ended held 20 GB of this PC's memory."""
+        code = "import time; from tests.browser import Browser, find; b = Browser(find()); print(b.proc.pid, flush=True); time.sleep(60)"
+        run = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        pid = run.stdout.readline().strip()
+        there = lambda: f'"{pid}"' in subprocess.run(["tasklist", "/fi", f"PID eq {pid}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
+        self.assertTrue(there())
+        run.kill()                                                                # as a time limit does: nothing is tidied up
+        run.communicate()
+        end = time.monotonic() + 10
+        while there() and time.monotonic() < end:
+            time.sleep(0.2)
+        self.assertFalse(there())
 
 
 class Numbers(unittest.TestCase):

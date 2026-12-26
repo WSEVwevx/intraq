@@ -1,3 +1,4 @@
+"""The scheduled TradingView paste (gexsys/publish.py): its times on normal days, holidays and early closes, and the worker that makes it."""
 import os
 import tempfile
 import unittest

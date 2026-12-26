@@ -3,6 +3,26 @@
 All formulas are implemented in `gexsys/engine.py`, `gexsys/pricing.py` and `gexsys/levels.py`,
 and tested in `tests/`.
 
+Contents
+
+1. [Notation](#1-notation)
+2. [Exposure per contract](#2-exposure-per-contract)
+3. [The assumed dealer side](#3-positioning-assumption-the-dominant-source-of-model-risk), the largest source of error
+4. [Greeks](#4-greeks): [ETF options in index terms](#4a-etf-options-in-index-terms), [overnight](#4a-2-overnight-the-closes-options-at-the-futures-price-basisfutures_implied-since-8-dec-2026), [inputs and missing IV](#4b-inputs-and-missing-iv),
+   [an independent check](#4c-independent-check-2026-10-23-live-cboe-data), [the previous session's smile](#4d-the-previous-sessions-smile-gexsyssmilepy-rules-v1-this-pc-only), [today's live smile](#4d-2-todays-live-smile-gexsyslivevolpy-this-pc-only-since-1-dec-2026),
+   [the charm clock](#4e-the-charm-clock-gexsysclockpy-clock-v1-9-dec-2026), [level bands](#4f-level-bands-gexsysbandspy-bands-v2-20-dec-2026-bands-v1-11-dec-2026)
+5. [Adding up](#5-aggregation)
+6. [Which expirations count](#6-expiration-basket)
+7. [Zero gamma](#7-zero-gamma-estimate)
+8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [vanna and charm](#second-order-exposures-extrasgreek_exposures),
+   [in futures contracts](#futures-contract-translation-website-and-indicator-panel), [daily bias](#daily-bias-gexsysbiaspy-website-bias-tab)
+9. [Regime](#9-regime)
+10. [What changed](#10-snapshot-changes), and [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026)
+11. [Index prices turned into futures prices](#11-mapping-to-futures): [the basis](#the-contract-and-its-basis-gexsysbasispy-roll-week-fix-of-20-dec-2026), [the live price](#the-live-futures-price-gexprolive_pricepy-24-dec-2026-this-pc-only)
+12. [How the levels are judged](#12-calibration-and-evaluation): [the Alpha Ledger](#the-alpha-ledger-one-plan-per-session-trackrecordjoinedpy-21-dec-2026), [walls](#walls-held-with-a-small-slip-trackrecordwall_slippy-studieswall_slipv1json-23-dec-2026), [the Edge tests](#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy)
+13. [The Quant tab](#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv14json)
+14. [The News backdrop](#14-the-news-backdrop-feedsmacropy-21-dec-2026), [reach odds](#reach-odds-in-the-ny-am-brief-trackrecordreachpy-v2-21-dec-2026), [the briefs](#in-the-session-briefs-briefingsbackdroppy)
+
 ## 1. Notation
 
 | Symbol | Meaning | Unit |
@@ -196,6 +216,59 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
     and borrowing instead would move the net 3%. The verifier's own recount: -6.7813e9.
   With `recompute_greeks = "always"` the vendor's own gamma
   is never used: Cboe rounds it to 4 decimals, which overstated deep in-the-money 0DTE gamma by ~40x.
+
+### 4c. Independent check (2026-10-23, live Cboe data)
+
+A separate script recomputed everything from the raw Cboe responses with its own OCC parsing, expiry
+times, Black-Scholes gamma, IV solver and zero-gamma search, valuing ETF options in their own prices.
+Results vs the engine: net GEX within 0.006% (ES) and 0.002% (NQ); call wall, put wall and absolute-gamma
+strike identical; zero gamma within 0.001 points (ES) and 1.2 points (NQ, from QQQ's 0.6% vs NDX's
+0.7% dividend yield); futures mapping exact; vanna, charm and max pain identical.
+
+### 4d. The previous session's smile (`gexsys/smile.py`, rules v1, this PC only)
+
+For each expiry of session P (the last completed session, else the one before):
+
+* Rows: out of the money against the forward F = S·e^((r−q)T), IV in [0.03, 3.0], last trade inside P's
+  cash session, expiry after P's close. S is the row's own underlying price; T = (expiry − last trade) / 365 days.
+* x = ln(K/F)/√T, so expiries of different length share one axis. Rows from P's last hour are used; the whole session
+  only when the last hour cannot make a smile.
+* Bins of width 0.1·σ_ref (σ_ref = the VIX-family vol at that expiry). In a bin, rows further than max(2 vol pts,
+  3 MAD) from the median are cut; the bin is the mean of the rest, x and IV alike. Every row weighs 1 (rules v2,
+  1 Dec 2026: LSE's volume is the download day's, 0 on a chain fetched the next day, so it is neither a filter nor
+  a weight).
+* Screen: a bin is compared with a Theil–Sen line through up to 3 bins on each side (itself left out); the worst one
+  goes while it misses by more than max(3 vol pts, 4 × the median miss), at most a quarter of the bins.
+* Fit: at least 5 bins, 2 on each side of x = 0; monotone cubic (PCHIP) through the bins, flat beyond the ends.
+* Today, contract with strike K, expiry e: x from today's price and time left; IV from e's own fit, else total
+  variance interpolated in time at equal x between the nearest fitted expiries, else the nearest fit. If P is the
+  session before the vol date, the result is multiplied by curve_vd(T)/curve_P(T) of the VIX-family curve.
+* 0DTE: no vol (left out). Fit quality per expiry (RMS miss in vol points, outliers) is in the
+  snapshot's `smile` block.
+
+Checked by the verifier with its own code on synthetic rows shaped like LSE's (3 expiries, 51 claims: bins, screen,
+fit, IV and gamma), all within the tolerances fixed beforehand. Not yet checked on a live LSE session.
+
+### 4d-2. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
+
+In session, LSE's WebSocket stream (`gexsys/providers/lse_stream.py`) sends every option trade with its price, the
+underlying price and LSE's IV. The newest trade per contract today is kept, and each minute's changes are saved on
+this PC.
+
+* Rows: the 4d rules on today's trades, with one change: today's own expiry is kept (until 15 minutes before it
+  expires). T runs from the trade to the expiry (`marketcal.option_expiry_time`: AM-settled SPX/NDX monthlies at
+  09:30, the rest at the close).
+* Cross-check: each row's IV is solved again from its price; a row more than 5 vol points from LSE's is dropped and
+  counted.
+* Fit: 4d's bins, screen and PCHIP, on the last 30 minutes' trades, the session when that is too few.
+* Each contract's IV, in order: its expiry's fresh fit (a trade within 30 minutes); yesterday's shape at today's
+  at-the-money level; for 0DTE, today's neighbouring fits; yesterday's surface; live fits interpolated in total
+  variance; the VIX-family curve.
+* The levels then come from section 5 on, unchanged, with OCC open interest. Plans graded in the track record freeze
+  before 09:30 and never use live trades.
+
+Recounted independently from the saved minutes by `tools/verify_livevol.py` (tolerances: IVs 1e-6, GEX 1e-6
+relative, walls identical, zero gamma 0.01 points).
 
 ### 4e. The charm clock (`gexsys/clock.py`, clock-v1, 9 Dec 2026)
 
@@ -398,59 +471,6 @@ most. `studies/band_width/v2.json` reads the bands-v2 rows; the pin candidate's 
 **Proof.** `tests/test_bands.py`; `tools/verify_bands.py` (a step of `tools/check.py` and the math check) regenerates
 the newest Tradier rows with its own code from this section and the same raw inputs (the calculation rebuilt from the
 saved Tradier answers): seed, counts and strike levels exact, ZG and flip relative 1e-6.
-
-### 4d. The previous session's smile (`gexsys/smile.py`, rules v1, this PC only)
-
-For each expiry of session P (the last completed session, else the one before):
-
-* Rows: out of the money against the forward F = S·e^((r−q)T), IV in [0.03, 3.0], last trade inside P's
-  cash session, expiry after P's close. S is the row's own underlying price; T = (expiry − last trade) / 365 days.
-* x = ln(K/F)/√T, so expiries of different length share one axis. Rows from P's last hour are used; the whole session
-  only when the last hour cannot make a smile.
-* Bins of width 0.1·σ_ref (σ_ref = the VIX-family vol at that expiry). In a bin, rows further than max(2 vol pts,
-  3 MAD) from the median are cut; the bin is the mean of the rest, x and IV alike. Every row weighs 1 (rules v2,
-  1 Dec 2026: LSE's volume is the download day's, 0 on a chain fetched the next day, so it is neither a filter nor
-  a weight).
-* Screen: a bin is compared with a Theil–Sen line through up to 3 bins on each side (itself left out); the worst one
-  goes while it misses by more than max(3 vol pts, 4 × the median miss), at most a quarter of the bins.
-* Fit: at least 5 bins, 2 on each side of x = 0; monotone cubic (PCHIP) through the bins, flat beyond the ends.
-* Today, contract with strike K, expiry e: x from today's price and time left; IV from e's own fit, else total
-  variance interpolated in time at equal x between the nearest fitted expiries, else the nearest fit. If P is the
-  session before the vol date, the result is multiplied by curve_vd(T)/curve_P(T) of the VIX-family curve.
-* 0DTE: no vol (left out). Fit quality per expiry (RMS miss in vol points, outliers) is in the
-  snapshot's `smile` block.
-
-Checked by the verifier with its own code on synthetic rows shaped like LSE's (3 expiries, 51 claims: bins, screen,
-fit, IV and gamma), all within the tolerances fixed beforehand. Not yet checked on a live LSE session.
-
-### 4d-2. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
-
-In session, LSE's WebSocket stream (`gexsys/providers/lse_stream.py`) sends every option trade with its price, the
-underlying price and LSE's IV. The newest trade per contract today is kept, and each minute's changes are saved on
-this PC.
-
-* Rows: the 4d rules on today's trades, with one change: today's own expiry is kept (until 15 minutes before it
-  expires). T runs from the trade to the expiry (`marketcal.option_expiry_time`: AM-settled SPX/NDX monthlies at
-  09:30, the rest at the close).
-* Cross-check: each row's IV is solved again from its price; a row more than 5 vol points from LSE's is dropped and
-  counted.
-* Fit: 4d's bins, screen and PCHIP, on the last 30 minutes' trades, the session when that is too few.
-* Each contract's IV, in order: its expiry's fresh fit (a trade within 30 minutes); yesterday's shape at today's
-  at-the-money level; for 0DTE, today's neighbouring fits; yesterday's surface; live fits interpolated in total
-  variance; the VIX-family curve.
-* The levels then come from section 5 on, unchanged, with OCC open interest. Plans graded in the track record freeze
-  before 09:30 and never use live trades.
-
-Recounted independently from the saved minutes by `tools/verify_livevol.py` (tolerances: IVs 1e-6, GEX 1e-6
-relative, walls identical, zero gamma 0.01 points).
-
-### 4c. Independent check (2026-10-23, live Cboe data)
-
-A separate script recomputed everything from the raw Cboe responses with its own OCC parsing, expiry
-times, Black-Scholes gamma, IV solver and zero-gamma search, valuing ETF options in their own prices.
-Results vs the engine: net GEX within 0.006% (ES) and 0.002% (NQ); call wall, put wall and absolute-gamma
-strike identical; zero gamma within 0.001 points (ES) and 1.2 points (NQ, from QQQ's 0.6% vs NDX's
-0.7% dividend yield); futures mapping exact; vanna, charm and max pain identical.
 
 ## 5. Aggregation
 
@@ -899,7 +919,7 @@ not opened yet. Against the median ratio of 10:15 to 11:00 AM ET, in index point
 | ES, frozen with the plan | +4.1 | +2.8 | +1.2 | +1.8 | +1.6 |
 
 The saved minutes keep their own ratio for good: the registered studies name it (`studies/level_reaction/v2.json` writes the
-formula, `first_expiry_levels/v1.json` and `regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
+formula, `studies/first_expiry_levels/v1.json` and `studies/regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
 
 The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
 kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
@@ -943,7 +963,7 @@ at the current rate.
 rejects and n the counted touches (reject + break + stall, as v2 defines them). Both sites read the Alpha
 Ledger's joined sessions (above; the public site without Tradier's): the tip names the last session counted. Below 15
 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
-`dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
+`dashboard/js/levels.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
 20-touch minimum. C1-C3, P1-P3 and Ab1 show none since 23 Dec 2026: the study takes them from the all-expiry ranking
 (the paste's R token), the page from the first expiry's, and those are usually other strikes. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
 
