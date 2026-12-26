@@ -236,6 +236,7 @@ def count_files(data: str, root: str) -> dict:
 
 class DevComponent:
     name = "dev"
+    watches_server = True                                    # files(), answered() and started() are for the server (server.watcher)
 
     def __init__(self, workers: Callable[[], dict], data: Callable[[], Path], page: Path, notes: Path = ROOT / "notes",
                  call: Callable = here):

@@ -222,12 +222,30 @@ class Start(unittest.TestCase):
         self.assertFalse(t.is_alive())
         self.assertIsInstance(out.get("error"), ValueError)
 
-    def test_what_starts_first_exists_and_every_component_has_a_name(self):
+    def test_the_app_starts_with_every_part_this_pc_has(self):
+        """26 Dec 2026: the dashboard's methods were looked for by name, and parts that exist only with a Tradier key had the same
+        names. No test had them all, and the first start with the real key stopped at once."""
+        from gexpro.__main__ import FREE_CONFIGS
         from gexpro.components import default_components
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "LOCALAPPDATA": tmp, "GEX_NO_LSE": "1"}):
-            names = [c.name for c in default_components([])]                     # as on this PC: GitHub's build has no dashboard
-        self.assertEqual([n for n in server.START_FIRST if n not in names and n not in ("passcheck", "live_price")], [])   # those two: with Tradier on
-        self.assertEqual(names[0], "gex")
+        from gexsys import config
+        here = {"GITHUB_ACTIONS": "", "GEX_NO_LSE": "", "GEX_TRADIER": "1", "TRADIER_KEY": "made up", "GEX_LSE": "1", "LSE_KEY": "made up"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {**here, "LOCALAPPDATA": tmp}):
+            parts = default_components([config.load(ROOT / p) for p in FREE_CONFIGS])
+            for c in parts:
+                c.start = c.stop = lambda: None                                  # nothing asks the outside
+            names = [c.name for c in parts]
+            self.assertEqual((names[0], set(server.START_FIRST) - set(names)), ("gex", set()))
+            httpd, url, t, out = self.run_app(parts)
+            try:
+                for page in ("/", "/dev"):
+                    with urllib.request.urlopen(url + page, timeout=5) as r:
+                        self.assertIn(b"<title>", r.read())
+                started = [p["name"] for p in self.get(url + "/api/dev/run")[1]["start"]]
+            finally:
+                httpd.shutdown()
+                t.join(5)
+        self.assertNotIn("error", out)
+        self.assertEqual(sorted(started), sorted(names))
 
     def test_a_second_copy_stops_before_it_loads_the_app(self):
         httpd = server.bind("127.0.0.1", 0)

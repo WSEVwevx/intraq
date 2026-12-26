@@ -139,6 +139,12 @@ def busy(components) -> bool:
     return any(c.busy() for c in components if hasattr(c, "busy"))
 
 
+def watcher(components):
+    """The component that watches this server, if there is one (gexpro/dev.py): pages of its own, and how long the answers and the
+    start took. It says so itself: looking for its methods by name found those of parts that exist only with a Tradier key."""
+    return next((c for c in components if getattr(c, "watches_server", False)), None)
+
+
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 
@@ -147,9 +153,9 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
     routes = collect_routes(components)
     actions = collect_actions(components)
     beats = beats or Beats()
-    # a component with pages of its own names their folders by address, and one may keep the answers' times (gexpro/dev.py)
-    own = {at: folder for c in components if hasattr(c, "files") for at, folder in c.files().items()}
-    answered = next((c.answered for c in components if hasattr(c, "answered")), lambda path, seconds, size: None)
+    dev = watcher(components)
+    own = dev.files() if dev else {}                                      # the folders of its pages, by address
+    answered = dev.answered if dev else lambda path, seconds, size: None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -322,7 +328,8 @@ def serve(components, httpd: ExclusiveHTTPServer, window: bool = False) -> None:
     of = {path: up[id(c)] for c in components for path in (*c.routes(), *(c.actions() if hasattr(c, "actions") else ()))}
     httpd.RequestHandlerClass = make_handler(components, beats, lambda path: path not in of or of[path].wait(READY_WAIT_S))
 
-    told = next((c.started for c in components if hasattr(c, "started")), lambda name, at, seconds: None)
+    dev = watcher(components)
+    told = dev.started if dev else lambda name, at, seconds: None
 
     def start(some) -> None:
         for c in some:
