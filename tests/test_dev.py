@@ -228,11 +228,29 @@ class OnThisPCOnly(unittest.TestCase):
 
 
 class Took(unittest.TestCase):
-    def test_a_calculation_says_how_long_its_parts_took(self):
+    def test_a_calculation_says_how_long_its_parts_took_beside_its_result(self):
+        """26 Dec 2026: the seconds were in the result first, and the same data no longer gave the same bytes twice."""
         from tests import golden
-        r = golden.run()
-        self.assertEqual(set(r["took"]), {"chain", "levels", "saved"})
-        self.assertTrue(all(v >= 0 for v in r["took"].values()))
+        took: dict = {}
+        r = golden.run(took=took)
+        self.assertEqual(list(took), ["chain", "levels", "saved"])
+        self.assertTrue(all(v >= 0 for v in took.values()))
+        self.assertNotIn("took", r)
+
+    def test_the_worker_keeps_them(self):
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from gexsys import config, service
+
+        def calc(*a, took, **k):
+            took.update(chain=1.5, levels=0.4, saved=0.1)
+            return {"summary": {"status": "OK", "asof": datetime.now(timezone.utc).isoformat(), "warnings": []}, "mapped": None, "pine": None}
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = config.load(ROOT / "configs/free_nq.json")
+            w = service.MarketWorker(replace(cfg, storage=dict(cfg.storage, root=tmp)), provider=SimpleNamespace(label="TRADIER"))
+            with mock.patch.object(service, "run_once", calc), mock.patch.object(w, "_add_session"), mock.patch.object(w, "_maybe_publish"):
+                w.step()
+            self.assertEqual([(t["chain"], t["levels"], t["saved"]) for t in w.took], [(1.5, 0.4, 0.1)])
 
 
 if __name__ == "__main__":

@@ -103,7 +103,9 @@ def _forward_overnight(fwd: Optional[dict], asof: datetime) -> bool:
 
 
 def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
-             alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None) -> dict:
+             alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None, took: Optional[dict] = None) -> dict:
+    """One calculation, from the chain to the levels as shown. `took` is filled with the seconds of its parts when given
+    (gexpro/dev.py): never part of the result, which comes out the same to the byte from the same data."""
     src = SOURCES[cfg.source]
     clock = [_time.perf_counter()]
     snap = provider.fetch_snapshot(cfg.source, cfg.engine.max_dte, cfg.engine.include_0dte)
@@ -226,8 +228,9 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     # an outage is reported by the stale check, not as level alerts
     fired = alerts.evaluate(cfg.market, prev, summary, FUTURES[cfg.market].tick_size) if alerts and res.status != "UNAVAILABLE" else []
     clock.append(_time.perf_counter())
+    if took is not None:
+        took.update({part: round(b - a, 3) for part, a, b in zip(("chain", "levels", "saved"), clock, clock[1:])})
     return {
-        "took": {part: round(b - a, 3) for part, a, b in zip(("chain", "levels", "saved"), clock, clock[1:])},   # seconds (gexpro/dev.py)
         "summary": summary, "mapped": mapped, "delta": delta, "pine": payload, "alerts": fired,
         "bias": compute_bias(mapped or summary, datetime.now(timezone.utc)),
         "profile": [{"price": p, "net": v} for p, v in res.profile],

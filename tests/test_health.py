@@ -134,7 +134,7 @@ class TestGexRow(unittest.TestCase):
             g = GexComponent([])
             g.workers = {w.key: w}
             def step(status):
-                with mock.patch.object(service, "run_once", lambda *a: res(status)), mock.patch.object(w, "_add_session"), mock.patch.object(w, "_maybe_publish"):
+                with mock.patch.object(service, "run_once", lambda *a, **k: res(status)), mock.patch.object(w, "_add_session"), mock.patch.object(w, "_maybe_publish"):
                     w.step()
                 return next(r for r in g.sources() if r["name"] == "NQ options chain")["error"]
             self.assertIsNone(step("OK"))

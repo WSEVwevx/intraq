@@ -295,8 +295,9 @@ class MarketWorker(threading.Thread):
         now = now or datetime.now(timezone.utc)
         started = time.time()
         try:
-            r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts)
-            self.took.append({"at": now.isoformat(), **r.pop("took", {})})
+            took: dict = {}
+            r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts, took=took)
+            self.took.append({"at": now.isoformat(), **took})
             self._add_session(r, now)
             if time.time() - self._pruned_at > 6 * 3600:      # keep the local snapshot folder small
                 self._pruned_at = time.time()

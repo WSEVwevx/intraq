@@ -2,6 +2,7 @@
 
 No browser, no real port beyond an ephemeral one on 127.0.0.1, no network."""
 import json
+import os
 import socket
 import struct
 import sys
@@ -223,7 +224,8 @@ class Start(unittest.TestCase):
 
     def test_what_starts_first_exists_and_every_component_has_a_name(self):
         from gexpro.components import default_components
-        names = [c.name for c in default_components([])]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "LOCALAPPDATA": tmp, "GEX_NO_LSE": "1"}):
+            names = [c.name for c in default_components([])]                     # as on this PC: GitHub's build has no dashboard
         self.assertEqual([n for n in server.START_FIRST if n not in names and n not in ("passcheck", "live_price")], [])   # those two: with Tradier on
         self.assertEqual(names[0], "gex")
 
