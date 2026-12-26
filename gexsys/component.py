@@ -338,6 +338,10 @@ class GexComponent:
                         + (f", {sec:.1f} s" if sec is not None else "") if ck.get("status") == "ok" else f"charm clock: {ck.get('reason')}")
                 detail = f"{detail}; {note}" if detail else note
             silent = getattr(w, "silent", False)    # the OCC + LSE worker beside Tradier: a comparison, never shown
+            first = not ok and not w.failures       # since this start nothing came yet; the last saved levels show, and their age counts
+            before = ok or _last_saved(w)
+            if first and before:
+                detail = "; ".join(x for x in ("the first calculation since the start is running, these are the last saved levels", detail) if x)
             rows.append({"name": f"{w.cfg.market} options chain" + (" (OCC estimate, comparison only)" if silent else ""),
                          "provider": (f"Tradier full quoted chain (this PC only, read-only) + Yahoo prices ({w.cfg.source})"
                                       if summ.get("chain") == "tradier" or (not summ and heatmap.tradier_only(w)) else
@@ -347,11 +351,11 @@ class GexComponent:
                                       f"({w.cfg.source})" if lse_on else
                                       f"OCC open interest + VIX-family closes{vxn} (Yahoo) + Yahoo prices ({w.cfg.source})"),
                          "pages": ["Levels", "Live table", "Heatmap", "Bias", "TradingView paste"],
-                         "last_ok": ok or _last_saved(w),
+                         "last_ok": before,
                          # a refresh that ran but gave nothing usable is trouble too, unless nothing newer can exist (24 Dec 2026:
                          # this row stayed green for two hours of them)
                          "error": w.last_error if w.failures or getattr(w, "rejected", 0) and not h.get("holds_latest") else None, "fresh_h": 2,
-                         "note": "first refresh in progress" if not ok and not w.failures
+                         "note": ("first refresh in progress" if not before else None) if first
                          else on_backup(w, summ) or (f"the last calculation was {calc}" if calc and calc != "OK" else None),
                          "detail": detail})
             if silent:                              # it publishes no paste and maps nothing the pages show

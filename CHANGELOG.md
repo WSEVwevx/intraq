@@ -9,6 +9,10 @@ pull request on GitHub (WSEVwevx/intraq).
 - Developer dashboard, this PC only (`DEV` in the search bar, or Data health, About; http://127.0.0.1:8765/dev). How this copy of INTRAQ runs: one number's
   way from the quote to your screen, every answer's speed, the log's messages with what they mean, the recounts, what each data folder holds and where its
   second copy is, and a search for which file does what. Beside it, ideas and new looks on live numbers, to mark "Build it", "Not now" or "No". (#411)
+- Helpers in the developer dashboard. Point at a card: the app opens inside it, a click on any card names the exact lines that draw it and the data it
+  reads, and your wish becomes a ready prompt or goes on your list. Every trouble, error and slow answer can be copied for Claude the same way. Write
+  your own ideas; make your own look with colours, lettering, spacing and corners on the live app, with a warning where text gets too faint. Play any of the
+  last 20 saved sessions beside the app, sixty times as fast. What reached this PC since your last visit. (#412)
 - A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
   side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
 - New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
@@ -34,6 +38,8 @@ pull request on GitHub (WSEVwevx/intraq).
   price. The level map's click-to-measure tape is gone with it. (#404)
 
 ### Fixed
+- Data health showed the options chains amber for the first minute after every start ("first refresh in progress") while levels a few minutes old were on
+  the screen. The last saved levels now count by their age until the first calculation is through, and the row says so. (#412)
 - `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both
   work again. The nightly copies to the private repository were never affected. (#411)
 - Data health named the last script error of a page load. With one file broken the files that use it fail too, so it now names the first, the cause. (#411)

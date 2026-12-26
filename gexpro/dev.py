@@ -4,8 +4,13 @@ log, and the owner's ideas and new looks. This PC only: the hosted build has nei
   GET  /api/dev/run     this process: its start part by part, how long each address and each calculation took, processor, memory
   GET  /api/dev/log     gexpro.log of the last days, the same message counted once, with what it means where that is known
   GET  /api/dev/files   the data folders and the code, counted in a process of its own; the last count while a new one is made
-  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json and the owner's marks
+  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json, the owner's own (mine.json beside each) and the marks
+  GET  /api/dev/since   what reached this PC's copy of the code since a time (t, unix seconds)
+  GET  /api/dev/replay  the saved days that can be played, and the one that plays
   POST /api/dev/mark    id, mark (yes, later, no or empty) and a note, kept in notes/ideas/marks.json for the next work session
+  POST /api/dev/idea    an idea of the owner's: title, see, where, code; with id: that one changed, and with gone=1 taken away
+  POST /api/dev/skin    a look the owner made: name and the tokens of dashboard/assets/terminal.css it sets; id and gone=1 as above
+  POST /api/dev/replay  day and start: play it (gexpro/day_replay.py); without a day: stop
 
 The page is dashboard/dev/. The designs it shows are single files in notes/looks/: the owner's plans, never in the
 repository, so a new one needs no release."""
@@ -19,6 +24,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -26,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic
+from gexsys import atomic, marketcal
 from gexsys.helper import here
 
 log = logging.getLogger("gexpro.dev")
@@ -127,7 +133,7 @@ class _Memory(ctypes.Structure):
 
 def process() -> dict:
     """This process as Windows sees it: when it started, processor seconds in all and of each running thread, memory."""
-    out: dict = {"started": None, "cpu_s": round(time.process_time(), 1), "memory_mb": None, "threads": []}
+    out: dict = {"started": None, "up_s": None, "cpu_s": round(time.process_time(), 1), "memory_mb": None, "threads": []}
     if not hasattr(ctypes, "WinDLL"):
         return out
     k = ctypes.WinDLL("kernel32")                   # an own copy: the settings below touch nobody else's
@@ -143,6 +149,9 @@ def process() -> dict:
     got = times(k.GetProcessTimes, me)
     if got:
         out["started"] = got[0] / 1e7 - 11644473600          # Windows counts from 1601
+        now = ctypes.c_uint64()
+        k.GetSystemTimeAsFileTime(ctypes.byref(now))         # Windows' clock: a replay has one of its own
+        out["up_s"] = round((now.value - got[0]) / 1e7, 1)
     m = _Memory(cb=ctypes.sizeof(_Memory))
     if k.K32GetProcessMemoryInfo(me, ctypes.byref(m), m.cb):
         out["memory_mb"] = round(m.now / 2**20)
@@ -235,6 +244,93 @@ def count_files(data: str, root: str) -> dict:
     return {"counted": datetime.now(timezone.utc).isoformat(), "data": folders, "code": files, "commits": merged, "map": rows}
 
 
+class Replays:
+    """A saved day played beside the app, to see the pages move while the market is shut (gexpro/day_replay.py): a process of its own
+    at low priority, with its own clock, folder and address. It ends with the app, because its input closes."""
+    DAYS = 20
+    STARTS = ("09:25", "11:00", "13:00", "15:00")
+
+    def __init__(self, raw: Callable[[], Path], clock: Callable = lambda: datetime.now(timezone.utc), run: Callable = subprocess.Popen):
+        self.raw, self.clock, self._run = raw, clock, run
+        self._p: Optional[subprocess.Popen] = None
+        self._lock = threading.Lock()
+        self.day = self.url = self.why = None
+
+    def days(self) -> list[str]:
+        """The sessions that are over and whose Tradier answers are saved for both markets, the newest first."""
+        try:
+            saved = [{e.name for e in os.scandir(self.raw() / root) if e.is_dir()} for root in ("NDX", "SPX")]
+        except OSError:
+            return []
+        days = [datetime.strptime(n, "%Y%m%d").date() for n in saved[0] & saved[1] if re.fullmatch(r"\d{8}", n)]
+        return [d.isoformat() for d in sorted(days, reverse=True) if marketcal.is_trading_day(d) and marketcal.rth_close_dt(d) < self.clock()][:self.DAYS]
+
+    def not_now(self) -> Optional[str]:
+        now = self.clock()
+        d = now.astimezone(marketcal.NY).date()
+        end = marketcal.rth_close_dt(d) + timedelta(minutes=15)
+        if marketcal.is_trading_day(d) and marketcal.rth_open_dt(d) - timedelta(hours=1) <= now < end:
+            return f"Not in the session: the live levels need this PC until {marketcal.clock(end)} ET"
+        return None
+
+    def play(self, day: str, start: str) -> Optional[str]:
+        """None when it was started, else why not."""
+        why = self.not_now() or (None if day in self.days() and start in self.STARTS else "That day is not saved on this PC")
+        if why:
+            return why
+        with self._lock:
+            self._end()
+            quiet = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+            self._p = self._run([sys.executable, "-m", "gexpro.day_replay", "--day", day, "--start", start, "--every", "5", "--while-asked"], cwd=ROOT,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                errors="replace", creationflags=quiet)
+            self.day, self.url, self.why = day, None, None
+            threading.Thread(target=self._listen, args=(self._p,), daemon=True, name="dev-replay").start()
+        return None
+
+    def _listen(self, p) -> None:
+        said = ""
+        for line in p.stdout:                                # read to its end: a full pipe would stop it
+            said = line.strip() or said
+            if self._p is p and self.url is None and "http://" in line:
+                self.url = "http://" + line.split("http://", 1)[1].split()[0]
+        p.wait()
+        if self._p is p:                                     # it ended by itself, not because it was told to
+            self._p, self.url, self.why = None, None, said[-300:] or "It ended without a word"
+
+    def _end(self) -> None:
+        p, self._p = self._p, None
+        self.day = self.url = self.why = None
+        if p is None:
+            return
+        try:
+            p.stdin.close()
+            p.wait(5)                                        # it puts its folder away
+        except (OSError, subprocess.TimeoutExpired):
+            p.kill()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._end()
+
+    def state(self) -> dict:
+        return {"days": self.days(), "starts": self.STARTS, "not_now": self.not_now(), "day": self.day, "url": self.url, "why": self.why, "on": self._p is not None}
+
+
+# a look the owner made: only these may go into its style sheet, so nothing else ever can
+TOKEN = re.compile(r"--[a-z0-9-]{1,24}")
+VALUE = re.compile(r'#[0-9a-f]{6}|\d{1,3}(\.\d{1,2})?px|transparent|"[A-Za-z0-9 ]{1,40}",(sans-serif|serif|monospace)')
+WHERE = {"all": ":root", "dark": ':root:not([data-theme="light"])', "light": ':root[data-theme="light"]'}
+
+
+def style_sheet(tokens: dict) -> str:
+    """{"all" | "dark" | "light": {token: value}} as CSS laid over the app's own."""
+    bad = [f"{k}: {v}" for at in tokens.values() for k, v in at.items() if not TOKEN.fullmatch(k) or not VALUE.fullmatch(str(v))]
+    if bad or not set(tokens) <= set(WHERE) or not any(tokens.values()):
+        raise ValueError("not a look: " + (", ".join(bad[:3]) or "nothing is changed"))
+    return "".join(f"{WHERE[k]}{{{';'.join(f'{t}:{v}!important' for t, v in at.items())}}}\n" for k, at in tokens.items() if at)
+
+
 class DevComponent:
     name = "dev"
     watches_server = True                                    # files(), answered() and started() are for the server (server.watcher)
@@ -242,12 +338,13 @@ class DevComponent:
     def __init__(self, workers: Callable[[], dict], data: Callable[[], Path], page: Path, notes: Path = ROOT / "notes",
                  call: Callable = here):
         self.workers, self.data, self.page, self.notes, self.call = workers, data, page, notes, call
+        self.replays = Replays(lambda: self.data() / "tradier_raw")
         self.answers = Answers()
         self.parts: list = []                                # each component's start: (name, when, seconds)
         self._counted: Optional[dict] = None
         self._counted_at = 0.0
         self._counting = threading.Lock()
-        self._marking = threading.Lock()
+        self._marking = threading.Lock()                     # one change of the owner's files at a time
 
     # what the server tells it (gexpro/server.py)
     def answered(self, path: str, seconds: float, size: int) -> None:
@@ -265,7 +362,7 @@ class DevComponent:
         p = process()
         t0 = p["started"] or (self.parts[0][1] if self.parts else time.time())
         disk = shutil.disk_usage(self.data() if self.data().exists() else ROOT)
-        return {"now": time.time(), "started": t0, "python": platform.python_version(), "pid": os.getpid(), "cpu_s": p["cpu_s"],
+        return {"started": t0, "up_s": p["up_s"] or time.time() - t0, "python": platform.python_version(), "pid": os.getpid(), "cpu_s": p["cpu_s"],
                 "cores": os.cpu_count(), "memory_mb": p["memory_mb"], "threads": p["threads"],
                 "disk": {"free": disk.free, "total": disk.total},
                 "start": [{"name": n, "from_ms": round((at - t0) * 1000), "took_ms": round(s * 1000)} for n, at, s in self.parts],
@@ -298,12 +395,67 @@ class DevComponent:
             return empty
 
     def notes_answer(self) -> dict:
-        return {"ideas": self._read("ideas/ideas.json", []), "looks": self._read("looks/looks.json", []),
-                "marks": self._read("ideas/marks.json", {}), "folder": str(self.notes)}
+        both = lambda at: self._read(f"{at}/{at}.json", []) + [dict(x, mine=True, file=f"{x['id']}.css") for x in self._read(f"{at}/mine.json", [])]
+        return {"ideas": both("ideas"), "looks": both("looks"), "marks": self._read("ideas/marks.json", {}), "folder": str(self.notes)}
+
+    def since(self, q: dict) -> dict:
+        """What reached this PC's copy of the code after `t`: by where its HEAD stood then, not by when a change was written."""
+        t = max(float((q.get("t") or [0])[0]), time.time() - 30 * 86400)
+        was = _git(ROOT, "rev-parse", "-q", "--verify", f"HEAD@{{{datetime.fromtimestamp(t, timezone.utc):%Y-%m-%d %H:%M:%S +0000}}}").strip()
+        rows = _git(ROOT, "log", "--no-merges", "-n", "60", "--pretty=%h%x09%cI%x09%s", f"{was}..HEAD").splitlines() if was else []
+        return {"since": t, "changes": [dict(zip(("commit", "at", "subject"), r.split("\t", 2))) for r in rows]}
+
+    def _own(self, at: str, q: dict, fields: Optional[dict], beside: Callable = lambda what: None) -> tuple[int, dict]:
+        """The owner's own entry of notes/<at>/mine.json that `q` names, or a new one when it names none: `fields` put into it, or
+        the entry taken away, and its mark with it (None). `beside` writes what belongs to it first."""
+        what = (q.get("id") or [""])[0]
+        with self._marking:
+            mine = self._read(f"{at}/mine.json", [])         # one that cannot be read is an error, never written over
+            was = next((x for x in mine if x["id"] == what), None)
+            if was is None and (what or fields is None):
+                return 400, {"error": "that is not one of yours"}
+            if was is None:
+                what = f"mine-{time.time_ns() // 10**6:x}"
+                mine.append(was := {"id": what, "made": datetime.now(timezone.utc).isoformat()})
+            if fields is None:
+                mine.remove(was)
+            else:
+                beside(what)
+                was.update(fields)
+            atomic.write_text(self.notes / at / "mine.json", json.dumps(mine, indent=1, ensure_ascii=False))
+            if fields is None and what in (marks := self._read("ideas/marks.json", {})):
+                marks.pop(what)
+                atomic.write_text(self.notes / "ideas/marks.json", json.dumps(marks, indent=1, ensure_ascii=False))
+        return 200, dict(self.notes_answer(), id=what)
+
+    def idea(self, q: dict) -> tuple[int, dict]:
+        if q.get("gone"):
+            return self._own("ideas", q, None)
+        title, see, where, code = ((q.get(k) or [""])[0].strip() for k in ("title", "see", "where", "code"))
+        if not title:
+            return 400, {"error": "it needs a title"}
+        return self._own("ideas", q, {"title": title[:120], "see": see[:3000], "size": "Yours", "where": where[:120] or "Anywhere", "code": code[:3000]})
+
+    def skin(self, q: dict) -> tuple[int, dict]:
+        if q.get("gone"):
+            return self._own("looks", q, None)               # its style sheet stays in the folder
+        try:
+            tokens = json.loads((q.get("tokens") or ["{}"])[0])
+            sheet = style_sheet(tokens)
+        except (ValueError, AttributeError, TypeError) as e:
+            return 400, {"error": str(e)}
+        name = (q.get("name") or [""])[0].strip()[:40] or "My look"
+        write = lambda what: atomic.write_text(self.notes / f"looks/{what}.css", sheet)
+        return self._own("looks", q, {"name": name, "page": "cockpit", "skin": True, "tokens": tokens}, write)
+
+    def replay(self, q: dict) -> tuple[int, dict]:
+        day, start = ((q.get(k) or [""])[0].strip() for k in ("day", "start"))
+        why = self.replays.play(day, start or Replays.STARTS[0]) if day else self.replays.stop()
+        return (409, {"error": why}) if why else (200, self.replays.state())
 
     def mark(self, q: dict) -> tuple[int, dict]:
         what, mark, note = ((q.get(k) or [""])[0].strip() for k in ("id", "mark", "note"))
-        known = {x["id"] for x in self._read("ideas/ideas.json", []) + self._read("looks/looks.json", [])}
+        known = {x["id"] for at in ("ideas", "looks") for x in self.notes_answer()[at]}
         if what not in known or mark not in MARKS:
             return 400, {"error": "no such idea" if what not in known else "no such mark"}
         with self._marking:
@@ -317,16 +469,17 @@ class DevComponent:
 
     def routes(self) -> dict:
         return {"/api/dev/run": lambda q: (200, self.run()), "/api/dev/log": lambda q: (200, self.logged(q)),
-                "/api/dev/files": lambda q: (200, self.counts()), "/api/dev/notes": lambda q: (200, self.notes_answer())}
+                "/api/dev/files": lambda q: (200, self.counts()), "/api/dev/notes": lambda q: (200, self.notes_answer()),
+                "/api/dev/since": lambda q: (200, self.since(q)), "/api/dev/replay": lambda q: (200, self.replays.state())}
 
     def actions(self) -> dict:
-        return {"/api/dev/mark": self.mark}
+        return {"/api/dev/mark": self.mark, "/api/dev/idea": self.idea, "/api/dev/skin": self.skin, "/api/dev/replay": self.replay}
 
     def start(self) -> None:
         pass
 
     def stop(self) -> None:
-        pass
+        self.replays.stop()
 
     def build_static(self, data: Path, state: Path) -> dict:
         return {}
