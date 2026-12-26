@@ -20,12 +20,13 @@ setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 600
 let flowRes = null;
 async function loadFlow(){
   if(STATIC){ $("qtFlowCard").hidden = true; return; }
-  try { const r = await fetchFresh("/api/flow"); flowRes = r.ok ? await r.json() : null; } catch(e){ flowRes = null; }
+  try { flowRes = await okJson(await fetchFresh("/api/flow")); } catch(e){ flowRes = {bad: offline(e)}; }
   renderFlow();
 }
 function renderFlow(){
   const F = flowRes;
-  if(!F){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">Unavailable: INTRAQ did not answer.</div>`; return; }
+  if(!F) return;                                           // its first answer is on the way
+  if(F.bad){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">${esc(F.bad)}</div>`; return; }
   const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", L = (F.live || {})[mk] || {};
   const B = x => `${x < 0 ? "−" : "+"}$${num(Math.abs(x) / 1e9, 1)}B`, n0 = x => num(x, 0), sg = x => `${x < 0 ? "−" : "+"}${n0(Math.abs(x))}`;
   $("qtFlowSub").textContent = L.to ? `${sday(L.session)} to ${etTime(new Date(L.to * 1000).toISOString())} ET · ${qtPc(L.coverage)} of near-term volume has a side` : "";

@@ -198,6 +198,7 @@ $("libSearch").addEventListener("input", renderLibrary);
 // ---------- glossary: every term the site and the indicator use, searchable, by topic or A to Z
 let glTopic = "All", glFocus = "";
 const glKey = t => t.replace(/^[^A-Za-z0-9]+/, "").toUpperCase();
+const glHead = t => /^[0-9]/.test(glKey(t)) ? "#" : glKey(t)[0];          // the group a term stands under: every number under one "#"
 function renderGlossary(){
   const G = LIB.glossary.slice().sort((a, b) => glKey(a[0]).localeCompare(glKey(b[0])));
   const topics = ["All", ...new Set(LIB.glossary.map(g => g[3]))];
@@ -205,15 +206,15 @@ function renderGlossary(){
   [...$("glTopics").children].forEach(b => b.onclick = () => { glTopic = b.dataset.k; renderGlossary(); });
   const q = $("glSearch").value.trim().toLowerCase();
   const rows = G.filter(g => (glTopic === "All" || g[3] === glTopic) && (!q || (g[0] + " " + g[1] + " " + g[4]).toLowerCase().includes(q)));
-  const letters = [...new Set(rows.map(g => glKey(g[0])[0]))];
+  const letters = [...new Set(rows.map(g => glHead(g[0])))];
   $("glAz").innerHTML = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(L => letters.includes(L) ? `<button data-l="${L}">${L}</button>` : `<span>${L}</span>`).join("")
-    + (letters.some(L => /[0-9]/.test(L)) ? `<button data-l="0">#</button>` : "");
+    + (letters.includes("#") ? `<button data-l="#">#</button>` : "");
   [...$("glAz").querySelectorAll("button")].forEach(b => b.onclick = () => {
-    const el = document.querySelector(`#glList [data-letter="${b.dataset.l === "0" ? letters.find(L => /[0-9]/.test(L)) : b.dataset.l}"]`);
+    const el = document.querySelector(`#glList [data-letter="${b.dataset.l}"]`);
     el && el.scrollIntoView({behavior: "auto", block: "start"}); });
   let last = "";
   $("glList").innerHTML = rows.map(([t, d, lesson, topic, where]) => {
-    const L = glKey(t)[0], head = L !== last ? `<div class="gl-letter" data-letter="${L}">${/[0-9]/.test(L) ? "#" : L}</div>` : "";
+    const L = glHead(t), head = L !== last ? `<div class="gl-letter" data-letter="${L}">${L}</div>` : "";
     last = L;
     return head + `<div class="gl-row${t === glFocus ? " focus" : ""}" id="gl-${esc(glKey(t).replace(/[^A-Z0-9]+/g, "-"))}">
       <b>${esc(t)}</b><div><span>${esc(d)}</span><em>${esc(topic)} · seen in ${esc(where)}</em></div>

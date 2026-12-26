@@ -147,6 +147,25 @@ class EveryPage(unittest.TestCase):
                 self.assertEqual(json.loads(b.js(view % (chart, chart)))[:2], [40, 80], page)
                 b.js(f"{again}, true")
 
+    def test_the_glossary_has_one_heading_per_letter(self):
+        b = open_page(MAIN)
+        go(b, "glossary")
+        heads = b.js("[...document.querySelectorAll('#glList .gl-letter')].map(e => e.textContent)")
+        self.assertEqual(heads, sorted(set(heads)))                 # "#" once, for 0DTE, 3-year rank and 80% band together
+        self.assertEqual(heads[0], "#")
+
+    def test_a_weekly_recap_shows_its_changes_as_they_were_saved(self):
+        """26 Dec 2026: 1.946% was saved as 1.95 and rounded again, so +2.0% stood above "The Dow rose 1.9%"."""
+        b = open_page(MAIN)
+        go(b, "briefings")
+        got = b.js("""(() => { const was = [brief, briefPick]; try { const x = {kind: "weekly", id: "w", title: "Weekly recap", session: "2026-12-24", slot: "2026-12-24T22:00:00+00:00",
+              generated_at: "2026-12-24T22:41:00+00:00", headline: "The Dow rose 1.9%.", indexes: [{name: "Dow", close: 50539.15, pct: 1.95}, {name: "VIX", close: 14.82, pct: -14.78}],
+              sections: [{title: "Price action", text: "The Dow rose 1.9%."}], headlines: [], markets: [], calendar: [], posts: {}};
+            brief = {latest: {weekly: x}, by_id: {w: x}, history: [], next: {}}; briefPick = "weekly"; renderBriefings(); return $("briefMeta").textContent; }
+          finally { [brief, briefPick] = was; } })()""")
+        self.assertIn("Dow +1.95%", got)
+        self.assertIn("14.78%", got)
+
     def test_no_word_lies_over_a_number_in_a_narrow_banner(self):
         """26 Dec 2026: in the Sandbox's half-width tiles "+γ positive gamma" ran into the zero gamma beside it, and ranges were cut off.
         Also with the wide letters of a computer that lacks Bahnschrift (GitHub's), where a range was cut off after the first repair."""
@@ -279,6 +298,8 @@ class WhenThingsFail(unittest.TestCase):
         go(b, "briefings")
         b.wait("document.querySelector('#briefTitle').textContent === 'Briefings unavailable'")
         self.assertIn("not part of a replay", b.js("document.querySelector('#briefLead').textContent"))
+        go(b, "quant")
+        b.wait("document.querySelector('#qtFlow').textContent.includes('not part of a replay')")      # its reason, not "INTRAQ did not answer"
         go(b, "screener")
         b.wait("document.querySelector('#drvRows').textContent.includes('Yahoo gave no stock prices')")
 

@@ -46,7 +46,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   wait for a restart, and so does the developer dashboard. (#415)
 - Cockpit: with only one level left above or below the price, the two "next level" prices stood at different heights. The side with one level now says
   "then none". "Next high-impact US" is "Next big US news", as in the alerts: the long name took two lines and pushed its time down.
-  On the chart, no gamma bar lies behind the time of the profile any more. (#415)
+  On the chart, no gamma bar lies behind the time of the profile any more, and coloured cards lost a blue blob in their corner. (#415)
+- Quant, "Who bought, who sold": an answer with a reason read "INTRAQ did not answer". It now shows the reason, like the other cards. (#415)
+- Glossary: the terms that start with a number stand under one "#" instead of four. (#415)
+- Weekly recap: the index changes at the top were rounded twice, so the Dow read +2.0% above a text that says 1.9%. They now show the stored
+  number with both decimals, +1.95%. (#415)
 - Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a
   line of its own there. The grey loading bars no longer show behind a card that is already drawn. (#413)
 - `python tools/check.py --help` started the whole check, and a misspelled option was passed over in silence. (#413)
