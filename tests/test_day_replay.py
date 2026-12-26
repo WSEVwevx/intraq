@@ -82,7 +82,7 @@ class KeptApart(unittest.TestCase):
         real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at",
                 "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/macro",
                 "/api/about", "/api/ledger", "/api/sources", "/api/page-error",
-                "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes", "/api/dev/since", "/api/dev/replay"}
+                "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes", "/api/dev/since", "/api/dev/works", "/api/dev/replay"}
         actions = {"/api/mathcheck/run", "/api/about/open-folder", "/api/dev/mark", "/api/dev/idea", "/api/dev/skin"}
         self.assertEqual(routes - real - actions, set(R.NOT_HERE))
 

@@ -33,6 +33,7 @@ class Folder(unittest.TestCase):
         (self.dir / "notes/looks").mkdir()
         (self.dir / "notes/ideas/ideas.json").write_text('[{"id": "steady"}]', encoding="utf-8")
         (self.dir / "notes/looks/looks.json").write_text('[{"id": "quiet"}]', encoding="utf-8")
+        (self.dir / "notes/todo.json").write_text('[{"id": "sounds", "what": "Hear them"}]', encoding="utf-8")
         self.dev = dev.DevComponent(lambda: {}, lambda: self.dir / "data", ROOT / "dashboard/dev", notes=self.dir / "notes")
         self.marks = self.dir / "notes/ideas/marks.json"
 
@@ -79,6 +80,7 @@ class Log(Folder):
         self.assertEqual([(r["msg"].split(" ")[0], r["n"], r["is"]) for r in rows], [("ALERT", 1, "fine"), ("refresh", 2, "watched"), ("the", 1, "look")])
         self.assertEqual((rows[1]["msg"], rows[1]["trace"]), ("refresh failed for NDX after 31 s", "Trace A"))      # an older trace is kept
         self.assertLess(rows[1]["first"], rows[1]["last"])
+        self.assertEqual(rows[1]["days"], {"2026-12-23": 1, "2026-12-25": 1})      # New York days: 4 AM there
         self.assertIsNone(rows[2]["means"])                  # nobody has explained this one: it asks for a look
         self.assertEqual(sum(r["n"] for r in dev.read_log(self.dir, 60, NOW)), 5)
         self.assertEqual(dev.read_log(self.dir / "nowhere", 14, NOW), [])
@@ -105,23 +107,39 @@ class Count(Folder):
         (code / "gexsys/icon.png").write_bytes(b"\x89PNG\0\n\n")
         (code / "docs/MAP.md").write_text("| File | Owns |\n|---|---|\n| `gexsys/levels.py` | the call wall | \n"
                                           "| Heatmap | `heatmapView` | `dashboard/js/heatmap.js` | `/api/heatmap` |\nwords with `code`\n", encoding="utf-8")
-        got = dev.count_files(str(self.dir / "data"), str(code))                       # no git in there: the folders as they are
-        self.assertEqual({r["name"]: (r["files"], r["bytes"]) for r in got["data"]}, {"bands": (1, 100), "logs": (0, 0)})
+        self.assertEqual({r["name"]: (r["files"], r["bytes"]) for r in dev.count_data(str(self.dir / "data"))["data"]}, {"bands": (1, 100), "logs": (0, 0)})
+        got = dev.count_code(str(code))                      # no git in there: the folders as they are
         self.assertEqual({r["path"]: r["lines"] for r in got["code"]}, {"gexsys/levels.py": 2, "gexsys/icon.png": 0, "docs/MAP.md": 5})
+        self.assertEqual((got["commits"], got["built"], got["repo"]), ([], [], ""))
         self.assertEqual(got["map"], [{"where": "`gexsys/levels.py`", "what": "the call wall"},
                                       {"where": "`dashboard/js/heatmap.js`", "what": "Heatmap; `heatmapView`; `/api/heatmap`"}])
 
     def test_the_first_answer_waits_for_nothing_and_the_next_one_has_the_count(self):
         go, made = threading.Event(), []
-        self.dev.call = lambda name, *args: (go.wait(5), made.append((name, args)), {"code": [], "data": []})[-1]
+        self.dev.call = lambda name, *args: (go.wait(5), made.append((name, args)), {"code": []} if "code" in name else {"data": []})[-1]
         self.assertTrue(self.dev.counts()["counting"])
         self.dev.counts()                                    # a second question starts no second count
         go.set()
         for t in threading.enumerate():
             if t.name == "dev-count":
                 t.join(5)
-        self.assertEqual((self.dev.counts()["counting"], self.dev.counts()["code"], len(made)), (False, [], 1))
-        self.assertEqual(made[0], ("gexpro.dev:count_files", (str(self.dir / "data"), str(ROOT))))
+        got = self.dev.counts()
+        self.assertEqual((got["counting"], got["code"], got["data"]), (False, [], []))
+        self.assertEqual(made, [("gexpro.dev:count_code", (str(ROOT),)), ("gexpro.dev:count_data", (str(self.dir / "data"),))])       # the quick one first
+
+    def test_the_tests_of_a_file_are_those_that_load_it_or_name_it(self):
+        names = ["gexsys/levels.py", "gexsys/__init__.py", "dashboard/js/news.js", "docs/MAP.md", "tests/test_a.py", "tests/test_b.py"]
+        got = dev.tests_of(names, {"tests/test_a.py": "from gexsys import levels\nPAGE = 'js/news.js'\n", "tests/test_b.py": "import gexsys.levels\nopen('docs/MAP.md')\n",
+                                   "tests/test_c.py": "this is not Python: gexsys.levels"})
+        self.assertEqual(got, {"gexsys/levels.py": ["a", "b", "c"], "gexsys/__init__.py": ["a"], "dashboard/js/news.js": ["a"], "docs/MAP.md": ["b"]})
+
+    def test_the_changelog_as_rows(self):
+        self.assertEqual(dev.changelog("# Changelog\n\n## [Unreleased]\n\n### 26 Dec 2026\n\n#### Fixed\n- One thing,\n  over two lines. (#4)\n- Another. (#5)\n\n## [1.0] - 2026-11-29\n\n### Added\n- The first.\n"),
+                         [{"day": "26 Dec 2026", "kind": "Fixed", "text": "One thing, over two lines. (#4)"}, {"day": "26 Dec 2026", "kind": "Fixed", "text": "Another. (#5)"},
+                          {"day": "[1.0] - 2026-11-29", "kind": "Added", "text": "The first."}])
+        rows = dev.changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))                # and the real one: every row has its day, kind and words
+        self.assertEqual([r for r in rows if not all(r.values())], [])
+        self.assertGreater(len(rows), 300)
 
     def test_every_folder_of_the_repository_is_described(self):
         try:
@@ -144,6 +162,8 @@ class Marks(Folder):
         self.assertEqual((kept["steady"]["note"], len(kept["quiet"]["note"])), ("only NQ", 2000))
         self.mark(id="quiet", mark="", note="")
         self.assertEqual(list(self.dev.notes_answer()["marks"]), ["steady"])
+        self.assertEqual(self.mark(id="sounds", mark="yes")[0], 200)                               # what waits for the owner is ticked the same way
+        self.assertEqual(self.dev.notes_answer()["todo"], [{"id": "sounds", "what": "Hear them"}])
 
     def test_an_unknown_idea_or_mark_is_refused(self):
         self.assertEqual((self.mark(id="other", mark="yes")[0], self.mark(id="steady", mark="maybe")[0], self.mark()[0]), (400, 400, 400))
@@ -209,7 +229,7 @@ class Own(Folder):
 
 
 class Since(Folder):
-    def test_what_reached_this_pc_counts_not_when_it_was_written(self):
+    def repository(self):
         code, now = self.dir / "code", time.time()
         code.mkdir()
 
@@ -217,9 +237,41 @@ class Since(Folder):
             at = {"GIT_COMMITTER_DATE": f"{int(now - ago * 86400)} +0000", "GIT_AUTHOR_DATE": f"{int(now - written * 86400)} +0000"}
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=code, env={**os.environ, **at}, check=True, capture_output=True)
         try:
-            git("init", "-q", ago=3)
+            git("init", "-q", "-b", "main", ago=3)
         except OSError:
             self.skipTest("no git")
+        return code, now, git
+
+    def test_what_other_sessions_build_and_what_changed_in_a_file(self):
+        code, now, git = self.repository()
+        for n in range(10):                                  # ten changes of one file
+            (code / "gexsys").mkdir(exist_ok=True)
+            (code / "gexsys/levels.py").write_text(f"n = {n}\n", encoding="utf-8")
+            git("add", "gexsys/levels.py")
+            git("commit", "-q", "-m", f"change {n}", ago=20 - n, written=20 - n)
+        git("branch", "in-it-already")
+        for name, ago in (("old", 9), ("new", 1)):
+            git("checkout", "-q", "-b", name, "main")
+            git("commit", "-q", "--allow-empty", "-m", f"work on {name}", ago=ago, written=ago)
+        git("checkout", "-q", "main")
+        git("worktree", "add", "-q", "-b", "just-begun", str(self.dir / "copy"), "main")
+        (self.dir / "copy/one.py").write_text("1", encoding="utf-8")
+        with mock.patch.object(dev, "ROOT", code):
+            got = self.dev.works()
+        rows = {r["branch"]: r for r in got["works"]}
+        self.assertEqual(({b: (r["commits"], r["files"], r["subject"]) for b, r in rows.items()}, got["older"]),
+                         ({"just-begun": (0, 1, ""), "new": (1, 0, "work on new")}, 1))
+        self.assertEqual([r["branch"] for r in got["works"]], ["just-begun", "new"])                # the last touched first
+        self.assertFalse(rows["just-begun"]["here"])
+        f = dev.count_code(str(code))
+        self.assertEqual([(c["path"], c["changed"], [f["commits"][i]["subject"] for i in c["last"]]) for c in f["code"]],
+                         [("gexsys/levels.py", 10, [f"change {n}" for n in range(9, 1, -1)])])
+        with mock.patch.object(dev, "ROOT", self.dir / "data"):                                   # a copy without git
+            self.dev._works = None
+            self.assertEqual(self.dev.works(), {"works": [], "older": 0})
+
+    def test_what_reached_this_pc_counts_not_when_it_was_written(self):
+        code, now, git = self.repository()
         git("commit", "-q", "--allow-empty", "-m", "old", ago=3, written=3)
         git("commit", "-q", "--allow-empty", "-m", "pulled today, written last week", ago=0.1, written=7)
         with mock.patch.object(dev, "ROOT", code):

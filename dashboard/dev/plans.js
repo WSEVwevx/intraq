@@ -8,13 +8,13 @@ let idea = null, ideaSeen = null, look = "all", side = "new", mkt = "NQ", tone =
 async function mark(id, form){
   const was = S.notes.marks[id] || {};
   try{ notesNow(await act("/api/dev/mark", {id, mark: was.mark || "", note: was.note || "", ...form})); }
-  catch(e){ $("saved").textContent = `Not saved: ${e.message}`; return false; }
+  catch(e){ if($("saved")) $("saved").textContent = `Not saved: ${e.message}`; return false; }
   tabsBar();
   return true;
 }
-function votes(x, kind){                            // the three answers and the note, the same for an idea and a look
+function votes(x, kind, then = ""){                 // the three answers and the note, the same for an idea and a look
   const m = S.notes.marks[x.id] || {};
-  return `<div class="vote">${Object.entries(MARK).map(([k, t]) => `<button type="button" data-mark="${k}" aria-pressed="${m.mark === k}">${t}</button>`).join("")}<span class="saved" id="saved" aria-live="polite">${m.at ? `Saved ${when(m.at)}` : ""}</span></div>
+  return `<div class="vote">${Object.entries(MARK).map(([k, t]) => `<button type="button" data-mark="${k}" aria-pressed="${m.mark === k}">${t}</button>`).join("")}<span class="saved" id="saved" aria-live="polite">${m.at ? `Saved ${when(m.at)}` : ""}</span>${then}</div>
     ${x.mine && kind === "ideas" ? "" : `<textarea id="note" placeholder="Your note: what to change, what you like" aria-label="Your note">${esc(m.note || "")}</textarea>`}
     <p class="vote">${asker(x.id, () => ofPlan(x, kind))}${x.mine ? `<button type="button" id="gone">Delete it</button>` : ""}</p>`;
 }
@@ -31,18 +31,46 @@ function voting(id, redraw){
   if($("note")) $("note").onchange = async e => { if(await mark(id, {note: e.target.value})) $("saved").textContent = "Saved " + clock(Date.now()); };
 }
 
+const told = rows => `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+
+// ---------- Decide: what has no answer yet, one after the other and as large as it goes, with one key for each answer
+let turn = 0, before = null;                        // how many were passed over, and the one answered last
+const undecided = () => [...[...S.notes.looks].sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(i => !i.built).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
+const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => !x.built && markOf(x.id) === "yes").map(x => [x, k]));
+function drawDecide(){
+  if(document.activeElement && document.activeElement.id === "note") return;
+  const left = undecided(), [kind, x] = left[turn % (left.length || 1)] || [], yes = toBuild();
+  const back = before && markOf(before.id) ? `<button type="button" id="back">Take back “${MARK[markOf(before.id)]}” for ${esc(before.title || before.name)}</button>` : "";
+  const copy = yes.length ? `<p class="d-ask">${asker("all", askAll, yes.length > 1 ? `Copy all ${yes.length} to build` : "Copy the one to build")}</p>` : "";
+  tone = document.documentElement.dataset.theme;
+  if(!x){ $("tab").innerHTML = `<section><h2>Everything has an answer</h2><p>${yes.length ? `To build: ${yes.map(([y]) => esc(y.title || y.name)).join(", ")}.` : "Nothing is marked “Build it”."}</p>${copy}<p class="d-ask">${back}</p></section>`; }
+  else{
+    const l = kind === "looks" ? x : x.sketch ? null : S.notes.looks.find(y => y.id === x.look), seen = l || x.sketch;
+    $("tab").innerHTML = `<div class="decide${seen ? "" : " bare"}">${seen ? `<div><div class="stage" id="stage"></div></div>` : ""}<div><p class="d-note">${num(left.length)} to go. Every answer is saved at once, so stop whenever you like.</p>
+      <h2>${esc(x.title || x.name)}</h2><p class="see">${esc(x.see || x.for)}</p>${kind === "ideas" ? told([["You'd do differently", x.change], ["What it takes", x.takes], ["Careful", x.careful]]) : `<ul>${(x.better || []).map(b => `<li>${esc(b)}</li>`).join("")}</ul>`}
+      ${votes(x, kind, `<button type="button" id="skip" class="plain">Pass</button>`)}<p class="d-note keys">Keys: 1 Build it, 2 Not now, 3 No, → pass${back ? ", ← take back" : ""}.</p>${back ? `<p class="d-ask">${back}</p>` : ""}${copy}</div></div>`;
+    if(l){ opened.add(l.id); showLook(l); } else if(x.sketch) sketch(x);
+    voting(x.id, () => { if(markOf(x.id)) before = x; drawDecide(); });
+    goneWire(x, kind === "ideas" ? "/api/dev/idea" : "/api/dev/skin", drawDecide);
+    $("skip").onclick = () => { turn++; drawDecide(); };
+  }
+  if($("back")) $("back").onclick = async () => { if(await mark(before.id, {mark: ""})){ turn = Math.max(0, undecided().findIndex(([, y]) => y.id === before.id)); before = null; drawDecide(); } };
+}
+
 // ---------- Ideas
+const sketch = i => framed({w: i.sketch[0], h: i.sketch[1], title: `Sketch: ${i.title}`, src: `/dev/looks/idea.html?id=${i.id}&m=${mkt}&theme=${document.documentElement.dataset.theme}`});
 function drawIdeas(){
   const all = S.notes.ideas;
   if(document.activeElement && ["note", "ownTitle", "ownSee"].includes(document.activeElement.id)) return;
   const groups = [...Object.entries(GROUP).map(([k, t]) => [t, all.filter(i => !i.built && markOf(i.id) === k)]), ["Built", all.filter(i => i.built)]].filter(([, l]) => l.length);
-  const i = idea === "new" || !all.length ? null : all.find(x => x.id === idea) || groups[0][1][0], build = all.filter(x => !x.built && markOf(x.id) === "yes").length;
+  const i = idea === "new" || !all.length ? null : all.find(x => x.id === idea) || groups[0][1][0], build = toBuild().length;
   idea = i ? i.id : "new";
   const was = document.querySelector(".ideas nav"), y = was ? was.scrollTop : 0;
-  $("tab").innerHTML = `<div class="ideas"><nav aria-label="Ideas"><p class="vote"><button type="button" data-idea="new" aria-current="${!i}">Write your own</button>${build > 1 ? asker("all", askAll, `Copy all ${build} to build`) : ""}</p>
+  $("tab").innerHTML = `<div class="ideas"><nav aria-label="Ideas"><p class="vote"><button type="button" data-idea="new" aria-current="${!i}">Write your own</button>${build > 1 ? asker("all", askAll, `Copy all ${build} to build`) : `<a href="#decide">One by one</a>`}</p>
     ${groups.map(([t, l]) => `<h3>${t}, ${l.length}</h3>${l.map(x => `<button type="button" class="row" data-idea="${x.id}" aria-current="${x === i}"><b>${esc(x.title)}</b><small>${esc(x.size)}</small><small>${esc(x.where)}</small></button>`).join("")}`).join("")}</nav>
     <article class="idea">${i ? `<h2>${esc(i.title)}</h2>${i.mine ? `<p class="d-note">${esc(i.where)}, written ${when(i.made)}</p><textarea id="ownSee" class="see" aria-label="What you want to see">${esc(i.see)}</textarea>` : `<p class="see">${esc(i.see)}</p>`}
-    <dl>${[["You'd do differently", i.change], ["How we'd know it works", i.proof], ["What it takes", i.takes], ["Careful", i.careful], ["Tried so far", i.tried]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    ${i.sketch ? `<div class="stage" id="stage"></div><p class="d-note">A sketch. ${esc(i.drawn || "Its numbers are the last session's.")}</p>` : ""}
+    ${told([["You'd do differently", i.change], ["How we'd know it works", i.proof], ["What it takes", i.takes], ["Careful", i.careful], ["Tried so far", i.tried]])}
     ${i.look ? `<p style="margin-bottom:var(--sp-5)"><button type="button" data-look="${esc(i.look)}">See how it could look</button></p>` : ""}${i.built ? `<p class="saved">${esc(i.built)}</p>` : votes(i, "ideas")}`
     : `<h2>Write your own</h2><p class="see">It goes on your list as “Build it”. To change something you can see, Point at it is quicker.</p>
     <input type="text" id="ownTitle" maxlength="120" placeholder="Name it in a few words" aria-label="Name of the idea"><textarea id="ownSee" class="see" placeholder="What do you want to see, and what would you do differently because of it?" aria-label="What you want to see"></textarea>
@@ -51,6 +79,7 @@ function drawIdeas(){
   nav.scrollTop = y;                                // the list stays where it was, and moves only when the open idea is out of sight
   if(at && ideaSeen !== idea){ const n = nav.getBoundingClientRect(), r = at.getBoundingClientRect(); if(r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3; }
   ideaSeen = idea;
+  if(i && i.sketch) sketch(i);
   document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { idea = b.dataset.idea; drawIdeas(); });
   document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; location.hash = "looks"; });
   if(!i) $("ownSave").onclick = async () => { $("ownSave").focus(); if(await keepIdea({title: $("ownTitle").value, see: $("ownSee").value})) drawIdeas(); };
@@ -69,7 +98,7 @@ function drawWall(all){                             // by what the owner said to
   const tile = x => `<button type="button" data-pick="${x.id}">${x.shot ? `<img class="pic" src="/dev/looks/${esc(x.shot)}" alt="" loading="lazy">` : x.mine ? own(x) : `<span class="pic"></span>`}
     <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : x.for.split(". ")[0].replace(/\.$/, "") + ".")}</small></button>`;
   const by = Object.entries(GROUP).map(([k, t]) => [t, all.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
-  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No.</p>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
+  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
   looksWire();
 }
 function looksWire(){                               // what a drawn look and the maker have in common
@@ -101,10 +130,10 @@ function drawLooks(){
   }
   voting(l.id, drawLooks);
   goneWire(l, "/api/dev/skin", drawLooks);
-  const now = side === "today";
-  framed({w: now ? 1920 : l.width || 1920, h: now ? 1080 : l.height || 1080, popup: l.popup && !now, title: now ? "INTRAQ as it is today" : l.name, src: now || l.skin ? "/" : address(l)},
-    now || l.skin ? f => dress(f, now ? null : l, l.page || "cockpit") : null);
+  showLook(l, side === "today");
 }
+const showLook = (l, now) => framed({w: now ? 1920 : l.width || 1920, h: now ? 1080 : l.height || 1080, popup: l.popup && !now, title: now ? "INTRAQ as it is today" : l.name, src: now || l.skin ? "/" : address(l)},
+  now || l.skin ? f => dress(f, now ? null : l, l.page || "cockpit") : null);
 const address = l => `/dev/looks/${l.file}?m=${mkt}&theme=${tone}`;
 addEventListener("message", e => {                  // the design says which minute it shows
   if(e.origin !== location.origin || !e.data || e.data.look !== "at" || !$("play")) return;
@@ -125,19 +154,20 @@ function framed({w, h, src, title, popup}, then){   // a page at its real size i
   if(then) f.onload = () => then(f);
   return f;
 }
-function dress(f, l, page, then){                   // the app itself in a frame: it keeps nothing it is told here, and never sounds
+function dress(f, l, page, then, m = mkt, t = tone){        // the app itself in a frame: it keeps nothing it is told here, and never sounds
   const w = f.contentWindow, d = f.contentDocument;
   w.eval(`store.set = () => {}; alSet.on = {};`);
-  d.documentElement.dataset.theme = tone;
+  d.documentElement.dataset.theme = t;
   if(l) d.head.append(Object.assign(d.createElement("link"), {rel: "stylesheet", href: `/dev/looks/${l.file}`}));
   const ready = setInterval(() => { if(!f.isConnected) return clearInterval(ready); if(!w.eval("typeof data !== 'undefined' && !!data")) return;
-    clearInterval(ready); w.eval(`setTheme(${JSON.stringify(tone)}); if(market !== ${JSON.stringify(mkt)}) setMarket(${JSON.stringify(mkt)}); setPage(${JSON.stringify(page)})`); f.dataset.shows = page; if(then) then(); }, 100);
+    clearInterval(ready); w.eval(`setTheme(${JSON.stringify(t)}); if(market !== ${JSON.stringify(m)}) setMarket(${JSON.stringify(m)}); setPage(${JSON.stringify(page)})`); f.dataset.shows = page; if(then) then(); }, 100);
 }
 document.addEventListener("keydown", e => {
-  if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey || !$("hits").hidden) return;
   const list = tab === "ideas" ? [...document.querySelectorAll(".row[data-idea]")] : tab === "looks" ? [...document.querySelectorAll("[data-pick]")] : [];
   const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key], vote = {1: "yes", 2: "later", 3: "no"}[e.key];
   if(tab === "looks" && e.key === "Escape" && look !== "all"){ look = "all"; drawLooks(); return; }
+  if(tab === "decide" && $(step > 0 ? "skip" : step ? "back" : "")){ $(step > 0 ? "skip" : "back").click(); return; }
   if(list.length && step){ e.preventDefault(); const at = list.findIndex(b => b.getAttribute("aria-current") === "true"); list[(at + step + list.length) % list.length].click(); }
-  if(list.length && vote){ const b = document.querySelector(`[data-mark="${vote}"]`); if(b) b.click(); }
+  if((list.length || tab === "decide") && vote){ const b = document.querySelector(`[data-mark="${vote}"]`); if(b) b.click(); }
 });

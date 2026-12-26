@@ -23,9 +23,10 @@ try{ stay = JSON.parse(localStorage.getItem("intraq.dev.here") || "{}"); }catch(
 if(!stay.last || Date.now() - stay.last > 72e5) stay = {since: stay.last || Date.now() - 864e5};
 const seenNow = () => { stay.last = Date.now(); try{ localStorage.setItem("intraq.dev.here", JSON.stringify(stay)); }catch(e){} };
 
-const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
+const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, works: "/api/dev/works", replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
   sources: "/api/sources", pass: "/api/passcheck", math: "/api/mathcheck", studies: "/api/studies", nq: "/api/ledger?market=NQ", es: "/api/ledger?market=ES"};
-const WHY = {}, GOT = {}, ASKED = {};               // why an answer is missing, when each came last, and the ones on their way
+const KEEP = {since: 60, works: 60, nq: 60, es: 60, notes: 60};        // seconds: these change slowly, and a tab that refreshes itself need not ask every time
+const WHY = {}, GOT = {}, CAME = {}, ASKED = {};    // why an answer is missing, when each came last (by the clock, and by the page's own: a replay stops the first), and the ones on their way
 let marked = 0;                                    // when the notes last changed here
 const notesNow = j => { S.notes = {...S.notes, ...j}; marked = performance.now(); };     // an action's answer (plans.js, ask.js, maker.js) is the newest there is
 async function get(path){
@@ -41,11 +42,11 @@ async function readOne(n){                         // one that fails keeps its l
     const j = await get(READ[n]);
     if(n === "about" && S.about && S.about.commit !== j.commit){ location.reload(); return; }       // INTRAQ was started on a newer version
     if(n !== "notes" || marked <= at) S[n] = j;       // notes asked for before the last change here do not know of it
-    GOT[n] = Date.now(); delete WHY[n];
+    GOT[n] = Date.now(); CAME[n] = performance.now(); delete WHY[n];
   }catch(e){ WHY[n] = e.message; }
   delete ASKED[n];
 }
-const read = names => Promise.all(names.map(n => ASKED[n] = ASKED[n] || readOne(n)));
+const read = (names, again) => Promise.all(names.filter(n => !again || !CAME[n] || performance.now() - CAME[n] > (KEEP[n] || 0) * 1000).map(n => ASKED[n] = ASKED[n] || readOne(n)));
 const missing = n => `<p>Unavailable: ${esc(WHY[n] || "It has not answered yet.")}</p>`;
 async function act(path, form){
   const r = await fetch(path, {method: "POST", headers: {"X-GEX-Action": "1"}, body: new URLSearchParams(form)}), j = await r.json();
@@ -53,28 +54,32 @@ async function act(path, form){
   return j;
 }
 
-// the tabs: what each reads, what it cannot be drawn without (`needs`; else all of it), how often, and the function that draws it
-// (plans.js has the ideas and the looks)
+// the tabs: what each reads, what it cannot be drawn without (`needs`; else all of it), how often, the function that draws it, and what
+// an address opens in it (`pick`: #ideas=steady). plans.js has the ideas and the looks, pages.js and ask.js their own
 const TABS = {
-  now: {name: "Now", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
-  ideas: {name: "Ideas", reads: ["notes"], draw: () => drawIdeas()},
-  looks: {name: "New looks", reads: ["notes"], draw: () => drawLooks()},
-  point: {name: "Point at it", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint()},
+  now: {name: "Now", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since", "works", "notes"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
+  decide: {name: "Decide", reads: ["notes"], draw: () => drawDecide()},
+  ideas: {name: "Ideas", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
+  looks: {name: "New looks", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
+  pages: {name: "All pages", reads: ["notes"], draw: () => drawPages()},
+  point: {name: "Point at it", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
   speed: {name: "Speed", reads: ["run"], every: 5, draw: () => drawSpeed()},
-  errors: {name: "Errors", reads: ["log"], every: 30, draw: () => drawErrors()},
+  errors: {name: "Errors", reads: ["log"], every: 30, draw: () => drawErrors(), pick: k => { shownError = k; }},
   checks: {name: "Checks", reads: ["math", "pass", "studies", "replay"], needs: [], every: 60, draw: () => drawChecks()},
   data: {name: "Data", reads: ["files", "run"], every: 60, draw: () => drawData()},
-  code: {name: "Code", reads: ["files"], every: 60, draw: () => drawCode()},
+  code: {name: "Code", reads: ["files"], every: 60, draw: () => drawCode(), pick: p => { file = p; }},
 };
 let tab = "now", timer = 0;
-async function open(name, keep){
+async function open(to, keep){
+  const [name, what] = to.split(/=(.*)/s);
   tab = TABS[name] ? name : "now";
+  if(what && TABS[tab].pick) TABS[tab].pick(decodeURIComponent(what));
   clearTimeout(timer);
   tabsBar();
   if(!keep) $("tab").innerHTML = "";
   const t = TABS[tab], here = tab, needs = t.needs || t.reads;
   if(t.reads.every(n => S[n])) draw(t);              // what is known, at once
-  await read(t.reads);
+  await read(t.reads, keep);
   if(here !== tab) return;
   const gone = needs.filter(n => !S[n]);
   if(gone.length) $("tab").innerHTML = missing(gone[0]);
@@ -87,12 +92,11 @@ function draw(t){
   try{ t.draw(); }catch(e){ $("tab").innerHTML = `<p>This tab could not be drawn: ${esc(e.message)}</p><pre>${esc(e.stack)}</pre>`; }
 }
 function tabsBar(){
-  const n = {ideas: S.notes && S.notes.ideas.filter(i => !i.built && !(S.notes.marks[i.id] || {}).mark).length,
-    looks: S.notes && S.notes.looks.filter(l => !(S.notes.marks[l.id] || {}).mark).length, errors: S.log && S.log.rows.filter(recent).length};
+  const n = {decide: S.notes && undecided().length, errors: S.log && S.log.rows.filter(recent).length};
   $("tabs").innerHTML = Object.entries(TABS).map(([k, t]) => (k === "speed" ? "<i></i>" : "") + `<button type="button" role="tab" aria-selected="${k === tab}" data-k="${k}">${t.name}`
     + (n[k] ? `<sup${k === "errors" ? ' class="bad"' : ""}>${n[k]}</sup>` : "") + "</button>").join("");
 }
-$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if(b) location.hash = b.dataset.k; });
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if(b){ endSearch(); location.hash = b.dataset.k; } });
 window.addEventListener("hashchange", () => open(location.hash.slice(1)));
 
 // what needs a look, worst first: sources, the last day's errors, this copy itself
@@ -152,21 +156,41 @@ function stopsOf(w){
 }
 function drawNow(){
   const ws = S.all.workers.filter(w => w.result), r = S.run, up = r.up_s, t = troubles();
+  const dated = todo().filter(x => x.on && Date.parse(x.on) > Date.now()).sort((a, b) => Date.parse(a.on) - Date.parse(b.on)).slice(0, 6).map(x => [`${esc(x.what)}${x.how ? `<small>${coded(x.how)}</small>` : ""}`, when(x.on)]);
   const next = [["Next calculation", ws.length ? when(Date.now() + Math.min(...ws.map(w => w.health.next_run_in_s)) * 1000) : "unavailable"],
     ["Next paste for TradingView", ws.length && ws[0].health.next_publish_et ? when(nyTime(ws[0].health.next_publish_et)) : "unavailable"],
     ["Next cash open", ((S.all.calendar.sessions.find(s => new Date(s.open) > Date.now()) || {}).open && when(S.all.calendar.sessions.find(s => new Date(s.open) > Date.now()).open)) || "unavailable"]];
+  if(document.activeElement && document.activeElement.dataset.done) document.activeElement.blur();
   $("tab").innerHTML = `<section><h2>One number's way to your screen</h2>
     <div class="line"><span></span>${STOPS.map(([n], i) => `<button type="button" class="stop" data-stop="${i}" aria-pressed="${stop === i}">${n}</button>`).join("")}
     ${ws.map(w => `<b class="mk">${w.market}</b>${stopsOf(w).map(([b, s, c], i) => `<div class="at ${c}${i === 6 ? " end" : ""}"><b title="${esc(b)}">${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}`).join("")}</div>
     <p class="d-stop">${stop == null ? "Click a stop to see which file does it." : coded(STOPS[stop][1])}</p></section>
-    <div class="d-two"><section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
+    <div class="d-two"><div><section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
       : `<div><i class="dot"></i><span>Nothing</span><span></span></div>`}</div>${t.length ? `<p class="d-ask">${asker("troubles", askTroubles)}</p>` : ""}</section>
-    <section><h2>Since you were last here, ${when(stay.since)}</h2>${sinceThen()}</section></div>
+    <section><h2>Only you can do these</h2>${forYou()}</section></div>
+    <div><section><h2>Since you were last here, ${when(stay.since)}</h2>${sinceThen()}</section>
+    <section><h2>Next</h2><div class="rows two need">${[...next, ...dated].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div><p class="d-note" style="margin-top:var(--sp-3)!important">Times are New York time.</p></section></div></div>
     <div class="d-two"><section><h2>This run</h2><div class="rows two">${[["Version", `${esc(S.about.version)} <small>${esc(S.about.commit)}</small>`], ["Running for", span(up)], ["Memory", r.memory_mb == null ? "unavailable" : num(r.memory_mb) + " MB"],
       ["Processor, on average", `${num(100 * r.cpu_s / up, 1)}% of one core`], ["Free on this drive", `${size(r.disk.free)} of ${size(r.disk.total)}`], ["Python", esc(r.python)]].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div></section>
-    <section><h2>Next</h2><div class="rows two">${next.map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div><p class="d-note" style="margin-top:var(--sp-3)!important">Times are New York time.</p></section></div>
+    <section><h2>Being built now</h2>${building()}</section></div>
     <section><h2>Was every half-hour saved?</h2><p class="d-note">The last five trading days, 6 PM to 5 PM. Solid: calculated on this PC. Blue: by the cloud while this PC was off. Empty: nobody did.</p><div class="saves">${saves()}</div></section>`;
   ride(ws);
+}
+const todo = () => (S.notes || {}).todo || [];          // notes/todo.json: what waits for the owner, or for a day (`on`)
+function forYou(){                                  // one that is ticked stays until the day is over, in case it was a slip; a question (`ask`) until Claude has taken it off the list
+  if(!S.notes) return missing("notes");
+  const m = x => S.notes.marks[x.id] || {}, list = todo().filter(x => !x.on && (x.ask || !m(x).mark || day(m(x).at) === day(Date.now()))), said = decided();
+  const answer = x => `<span class="vote">${[["yes", "Yes"], ["no", "No"]].map(([k, t]) => `<button type="button" data-answer="${k}" data-of="${esc(x.id)}" aria-pressed="${m(x).mark === k}">${t}</button>`).join("")}</span>`;
+  const row = x => { const t = `<span>${esc(x.what)}<small>${coded(x.how || "")}</small></span>`; return x.ask ? `<div>${t}${answer(x)}</div>` : `<label><input type="checkbox" data-done="${esc(x.id)}"${m(x).mark ? " checked" : ""}>${t}<span class="r">${esc(x.takes || "")}</span></label>`; };
+  return `<div class="rows todo">${list.map(row).join("") || "<div><span>Nothing waits for you.</span></div>"}</div><p class="saved" id="saved" aria-live="polite"></p>${said.length ? `<p class="d-ask">${asker("decided", askDecided, `Tell Claude ${said.length > 1 ? `these ${said.length} answers` : "this answer"}`)}</p>` : ""}`;
+}
+const decided = () => todo().filter(x => x.ask && (S.notes.marks[x.id] || {}).mark);
+function building(){                                // what other sessions work on: on this PC, not in this version yet
+  const w = S.works;
+  if(!w) return missing("works");
+  const rows = w.works.map(b => { const what = [b.commits && count(b.commits, "commit"), b.files && `${count(b.files, "file")} not committed`].filter(Boolean).join(", ");
+    return `<div><span>${esc(b.subject || (b.here ? "Files changed in the folder this app runs from" : "Just started"))}<small><code>${esc(b.branch)}</code> ${what}</small></span><span class="r quiet">${when(b.at * 1000)}</span></div>`; });
+  return `<div class="rows two need">${rows.join("") || "<div><span>Nothing: this version has everything on this PC.</span></div>"}</div>${w.older ? `<p class="d-note" style="margin-top:var(--sp-3)!important">And ${count(w.older, "branch", "branches")} nobody touched for three days.</p>` : ""}`;
 }
 let allNews = false;
 function sinceThen(){                               // what reached this PC, and problems that were not there before
@@ -219,12 +243,15 @@ function drawSpeed(){
 const span2 = s => s < 90 ? s.toFixed(1) + " s" : span(s);
 
 // ---------- Errors
-let fineToo = false;
+let fineToo = false, shownError = "";
+const lastDays = () => [...Array(S.log.days)].map((_, i) => day(Date.now() - (S.log.days - 1 - i) * 864e5));
+const byDay = r => `<div class="by-day">${lastDays().map(d => { const n = r.days[d] || 0; return `<i style="height:${n ? Math.min(20, 4 + 5 * Math.log10(n)) : 1}px"${n ? ` data-t="${new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric", timeZone: "UTC"})}: ${num(n)}×"` : ""}></i>`; }).join("")}</div>`;
 function drawErrors(){
-  const rows = S.log.rows.filter(r => fineToo || r.is !== "fine"), fine = S.log.rows.filter(r => r.is === "fine"), open_ = new Set([...document.querySelectorAll(".err details[open]")].map(d => d.dataset.k));
-  $("tab").innerHTML = `<section><h2>What went wrong in the last ${S.log.days} days</h2><p class="d-note">The same message is one row, with how often it came. Amber: INTRAQ tries again by itself, and Data health says if it still fails. Red: somebody has to look. From <code>${esc(S.log.file)}</code>.</p>
+  const rows = S.log.rows.filter(r => fineToo || r.is !== "fine"), fine = S.log.rows.filter(r => r.is === "fine"), open_ = new Set([shownError, ...[...document.querySelectorAll(".err details[open]")].map(d => d.dataset.k)]);
+  shownError = "";
+  $("tab").innerHTML = `<section><h2>What went wrong in the last ${S.log.days} days</h2><p class="d-note">The same message is one row, with how often it came. Amber: INTRAQ tries again by itself, and Data health says if it still fails. Red: somebody has to look. The bars are the last ${S.log.days} days. From <code>${esc(S.log.file)}</code>.</p>
     <div class="rows err">${rows.map((r, i) => `<details data-k="${esc(r.log + r.first)}"${open_.has(r.log + r.first) ? " open" : ""}><summary><i class="dot ${r.is === "look" ? "bad" : r.is === "watched" ? "warn" : "off"}"></i><span class="r">${num(r.n)}×</span>
-      <div>${esc(r.msg.split("\n")[0].slice(0, 220))}<p>${esc(r.means || "No explanation written for this one yet.")} <code>${esc(r.log)}</code></p></div><span class="r quiet">first ${when(r.first)}</span><span class="r">${when(r.last)}</span></summary><pre>${esc(r.trace || r.msg)}</pre>${r.is === "fine" ? "" : `<p class="d-ask">${asker("error" + i, askError(r))}</p>`}</details>`).join("") || "<div>Nothing went wrong.</div>"}</div>
+      <div>${esc(r.msg.split("\n")[0].slice(0, 220))}<p>${esc(r.means || "No explanation written for this one yet.")} <code>${esc(r.log)}</code></p></div>${byDay(r)}<span class="r quiet">first ${when(r.first)}</span><span class="r">${when(r.last)}</span></summary><pre>${esc(r.trace || r.msg)}</pre>${r.is === "fine" ? "" : `<p class="d-ask">${asker("error" + i, askError(r))}</p>`}</details>`).join("") || "<div>Nothing went wrong.</div>"}</div>
     <p style="margin-top:var(--sp-4)!important"><button type="button" id="fine">${fineToo ? "Hide" : "Show"} the ${count(fine.length, "harmless message")}</button></p></section>`;
   $("fine").onclick = () => { fineToo = !fineToo; drawErrors(); };
 }
@@ -282,42 +309,47 @@ function drawData(){
 }
 
 // ---------- Code
-let sought = "";
+let file = "";                                      // the one picked: what it does, its tests, what changed in it
+const change = (c, dated) => { const at = S.files.repo && `${S.files.repo}/commit/${c.commit}`; return `<div><span>${esc(c.subject.length > 160 ? c.subject.slice(0, 150) + "…" : c.subject)}${dated === true ? ` <small>${when(c.at)}</small>` : ""}</span>${at ? `<a class="r quiet" href="${esc(at)}" target="_blank" rel="noopener"><code>${esc(c.commit)}</code></a>` : `<code class="r quiet">${esc(c.commit)}</code>`}</div>`; };
+const toRead = c => `about ${num(Math.max(100, Math.round(c.bytes / 400) * 100))} tokens`;      // four letters a token
+function drawFile(){
+  const f = S.files, c = f.code.find(x => x.path === file), own = /^tests\/test_(\w+)\.py$/.exec(file), tests = own ? [own[1]] : c ? c.tests : [];
+  if(!c) return "";
+  const does = f.map.filter(r => r.where.includes(file)).map(r => `<p>${coded(r.what)}</p>`).join(""), run = tests.length && tests.length < 13 ? `python tools/run_tests.py ${tests.join(" ")}` : "python tools/run_tests.py";
+  return `<section class="d-two"><div class="file"><h2><code>${esc(file)}</code></h2>${does || "<p>docs/MAP.md has no line for it.</p>"}
+    <p>${num(c.lines)} lines, ${toRead(c)} for Claude to read. ${tests.length ? `${own ? "To run it" : `${count(tests.length, "test file")} ${tests.length === 1 ? "loads" : "load"} or name${tests.length === 1 ? "s" : ""} it`}: <code>${esc(run)}</code>` : /\.(py|js)$/.test(file) ? "No test file loads or names it." : ""}</p>
+    <p class="vote">${f.repo ? `<a href="${esc(`${f.repo}/blob/main/${file}`)}" target="_blank" rel="noopener">Read it on GitHub</a>` : ""}<button type="button" data-file="">Close</button></p></div>
+    <div><h2>Changed ${count(c.changed || 0, "time")}</h2><div class="rows two">${c.last.map(i => change(f.commits[i], true)).join("")}</div></div></section>`;
+}
 function drawCode(){
   const f = S.files;
-  if(!f.code){ $("tab").innerHTML = waiting(); setTimeout(() => tab === "code" && open("code", true), 2500); return; }
-  if(document.activeElement && document.activeElement.id === "seek") return;       // do not redraw under the owner's typing
+  if(!f.code){ $("tab").innerHTML = "<p>Counting the files. This takes a few seconds.</p>"; setTimeout(() => tab === "code" && open("code", true), 1500); return; }
   const by = {};
   for(const c of f.code){ const at = c.path.includes("/") ? c.path.split("/")[0] : "top folder"; (by[at] = by[at] || []).push(c); }
   const place = Object.entries(by).map(([k, v]) => ({k, v: v.sort((a, b) => b.lines - a.lines), lines: v.reduce((a, c) => a + c.lines, 0)})).filter(p => f.does[p.k]).sort((a, b) => b.lines - a.lines);
-  const days = {};
-  for(const c of f.commits) (days[day(c.at)] = days[day(c.at)] || []).push(c);
-  $("tab").innerHTML = `<section><input type="search" id="seek" placeholder="Which file does what? Type a word: call wall, heatmap, briefing" autocomplete="off" aria-label="Search the project map" value="${esc(sought)}"><div class="rows found" id="found"></div></section>
-    <div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Point at one for its name.</p>
-    ${place.map(p => `<div class="place"><div><code>${esc(p.k)}/</code><small>${esc(f.does[p.k])}</small><span class="r">${count(p.v.length, "file")}, ${num(p.lines)} lines</span></div><div class="block">${p.v.filter(c => c.lines).slice(0, 160).map(c => `<i style="flex:${c.lines}" data-t="${esc(c.path)}, ${num(c.lines)} lines"></i>`).join("")}</div></div>`).join("")}</section>
-    <section><h2>Newest changes</h2>${Object.entries(days).slice(0, 8).map(([d, cs]) => `<p class="day">${new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"})}</p><div class="rows two">${cs.map(c => `<div><span>${esc(c.subject)}</span><code class="r quiet">${esc(c.commit)}</code></div>`).join("")}</div>`).join("")}</section></div>`;
-  $("seek").oninput = e => { sought = e.target.value; find(); };
-  find();
-}
-function find(){
-  const words = sought.toLowerCase().split(/\s+/).filter(Boolean), box = $("found");
-  if(!words.length){ box.innerHTML = ""; return; }
-  const stems = words.map(w => w.length > 3 ? w.replace(/s$/, "") : w), had = t => stems.filter(w => t.toLowerCase().includes(w)).length;
-  const lines = S.files.map.map(r => ({...r, n: had(r.where + " " + r.what), at: had(r.where)})), most = Math.max(0, ...lines.map(r => r.n));      // the lines with the most of the words
-  const hit = most ? lines.filter(r => r.n === most).sort((a, b) => b.at - a.at).slice(0, 14) : [];
-  const more = S.files.code.filter(c => had(c.path) === stems.length && !hit.some(r => r.where.includes(c.path))).slice(0, 10);
-  const mark = t => stems.reduce((h, w) => h.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![^<]*>)`, "gi"), "<mark>$1</mark>"), coded(t));
-  const cut = t => { const i = Math.max(0, Math.min(...stems.map(w => { const k = t.toLowerCase().indexOf(w); return k < 0 ? 1e9 : k; })) - 90); return t.length < 320 ? t : (i ? "…" : "") + t.slice(i, i + 320) + "…"; };
-  box.innerHTML = (hit.length && most < stems.length ? "<p>No line of the project map has all of these words. The closest:</p>" : "")
-    + hit.map(r => `<div><span>${mark(r.where)}</span><span>${mark(cut(r.what))}</span></div>`).join("") + more.map(c => `<div><span>${mark("`" + c.path + "`")}</span><span class="quiet">${num(c.lines)} lines</span></div>`).join("")
-    || `<div><span>Neither the project map (docs/MAP.md) nor a file name has “${esc(sought)}”.</span></div>`;
+  const days = {}, bare = f.code.filter(c => /^(gexsys|gexpro|feeds|briefings|trackrecord|tools)\/.*\.py$/.test(c.path) && !/__init__|__main__|\/stress\//.test(c.path) && !c.tests.length);
+  for(const c of f.commits.slice(0, 60)) (days[day(c.at)] = days[day(c.at)] || []).push(c);
+  const dear = [...f.code].sort((a, b) => (b.changed || 0) * b.bytes - (a.changed || 0) * a.bytes).slice(0, 8);
+  $("tab").innerHTML = `${drawFile()}<div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Click one for what it does, its tests and its changes. To look for a word, press /.</p>
+    ${place.map(p => `<div class="place"><div><code>${esc(p.k)}/</code><small>${esc(f.does[p.k])}</small><span class="r">${count(p.v.length, "file")}, ${num(p.lines)} lines</span></div><div class="block">${p.v.filter(c => c.lines).slice(0, 160).map(c => `<i style="flex:${c.lines}" data-file="${esc(c.path)}"${c.path === file ? ' class="on"' : ""} data-t="${esc(c.path)}, ${num(c.lines)} lines"></i>`).join("")}</div></div>`).join("")}
+    ${bare.length ? `<p class="d-ask">${count(bare.length, "Python file")} no test loads or names: ${bare.map(c => `<button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button>`).join(" ")}</p>` : ""}
+    <h2 style="margin-top:var(--sp-7)">What costs the most to work on</h2><p class="d-note">Long and changed often: Claude reads such a file again and again.</p><div class="rows dear">${dear.map(c => `<div><button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button><span class="r">changed ${num(c.changed)}×</span><span class="r">${toRead(c)}</span></div>`).join("")}</div></section>
+    <section><h2>Newest changes</h2>${Object.entries(days).map(([d, cs]) => `<p class="day">${new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"})}</p><div class="rows two">${cs.map(change).join("")}</div>`).join("")}</section></div>`;
 }
 
 document.addEventListener("click", e => {
   if(e.target.closest("[data-news]")){ allNews = true; drawNow(); }
   if(e.target.closest("[data-play]")) play(e.target.dataset.play === "go");
+  const y = e.target.closest("[data-answer]");      // Yes or No to a question; the same one again takes it back
+  if(y) mark(y.dataset.of, {mark: markOf(y.dataset.of) === y.dataset.answer ? "" : y.dataset.answer}).then(ok => ok && drawNow());
+  const f = e.target.closest("[data-file]");
+  if(f){ file = f.dataset.file; drawCode(); if(file) scrollTo(0, 0); }
   const s = e.target.closest("[data-stop]");
   if(s){ stop = stop === +s.dataset.stop ? null : +s.dataset.stop; drawNow(); document.querySelector(`[data-stop="${s.dataset.stop}"]`).focus(); }
+});
+document.addEventListener("change", async e => {
+  const b = e.target;
+  if(b.dataset.done) await mark(b.dataset.done, {mark: b.checked ? "yes" : ""}) ? drawNow() : b.checked = !b.checked;       // not saved: the tick goes back, and the line under the list says why
 });
 document.addEventListener("mousemove", e => {
   const t = e.target.dataset && e.target.dataset.t, was = document.querySelector(".d-tip");
@@ -335,11 +367,10 @@ $("theme").onclick = () => {
   themed();
 };
 themed();
-setInterval(() => { fetch("/api/heartbeat").catch(() => {}); if(!document.hidden) seenNow(); }, 15000);          // this page too keeps the app from closing itself
-seenNow();
+const beat = () => { fetch("/api/heartbeat", {cache: "no-store"}).catch(() => {}); if(!document.hidden) seenNow(); };      // this page too keeps the app from closing itself:
+beat(); setInterval(beat, 15000);                   // from its first moment, or one about to close closes under it
 document.addEventListener("DOMContentLoaded", async () => {
-  const first = location.hash.slice(1) || "now";
-  open(first);
+  open(location.hash.slice(1) || "now");
   await read(["notes", "log", "all", "about", "sources", "pass"].filter(n => !S[n]));      // the counts on the tabs and the sentence above them
   tabsBar(); sentence();
 });

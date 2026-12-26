@@ -13,6 +13,16 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Developer dashboard, this PC only (`DEV` in the search bar, or Data health, About; http://127.0.0.1:8765/dev). How this copy of INTRAQ runs: one number's
   way from the quote to your screen, every answer's speed, the log's messages with what they mean, the recounts, what each data folder holds and where its
   second copy is, and a search for which file does what. Beside it, ideas and new looks on live numbers, to mark "Build it", "Not now" or "No". (#411)
+- Developer dashboard: one search box over everything (press `/`). Words find the page, the idea, the file, the change or the log message, and become a
+  request for Claude with the files, tests and last changes they belong to. A number, typed as it stands on a page, shows where in the app's answers it is,
+  which pages show it and which file makes it. (#418)
+- Developer dashboard, Decide: ideas and looks that have no answer yet, one after the other and large, with the keys 1 Build it, 2 Not now, 3 No, and
+  one key to take an answer back. (#418)
+- Developer dashboard, All pages: every page of INTRAQ side by side, in either market and theme, at 1920, 1366 or 900 px, as it is or in a new look. One
+  button goes through all of them at every size, 150 views in about a minute, and names a page that is too wide, shows a broken number or has an error. (#418)
+- Developer dashboard: what only you can do, to tick or answer Yes or No; what other sessions are building; on which days an error came; what a file does,
+  its tests, its changes and what it costs Claude to read. Point at it: hide a card, move it or change its letters to try it, and that goes into the
+  prompt. (#418)
 - New looks in the developer dashboard open as a wall of pictures, by what you said to each, with the ones you have not opened yet marked. Escape goes
   back to it. (#417)
 - Helpers in the developer dashboard. Point at a card: the app opens inside it, a click on any card names the exact lines that draw it and the data it
@@ -42,6 +52,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
 
 #### Fixed
+- Data health no longer calls the Screener's prices late for a few minutes in every hour while nobody looks at that page: they are read again after 50
+  minutes instead of an hour. (#418)
+- INTRAQ no longer closes itself in the first seconds after the developer dashboard is opened. The dashboard now says at once that it is there, not
+  only after 15 seconds. (#418)
 - Expected high and low this week: on ES the range shrank through the night while its centre stood still (±67 to ±60 points in the night to 23 Dec) and
   jumped back at the open. It now holds, like the session's own range, and a week that ends with this session shows the same number for both. At night,
   when S&P options trade, their price at the money is read at the price now, no longer at the close. A second count by separate code covers the week

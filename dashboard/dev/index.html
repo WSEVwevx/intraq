@@ -13,13 +13,17 @@
 <header class="d-head">
   <h1>INTRAQ developer dashboard</h1>
   <p id="say" aria-live="polite">Reading how the app is doing.</p>
+  <input type="search" id="seek" placeholder="Find anything, or a number (press /)" autocomplete="off" spellcheck="false" aria-label="Find a page, an idea, a file, a change or a number">
   <button id="theme" type="button">Light</button>
   <a href="/">Open INTRAQ</a>
 </header>
 <nav class="d-tabs" id="tabs" role="tablist" aria-label="Parts of the dashboard"></nav>
+<main id="hits" hidden aria-live="polite"></main>
 <main id="tab" role="tabpanel" tabindex="-1"></main>
 <script src="/dev/dev.js"></script>
+<script src="/dev/find.js"></script>
 <script src="/dev/plans.js"></script>
+<script src="/dev/pages.js"></script>
 <script src="/dev/ask.js"></script>
 <script src="/dev/maker.js"></script>
 </body>

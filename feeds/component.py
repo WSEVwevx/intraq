@@ -196,6 +196,8 @@ class FeedsComponent:
         return (200, c) if c else (404, {"error": "not a stock on the screener"})
 
     POS_FIRST_S, POS_EVERY_S = 60, 3600
+    MACRO_EVERY_S = 240
+    SCREENER_KEPT_S = 50 * 60              # with nobody on the page: read again before Data health calls an hour-old one late
 
     def start(self) -> None:
         # the first Screener load fetches weights, earnings and 3-month volumes (~30 s): do it now, not on first open
@@ -212,12 +214,12 @@ class FeedsComponent:
                     log.exception("positioning refresh failed")
 
         def keep_macro():                  # the News backdrop, so the page and the briefs find it read; each part has its own life
-            while not self._stop.wait(20 if first_macro[0] else 240):
+            while not self._stop.wait(20 if first_macro[0] else self.MACRO_EVERY_S):
                 first_macro[0] = False
                 try:
                     self.calendar.get()
                     scr = self.screener.peek()     # the reports line prices with the Screener's page, rebuilt only when asked for
-                    if scr and (datetime.now(timezone.utc) - datetime.fromisoformat(scr["fetched"])).total_seconds() > 3600:
+                    if scr and (datetime.now(timezone.utc) - datetime.fromisoformat(scr["fetched"])).total_seconds() > self.SCREENER_KEPT_S:
                         self.screener.get()
                     self.macro.refresh()
                 except Exception:          # noqa: BLE001 - each part keeps its last good copy

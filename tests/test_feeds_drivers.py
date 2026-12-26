@@ -363,6 +363,17 @@ class TestServedAtOnce(unittest.TestCase):
         self.assertAlmostEqual({r["symbol"]: r for r in h.get()["stocks"]}["NVDA"]["price"], 140)
 
 
+class TestScreenerHealth(unittest.TestCase):
+    def test_with_nobody_on_the_page_its_prices_are_read_again_before_they_count_as_late(self):
+        """26 Dec 2026: read again only once they were an hour old, they stood as late for a few minutes in every hour."""
+        from feeds.component import FeedsComponent
+        c = FeedsComponent()
+        c.screener.peek = lambda: {"fetched": "2026-12-26T18:00:00+00:00", "stocks": [{"symbol": "NVDA"}]}
+        row = next(r for r in c.sources() if r["name"] == "Screener prices")
+        a_read = 90                                          # seconds, with room
+        self.assertLessEqual(c.SCREENER_KEPT_S + c.MACRO_EVERY_S + a_read, row["fresh_h"] * 3600)
+
+
 class TestEarningsHealth(unittest.TestCase):
     def test_the_row(self):
         from feeds.component import _earnings_row
