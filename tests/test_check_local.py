@@ -1,7 +1,9 @@
 """tools/check.py --local: every part stays off the hosts START.bat switches off on this computer."""
 import importlib.util
+import io
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("check_tool", ROOT / "tools/check.py")
@@ -18,6 +20,26 @@ class Local(unittest.TestCase):
     def test_the_same_hosts_as_start_bat(self):
         bat = (ROOT / "START.bat").read_text(encoding="utf-8")
         self.assertIn(f'set "GEX_OFF_HOSTS={",".join(check.LOCAL_OFF)}"', bat)
+
+
+class Options(unittest.TestCase):
+    """26 Dec 2026: `check.py --help` started the whole run, the live parts too."""
+
+    def main(self, *args):
+        out = io.StringIO()
+        with mock.patch.object(check.sys, "argv", ["check.py", *args]), mock.patch.object(check, "run", side_effect=AssertionError("a step ran")), \
+             mock.patch.object(check.sys, "stdout", out):
+            out.reconfigure = lambda **k: None
+            return check.main(), out.getvalue()
+
+    def test_help_prints_the_steps_and_runs_nothing(self):
+        for flag in ("--help", "-h"):
+            code, text = self.main(flag)
+            self.assertEqual((code, "--only=a,b runs only the named steps" in text), (0, True))
+
+    def test_a_mistyped_option_runs_nothing(self):
+        code, text = self.main("--onyl=math")
+        self.assertEqual((code, text.strip()), (1, "FAILED: no such option: --onyl=math (--help lists them)"))
 
 
 class FuturesHours(unittest.TestCase):
