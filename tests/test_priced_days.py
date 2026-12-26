@@ -7,9 +7,11 @@ import subprocess
 import tempfile
 import unittest
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from statistics import NormalDist
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import extras as ex
 from gexsys import session_move
@@ -27,46 +29,85 @@ def at4(day):
     return datetime.fromisoformat(day + "T16:00:00").replace(tzinfo=NY)
 
 
-def moves(ivs, asof=ASOF, source="tradier", stamps=None, prev=98.0):
-    """expected_moves of a chain with one at-the-money pair per expiry: {day: IV}; stamps: {day: time of its quotes}."""
-    cs = [contract(100, cp, oi=10, iv=iv, exp=at4(d)) for d, iv in ivs.items() for cp in "CP"]
-    cs = [replace(c, greeks_time=(stamps or {}).get(c.expiration.date().isoformat())) for c in cs]
-    return ex.expected_moves(replace(chain(cs, spot=100.0), prev_close=prev, source=source), list(ivs), asof, cs)
+def straddles(day, var, skew=0.0, oi=10.0, at=None):
+    """Two-sided quotes of one expiry, strikes 90 to 110, forward 100: total variance var at the money, tilted by strike."""
+    n, out = NormalDist(), []
+    for k in range(90, 111):
+        v = math.sqrt(var) * (1 - skew * math.log(k / 100))
+        d = math.log(100 / k) / v + v / 2
+        call = 100 * n.cdf(d) - k * n.cdf(d - v)
+        for cp, p in (("C", call), ("P", call - 100 + k)):
+            c = contract(k, cp, oi=oi, iv=0.2, exp=at4(day), bid=p * 0.98, ask=p * 1.02)
+            out.append(replace(c, greeks_time=at))
+    return out
 
 
-def var(iv, hours):
-    return iv ** 2 * hours / 8760
+def moves(held, asof=ASOF, source="tradier", stamps=None, skew=0.0):
+    """expected_moves of a chain whose expiries hold these total variances: {day: variance}; stamps: {day: time of its quotes}."""
+    cs = [c for d, v in held.items() for c in straddles(d, v, skew, at=(stamps or {}).get(d))]
+    return ex.expected_moves(replace(chain(cs, spot=100.0), prev_close=98.0, source=source), list(held), asof, cs)
 
 
 class Math(unittest.TestCase):
     def test_each_session_is_the_difference_of_two_expiries(self):
-        em = moves({"2026-10-20": 0.25, "2026-10-21": 0.20, "2026-10-22": 0.22, "2026-10-23": 0.18, "2026-10-27": 0.2})
+        em = moves({"2026-10-20": .0001, "2026-10-21": .0005, "2026-10-22": .0012, "2026-10-23": .0011, "2026-10-27": .002})
         got = {d["date"]: d["points"] for d in em["days"]}
         self.assertEqual(list(got), ["2026-10-21", "2026-10-22", "2026-10-23"])            # Monday has no expiry: the list ends
-        self.assertAlmostEqual(got["2026-10-21"], 100 * math.sqrt(var(.20, 29) - var(.25, 5)))
-        self.assertAlmostEqual(got["2026-10-21"], em["daily_points"])                      # the expected move itself
-        self.assertAlmostEqual(got["2026-10-22"], 100 * math.sqrt(var(.22, 53) - var(.20, 29)))
+        self.assertAlmostEqual(got["2026-10-21"], 100 * math.sqrt(.0004), 6)
+        self.assertAlmostEqual(got["2026-10-22"], 100 * math.sqrt(.0007), 6)
         self.assertIsNone(got["2026-10-23"])                                               # Friday holds less variance than Thursday
         self.assertEqual(datetime.fromisoformat(em["days_from"]), ASOF)
 
-    def test_after_the_close_the_first_counts_from_the_close(self):
-        em = moves({"2026-10-21": 0.20, "2026-10-22": 0.22, "2026-10-23": 0.23, "2026-10-26": 0.2}, CLOSE + timedelta(hours=3))
+    def test_after_the_close_the_first_is_all_that_is_left(self):
+        em = moves({"2026-10-21": .0004, "2026-10-22": .0009, "2026-10-23": .0012, "2026-10-26": .0016}, CLOSE + timedelta(hours=3))
         pts = [d["points"] for d in em["days"]]
-        self.assertAlmostEqual(pts[0], 100 * math.sqrt(var(.20, 24)))
-        self.assertAlmostEqual(pts[0], em["daily_points"])
-        self.assertAlmostEqual(sum(p * p for p in pts[:3]), 100 ** 2 * var(.23, 72))       # the days add up to the whole
+        self.assertAlmostEqual(pts[0], 2.0, 6)
+        self.assertAlmostEqual(sum(p * p for p in pts[:3]), 100 ** 2 * .0012, 6)           # the days add up to the whole
         self.assertEqual([d["date"] for d in em["days"]][-1], "2026-10-26")                # over the weekend, one session
+
+    def test_the_last_seconds_of_today_do_not_bend_tomorrow(self):
+        # an IV is solved with at least a minute left: times the seconds really left it read up to 0.7% off (24 Dec 2026)
+        em = moves({"2026-10-20": .000009, "2026-10-21": .000409}, CLOSE - timedelta(seconds=15))
+        self.assertAlmostEqual(em["days"][0]["points"], 2.0, 4)
+
+    def test_the_only_open_interest_far_from_the_price_does_not_set_the_day(self):
+        # 7 Dec 2026: NDX's 15 Dec expiry had open interest on both sides only 4% above the index, and its lower IV went in
+        held = {"2026-10-21": .0004, "2026-10-22": .0008, "2026-10-23": .0012}
+        cs = [c for d, v in held.items() for c in straddles(d, v, skew=3.0, oi=0.0)]
+        cs = [replace(c, open_interest=10.0, iv=0.1) if c.strike == 104 and "20261022" in c.symbol else c for c in cs]
+        snap = replace(chain(cs, spot=100.0), prev_close=98.0, source="tradier")
+        em = ex.expected_moves(snap, list(held), CLOSE + timedelta(hours=1), [c for c in cs if c.open_interest or "20261022" not in c.symbol])
+        for d in em["days"]:
+            self.assertAlmostEqual(d["points"], 2.0, 2)
+
+    def test_two_bad_quotes_do_not_move_a_day(self):
+        held = {"2026-10-21": .0004, "2026-10-22": .0008}
+        cs = [replace(c, ask=60.0) if c.strike in (100, 101) and "20261022" in c.symbol and c.option_type.name == "CALL" else c
+              for d, v in held.items() for c in straddles(d, v)]
+        snap = replace(chain(cs, spot=100.0), source="tradier")
+        for d in ex.priced_days(snap, date(2026, 10, 21), False, CLOSE + timedelta(hours=1))[0]:
+            self.assertAlmostEqual(d["points"], 2.0, 6)
+
+    def test_in_the_last_two_minutes_one_strike_of_today_is_enough(self):
+        # ES keeps 1 to 4 strikes with a bid on both sides then (6 sessions of December 2026)
+        today = [c for c in straddles("2026-10-20", .000001) if c.strike == 100]
+        snap = replace(chain(today + straddles("2026-10-21", .000401), spot=100.0), source="tradier")
+        at = CLOSE - timedelta(seconds=40)
+        self.assertAlmostEqual(ex.priced_days(snap, date(2026, 10, 20), True, at)[0][0]["points"], 2.0, 6)
+        few = replace(snap, contracts=[c for c in snap.contracts if c.strike in (99, 100, 101)])          # another day needs five
+        self.assertEqual(ex.priced_days(few, date(2026, 10, 20), True, at)[0], [])
 
     def test_at_most_eight_and_only_on_live_quotes(self):
         days = [d.isoformat() for i in range(21) if (d := (CLOSE + timedelta(days=i)).date()).weekday() < 5]
-        self.assertEqual(len(moves({d: 0.2 for d in days})["days"]), 8)
-        self.assertNotIn("days", moves({d: 0.2 for d in days}, source="occ+vix"))
-        self.assertEqual(moves({d: 0.2 for d in days[1:]})["days"], [])                    # no expiry today to count from
+        held = {d: .0001 * (i + 1) for i, d in enumerate(days)}
+        self.assertEqual(len(moves(held)["days"]), 8)
+        self.assertNotIn("days", moves(held, source="occ+vix"))
+        self.assertEqual(moves({d: held[d] for d in days[1:]})["days"], [])                # no expiry today to count from
 
     def test_quotes_of_different_hours_give_no_number(self):
         now, old = CLOSE + timedelta(hours=9), CLOSE + timedelta(hours=8)
-        ivs = {"2026-10-21": 0.20, "2026-10-22": 0.22, "2026-10-23": 0.23, "2026-10-26": 0.24}
-        got = moves(ivs, now, stamps={"2026-10-21": now, "2026-10-22": old, "2026-10-23": now, "2026-10-26": now})["days"]
+        held = {"2026-10-21": .0004, "2026-10-22": .0009, "2026-10-23": .0012, "2026-10-26": .0016}
+        got = moves(held, now, stamps={"2026-10-21": now, "2026-10-22": old, "2026-10-23": now, "2026-10-26": now})["days"]
         self.assertEqual([d["points"] is None for d in got], [False, True, True, False])
 
 
@@ -107,24 +148,27 @@ class Held(unittest.TestCase):
 
 
 class Recount(unittest.TestCase):
-    ATM = {at4("2026-10-20"): var(.25, 5), at4("2026-10-21"): var(.20, 29), at4("2026-10-22"): var(.22, 53), at4("2026-10-23"): var(.18, 77)}
-
-    def test_its_own_code_gives_the_same_days(self):
-        app = moves({"2026-10-20": 0.25, "2026-10-21": 0.20, "2026-10-22": 0.22, "2026-10-23": 0.18})["days"]
-        mine = verify_em.coming(self.ATM, 100.0)
+    def test_from_the_saved_answers_its_own_code_gives_the_same_days(self):
+        held = {"2026-10-20": .0001, "2026-10-21": .0005, "2026-10-22": .0012, "2026-10-23": .0011}
+        cs = {d: straddles(d, v, skew=2.0) for d, v in held.items()}
+        snap = replace(chain([c for x in cs.values() for c in x], spot=100.0, rate=0.04), source="tradier")
+        app = ex.priced_days(snap, ASOF.astimezone(NY).date(), True, ASOF)[0]
+        files = {d: json.dumps({"options": {"option": [{"root_symbol": "NDXP", "strike": c.strike, "bid": c.bid, "ask": c.ask,
+                 "option_type": c.option_type.name.lower()} for c in x]}}) for d, x in cs.items()}
+        with mock.patch.object(verify_em.vt, "pass_files", lambda raw, at: ("q", {("NDX", d): d for d in cs})), \
+                mock.patch.object(verify_em.vt, "body", lambda raw, name: files[name]):
+            mine = verify_em.coming(Path("."), "NQ", ASOF, 100.0)
         self.assertEqual([d["date"] for d in app], list(mine))
         for d in app:
-            self.assertAlmostEqual(d["points"] or 0, mine[d["date"]] or 0)
-        ok, text = verify_em.check_days([app], app, app, {"atm": self.ATM, "ref": 100.0})
-        self.assertTrue(ok, text)
+            self.assertAlmostEqual(d["points"] or 0, mine[d["date"]] or 0, 6)
+        self.assertTrue(verify_em.check_days([app], app, app, mine)[0])
 
     def test_it_sees_a_wrong_day_and_a_wrong_median(self):
-        app = moves({"2026-10-20": 0.25, "2026-10-21": 0.20, "2026-10-22": 0.22, "2026-10-23": 0.18})["days"]
-        bad = [dict(app[0], points=app[0]["points"] * 1.01), *app[1:]]
-        got = {"atm": self.ATM, "ref": 100.0}
-        self.assertIs(verify_em.check_days([bad], bad, bad, got)[0], False)
-        self.assertIs(verify_em.check_days([app], bad, app, got)[0], False)
-        self.assertIsNone(verify_em.check_days([[]], [], [], got)[0])
+        app = moves({"2026-10-20": .0001, "2026-10-21": .0005, "2026-10-22": .0012})["days"]
+        mine, bad = {d["date"]: d["points"] for d in app}, [dict(app[0], points=app[0]["points"] * 1.01), *app[1:]]
+        self.assertIs(verify_em.check_days([bad], bad, bad, mine)[0], False)
+        self.assertIs(verify_em.check_days([app], bad, app, mine)[0], False)
+        self.assertIsNone(verify_em.check_days([[]], [], [], mine)[0])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

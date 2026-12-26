@@ -32,6 +32,7 @@ import dataclasses
 import math
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from statistics import fmean, median
 from typing import Optional
 
 from . import engine as eng
@@ -240,23 +241,27 @@ def _straddle_vol(k: float, price: float) -> float:
     return (lo + hi) / 2
 
 
-def straddle_variance(contracts: list[OptionContract], e: datetime, spot: float, rate: float, asof: datetime) -> Optional[tuple]:
-    """(total variance to expiry e at the money, time of its quotes), or None: the median of the 5 strikes nearest the forward,
-    each from its own call and put mids. Quotes alone, whatever the open interest and without a clock: atm_pair needs open
-    interest on both sides, and on 7 Dec 2026 that read NDX's 15 Dec expiry at 27,500 with the index at 26,430 (the skew
-    made 15 Dec no number and 16 Dec 826 points, where the quotes at the money say about 550)."""
+def straddle_variance(contracts: list[OptionContract], e: datetime, rate: float, asof: datetime, least: int = 5) -> Optional[tuple]:
+    """(total variance to expiry e at the money, time of its quotes), or None with fewer than `least` strikes quoted on both
+    sides. Quotes alone: no index price, no clock, any open interest. The forward is where the call and the put cost the
+    same (the median of the 15 strikes where they are closest); then each of the 9 strikes nearest it gives the volatility
+    of its straddle's mid, the lowest and highest two are dropped and the rest averaged. Not atm_pair: that needs open
+    interest on both sides, and on 7 Dec 2026 it read NDX's 15 Dec expiry at 27,500 with the index at 26,430 (the skew made
+    15 Dec no number and 16 Dec 826 points, where the quotes at the money say about 470)."""
     by: dict = {}
     for c in contracts:
         if c.bid and c.ask and c.ask >= c.bid > 0:
             by.setdefault(c.strike, {})[c.option_type] = c
     mid = {k: [(v[t].bid + v[t].ask) / 2 for t in (OptionType.CALL, OptionType.PUT)] for k, v in by.items() if len(v) == 2}
-    if len(mid) < 5:
+    if len(mid) < least:
         return None
     df = math.exp(-rate * (e - asof).total_seconds() / eng.YEAR_SECONDS)
-    f = median(k + (mid[k][0] - mid[k][1]) / df for k in sorted(mid, key=lambda k: abs(k - spot))[:15])
-    near = sorted(mid, key=lambda k: abs(k - f))[:5]
+    f = median(k + (mid[k][0] - mid[k][1]) / df for k in sorted(mid, key=lambda k: abs(mid[k][0] - mid[k][1]))[:15])
+    near = sorted(mid, key=lambda k: abs(k - f))[:9]
+    vols = sorted(_straddle_vol(math.log(k / f), sum(mid[k]) / (f * df)) for k in near)
+    cut = len(vols) // 4
     ts = sorted(c.greeks_time for k in near for c in by[k].values() if c.greeks_time)
-    return median(_straddle_vol(math.log(k / f), sum(mid[k]) / (f * df)) for k in near) ** 2, ts[len(ts) // 2] if ts else asof
+    return fmean(vols[cut:len(vols) - cut]) ** 2, ts[len(ts) // 2] if ts else asof
 
 
 def priced_days(snap: ChainSnapshot, first: date, rth: bool, asof: datetime) -> tuple[list[dict], datetime]:
@@ -269,9 +274,9 @@ def priced_days(snap: ChainSnapshot, first: date, rth: bool, asof: datetime) -> 
         if c.group_strike is None and c.expiration > asof:
             own.setdefault(c.expiration, []).append(c)
 
-    def left(d):
+    def left(d):                    # today's options lose their bids in the last two minutes: what is left of them is nearly nothing
         e = _session_close_expiry(own, d)
-        return straddle_variance(own[e], e, snap.spot, snap.rate, asof) if e else None
+        return straddle_variance(own[e], e, snap.rate, asof, 1 if rth and d == first else 5) if e else None
 
     out, d, since, prev = [], first, asof, None
     while len(out) < DAYS_AHEAD and (now := left(d)):
