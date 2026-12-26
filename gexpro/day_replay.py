@@ -522,9 +522,10 @@ def main(argv=None) -> int:
     ap.add_argument("--raw", type=Path, help="the saved Tradier responses (default: this PC's tradier_raw folder)")
     ap.add_argument("--bars", type=Path, help="1-minute bars, <day>/<name>-1m.json (default: the archive branch)")
     ap.add_argument("--while-asked", action="store_true", help="stop when the input closes: the app that started it has ended (gexpro/dev.py)")
-    ap.add_argument("--pages", type=Path, help="tests only: a JSON file {route: answer} for what a replay cannot answer")
+    ap.add_argument("--made-up", action="store_true", help="the day is invented (tools/demo.py): every page says so")
+    ap.add_argument("--pages", type=Path, help="tests and the demo: a JSON file {route: answer} for what a replay cannot answer")
     ap.add_argument("--dashboard", type=Path, help="tests only: another copy of the dashboard folder")
-    ap.add_argument("--notes", type=Path, help="tests only: the developer dashboard's ideas and looks")
+    ap.add_argument("--notes", type=Path, help="tests and the demo: the developer dashboard's ideas and looks")
     a = ap.parse_args(argv)
     if a.port == APP_PORT:
         ap.error(f"port {APP_PORT} is the running app's")
@@ -560,7 +561,7 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
         print(f"no saved Tradier pass on {day} between {marketcal.clock(start)} and {marketcal.clock(end)} ET in {raw}", file=sys.stderr)
         return 2
     parts = components(replay, pages, commit, a.notes)
-    what = f"saved data of {day:%a}, {day:%b} {day.day}, not live"
+    what = "a made-up day, every number is invented" if a.made_up else f"saved data of {day:%a}, {day:%b} {day.day}, not live"
     httpd = ExclusiveHTTPServer(("127.0.0.1", a.port), handler(parts, clock, what, a.dashboard))
     parts[5].stop = lambda: threading.Thread(target=httpd.shutdown, daemon=True).start()
     stop = threading.Event()

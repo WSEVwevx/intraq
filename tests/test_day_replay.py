@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -164,6 +165,28 @@ class EndsWithTheApp(unittest.TestCase):
             finally:
                 p.kill()
                 p.stdout.close()
+
+
+class TheDemo(unittest.TestCase):
+    def test_it_plays_and_says_that_it_is_made_up(self):
+        """tools/demo.py, the first thing someone new to the project runs (README.md)."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            p = subprocess.Popen([sys.executable, "tools/demo.py", "--port", "0", "--speed", "0", "--while-asked"], cwd=ROOT, stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", env=dict(os.environ, TMP=tmp, TEMP=tmp, TMPDIR=tmp, PYTHONUTF8="1"))
+            try:
+                said = next(line for line in p.stdout if "http://" in line or "Error" in line)
+                self.assertIn("http://127.0.0.1:", said)
+                url = "http://127.0.0.1:" + said.split("http://127.0.0.1:")[1].split()[0]
+                with urllib.request.urlopen(url, timeout=20) as r:
+                    page = r.read().decode("utf-8")
+                self.assertIn("a made-up day, every number is invented", page)
+                self.assertNotIn("saved data of", page)
+                p.stdin.close()
+                self.assertEqual(p.wait(20), 0)
+            finally:
+                p.kill()
+                p.stdout.close()
+            self.assertEqual([x.name for x in Path(tmp).iterdir() if x.name.startswith("intraq-")], [], "nothing of it is kept")
 
 
 class TheMadeUpDay(unittest.TestCase):
