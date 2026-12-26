@@ -14,7 +14,7 @@ Contents
 5. [Adding up](#5-aggregation)
 6. [Which expirations count](#6-expiration-basket)
 7. [Zero gamma](#7-zero-gamma-estimate)
-8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [vanna and charm](#second-order-exposures-extrasgreek_exposures),
+8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [the heatmap's colours](#the-heatmaps-colours-gexsysladderpy-dashboardjsheatmapjs-26-dec-2026), [vanna and charm](#second-order-exposures-extrasgreek_exposures),
    [in futures contracts](#futures-contract-translation-website-and-indicator-panel), [daily bias](#daily-bias-gexsysbiaspy-website-bias-tab)
 9. [Regime](#9-regime)
 10. [What changed](#10-snapshot-changes), and [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026)
@@ -567,6 +567,33 @@ says nothing about whether price reacts at a wall.
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
 | "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. |
 | Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
+
+### The heatmap's colours (`gexsys/ladder.py`, `dashboard/js/heatmap.js`, 26 Dec 2026)
+
+Every snapshot saves its net GEX per 1% move within ±4% of the price (`heat_profile`): strike by strike, those with at
+least 2% of the largest one, and in rows of 40 points (NDX) or 10 (SPX), each strike in the row whose centre is nearest.
+The page paints the strikes, each against the strongest one of the same moment:
+
+```
+shareₖ(t)    = |netₖ(t)| / maxⱼ |netⱼ(t)|
+strengthₖ(t) = 0                               where shareₖ ≤ 0.12
+             = ((shareₖ − 0.12) / 0.88)^1.2    elsewhere;  blue where netₖ > 0, orange where netₖ < 0
+```
+
+- netₖ(t) is the mean of the snapshots inside one candle, then of that candle and its neighbours (3 on each side at 1
+  minute, 2 at 5, 1 at 15). A strike that one of them left out counts as zero there.
+- A strike is a line 10 (NQ) or 2.5 (ES) points high at K · factor + offset, with the mapping saved with its snapshot.
+  Where two lines meet the stronger one shows, never their sum.
+- The hover and the bars on the right show the snapshot's own numbers, not the mean.
+
+The colour says where the gamma is at a moment, not how much there is: the legend gives the latest strongest strike's
+amount. Until 26 Dec 2026 one scale held for all days, and everything above one amount had the same full colour. On 24
+Dec, a half day with options expiring at 1:00 PM ET, that was every row near the price: the session was one blue block,
+although each row, recounted from the raw options, was right. Snapshots from before 26 Dec 2026 hold only the rows; they
+are painted by the same rule, each row fading at its edges.
+
+`tools/verify_heatmap.py` compares every column with its snapshot, and `tools/verify_tradier.py` the newest calculation's
+rows and strikes with a recount from the raw options, within 0.5% of the largest.
 
 ### Second-order exposures (`extras.greek_exposures`)
 

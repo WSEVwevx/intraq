@@ -6,6 +6,7 @@ and the page's answer (/api/heatmap). For every column this PC made (not the hos
 saved at the column's second and checks, with its own reading of the file:
   t        the snapshot's "asof", to the second
   bands    base, width and values: the snapshot's "heat" profile, else its relative profile (the column says "rel")
+  strikes  k and g: the "heat" profile's own, as many of one as of the other, lowest strike first
   levels   zero gamma, the call wall and the put wall: the snapshot's own (index points)
   mapping  f / o: the futures factor and offset saved with that snapshot (never a later ratio)
   flags    "held" when the snapshot's options were not trading (forward.options_live false); a capture the private
@@ -64,7 +65,7 @@ def expected(s: dict) -> dict:
     """The column this file reading says the snapshot makes."""
     heat = s.get("heat") or {}
     if heat.get("v"):
-        col = {"base": heat["base"], "w": heat["w"], "v": heat["v"]}
+        col = {"base": heat["base"], "w": heat["w"], "v": heat["v"], "k": heat.get("k") or None, "g": heat.get("g") or None}
     else:
         pr = (s.get("extras") or {}).get("profile") or {}
         col = {"base": pr.get("base"), "w": pr.get("width"), "v": pr.get("values"), "rel": True}
@@ -81,10 +82,14 @@ def expected(s: dict) -> dict:
 
 def diff(col: dict, s: dict, mapping: bool = True) -> list:
     e, out = expected(s), []
-    for k in ("base", "w", "v", "zg", "cw", "pw"):
+    many = ("v", "k", "g")
+    for k in ("base", "w", "v", "k", "g", "zg", "cw", "pw"):
         if col.get(k) != e.get(k):
-            out.append(f"{k} {col.get(k) if k != 'v' else len(col.get(k) or [])} != {e.get(k) if k != 'v' else len(e.get(k) or [])}"
-                       + (" (values differ)" if k == "v" and len(col.get(k) or []) == len(e.get(k) or []) else ""))
+            out.append(f"{k} {col.get(k) if k not in many else len(col.get(k) or [])} != {e.get(k) if k not in many else len(e.get(k) or [])}"
+                       + (" (values differ)" if k in many and len(col.get(k) or []) == len(e.get(k) or []) else ""))
+    ks, gs = col.get("k") or [], col.get("g") or []
+    if len(ks) != len(gs) or ks != sorted(set(ks)):
+        out.append(f"{len(ks)} strikes with {len(gs)} values, or the strikes are not in order")
     if bool(col.get("rel")) != bool(e.get("rel")):
         out.append(f"rel {bool(col.get('rel'))} != {bool(e.get('rel'))}")
     if mapping:                                     # an app older than 14 Dec 2026 sends no mapping at all

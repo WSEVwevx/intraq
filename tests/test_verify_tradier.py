@@ -62,6 +62,28 @@ class Tolerances(unittest.TestCase):
         self.assertFalse(r["reference"])
 
 
+class TheHeatmap(unittest.TestCase):
+    """26 Dec 2026: the heatmap's rows and strikes were the only per-strike numbers on a page that no recount touched."""
+    MINE = {7180.0: 40e6, 7195.0: -100e6, 7200.0: 700e6, 7205.0: 300e6, 7211.0: 5e6, 9000.0: 9e9}       # 9000 is outside the rows
+
+    def heat(self, **kw):
+        # rows 10 points wide from 7180: 7195 and 7205 lie on an edge and go to the even row beside it, as Python rounds
+        return {"base": 7180, "w": 10, "v": [40.0, 0.0, 900.0, 5.0], "k": [7180, 7195, 7200, 7205], "g": [40.0, -100.0, 700.0, 300.0], **kw}
+
+    def test_a_right_one_passes(self):
+        ok, text = V.heat_ok(self.heat(), self.MINE)
+        self.assertTrue(ok, text)
+        self.assertIn("4 strikes, 0.00%; largest left out 0.71%", text)                   # 7211: 5 of 700
+        self.assertTrue(V.heat_ok({k: v for k, v in self.heat().items() if k not in "kg"}, self.MINE)[0])      # one saved before had rows only
+
+    def test_a_wrong_row_strike_or_a_missing_one_fails(self):
+        self.assertFalse(V.heat_ok(self.heat(v=[40.0, 0.0, 906.0, 5.0]), self.MINE)[0])
+        self.assertFalse(V.heat_ok(self.heat(g=[40.0, -100.0, 700.0, 296.0]), self.MINE)[0])
+        self.assertFalse(V.heat_ok(self.heat(k=[7180, 7195, 7200, 7206]), self.MINE)[0])                       # not a strike
+        self.assertFalse(V.heat_ok(self.heat(k=[7180, 7200, 7205], g=[40.0, 700.0, 300.0]), self.MINE)[0])     # 7195 left out
+        self.assertFalse(V.heat_ok(self.heat(g=[40.0, 100.0, 700.0, 300.0]), self.MINE)[0])                    # its sign
+
+
 class WholePass(unittest.TestCase):
     def test_a_tiny_pass_recounts_by_hand(self):
         asof = datetime(2026, 12, 7, 16, 0, 0, tzinfo=UTC)          # Monday 11:00 ET, the session
@@ -84,6 +106,8 @@ class WholePass(unittest.TestCase):
         self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-9)
         self.assertEqual((out["call_wall"], out["put_wall"], out["borrowed"]), (7300.0, 7100.0, 1))
         self.assertTrue(math.isfinite(out["ref"]))
+        self.assertEqual(sorted(out["strikes"]), [7100.0, 7300.0])                         # the call and the put of one strike together
+        self.assertAlmostEqual(out["strikes"][7100.0], -2000 * g(7100, 0.25) + 500 * g(7100, 0.25), delta=abs(want) * 1e-9)
 
 
 class ForwardPass(unittest.TestCase):

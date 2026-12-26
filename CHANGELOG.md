@@ -45,6 +45,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 
 #### Changed
+- Heatmap: clear levels instead of a blue block. Each strike is now a line at its own price, and the brightest one is the strongest strike of that moment;
+  before, everything above one fixed amount had the same full blue, in rows 40 NQ or 10 ES points high, so on 24 Dec the strikes near the price ran together.
+  That day's numbers were right: recounted from the raw options, every row matched. The bars on the right are single strikes too, hover names the strike and
+  how strong it is against the strongest, and the legend says how much gamma that one has. Days saved before today have only rows; each now keeps its own
+  edge. The Library's lesson shows the same picture, and the recount checks the heatmap's strikes as well. (#420)
 - The documents, for whoever opens this project for the first time: a short front page with a picture, a user guide (a trading day by the clock, the
   pages, the keys, the paste), a guide to the code that follows one number from the quote to the screen, an index of everything written down, and a
   page each for the tests, the tools and the studies. The journal and finished plans are in `docs/history/`. A test keeps every link and list true.

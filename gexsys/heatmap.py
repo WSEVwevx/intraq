@@ -2,14 +2,14 @@
 
   candles   NQ / ES futures from Yahoo Finance's public chart data (about 10 minutes delayed), in the contract the
             levels are mapped to (fetch_candles: NQH27.CME from the 10 Dec 2026 roll date, not Yahoo's NQ=F)
-  columns   one per saved snapshot: net GEX by price band ($M per 1%), from the snapshot's "heat"
-            profile; older snapshots without it fall back to the relative profile (marked rel)
+  columns   one per saved snapshot: net GEX ($M per 1%) by price band (base, w, v) and strike by strike (k, g: what the
+            page draws; snapshots saved before 26 Dec 2026 have the bands only), from the snapshot's "heat"; older
+            snapshots without it fall back to the relative profile (marked rel)
   levels    zero gamma and the call / put walls at each snapshot, as step lines
 
 Snapshot prices are index points. Each column carries the futures mapping saved with its snapshot (f, o): the page
-draws its levels (the walls, zero gamma, the hover's numbers, the Cockpit's replay) with it, never a later ratio
-(14 Dec 2026: with the newest factor a 9:41 AM zero gamma sat 11.25 NQ points from where it was). The heat image's
-bands (25-40 points wide) are drawn with the file's newest factor; the difference stays under one band.
+draws the levels, the heat and the hover's numbers with it, never a later ratio (14 Dec 2026: with the newest factor a
+9:41 AM zero gamma sat 11.25 NQ points from where it was).
 """
 from __future__ import annotations
 
@@ -204,6 +204,8 @@ def _column(f: Path) -> Optional[list]:
     heat = s.get("heat")
     if heat and heat.get("v"):
         col = {"t": int(t.timestamp()), "base": heat["base"], "w": heat["w"], "v": heat["v"]}
+        if heat.get("k"):
+            col.update(k=heat["k"], g=heat["g"])
     else:
         pr = (s.get("extras") or {}).get("profile")
         if not pr:

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from gexsys import heatmap
-from gexsys.ladder import HEAT_WINDOW
+from gexsys.ladder import HEAT_SHARE, HEAT_WINDOW
 from gexsys.service import MarketWorker
 from tests.test_integration import synth_cfg
 
@@ -63,11 +63,18 @@ class TestHeatmap(unittest.TestCase):
             lo, hi = h["base"] - h["w"] / 2, h["base"] + (len(h["v"]) - 0.5) * h["w"]
             inside = sum(r["net"] for r in w.result["by_strike"] if lo <= r["strike"] < hi)     # the same refresh's strikes
             self.assertAlmostEqual(sum(h["v"]) * 1e6, inside, delta=1e5 * len(h["v"]))
+            # and strike by strike, lowest first: only those under 2% of the largest are left out
+            net = {r["strike"]: r["net"] / 1e6 for r in w.result["by_strike"] if lo <= r["strike"] < hi}
+            most = max(map(abs, net.values()))
+            self.assertEqual(h["k"], sorted(k for k, v in net.items() if abs(v) >= HEAT_SHARE * most))
+            self.assertGreater(len(h["k"]), 3)
+            for k, g in zip(h["k"], h["g"], strict=True):
+                self.assertAlmostEqual(g, net[k], delta=0.051)
             t0 = datetime.fromisoformat(s["asof"])
             out = heatmap.build(w, "5m", candles=[[int((t0 - timedelta(minutes=10)).timestamp()), 1, 2, 0.5, 1.5]])
             self.assertEqual(len(out["columns"]), 1)
             c = out["columns"][0]
-            self.assertEqual((c["base"], c["w"], c["v"]), (h["base"], h["w"], h["v"]))
+            self.assertEqual((c["base"], c["w"], c["v"], c["k"], c["g"]), (h["base"], h["w"], h["v"], h["k"], h["g"]))
             self.assertNotIn("rel", c)
             self.assertIsNotNone(c["zg"] if s.get("zero_gamma") else 0)
             # candles long before the GEX history are dropped, but the last two days of price action stay

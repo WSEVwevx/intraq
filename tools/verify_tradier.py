@@ -14,7 +14,8 @@ Each chain is the pass's own call, else the newest earlier one, as the app price
 
 Tolerances, fixed before any run: reference price exact (0.01), walls exact, net within 0.5%, zero gamma within 0.05%
 of price, one step of the 201-point grid (notes/prompts/verify-all.md, 13 Dec 2026; were 2% and 0.3%, about 79 NQ
-points, from go.md section 3.4). Prints one line per check and "ALL MATCH" when every market matches; a market with no
+points, from go.md section 3.4), the heatmap's rows and strikes within 0.5% of the largest one (26 Dec 2026). Prints one
+line per check and "ALL MATCH" when every market matches; a market with no
 saved session pass is a SKIP. Exit 1 on a mismatch.
 """
 from __future__ import annotations
@@ -285,7 +286,7 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - s)) if cross else None
     return {"ref": s, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed,
-            "contracts": len(use), "quotes_file": qf, "vote": split, "sides": sides}
+            "contracts": len(use), "quotes_file": qf, "vote": split, "sides": sides, "strikes": per_strike(calls, puts)}
 
 
 def votes(parts: list) -> dict:
@@ -641,6 +642,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
             "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "sides": sides, "index": s,
+            "strikes": per_strike(calls, puts),
             "atm": at_the_money([x for x in use if x["sym"] == index] or use, money)}
 
 
@@ -671,6 +673,32 @@ def saved_before(folder: Path, app: dict) -> dict | None:
 
 def _p(x):
     return x.get("price") if isinstance(x, dict) else x
+
+
+def per_strike(calls: dict, puts: dict) -> dict:
+    return {k: calls.get(k, 0.0) + puts.get(k, 0.0) for k in {*calls, *puts}}
+
+
+def heat_ok(heat: dict, strikes: dict) -> tuple:
+    """The heatmap's rows (each the sum of the strikes nearest its centre) and its single strikes against the recount's own
+    strikes, in $M; a strike the app left out must hold under 2% of the largest one, give or take the tolerance."""
+    w, base = heat["w"], heat["base"]
+    rows = [0.0] * len(heat["v"])
+    inside = {}
+    for k, v in strikes.items():
+        i = round(k / w) - round(base / w)
+        if 0 <= i < len(rows):
+            rows[i] += v / 1e6
+            inside[k] = v / 1e6
+    miss = max(abs(a - b) for a, b in zip(heat["v"], rows)) / max(map(abs, rows))
+    if not heat.get("k"):
+        return miss <= TOL_NET, f"{len(rows)} rows, furthest off {miss:.2%} of the largest"
+    top, app = max(map(abs, inside.values())), dict(zip(heat["k"], heat["g"]))
+    near = lambda k: min(inside, key=lambda x: abs(x - k))
+    each = max(abs(g - inside[near(k)]) if abs(near(k) - k) < 0.011 else top for k, g in app.items()) / top
+    left = max((abs(v) for k, v in inside.items() if round(k, 2) not in app), default=0.0) / top
+    return miss <= TOL_NET and each <= TOL_NET and left <= 0.02 + TOL_NET, \
+        f"{len(rows)} rows, furthest off {miss:.2%} of the largest; {len(app)} strikes, {each:.2%}; largest left out {left:.2%}"
 
 
 def by_side(calls: dict, puts: dict, s: float) -> tuple:
@@ -726,6 +754,8 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
     a, b = _p(app.get("zero_gamma")), mine["zero_gamma"]
     ok = (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= TOL_ZG * mine["ref"])
     out.append(("zero_gamma", ok, f"app {a} recount {b}"))
+    if (app.get("heat") or {}).get("v") and mine.get("strikes"):
+        out.append(("heatmap", *heat_ok(app["heat"], mine["strikes"])))
     v = app.get("regime_vote")
     if v and mine.get("vote"):
         may, weak = regime_of(mine)

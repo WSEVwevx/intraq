@@ -50,6 +50,16 @@ class Columns(unittest.TestCase):
             self.assertEqual(len(problems), 1, bad)
             self.assertIn(word, problems[0])
 
+    def test_the_strikes_are_the_snapshots_own_and_in_order(self):
+        s = snap()
+        s["heat"].update(k=[26700, 26750.5], g=[3.0, -2.0])
+        ok = lambda **kw: V.diff(col(**{"k": [26700, 26750.5], "g": [3.0, -2.0], **kw}), s)
+        self.assertEqual(ok(), [])
+        self.assertEqual(ok(g=[3.0, -2.1]), ["g 2 != 2 (values differ)"])
+        self.assertEqual(V.diff(col(), s), ["k 0 != 2", "g 0 != 2"])                    # saved, and the page left them out
+        s["heat"].update(k=[26750.5, 26700])
+        self.assertIn("not in order", ok(k=[26750.5, 26700])[0])
+
     def test_a_saved_calculation_the_page_leaves_out_is_a_mismatch(self):
         """24 Dec 2026: thinning dropped the night's, and the backup stood in where Tradier had been saved."""
         s = dict(snap(), provider="TRADIER")
