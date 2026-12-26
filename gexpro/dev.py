@@ -3,9 +3,12 @@ log, and the owner's ideas and new looks. This PC only: the hosted build has nei
 
   GET  /api/dev/run     this process: its start part by part, how long each address and each calculation took, processor, memory
   GET  /api/dev/log     gexpro.log of the last days, the same message counted once, with what it means where that is known
-  GET  /api/dev/files   the data folders and the code, counted in a process of its own; the last count while a new one is made
-  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json, the owner's own (mine.json beside each) and the marks
+  GET  /api/dev/files   the code (each file's tests and newest changes, the map, the changelog), then the data folders: counted in a
+                        process of its own; the last count while a new one is made
+  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json, the owner's own (mine.json beside each), notes/todo.json
+                        (what waits for the owner or for a day) and the marks
   GET  /api/dev/since   what reached this PC's copy of the code since a time (t, unix seconds)
+  GET  /api/dev/works   what is being built on this PC and is not in the version here yet: its branches and work copies
   GET  /api/dev/replay  the saved days that can be played, and the one that plays
   POST /api/dev/mark    id, mark (yes, later, no or empty) and a note, kept in notes/ideas/marks.json for the next work session
   POST /api/dev/idea    an idea of the owner's: title, see, where, code; with id: that one changed, and with gone=1 taken away
@@ -16,6 +19,7 @@ The page is dashboard/dev/. The designs it shows are single files in notes/looks
 repository, so a new one needs no release."""
 from __future__ import annotations
 
+import ast
 import ctypes
 import json
 import logging
@@ -41,6 +45,7 @@ KEPT = 200                              # answers of one address whose times are
 MARKS = ("yes", "later", "no", "")
 COUNT_FOR = 3600.0                      # a count of the folders is good for an hour
 LOG_DAYS = 14
+WORKS_FOR = 3 * 86400                   # a branch nobody touched for three days is only counted
 
 # what each data folder holds, and where else it is: the page's Data tab
 HOLDS = {
@@ -186,7 +191,9 @@ def read_log(folder: Path, days: int, now: datetime) -> list[dict]:
             if t < since:
                 continue
             key = (r.get("lvl"), r.get("log"), re.sub(r"\d+", "#", msg)[:110])
-            e = rows.setdefault(key, {"level": r.get("lvl"), "log": r.get("log"), "n": 0, "first": t, "trace": None})
+            e = rows.setdefault(key, {"level": r.get("lvl"), "log": r.get("log"), "n": 0, "first": t, "trace": None, "days": {}})
+            day = datetime.fromisoformat(t).astimezone(marketcal.NY).date().isoformat()
+            e["days"][day] = e["days"].get(day, 0) + 1
             e.update(n=e["n"] + 1, last=t, msg=msg[:400], trace=(r.get("exc") or e["trace"] or "")[-3000:] or None)
     for e in rows.values():
         e["means"], e["is"] = next(((words, what) for part, words, what in MEANS if part in e["msg"]), (None, "look"))
@@ -199,6 +206,30 @@ def _git(root: Path, *args: str) -> str:
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def _works(root: Path, now: float) -> dict:
+    copies, at = {}, ""
+    for line in _git(root, "worktree", "list", "--porcelain").splitlines():
+        key, _, what = line.partition(" ")
+        if key == "worktree":
+            at = what
+        elif key in ("branch", "detached"):
+            copies[what.removeprefix("refs/heads/") or Path(at).name] = at
+    rows = {}
+    for line in _git(root, "for-each-ref", "--no-merged", "HEAD", "refs/heads", "--format=%(refname:short)%09%(committerdate:unix)%09%(subject)").splitlines():
+        name, when, subject = line.split("\t", 2)
+        rows[name] = {"branch": name, "at": float(when), "subject": subject, "files": 0}
+    for name, folder in copies.items():
+        changed = [line[3:].split(" -> ")[-1].strip('"') for line in _git(Path(folder), "status", "--porcelain").splitlines()]
+        times = [f.stat().st_mtime for f in (Path(folder, c) for c in changed[:200]) if f.exists()]
+        if changed:
+            r = rows.setdefault(name, {"branch": name, "at": 0.0, "subject": ""})
+            r.update(files=len(changed), at=max([r["at"], *times]), here=Path(folder) == root)
+    new = sorted((r for r in rows.values() if now - r["at"] < WORKS_FOR), key=lambda r: -r["at"])
+    for r in new:
+        r["commits"] = int(_git(root, "rev-list", "--count", "--no-merges", f"HEAD..{r['branch']}").strip() or 0)
+    return {"works": new, "older": len(rows) - len(new)}
 
 
 def _weigh(folder: str) -> dict:
@@ -218,10 +249,48 @@ def _weigh(folder: str) -> dict:
     return {"files": n, "bytes": size, "newest": newest or None}
 
 
-def count_files(data: str, root: str) -> dict:
-    """The data folders, and the code: files, lines, the newest merges and what docs/MAP.md says each file owns."""
-    folders = [dict(_weigh(e.path), name=e.name) for e in os.scandir(data) if e.is_dir()] if os.path.isdir(data) else []
-    here_, files = Path(root), []
+def count_data(data: str) -> dict:
+    return {"counted": datetime.now(timezone.utc).isoformat(),
+            "data": [dict(_weigh(e.path), name=e.name) for e in os.scandir(data) if e.is_dir()] if os.path.isdir(data) else []}
+
+
+def tests_of(names: list[str], tests: dict[str, str]) -> dict[str, list[str]]:
+    """{file: the tests that load it or name it}, from the text of each test."""
+    modules = {n[:-3].replace("/", ".").removesuffix(".__init__"): n for n in names if n.endswith(".py")}
+    pages = {n.rsplit("/", 1)[1]: n for n in names if n.startswith("dashboard/") and n.endswith((".js", ".css"))}
+    known, out = set(names), {}
+    for test, text in tests.items():
+        said = set(re.findall(r"[\w./-]*\w", text))
+        try:
+            for x in ast.walk(ast.parse(text)):
+                if isinstance(x, (ast.Import, ast.ImportFrom)):
+                    at = getattr(x, "module", None)
+                    said |= {f"{at}.{a.name}" if at else a.name for a in x.names} | ({at} if at else set())
+        except SyntaxError:
+            pass
+        for n in {modules.get(s) or pages.get(s.rsplit("/", 1)[-1]) or s for s in said} & known - {test}:
+            out.setdefault(n, []).append(test.rsplit("/", 1)[1][5:-3])
+    return {n: sorted(t) for n, t in out.items()}
+
+
+def changelog(text: str) -> list[dict]:
+    """CHANGELOG.md as rows, the newest first: the day or the version, the kind of change, its words."""
+    rows, at, kind = [], "", ""
+    for line in text.splitlines():
+        if line.startswith("## ") or line.startswith("### ") and line[4:5].isdigit():
+            at, kind = line.lstrip("# "), ""
+        elif line.startswith("###"):
+            kind = line.lstrip("# ")
+        elif line.startswith("- "):
+            rows.append({"day": at, "kind": kind, "text": line[2:].strip()})
+        elif line.startswith("  ") and rows and line.strip():
+            rows[-1]["text"] += " " + line.strip()
+    return rows
+
+
+def count_code(root: str) -> dict:
+    """The code: files, lines and the tests of each, the newest changes, the changelog, and what docs/MAP.md says each file owns."""
+    here_, files, tests = Path(root), [], {}
     tracked = _git(here_, "ls-files").splitlines() or \
         [f.relative_to(here_).as_posix() for at in CODE for f in (here_ / at).rglob("*") if f.is_file() and "__pycache__" not in f.parts]
     for name in tracked:                                     # without git (a downloaded copy): the folders as they are
@@ -230,18 +299,35 @@ def count_files(data: str, root: str) -> dict:
         except OSError:
             continue
         files.append({"path": name, "bytes": len(body), "lines": 0 if b"\0" in body[:4096] else body.count(b"\n")})
-    merged = [dict(zip(("commit", "at", "subject"), line.split("\t", 2)))
-              for line in _git(here_, "log", "--no-merges", "-n", "60", "--pretty=%h%x09%aI%x09%s").splitlines()]
+        if re.fullmatch(r"tests/test_\w+\.py", name):
+            tests[name] = body.decode("utf-8", "replace")
+    covered = tests_of([f["path"] for f in files], tests)
+    for f in files:
+        f["tests"] = covered.get(f["path"], [])
+    merged, by = [], {f["path"]: f for f in files}
+    for part in _git(here_, "log", "--no-merges", "--name-only", "--pretty=%x01%h%x09%aI%x09%s").split("\x01")[1:]:
+        head, *names = part.splitlines()
+        change = dict(zip(("commit", "at", "subject"), head.split("\t", 2)))
+        merged.append(change)
+        for f in (by[n] for n in names if n in by):          # each file: how often it changed in all, and the newest eight times
+            f["changed"] = f.get("changed", 0) + 1
+            f.setdefault("last", []).extend([len(merged) - 1] if f["changed"] <= 8 else [])
+    home = _git(here_, "remote", "get-url", "origin").strip().removesuffix(".git")
+    text = lambda name: (here_ / name).read_text(encoding="utf-8") if (here_ / name).is_file() else ""
     rows = []
     try:
-        for line in (here_ / "docs/MAP.md").read_text(encoding="utf-8").splitlines():
+        for line in text("docs/MAP.md").splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split(" | ")] if line.startswith("| ") and "`" in line else []
             if len(cells) > 1:                               # a row of one of its tables: the cell that names a file, then the rest
                 where = next((c for c in cells if c.startswith("`") and "/" in c), cells[0])
                 rows.append({"where": where, "what": "; ".join(c for c in cells if c is not where)})
     except OSError:
         pass
-    return {"counted": datetime.now(timezone.utc).isoformat(), "data": folders, "code": files, "commits": merged, "map": rows}
+    used = sorted({i for f in files for i in f.get("last", ())} | set(range(min(60, len(merged)))))
+    at = {i: n for n, i in enumerate(used)}
+    for f in files:
+        f["last"] = [at[i] for i in f.get("last", ())]
+    return {"code": files, "commits": [merged[i] for i in used], "map": rows, "built": changelog(text("CHANGELOG.md")), "repo": home if home.startswith("https://") else ""}
 
 
 class Replays:
@@ -343,6 +429,8 @@ class DevComponent:
         self.parts: list = []                                # each component's start: (name, when, seconds)
         self._counted: Optional[dict] = None
         self._counted_at = 0.0
+        self._works: Optional[dict] = None
+        self._works_at = 0.0
         self._counting = threading.Lock()
         self._marking = threading.Lock()                     # one change of the owner's files at a time
 
@@ -378,8 +466,9 @@ class DevComponent:
         """The last count at once; a new one behind it when that is older than an hour or there is none yet."""
         if (self._counted is None or time.monotonic() - self._counted_at > COUNT_FOR) and self._counting.acquire(blocking=False):
             def count() -> None:
-                try:
-                    self._counted = self.call("gexpro.dev:count_files", str(self.data()), str(ROOT))
+                try:                                         # the code takes a second or two, the folders ten
+                    self._counted = {**(self._counted or {}), **self.call("gexpro.dev:count_code", str(ROOT))}
+                    self._counted = {**self._counted, **self.call("gexpro.dev:count_data", str(self.data()))}
                     self._counted_at = time.monotonic()
                 except Exception:                            # noqa: BLE001 - the page says it has no count
                     log.exception("the folders could not be counted")
@@ -396,7 +485,8 @@ class DevComponent:
 
     def notes_answer(self) -> dict:
         both = lambda at: self._read(f"{at}/{at}.json", []) + [dict(x, mine=True, file=f"{x['id']}.css") for x in self._read(f"{at}/mine.json", [])]
-        return {"ideas": both("ideas"), "looks": both("looks"), "marks": self._read("ideas/marks.json", {}), "folder": str(self.notes)}
+        return {"ideas": both("ideas"), "looks": both("looks"), "todo": self._read("todo.json", []), "marks": self._read("ideas/marks.json", {}),
+                "folder": str(self.notes)}
 
     def since(self, q: dict) -> dict:
         """What reached this PC's copy of the code after `t`: by where its HEAD stood then, not by when a change was written."""
@@ -404,6 +494,13 @@ class DevComponent:
         was = _git(ROOT, "rev-parse", "-q", "--verify", f"HEAD@{{{datetime.fromtimestamp(t, timezone.utc):%Y-%m-%d %H:%M:%S +0000}}}").strip()
         rows = _git(ROOT, "log", "--no-merges", "-n", "60", "--pretty=%h%x09%cI%x09%s", f"{was}..HEAD").splitlines() if was else []
         return {"since": t, "changes": [dict(zip(("commit", "at", "subject"), r.split("\t", 2))) for r in rows]}
+
+    def works(self) -> dict:
+        """The branches with changes this version does not have, and the work copies with files that are not committed, the last
+        touched first. Read from git on this PC, at most twice a minute; GitHub is not asked."""
+        if self._works is None or time.monotonic() - self._works_at > 30:
+            self._works, self._works_at = _works(ROOT, time.time()), time.monotonic()
+        return self._works
 
     def _own(self, at: str, q: dict, fields: Optional[dict], beside: Callable = lambda what: None) -> tuple[int, dict]:
         """The owner's own entry of notes/<at>/mine.json that `q` names, or a new one when it names none: `fields` put into it, or
@@ -455,7 +552,7 @@ class DevComponent:
 
     def mark(self, q: dict) -> tuple[int, dict]:
         what, mark, note = ((q.get(k) or [""])[0].strip() for k in ("id", "mark", "note"))
-        known = {x["id"] for at in ("ideas", "looks") for x in self.notes_answer()[at]}
+        known = {x["id"] for at in ("ideas", "looks", "todo") for x in self.notes_answer()[at]}
         if what not in known or mark not in MARKS:
             return 400, {"error": "no such idea" if what not in known else "no such mark"}
         with self._marking:
@@ -470,7 +567,8 @@ class DevComponent:
     def routes(self) -> dict:
         return {"/api/dev/run": lambda q: (200, self.run()), "/api/dev/log": lambda q: (200, self.logged(q)),
                 "/api/dev/files": lambda q: (200, self.counts()), "/api/dev/notes": lambda q: (200, self.notes_answer()),
-                "/api/dev/since": lambda q: (200, self.since(q)), "/api/dev/replay": lambda q: (200, self.replays.state())}
+                "/api/dev/since": lambda q: (200, self.since(q)), "/api/dev/works": lambda q: (200, self.works()),
+                "/api/dev/replay": lambda q: (200, self.replays.state())}
 
     def actions(self) -> dict:
         return {"/api/dev/mark": self.mark, "/api/dev/idea": self.idea, "/api/dev/skin": self.skin, "/api/dev/replay": self.replay}

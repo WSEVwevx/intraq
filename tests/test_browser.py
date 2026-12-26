@@ -465,6 +465,7 @@ class DeveloperDashboard(unittest.TestCase):
     def test_every_tab_draws_at_every_width(self):
         b, said, bad = BROWSER, {}, []
         b.open(MAIN.url + "/dev")
+        b.wait("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/heartbeat'))", 5, "the first sign of life: without it INTRAQ may close itself")
         for w in (1920, 1366, 900):
             b.size(w)
             for name in b.js("Object.keys(TABS)"):
@@ -472,7 +473,7 @@ class DeveloperDashboard(unittest.TestCase):
                 if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
                     bad.append((w, name, said[name][:200]))
         self.assertEqual((bad, b.errors), ([], []))
-        for name, words in {"now": "One number's way to your screen", "ideas": "First idea", "looks": "A page of its own.", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
+        for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
                             "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
         self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
@@ -495,11 +496,84 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertEqual({k: v["note"] for k, v in MAIN.get("/api/dev/notes")["marks"].items()}, {"first": "soon & small"})
         b.js("document.querySelector('[data-idea=first]').click(), document.querySelector('[data-look]').click()")
         b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('m=NQ')", what="the idea's own look")
-        self.tab("code")
-        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py")):
-            b.js(f"seek.value = '{words}', seek.dispatchEvent(new Event('input'))")
-            self.assertIn(first, b.js("found.innerText"))
+        b.js("mark('first', {mark: '', note: ''})")
+        b.wait("!S.notes.marks.first", 10, "the mark taken back")
         self.assertEqual(b.errors, [])
+
+    def find(self, b, words: str, until: str) -> str:
+        b.js(f"seek.value = {json.dumps(words)}, seek.dispatchEvent(new Event('input'))")
+        b.wait(f"{self.TAB}.hidden && !hits.hidden && hits.innerText.includes({json.dumps(until)})", 20, f"{until} for {words}")
+        return b.js("hits.innerText")
+
+    def test_one_box_finds_files_ideas_pages_and_where_a_number_comes_from(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?find#now")
+        self.tab("code")                                      # the files are counted
+        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py"), ("second idea", "Something else."), ("make the heatmap calmer", "open it here and click a card")):
+            self.find(b, words, first)
+        request = b.js("ASKS.words()")                         # the words as a request, with the file they are about
+        self.assertRegex(request, r"^Make the heatmap calmer\.\n\nWhere it probably is, by docs/MAP\.md:\n- `dashboard/js/heatmap\.js`")
+        price = MAIN.get("/api/all")["workers"][0]["result"]["mapped"]["call_wall"]["price"]
+        said = self.find(b, f"{price:,.0f}" if price % 1 != .5 else f"{price:,.1f}", "/api/all shown on Cockpit")
+        self.assertRegex(said, r"workers\[(NQ|ES)\]\.result\.mapped\.call_wall\.price")
+        self.assertIn("made by gexsys/component.py", b.js("ASKS.number()"))
+        self.find(b, "qqzz", "Nothing has")
+        b.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+        self.assertEqual(json.loads(b.js(f"JSON.stringify([hits.hidden, {self.TAB}.hidden, seek.value])")), [True, False, ""])
+        self.find(b, "levels.py", "gexsys/levels.py")          # a result leads to its place, and the box is empty again
+        b.js("[...hits.querySelectorAll('a')].find(a => /levels\\.py/.test(a.hash)).click()")
+        b.wait(f"!{self.TAB}.hidden && /call wall/.test({self.TAB}.querySelector('.file').innerText)", 20, "the file's own panel")
+        self.assertIn("python tools/run_tests.py", b.js(f"{self.TAB}.querySelector('.file').innerText"))
+        self.assertEqual(b.errors, [])
+
+    def test_deciding_one_by_one_with_the_keys_and_taking_an_answer_back(self):
+        b, key = BROWSER, "document.dispatchEvent(new KeyboardEvent('keydown', {key: '%s', bubbles: true}))"
+        b.open(MAIN.url + "/dev?decide#decide")
+        self.tab("decide")
+        at = lambda: b.js("document.querySelector('#tab h2').textContent")
+        self.assertEqual(at(), "Plain")
+        b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('m=NQ')", what="the look itself, large")
+        for name, after in (("1", "Skin"), ("ArrowRight", "First idea"), ("3", "Second idea")):
+            b.js(key % name)
+            b.wait(f"document.querySelector('#tab h2').textContent === '{after}'", 10, f"{after} after {name}")
+        b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('id=second&m=NQ')", what="the idea's sketch")
+        self.assertEqual({k: v["mark"] for k, v in MAIN.get("/api/dev/notes")["marks"].items()}, {"plain": "yes", "first": "no"})
+        self.assertIn("Give INTRAQ this look: Plain", b.js("ASKS.all()"))
+        b.js(key % "ArrowLeft")
+        b.wait("document.querySelector('#tab h2').textContent === 'First idea'", 10, "the last answer taken back")
+        b.js("mark('plain', {mark: ''})")
+        b.wait("Object.keys(S.notes.marks).length === 0", 10, "no marks left")
+        self.assertEqual((MAIN.get("/api/dev/notes")["marks"], b.errors), ({}, []))
+
+    def test_what_waits_for_the_owner_is_ticked_or_answered(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?todo#now")
+        said = self.tab("now")
+        for part in ("Hear each sound", "Delete the old branches?", "The first answers"):
+            self.assertIn(part, said)
+        b.js("document.querySelector('[data-done=todo-sounds]').click()")
+        b.wait("(S.notes.marks['todo-sounds'] || {}).mark === 'yes' && document.querySelector('[data-done=todo-sounds]').checked", 10, "the tick kept")
+        b.js("document.querySelector('[data-of=todo-old][data-answer=yes]').click()")
+        b.wait("!!document.querySelector('[data-ask=decided]')", 10, "the answer, to hand on")
+        self.assertIn("1. Delete the old branches? Yes.", b.js("ASKS.decided()"))
+        b.js("document.querySelector('[data-of=todo-old][data-answer=yes]').click()")
+        b.wait("!S.notes.marks['todo-old']", 10, "the answer taken back")
+        b.js("document.querySelector('[data-done=todo-sounds]').click()")
+        b.wait("!S.notes.marks['todo-sounds']", 10, "the tick taken back")
+        self.assertEqual(b.errors, [])
+
+    def test_every_page_stands_beside_the_others_and_a_fault_is_named(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?pages#pages")
+        b.wait("!!stills && document.querySelectorAll('.pages iframe').length === stills.list.length", 60, "the pictures of all pages")
+        got = json.loads(b.js("JSON.stringify(stills.list.map(s => [s.id, s.bad]))"))
+        self.assertEqual((sorted(p for p, _ in got), [x for x in got if x[1]]), (sorted(p for p in PAGES if " " not in p), []))
+        self.assertEqual(json.loads(b.js("JSON.stringify([...document.querySelectorAll('.pages iframe')].map(f => f.contentDocument.scripts.length))")), [0] * len(got))        # still: no code runs in them
+        w = "document.querySelector('.walker')"
+        b.js("(async () => { window.w = await walker('NQ', 'dark'); await settled(w); [...w.contentDocument.querySelectorAll('#cockpitView [data-card]')].find(c => c.checkVisibility()).append('NaN pts'); window.said = faults(w); w.remove(); })()")
+        b.wait("!!window.said", 30, "the faults of a page with a broken number")
+        self.assertIn("NaN", b.js("window.said.join()"))
+        self.assertEqual((b.js(f"!{w}"), b.errors), (True, []))
 
     def test_all_looks_stand_as_pictures_until_one_is_opened(self):
         b = BROWSER
@@ -555,9 +629,15 @@ class DeveloperDashboard(unittest.TestCase):
             self.assertEqual(named[card], by)
         self.assertRegex(b.js("document.getElementById('spot').innerText"), r"(?s)^Level map.*renderLevelMap\s+levels\.js, line \d+")
         b.js("document.getElementById('wish').value = 'Bigger names. Two lines are fine.', document.getElementById('wish').dispatchEvent(new Event('input'))")
+        b.js("document.querySelector('[data-try=bigger]').click(), document.querySelector('[data-try=up]').click()")        # tried on the card itself
+        card = "document.querySelector('.stage iframe').contentDocument.querySelector('[data-card=\"levels.level-map\"]')"
+        self.assertTrue(b.js(f"{card}.style.getPropertyValue('--fs-base').endsWith('px')"))
         text = b.js("ASKS.spot()")
-        for part in ("What I want: Bigger names. Two lines are fine.", 'Levels, the card "Level map" (data-card="levels.level-map"', "renderLevelMap() in dashboard/js/levels.js line "):
+        for part in ("What I want: Bigger names. Two lines are fine.", 'Levels, the card "Level map" (data-card="levels.level-map"', "renderLevelMap() in dashboard/js/levels.js line ",
+                     "want: its letters at 110% of today's; 1 place further up, "):
             self.assertIn(part, text)
+        b.js("document.querySelector('[data-try=\"\"]').click()")
+        self.assertEqual(json.loads(b.js(f"JSON.stringify([{card}.style.length, tried()])")), [0, ""])
         b.js("document.getElementById('keep').click()")
         b.wait("/On your list/.test(document.getElementById('saved').textContent)", 10, "the wish on the list")
         got = MAIN.get("/api/dev/notes")

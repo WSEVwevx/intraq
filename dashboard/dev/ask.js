@@ -31,10 +31,17 @@ function ofPlan(x, kind){                           // an idea or a look, with t
     : `Give INTRAQ this look: ${x.name}\n\n` + lines([["The design", `notes/looks/${x.file}${x.skin ? " (CSS laid over the app as it is)" : " (runs on live numbers at /dev/looks/)"}`], ["What it is", x.for], ["Better than today", (x.better || []).join(". ")], ["What it takes", x.takes]]))
     + (m.note ? `\nMy note: ${m.note}` : "") + `\nIt is "${x.id}" in ${at}. When it is live, add "built": "Built on <day>." to it there.`;
 }
-const askAll = () => "Build these for INTRAQ, one after the other in this order, each with its own pull request.\n\n" + S.notes.ideas.filter(i => !i.built && markOf(i.id) === "yes").map((i, n) => `--- ${n + 1} ---\n${ofPlan(i, "ideas")}`).join("\n\n");
+const askDecided = () => "My answers to what you asked me in INTRAQ. Do what the yes ones need, drop the no ones, and take all of them off the list in notes/todo.json (their marks are in notes/ideas/marks.json).\n\n"
+  + decided().map((x, i) => `${i + 1}. ${x.what.replace(/^Decide: /, "")} ${S.notes.marks[x.id].mark === "yes" ? "Yes" : "No"}. (${x.how})`).join("\n");
+const askAll = () => "Build these for INTRAQ, one after the other in this order, each with its own pull request.\n\n" + toBuild().map(([x, kind], n) => `--- ${n + 1} ---\n${ofPlan(x, kind)}`).join("\n\n");
 
 // ---------- Point at it: a click on a card of the running app says which code draws it
-let spot = null, wish = "", pointing = true, CODE = null;
+let spot = null, wish = "", pointing = true, CODE = null, appPage = "cockpit";
+function turnApp(p){                                // #point=levels: the app in the frame on that page
+  appPage = p;
+  const f = $("spot") && document.querySelector(".stage iframe");
+  if(f && f.dataset.shows) f.contentWindow.eval(`setPage(${JSON.stringify(p)})`);
+}
 function drawPoint(){
   if($("spot")) return;                             // the app stays as it is in its frame
   tone = tone || document.documentElement.dataset.theme;
@@ -43,7 +50,7 @@ function drawPoint(){
   const use = () => document.querySelectorAll("[data-use]").forEach(b => b.setAttribute("aria-pressed", String(!!b.dataset.use === pointing)));
   document.querySelectorAll("[data-use]").forEach(b => b.onclick = () => { pointing = !!b.dataset.use; use(); });
   use();
-  framed({w: 1920, h: 1080, src: "/", title: "INTRAQ, to point at"}, f => { dress(f, null, "cockpit"); hear(f); });
+  framed({w: 1920, h: 1080, src: "/", title: "INTRAQ, to point at"}, f => { dress(f, null, appPage); hear(f); });
   drawSpot();
 }
 function hear(f){
@@ -90,29 +97,46 @@ function drawnBy(card){                             // the function that fills t
 }
 async function pointAt(w, card, el){
   CODE = CODE || await readCode(w.document);
+  if(spot && spot.el !== card) tryOn("");
   const head = card.querySelector("h1,h2,h3,.eyebrow"), view = card.closest("[id$=View]"), said = t => t.replace(/\s*\n\s*/g, " | ").trim();
   spot = {card: card.dataset.card, title: card.dataset.cardTitle || (head ? said(head.textContent) : card.dataset.card), page: w.eval("pageName(page)"), market: w.eval("market"), view: view ? view.id : "",
-    by: drawnBy(card), part: el === card ? "" : said(el.innerText || el.textContent || "").slice(0, 120), now: said(card.innerText).slice(0, 700)};
+    by: drawnBy(card), part: el === card ? "" : said(el.innerText || el.textContent || "").slice(0, 120), now: said(card.innerText).slice(0, 700), el: card, letters: 100, moved: 0, home: card.nextElementSibling};
   drawSpot();
   $("wish").focus();
 }
+// trying it: the card itself changes in the frame, for as long as it is the one pointed at. What was tried goes into the prompt
+const LETTERS = ["xs", "sm", "base", "md", "lg", "xl", "x2", "x3"].map(x => "--fs-" + x);
+const nameOfCard = c => { const h = c && c.querySelector("h1,h2,h3,.eyebrow"); return c && (c.dataset.cardTitle || h && h.textContent.trim() || c.dataset.card || "the part beside it"); };
+function tryOn(what){                               // "" puts it back as it was
+  const c = spot.el, st = c.style, root = c.ownerDocument.defaultView.getComputedStyle(c.ownerDocument.documentElement), beside = {up: c.previousElementSibling, down: c.nextElementSibling}[what];
+  if(what === "hide") st.display = st.display === "none" ? "" : "none";
+  if(what === "bigger" || what === "smaller") spot.letters = Math.min(160, Math.max(70, spot.letters + (what === "bigger" ? 10 : -10)));
+  if(beside){ what === "up" ? beside.before(c) : beside.after(c); spot.moved += what === "up" ? -1 : 1; }
+  if(!what){ st.display = ""; spot.letters = 100; if(spot.moved){ spot.home ? spot.home.before(c) : c.parentElement.append(c); spot.moved = 0; } }
+  for(const l of LETTERS) spot.letters === 100 ? st.removeProperty(l) : st.setProperty(l, parseFloat(root.getPropertyValue(l)) * spot.letters / 100 + "px");
+  if(st.display !== "none") c.scrollIntoView({block: "nearest"});
+}
+const tried = () => [spot.el.style.display === "none" && "gone from the page", spot.letters !== 100 && `its letters at ${spot.letters}% of today's`,
+  spot.moved && `${count(Math.abs(spot.moved), "place")} further ${spot.moved < 0 ? "up" : "down"}, ${spot.el.previousElementSibling ? `after "${nameOfCard(spot.el.previousElementSibling)}"` : "the first of its group"}`].filter(Boolean).join("; ");
 const fedBy = () => {                               // the page's answers, by its line in docs/MAP.md
   const r = ((S.files || {}).map || []).find(r => spot.view && r.what.includes("`" + spot.view + "`"));
   return r ? [...new Set([...r.what.matchAll(/`(\/api\/[^`]+)`/g)].map(m => m[1]))].join(", ") : "";
 };
-const place = () => lines([["Where", `${spot.page}, the card "${spot.title}" (data-card="${spot.card}" in dashboard/index.html)`], ["The part I clicked", spot.part && `"${spot.part}"`],
+const place = () => lines([["Where", `${spot.page}, the card "${spot.title}" (data-card="${spot.card}" in dashboard/index.html)`], ["The part I clicked", spot.part && `"${spot.part}"`], ["What I tried on it in the dashboard, and want", tried()],
   ["Drawn by", spot.by.map(b => `${b.name}() in ${b.file} line ${b.line}`).join(", then ") || "dashboard/index.html alone: its words are fixed"], ["Its data", fedBy()], [`What it shows now (${spot.market})`, spot.now]]);
 function drawSpot(){
   const s = spot, cost = s && Math.max(1, Math.round(s.by.reduce((a, b) => a + b.text.length, 0) / 400)) / 10;
   $("spot").innerHTML = !s ? `<h2>Click a card</h2><p>You see which code draws it and where its numbers come from. Write what should be different, and copy a prompt that takes Claude straight to it.</p><p>The page names above the cards still work, so you can point at any page.</p>`
     : `<h2>${esc(s.title)}</h2><p>${esc(s.page)}</p><dl class="by"><dt>Drawn by</dt><dd>${s.by.map(b => `<code>${esc(b.name)}</code> <small>${esc(b.file.replace("dashboard/js/", ""))}, line ${b.line}</small>`).join("<br>") || "<code>index.html</code> <small>fixed words</small>"}</dd>
       ${fedBy() ? `<dt>Its data</dt><dd><code>${esc(fedBy())}</code></dd>` : ""}${s.by.length ? `<dt>To read</dt><dd>about ${num(cost * 1000)} tokens for Claude</dd>` : ""}</dl>
+      <p>Try it on the card</p><div class="vote try">${[["hide", s.el.style.display === "none" ? "Show it" : "Hide it"], ["bigger", "Bigger letters"], ["smaller", "Smaller letters"], ["up", "Up"], ["down", "Down"]].map(([k, t]) => `<button type="button" data-try="${k}">${t}</button>`).join("")}${tried() ? `<button type="button" data-try="">As it was</button>` : ""}</div>${tried() ? `<p class="saved">Tried: ${esc(tried())}.</p>` : ""}
       <textarea id="wish" placeholder="What should be different?" aria-label="What should be different">${esc(wish)}</textarea>
-      <div class="vote">${asker("spot", () => `Change one card of INTRAQ.\n\nWhat I want: ${wish.trim() || "(write it here)"}\n\n${place()}`)}<button type="button" id="keep">Put it on my list</button><span class="saved" id="saved" aria-live="polite"></span></div>`;
+      <div class="vote">${asker("spot", () => `Change one card of INTRAQ.\n\nWhat I want: ${wish.trim() || (tried() ? "What I tried on it, below." : "(write it here)")}\n\n${place()}`)}<button type="button" id="keep">Put it on my list</button><span class="saved" id="saved" aria-live="polite"></span></div>`;
   if(!s) return;
   $("wish").oninput = e => { wish = e.target.value; };
+  document.querySelectorAll("[data-try]").forEach(b => b.onclick = () => { tryOn(b.dataset.try); drawSpot(); });
   $("keep").onclick = async () => {
-    const text = wish.trim();
+    const text = wish.trim() || (tried() && `${s.title}: ${tried()}.`);
     if(!text){ $("saved").textContent = "Write what should be different first."; $("wish").focus(); return; }
     if(await keepIdea({title: text.split(/[.!?\n]/)[0].slice(0, 70), see: text, where: `${s.page}: ${s.title}`, code: place()})){ wish = ""; drawSpot(); $("saved").textContent = "On your list, marked Build it"; }
   };

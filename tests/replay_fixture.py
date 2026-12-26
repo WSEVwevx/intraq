@@ -115,12 +115,17 @@ def write_notes(root: Path) -> None:
     (root / "looks").mkdir()
     (root / "ideas" / "ideas.json").write_text(json.dumps([
         {"id": "first", "title": "First idea", "size": "Small", "where": "Levels", "see": "What the trader sees.", "change": "What they do.", "look": "plain"},
-        {"id": "second", "title": "Second idea", "size": "Large", "where": "News", "see": "Something else."},
+        {"id": "second", "title": "Second idea", "size": "Large", "where": "News", "see": "Something else.", "sketch": [800, 400]},
         {"id": "done", "title": "Third idea", "size": "Small", "where": "News", "see": "It is there.", "built": "Built on 22 Dec."}]), encoding="utf-8")
     (root / "looks" / "looks.json").write_text(json.dumps([
         {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "shot": "plain.png", "for": "A page of its own. With more to say.", "better": ["Less"], "takes": "Little."},
         {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."}]),
         encoding="utf-8")
+    (root / "todo.json").write_text(json.dumps([
+        {"id": "todo-sounds", "what": "Hear each sound", "how": "In `Settings`.", "takes": "1 min"},
+        {"id": "todo-old", "what": "Delete the old branches?", "how": "Nothing is lost.", "ask": True},
+        {"id": "on-later", "what": "The first answers", "on": "2099-01-05T09:30:00-05:00"}]), encoding="utf-8")
+    (root / "looks" / "idea.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>sketch</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
     (root / "looks" / "plain.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>plain</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
     (root / "looks" / "plain.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(len(d).to_bytes(4, "big") + k + d + zlib.crc32(k + d).to_bytes(4, "big") for k, d in (
         (b"IHDR", (1).to_bytes(4, "big") * 2 + b"\x08\0\0\0\0"), (b"IDAT", zlib.compress(b"\0\x80")), (b"IEND", b""))))                    # one grey dot
