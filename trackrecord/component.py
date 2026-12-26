@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
-from . import backtest, prices, reach, reactions, weeks
+from . import backtest, files, prices, reach, reactions, weeks
 from .score import grade, make_plan, summarize
 
 log = logging.getLogger("trackrecord")
@@ -133,14 +133,8 @@ class TrackRecordComponent:
 
     def pastes(self) -> list[dict]:
         """Every saved 9:30 paste, newest first: [{"session", "market", "paste"}]."""
-        out = []
-        for f in sorted((self.dir / "pastes").glob("*.txt"), reverse=True):
-            day, _, m = f.stem.partition("_")
-            try:
-                out.append({"session": day, "market": m, "paste": f.read_text(encoding="utf-8").strip()})
-            except OSError:
-                continue
-        return out
+        return [{"session": name[:-4].partition("_")[0], "market": name[:-4].partition("_")[2], "paste": text.strip()}
+                for name, text in reversed(files.texts(self.dir / "pastes", ".txt"))]
 
     def pastes_payload(self) -> dict:
         """The Backtesting page: every day's 9:30 paste, and each week's as one paste (trackrecord/weeks.py)."""
@@ -203,7 +197,13 @@ class TrackRecordComponent:
         return why + f": the app was not running that day (it started {up:%d %b} {up.strftime('%I:%M %p').lstrip('0')} ET)"
 
     def sessions(self) -> list[dict]:
-        out = [s for s in map(self._read, sorted((self.dir / "sessions").glob("*.json"))) if s]
+        out = []
+        for _, text in files.texts(self.dir / "sessions", ".json"):
+            try:
+                out.append(json.loads(text))
+            except ValueError:
+                continue
+        out = [s for s in out if s]
         return sorted(self._official_closes(out), key=lambda s: (s["session"], s["market"]), reverse=True)
 
     def _official_closes(self, ss: list[dict]) -> list[dict]:
@@ -441,13 +441,13 @@ class TrackRecordComponent:
 
     def reaction_stats(self) -> Optional[dict]:
         """The level reaction study over every saved session (cached until a session is added)."""
-        files = sorted((self.dir / "minutes").glob("*.json"))
-        sig = [f.name for f in files] + [f.name for f in sorted((self.dir / "pastes").glob("*.txt"))]
+        saved = sorted((self.dir / "minutes").glob("*.json"))
+        sig = [f.name for f in saved] + [f.name for f in sorted((self.dir / "pastes").glob("*.txt"))]
         if getattr(self, "_rx", None) and self._rx[0] == sig:
             return self._rx[1]
         recs, levels = [], {}
         plans = {(s["session"], s["market"]): s["plan"] for s in self.sessions() if s.get("plan")}
-        for f in files:
+        for f in saved:
             rec = reactions.corrected(self._read(f))
             key = (rec or {}).get("session"), (rec or {}).get("market")
             if not rec or key not in plans:
@@ -472,8 +472,21 @@ class TrackRecordComponent:
             return {}
 
     # ---------------------------------------------------------------- backtest (rebuilt about once a day)
+    def _backtest_path(self) -> Path:
+        return (self.cache_dir or self.dir) / "backtest.json"
+
+    def backtest_due(self) -> int:
+        """0 while the saved backtest is young enough; after that a number that changes every 15 minutes, so an answer kept
+        by it is made again, and a rebuild whose sources failed tried again, that often."""
+        try:
+            built = self._backtest_path().stat().st_mtime
+        except OSError:
+            built = 0.0
+        age = self.clock().timestamp() - built
+        return int(age // 900) if age >= BACKTEST_MAX_AGE.total_seconds() else 0
+
     def backtest(self) -> dict:
-        path = (self.cache_dir or self.dir) / "backtest.json"
+        path = self._backtest_path()
         cached = self._read(path)
         now = self.clock()
         if cached and "strategy_lab" not in cached and all("slip_levels" in m for m in cached["markets"].values()) and now - datetime.fromisoformat(cached["built"]) < BACKTEST_MAX_AGE:

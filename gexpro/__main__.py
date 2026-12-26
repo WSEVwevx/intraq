@@ -18,11 +18,6 @@ import logging
 import sys
 from pathlib import Path
 
-from gexsys import config as cfgmod, logfmt
-from gexsys.__main__ import auto_configs
-
-from .components import default_components
-
 FREE_CONFIGS = ["configs/free_nq.json", "configs/free_es.json"]
 
 
@@ -53,6 +48,13 @@ def main(argv=None) -> int:
     cc.add_argument("--out", required=True, help="folder for the capture (snapshots, raw responses, report)")
     cc.add_argument("--pack", required=True, help="folder for the tar.gz, its .sha256 and the release tag")
     a = ap.parse_args(argv)
+    if a.cmd == "serve":
+        from .server import bind, serve
+        httpd = bind(a.host, a.port)                    # before the second it takes to load the rest of the app
+    from gexsys import config as cfgmod, logfmt
+    from gexsys.__main__ import auto_configs
+
+    from .components import default_components
     logfmt.basic(getattr(logging, a.log_level.upper(), logging.INFO))
     cfgmod.load_dotenv(a.env_file)
 
@@ -66,13 +68,12 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "serve":
         from .about import setup_logs
-        from .server import serve
         setup_logs()                                    # %LOCALAPPDATA%/gexsys/logs/gexpro.log, 10 MB x 5
         paths = auto_configs() if a.auto else (a.config or [])
         if not paths:
             print("serve needs --config (one or more) or --auto", file=sys.stderr)
             return 2
-        serve(default_components([cfgmod.load(p) for p in paths]), a.host, a.port, window=a.window)
+        serve(default_components([cfgmod.load(p) for p in paths]), httpd, window=a.window)
         return 0
     if a.cmd == "build-site":
         from .site import build
@@ -80,8 +81,6 @@ def main(argv=None) -> int:
         print(json.dumps(res))
         return 0 if any(calc and calc != "UNAVAILABLE" for _, calc in res.values()) else 1
     if a.cmd == "archive":
-        from pathlib import Path
-
         from . import archive
         idx = archive.run(Path(a.state))
         print(json.dumps({k: idx[k] for k in ("wrote", "missing", "error", "markets")}))
@@ -96,7 +95,6 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "cloud-capture":
         from datetime import datetime, timezone
-        from pathlib import Path                  # (main imports Path locally below too, so it is local here)
 
         from .cloud_capture import at_grade, capture, grade, pack, write_ledger
         started = datetime.now(timezone.utc)

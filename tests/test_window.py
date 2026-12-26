@@ -2,11 +2,15 @@
 
 No browser, no real port beyond an ephemeral one on 127.0.0.1, no network."""
 import json
+import os
+import socket
 import struct
+import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +19,7 @@ from unittest import mock
 
 from gexpro import server, window
 from gexsys.component import GexComponent
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -146,6 +151,111 @@ class Serve(unittest.TestCase):
         self.assertFalse(t.is_alive())
 
 
+class Start(unittest.TestCase):
+    """serve(): the first screen never waits for the parts that go out to the network (26 Dec 2026)."""
+
+    @staticmethod
+    def part(name, path, start=lambda: None):
+        return type("C", (), {"name": name, "routes": lambda self: {path: lambda q: (200, [name])}, "start": lambda self: start(),
+                              "stop": lambda self: None, "sources": lambda self: []})()
+
+    def run_app(self, components, fails=False):
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+        httpd, out = server.bind("127.0.0.1", 0), {}
+
+        def run():
+            try:
+                server.serve(components, httpd)
+            except Exception as e:                       # noqa: BLE001 - handed to the test
+                out["error"] = e
+        with mock.patch("gexpro.awake.start"), mock.patch("feeds.hostswitch.install"), mock.patch("builtins.print"):
+            t = threading.Thread(target=run, daemon=True)
+            t.start()
+            url = f"http://127.0.0.1:{httpd.server_address[1]}"
+            if fails:
+                t.join(5)
+            else:
+                with urllib.request.urlopen(url + "/api/heartbeat", timeout=5):
+                    pass                                 # serving: the patches above have done their work
+        self.addCleanup(httpd.server_close)
+        return httpd, url, t, out
+
+    def get(self, url):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_answers_get_their_turn_beside_a_computing_pass(self):
+        self.run_app([self.part("gex", "/api/all")])
+        self.assertAlmostEqual(sys.getswitchinterval(), server.TURN_S)
+        with mock.patch.object(server, "ctypes", object()):           # not Windows: the clock step is left alone
+            server.short_turns()
+
+    def test_the_first_screen_answers_while_a_slow_part_still_starts(self):
+        gate, order = threading.Event(), []
+        parts = [self.part("gex", "/api/all", lambda: order.append("gex")),
+                 self.part("catchup", "/api/slow", lambda: (gate.wait(5), order.append("catchup"))),
+                 self.part("trackrecord", "/api/record", lambda: order.append("trackrecord")),
+                 self.part("about", "/api/about", lambda: order.append("about"))]
+        httpd, url, t, _ = self.run_app(parts)
+        self.addCleanup(httpd.shutdown)
+        self.assertEqual(self.get(url + "/api/all"), (200, ["gex"]))
+        self.assertEqual(self.get(url + "/api/about"), (200, ["about"]))         # after the slow one in the list, started before it
+        with mock.patch.object(server, "READY_WAIT_S", 0.05):
+            code, body = self.get(url + "/api/record")                           # reads what the slow one may still rebuild
+        self.assertEqual((code, "not ready yet" in body["why"]), (503, True))
+        self.assertEqual(order, ["gex", "about"])
+        got = {}
+        late = threading.Thread(target=lambda: got.update(r=self.get(url + "/api/record")))
+        late.start()                                                             # asked while it still starts: it waits, then answers
+        gate.set()
+        late.join(5)
+        self.assertEqual(got["r"], (200, ["trackrecord"]))
+        self.assertEqual(order, ["gex", "about", "catchup", "trackrecord"])      # the records still start after the catch-up
+
+    def test_a_part_that_cannot_start_ends_the_app_with_its_error(self):
+        def fail():
+            raise ValueError("duplicate worker")
+        _, _, t, out = self.run_app([self.part("gex", "/api/all"), self.part("ledger", "/api/ledger", fail)], fails=True)
+        self.assertFalse(t.is_alive())
+        self.assertIsInstance(out.get("error"), ValueError)
+
+    def test_the_app_starts_with_every_part_this_pc_has(self):
+        """26 Dec 2026: the dashboard's methods were looked for by name, and parts that exist only with a Tradier key had the same
+        names. No test had them all, and the first start with the real key stopped at once."""
+        from gexpro.__main__ import FREE_CONFIGS
+        from gexpro.components import default_components
+        from gexsys import config
+        here = {"GITHUB_ACTIONS": "", "GEX_NO_LSE": "", "GEX_TRADIER": "1", "TRADIER_KEY": "made-up", "GEX_LSE": "1", "LSE_KEY": "made-up"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {**here, "LOCALAPPDATA": tmp}):
+            parts = default_components([config.load(ROOT / p) for p in FREE_CONFIGS])
+            for c in parts:
+                c.start = c.stop = lambda: None                                  # nothing asks the outside
+            names = [c.name for c in parts]
+            self.assertEqual((names[0], set(server.START_FIRST) - set(names)), ("gex", set()))
+            httpd, url, t, out = self.run_app(parts)
+            try:
+                for page in ("/", "/dev"):
+                    with urllib.request.urlopen(url + page, timeout=5) as r:
+                        self.assertIn(b"<title>", r.read())
+                started = [p["name"] for p in self.get(url + "/api/dev/run")[1]["start"]]
+            finally:
+                httpd.shutdown()
+                t.join(5)
+        self.assertNotIn("error", out)
+        self.assertEqual(sorted(started), sorted(names))
+
+    def test_a_second_copy_stops_before_it_loads_the_app(self):
+        httpd = server.bind("127.0.0.1", 0)
+        self.addCleanup(httpd.server_close)
+        with mock.patch("builtins.print") as said, self.assertRaises(SystemExit) as e:
+            server.bind("127.0.0.1", httpd.server_address[1])
+        self.assertEqual(e.exception.code, 3)
+        self.assertIn("ALREADY RUNNING", said.call_args[0][0])
+
+
 class Hold(unittest.TestCase):
     def at(self, y, m, d, hh, mm):
         from gexsys import marketcal
@@ -243,6 +353,7 @@ class Launcher(unittest.TestCase):
 
     def test_main_reuses_a_running_service(self):
         with mock.patch.object(window, "ours", return_value=True), \
+                mock.patch.object(window, "port_busy", return_value=True), \
                 mock.patch.object(window, "open_window") as ow, \
                 mock.patch.object(window, "start_service") as ss:
             self.assertEqual(window.main(), 0)
@@ -263,15 +374,37 @@ class Launcher(unittest.TestCase):
         # one, so this passed only on a PC with INTRAQ running and timed out on GitHub's runner)
         proc = mock.Mock()
         proc.poll.return_value = None
-        answers = iter([False, False, True])
-        with mock.patch.object(window, "ours", side_effect=lambda *a, **k: next(answers)), \
-                mock.patch.object(window, "port_busy", return_value=False), \
-                mock.patch.object(window, "start_service", return_value=proc), \
+        seen, busy, answers = [], iter([False, False, True]), iter([False, True])       # asked once before the start
+        ask = lambda name, it: lambda *a, **k: seen.append(name) or next(it)
+        with mock.patch.object(window, "ours", side_effect=ask("answers", answers)), \
+                mock.patch.object(window, "port_busy", side_effect=ask("port", busy)), \
+                mock.patch.object(window, "start_service", side_effect=lambda: seen.append("start") or proc), \
                 mock.patch.object(window.time, "sleep"), \
-                mock.patch.object(window, "open_window") as ow, \
+                mock.patch.object(window, "open_window", side_effect=lambda: seen.append("window")), \
                 mock.patch.object(window.urllib.request, "urlopen", side_effect=AssertionError("network")):
             self.assertEqual(window.main(), 0)
+        # the window opens as soon as the service has the port: its first request waits there for the rest of the start
+        self.assertEqual(seen, ["port", "start", "port", "port", "window", "answers", "answers"])
+
+    def test_a_service_that_dies_after_the_window_opened_says_so(self):
+        proc = mock.Mock()
+        proc.poll.return_value = 1
+        with mock.patch.object(window, "ours", return_value=False), \
+                mock.patch.object(window, "port_busy", side_effect=[False, True]), \
+                mock.patch.object(window, "start_service", return_value=proc), \
+                mock.patch.object(window, "open_window") as ow, mock.patch.object(window, "message") as msg:
+            self.assertEqual(window.main(), 1)
         ow.assert_called_once()
+        self.assertIn("window.log", msg.call_args[0][0])
+
+    def test_a_closed_port_costs_a_quarter_second_not_three(self):
+        # Windows takes 2 s to say that a closed port of this PC is closed: the start asked it twice, 3 s before anything ran
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        t = time.monotonic()
+        self.assertFalse(window.ours(f"http://127.0.0.1:{port}"))
+        self.assertLess(time.monotonic() - t, 1.0)
 
     def test_a_service_that_dies_is_reported(self):
         proc = mock.Mock()
@@ -294,7 +427,7 @@ class Launcher(unittest.TestCase):
         self.assertTrue(any(a.startswith("--user-data-dir=") and a.endswith("window") for a in cmd))
 
     def test_the_page_beats_only_when_served_locally(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         line = next(x for x in js.splitlines() if "/api/heartbeat" in x)
         self.assertTrue(line.startswith("if(!STATIC && !EMBED)"))      # nor from a Sandbox tile
         self.assertIn("15000", line)

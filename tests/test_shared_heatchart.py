@@ -5,8 +5,9 @@ The Heatmap tab must keep its own settings: its span, its levels and VWAP toggle
 import pathlib
 import re
 import unittest
+from gexpro.site import page_js
 
-JS = (pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 class SharedHeatChart(unittest.TestCase):

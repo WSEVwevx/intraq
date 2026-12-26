@@ -76,6 +76,7 @@ class BriefingsComponent:
         self.week_data = week_data
         self._week_try: Optional[datetime] = None
         self._why: dict = {}                   # slot id -> why its brief is not written (the Data health row says it)
+        self._kept: dict = {}                  # path of a saved brief -> (modified, size, text): _texts
         self.dir = Path(store_dir) if store_dir else _default_dir()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -100,12 +101,34 @@ class BriefingsComponent:
         for old in sorted(f for f in self.dir.glob("*.json") if not f.stem.endswith("-weekly"))[:-KEEP]:
             old.unlink(missing_ok=True)
 
+    def _texts(self) -> list[str]:
+        """Every saved brief as text, by name, each file opened once per version (its time and size come with the folder
+        listing): one Briefings answer opened 257 files, twice the same ones, and took 80 ms each time."""
+        out, kept = [], {}
+        try:
+            with os.scandir(self.dir) as it:
+                saved = sorted((e.name, st.st_mtime_ns, st.st_size) for e in it if e.name.endswith(".json") for st in (e.stat(),))
+        except OSError:
+            saved = []
+        for name, at, size in saved:
+            path = os.path.join(self.dir, name)
+            hit = self._kept.get(path)
+            if hit is None or hit[:2] != (at, size):
+                try:
+                    hit = (at, size, Path(path).read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError):
+                    continue
+            kept[path] = hit
+            out.append(hit[2])
+        self._kept = kept
+        return out
+
     def history(self) -> list[dict]:
         out = []
-        for f in self.dir.glob("*.json"):
+        for text in self._texts():
             try:
-                out.append(json.loads(f.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
+                out.append(json.loads(text))
+            except ValueError:
                 continue
         return sorted(out, key=lambda b: b.get("slot", ""), reverse=True)      # newest first, by slot time
 

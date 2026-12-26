@@ -1,5 +1,5 @@
 """The Cockpit's replay slider: nothing after the slider's time is drawn or used, and every level is the one the
-newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/assets/app.js)."""
+newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/js/cockpit.js)."""
 import json
 import shutil
 import subprocess
@@ -11,9 +11,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from gexsys import component, session
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 T0 = datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc)          # 10:00 AM ET
 
 

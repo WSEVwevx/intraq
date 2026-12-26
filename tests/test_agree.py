@@ -9,9 +9,10 @@ from datetime import datetime
 from pathlib import Path
 
 from tools import verify_agree as va
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 F, AT, PLAN_AT = 1.01, "2026-10-27T15:00:00+00:00", "2026-10-27T13:20:00+00:00"
 tick = lambda p: round(p * F * 4) / 4
 IDX = {"ZG": 27468.8, "CW": 28010.0, "PW": 27970.0, "AG": 28010.0}

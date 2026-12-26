@@ -10,6 +10,7 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -68,6 +69,7 @@ AUTH_RETRY_S = 900
 # 41 s in: every quote of the next day's expiry was still from 8:15 AM ET and half its strikes had no bid)
 OPEN_WAIT_S = 40.0
 SILENT_OPEN_S = 150.0     # the comparison beside Tradier (silent): after the main levels' first two calculations, not in their way
+SILENT_START_S = 10.0     # and after a start of the app: when the first screen has its answers
 # the provider keys used before the OCC chain became the only one (2026-11-28): their last result and paste carry
 # over once, so a restart (or a hosted run with an older state cache) keeps them
 RETIRED_LABELS = ("CBOE",)
@@ -98,6 +100,7 @@ class MarketWorker(threading.Thread):
         self.failures = 0                 # refreshes in a row that failed
         self.rejected = 0                 # calculations in a row that gave nothing usable while a good one is kept (_accept)
         self.next_run = 0.0
+        self.took: deque = deque(maxlen=400)       # seconds of each calculation's parts, a session of them (gexpro/dev.py)
         self._pruned_at = 0.0
         self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else _futures_candles   # reaction stats
         self.published: Optional[dict] = None
@@ -245,6 +248,8 @@ class MarketWorker(threading.Thread):
 
     def run(self) -> None:
         self._republish = not os.environ.get("GITHUB_ACTIONS")
+        if self.silent:
+            self._stop.wait(SILENT_START_S)
         while not self._stop.is_set():
             try:
                 self.step()
@@ -293,7 +298,9 @@ class MarketWorker(threading.Thread):
         now = now or datetime.now(timezone.utc)
         started = time.time()
         try:
-            r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts)
+            took: dict = {}
+            r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts, took=took)
+            self.took.append({"at": now.isoformat(), **took})
             self._add_session(r, now)
             if time.time() - self._pruned_at > 6 * 3600:      # keep the local snapshot folder small
                 self._pruned_at = time.time()

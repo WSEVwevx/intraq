@@ -1,5 +1,5 @@
 // INTRAQ Library: a course on options, dealer hedging, gamma exposure and the INTRAQ levels.
-// Content only (the page that shows it is in app.js). Lessons: {id, chapter, title, minutes, oneLiner,
+// Content only (the page that shows it is js/library.js). Lessons: {id, chapter, title, minutes, oneLiner,
 // body (HTML; {{d:name}} inserts a diagram), points (key points), example, gex: [page, label], quiz: {q, choices, answer, why}}.
 window.GEX_LIBRARY = (() => {
   const chapters = [

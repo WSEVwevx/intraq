@@ -11,9 +11,10 @@ from pathlib import Path
 from gexsys import bands, publish
 from gexpro import splits
 from trackrecord import reactions, score
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 PINE = (ROOT / "pine" / "nq_es_gex_levels.pine").read_text(encoding="utf-8")
 BLOCK = JS[JS.index("const HELP = {"):JS.index("\nconst PAGE_HELP")]

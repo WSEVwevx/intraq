@@ -3,13 +3,13 @@
 reason, so a calendar that never loaded read as a quiet day."""
 import unittest
 from datetime import date, datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 from briefings import compose
 from gexpro import context
+from gexpro.site import page_js
 
-JS = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 def feeds(cal=None, fail=False):

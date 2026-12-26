@@ -70,6 +70,24 @@ class TestSession(unittest.TestCase):
             save(st, day.replace(hour=16, minute=10), 97.0, chain="occ+lse")
             self.assertEqual(zgs(st), [97.0])
 
+    def test_only_the_snapshots_of_the_time_asked_for_are_opened(self):
+        """26 Dec 2026: the days around it were read too, 1.3 s in the first seconds of every start for the catch-up alone."""
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from gexsys.storage import SnapshotStore
+        with tempfile.TemporaryDirectory() as tmp:
+            st, at = SnapshotStore(tmp), [T0 + timedelta(hours=h) for h in range(-40, 41, 4)]          # New York times, on both sides of UTC's midnight
+            for t in at:
+                st.save("NQ-T", dict(snap(t), status="OK"))
+            folder = Path(tmp) / "NQ-T"
+            (folder / f"{T0:%Y%m%d}" / "by hand.json").write_text("{}", encoding="utf-8")               # a name that is no time: opened, and nothing in it
+            for since, until in ((at[3], at[7]), (at[3] + timedelta(seconds=1), at[7] - timedelta(seconds=1)), (at[5], None), (at[-1] + timedelta(days=3), None)):
+                want = [t.isoformat() for t in at if since <= t and (until is None or t <= until)]
+                with mock.patch.object(session, "_read_light", wraps=session._read_light) as rd:
+                    self.assertEqual([s["asof"] for s in session.summaries_since(folder, since, until)], want)
+                self.assertLessEqual(rd.call_count, len(want) + 1)
+
     def test_key_levels_use_index_and_etf_together(self):
         # NDX stays in even when QQQ holds most of the expiry's gamma (it held 64% on 2026-11-18)
         lv = session.key_levels(snap(T0, etf_share=0.64))

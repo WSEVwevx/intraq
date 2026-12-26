@@ -78,8 +78,8 @@ class KeptApart(unittest.TestCase):
         self.assertGreater(len(routes), 25)
         real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at",
                 "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/macro",
-                "/api/about", "/api/ledger", "/api/sources", "/api/page-error"}
-        actions = {"/api/mathcheck/run", "/api/about/open-folder"}
+                "/api/about", "/api/ledger", "/api/sources", "/api/page-error", "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes"}
+        actions = {"/api/mathcheck/run", "/api/about/open-folder", "/api/dev/mark"}
         self.assertEqual(routes - real - actions, set(R.NOT_HERE))
 
     def test_the_page_is_marked_before_any_other_script(self):

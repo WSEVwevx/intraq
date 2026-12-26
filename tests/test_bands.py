@@ -10,6 +10,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
+from gexpro.site import page_js
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
@@ -426,11 +427,31 @@ class Api(unittest.TestCase):
         b = {"status": "ok", "levels": {"ZG": {"point": 5800.0, "p10": 5790.0, "p25": 5795.0, "p50": 5800.0, "p75": 5805.0,
                                                "p90": 5810.0, "n": 10, "width_by_group": {"iv": 20.0}, "most": "iv"}}}
         with mock.patch.object(B, "latest", lambda m, c: b if (m, c) == ("ES", "tradier") else None):
-            out = component._with_bands(w)
+            out = component._with_bands(w.result, component._bands(w))
         zg = out["bands"]["levels"]["ZG"]
         self.assertEqual(zg["p10"], round((5790.0 * 1.01 + 2.0) * 4) / 4)
         self.assertAlmostEqual(zg["width_by_group"]["iv"], 20.2)
         self.assertNotIn("bands", w.result)                       # the saved result is never touched
+
+@NEEDS_NP
+class Apart(unittest.TestCase):
+    def test_a_pass_in_its_own_process_gives_the_same_bands(self):
+        from gexsys.helper import Helper
+        snap, cfg, res, sm = calc(n_strikes=12, dtes=(0, 7), forward=True)
+        h = Helper()
+        self.addCleanup(h.close)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(B, "_INPUTS", {}), mock.patch.object(B, "_OUT", {}):
+            got = []
+            for call in (B.here, h.call):
+                B.offer("ES", res, snap, cfg, sm)
+                r = B.Runner(Path(td), call)
+                r.tick()
+                got.append(B.latest("ES", snap.source))
+        self.assertEqual(got[0]["status"], "ok")
+        for g in got:
+            g.pop("seconds"), g.pop("inputs_by")                  # each pass's own clock
+        self.assertEqual(json.dumps(got[1]), json.dumps(got[0]))  # to the last digit
+
 
 @NEEDS_NP
 class LogAndStudies(unittest.TestCase):
@@ -470,7 +491,7 @@ class LogAndStudies(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_band_line_stripe_and_help(self):
-        js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("${ckBandLine(bands, r, k.sigma)}", js)
         self.assertIn("const bands = ckReplay == null ? ckBandsOf(k) : null;", js)     # never on a replayed time
         self.assertIn("class BandStripe", js)

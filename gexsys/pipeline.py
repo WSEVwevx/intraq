@@ -103,9 +103,13 @@ def _forward_overnight(fwd: Optional[dict], asof: datetime) -> bool:
 
 
 def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
-             alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None) -> dict:
+             alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None, took: Optional[dict] = None) -> dict:
+    """One calculation, from the chain to the levels as shown. `took` is filled with the seconds of its parts when given
+    (gexpro/dev.py): never part of the result, which comes out the same to the byte from the same data."""
     src = SOURCES[cfg.source]
+    clock = [_time.perf_counter()]
     snap = provider.fetch_snapshot(cfg.source, cfg.engine.max_dte, cfg.engine.include_0dte)
+    clock.append(_time.perf_counter())
     snap = normalize(snap)
     ecfg = cfg.engine
     if src.kind.value != "FUT" and session_state(snap.fetched_at) != "RTH":
@@ -215,6 +219,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     payload = pine_payload(summary, cfg.market, cfg.source, method, factor=factor, offset=offset,
                            greeks_quality=gq, delta=delta,
                            provider=summary["provider"]) if res.status != "UNAVAILABLE" else ""
+    clock.append(_time.perf_counter())
     if store:
         # the saved copy keeps the mapping it was shown with, so a replay maps each snapshot as it was (gexsys/timeline.py)
         store.save(store_key, dict(summary, futures_map=_saved_map(mapped["mapping"])) if mapped else summary, raw=snap)
@@ -222,6 +227,9 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     # (comparing it with the futures-mapped levels reported the basis as a several-hundred-tick "shift")
     # an outage is reported by the stale check, not as level alerts
     fired = alerts.evaluate(cfg.market, prev, summary, FUTURES[cfg.market].tick_size) if alerts and res.status != "UNAVAILABLE" else []
+    clock.append(_time.perf_counter())
+    if took is not None:
+        took.update({part: round(b - a, 3) for part, a, b in zip(("chain", "levels", "saved"), clock, clock[1:])})
     return {
         "summary": summary, "mapped": mapped, "delta": delta, "pine": payload, "alerts": fired,
         "bias": compute_bias(mapped or summary, datetime.now(timezone.utc)),

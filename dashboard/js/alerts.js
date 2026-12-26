@@ -1,0 +1,98 @@
+// Alerts: sound and pop-up for the regime, a level, big news and stopped data. All off until switched on in Settings.
+
+// ---------- alerts (owner, 22 and 23 Dec 2026): four events, each with its own sound and pop-up switch, all off until
+// switched on in Settings. They read what the page already loads and ask no source for anything
+const AL_KINDS = [["regime", "Regime changes", "after two calculations agree"],
+  ["level", "Price reaches a level", "zero gamma, walls, C1, P1; each once a session"],
+  ["news", "Big news in 5 minutes", "high-impact US releases"],
+  ["data", "Levels stop updating", "10 minutes without a new calculation; 35 overnight"]];
+const AL_DEF = {on: {}, vol: 50, size: "m", desk: false}, AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
+const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
+let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alCtx = null;
+// the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
+function alertEvents(x, prev){
+  const out = [], next = {};
+  for(const w of x.workers){
+    const r = w.result, s = r && r.summary, S = r && r.session, m = w.market; if(!s) continue;
+    const ph = ckPhase(x.now, x.calendar, s.asof), rth = ph.key === "rth", asof = Date.parse(s.asof);
+    if(rth ? x.now - Math.max(asof, Date.parse(ph.open)) >= 600e3 : overAge(asof, "levels", x.now, x))
+      out.push({kind: "data", key: `data|${m}|${s.asof}`, title: `${m}: levels stopped updating`, line: `The newest calculation is from ${tmET(asof)} ET. See Data health.`});
+    const reg = S && (S.changes || []).filter(c => c.what === "regime").sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+    if(reg && x.now - Date.parse(reg.t) < 900e3) out.push({kind: "regime", key: `regime|${m}|${reg.t}`, title: `${m}: ${regWord(reg.to)}`, line: `It was ${regWord(reg.frm)} until ${tmET(Date.parse(reg.t))} ET. A model reading.`});
+    const M = r.mapped || s, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, px = x.price(w);
+    const lv = S && (rth && S.open || S.levels);        // in the session the levels frozen at the open; without them, or outside it, the latest
+    if(!lv || !px || !sg || ph.old || x.now - px.t > 1200e3) continue;
+    next[m] = px.price;
+    const was = prev[m], byP = {};
+    for(const n of Object.keys(AL_LEVELS)) if(lv[n] != null) (byP[lv[n]] = byP[lv[n]] || []).push(n);
+    for(const [p0, ns] of Object.entries(byP)){
+      const p = Number(p0), near = Math.abs(px.price - p) <= 0.05 * sg, crossed = was != null && (was - p) * (px.price - p) < 0;
+      if(near || crossed) out.push({kind: "level", key: `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|${ns.join("+")}`,
+        title: `${m} ${near ? "at" : "through"} ${ns.map(n => AL_LEVELS[n]).join(" and ")} ${num(p, 0)}`, line: `Price ${num(px.price, px.live ? 0 : 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
+    }
+  }
+  const soon = (x.news || []).filter(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > x.now && Date.parse(e.time) - x.now <= 300e3);
+  if(soon.length) out.push({kind: "news", key: `news|${soon[0].time}`, title: `Big news at ${tmET(Date.parse(soon[0].time))} ET`, line: soon.filter(e => e.time === soon[0].time).map(e => e.title).join(", ")});
+  return {out, next};
+}
+// what is already true when the page opens is not news: the first look only notes it. The list of what was reported is
+// kept in this browser, so a reload or a second window does not report it again
+function alertsRun(){
+  if(TILE || EMBED || !data) return;
+  const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar, freshness: data.freshness,
+    price: w => ckNowPx(w.market, w.result)}, alPrev);
+  alPrev = got.next;
+  const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
+  const fresh = got.out.filter(e => !seen[e.key]);
+  if(fresh.length){
+    fresh.forEach(e => { seen[e.key] = now; });
+    store.set("intraq.alerts.seen", JSON.stringify(Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < day))));
+    // the page's own first look; news and stopped data are worth saying even then
+    fresh.filter(e => alPrimed || e.kind === "news" || e.kind === "data").forEach((e, i) => alertTell(e, i));
+  }
+  alPrimed = true;
+}
+function alertTell(e, i = 0){
+  const on = alSet.on[e.kind] || {};
+  if(on.sound) alertSound(e.kind, i * 0.9);
+  if(!on.pop) return;
+  const c = document.createElement("div"); c.className = `al-pop ${alSet.size}`; c.setAttribute("role", "alert");
+  c.innerHTML = `<b>${esc(e.title)}</b><span>${esc(e.line)}</span><button class="al-x" aria-label="Close">×</button>`;
+  c.querySelector(".al-x").onclick = () => c.remove(); setTimeout(() => c.remove(), 30000);
+  const box = $("alBox"); box.appendChild(c); while(box.children.length > 4) box.firstChild.remove();
+  if(alSet.desk && !document.hasFocus() && window.Notification && Notification.permission === "granted")
+    try { new Notification(e.title, {body: e.line, tag: e.key || e.kind, silent: true}); } catch(err) {}
+}
+// one short figure per event, told apart by ear: a level rises, the regime falls, news repeats, stopped data is low
+const AL_NOTES = {level: [660, 880], regime: [784, 587, 440], news: [988, 988, 988], data: [220, 196]};
+function alertSound(kind, wait = 0){
+  const A = window.AudioContext || window.webkitAudioContext; if(!A) return;
+  alCtx = alCtx || new A(); if(alCtx.state === "suspended") alCtx.resume();
+  AL_NOTES[kind].forEach((f, i) => { const o = alCtx.createOscillator(), g = alCtx.createGain(), t = alCtx.currentTime + 0.05 + wait + i * 0.17;
+    o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(alCtx.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * alSet.vol / 100, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.start(t); o.stop(t + 0.32); });
+}
+// a browser lets a page make sound only after a click or a key on it: the first one after a reload wakes the sound
+["pointerdown", "keydown"].forEach(k => document.addEventListener(k, () => { if(Object.values(alSet.on).some(x => x.sound)){ const A = window.AudioContext || window.webkitAudioContext; if(A){ alCtx = alCtx || new A(); if(alCtx.state === "suspended") alCtx.resume(); } } }, {once: true}));
+function alertsSettings(){
+  const box = $("alRows"); if(!box) return;
+  const sw = (k, w, name) => `<label class="al-sw"><input type="checkbox" data-al="${k}" data-way="${w}"${(alSet.on[k] || {})[w] ? " checked" : ""} aria-label="${esc(name)}: ${w === "pop" ? "pop-up" : "sound"}"></label>`;
+  box.innerHTML = `<span></span><span class="eyebrow">Sound</span><span class="eyebrow">Pop-up</span><span></span>` + AL_KINDS.map(([k, name, when]) =>
+    `<span><b>${esc(name)}</b><small>${esc(when)}</small></span>${sw(k, "sound", name)}${sw(k, "pop", name)}<button class="btn ghost" data-altry="${k}" aria-label="Try ${esc(name)}">Try</button>`).join("");
+  $("alVol").value = alSet.vol; $("alSize").value = alSet.size; $("alDesk").checked = !!alSet.desk;
+  $("alNote").textContent = alSet.desk && window.Notification && Notification.permission === "denied" ? "This browser blocks desktop notifications for this address; allow them in its site settings."
+    : "They work while INTRAQ is open. After a restart, click once in the page to let the browser play sound.";
+}
+function alertsSave(){ store.set("intraq.alerts", JSON.stringify(alSet)); alertsSettings(); }
+addEventListener("storage", e => { if(e.key === "intraq.alerts"){ alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}); alertsSettings(); } });   // set in another window
+if($("alRows")){
+  $("alRows").onchange = e => { const t = e.target; if(!t.dataset.al) return; alSet.on[t.dataset.al] = {...alSet.on[t.dataset.al], [t.dataset.way]: t.checked}; alertsSave(); };
+  $("alRows").onclick = e => { const k = e.target.dataset && e.target.dataset.altry; if(!k) return;
+    const was = alSet.on; alSet.on = {[k]: {sound: true, pop: true}}; alertTell({kind: k, title: `${AL_KINDS.find(x => x[0] === k)[1]} (a try)`, line: "This is how it looks and sounds."}); alSet.on = was; };
+  $("alVol").onchange = e => { alSet.vol = Number(e.target.value); alertsSave(); alertSound("level"); };
+  $("alSize").onchange = e => { alSet.size = e.target.value; alertsSave(); };
+  $("alDesk").onchange = async e => { alSet.desk = e.target.checked; if(alSet.desk && window.Notification && Notification.permission === "default") await Notification.requestPermission(); alertsSave(); };
+  $("alOff").onclick = () => { alSet.on = {}; alertsSave(); };
+  alertsSettings();
+}

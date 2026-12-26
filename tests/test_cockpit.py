@@ -1,4 +1,4 @@
-"""The Cockpit tab (dashboard/assets/app.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
+"""The Cockpit tab (dashboard/js/cockpit.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
 
 The regime line is the one new number: (close of the last candle that had closed by a snapshot - that snapshot's
 zero gamma in futures) / today's sigma. The first-touch rule is the track record's (trackrecord/reactions.py react),
@@ -12,11 +12,12 @@ import unittest
 from pathlib import Path
 
 from trackrecord import reactions
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-CK = JS.split("// ---------- Cockpit:", 1)[1].split("// ---------- glossary:", 1)[0]
+CK = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
 
 
 def piece(start, end="\n}"):
@@ -147,7 +148,7 @@ class NewestPrice(unittest.TestCase):
 
     def test_mission_control_without_a_dated_price_stays_in_futures_prices(self):
         # the index price measured against levels in futures prices would be off by the whole basis (about 290 NQ points)
-        js = (Path(__file__).resolve().parent.parent / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         body = js[js.index("function ckMission("):]
         self.assertIn("px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;", body[:body.index("\n}")])
 
@@ -411,7 +412,7 @@ class ClockCard(unittest.TestCase):
     def test_card_render_height_help(self):
         root = Path(__file__).resolve().parents[1] / "dashboard"
         html = (root / "index.html").read_text(encoding="utf-8")
-        js = (root / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('id="ckClk"', html)
         self.assertIn("function ckClock(c, replay)", js)
         self.assertIn("k.M && k.M.clock", js)
@@ -429,7 +430,7 @@ class ClockCard(unittest.TestCase):
 class RibbonDrag(unittest.TestCase):
     """The replay slider survives its own drag (owner, 11 Dec 2026: it only jumped on click)."""
     def test_slider_not_rebuilt_while_in_use(self):
-        js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
         self.assertIn("ckDrag = true; renderCockpit(); ckDrag = false;", js)   # one light render per frame while dragging
         self.assertIn("if(!ckDrag){ $(\"ckMsg\").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }", js)   # no chart rebuild

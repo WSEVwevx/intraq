@@ -1,14 +1,14 @@
 """Every state of the Levels page (2040 redesign, Phase 4): a backup estimate on its own plate in words, ageing data
 quieter but readable with its time, and the calendar's early closes and futures roll weeks named from marketcal."""
 import json
-import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 
 

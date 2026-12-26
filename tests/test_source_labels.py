@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from gexsys import heatmap as H
+from gexpro.site import page_js
 
 UTC = timezone.utc
 T0 = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
@@ -111,7 +112,7 @@ class HelpTextsByPlace(unittest.TestCase):
     """The page help is shared by the hosted site (OCC estimate) and this PC (Tradier): each sentence that names the
     chain depends on STATIC."""
     def setUp(self):
-        self.js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        self.js = page_js()
 
     def test_no_unconditional_claim_that_the_levels_are_the_occ_estimate(self):
         for stale in ("INTRAQ uses only free sources: OCC open interest",

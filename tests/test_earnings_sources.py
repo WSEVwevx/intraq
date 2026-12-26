@@ -11,9 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 from feeds import component, drivers as D, weekinfo
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 NOW = 1797714000.0                                     # Sat 19 Dec 2026, 4:00 PM ET (Nasdaq.com read through 18 Jan)
 SINCE = "2026-12-18"
 

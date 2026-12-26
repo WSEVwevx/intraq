@@ -9,9 +9,9 @@ import re
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
+from gexpro.site import page_js
 
-JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

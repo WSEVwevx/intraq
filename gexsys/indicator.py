@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -23,6 +24,21 @@ GIT_FALLBACK = Path(r"C:\Program Files\Git\cmd\git.exe")
 def _git() -> Optional[str]:
     g = shutil.which("git")
     return g or (str(GIT_FALLBACK) if GIT_FALLBACK.exists() else None)
+
+
+CHANGES_EVERY = 60.0                  # s: asking git takes 70 ms, and the open page asks every 15 s
+_CHANGES: tuple = (None, None, [])    # (asked at, the script's modified time, the commits)
+
+
+def _changes() -> list[dict]:
+    """recent_changes, asked again when the script changed or after a minute."""
+    global _CHANGES
+    at, script, rows = _CHANGES
+    now = PINE.stat().st_mtime_ns
+    if at is None or script != now or time.monotonic() - at > CHANGES_EVERY:
+        rows = recent_changes()
+        _CHANGES = (time.monotonic(), now, rows)
+    return rows
 
 
 def recent_changes(limit: int = 8) -> list[dict]:
@@ -48,7 +64,7 @@ def recent_changes(limit: int = 8) -> list[dict]:
 
 def info(path: Path = PINE, with_changes: bool = True) -> dict:
     code = path.read_text(encoding="utf-8")
-    changes = recent_changes() if with_changes else []
+    changes = _changes() if with_changes else []
     updated = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
     if changes and os.environ.get("GITHUB_ACTIONS"):
         updated = changes[0]["date"]

@@ -41,7 +41,7 @@ class TestHistoryCosts(unittest.TestCase):
             _fill(Path(tmp), days=2, per_day=30)
             folder = Path(tmp) / "NQ-OCC"
             since = datetime(2026, 11, 12, 0, 0, tzinfo=timezone.utc)
-            session._LIGHT.clear()
+            session.LIGHT.forget()
             with mock.patch.object(session.json, "loads", wraps=json.loads) as loads:
                 first = session.summaries_since(folder, since)
                 n = loads.call_count

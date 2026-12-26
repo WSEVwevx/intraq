@@ -25,10 +25,11 @@ import threading
 import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import atomic, freshness, heatmap, hosted, marketcal, session, timeline
+from . import atomic, freshness, heatmap, hosted, kept, marketcal, session, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -95,16 +96,19 @@ def _utc(t: datetime) -> str:
 _BANDS_STARTED = False
 
 
-def _with_bands(w) -> Optional[dict]:
-    """The worker's result with the newest bands for its chain, their prices in futures with the result's own mapping
-    (the one its levels use); a copy, so the saved result is never touched."""
-    r = w.result
-    s = (r or {}).get("summary") or {}
-    if not r or not s.get("chain"):
-        return r
+def _bands(w) -> Optional[dict]:
+    """The newest bands for the chain of the worker's result."""
+    s = (w.result or {}).get("summary") or {}
+    if not s.get("chain"):
+        return None
     from . import bands
-    b = bands.latest(w.cfg.market, s["chain"])
-    if not b:
+    return bands.latest(w.cfg.market, s["chain"])
+
+
+def _with_bands(r: Optional[dict], b: Optional[dict]) -> Optional[dict]:
+    """A worker's result with its chain's bands, their prices in futures with the result's own mapping (the one its levels
+    use); a copy, so the saved result is never touched."""
+    if not r or not b:
         return r
     m = (r.get("mapped") or {}).get("mapping") or {}
     f, o = m.get("factor"), m.get("offset") or 0.0
@@ -116,12 +120,42 @@ def _with_bands(w) -> Optional[dict]:
     return dict(r, bands=b)
 
 
-def _all(workers: Iterable[MarketWorker], **extra) -> dict:
+@lru_cache(maxsize=2)
+def _calendar_of(minute: int) -> dict:
+    return _calendar(datetime.fromtimestamp(minute * 60, timezone.utc))
+
+
+def _all(workers: Iterable[MarketWorker], result=lambda w: _with_bands(w.result, _bands(w)), **extra) -> dict:
+    """What the page's main load gets: `result(w)` is a worker's levels."""
     now = datetime.now(timezone.utc)
-    return to_jsonable(dict(now=now.isoformat(), calendar=_calendar(now), freshness=freshness.page(), **extra, workers=[
+    return to_jsonable(dict(now=now.isoformat(), calendar=_calendar_of(int(now.timestamp() // 60)), freshness=freshness.page(), **extra, workers=[
         {"key": w.key, "market": w.cfg.market, "provider": w.label, "source": w.cfg.source,
-         "description": w.cfg.description, "health": w.health(), "published": w.published, "result": _with_bands(w)}
+         "description": w.cfg.description, "health": w.health(), "published": w.published, "result": result(w)}
         for w in workers]))
+
+
+class _AllText:
+    """`_all` as JSON text. A finished calculation and its bands are replaced, never changed, so their part is written once
+    and kept: every open page and Sandbox tile asks for it every 20 seconds, and writing 430 KB took 75 ms each time, more
+    while a pass was being worked out."""
+
+    def __init__(self):
+        self.kept: dict = {}                     # worker key -> (its result, its bands, their text)
+
+    def _result(self, w) -> str:
+        r, b = w.result, _bands(w)
+        hit = self.kept.get(w.key)
+        if hit is None or hit[0] is not r or hit[1] is not b:
+            hit = self.kept[w.key] = (r, b, json.dumps(to_jsonable(_with_bands(r, b)), default=str))
+        return hit[2]
+
+    def __call__(self, workers: Iterable[MarketWorker]) -> bytes:
+        workers = list(workers)
+        place = lambda w: f"<the result of {w.key}>"
+        text = json.dumps(_all(workers, place), default=str)
+        for w in workers:
+            text = text.replace(json.dumps(place(w)), self._result(w), 1)
+        return text.encode("utf-8")
 
 
 def _last_saved(w) -> Optional[str]:
@@ -142,6 +176,7 @@ class GexComponent:
         self.gate = gate or NotifyGate()
         self.workers: dict[str, MarketWorker] = {}
         self.heat = HeatmapCache()
+        self.all_text = _AllText()
         self._bars: dict = {}                  # market -> (fetched, 1-minute candles) for the Bias replay, 60 s
 
     @classmethod
@@ -155,7 +190,7 @@ class GexComponent:
         """A refresh is running (it may be writing a snapshot): the window's idle stop waits for it."""
         return any(getattr(w, "stepping", False) for w in self.workers.values())
 
-    HEAT_FIRST_S, HEAT_EVERY_S = 15, 1800      # owner, 3 Dec 2026: Data health green on open, not after minutes
+    HEAT_FIRST_S, HEAT_EVERY_S = 5, 1800       # owner, 3 Dec 2026: Data health green on open, not after minutes
 
     def start(self) -> None:
         if not self.workers:
@@ -167,13 +202,16 @@ class GexComponent:
                 shadow = self._beside_tradier(w)
                 if shadow is not None and shadow.key not in self.workers:
                     self.workers[shadow.key] = shadow
+        store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
+        if store is not None:
+            kept.keep_in(store.root.parent / "kept")          # what the readers took from the snapshots, for the next start
         for w in self.workers.values():
             w.start()
-        store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
         if store is not None and not _BANDS_STARTED:      # the level bands' background pass (gexsys/bands.py)
             from . import bands
+            from .helper import Helper
             globals()["_BANDS_STARTED"] = True
-            bands.Runner(store.root.parent).start()
+            bands.Runner(store.root.parent, Helper().call).start()
         # the Heatmap's sources (futures candles, the hosted copy) are fetched when the page opens; keep their Data
         # health rows current without it, as the hosted build does every run: 2 minutes after start, then every 30
         self._heat_stop = threading.Event()
@@ -200,6 +238,7 @@ class GexComponent:
                     checked.add(w.key)
                     try:
                         self.heat.get(w, "5m")
+                        self._bias_history({"key": [w.key]})      # reads the day's saved levels once: the Bias page's first look had to
                     except Exception:                     # noqa: BLE001 - the row shows the failure
                         log.exception("heatmap refresh %s failed", w.key)
             done = checked >= {w.key for w in primary(self.workers.values())}
@@ -208,6 +247,7 @@ class GexComponent:
             wait = self.HEAT_EVERY_S if done else self.HEAT_FIRST_S
 
     def stop(self) -> None:
+        kept.FOLDER = None
         if getattr(self, "_heat_stop", None):
             self._heat_stop.set()
         for w in self.workers.values():
@@ -215,7 +255,7 @@ class GexComponent:
 
     # ---------------------------------------------------------------- website endpoints
     def routes(self) -> dict:
-        return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(primary(self.workers.values()))),
+        return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, self.all_text(primary(self.workers.values()))),
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
                 "/api/hedging": lambda q: (200, hedging()),

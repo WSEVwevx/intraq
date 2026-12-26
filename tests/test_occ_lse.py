@@ -17,6 +17,7 @@ from gexsys.providers.common import dividend_yield, risk_free_rate
 from gexsys.providers.lse import CREDIT
 from gexsys.providers.occ import OccProvider
 from tests.test_occ_chain import NOW, ROOT, ndx_pages, opener_for
+from gexpro.site import page_js
 
 UTC = timezone.utc
 
@@ -187,7 +188,7 @@ class HealthRow(unittest.TestCase):
                                       "the smile was not used: NDX: no LSE Greeks for Nov 19 or Nov 18 yet")
 
     def test_the_site_shows_the_credit_from_the_data_only(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('s.chain === "occ+lse"', js)
         self.assertIn("esc(s.smile.credit)", js)
 

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from gexsys import marketcal, parity, pricing
 from gexsys.quant import options as O
+from gexpro.site import page_js
 
 T0 = datetime(2026, 12, 14, 21, 0, tzinfo=timezone.utc)                 # 4:00 pm ET, Monday
 EXP = "2026-12-21"
@@ -165,8 +166,7 @@ class Panel(unittest.TestCase):
         self.assertIn("derived value 26,484.91 not used", c["spot_note"])
 
     def test_the_page_calls_the_derived_value_a_close_only_when_it_is_one(self):
-        from pathlib import Path
-        js = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('P.spot_note && P.spot_at ? " (the last close', js)      # no time: Tradier's value, close not posted
         self.assertIn("P.spot_note ? \" (Tradier's derived value: the day's close is not posted yet)", js)
 

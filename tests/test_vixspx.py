@@ -16,6 +16,7 @@ from feeds import hostswitch
 from gexpro import vixspx as V
 from gexsys import hosted
 from trackrecord import component as trc
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 TOL = 1e-9
@@ -156,7 +157,7 @@ class HostedOnly(unittest.TestCase):
     def test_card_is_hidden_unless_hosted(self):
         html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
         self.assertRegex(html, r'<section class="card mt-3" data-help="vixspx" id="vxCard" hidden[ >]')
-        js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('$("vxCard").hidden = !STATIC;', js)
         self.assertIn("...(STATIC ? [loadVix()] : [])", js)
         local_api = re.search(r"\n\s+: \{all: \"/api/all\".*?\};", js).group(0)

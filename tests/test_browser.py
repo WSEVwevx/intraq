@@ -1,7 +1,7 @@
 """The page in a real browser (the owner's plan of 22 Dec 2026, "a site that can't break quietly"): the app's own server,
 engine and page play a made-up day (gexpro/day_replay.py, tests/replay_fixture.py) and Chrome or Edge looks at the result.
 
-The other page tests read app.js as text, so a card could stay blank with every one of them green. Here a card that stops
+The other page tests read the page's code as text, so a card could stay blank with every one of them green. Here a card that stops
 drawing fails the run, and BrokenOnPurpose breaks cards to prove that these checks would notice."""
 import json
 import os
@@ -14,6 +14,7 @@ from pathlib import Path
 from tests import replay_fixture
 from tests.browser import Browser, find
 from tests.page_look import PAGES, WORDS, go, look, problems, shut_folds
+from gexpro.site import page_files
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
@@ -321,33 +322,38 @@ class BrokenOnPurpose(unittest.TestCase):
     def setUpClass(cls):
         cls.dash = DAY / "broken-dashboard"
         shutil.copytree(ROOT / "dashboard", cls.dash)
-        cls.js = (cls.dash / "assets" / "app.js").read_bytes().decode("utf-8")
         cls.server = replay_fixture.Server(DAY, "--dashboard", str(cls.dash))
         cls.addClassCleanup(cls.server.close)
         cls.server.next(replay_fixture.READY)
 
-    def broken(self, code: str) -> Browser:
-        (self.dash / "assets" / "app.js").write_bytes(code.encode("utf-8"))
+    def broken(self, name: str, code: str) -> Browser:
+        """The page with one of its files replaced, the others as they are."""
+        shutil.copytree(ROOT / "dashboard" / "js", self.dash / "js", dirs_exist_ok=True)
+        (self.dash / "js" / name).write_bytes(code.encode("utf-8"))
         BROWSER.size(1366)
         BROWSER.open(self.server.url)
         return BROWSER
 
-    def first_line(self, fn: str, code: str) -> str:
-        out, n = re.subn(rf"^((?:async )?function {fn}\([^\n]*?\)\{{)", lambda m: m.group(1) + code, self.js, count=1, flags=re.M)
-        self.assertEqual(n, 1, fn)
-        return out
+    def first_line(self, fn: str, code: str) -> tuple[str, str]:
+        """(the file that holds the function, its text with `code` put first in the function)."""
+        for f in page_files():
+            out, n = re.subn(rf"^((?:async )?function {fn}\([^\n]*?\)\{{)", lambda m: m.group(1) + code, f.read_text(encoding="utf-8"),
+                             count=1, flags=re.M)
+            if n:
+                return f.name, out
+        self.fail(f"no function {fn}")
 
     def test_a_card_that_quietly_draws_nothing_is_noticed(self):
         for fn, page, part in (("renderLevelMap", "levels", "levels.level-map is still loading"), ("renderMaxPain", "levels", "#maxpain is empty"),
                                ("renderExpiry", "levels", "#byExpiry is empty"), ("renderFlow", "quant", "quant.flow is still loading")):
             with self.subTest(fn):
-                b = self.broken(self.first_line(fn, " return;"))
+                b = self.broken(*self.first_line(fn, " return;"))
                 b.wait(STARTED)
                 got = problems(b, page, seconds=1.5)
                 self.assertTrue(any(part in x for x in got), got)
 
     def test_a_card_that_throws_is_noticed_and_recorded(self):
-        b = self.broken(self.first_line("renderLevelMap", " throw new Error('broken on purpose');"))
+        b = self.broken(*self.first_line("renderLevelMap", " throw new Error('broken on purpose');"))
         b.wait(STARTED)
         got = problems(b, "levels", seconds=1.5)
         self.assertTrue(got)
@@ -358,11 +364,66 @@ class BrokenOnPurpose(unittest.TestCase):
         self.assertIn("broken on purpose", row["error"])
 
     def test_a_blank_page_is_noticed_and_recorded(self):
-        b = self.broken("let let = 1;")                              # app.js does not even parse
+        b = self.broken("core.js", "let let = 1;")                   # the first file does not even parse
         self.assertTrue(problems(b, "levels", seconds=1.0))
         self.assertTrue(any("SyntaxError" in e for e in b.errors), b.errors)
         row = next(r for r in self.server.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
-        self.assertIn("app.js", row["detail"])
+        self.assertIn("core.js", row["detail"])
+
+
+class DeveloperDashboard(unittest.TestCase):
+    """dashboard/dev on the made-up day. A replay has no recounts and no edge tests: their tab has to say so, not break."""
+    TAB = "document.getElementById('tab')"
+
+    def tab(self, name: str):
+        b = BROWSER
+        b.js(f"location.hash = '{name}'")
+        b.wait(f"document.querySelector('[data-k={name}]').getAttribute('aria-selected') === 'true' && {self.TAB}.innerText.length > 30 && !/Counting/.test({self.TAB}.innerText)",
+               20, f"the {name} tab")
+        return b.js(self.TAB + ".innerText")
+
+    def test_every_tab_draws_at_every_width(self):
+        b, said, bad = BROWSER, {}, []
+        b.open(MAIN.url + "/dev")
+        for w in (1920, 1366, 900):
+            b.size(w)
+            for name in b.js("Object.keys(TABS)"):
+                said[name] = self.tab(name)
+                if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
+                    bad.append((w, name, said[name][:200]))
+        self.assertEqual((bad, b.errors), ([], []))
+        for name, words in {"now": "One number's way to your screen", "ideas": "First idea", "looks": "A page of its own.", "speed": "/api/all", "errors": "What went wrong",
+                            "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
+            self.assertIn(words, said[name])
+        self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
+
+    def test_a_mark_is_saved_and_the_search_finds_a_file(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#ideas")
+        self.assertIn("To decide, 2", self.tab("ideas"))
+        b.js("document.getElementById('note').value = 'soon & small', document.querySelector('[data-mark=yes]').click()")
+        b.wait(f"{self.TAB}.innerText.includes('To build, 1')")
+        self.assertEqual({k: v["note"] for k, v in MAIN.get("/api/dev/notes")["marks"].items()}, {"first": "soon & small"})
+        b.js("document.querySelector('[data-idea=first]').click(), document.querySelector('[data-look]').click()")
+        b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('m=NQ')", what="the idea's own look")
+        self.tab("code")
+        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py")):
+            b.js(f"seek.value = '{words}', seek.dispatchEvent(new Event('input'))")
+            self.assertIn(first, b.js("found.innerText"))
+        self.assertEqual(b.errors, [])
+
+    def test_a_skin_dresses_the_app_and_changes_nothing_the_owner_chose(self):
+        b = open_page(MAIN)
+        kept = b.js("JSON.stringify(localStorage)")
+        b.open(MAIN.url + "/dev#looks")
+        self.tab("looks")
+        b.js("document.querySelector('[data-pick=skin]').click()")
+        inside = "document.querySelector('.stage iframe').contentWindow"
+        b.wait(f"{inside}.eval('page') === 'levels' && {inside}.getComputedStyle({inside}.document.body).letterSpacing === '7px'", 20, "the app in the skin")
+        b.js("document.querySelector('[data-mkt=ES]').click()")
+        b.wait(f"{inside}.eval(\"typeof market !== 'undefined' && market\") === 'ES' && {inside}.eval('page') === 'levels'", 20, "the other market")
+        self.assertEqual(json.loads(b.js("JSON.stringify(localStorage)")), json.loads(kept))
+        self.assertEqual(b.errors, [])
 
 
 class HandsOn(unittest.TestCase):

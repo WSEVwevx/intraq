@@ -1,8 +1,8 @@
 # Project map: to change X, open Y
 
-Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python
-module in the five packages is listed, every quoted app.js section marker is present, and every `/api/` route is
-listed. Names, not line numbers: grep the name, then read with an offset.
+Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python module in the
+five packages and every file of the page's code is listed, and so is every `/api/` route. Names, not line numbers: grep the
+name, then read with an offset. The developer dashboard (`/dev`, Code) searches it too.
 
 The product is INTRAQ (called GEX PRO until 18 Dec 2026). The package `gexpro`, the data folder `gexsys` and the `GEXPRO_*`
 settings keep their names (the repositories are `intraq` and `intraq-data`, were `gex-pro` and `gex-pro-data`); history files (journal, decisions, study definitions) keep the old one.
@@ -25,11 +25,13 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
 | `gexsys/basis.py` | index -> futures: the contract the levels are in (NQ1!'s, `marketcal.chart_contract`: the next one from the roll date), its measured basis on Yahoo's bars of that contract (NQH27.CME / ^NDX; NQ=F only when it matches), else its carry model; the overnight futures-implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
+| `gexsys/helper.py` | long calculations (the level bands, the edge tests, the pin counts) in a second, low-priority Python process, so they never hold up a page or a levels pass; same numbers, and done in the app's own process when it cannot run |
+| `gexsys/kept.py` | what the readers of saved snapshots took from them (`session.py`, `heatmap.py`), written to the data folder's `kept` for the next start: one file per day and reader, read again when the snapshot or the reader's code changed |
 | `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
-| `gexsys/engine.py` | the GEX calculation |
+| `gexsys/engine.py` | the GEX calculation (`compute`): every option's gamma, added up by strike and by expiry; the gamma profile and zero gamma (`gamma_profile`, `find_crossings`) |
 | `gexsys/export.py` | the TradingView payload text |
-| `gexsys/extras.py` | extra levels beyond the core set, the expected moves, what options charge for each coming session (`priced_days`, shown on News) |
+| `gexsys/extras.py` | extra levels beyond the core set: the first expiry's C1, P1, Ab1 and flip (`nearest_expiry_levels`), max pain; the expected moves, what options charge for each coming session (`priced_days`, shown on News) |
 | `gexsys/regime.py` | the regime's label: a side only when five guesses about the dealers' side agree (`studies/regime_vote/v1.json`) |
 | `gexsys/session_move.py` | the session's one expected move, read at the last close and held to this one |
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
@@ -49,7 +51,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
-| `gexsys/levels.py` | level selection from a GexResult |
+| `gexsys/levels.py` | the levels picked from the calculation: call wall, put wall, abs gamma (`summarize`), and the ranked C1, P1, Ab1 and on (`ranked_levels`) |
 | `gexsys/steady.py` | holds a wall where it was until another strike is clearly bigger or price crosses it (`studies/wall_hold/v2.json`) |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
 | `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
@@ -124,7 +126,8 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `trackrecord/occ_series.py` | the OCC estimate's own record: written on GitHub (`OccPublicRecord`, in the folder occ of branch `track-record`, hosted `trackrecord-occ.json` `pastes-occ.json`, from 25 Nov, backfilled from the archive); this PC's read-only copy from git (`OccMirror`, route `/api/trackrecord-occ`); late freezes are rebuilt |
 | `trackrecord/tradier_series.py` | the Tradier levels' own record (fix 1, 12 Dec 2026), route `/api/trackrecord-tradier`, local only: frozen from this PC or the 9:20 AM cloud capture (live when GitHub's upload time `cloud_seal` is within the live window), waits for the cloud pull (`defer`), rebuilt/backfilled apart, paired with the OCC record (`studies/tradier_vs_occ_v1.json`) |
 | `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
-| `trackrecord/joined.py` | the Alpha Ledger: the records above read as one, a plan per session and market (live before rebuilt, then Cboe, Tradier, OCC), never rewritten; routes `/api/alpha-ledger` `/api/alpha-pastes`, hosted `alpha-ledger.json` `alpha-pastes.json` (public records only); recounted by `tools/verify_alpha.py` |
+| `trackrecord/files.py` | a record's folders of small files: each file is opened once per version (its time and size come with the folder listing) |
+| `trackrecord/joined.py` | the Alpha Ledger: the records above read as one, a plan per session and market (live before rebuilt, then Cboe, Tradier, OCC), never rewritten; routes `/api/alpha-ledger` `/api/alpha-pastes`, hosted `alpha-ledger.json` `alpha-pastes.json` (public records only); on this PC an answer is kept until a file behind it changes; recounted by `tools/verify_alpha.py` |
 
 ### gexpro (the app shell)
 | File | Owns |
@@ -132,12 +135,13 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/__main__.py` | the command line: `serve` (START.bat; `--window` adds the idle stop), `build-site` (hosted site), `archive`, `rawsave` |
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
-| `gexpro/server.py` | the local website, http://127.0.0.1:8765; `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 05:00 ET to 30 min after the close, nor when the next session opens within 20 h: weeknights and Sunday evening) |
+| `gexpro/server.py` | the local website, http://127.0.0.1:8765: takes its address, starts what the first screen asks for, then the rest behind it (each address waits for its own part); `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 05:00 ET to 30 min after the close, nor when the next session opens within 20 h: weeknights and Sunday evening) |
 | `gexpro/awake.py` | keeps the PC and its screen from idle sleep (Modern Standby) from 05:00 ET to 30 min after the close on trading days and through the night before a session (owner, 6 Dec; Windows `SetThreadExecutionState`); state in `/api/about` `awake` |
+| `gexpro/dev.py` | the developer dashboard, this PC only: its answers (`/api/dev/run`, `/api/dev/log`, `/api/dev/files`, `/api/dev/notes`, `POST /api/dev/mark`), the pages under `/dev`, and what a log message means (`MEANS`); the ideas, the new looks and the owner's marks live in `notes/ideas/` and `notes/looks/` |
 | `gexpro/about.py` | the version (`gexpro/__init__.py` `__version__`, pyproject matches), the About card (`/api/about`, `POST /api/about/open-folder`, hosted `about.json`), the data folder `%LOCALAPPDATA%\gexsys`, the rotating log, and `python -m gexpro backup` / `restore` |
 | `gexpro/passcheck.py` | the Levels page's "Recounted" chip and its Data health row (local only, when Tradier is on): the newest Tradier pass of each market recounted by `tools/verify_tradier.py` in its own process, every 5 minutes at most, day and night, below normal priority; route `/api/passcheck` (each market's last verdict and the pass it names); kept in `passcheck.json` beside the snapshots |
 | `gexpro/mathcheck.py` | the Math check card and its Data health row (local only): every recount step of `tools/check.py` (`--local --only=<step>`, 10 steps), run by the app after each cash close and by `POST /api/mathcheck/run`; `/api/mathcheck` answers the last run and the schedule (needs the `X-GEX-Action: 1` header); the last run and a history kept in `mathcheck.json` beside the snapshots |
-| `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window; outside the session hold (05:00 ET to 30 min after the close, or the next open within 20 h) the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
+| `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window as soon as the address is taken; outside the session hold (05:00 ET to 30 min after the close, or the next open within 20 h) the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
 | `gexpro/site.py` | the hosted build: every component's files into `data/`, plus `stamp.txt` |
 | `gexpro/health.py` | Data health: route `/api/sources`, hosted `sources.json` |
 | `gexpro/archive.py` | the history archive (branch `archive`), route `/api/archive`, hosted `archive.json`; also adds the hosted levels ledger's finished days (`ledger/{M}-OCC/{day}.jsonl.gz`, once each) |
@@ -169,34 +173,38 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 `__init__.py` files hold only the package docstring.
 
 ## Website (`dashboard/`)
-One page, `dashboard/index.html`; all logic in `dashboard/assets/app.js`; styles in `dashboard/assets/terminal.css`
-(tokens at the top); the course text in `dashboard/assets/library.js`; offline cache `dashboard/sw.js`.
-Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local) in
-`const API`, `rpUrl`, `hmUrl`, `pineUrl`. Card heights for no layout jump: `DEFAULT_H` in app.js.
+One page and no build step. `dashboard/index.html` is the markup, `dashboard/assets/terminal.css` the look (tokens at the top),
+`dashboard/js/` the code, one file per page, `dashboard/assets/library.js` the course text, `dashboard/sw.js` the offline cache.
+index.html loads the code in a fixed order: the shared files, the pages, then `main.js`, which starts everything.
 
-| Page | View id | app.js section marker | Data |
+| Shared file | Holds |
+|---|---|
+| `dashboard/js/core.js` | text and numbers for the page (`esc`, `num`, `money`), where data comes from (`const API`: `data/*.json` on the hosted copy when `STATIC`, else `/api/*`), the last good copy of each answer, card heights with no layout jump (`DEFAULT_H`), motion, toasts, copying |
+| `dashboard/js/clock.js` | New York time, the session's phase (`sessionPhase`), when a number is too old (`overAge`), and the words for its source (`srcText`) |
+| `dashboard/js/shell.js` | the list of pages (`PAGES`) and how one opens (`setPage`), the ticker, the market tape, the copy button, the look and theme (`setUi`, `setTheme`), the command line (`COMMANDS`), the keyboard |
+| `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
+| `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`) |
+| `dashboard/dev/index.html`, `dashboard/dev/dev.css`, `dashboard/dev/dev.js`, `dashboard/dev/plans.js` | the developer dashboard at `/dev` (command `DEV`): a page of its own beside the app, one function per tab; ideas and new looks in plans.js |
+| `dashboard/js/main.js` | the main load of `/api/all` (`load`), what it draws (`render`), the first page and every timer |
+
+| Page | View id | File | Data |
 |---|---|---|---|
-| Levels | `levelsView` | `// ---------- Levels page:` | `/api/all` (gexsys) |
-| Live table | `ladderView` | `// ---------- GEX live table:` | `/api/all` |
-| Heatmap | `heatmapView` | `// ---------- GEX heatmap:` | `/api/heatmap` (gexsys/heatmap.py) |
-| Cockpit | `cockpitView` | `// ---------- Cockpit:` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only) |
-| Sandbox | `sandboxView` | `// ---------- Sandbox: the page` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`, `// ---------- Sandbox: inside a tile`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); the rules in `// ---------- Sandbox: the layout rules`; every card's name is its `data-card` in index.html |
-| Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`), theme and alerts (`intraq.alerts`, `// ---------- alerts`) are saved in this browser |
-| Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
-| Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
-| Alpha Ledger: Live record | `trackView` | `// ---------- Track record:` (the parts: `LEDGER_PARTS`) | `/api/alpha-ledger` |
-| Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
-| News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
-| Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |
-| Library | `libraryView` | `// ---------- Library:` | `dashboard/assets/library.js` |
-| Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
-| Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
-| Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
-| Alpha Ledger: Edge tests, Past levels | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
-
-Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,
-`// ---------- command line`, `// ---------- keyboard`, `// ---------- light / dark mode`,
-`// ---------- loading without jumps:`, `// ---------- motion`.
+| Cockpit | `cockpitView` | `dashboard/js/cockpit.js` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only) |
+| Sandbox | `sandboxView` | `dashboard/js/sandbox.js` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); every card's name is its `data-card` in index.html |
+| Levels | `levelsView` | `dashboard/js/levels.js` | `/api/all` (gexsys) |
+| Live table | `ladderView` | `dashboard/js/live-table.js` | `/api/all` |
+| Heatmap | `heatmapView` | `dashboard/js/heatmap.js` | `/api/heatmap` (gexsys/heatmap.py) |
+| Screener | `screenerView` | `dashboard/js/screener.js` | `/api/screener` (feeds) |
+| Bias | `biasView` | `dashboard/js/bias.js` | `/api/all`, `/api/bias-history` (gexsys/timeline.py), `/api/ledger` (the regime by half-hour) |
+| Alpha Ledger: Live record | `trackView` | `dashboard/js/ledger.js` (the parts: `LEDGER_PARTS` in shell.js) | `/api/alpha-ledger` |
+| Alpha Ledger: Edge tests, Past levels | `backtestView` | `dashboard/js/ledger.js` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
+| Quant | `quantView` | `dashboard/js/quant.js` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
+| Briefings | `briefingsView` | `dashboard/js/briefings.js` | `/api/briefings` |
+| News | `newsView` | `dashboard/js/news.js` | `/api/news`, `/api/macro`, `/api/posts`, `/api/all` (what options charge per session) |
+| Indicator | `indicatorView` | `dashboard/js/indicator.js` | `/api/indicator`, `/api/pine` |
+| Library, Glossary | `libraryView`, `glossaryView` | `dashboard/js/library.js` | `dashboard/assets/library.js` |
+| Data health | `healthView` | `dashboard/js/health.js` | `/api/sources` (gexpro/health.py), `/api/mathcheck`, `/api/about` |
+| Settings | `settingsView` | `dashboard/js/shell.js` (`setUi`), `dashboard/js/alerts.js` | none: saved in this browser |
 
 ## TradingView
 `pine/nq_es_gex_levels.pine`: the indicator (changes need no owner OK since 7 Dec 2026, but are compiled in

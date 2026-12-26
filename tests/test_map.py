@@ -1,8 +1,9 @@
 """docs/MAP.md stays true (owner, 2026-11-28: organize the project so later work is cheaper): every path it names
-exists, every module and every /api/ route is listed, every app.js section marker it quotes is present."""
+exists, every module and every /api/ route is listed, every file and section marker of the page's code it quotes is present."""
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_files, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = (ROOT / "docs/MAP.md").read_text(encoding="utf-8")
@@ -48,12 +49,15 @@ class Map(unittest.TestCase):
         missing = sorted(r for r in routes if f"`{r}`" not in MAP)
         self.assertEqual(missing, [], "add each new route to docs/MAP.md")
 
-    def test_every_quoted_section_marker_is_in_app_js(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+    def test_every_quoted_section_marker_is_in_the_page(self):
+        js = page_js()
         markers = re.findall(r"`(// ---------- [^`]+)`", MAP)
-        self.assertGreater(len(markers), 15)
         missing = [m for m in markers if m not in js]
-        self.assertEqual(missing, [], "MAP.md quotes app.js section markers that are gone")
+        self.assertEqual(missing, [], "MAP.md quotes section markers that are gone")
+
+    def test_every_file_of_the_page_is_listed(self):
+        missing = [f.name for f in page_files() if f"`dashboard/js/{f.name}`" not in MAP]
+        self.assertEqual(missing, [], "add a line for each to docs/MAP.md")
 
     def test_every_page_view_is_listed(self):
         html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")

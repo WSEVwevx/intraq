@@ -4,8 +4,10 @@ import re
 import unittest
 from pathlib import Path
 
+from gexpro.site import page_files
+
 ROOT = Path(__file__).resolve().parents[1]
-SEEN = ["dashboard/index.html", "dashboard/assets/app.js", "dashboard/assets/library.js", "dashboard/manifest.webmanifest",
+SEEN = ["dashboard/index.html", *(f"dashboard/js/{f.name}" for f in page_files()), "dashboard/assets/library.js", "dashboard/manifest.webmanifest",
         "pine/nq_es_gex_levels.pine", "START.bat", "gexpro/window.py", "gexpro/server.py", "README.md"]
 OLD = re.compile(r"GEX(\s|<[^>]*>|&nbsp;)+PRO\b")          # the words apart, in capitals: never the package gexpro
 

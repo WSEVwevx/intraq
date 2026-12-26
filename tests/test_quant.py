@@ -13,6 +13,7 @@ from gexsys import engine, heatmap, marketcal, pricing
 from gexsys.quant import desk, edge, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
 from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
 UTC = timezone.utc
@@ -639,7 +640,7 @@ class Edge(unittest.TestCase):
 
 class Page(unittest.TestCase):
     HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+    JS = page_js()
 
     def test_the_tab_its_view_and_its_sizes(self):
         self.assertIn('data-p="quant"', self.HTML)

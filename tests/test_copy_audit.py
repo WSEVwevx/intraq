@@ -2,9 +2,10 @@
 import math
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+APP = page_js()
 LIB = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
 
 

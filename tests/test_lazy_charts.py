@@ -7,15 +7,16 @@ sure every chart user loads the library first.
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 LIB = "lightweight-charts-4.2.0.js"
 
 
 def body(name):
-    """The source of a top-level function in app.js, up to the next top-level declaration."""
+    """The source of a top-level function of the page's code, up to the next top-level declaration."""
     m = re.search(r"^(?:async )?function " + name + r"\(.*?(?=^(?:async )?function |^const |^let |^window\.)", JS, re.S | re.M)
     assert m, name
     return m.group(0)

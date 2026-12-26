@@ -31,6 +31,8 @@ class SnapshotStore:
 
     def save(self, market: str, summary: dict, raw: Optional[ChainSnapshot] = None) -> Path:
         asof = datetime.fromisoformat(summary["asof"])
+        if asof.tzinfo:                          # its folder and name are its time in UTC: the readers choose by them (session.saved)
+            asof = asof.astimezone(timezone.utc)
         d = self._dir(market, asof)
         stem = asof.strftime("%H%M%S_%f")
         path = d / f"{stem}.json"

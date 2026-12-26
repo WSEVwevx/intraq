@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from . import backtest, reactions, wall_slip, weeks
+from . import backtest, files, reactions, wall_slip, weeks
 from .score import MIN_SAMPLE, summarize
 from .smile_series import CREDIT
 from .tradier_series import rebuilt
@@ -99,6 +99,7 @@ class AlphaLedger:
         self.compare = dict(compare)                 # shown beside them, never joined: the smile estimate (LSE, this PC)
         self.session_close, self.clock = session_close, clock
         self._rx: Optional[tuple] = None
+        self._kept: dict = {}                        # answer -> (the files it was made from, its JSON text without "now")
         self._stop = threading.Event()
 
     # ---------------------------------------------------------------- the pick
@@ -198,9 +199,9 @@ class AlphaLedger:
             if not text:
                 continue
             rec, o = self._minutes(r), r.get("outcome") or {}
-            ratio, lv = (rec or r["plan"]).get("ratio"), []
+            ratio, lv, seen = (rec or r["plan"]).get("ratio"), [], reactions.scan(rec) if rec else None
             for name, p in day_levels(r["plan"], text):
-                x = reactions.react(rec, p) if rec else None
+                x = reactions.react(rec, p, seen) if rec else None
                 lv.append({"name": name, "index": p, "price": on_tick(p * ratio) if ratio else None,
                            "touch": None if not rec else {"at": "open"} if x is None else
                            {"at": x["minute"], "out": {str(h): v for h, v in x["out"].items()}}})
@@ -214,6 +215,26 @@ class AlphaLedger:
                 "weeks": weeks.weeks(out)}
 
     # ---------------------------------------------------------------- component contract
+    def _files(self) -> tuple:
+        """Every file the two answers are made from, by name, time and size (one listing per folder, nothing opened), and
+        whether the historical backtest is due for its daily rebuild."""
+        recs = [*self.records.values(), *self.compare.values()]
+        look = [(r.dir / k, e) for r in recs for k, e in (("sessions", ".json"), ("pastes", ".txt"), ("minutes", ".json"))]
+        look += [(Path(r.cache_dir or r.dir), "backtest.json") for r in recs]
+        look += [(Path(r.occ_dir) / "sessions", ".json") for r in recs if getattr(r, "occ_dir", None)]
+        main = self.records.get("cboe")
+        return *(files.listing(folder, ending) for folder, ending in look), main.backtest_due() if main else 0
+
+    def _answer(self, name: str, make: Callable[[], dict]) -> bytes:
+        """The answer as JSON text, made again only when a file behind it changed; "now" is the time it was asked for."""
+        have = self._files()
+        hit = self._kept.get(name)
+        if hit is None or hit[0] != have:
+            body = make()
+            body.pop("now")
+            hit = self._kept[name] = (have, json.dumps(body, default=str))
+        return f'{{"now": {json.dumps(self.clock().isoformat())}, {hit[1][1:]}'.encode("utf-8")
+
     def routes(self) -> dict:
         def get(q):
             for src, rec in self.records.items():
@@ -221,19 +242,21 @@ class AlphaLedger:
                     rec.tick()                       # freeze and grade what is due first, so the page is current
                 except Exception:                    # noqa: BLE001 - one record's failure never hides the others
                     log.exception("the %s record's check failed", src)
-            return 200, self.payload()
-        return {"/api/alpha-ledger": get, "/api/alpha-pastes": lambda q: (200, self.pastes_payload())}
+            return 200, self._answer("ledger", self.payload)
+        return {"/api/alpha-ledger": get, "/api/alpha-pastes": lambda q: (200, self._answer("pastes", self.pastes_payload))}
 
     def warm(self) -> None:
-        """The reaction counts take seconds from cold: made here, so the first look after a start or a new grade never waits."""
+        """Both answers, made here (the reaction counts take seconds from cold, the backtest's daily rebuild too), so the
+        first look after a start, a new grade or a new day never waits."""
         try:
-            self.reaction_stats(self.rows())
+            self._answer("ledger", self.payload)
+            self._answer("pastes", self.pastes_payload)
         except Exception:                            # noqa: BLE001 - the page builds them itself, and shows the failure
             log.exception("the ledger's warm-up failed")
 
     def start(self) -> None:
         def loop():                                  # the records run their own loops
-            wait = 60
+            wait = 3
             while not self._stop.wait(wait):
                 self.warm()
                 wait = WARM_EVERY_S

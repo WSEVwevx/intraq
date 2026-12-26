@@ -37,6 +37,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, freshness, heatmap, marketcal, session_move
 from gexsys.bias import rest_of_day
+from gexsys.helper import here
 from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
@@ -115,8 +116,9 @@ class QuantComponent:
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
                  archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None,
-                 ledger: Optional[Callable[[], list]] = None):
+                 ledger: Optional[Callable[[], list]] = None, call: Callable = here):
         self.workers = workers
+        self.call = call                                 # where the slow counts are made: here, or in another process
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
         self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py choose), one a session
@@ -266,7 +268,7 @@ class QuantComponent:
     def recount(self) -> None:
         """The band and pin studies' sessions (slow: every snapshot is read), in their own thread."""
         try:
-            b, p = edge.band_sessions(self.state), edge.pin_sessions(self.state)
+            b, p = (self.call(f"gexsys.quant.edge:{what}", self.state) for what in ("band_sessions", "pin_sessions"))
             self.counts.update(bands=b, pins=p, at=datetime.now(timezone.utc).isoformat(), error=None)
         except Exception as e:                         # noqa: BLE001 - the rows say why
             self.counts["error"] = f"{type(e).__name__}: {e}"[:200]

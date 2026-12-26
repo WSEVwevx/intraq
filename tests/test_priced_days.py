@@ -19,9 +19,10 @@ from gexsys.mapping import map_extras
 from gexsys.marketcal import NY
 from tests.util import ASOF, chain, contract            # ASOF: Tue 20 Oct 2026, 11:00 AM ET
 from tools import verify_em
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
-JS = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+JS = page_js()
 CLOSE = datetime(2026, 10, 20, 16, tzinfo=NY)
 
 

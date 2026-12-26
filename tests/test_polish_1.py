@@ -7,9 +7,10 @@ from pathlib import Path
 
 from gexsys import clock as K, engine, extras
 from gexsys.providers.synthetic import make_chain
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 
 

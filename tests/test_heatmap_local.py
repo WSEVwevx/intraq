@@ -2,12 +2,17 @@
 build's columns for the times this PC was off; the hosted build itself is unchanged. Synthetic data, no network."""
 import json
 import tempfile
+import threading
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import heatmap as H
+from gexpro.site import page_js
 
 UTC = timezone.utc
 T0 = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
@@ -117,6 +122,22 @@ class Build(unittest.TestCase):
         self.assertIn('"name": f"{m} heatmap history (hosted copy)"', src)
         self.assertIn('if not os.environ.get("GITHUB_ACTIONS"):', src)
 
+    def test_two_asks_at_once_build_it_once(self):
+        built, go = [], threading.Event()
+
+        def build(w, tf, **k):
+            built.append(tf)
+            go.wait(5)
+            return {"candles": []}
+        cache, w = H.HeatmapCache(get_hosted=lambda url: b"{}"), SimpleNamespace(key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ"))
+        with mock.patch.object(H, "build", build), ThreadPoolExecutor(3) as pool:
+            asks = [pool.submit(cache.get, w, "5m") for _ in range(3)]
+            while not built:
+                time.sleep(0.01)
+            go.set()
+            self.assertEqual([a.result(5) for a in asks], [{"candles": []}] * 3)
+        self.assertEqual(built, ["5m"])
+
     def test_the_hosted_build_is_unchanged(self):
         """build_static calls build() without `hosted`: its own folder only, no src, no counts (as before)."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +152,7 @@ class Build(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_the_tooltip_shows_the_source(self):
-        js = (Path(__file__).resolve().parents[1] / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("const from = col.src ? ` · ${esc(col.src)}` : \"\";", js)
 
 

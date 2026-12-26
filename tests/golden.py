@@ -56,8 +56,8 @@ class _Provider:
         return self.snap
 
 
-def run(d: dict = None) -> dict:
+def run(d: dict = None, **more) -> dict:
     d = d or raw()
     f = d["futures_ref"]
     return pipeline.run_once(from_dict(CONFIG), _Provider(snapshot(d)), store=None,
-                             futures_ref=(f["price"], datetime.fromisoformat(f["time"])))
+                             futures_ref=(f["price"], datetime.fromisoformat(f["time"])), **more)

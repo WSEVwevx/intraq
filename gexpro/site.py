@@ -8,14 +8,25 @@ workflow (last good results, the scheduled paste, history, feed caches).
 """
 from __future__ import annotations
 
-import hashlib
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .server import DASHBOARD
+from .server import DASHBOARD, PAGE_FOLDERS, page_html
 
 STATIC_FLAG = "<script>window.GEX_STATIC = true;</script>"
+
+
+def page_files() -> list[Path]:
+    """The page's own code in the order index.html loads it: one file per page, main.js last."""
+    html = (DASHBOARD / "index.html").read_text(encoding="utf-8")
+    return [DASHBOARD / s for s in re.findall(r'<script src="(js/[\w.-]+\.js)"', html)]
+
+
+def page_js() -> str:
+    """The same code as one text, for what reads it outside a browser: the tests, and the recounts of the page's formulas."""
+    return "".join(f.read_text(encoding="utf-8") for f in page_files())
 
 
 def build(components, out: str | Path, state: str | Path) -> dict:
@@ -30,16 +41,12 @@ def build(components, out: str | Path, state: str | Path) -> dict:
         status.update(c.build_static(data, state) or {})
     # a few bytes the open pages poll each minute: they download all.json again only when this changes
     (data / "stamp.txt").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
-    html = (DASHBOARD / "index.html").read_text(encoding="utf-8")
-    assets = out / "assets"                           # the page's stylesheet and script
-    assets.mkdir(exist_ok=True)
-    for f in (DASHBOARD / "assets").glob("*"):
-        if f.is_file():
-            shutil.copy2(f, assets / f.name)
-            # version each link by content, so browsers fetch an updated file instead of a cached one
-            tag = hashlib.sha256(f.read_bytes()).hexdigest()[:10]
-            html = html.replace(f'"assets/{f.name}"', f'"assets/{f.name}?v={tag}"')
-    (out / "index.html").write_text(html.replace("<script", STATIC_FLAG + "\n<script", 1), encoding="utf-8")
+    for folder in PAGE_FOLDERS:
+        (out / folder).mkdir(exist_ok=True)
+        for f in (DASHBOARD / folder).glob("*"):
+            if f.is_file():
+                shutil.copy2(f, out / folder / f.name)
+    (out / "index.html").write_text(page_html().replace("<script", STATIC_FLAG + "\n<script", 1), encoding="utf-8")
     for name in ("manifest.webmanifest", "sw.js"):     # the installable-app files, at the site's root
         shutil.copy2(DASHBOARD / name, out / name)
     (out / ".nojekyll").write_text("", encoding="utf-8")

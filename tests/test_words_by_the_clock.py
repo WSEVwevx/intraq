@@ -8,9 +8,9 @@ import re
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
+from gexpro.site import page_js
 
-JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CAL = {"past_sessions": [{"date": "2026-12-23", "open": "2026-12-23T14:30:00Z", "close": "2026-12-23T21:00:00Z"}],
        "sessions": [{"date": "2026-12-24", "open": "2026-12-24T14:30:00Z", "close": "2026-12-24T18:00:00Z", "early": True},
                     {"date": "2026-12-28", "open": "2026-12-28T14:30:00Z", "close": "2026-12-28T21:00:00Z"}]}
@@ -22,7 +22,7 @@ const ET = {timeZone: "America/New_York"};
 
 
 def piece(start):
-    """One top-level statement or function of app.js, from the line it starts on."""
+    """One top-level statement or function of the page's code, from the line it starts on."""
     i = JS.index("\n" + start) + 1
     if start.startswith("function") or start.startswith("async"):
         return JS[i:JS.index("\n}", i) + 2]

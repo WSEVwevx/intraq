@@ -14,6 +14,7 @@ from gexpro import archive, components
 from gexpro.context import pre_open
 from trackrecord.score import grade, make_plan
 from trackrecord.smile_series import SINCE, SmileTrackRecord
+from gexpro.site import page_js
 
 D = date(2026, 11, 30)                          # a Monday
 
@@ -148,8 +149,7 @@ class NeverPublic(unittest.TestCase):
         self.assertEqual([(x["asof"][11:13], x["usable"], x["estimate"]) for x in c], [("13", False, False), ("14", False, True)])
 
     def test_the_ledger_compares_it_only_here_and_names_the_credit(self):
-        root = Path(__file__).resolve().parents[1]
-        js = (root / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('${s.credit ? `<div class="dim">${esc(s.credit)}</div>` : ""}', js)     # the credit from the local data only
         self.assertNotIn("London Strategic Edge", js[js.index("function renderTrackSources"):js.index("async function loadArchive")])
         from gexsys.providers.lse import CREDIT

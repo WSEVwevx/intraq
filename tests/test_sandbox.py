@@ -7,9 +7,10 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 RULES = JS.split("// ---------- Sandbox: the layout rules", 1)[1].split("\n", 1)[1].split("// ---------- Sandbox: the page", 1)[0]

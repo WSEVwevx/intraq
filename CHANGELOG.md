@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/intraq).
 ## [Unreleased]
 
 ### Added
+- Developer dashboard, this PC only (`DEV` in the search bar, or Data health, About; http://127.0.0.1:8765/dev). How this copy of INTRAQ runs: one number's
+  way from the quote to your screen, every answer's speed, the log's messages with what they mean, the recounts, what each data folder holds and where its
+  second copy is, and a search for which file does what. Beside it, ideas and new looks on live numbers, to mark "Build it", "Not now" or "No". (#411)
 - A new test, registered before its first session (28 Dec): does price go less far past INTRAQ's levels than past the price just as far away on the other
   side? `studies/level_overshoot/v1.json`, 60 sessions, about 24 March 2027. (#404)
 - New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
@@ -15,6 +18,12 @@ pull request on GitHub (WSEVwevx/intraq).
   session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
 
 ### Changed
+- Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4), the levels after 1.5 s (was 7.5), the Cockpit's chart less than
+  2 s after the window. Pages answer from what is already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). What was read
+  from the saved calculations is kept for the next start, and the start waits for GitHub only when a morning is missing. The level bands, the edge tests
+  and the pin counts, hours of computing a day, run in a second process and no longer hold up a page or a calculation. Same numbers to the last
+  digit. (#411)
+- For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the
   expected range, where price traded since 9:30 AM ET and where it is now; the next level below and above are at its two ends, by their own price. Under
   the chart, the session timeline: price, every level move and the side of zero gamma (drag it to replay the day). "What changed" gives each move its
@@ -25,6 +34,9 @@ pull request on GitHub (WSEVwevx/intraq).
   price. The level map's click-to-measure tape is gone with it. (#404)
 
 ### Fixed
+- `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both
+  work again. The nightly copies to the private repository were never affected. (#411)
+- Data health named the last script error of a page load. With one file broken the files that use it fail too, so it now names the first, the cause. (#411)
 - Data health said "Tradier gave no trades for -1 contracts" for 18 Dec: a contract asked for twice was counted twice. The saved day is put right at the
   next start, and the lost share of the volume stands beside the contracts that had expired. The saved trades were never affected. (#407)
 - The weekly recap said the week's economic data was unavailable, with the name of a setting: it now takes the big releases from the results the News

@@ -3,7 +3,7 @@ python tools/verify_gauges.py [--url http://127.0.0.1:8765]
 
 Shares only the raw input with the page: each market's newest calculation in /api/all (result.summary, the totals the
 gauges read, and result.mapped for the price and zero gamma). The page's own code (ckGauges, the banner's ckZgText and the num /
-money formatters, cut from dashboard/assets/app.js and run in node) is fed the same input; this file computes each gauge
+money formatters, cut from the page's code, dashboard/js, and run in node) is fed the same input; this file computes each gauge
 again from the definition and compares:
   zg     zero gamma as a whole price, and which side of it the price is on (the banner's words, no arc)
   pc     put / call gamma = |put_total| / call_total; the arc fills pc / 2; "neg" when above 1
@@ -25,11 +25,14 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from gexpro.site import page_js  # noqa: E402
+
 TOL = 1e-12
 
 
 def page_code() -> str:
-    js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+    js = page_js()
     lines = [ln for ln in js.splitlines() if ln.startswith(("const num = ", "const money = ", "const ckSg = ", "const ckZgText = "))]
     start = "function ckGauges("
     body = start + js.split(start, 1)[1].split("\n}", 1)[0] + "\n}"
