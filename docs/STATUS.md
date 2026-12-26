@@ -19,10 +19,11 @@ Unreleased. Older tables, with the six claims version 1.0 was measured by: [hist
 
 ## Not proven
 
-- **An edge.** No study so far shows that the levels, the regime or the bias beat chance. Both markets together, a wall
-  that was touched held 17 times in 46 (37%); plain prices as far from the last close held 48% of the time in the index's
-  own history. The close stayed inside the expected move 45 times in 66 (68%), as often as it should. Five more studies
-  count from 28 Dec 2026; the first answers can come in late February 2027.
+- **An edge.** No study so far shows that the levels, the regime or the bias beat chance. In the public record, both
+  markets together, a wall that was touched held 18 times in 48 (38%); plain prices as far from the last close held 48% of
+  the time in the index's own history. The close stayed inside the expected move 46 times in 66 (70%, a fair one: 68%).
+  Anyone can check it: Alpha Ledger on the [hosted copy](https://wsevwevx.github.io/intraq/). Five more studies count from
+  28 Dec 2026; the first answers can come in late February 2027.
 - **The dealers' side.** Nobody publishes it. The levels assume it, and the regime names a side only when five guesses
   agree.
 - **The script on a live chart.** It was looked at by hand in November; no test can run it there.
