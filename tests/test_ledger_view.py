@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -18,7 +19,7 @@ import verify_ledger as V  # noqa: E402
 
 from gexpro import ledger as L  # noqa: E402
 
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 KEYS = lambda: [("NQ", "NQ-TRADIER", "primary"), ("NQ", "NQ-OCCLSE", "comparison")]
 
 

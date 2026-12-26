@@ -13,9 +13,10 @@ from unittest import mock
 
 from gexpro import passcheck as pc
 from gexsys import marketcal
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 DAY = date(2026, 12, 18)                                   # a full trading day (a Friday)
 OPEN, CLOSE = marketcal.rth_open_dt(DAY), marketcal.rth_close_dt(DAY)
 PASS = "2026-12-18T20:59:37.956041+00:00"

@@ -1,11 +1,12 @@
 """Phase 6 of the 2040 redesign: static inline styles live in terminal.css as classes; only data-driven ones (a colour
-from a variable, a width or position in %, a custom property) stay inline. Every class app.js uses for colour exists."""
+from a variable, a width or position in %, a custom property) stay inline. Every class the page's code uses for colour exists."""
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 
 

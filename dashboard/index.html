@@ -8,13 +8,13 @@
 <meta name="color-scheme" content="dark light">
 <script>/* theme before first paint: saved choice, else the system setting */
 try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|classic|field|space)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
-document.documentElement.classList.add("booting");
-if(/[?&]embed=/.test(location.search)) document.documentElement.classList.add("embed");   /* a Sandbox tile: the card alone */   /* the area shows once app.js has laid it out: no jump at load */
-setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 1500);   /* even if app.js fails */
+document.documentElement.classList.add("booting");   /* the area shows once the page's code has laid it out: no jump at load */
+if(/[?&]embed=/.test(location.search)) document.documentElement.classList.add("embed");   /* a Sandbox tile: the card alone */
+setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 1500);   /* even if the page's code fails */
 </script>
 <script>/* a script error is recorded on this PC only (gexpro/page_errors.py); before every other file, to see it fail */
 (function(){
-  var sent = 0, minute = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var sent = 0, minute = 0, load = Math.random().toString(36).slice(2, 10), nth = 0, here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   function usual(e){ return !e || e.name === "AbortError" || /Failed to fetch|network ?error|Load failed|ResizeObserver loop/i.test(e.message || e); }   /* a restart of the app, not a fault in the page */
   window.pageError = function(e, at){          /* true: a fault in the page or its data, not a lost connection */
     if(!here || usual(e)) return false;
@@ -22,7 +22,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     if(++sent > 20) return true;               /* a loop: 20 a minute say enough, and an error that lasts is still sent */
     var p = "start"; try { p = page; } catch(x) {}
     var w = at || (/[^\/\s(]+\.(js|html)[^\s)]*:\d+:\d+/.exec(e.stack || "") || [""])[0];
-    fetch("/api/page-error?m=" + encodeURIComponent(String(e.message || e).slice(0, 300)) + "&at=" + encodeURIComponent(w.slice(0, 120)) + "&page=" + encodeURIComponent(p),
+    fetch("/api/page-error?m=" + encodeURIComponent(String(e.message || e).slice(0, 300)) + "&at=" + encodeURIComponent(w.slice(0, 120)) + "&page=" + encodeURIComponent(p) + "&n=" + load + "." + (++nth),
       {method: "POST", headers: {"X-GEX-Action": "1"}}).catch(function(){});
     return true;
   };
@@ -395,7 +395,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     </div>
 
     <!-- ALPHA LEDGER, parts 2 and 3 (page id "backtest"): Edge tests, and Past levels (data-rc="past"): any session's
-         9:30 AM New York levels, whole weeks, the archive. LEDGER_PARTS in app.js shows one part at a time -->
+         9:30 AM New York levels, whole weeks, the archive. LEDGER_PARTS in js/shell.js shows one part at a time -->
     <div id="backtestView" hidden>
       <section class="card" data-help="studies" id="stCard" data-card="backtest.verdict">
         <div class="head"><h2>Verdict</h2><span class="sub" id="stSub"></span><span class="spacer"></span>
@@ -429,7 +429,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>History archive</h2><span class="sub" id="arcSub"></span></div>
         <div class="trk-kpis" id="arcKpis"></div>
       </section>
-      <!-- hosted site only (gexpro/vixspx.py): app.js shows it when STATIC; the local app never has the data -->
+      <!-- hosted site only (gexpro/vixspx.py): js/ledger.js shows it when STATIC; the local app never has the data -->
       <section class="card mt-3" data-help="vixspx" id="vxCard" hidden data-card="backtest.vix-spx" data-card-site="hosted">
         <div class="head"><h2>VIX vs S&amp;P 500, 5 years</h2><span class="sub" id="vxSub"></span><span class="spacer"></span>
           <div class="filters" id="vxMode" role="tablist" aria-label="S&amp;P 500 scale"></div></div>
@@ -655,6 +655,27 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <div class="al-box" id="alBox"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="assets/library.js"></script>
-<script src="assets/app.js"></script>
+<!-- the page's code, one file per page; what each holds: the first lines of the file, or docs/MAP.md. The order matters: while it
+     loads, a file may use only what an earlier one made. main.js is last and starts the page. -->
+<script src="js/core.js"></script>
+<script src="js/clock.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/help.js"></script>
+<script src="js/alerts.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/bias.js"></script>
+<script src="js/live-table.js"></script>
+<script src="js/heatmap.js"></script>
+<script src="js/cockpit.js"></script>
+<script src="js/screener.js"></script>
+<script src="js/news.js"></script>
+<script src="js/briefings.js"></script>
+<script src="js/ledger.js"></script>
+<script src="js/quant.js"></script>
+<script src="js/health.js"></script>
+<script src="js/indicator.js"></script>
+<script src="js/library.js"></script>
+<script src="js/sandbox.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

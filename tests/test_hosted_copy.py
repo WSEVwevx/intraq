@@ -9,6 +9,7 @@ from unittest import mock
 
 from gexpro import archive, components
 from gexsys import hosted
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,7 +59,7 @@ class Bias(unittest.TestCase):
         self.assertIs(hosted.fuller_bias(local, {"market": "ES"}), local)                          # unreadable shape
 
     def test_the_page_says_where_the_replay_came_from(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("${b.via ? ` (from the ${b.via}: this PC saw less of it)` : \"\"}", js)
 
 

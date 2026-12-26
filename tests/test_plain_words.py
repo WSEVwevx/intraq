@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 LIB = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 PY = "\n".join(p.read_text(encoding="utf-8") for p in [ROOT / "gexsys" / "bias.py", *(ROOT / "briefings").glob("*.py")])
@@ -20,7 +21,7 @@ class Claims(unittest.TestCase):
                       r"rallies tend to", r"tends? to (?:slow|stall|calm|dampen|amplify|pin)", r"moves get calmer",
                       r"hedging (?:dampens|amplifies|slows|adds to)", r"(?:resistance|support) tendency",
                       r"dealers are (?:buying|selling)\b"):
-            for name, text in (("app.js", JS), ("library.js", LIB), ("index.html", HTML), ("python", PY)):
+            for name, text in (("the page's code", JS), ("library.js", LIB), ("index.html", HTML), ("python", PY)):
                 hit = re.search(claim, text, re.I)
                 self.assertIsNone(hit, f"{name}: {hit and text[max(0, hit.start() - 60):hit.end() + 40]!r}")
 

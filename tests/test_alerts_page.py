@@ -1,15 +1,16 @@
-"""The page's alerts (dashboard/assets/app.js, "// ---------- alerts"): which events hold, run in node on fixed inputs."""
+"""The page's alerts (dashboard/js/alerts.js): which events hold, run in node on fixed inputs."""
 import json
 import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-BLOCK = JS.split("// ---------- alerts", 1)[1].split("// ---------- light / dark mode", 1)[0]
+BLOCK = (ROOT / "dashboard" / "js" / "alerts.js").read_text(encoding="utf-8")
 FN = "function alertEvents(" + BLOCK.split("function alertEvents(", 1)[1].split("\n}", 1)[0] + "\n}"
 SRC = """
 const AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};

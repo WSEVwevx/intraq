@@ -1,8 +1,7 @@
 # Project map: to change X, open Y
 
 Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python
-module in the five packages is listed, every quoted app.js section marker is present, and every `/api/` route is
-listed. Names, not line numbers: grep the name, then read with an offset.
+module in the five packages and every file of the page's code is listed, and so is every `/api/` route. Names, not line numbers: grep the name, then read with an offset.
 
 The product is INTRAQ (called GEX PRO until 18 Dec 2026). The package `gexpro`, the data folder `gexsys` and the `GEXPRO_*`
 settings keep their names (the repositories are `intraq` and `intraq-data`, were `gex-pro` and `gex-pro-data`); history files (journal, decisions, study definitions) keep the old one.
@@ -169,34 +168,37 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 `__init__.py` files hold only the package docstring.
 
 ## Website (`dashboard/`)
-One page, `dashboard/index.html`; all logic in `dashboard/assets/app.js`; styles in `dashboard/assets/terminal.css`
-(tokens at the top); the course text in `dashboard/assets/library.js`; offline cache `dashboard/sw.js`.
-Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local) in
-`const API`, `rpUrl`, `hmUrl`, `pineUrl`. Card heights for no layout jump: `DEFAULT_H` in app.js.
+One page and no build step. `dashboard/index.html` is the markup, `dashboard/assets/terminal.css` the look (tokens at the top),
+`dashboard/js/` the code, one file per page, `dashboard/assets/library.js` the course text, `dashboard/sw.js` the offline cache.
+index.html loads the code in a fixed order: the shared files, the pages, then `main.js`, which starts everything.
 
-| Page | View id | app.js section marker | Data |
+| Shared file | Holds |
+|---|---|
+| `dashboard/js/core.js` | text and numbers for the page (`esc`, `num`, `money`), where data comes from (`const API`: `data/*.json` on the hosted copy when `STATIC`, else `/api/*`), the last good copy of each answer, card heights with no layout jump (`DEFAULT_H`), motion, toasts, copying |
+| `dashboard/js/clock.js` | New York time, the session's phase (`sessionPhase`), when a number is too old (`overAge`), and the words for its source (`srcText`) |
+| `dashboard/js/shell.js` | the list of pages (`PAGES`) and how one opens (`setPage`), the ticker, the market tape, the copy button, the look and theme (`setUi`, `setTheme`), the command line (`COMMANDS`), the keyboard |
+| `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
+| `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`) |
+| `dashboard/js/main.js` | the main load of `/api/all` (`load`), what it draws (`render`), the first page and every timer |
+
+| Page | View id | File | Data |
 |---|---|---|---|
-| Levels | `levelsView` | `// ---------- Levels page:` | `/api/all` (gexsys) |
-| Live table | `ladderView` | `// ---------- GEX live table:` | `/api/all` |
-| Heatmap | `heatmapView` | `// ---------- GEX heatmap:` | `/api/heatmap` (gexsys/heatmap.py) |
-| Cockpit | `cockpitView` | `// ---------- Cockpit:` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only) |
-| Sandbox | `sandboxView` | `// ---------- Sandbox: the page` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`, `// ---------- Sandbox: inside a tile`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); the rules in `// ---------- Sandbox: the layout rules`; every card's name is its `data-card` in index.html |
-| Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`), theme and alerts (`intraq.alerts`, `// ---------- alerts`) are saved in this browser |
-| Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
-| Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
-| Alpha Ledger: Live record | `trackView` | `// ---------- Track record:` (the parts: `LEDGER_PARTS`) | `/api/alpha-ledger` |
-| Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
-| News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
-| Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |
-| Library | `libraryView` | `// ---------- Library:` | `dashboard/assets/library.js` |
-| Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
-| Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
-| Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
-| Alpha Ledger: Edge tests, Past levels | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
-
-Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,
-`// ---------- command line`, `// ---------- keyboard`, `// ---------- light / dark mode`,
-`// ---------- loading without jumps:`, `// ---------- motion`.
+| Cockpit | `cockpitView` | `dashboard/js/cockpit.js` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only) |
+| Sandbox | `sandboxView` | `dashboard/js/sandbox.js` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); every card's name is its `data-card` in index.html |
+| Levels | `levelsView` | `dashboard/js/levels.js` | `/api/all` (gexsys) |
+| Live table | `ladderView` | `dashboard/js/live-table.js` | `/api/all` |
+| Heatmap | `heatmapView` | `dashboard/js/heatmap.js` | `/api/heatmap` (gexsys/heatmap.py) |
+| Screener | `screenerView` | `dashboard/js/screener.js` | `/api/screener` (feeds) |
+| Bias | `biasView` | `dashboard/js/bias.js` | `/api/all`, `/api/bias-history` (gexsys/timeline.py), `/api/ledger` (the regime by half-hour) |
+| Alpha Ledger: Live record | `trackView` | `dashboard/js/ledger.js` (the parts: `LEDGER_PARTS` in shell.js) | `/api/alpha-ledger` |
+| Alpha Ledger: Edge tests, Past levels | `backtestView` | `dashboard/js/ledger.js` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
+| Quant | `quantView` | `dashboard/js/quant.js` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
+| Briefings | `briefingsView` | `dashboard/js/briefings.js` | `/api/briefings` |
+| News | `newsView` | `dashboard/js/news.js` | `/api/news`, `/api/macro`, `/api/posts`, `/api/all` (what options charge per session) |
+| Indicator | `indicatorView` | `dashboard/js/indicator.js` | `/api/indicator`, `/api/pine` |
+| Library, Glossary | `libraryView`, `glossaryView` | `dashboard/js/library.js` | `dashboard/assets/library.js` |
+| Data health | `healthView` | `dashboard/js/health.js` | `/api/sources` (gexpro/health.py), `/api/mathcheck`, `/api/about` |
+| Settings | `settingsView` | `dashboard/js/shell.js` (`setUi`), `dashboard/js/alerts.js` | none: saved in this browser |
 
 ## TradingView
 `pine/nq_es_gex_levels.pine`: the indicator (changes need no owner OK since 7 Dec 2026, but are compiled in

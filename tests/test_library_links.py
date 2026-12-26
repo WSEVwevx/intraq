@@ -7,14 +7,15 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 LIBJS = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
 METHOD = (ROOT / "docs" / "METHODOLOGY.md").read_text(encoding="utf-8")
 HEADINGS = [m.group(1).strip() for m in re.finditer(r"^#{2,3} (.+?)\r?$", METHOD, re.M)]
 # GitHub's anchors for these headings, read from its own render of docs/METHODOLOGY.md (contents API, HTML) on
-# 20 Dec 2026: the slug rule in app.js must give exactly these
+# 20 Dec 2026: the slug rule in dashboard/js/library.js must give exactly these
 GITHUB = {
     "4a-2. Overnight: the close's options at the futures' price (`basis.futures_implied`, since 8 Dec 2026)":
         "4a-2-overnight-the-closes-options-at-the-futures-price-basisfutures_implied-since-8-dec-2026",

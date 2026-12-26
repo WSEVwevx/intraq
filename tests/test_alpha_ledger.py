@@ -6,10 +6,11 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 DASH = Path(__file__).resolve().parents[1] / "dashboard"
 HTML = (DASH / "index.html").read_text(encoding="utf-8")
-JS = (DASH / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (DASH / "assets" / "terminal.css").read_text(encoding="utf-8")
 
 

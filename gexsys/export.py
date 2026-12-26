@@ -52,7 +52,7 @@ def _p(lv) -> Optional[float]:
 
 def part_day_from(em: dict) -> Optional[datetime]:
     """When the daily move counts only what is left of the day: from when (the quotes' own time), else None. The website's
-    rule (dashboard/assets/app.js, emWindow): market closed, and the clock did not start at a session close."""
+    rule (dashboard/js/core.js, emWindow): market closed, and the clock did not start at a session close."""
     if not (em.get("daily_method") or "").startswith("variance to the next") or not em.get("variance_from"):
         return None
     t = datetime.fromisoformat(em["variance_from"])

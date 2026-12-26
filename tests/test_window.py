@@ -15,6 +15,7 @@ from unittest import mock
 
 from gexpro import server, window
 from gexsys.component import GexComponent
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -294,7 +295,7 @@ class Launcher(unittest.TestCase):
         self.assertTrue(any(a.startswith("--user-data-dir=") and a.endswith("window") for a in cmd))
 
     def test_the_page_beats_only_when_served_locally(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         line = next(x for x in js.splitlines() if "/api/heartbeat" in x)
         self.assertTrue(line.startswith("if(!STATIC && !EMBED)"))      # nor from a Sandbox tile
         self.assertIn("15000", line)

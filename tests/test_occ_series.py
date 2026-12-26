@@ -13,6 +13,7 @@ from gexpro import components
 from gexpro.context import pre_open
 from tests.test_smile_series import BIAS, D, gex, snap
 from trackrecord.occ_series import SINCE, OccTrackRecord
+from gexpro.site import page_js
 
 PAST = date(2026, 11, 24)                    # a Tuesday before the owner's word: frozen late, so rebuilt
 
@@ -112,7 +113,7 @@ class Switch(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_its_own_record_is_a_row_of_the_alpha_ledger(self):        # its card until 21 Dec 2026
         root = Path(__file__).resolve().parents[1]
-        js = (root / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         html = (root / "dashboard/index.html").read_text(encoding="utf-8")
         for gone in ("trackOcc", "trkOcc", "trkSmile", "trkTradier"):
             self.assertNotIn(gone, js + html)

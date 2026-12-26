@@ -18,6 +18,7 @@ from gexsys.providers.occ import OccProvider
 from tests.test_livevol import ticks_for
 from tests.test_occ_chain import NOW, ROOT, ndx_pages, opener_for
 from tests.test_occ_lse import StubLse, landed
+from gexpro.site import page_js
 
 UTC = timezone.utc
 FRI = datetime(2026, 11, 20, 19, 30, tzinfo=UTC)          # 14:30 ET Friday: NDXP / QQQ of the 20th expire today
@@ -140,7 +141,7 @@ class Labels(unittest.TestCase):
         self.assertIn("0DTE in", r["detail"])
 
     def test_the_page_names_live_vol_from_the_data(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         for bit in ("const liveVol = s =>", "Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b>", "LSE live smile (${liveAt(lv)} ET)",
                     "Estimate · OCC + live smile"):
             self.assertIn(bit, js)

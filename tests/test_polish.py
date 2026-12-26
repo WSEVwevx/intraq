@@ -10,9 +10,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 def run(fn, cases, extra=()):
@@ -91,7 +92,7 @@ class BacktestCard(unittest.TestCase):
 
 
 class OneSpelling(unittest.TestCase):
-    """US spelling in what a reader sees (code comments are free): the page markup, and every string in app.js."""
+    """US spelling in what a reader sees (code comments are free): the page markup, and every string in the page's code."""
     UK = re.compile(r"\b(colours?|centre|labelled|favour|behaviour|analyse|organise|recognise|licence)\b", re.I)
 
     def test_markup(self):

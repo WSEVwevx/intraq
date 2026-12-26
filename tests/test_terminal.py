@@ -1,5 +1,6 @@
 """Website plumbing: asset serving and versioned asset links in the hosted build."""
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -7,9 +8,12 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
+from gexpro import server
 from gexsys.service import MarketWorker
 from tests.test_integration import _Empty, app, synth_cfg
+from gexpro.site import page_files, page_js
 
 
 class TestAssets(unittest.TestCase):
@@ -20,20 +24,27 @@ class TestAssets(unittest.TestCase):
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             base = f"http://127.0.0.1:{httpd.server_address[1]}"
             try:
-                with urllib.request.urlopen(base + "/assets/app.js") as r:
+                with urllib.request.urlopen(base + "/js/shell.js") as r:
                     self.assertIn("javascript", r.headers["Content-Type"])
                     self.assertIn(b"function setPage", r.read())
                 with urllib.request.urlopen(base + "/assets/terminal.css") as r:
                     self.assertIn("text/css", r.headers["Content-Type"])
-                for bad in ("/assets/../gexpro/server.py", "/assets/%2e%2e/README.md", "/assets/nope.exe", "/assets/"):
+                for bad in ("/assets/../gexpro/server.py", "/assets/%2e%2e/README.md", "/assets/nope.exe", "/assets/",
+                            "/js/../index.html", "/js/%2e%2e/index.html", "/js/nope.js", "/js/"):
                     with self.assertRaises(urllib.error.HTTPError) as cm:
                         urllib.request.urlopen(base + bad)
                     self.assertEqual(cm.exception.code, 404, bad)
                 with urllib.request.urlopen(base + "/") as r:
                     page = r.read().decode()
-                for src in ("assets/app.js", "assets/terminal.css", "assets/library.js"):
+                for src in ("js/main.js", "assets/terminal.css", "assets/library.js"):
                     self.assertIn(src, page)
+                # a browser keeps a file only under the mark of its own content: never a bare link, never another version
+                marked = re.search(r'"(js/main\.js\?v=[0-9a-f]{10})"', page).group(1)
+                for path, cache in ((marked, server.KEEP), ("js/main.js", "no-store"), ("js/main.js?v=0123456789", "no-store"), ("", "no-store")):
+                    with urllib.request.urlopen(f"{base}/{path}") as r:
+                        self.assertEqual(r.headers["Cache-Control"], cache, path)
                 with urllib.request.urlopen(base + "/api/all") as r:
+                    self.assertEqual(r.headers["Cache-Control"], "no-store")
                     self.assertIn("workers", json.loads(r.read()))
                 # the installable app: manifest and service worker at the root, icons in assets
                 with urllib.request.urlopen(base + "/manifest.webmanifest") as r:
@@ -49,6 +60,18 @@ class TestAssets(unittest.TestCase):
                 httpd.shutdown()
                 httpd.server_close()
 
+    def test_an_edited_file_gets_a_new_address(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(server, "DASHBOARD", Path(tmp)):
+            (Path(tmp) / "js").mkdir()
+            (Path(tmp) / "index.html").write_text('<script src="js/a.js"></script><script src="js/gone.js"></script>', encoding="utf-8")
+            seen = []
+            for text in ("const a = 1;", "const a = 2;"):                  # the same length: the content decides, not the size
+                (Path(tmp) / "js/a.js").write_text(text, encoding="utf-8")
+                seen.append(server.page_html())
+                self.assertIn(f'"js/a.js?v={server.content_mark(text.encode())}"', seen[-1])
+            self.assertNotEqual(*seen)
+            self.assertIn('src="js/gone.js"', seen[-1])                    # no such file: the link stays bare
+
     def test_hosted_build_versions_and_copies_assets(self):
         from gexpro import site
         from gexsys.component import GexComponent
@@ -57,11 +80,13 @@ class TestAssets(unittest.TestCase):
             out = Path(tmp) / "site"
             site.build([GexComponent([synth_cfg(tmp)]), FeedsComponent(*[_Empty() for _ in range(6)])], out, Path(tmp) / "state")
             html = (out / "index.html").read_text(encoding="utf-8")
-            self.assertRegex(html, r'"assets/app\.js\?v=[0-9a-f]{10}"')
+            for f in page_files():                                  # every file of the page's code, versioned by its content
+                self.assertRegex(html, rf'"js/{f.name}\?v=[0-9a-f]{{10}}"')
+                self.assertEqual((out / "js" / f.name).read_bytes(), f.read_bytes())
             self.assertRegex(html, r'"assets/terminal\.css\?v=[0-9a-f]{10}"')
             self.assertRegex(html, r'"assets/library\.js\?v=[0-9a-f]{10}"')            # the Library's lessons
-            self.assertLess(html.index("window.GEX_STATIC = true"), html.index("assets/app.js"))   # flag first
-            self.assertTrue((out / "assets" / "app.js").exists() and (out / "data" / "all.json").exists())
+            self.assertLess(html.index("window.GEX_STATIC = true"), html.index("js/core.js"))   # flag first
+            self.assertTrue((out / "data" / "all.json").exists())
             self.assertTrue((out / "manifest.webmanifest").exists() and (out / "sw.js").exists() and (out / "assets" / "app-512.png").exists())
             # the build stamp the open pages poll before downloading all.json again
             self.assertRegex((out / "data" / "stamp.txt").read_text(encoding="utf-8"), r"^\d{4}-\d\d-\d\dT")
@@ -77,7 +102,7 @@ class TestOfflineCopy(unittest.TestCase):
         sw = (Path(__file__).resolve().parent.parent / "dashboard" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("c.put(url.origin + url.pathname, copy)", sw)
         self.assertIn("caches.match(req, {ignoreSearch: true})", sw)
-        self.assertIn('const CACHE = "gexpro-v2";', sw)                       # clears the copies v1 piled up
+        self.assertIn('const CACHE = "gexpro-v3";', sw)                       # renamed: clears the copies older versions left
 
 
 class TestScriptNames(unittest.TestCase):
@@ -85,7 +110,7 @@ class TestScriptNames(unittest.TestCase):
         """A second `function x()` silently replaces the first in the browser (it blanked the Levels list once);
         a top-level const / let / function reusing a name stops the whole script from loading."""
         import re
-        js = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         names = re.findall(r"(?:^|\n)\s*(?:async\s+)?function\s+(\w+)\s*\(", js)
         self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [])
         top = [a or b for a, b in re.findall(r"^(?:async\s+)?function\s+(\w+)|^(?:const|let)\s+(\w+)", js, re.M)]

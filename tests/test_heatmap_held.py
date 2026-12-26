@@ -8,9 +8,10 @@ import unittest
 from pathlib import Path
 
 from gexsys import heatmap
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 def snap(asof, fwd):

@@ -11,6 +11,7 @@ from unittest import mock
 from gexpro import registered as G
 from gexpro import studies
 from gexsys import marketcal
+from gexpro.site import page_js
 
 
 def days(n, start="2026-12-28"):
@@ -284,13 +285,13 @@ class OnThePage(unittest.TestCase):
         self.assertEqual((out["markets"]["NQ"]["needs"], out["registered"]), ([1], {"unavailable": "ValueError: x"}))
 
     def test_the_card_reserves_room_for_the_rows(self):
-        js = (G.ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("backtestView:[239,419,", js)                    # six rows, measured at 1366 and 1920 px on 24 Dec 2026
         self.assertIn("if(STATIC) DEFAULT_H.wide.backtestView[1] = 262;", js)                        # three on the hosted site
         self.assertLess(js.index("const STATIC"), js.index("if(STATIC) DEFAULT_H"))
 
     def test_every_study_has_a_name_and_a_line(self):
-        js = (G.ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         names = js.split("const STUDY_NAME = {", 1)[1].split("};", 1)[0]
         for k in G.DEFS:
             self.assertIn(k + ":", names)

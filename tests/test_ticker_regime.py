@@ -1,9 +1,9 @@
 """The middle regime is "No clear regime" everywhere (owner, 22 Dec 2026). Before, the ticker said "~GAMMA", the Levels card
 "Balanced" and the tables "indeterminate"; and never "FLIP", the Live table's name for the 0DTE flip level."""
 import unittest
-from pathlib import Path
+from gexpro.site import page_js
 
-JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 class TickerRegime(unittest.TestCase):

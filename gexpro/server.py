@@ -1,6 +1,7 @@
 """The local website (http://127.0.0.1:8765): the dashboard page plus every component's endpoints."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -18,9 +19,36 @@ log = logging.getLogger("gexpro.server")
 DASHBOARD = Path(__file__).resolve().parent.parent / "dashboard"
 ASSET_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
                ".png": "image/png", ".woff2": "font/woff2"}
+PAGE_FOLDERS = ("assets", "js")       # the look, icons and libraries; the page's own code, one file per page
 ASSET_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")            # one plain file name: no folders, no ".." tricks
+PAGE_LINK = re.compile(rf'"((?:{"|".join(PAGE_FOLDERS)})/[A-Za-z0-9_.-]+)"')
+KEEP = "public, max-age=31536000, immutable"
 # the installable-app files live at the site's root (a service worker controls only its own folder and below)
 ROOT_FILES = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "text/javascript; charset=utf-8"}
+
+_marks: dict = {}                      # file -> (modified, size, its mark)
+
+
+def content_mark(body: bytes) -> str:
+    """Ten characters that change whenever the content does."""
+    return hashlib.sha256(body).hexdigest()[:10]
+
+
+def page_html() -> str:
+    """index.html with every link to a file of the page marked with that file's content ("js/core.js?v=1f0c..."). A browser
+    keeps a marked file, which matters for the Sandbox (each tile loads the whole page), and an edited one has a new address,
+    so it shows on the next reload. The hosted build uses the same."""
+    def link(m: re.Match) -> str:
+        f = DASHBOARD / m[1]
+        try:
+            st = f.stat()
+            hit = _marks.get(f)
+            if not hit or hit[:2] != (st.st_mtime_ns, st.st_size):
+                hit = _marks[f] = (st.st_mtime_ns, st.st_size, content_mark(f.read_bytes()))
+        except OSError:                              # a link to a file that is not there stays as it is
+            return m[0]
+        return f'"{m[1]}?v={hit[2]}"'
+    return PAGE_LINK.sub(link, (DASHBOARD / "index.html").read_text(encoding="utf-8"))
 
 
 def collect_routes(components) -> dict:
@@ -130,10 +158,10 @@ def make_handler(components, beats: "Beats | None" = None):
             self._send(403, b'{"error": "INTRAQ answers only on this computer"}', "application/json")
             return False
 
-        def _send(self, code: int, body: bytes, ctype: str):
+        def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store"):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -144,16 +172,17 @@ def make_handler(components, beats: "Beats | None" = None):
                 return None
             u = urlparse(self.path)
             if u.path in ("/", "/index.html"):
-                f = DASHBOARD / "index.html"           # read on every request: edits show up on reload
-                if f.exists():
-                    return self._send(200, f.read_bytes(), "text/html; charset=utf-8")
+                if (DASHBOARD / "index.html").exists():         # read on every request: edits show up on reload
+                    return self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
             if u.path in ROOT_FILES:
                 return self._send(200, (DASHBOARD / u.path[1:]).read_bytes(), ROOT_FILES[u.path])
-            if u.path.startswith("/assets/"):
-                name = u.path[len("/assets/"):]
-                f = DASHBOARD / "assets" / name
+            folder, _, name = u.path[1:].partition("/")
+            if folder in PAGE_FOLDERS:
+                f = DASHBOARD / folder / name
                 if ASSET_NAME.match(name) and f.suffix in ASSET_TYPES and f.is_file():
-                    return self._send(200, f.read_bytes(), ASSET_TYPES[f.suffix])
+                    body = f.read_bytes()             # kept only when the address carries this very content's mark
+                    kept = parse_qs(u.query).get("v") == [content_mark(body)]
+                    return self._send(200, body, ASSET_TYPES[f.suffix], KEEP if kept else "no-store")
                 return self._send(404, b'{"error": "not found"}', "application/json")
             if u.path == "/api/heartbeat":           # the app window is open (gexpro/window.py)
                 beats.beat()

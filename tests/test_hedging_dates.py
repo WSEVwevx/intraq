@@ -10,6 +10,7 @@ from pathlib import Path
 
 from gexsys.component import hedging
 from gexsys import marketcal as mc
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,7 +50,7 @@ class Rules(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Line(unittest.TestCase):
     def test_the_next_four_from_today_with_today_marked(self):
-        js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         fn = re.search(r"\nfunction hedgeLine\(now\)\{\n.*?\n\}\n", js, re.S)
         esc = re.search(r"\nconst esc = [^\n]*", js)
         self.assertIsNotNone(fn, "hedgeLine moved: update this test")

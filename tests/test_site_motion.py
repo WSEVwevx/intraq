@@ -1,13 +1,14 @@
-"""The site's motion and loading system (dashboard/assets/terminal.css, app.js, index.html): one set of durations and
+"""The site's motion and loading system (dashboard/assets/terminal.css, dashboard/js, index.html): one set of durations and
 curves, no endless animation, a shape wherever something is loading, and failures that say what happens next."""
 import json
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 DASH = Path(__file__).resolve().parent.parent / "dashboard"
 CSS = (DASH / "assets" / "terminal.css").read_text(encoding="utf-8")
-JS = (DASH / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 HTML = (DASH / "index.html").read_text(encoding="utf-8")
 TICKER = "animation:mq var(--mq-dur,80s) linear infinite"      # the one exception: the scrolling ticker is content, not an effect
 
@@ -47,7 +48,7 @@ class TestMotionTokens(unittest.TestCase):
 class TestLoadingAndStates(unittest.TestCase):
     def test_loading_is_always_a_shape(self):
         # the word "Loading" survives only inside a skeleton (for screen readers); nothing shows it as plain text
-        for name, src in (("index.html", HTML), ("app.js", JS)):
+        for name, src in (("index.html", HTML), ("the page's code", JS)):
             for m in re.finditer(r"Loading", src):
                 before = src[max(0, m.start() - 60):m.start()]
                 self.assertRegex(before, r'class="skeleton[^"]*"[^>]*>$', f"{name}: plain loading text near ...{before[-40:]!r}")
@@ -245,7 +246,7 @@ class TestBiasPage(unittest.TestCase):
     def test_every_font_size_is_on_the_type_scale(self):
         """19 sizes (10 to 26 px, half-pixel steps) became 8 tokens in terminal.css; a raw px size is a new step."""
         import re
-        for name, src in (("terminal.css", CSS), ("app.js", JS), ("index.html", HTML)):
+        for name, src in (("terminal.css", CSS), ("the page's code", JS), ("index.html", HTML)):
             self.assertEqual(re.findall(r"font(?:-size)?: ?(?:[1-9]00 )?[0-9.]+px", src), [], name)
         self.assertEqual(len(set(re.findall(r"--fs-[a-z0-9]+:", CSS))), 8)
 

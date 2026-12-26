@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from gexpro import mathcheck as M, server
 from gexsys import marketcal
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -231,7 +232,7 @@ class Kept(unittest.TestCase):
 
 class Help(unittest.TestCase):
     def test_the_help_states_the_constants(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         h = js[js.index("  mathcheck: {title"):js.index("\n  health: {title")]
         words = {19: "Nineteen"}
         self.assertIn(words[len(M.CHECKS)] + " independent recounts", h)
@@ -288,7 +289,7 @@ class Page(unittest.TestCase):
     def test_the_card_is_local_only_and_sends_the_header(self):
         html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
         self.assertIn('id="mcCard" hidden', html)
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('$("mcCard").hidden = STATIC;', js)
         self.assertIn('headers: {"X-GEX-Action": "1"}', js)
         self.assertIn("if(STATIC) return;", js[js.index("async function loadMathCheck"):])

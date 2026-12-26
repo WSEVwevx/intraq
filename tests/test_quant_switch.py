@@ -5,9 +5,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ASSETS = Path(__file__).resolve().parents[1] / "dashboard" / "assets"
-JS = (ASSETS / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 FN = "async function loadQuant(){" + JS.split("async function loadQuant(){", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
 
 STUB = """

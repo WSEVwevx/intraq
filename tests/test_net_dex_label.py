@@ -3,9 +3,10 @@ $2,150B of it is matched SPX call/put pairs (box spreads) that the "dealers long
 as a full long delta. The number stays (the engine is unchanged); its label and help say what it is."""
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 LIB = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
 
 

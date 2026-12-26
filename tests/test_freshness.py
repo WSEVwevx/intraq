@@ -1,5 +1,5 @@
 """Age limits (gexsys/freshness.py): one table for the site's "behind" notes and the levels ledger, each limit above the
-cadence that feeds it (configs/free_*.json, the Tradier tier), and the page's helpers (dashboard/assets/app.js
+cadence that feeds it (configs/free_*.json, the Tradier tier), and the page's helpers (dashboard/js/clock.js
 stateAt / ageLimit / overAge / hmAsOf) run in node on a fixed calendar."""
 import json
 import re
@@ -12,9 +12,10 @@ from pathlib import Path
 from gexpro import health, ledger
 from gexsys import freshness
 from gexsys.providers import tradier
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 class Table(unittest.TestCase):

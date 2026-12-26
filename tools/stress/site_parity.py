@@ -4,7 +4,7 @@
 
 One build of the hosted site (the real `build-site` path, into a temporary folder), then the local app's endpoints
 are asked, on the same component objects (the same snapshot), for everything the page loads. Each pair is compared:
-the page's own map (dashboard/assets/app.js: API, pineUrl, hmUrl, the screener) says which file stands for which
+the page's own map (dashboard/js: API and pineUrl in core.js, hmUrl in heatmap.js, screener.js) says which file stands for which
 endpoint. JSON is compared value by value with only clock fields allowed to differ (now, fetched, fetched_at, built,
 generated, ok_at, age); the TradingView pastes are compared byte for byte.
 Tolerance (fixed before running): no difference other than those clock fields.

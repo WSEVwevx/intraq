@@ -12,6 +12,7 @@ from unittest import mock
 
 import gexpro
 from gexpro import about as A
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,7 @@ class Version(unittest.TestCase):
         self.assertEqual(A.label("1.2.3"), "1.2.3")
 
     def test_the_window_title_carries_version_and_market(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('document.title = `INTRAQ${about && about.label ? " " + about.label : ""} · ${market}`;', js)
 
 

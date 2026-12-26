@@ -6,9 +6,9 @@ early closes, copy errors and the proof link.
 """
 import re
 import unittest
-from pathlib import Path
+from gexpro.site import page_js
 
-JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 class Lean(unittest.TestCase):

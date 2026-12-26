@@ -8,9 +8,10 @@ from pathlib import Path
 
 from feeds import drivers as D
 from gexsys import pipeline
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 NUM = ('const num = (x, d=2) => x == null || !isFinite(x) ? "-" : Number(x).toLocaleString("en-US",'
        '{minimumFractionDigits:d,maximumFractionDigits:d}); const esc = x => String(x);')

@@ -1,4 +1,4 @@
-"""The Levels page's level map (dashboard/assets/app.js renderLevelMap): drawn to one scale, honest about what is off it.
+"""The Levels page's level map (dashboard/js/levels.js renderLevelMap): drawn to one scale, honest about what is off it.
 
 Runs the real function in node with a stand-in for the page, on the NQ numbers of 2026-11-19 22:45 ET (OCC backup)."""
 import json
@@ -7,9 +7,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 
 

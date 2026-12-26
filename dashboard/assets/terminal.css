@@ -154,7 +154,7 @@ a{color:var(--ink2)}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
 #trackView.nodata .card:not(.trk-hero){display:none}   /* the record did not load: the top card says why, once */
-/* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
+/* until the page's code has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
 .booting .area{visibility:hidden}
 /* the top bar's text arrives after the first paint: room for the usual widest clock and paste date, so nothing beside them moves */
 @media(min-width:1181px){.topbar .clock{min-width:272px}#copyAll{min-width:296px}.pagebar{min-height:50px}}
@@ -956,7 +956,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .side .notes-btn{margin-top:2px}
 .side .notes-btn[aria-pressed="true"]{color:var(--ink)}
 
-/* utilities for what app.js used to set inline (Phase 6): !important keeps the inline style's priority */
+/* utilities for what the page's code used to set inline (Phase 6): !important keeps the inline style's priority */
 .c-ink2{color:var(--ink2)!important}.c-warn{color:var(--warn)!important}.c-mp{color:var(--mp)!important}
 .f-ink2{fill:var(--ink2)!important}.f-ink3{fill:var(--ink3)!important}
 .ml-0{margin-left:0!important}.mt-0{margin-top:0!important}.mt-1{margin-top:var(--sp-1)!important}.mt-2{margin-top:var(--sp-2)!important}.mb-0{margin-bottom:0!important}.m-2{margin:var(--sp-2)!important}

@@ -10,6 +10,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
+from gexpro.site import page_js
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
@@ -470,7 +471,7 @@ class LogAndStudies(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_band_line_stripe_and_help(self):
-        js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("${ckBandLine(bands, r, k.sigma)}", js)
         self.assertIn("const bands = ckReplay == null ? ckBandsOf(k) : null;", js)     # never on a replayed time
         self.assertIn("class BandStripe", js)

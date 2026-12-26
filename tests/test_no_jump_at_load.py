@@ -2,7 +2,7 @@
 Each cause found is held here:
 1. cards remembered their heights by position, and the Levels order moved them after saving: the next load gave
    Level history the plan's 1,273 px. Heights are now keyed by each card's place in the page as written;
-2. the area painted before app.js reserved heights and set the order: it stays invisible until then;
+2. the area painted before the page's code reserved heights and set the order: it stays invisible until then;
 3. the backup banner and the headline grew after the data came: they keep their last height;
 4. the top bar's clock and paste date, and the market tabs, changed width once filled;
 5. the level history chart was an empty 150 px svg before its 230 px drawing.
@@ -14,9 +14,10 @@ Sweep of 7 Dec 2026 at 1366 px (Levels 0.60, Track record 0.48 on a click, Backt
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 

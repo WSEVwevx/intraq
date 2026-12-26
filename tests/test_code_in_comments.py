@@ -7,10 +7,11 @@ import re
 import tokenize
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ("gexsys", "gexpro", "trackrecord", "feeds", "briefings", "tools")
-# the 12 Dec 2026 line (app.js, renderCockpit): the two statements after the comment never ran
+# the 12 Dec 2026 line (renderCockpit): the two statements after the comment never ran
 BUG_12_DEC = ("    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null});   // the live "
               "price is not shown on a past time ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];\n")
 
@@ -107,8 +108,8 @@ class CodeInComments(unittest.TestCase):
 
     def test_the_scan_reads_every_comment(self):
         # the scanner walks strings, template literals with ${...} and regex literals; if it lost its place it would
-        # see far fewer comments (460 in app.js on 13 Dec 2026)
-        self.assertGreater(len(js_comments((ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8"))), 300)
+        # see far fewer comments (460 in the page's code on 13 Dec 2026)
+        self.assertGreater(len(js_comments(page_js())), 300)
         self.assertGreater(sum(len(py_trailing(f.read_text(encoding="utf-8"))) for f in python_files()), 500)
 
     def test_it_catches_the_12_dec_line(self):

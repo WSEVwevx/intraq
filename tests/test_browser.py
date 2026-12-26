@@ -1,7 +1,7 @@
 """The page in a real browser (the owner's plan of 22 Dec 2026, "a site that can't break quietly"): the app's own server,
 engine and page play a made-up day (gexpro/day_replay.py, tests/replay_fixture.py) and Chrome or Edge looks at the result.
 
-The other page tests read app.js as text, so a card could stay blank with every one of them green. Here a card that stops
+The other page tests read the page's code as text, so a card could stay blank with every one of them green. Here a card that stops
 drawing fails the run, and BrokenOnPurpose breaks cards to prove that these checks would notice."""
 import json
 import os
@@ -14,6 +14,7 @@ from pathlib import Path
 from tests import replay_fixture
 from tests.browser import Browser, find
 from tests.page_look import PAGES, WORDS, go, look, problems, shut_folds
+from gexpro.site import page_files
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
@@ -321,33 +322,38 @@ class BrokenOnPurpose(unittest.TestCase):
     def setUpClass(cls):
         cls.dash = DAY / "broken-dashboard"
         shutil.copytree(ROOT / "dashboard", cls.dash)
-        cls.js = (cls.dash / "assets" / "app.js").read_bytes().decode("utf-8")
         cls.server = replay_fixture.Server(DAY, "--dashboard", str(cls.dash))
         cls.addClassCleanup(cls.server.close)
         cls.server.next(replay_fixture.READY)
 
-    def broken(self, code: str) -> Browser:
-        (self.dash / "assets" / "app.js").write_bytes(code.encode("utf-8"))
+    def broken(self, name: str, code: str) -> Browser:
+        """The page with one of its files replaced, the others as they are."""
+        shutil.copytree(ROOT / "dashboard" / "js", self.dash / "js", dirs_exist_ok=True)
+        (self.dash / "js" / name).write_bytes(code.encode("utf-8"))
         BROWSER.size(1366)
         BROWSER.open(self.server.url)
         return BROWSER
 
-    def first_line(self, fn: str, code: str) -> str:
-        out, n = re.subn(rf"^((?:async )?function {fn}\([^\n]*?\)\{{)", lambda m: m.group(1) + code, self.js, count=1, flags=re.M)
-        self.assertEqual(n, 1, fn)
-        return out
+    def first_line(self, fn: str, code: str) -> tuple[str, str]:
+        """(the file that holds the function, its text with `code` put first in the function)."""
+        for f in page_files():
+            out, n = re.subn(rf"^((?:async )?function {fn}\([^\n]*?\)\{{)", lambda m: m.group(1) + code, f.read_text(encoding="utf-8"),
+                             count=1, flags=re.M)
+            if n:
+                return f.name, out
+        self.fail(f"no function {fn}")
 
     def test_a_card_that_quietly_draws_nothing_is_noticed(self):
         for fn, page, part in (("renderLevelMap", "levels", "levels.level-map is still loading"), ("renderMaxPain", "levels", "#maxpain is empty"),
                                ("renderExpiry", "levels", "#byExpiry is empty"), ("renderFlow", "quant", "quant.flow is still loading")):
             with self.subTest(fn):
-                b = self.broken(self.first_line(fn, " return;"))
+                b = self.broken(*self.first_line(fn, " return;"))
                 b.wait(STARTED)
                 got = problems(b, page, seconds=1.5)
                 self.assertTrue(any(part in x for x in got), got)
 
     def test_a_card_that_throws_is_noticed_and_recorded(self):
-        b = self.broken(self.first_line("renderLevelMap", " throw new Error('broken on purpose');"))
+        b = self.broken(*self.first_line("renderLevelMap", " throw new Error('broken on purpose');"))
         b.wait(STARTED)
         got = problems(b, "levels", seconds=1.5)
         self.assertTrue(got)
@@ -358,11 +364,11 @@ class BrokenOnPurpose(unittest.TestCase):
         self.assertIn("broken on purpose", row["error"])
 
     def test_a_blank_page_is_noticed_and_recorded(self):
-        b = self.broken("let let = 1;")                              # app.js does not even parse
+        b = self.broken("core.js", "let let = 1;")                   # the first file does not even parse
         self.assertTrue(problems(b, "levels", seconds=1.0))
         self.assertTrue(any("SyntaxError" in e for e in b.errors), b.errors)
         row = next(r for r in self.server.get("/api/sources")["sources"] if r["name"] == "Page errors (this PC)")
-        self.assertIn("app.js", row["detail"])
+        self.assertIn("core.js", row["detail"])
 
 
 class HandsOn(unittest.TestCase):

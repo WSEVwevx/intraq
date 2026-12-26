@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from gexsys import heatmap as H
+from gexpro.site import page_js
 
 UTC = timezone.utc
 T0 = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
@@ -131,7 +132,7 @@ class Build(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_the_tooltip_shows_the_source(self):
-        js = (Path(__file__).resolve().parents[1] / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn("const from = col.src ? ` · ${esc(col.src)}` : \"\";", js)
 
 

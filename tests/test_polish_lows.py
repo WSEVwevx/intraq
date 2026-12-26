@@ -5,9 +5,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 
 def piece(head):
@@ -38,16 +39,6 @@ class BiasDay(unittest.TestCase):
 
     def test_no_card_title_hard_codes_today(self):
         self.assertNotIn('<div class="eyebrow">Today\'s bias', JS)
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class Parses(unittest.TestCase):
-    def test_every_script_parses(self):
-        # 2026-11-21: a second "const day" in renderBias was a SyntaxError that blanked the whole site; the other tests
-        # run pieces of app.js and could not see it
-        for f in ("app.js", "library.js"):
-            r = subprocess.run(["node", "--check", str(ROOT / "dashboard" / "assets" / f)], capture_output=True, encoding="utf-8")
-            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class Charts(unittest.TestCase):

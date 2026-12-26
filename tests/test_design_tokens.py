@@ -3,6 +3,7 @@ import math
 import re
 import unittest
 from pathlib import Path
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
@@ -135,7 +136,7 @@ class DesignTokens(unittest.TestCase):
         self.assertIn(".posts{max-height:60vh}", phone)
 
     def test_level_history_date_labels_start_inside_the_chart(self):
-        js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('g += `<text x="${Math.max(cx, pl + 16)}" y="${H - 8}" text-anchor="middle"', js)
 
     def test_cards_have_no_border(self):

@@ -8,8 +8,9 @@ from briefings import morning, schedule as sch
 from briefings.component import BriefingsComponent
 from briefings.compose import compose
 from gexsys.marketcal import is_trading_day
+from gexpro.site import page_js
 
-JS = (__import__("pathlib").Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 
 NY = sch.NY
 SESSION = date(2026, 11, 16)                       # a Monday

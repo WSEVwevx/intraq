@@ -10,9 +10,10 @@ from pathlib import Path
 
 from gexsys import marketcal as mc
 from gexsys.component import _calendar
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+JS = page_js()
 U = timezone.utc
 NOW = datetime(2026, 11, 21, 4, 12, tzinfo=U)            # Fri 20 Nov, 23:12 ET: after the close, before a weekend
 

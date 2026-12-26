@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from gexsys import marketcal
+from gexpro.site import page_files, page_js
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,16 +38,16 @@ class NoTwentyFourHourText(unittest.TestCase):
                     self.assertNotRegex(l, r"%H:%M[^\"']*\} ET", f"{f.name}:{i}")
 
     def test_the_site(self):
-        js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertFalse("{...ET, hour12:false}" in js, "the top-bar clock is 24-hour")    # (an hour read as a number for logic may be)
         self.assertIn("${hm12(slot.slice(11))} ET", js)                    # the Copy for TradingView button
         self.assertIn("slotTxt(h.next_publish_et)", js)             # the Next paste chip
         self.assertIsNone(re.search(r"\(1[3-9]:[0-5]\d ET\)", js))
         # fixed times in the help and notes: 9:30 AM, never 09:30 (code that matches "09:30" keeps it, without " ET")
-        for f in ("assets/app.js", "assets/library.js", "index.html"):
-            text = "\n".join(l for l in (ROOT / "dashboard" / f).read_text(encoding="utf-8").splitlines()
+        for f in (*page_files(), ROOT / "dashboard/assets/library.js", ROOT / "dashboard/index.html"):
+            text = "\n".join(l for l in f.read_text(encoding="utf-8").splitlines()
                              if not l.lstrip().startswith("//"))                  # comments are for us, not traders
-            self.assertIsNone(re.search(r"\b\d{1,2}:[0-5]\d ET", text), f)      # 9:30 AM ET, never 09:30 ET or 9:30 ET
+            self.assertIsNone(re.search(r"\b\d{1,2}:[0-5]\d ET", text), f.name)      # 9:30 AM ET, never 09:30 ET or 9:30 ET
 
     def test_python_notes_have_no_fixed_24_hour_times(self):
         # string literals a trader can read (docstrings and comments are for us)

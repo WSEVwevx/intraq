@@ -19,6 +19,7 @@ from gexsys.pipeline import backup_trim, run_once
 from gexsys.providers.base import AuthError, ProviderUnavailable
 from gexsys.providers.occ import (OccProvider, curve_iv, daily_closes, parse_series, pick_close, vol_curve,
                                   vol_date)
+from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 11, 19, 22, 0, tzinfo=timezone.utc)          # Thursday 17:00 ET, after the close
@@ -449,14 +450,14 @@ class TestNeverPastedNorGraded(unittest.TestCase):
             self.assertEqual(pre_open(SimpleNamespace(workers={"NQ-OCC": w}), date(2026, 11, 20)), {"NQ": None})
 
     def test_the_site_names_the_source_quietly(self):
-        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        js = page_js()
         self.assertIn('"Estimate · OCC OI (end of day) + VIX-family vols"', js)      # the price's tag, not a banner (3 Dec 2026)
         self.assertIn('Options <b>${!s ? "no reading yet" : bk ? "last close OI" : rt ? (slow || down ? "not updating" : "real-time") : s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b>', js)
         self.assertIn(': s.backup ? "OCC open interest, one vol per expiry" : s.chain === "tradier" ?', js)   # after the occ+lse case
         self.assertNotIn('"on hold"', js)                                     # the estimate is pasted (2 Dec 2026)
         self.assertIn('Math.abs(x) < 0.5 * 10 ** -d ? ""', js)                 # no "-0.00 pts"
-        for f in ("dashboard/assets/app.js", "dashboard/assets/library.js"):
-            self.assertNotIn("cboe", (ROOT / f).read_text(encoding="utf-8").lower(), f)
+        self.assertNotIn("cboe", js.lower())
+        self.assertNotIn("cboe", (ROOT / "dashboard/assets/library.js").read_text(encoding="utf-8").lower())
 
 
 if __name__ == "__main__":
