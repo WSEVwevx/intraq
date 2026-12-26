@@ -84,32 +84,30 @@ function hmTimeOpts(){
     timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
 // cash opens (9:30 AM ET, a marker each day) and where a futures session's bars start: the first one after 18:00 ET or after an
-// hour's gap. days: the starts of a session itself. Any other start follows a hole in the source's bars, and holes has it as
-// [from, to]: on 24 Dec 2026, an early close, Yahoo gave no futures bar before 9:30 AM though they traded all night, and the chart
-// said nothing. A session's date is New York's six hours later, so its evening counts with its day; bar: seconds in a candle
-function hmSessions(times, bar = 60){
-  const opens = [], starts = [], days = [], holes = [], ses = t => etDay(new Date((t + 21600) * 1000));
+// hour's gap. days: only the starts with an 18:00 ET since the bar before; any other start follows a hole in the source's bars
+function hmSessions(times){
+  const opens = [], starts = [], days = [], ses = t => etDay(new Date((t + 21600) * 1000));      // the evening, from 6 PM ET, belongs to the next day's session
   times.forEach((t, i) => {
     const clock = t % 1800 ? "" : hmFmt.hm.format(new Date(t * 1000));          // New York is whole hours from UTC: 9:30 and 18:00 fall on a half-hour
     if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.month} ${q.day}`]); }
     if(i && clock !== "18:00" && t - times[i - 1] <= 3600) return;
     starts.push(i);
-    if(i && ses(t) === ses(times[i - 1])) return holes.push([times[i - 1] + bar, t]);
-    days.push(i);
-    const [h, m] = hmFmt.hm.format(new Date(t * 1000)).split(":").map(Number), late = (h * 60 + m + 360) % 1440 * 60;      // since the 18:00 reopen
-    if(i && late > 3600) holes.push([t - late, t]);
+    if(!i || ses(t) !== ses(times[i - 1])) days.push(i);
   });
-  return {opens, starts, days, holes};
+  return {opens, starts, days};
 }
-// "none Thu 12:00 AM to 9:30 AM": the newest hole of the last two sessions, for the chart's line of sources
+// "none Thu 12:00 AM to 9:30 AM": the newest stretch of the last two sessions that traded without a candle here (missing: gexsys/heatmap.py
+// holes), for the chart's line of sources
 function hmHoleTxt(h){
-  const d = h._days || [], since = d.length ? h._times[d[Math.max(0, d.length - 2)]] : 0, x = (h._holes || []).filter(x => x[1] >= since).pop();
-  return x ? `, none ${new Date(x[0] * 1000).toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(new Date(x[0] * 1000))} to ${hmFmt.hm12.format(new Date(x[1] * 1000))}` : "";
+  const d = h._days || [], since = d.length ? h._times[d[Math.max(0, d.length - 2)]] : 0, x = (h.missing || []).filter(x => x[1] >= since).pop();
+  if(!x) return "";
+  const [a, b] = x.map(t => new Date(t * 1000)), wd = t => t.toLocaleDateString("en-US", {...ET, weekday: "short"});
+  return `, none ${wd(a)} ${hmFmt.hm12.format(a)} to ${wd(a) === wd(b) ? "" : wd(b) + " "}${hmFmt.hm12.format(b)}`;
 }
-// the VWAP's name on the price axis: with its start when the session's first bars are missing, since it is not the session's then
+// the VWAP's name on the price axis: with its start when it begins after such a stretch, since it is not the session's then
 function hmVwName(h){
   const t = h._starts && h._starts.length ? h._times[h._starts[h._starts.length - 1]] : null;
-  return "VWAP" + ((h._holes || []).some(x => x[1] === t) ? ` from ${hmFmt.hm12.format(new Date(t * 1000))}` : "");
+  return "VWAP" + ((h.missing || []).some(x => x[1] === t) ? ` from ${hmFmt.hm12.format(new Date(t * 1000))}` : "");
 }
 // one column per candle: snapshots that fall in the same bar are averaged band by band (several 2 px
 // slivers drawn on top of each other stacked their colour into stripes)
@@ -368,8 +366,8 @@ function hmPrep(hm){
   hm._gaps = hmGaps(hm._times, hm._cols);
   hm._held = hmHeld(hm._times, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
-  const ses = hmSessions(hm._times, (parseInt(tf, 10) || 1) * 60);
-  hm._opens = ses.opens; hm._starts = ses.starts; hm._days = ses.days; hm._holes = ses.holes;
+  const ses = hmSessions(hm._times);
+  hm._opens = ses.opens; hm._starts = ses.starts; hm._days = ses.days;
   hm._profile = [...hm.columns].reverse().find(c => !c.rel) || null;
   // today's key levels from the latest calculation: the first expiry's C / P / Ab (index + ETF, as the indicator ranks them) and its flip
   const wk = data && data.workers.find(x => x.market === market && x.result), nr = wk && ((wk.result.summary.extras || {}).nearest || {});
