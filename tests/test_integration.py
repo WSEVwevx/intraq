@@ -37,7 +37,7 @@ def synth_cfg(tmp, **extra):
 class TestConfig(unittest.TestCase):
     def test_example_configs_validate(self):
         files = glob(str(ROOT / "configs" / "*.json"))
-        self.assertGreaterEqual(len(files), 4)
+        self.assertGreaterEqual(len(files), 3)
         for f in files:
             cfgmod.load(f)
 

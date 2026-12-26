@@ -36,10 +36,39 @@ class PageError(AssertionError):
     pass
 
 
+def leash(proc: subprocess.Popen) -> None:
+    """Windows ends the browser when this process ends, however it ends: both hang on a job that lives as long as this process. A
+    run that was cut off used to leave its browser behind: on 26 Dec 2026 eight of them held 20 GB of this PC's memory. Started
+    asleep, so that every process it starts is in the job too. (GitHub throws its whole runner away.)"""
+    import ctypes as C
+    from ctypes import wintypes as W
+
+    class Basic(C.Structure):
+        _fields_ = [("times", C.c_int64 * 2), ("flags", W.DWORD), ("working_set", C.c_size_t * 2), ("processes", W.DWORD),
+                    ("affinity", C.c_size_t), ("classes", W.DWORD * 2)]
+
+    class Extended(C.Structure):
+        _fields_ = [("basic", Basic), ("io", C.c_uint64 * 6), ("memory", C.c_size_t * 4)]
+    k, nt, limits = C.WinDLL("kernel32", use_last_error=True), C.WinDLL("ntdll"), Extended()
+    k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = W.HANDLE, [C.c_void_p, W.LPCWSTR]
+    k.SetInformationJobObject.argtypes = [W.HANDLE, C.c_int, C.c_void_p, W.DWORD]
+    k.AssignProcessToJobObject.argtypes, nt.NtResumeProcess.argtypes = [W.HANDLE, W.HANDLE], [W.HANDLE]
+    limits.basic.flags, h = 0x2000, W.HANDLE(int(proc._handle))                 # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    job = k.CreateJobObjectW(None, None)                                        # never closed here: its end is the point
+    ok = job and k.SetInformationJobObject(job, 9, C.byref(limits), C.sizeof(limits)) and k.AssignProcessToJobObject(job, h)
+    error = C.get_last_error()
+    nt.NtResumeProcess(h)
+    if not ok:
+        raise OSError(f"the test browser is not on its leash: Windows error {error}")
+
+
 class Browser:
     """One page of its own browser, with its own empty profile. `errors` collects every uncaught script error."""
 
     def __init__(self, exe: str, width: int = 1366, height: int = 900):
+        for old in Path(tempfile.gettempdir()).glob("intraq-browser-*"):         # profiles of runs that were cut off
+            if time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
         self.dir = tempfile.TemporaryDirectory(prefix="intraq-browser-", ignore_cleanup_errors=True)
         args = [exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.dir.name}", "--no-first-run",
                 "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--disable-sync",
@@ -47,8 +76,10 @@ class Browser:
                 f"--window-size={width},{height}", "about:blank"]
         if os.name != "nt":
             args[1:1] = ["--no-sandbox", "--disable-dev-shm-usage"]        # a runner's container
-        self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
+        self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=4 if os.name == "nt" else 0)
+        try:                                                                    # 4: asleep until it is on the leash
+            if os.name == "nt":
+                leash(self.proc)
             port = self._port()
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=10) as r:
                 target = next(t for t in json.loads(r.read()) if t["type"] == "page")
