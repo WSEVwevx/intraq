@@ -56,12 +56,12 @@ const hmFmt = {
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
 // a column's price k (index points) in futures with the mapping saved with its snapshot (gexsys/heatmap.py: f, o), never
-// a later ratio; a column saved before that carries none and takes the file's (factor, offset). The heat image's bands
-// (25-40 points) and the hover's band lookup keep the file's factor: the gap stays under one band
+// a later ratio; a column saved before that carries none and takes the file's (factor, offset)
+const colMap = (c, factor, offset) => c.f != null ? [c.f, c.o || 0] : [factor, offset || 0];
 function colFut(c, k, factor, offset){
   const v = c && c[k];
   if(v == null) return null;
-  const f = c.f != null ? c.f : factor, o = c.f != null ? c.o || 0 : offset;
+  const [f, o] = colMap(c, factor, offset);
   return Math.round((v * f + o) * 4) / 4;
 }
 // a wall's path, one [from bar, to bar, futures price, strike] per column: steadied in index points, so one strike stays
@@ -115,31 +115,64 @@ function hmPerBar(cols, times){
   const out = [];
   for(const c of cols){
     const bar = hmSnap(times, c.t), prev = out[out.length - 1];
-    if(prev && prev._bar === bar && !!prev.rel === !!c.rel && prev.w === c.w && prev.base === c.base && prev.v.length === c.v.length){
-      prev._n++; prev.v = prev.v.map((v, b) => v + (c.v[b] - v) / prev._n);   // running mean
+    if(prev && prev._bar === bar && !!prev.rel === !!c.rel && !prev.k === !c.k && prev.w === c.w && prev.base === c.base && prev.v.length === c.v.length){
+      prev._of.push(c); prev.v = prev.v.map((v, b) => v + (c.v[b] - v) / prev._of.length);   // running mean
       Object.assign(prev, {zg: c.zg, cw: c.cw, pw: c.pw, t: c.t});
-    } else out.push({...c, v: c.v.slice(), _bar: bar, _n: 1});
+    } else out.push({...c, v: c.v.slice(), _bar: bar, _of: [c]});
   }
   return out;
 }
 // each band averaged with the same price band in the snapshots around it (same kind only), so
 // back-to-back snapshots that differ slightly don't paint as stripes; the tooltip keeps the raw values
+const hmAlike = (c, o) => !!o.rel === !!c.rel && !o.k === !c.k && o.w === c.w;
 function hmSmooth(cols, k = 3){
   return cols.map((c, i) => {
     const sum = new Map(), n = [];
     for(let j = Math.max(0, i - k); j <= Math.min(cols.length - 1, i + k); j++){
       const o = cols[j];
-      if(!!o.rel !== !!c.rel || o.w !== c.w) continue;
+      if(!hmAlike(c, o)) continue;
       n.push(j);
       o.v.forEach((v, b) => { const key = Math.round((o.base + b * o.w) * 100); sum.set(key, (sum.get(key) || 0) + v); });
     }
     return {...c, v: c.v.map((_, b) => (sum.get(Math.round((c.base + b * c.w) * 100)) || 0) / n.length)};
   });
 }
-// the heat as one image over the whole chart: a pixel per candle across, and 4 per price band down (top = highest).
-// Each candle shows the latest snapshot at or before it. A band's middle rows keep its own value and only its edge
-// rows blend a quarter of the neighbouring band, so bands stay crisp with soft edges when the image is stretched
-const HM_ROWS = 4, HM_FLOOR = 0.18;
+// the same for single strikes: the mean of several snapshots, strike by strike (one a snapshot leaves out counts 0 there)
+function hmMean(cols){
+  const sum = new Map();
+  for(const c of cols) c.k.forEach((k, i) => sum.set(k, (sum.get(k) || 0) + c.g[i]));
+  const k = [...sum.keys()].sort((a, b) => a - b);
+  return {k, g: k.map(x => sum.get(x) / cols.length)};
+}
+// each column's strikes as they are drawn (null: it was saved with bands only): its own bar's mean, then with the bars around it.
+// Only where the heat is painted: the Cockpit draws none
+function hmStrikes(cols, k){
+  const bar = cols.map(c => c.k ? hmMean(c._of) : null);
+  return cols.map((c, i) => c.k ? hmMean(bar.slice(Math.max(0, i - k), i + k + 1).filter((_, j) => hmAlike(c, cols[Math.max(0, i - k) + j]))) : null);
+}
+// how strongly a strike is painted, 0 to 1: its net gamma as a share of the strongest one's AT THAT MOMENT. One scale for all days
+// painted everything over one amount the same full blue; on 24 Dec 2026, a quiet half day with options expiring at 1 PM ET, that was
+// every strike near the price: one block. Under 12% nothing is painted
+const HM_FLOOR = 0.12, HM_LINE = 1.6;      // a thin line needs more ink than a row 40 points high to look as bright
+const hmShare = (x, top) => { const s = Math.min(1, Math.abs(x) / top); return s <= HM_FLOOR ? 0 : ((s - HM_FLOOR) / (1 - HM_FLOOR)) ** 1.2; };
+// the row of the heat image of one snapshot: signed strengths from the top price `hi` down, `px` futures points each. A strike is a line a
+// quarter of a band high (10 points on NQ, 2.5 on ES) at its own price; a band is as high as it is, fading at its edges, so
+// two strong ones side by side stay two. Each with the mapping saved with its snapshot, as the walls' lines are
+function hmRow(c, strikes, row, hi, px, factor, offset){
+  const [f, o] = colMap(c, factor, offset), list = strikes ? strikes.g : c.v, top = Math.max(1e-9, ...list.map(Math.abs));
+  row.fill(0);
+  if(strikes) strikes.k.forEach((k, i) => {
+    const s = hmShare(strikes.g[i], top); if(!s) return;
+    const half = c.w * f / 8, at = (hi - (k * f + o)) / px, from = Math.max(0, Math.round(at - half / px)), to = Math.min(row.length, Math.round(at + half / px));
+    for(let r = from; r < to; r++){ const v = r === from || r === to - 1 ? .6 * s : s; if(v > Math.abs(row[r])) row[r] = strikes.g[i] < 0 ? -v : v; }
+  });
+  else for(let r = 0; r < row.length; r++){
+    const at = ((hi - (r + .5) * px - o) / f - c.base) / c.w, b = Math.round(at), v = c.v[b]; if(v == null) continue;
+    const d = Math.abs(at - b);
+    row[r] = Math.sign(v) * hmShare(v, top) * (d > .2 ? 1 - .8 * ((d - .2) / .3) : 1);
+  }
+  return row;
+}
 // a candle more than 90 minutes after the newest saved snapshot has no GEX: it gets the hatched "no saved GEX" ground
 // instead of an old snapshot's colour (the hosted build runs every few minutes while futures trade, hourly when closed)
 const HM_GAP_S = 5400;
@@ -184,34 +217,31 @@ function hmVwap(candles, starts){
   });
   return out;
 }
+// the heat as one image over the whole chart: a pixel per candle across and 16 per band down. Each candle shows the latest snapshot
+// at or before it
 function hmAtlas(hm, pos, neg, maxA){
   const C = hm._cols, times = hm._times, N = times.length;
   if(!C.length || !N) return null;
-  const ws = {}; C.forEach(c => ws[c.w] = (ws[c.w] || 0) + 1);
-  const w = Number(Object.keys(ws).sort((a, b) => ws[b] - ws[a])[0]);        // the usual band width
-  const lo = Math.min(...C.map(c => c.base)), hi = Math.max(...C.map(c => c.base + (c.v.length - 1) * c.w));
-  const B = Math.min(500, Math.round((hi - lo) / w) + 1), H = B * HM_ROWS;
+  const ws = {}; C.forEach(c => { const w = c.w * colMap(c, hm.factor, hm.offset)[0]; ws[w] = (ws[w] || 0) + 1; });
+  const px = Number(Object.keys(ws).sort((a, b) => ws[b] - ws[a])[0]) / 16;        // the usual band, in futures points
+  const edge = (c, b) => { const [f, o] = colMap(c, hm.factor, hm.offset); return (c.base + b * c.w) * f + o; };
+  const hi = Math.max(...C.map(c => edge(c, c.v.length - .5))), H = Math.min(4000, Math.ceil((hi - Math.min(...C.map(c => edge(c, -.5)))) / px));
   const cv = document.createElement("canvas"); cv.width = N; cv.height = H;
-  const g = cv.getContext("2d"), img = g.createImageData(N, H), d = img.data;
-  const band = new Float64Array(B + 2);                    // this candle's values per band, with an empty band each side
+  const g = cv.getContext("2d"), img = g.createImageData(N, H), d = img.data, row = new Float32Array(H), strikes = hmStrikes(C, hm._near);
   let ci = -1, done = -1;
   for(let k = 0; k < N; k++){
     while(ci + 1 < C.length && (C[ci + 1]._bar == null || C[ci + 1]._bar <= times[k])) ci++;
     if(ci < 0) continue;                                   // before the first snapshot: no heat
-    const c = C[ci], scale = c.rel ? 99 : hm._scale;
-    if(times[k] - c.t > HM_GAP_S) continue;                // no saved GEX this late: the hatched ground, not old colour
-    if(done !== ci){ for(let b = 0; b < B; b++) band[b + 1] = c.v[Math.round((hi - b * w - c.base) / c.w)] || 0; done = ci; }
+    if(times[k] - C[ci].t > HM_GAP_S) continue;            // no saved GEX this late: the hatched ground, not old colour
+    if(done !== ci){ hmRow(C[ci], strikes[ci], row, hi, px, hm.factor, hm.offset); done = ci; }
     for(let r = 0; r < H; r++){
-      const b = Math.floor(r / HM_ROWS) + 1, sub = r % HM_ROWS;
-      const v = sub === 0 ? .75 * band[b] + .25 * band[b - 1] : sub === HM_ROWS - 1 ? .75 * band[b] + .25 * band[b + 1] : band[b];
-      const a0 = Math.min(1, Math.abs(v) / scale);
-      if(a0 < HM_FLOOR) continue;                          // noise floor: only bands with real gamma get colour
-      const a = Math.pow((a0 - HM_FLOOR) / (1 - HM_FLOOR), 0.8) * maxA, rgb = v > 0 ? pos : neg, q = (r * N + k) * 4;
-      d[q] = rgb[0]; d[q + 1] = rgb[1]; d[q + 2] = rgb[2]; d[q + 3] = Math.round(a * 255);
+      const v = row[r]; if(!v) continue;
+      const rgb = v > 0 ? pos : neg, q = (r * N + k) * 4;
+      d[q] = rgb[0]; d[q + 1] = rgb[1]; d[q + 2] = rgb[2]; d[q + 3] = Math.round(Math.min(1, Math.abs(v) * maxA * (strikes[ci] ? HM_LINE : 1)) * 255);
     }
   }
   g.putImageData(img, 0, 0);
-  return {cv, lo: hi - (B - 1) * w, hi, w, N, H};            // lo as drawn (the band count is capped)
+  return {cv, hi, lo: hi - H * px, N, H};                    // its top and bottom price
 }
 // bar time at or before t (columns snap to the candle they fall in)
 function hmSnap(times, t){ let lo = 0, hi = times.length - 1; if(hi < 0 || t < times[0]) return null; while(lo < hi){ const m = (lo + hi + 1) >> 1; times[m] <= t ? lo = m : hi = m - 1; } return times[lo]; }
@@ -239,7 +269,7 @@ class HeatPrimitive {
         // first and last bar centres (the library returns 0 for half-bar positions), widened by half a bar
         const x0 = ts.logicalToCoordinate(0), xn = ts.logicalToCoordinate(A.N - 1), half = A.N > 1 ? (xn - x0) / (A.N - 1) / 2 : bar / 2;
         const xa = x0 == null ? null : x0 - half, xb = xn == null ? null : xn + half;
-        const ya = this.series.priceToCoordinate((A.hi + A.w / 2) * fac + off), yb = this.series.priceToCoordinate((A.lo - A.w / 2) * fac + off);
+        const ya = this.series.priceToCoordinate(A.hi), yb = this.series.priceToCoordinate(A.lo);
         if(xa != null && xb != null && ya != null && yb != null){
           ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
           ctx.drawImage(A.cv, 0, 0, A.N, A.H, xa * hr, ya * vr, (xb - xa) * hr, (yb - ya) * vr);
@@ -259,10 +289,10 @@ class HeatPrimitive {
             if(txt){
               ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`; ctx.fillText(txt, ga + 8 * hr, Hb - 10 * vr); ctx.fillStyle = ctx.createPattern(pc, "repeat"); }
           }
-          // the runs held from the close: a label at their start, where the gap label goes
+          // the runs held from the close: a label at their start, where the gap label goes (right of the chart library's mark in the corner)
           ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`;
           for(const [k0, k1, mv] of hm._held){
-            const ga = (x0 + (xn - x0) * k0 / Math.max(1, A.N - 1) - half) * hr, gb = (x0 + (xn - x0) * k1 / Math.max(1, A.N - 1) + half) * hr;
+            const ga = Math.max(44 * hr, (x0 + (xn - x0) * k0 / Math.max(1, A.N - 1) - half) * hr), gb = (x0 + (xn - x0) * k1 / Math.max(1, A.N - 1) + half) * hr;
             const fit = (mv ? ["options closed: the close's chain at the futures' price", "options closed", "closed"]
                             : ["held from the close: these options were not trading", "held from the close", "held"])
               .find(s => gb - ga > ctx.measureText(s).width + 16 * hr);
@@ -291,11 +321,13 @@ class HeatPrimitive {
       // the latest GEX profile and today's key levels, in the space right of the last candle
       const px0 = lastX == null ? null : lastX + bar * 2, pw = px0 == null ? 0 : W / hr - px0 - 6;
       if(hm._profile && pw >= 50){
-        const P = hm._profile, mx = Math.max(1e-9, ...P.v.map(Math.abs)), len = pw * .5, lab = Math.round(fs + 5 * vr);   // no bar behind the label on top
+        // a bar a strike (a tenth of a band to each side), or a bar a band where the snapshot has only those
+        const P = hm._profile, [pf, po] = colMap(P, fac, off), bars = P.k ? P.k.map((k, i) => [k, P.g[i]]) : P.v.map((v, j) => [P.base + j * P.w, v]), side = P.w * pf * (P.k ? .1 : .4);
+        const mx = Math.max(1e-9, ...bars.map(b => Math.abs(b[1]))), len = pw * .5, lab = Math.round(fs + 5 * vr);   // no bar behind the label on top
         ctx.globalAlpha = .9;
-        P.v.forEach((v, j) => {
+        bars.forEach(([at, v]) => {
           if(!v) return;
-          const p = (P.base + j * P.w) * fac + off, ya = this.series.priceToCoordinate(p + P.w * fac * .4), yb = this.series.priceToCoordinate(p - P.w * fac * .4);
+          const p = at * pf + po, ya = this.series.priceToCoordinate(p + side), yb = this.series.priceToCoordinate(p - side);
           if(ya == null || yb == null) return;
           const rgb = v > 0 ? pos : neg;
           ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},.75)`;
@@ -359,10 +391,9 @@ function hmColors(){
 // read by every chart that draws it
 function hmPrep(hm){
   hm._times = hm.candles.map(c => c[0]);
-  const vals = hm.columns.filter(c => !c.rel).flatMap(c => c.v.map(Math.abs)).filter(v => v > 0).sort((a, b) => a - b);
-  hm._scale = vals.length ? vals[Math.floor(vals.length * 0.97)] || 1 : 1;
   const tf = hm.tf || hmTf;                               // the data's own timeframe (the Cockpit draws 1m)
-  hm._cols = hmSmooth(hmPerBar(hm.columns, hm._times), tf === "1m" ? 3 : tf === "5m" ? 2 : 1);
+  hm._near = tf === "1m" ? 3 : tf === "5m" ? 2 : 1;        // bars to each side a column is averaged with
+  hm._cols = hmSmooth(hmPerBar(hm.columns, hm._times), hm._near);
   hm._gaps = hmGaps(hm._times, hm._cols);
   hm._held = hmHeld(hm._times, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
@@ -503,14 +534,19 @@ function heatChart(el, tip, msg, cfg){
     if(p.time - col.t > HM_GAP_S){
       tip.innerHTML = `<b>${num(price, 2)}</b> · no GEX saved for this time<br><span class="c-ink3">the newest saved snapshot is ${esc(new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET</span>`;
       tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60)); return; }
-    const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
+    // the strike nearest the pointer that holds real gamma, or the band under it where the snapshot has only those
+    const [cf, co] = colMap(col, hm.factor, hm.offset), at = (price - co) / cf;
+    const j = col.k ? col.k.reduce((best, k, i) => Math.abs(k - at) < Math.abs(col.k[best] - at) ? i : best, 0) : Math.round((at - col.base) / col.w), v = (col.g || col.v)[j];
+    const share = v == null ? 0 : Math.abs(v) / Math.max(1e-9, ...(col.g || col.v).map(Math.abs));
+    const where = col.k ? ` at ${num(colFut({...col, s: col.k[j]}, "s", hm.factor, hm.offset), 2)} (strike ${num(col.k[j], 0)})` : "";
+    const than = col.rel || v == null ? "" : share === 1 ? ", the strongest then" : `, ${share < .01 ? "under 1" : num(share * 100, 0)}% of the strongest then`;
     const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
     const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
     const held = !col.held ? "" : col.moved
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options were not trading, so the levels stood still until they reopened</span>`;
     const est = p.time > hm._times[hm._times.length - 1] ? `<br><span class="c-ink3">an estimated candle: the free ones have not come this far yet</span>` : "";
-    tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
+    tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX${where} <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%${col.k ? "" : ` in this ${num(col.w, 0)}-point row`}${than}`}`
       + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
     tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
@@ -536,7 +572,8 @@ function renderHeatmap(){
   const rel = hm.columns.filter(c => c.rel).length;
   $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
-  $("hmScale").innerHTML = `<i class="hm-ramp"></i>brightest ≈ ±${money(hm._scale * 1e6).replace(/^[+-]/, "")} of gamma per 1% move`;
+  const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
+  $("hmScale").innerHTML = `<i class="hm-ramp"></i>brightest: the strongest price of that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;
   HMC.update();
 }
 // both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque

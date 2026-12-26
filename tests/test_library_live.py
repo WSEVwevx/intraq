@@ -31,7 +31,8 @@ HEAT = {"factor": 1.0, "offset": 100.0, "candles": [[1000 + 300 * i, 0, 201.0, 1
 class Live(unittest.TestCase):
     def fig(self, lesson, worker=WORKER, macro=None, heat=None):
         block = "const LIVE = " + JS.split("const LIVE = ", 1)[1].split("\nlet libHeat", 1)[0]
-        body = STUBS + block + f"\nconsole.log(JSON.stringify(LIVE[{json.dumps(lesson)}]({json.dumps(worker)}, {json.dumps(macro)}, {json.dumps(heat)})))"
+        paint = "".join(s + JS.split(s, 1)[1].split("\n", 1)[0] + "\n" for s in ("const HM_FLOOR = ", "const hmShare = "))
+        body = STUBS + paint + block + f"\nconsole.log(JSON.stringify(LIVE[{json.dumps(lesson)}]({json.dumps(worker)}, {json.dumps(macro)}, {json.dumps(heat)})))"
         return json.loads(subprocess.run(["node"], input=body, capture_output=True, encoding="utf-8", check=True).stdout)
 
     def test_six_lessons_that_exist(self):
@@ -71,11 +72,15 @@ class Live(unittest.TestCase):
         self.assertEqual(self.fig("term-structure", macro={"vix": {"curve": None, "error": "HTTP 500"}}), {"why": "HTTP 500"})
         self.assertEqual(self.fig("term-structure"), {"why": "reading the VIX indexes"})
 
-    def test_heatmap_bands_are_centred_on_their_price(self):
+    def test_the_heatmap_figure_puts_rows_and_strikes_at_their_price(self):
         f = self.fig("heatmap", heat=HEAT)
         self.assertIn("The last 8 snapshots around price 200.00", f["text"])
-        # price 200 +- 1.6 (0.8%) over 130 px from y 10: the 199 band is 198.5 to 199.5 (y 95.3), the 200 band 199.5 to 200.5 (y 54.7)
-        self.assertEqual((f["svg"].count('y="95.3"'), f["svg"].count('y="54.7"')), (8, 8))
+        # price 200 +- 1.6 (0.8%) over 130 px from y 10: the 199 row is drawn from 198.6 to 199.4 (top y 99.4), the 200 row from 199.6 to
+        # 200.4 (y 58.8); the row that holds nothing is not drawn
+        self.assertEqual((f["svg"].count('y="99.4"'), f["svg"].count('y="58.8"'), f["svg"].count("<rect")), (8, 8, 16))
+        # single strikes: 99.5 and 100.25 (futures 199.5 and 200.25), an eighth of a row to each side: tops at 199.625 and 200.375
+        s = self.fig("heatmap", heat=dict(HEAT, columns=[dict(c, k=[99.5, 100.25], g=[-3.0, 6.0]) for c in HEAT["columns"]]))
+        self.assertEqual((s["svg"].count('y="90.2"'), s["svg"].count('y="59.8"'), s["svg"].count("<rect")), (8, 8, 16))
         self.assertEqual(self.fig("heatmap", heat=dict(HEAT, columns=HEAT["columns"][:3]))["why"], "fewer than 6 snapshots are saved for this chart")
 
     def test_the_heatmap_read(self):

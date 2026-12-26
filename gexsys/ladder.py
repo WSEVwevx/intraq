@@ -128,21 +128,28 @@ def _flow(f: list) -> dict:
 
 
 HEAT_WINDOW = 0.04            # the heatmap keeps price +/- 4% per snapshot
+HEAT_SHARE = 0.02             # a strike with less than this share of the largest one's net is left out: it would not show
 
 
 def heat_profile(res) -> Optional[dict]:
-    """Net GEX by price band for the heatmap, saved with every snapshot so history can be drawn later.
+    """Net GEX by price for the heatmap, saved with every snapshot so history can be drawn later: index points, $M per 1%.
 
-    {"base": first band centre, "w": band width, "v": [net $M per band, ...]} in index points; the bands are
-    the same as the live table's rows (40 points on NDX, 10 on SPX)."""
+    {"base": first band centre, "w": band width, "v": [net per band, ...]}: the live table's rows (40 points on NDX, 10
+    on SPX), for whatever adds up a range of prices. {"k": [strike, ...], "g": [net, ...]}: the strikes one by one,
+    lowest first, which is what the heatmap draws. Saved since 26 Dec 2026: a 40-point row holds up to four strikes, and
+    on 24 Dec those around the price ran together into one block."""
     s = res.spot
     if not res.by_strike or not s or not math.isfinite(s):
         return None
     w = band_width(s)
     lo, hi = math.floor(s * (1 - HEAT_WINDOW) / w), math.ceil(s * (1 + HEAT_WINDOW) / w)
-    v = [0.0] * (hi - lo + 1)
+    v, one = [0.0] * (hi - lo + 1), {}
     for k, d in res.by_strike.items():
         i = round(k / w) - lo
         if 0 <= i < len(v):
             v[i] += d["net"]
-    return {"base": lo * w, "w": w, "v": [round(x / 1e6, 1) for x in v]}
+            one[k] = d["net"]
+    least = HEAT_SHARE * max(map(abs, one.values()), default=0.0)
+    kept = sorted(k for k, x in one.items() if x and abs(x) >= least)
+    return {"base": lo * w, "w": w, "v": [round(x / 1e6, 1) for x in v],
+            "k": [int(k) if float(k).is_integer() else round(k, 2) for k in kept], "g": [round(one[k] / 1e6, 1) for k in kept]}

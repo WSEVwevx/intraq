@@ -165,12 +165,15 @@ const LIVE = (() => {
     if(C.length < 6 || !K.length) return {why: "fewer than 6 snapshots are saved for this chart"};
     const f = c => c.f != null ? [c.f, c.o || 0] : [h.factor, h.offset || 0], bars = K.filter(k => k[0] >= C[0].t), last = (bars.length ? bars : K).slice(-1)[0][4];
     const span = Math.max(last * .008, ...bars.map(k => Math.max(k[2] - last, last - k[3]) * 1.3)), lo = last - span, hi = last + span, y = p => 10 + 130 * (1 - (p - lo) / (2 * span)), cw = (W - 80) / C.length;
-    // every band at its own two price edges (base is the first band's centre, gexsys/ladder.py), with the mapping saved with its snapshot
-    const cell = C.flatMap((c, i) => { const [a, o] = f(c); return c.v.map((g, j) => [i, g, Math.max(lo, (c.base + (j - .5) * c.w) * a + o), Math.min(hi, (c.base + (j + .5) * c.w) * a + o)]).filter(q => q[1] && q[3] > q[2]); });
-    const mx = Math.max(...cell.map(q => Math.abs(q[1]))) || 1, x = t => { const i = C.findIndex(c => c.t > t), at = i < 0 ? C.length : i < 1 ? 0 : i - 1 + (t - C[i - 1].t) / (C[i].t - C[i - 1].t); return 10 + at * cw; };
-    return {at: new Date(C[C.length - 1].t * 1000).toISOString(), svg: box(160, `Dealer gamma by price and time, last ${C.length} snapshots`, cell.map(([i, g, p0, p1]) => `<rect x="${(10 + i * cw).toFixed(1)}" y="${y(p1).toFixed(1)}" width="${(cw + .3).toFixed(1)}" height="${(y(p0) - y(p1) + .3).toFixed(1)}" fill="var(--${g > 0 ? "pos" : "neg"})" opacity="${(.06 + .8 * Math.sqrt(Math.abs(g) / mx)).toFixed(2)}"/>`).join("")
+    // each strike as a line, or each row as high as it is where a snapshot has only those (base is the first row's centre, gexsys/ladder.py),
+    // with the mapping saved with its snapshot; as strong as the Heatmap page paints it
+    const parts = c => c.k ? c.k.map((k, j) => [k, c.g[j], .125]) : c.v.map((g, j) => [c.base + j * c.w, g, .4]);
+    const cell = C.flatMap((c, i) => { const [a, o] = f(c), L = parts(c), top = Math.max(1e-9, ...L.map(q => Math.abs(q[1])));
+      return L.map(([k, g, s]) => [i, g, Math.max(lo, (k - s * c.w) * a + o), Math.min(hi, (k + s * c.w) * a + o), hmShare(g, top)]).filter(q => q[4] && q[3] > q[2]); });
+    const x = t => { const i = C.findIndex(c => c.t > t), at = i < 0 ? C.length : i < 1 ? 0 : i - 1 + (t - C[i - 1].t) / (C[i].t - C[i - 1].t); return 10 + at * cw; };
+    return {at: new Date(C[C.length - 1].t * 1000).toISOString(), svg: box(160, `Dealer gamma by price and time, last ${C.length} snapshots`, cell.map(([i, g, p0, p1, s]) => `<rect x="${(10 + i * cw).toFixed(1)}" y="${y(p1).toFixed(1)}" width="${(cw + .3).toFixed(1)}" height="${(y(p0) - y(p1) + .3).toFixed(1)}" fill="var(--${g > 0 ? "pos" : "neg"})" opacity="${(.9 * s).toFixed(2)}"/>`).join("")
         + `<polyline fill="none" stroke="var(--ink)" stroke-width="1.8" points="${bars.map(k => `${x(k[0]).toFixed(1)},${y(k[4]).toFixed(1)}`).join(" ")}"/>` + T(W - 64, y(last) + 4, n0(last), "var(--ink)", "start") + T(10, 156, etStamp(new Date(C[0].t * 1000).toISOString()), "var(--ink3)", "start") + T(W - 70, 156, etStamp(new Date(C[C.length - 1].t * 1000).toISOString()), "var(--ink3)", "end")),
-      text: `The last ${C.length} snapshots around price ${num(last)}: blue bands are positive gamma (modeled hedging leans against moves), orange bands negative (it follows them).`};
+      text: `The last ${C.length} snapshots around price ${num(last)}: blue is positive gamma (modeled hedging leans against moves), orange negative (it follows them). Brightest: each snapshot's strongest price.`};
   };
   return {"zero-gamma": zero, "walls": walls, "implied-volatility": move, "zero-dte": odte, "term-structure": curve, "heatmap": heat};
 })();

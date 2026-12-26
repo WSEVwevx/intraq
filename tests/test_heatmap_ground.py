@@ -35,7 +35,7 @@ class NoSavedGex(unittest.TestCase):
 
     def test_the_threshold_matches_the_atlas_and_the_tooltip(self):
         self.assertIn("const HM_GAP_S = 5400;", JS)
-        self.assertIn("if(times[k] - c.t > HM_GAP_S) continue;", JS)        # no colour in the heat image
+        self.assertIn("if(times[k] - C[ci].t > HM_GAP_S) continue;", JS)    # no colour in the heat image
         self.assertIn("if(p.time - col.t > HM_GAP_S){", JS)                 # the tooltip says so
         self.assertIn("no GEX saved for this time", JS)
         # the longest label that fits the run (a 2-day view at 900 px leaves ~70 px: "no GEX", 8 Dec 2026)
