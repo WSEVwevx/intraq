@@ -30,8 +30,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Changed
 - The documents, for whoever opens this project for the first time: a short front page with a picture, a user guide (a trading day by the clock, the
   pages, the keys, the paste), a guide to the code that follows one number from the quote to the screen, an index of everything written down, and a
-  page each for the tests, the tools and the studies. The journal and finished plans are in `docs/history/`. A test keeps every link and list true. The methodology's sections are in order, with a contents list, and this file goes by
-  days, with the lines for 6 to 20 Dec that were missing. (#413)
+  page each for the tests, the tools and the studies. The journal and finished plans are in `docs/history/`. A test keeps every link and list true.
+  The methodology's sections are in order, with a contents list, and this file goes by days, with the lines for 6 to 20 Dec that were missing. (#413)
 - Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4), the levels after 1.5 s (was 7.5), the Cockpit's chart less than
   2 s after the window. Pages answer from what is already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). What was read
   from the saved calculations is kept for the next start, and the start waits for GitHub only when a morning is missing. The level bands, the edge tests
@@ -40,6 +40,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
 
 #### Fixed
+- The Cockpit's and the Heatmap's charts stand still after they open and after a switch between NQ and ES. Their view left no room for the price scale's
+  own width, so the session's first minutes were cut off until the next refresh, up to 15 seconds later, moved the whole chart. (#415)
+- Data health, About: after a `git pull` without a restart it said "up to date with GitHub" while the old code still ran. It now says how many commits
+  wait for a restart, and so does the developer dashboard. (#415)
+- Cockpit: with only one level left above or below the price, the two "next level" prices stood at different heights. The side with one level now says
+  "then none". "Next high-impact US" is "Next big US news", as in the alerts: the long name took two lines and pushed its time down.
+  On the chart, no gamma bar lies behind the time of the profile any more. (#415)
 - Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a
   line of its own there. The grey loading bars no longer show behind a card that is already drawn. (#413)
 - `python tools/check.py --help` started the whole check, and a misspelled option was passed over in silence. (#413)

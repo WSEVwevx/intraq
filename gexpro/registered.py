@@ -515,7 +515,7 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         return lo_test(take)
     n = {k: sum(q == k for _, x in take for v in x.values() for q, _ in v["touches"]) for k in ("level", "mirror")}
     both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
-                 f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price across from one",
+                 f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price as far off on the other side",
                  once if len(take) >= LO_MIN else None)
     for m in out:
         out[m]["level_overshoot"] = both

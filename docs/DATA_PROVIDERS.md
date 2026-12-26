@@ -72,7 +72,7 @@ of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
 
 ## OCC chain (`gexsys/providers/occ.py`)
 
-| | |
+| What | Where it comes from |
 |---|---|
 | Open interest | `marketdata.theocc.com/series-search?symbolType=U&symbol={NDX,SPX,QQQ,SPY}`: end of day, all exchanges |
 | Vols | Yahoo daily closes of ^VIX1D, ^VIX9D, ^VIX, ^VIX3M (SPX curve) and ^VXN (NDX scale); no skew |

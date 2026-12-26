@@ -321,6 +321,7 @@ class RoomToTheNextLevel(unittest.TestCase):
 
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
+        self.assertIn('a ? "then none" : "&nbsp;"}</span></div>`; };', JS)      # one level on that side: its price stood lower than the other side's
         self.assertIn("\n  ckRoomFill();\n", CK)
         self.assertLess(CK.index("const every = rows;"), CK.index('if(ckMode === "focus" && k.price != null) rows'))   # all levels, not focus's three
         for gone in ("ckLineSvg", "function ckStrip("):
