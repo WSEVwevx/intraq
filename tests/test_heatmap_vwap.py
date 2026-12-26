@@ -103,22 +103,22 @@ class MissingBars(unittest.TestCase):
     def test_an_early_close(self):
         spans = (self.TUE, self.WED, ("2026-12-23 18:00", "2026-12-23 23:55"), ("2026-12-24 09:30", "2026-12-24 13:00"))
         days = ("2026-12-21 18:00", "2026-12-22 18:00", "2026-12-23 18:00")
-        self.told(spans, [("2026-12-24 00:00", "2026-12-24 09:30")], days, ", none Thu 12:00 AM to 9:30 AM", "VWAP from 9:30 AM")
+        self.told(spans, [("2026-12-24 00:00", "2026-12-24 09:30")], days, ", no candles Thu 12:00 AM to 9:30 AM", "VWAP from 9:30 AM")
         spans = (*spans[:2], ("2026-12-23 18:00", "2026-12-23 23:58"), spans[3])                               # one-minute bars end at 11:58 PM
-        self.told(spans, [("2026-12-23 23:59", "2026-12-24 09:30")], days, ", none Wed 11:59 PM to Thu 9:30 AM", "VWAP from 9:30 AM", step=60)
+        self.told(spans, [("2026-12-23 23:59", "2026-12-24 09:30")], days, ", no candles Wed 11:59 PM to Thu 9:30 AM", "VWAP from 9:30 AM", step=60)
 
     def test_a_cash_holiday(self):
         """The futures trade to 1 PM and again from 6 PM; Yahoo has no bar of that date at all."""
         self.told((("2026-11-24 18:00", "2026-11-25 16:55"), ("2026-11-25 18:00", "2026-11-25 23:55"), ("2026-11-27 09:30", "2026-11-27 13:00")),
                   [("2026-11-26 00:00", "2026-11-27 09:30")], ("2026-11-24 18:00", "2026-11-25 18:00", "2026-11-27 09:30"),
-                  ", none Thu 12:00 AM to Fri 9:30 AM", "VWAP from 9:30 AM")
+                  ", no candles Thu 12:00 AM to Fri 9:30 AM", "VWAP from 9:30 AM")
         self.told((("2027-01-14 18:00", "2027-01-15 16:55"), ("2027-01-17 18:00", "2027-01-17 23:55"), ("2027-01-19 00:00", "2027-01-19 12:00")),
                   [("2027-01-18 00:00", "2027-01-19 00:00")], ("2027-01-14 18:00", "2027-01-17 18:00", "2027-01-19 00:00"),
-                  ", none Mon 12:00 AM to Tue 12:00 AM", "VWAP from 12:00 AM")
+                  ", no candles Mon 12:00 AM to Tue 12:00 AM", "VWAP from 12:00 AM")
 
     def test_a_session_whose_first_bars_are_missing(self):
         self.told((self.TUE, self.WED, ("2026-12-24 09:30", "2026-12-24 13:00")), [("2026-12-23 18:00", "2026-12-24 09:30")],
-                  ("2026-12-21 18:00", "2026-12-22 18:00", "2026-12-24 09:30"), ", none Wed 6:00 PM to Thu 9:30 AM", "VWAP from 9:30 AM")
+                  ("2026-12-21 18:00", "2026-12-22 18:00", "2026-12-24 09:30"), ", no candles Wed 6:00 PM to Thu 9:30 AM", "VWAP from 9:30 AM")
 
     def test_the_hours_the_futures_are_shut_are_no_hole(self):
         for name, a, b in (("daily halt", self.TUE, self.WED), ("a first bar ten minutes late", self.TUE, ("2026-12-22 18:10", "2026-12-23 16:55")),

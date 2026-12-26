@@ -76,7 +76,7 @@ function hmAsOf(h, tf, live = true, est = ""){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${hmHoleTxt(h)}${est}`
+  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
@@ -96,13 +96,13 @@ function hmSessions(times){
   });
   return {opens, starts, days};
 }
-// "none Thu 12:00 AM to 9:30 AM": the newest stretch of the last two sessions that traded without a candle here (missing: gexsys/heatmap.py
+// "no candles Thu 12:00 AM to 9:30 AM": the newest stretch of the last two sessions that traded without a candle here (missing: gexsys/heatmap.py
 // holes), for the chart's line of sources
 function hmHoleTxt(h){
   const d = h._days || [], since = d.length ? h._times[d[Math.max(0, d.length - 2)]] : 0, x = (h.missing || []).filter(x => x[1] >= since).pop();
   if(!x) return "";
   const [a, b] = x.map(t => new Date(t * 1000)), wd = t => t.toLocaleDateString("en-US", {...ET, weekday: "short"});
-  return `, none ${wd(a)} ${hmFmt.hm12.format(a)} to ${wd(a) === wd(b) ? "" : wd(b) + " "}${hmFmt.hm12.format(b)}`;
+  return `, no candles ${wd(a)} ${hmFmt.hm12.format(a)} to ${wd(a) === wd(b) ? "" : wd(b) + " "}${hmFmt.hm12.format(b)}`;
 }
 // the VWAP's name on the price axis: with its start when it begins after such a stretch, since it is not the session's then
 function hmVwName(h){

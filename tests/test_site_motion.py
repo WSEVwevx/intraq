@@ -126,10 +126,14 @@ class TestBiasPage(unittest.TestCase):
                          grab("function hmHoleTxt(h){", "\n}") + "\n}",
                          grab("function hmAsOf(h, tf, live = true, est = \"\"){", "\n}") + "\n}"])
         h = {"columns": [{"t": 1795060000}, {"t": 1795066948}], "candles": [[1795066200], [1795066500]]}   # 2026-11-19 05:42 / 05:35 UTC
-        run = lambda x: subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'))"],
+        run = lambda x, more="": subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'{more}))"],
                                        capture_output=True, encoding="utf-8", check=True).stdout.strip()
         self.assertEqual(run(h), "5m candles, delayed, last Nov 19 12:35 AM ET · 2 GEX snapshots, latest Nov 19 12:42 AM ET")
         self.assertEqual(run({"columns": [], "candles": []}), "5m candles, delayed · 0 GEX snapshots")
+        # the live estimate goes on from the last candle, so it is said first; then the hours without candles (Wed Nov 18, 12 to 3 PM)
+        self.assertEqual(run({**h, "missing": [[1795021200, 1795032000]]}, ", true, ', then estimated from QQQ (faded)'"),
+                         "5m candles, delayed, last Nov 19 12:35 AM ET, then estimated from QQQ (faded), no candles Wed 12:00 PM to 3:00 PM"
+                         " · 2 GEX snapshots, latest Nov 19 12:42 AM ET")
         self.assertIn('$("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;', JS)      # every snapshot is saved now
 
     def test_the_plan_marks_one_zone(self):
