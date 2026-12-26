@@ -38,6 +38,8 @@ pull request on GitHub (WSEVwevx/intraq).
   price. The level map's click-to-measure tape is gone with it. (#404)
 
 ### Fixed
+- Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a
+  line of its own there. The grey loading bars no longer show behind a card that is already drawn. (#413)
 - Data health showed the options chains amber for the first minute after every start ("first refresh in progress") while levels a few minutes old were on
   the screen. The last saved levels now count by their age until the first calculation is through, and the row says so. (#412)
 - `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both

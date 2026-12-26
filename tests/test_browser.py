@@ -123,6 +123,20 @@ class EveryPage(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+    def test_no_word_lies_over_a_number_in_a_narrow_banner(self):
+        """26 Dec 2026: in the Sandbox's half-width tiles "+γ positive gamma" ran into the zero gamma beside it, and ranges were cut off."""
+        over = """(() => { const out = [], tiles = [...document.querySelectorAll('#sandboxView iframe')].map(f => f.contentDocument.querySelector('.ck-nums')).filter(n => n && n.offsetParent);
+          for(const n of tiles){ const W = n.getBoundingClientRect(), box = [...n.querySelectorAll('.ck-ro > *')].filter(e => e.textContent.trim()).map(e => { const r = n.ownerDocument.createRange(); r.selectNodeContents(e); return [e.textContent.trim(), r.getBoundingClientRect()]; });
+            for(const [t, r] of box){ if(r.right > W.right + 1) out.push('cut off: ' + t); for(const [s, q] of box) if(t < s && r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3 && q.top < r.bottom - 3) out.push(t + ' over ' + s); } }
+          return JSON.stringify([tiles.length, out]); })()"""
+        b = open_page(MAIN)
+        for width in (1366, 900):
+            b.size(width)
+            look(b, "sandbox")
+            b.wait("[...document.querySelectorAll('#sandboxView iframe')].filter(f => f.contentDocument && f.contentDocument.querySelector('.ck-nums')).length >= 2", 20, "both markets' banner tiles")
+            self.assertEqual(json.loads(b.js(over)), [2, []], width)
+
+
 class Numbers(unittest.TestCase):
     def test_the_levels_page_shows_the_numbers_the_app_worked_out(self):
         b = open_page(MAIN)
