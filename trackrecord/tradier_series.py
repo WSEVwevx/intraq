@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import files
 from .component import FREEZE_AFTER, NY, OPEN, TrackRecordComponent
 from .score import summarize
 from .smile_series import LIVE_WINDOW, late
@@ -203,10 +204,10 @@ class TradierTrackRecord(TrackRecordComponent):
     # ---------------------------------------------------------------- the comparison with the OCC estimate
     def _occ_outcomes(self) -> dict:
         out = {}
-        for f in sorted((self.occ_dir / "sessions").glob("*.json")) if self.occ_dir else []:
+        for _, text in files.texts(self.occ_dir / "sessions", ".json") if self.occ_dir else []:
             try:
-                s = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                s = json.loads(text)
+            except ValueError:
                 continue
             if s.get("status") == "graded" and s.get("outcome"):
                 out[(s["session"], s["market"])] = s["outcome"]

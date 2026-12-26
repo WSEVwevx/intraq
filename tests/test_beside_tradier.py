@@ -1,6 +1,7 @@
 """notes/prompts/tradier.md step 1: with Tradier on, a silent OCC (+ LSE) worker runs beside it, so the live stream,
 the smile record and the local OCC estimate stay alive. It saves its own snapshots but never alerts, publishes,
 notifies, or shows on the pages, the paste or the briefs."""
+import json
 import tempfile
 import time
 import unittest
@@ -77,7 +78,7 @@ class BesideTradier(unittest.TestCase):
         _, markets = self.gex._markets({})
         self.assertEqual([m["key"] for m in markets], ["NQ-TRADIER"])
         _, allj = self.gex.routes()["/api/all"]({})
-        self.assertEqual([w["key"] for w in allj["workers"]], ["NQ-TRADIER"])
+        self.assertEqual([w["key"] for w in json.loads(allj)["workers"]], ["NQ-TRADIER"])
         _, both = self.gex._pine_all({"market": ["NQ"]})
         _, one = GexComponent.from_workers({self.main.key: self.main})._pine_all({"market": ["NQ"]})
         self.assertEqual(both, one)                                                     # one paste per market

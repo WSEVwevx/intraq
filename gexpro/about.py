@@ -124,10 +124,12 @@ def git(*a: str) -> str:
 class AboutComponent:
     name = "about"
     FETCH_EVERY = 3600.0
+    COUNT_EVERY = 60.0                                   # asking git takes 60 ms, and the page asks each time it opens
 
     def __init__(self, git_fn=git, opener=None):
         self.git, self.opener = git_fn, opener or (lambda p: os.startfile(p))      # noqa: S606 (Windows only)
         self._fetched = 0.0
+        self._behind: tuple = (None, None)               # (counted at, commits behind)
         self._lock = threading.Lock()
         self.commit = self.git("rev-parse", "--short", "HEAD") or None
         self.version = running(self.git)                 # at the start: a later git pull does not change the running code
@@ -142,8 +144,11 @@ class AboutComponent:
                     self._fetched = time.monotonic()
                     self._lock.release()
             threading.Thread(target=fetch, daemon=True, name="about-fetch").start()
-        n = self.git("rev-list", "--count", "HEAD..origin/main")
-        return int(n) if n.isdigit() else None
+        at, n = self._behind
+        if at is None or time.monotonic() - at > self.COUNT_EVERY:
+            got = self.git("rev-list", "--count", "HEAD..origin/main")
+            self._behind = _, n = (time.monotonic(), int(got) if got.isdigit() else None)
+        return n
 
     def payload(self, local: bool) -> dict:
         out = {"version": self.version, "label": label(self.version), "commit": self.commit, "disclaimer": DISCLAIMER}

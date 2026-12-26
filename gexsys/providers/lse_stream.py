@@ -233,13 +233,17 @@ class LiveStream:
         return row
 
     def last_saved(self) -> Optional[datetime]:
-        """When the newest saved minute was written (UTC), or None when none is on disk."""
+        """When the newest saved minute was written (UTC), or None when none is on disk. It is in the newest day's folder:
+        every saved minute of every day was looked at (3,612 files by 26 Dec 2026, 210 more a day), at each Data health answer."""
         try:
-            files = list((self.cache / "stream").glob("*/*.json.gz"))
-            t = max((f.stat().st_mtime for f in files), default=None)
+            for day in sorted((d for d in (self.cache / "stream").iterdir() if d.is_dir()), reverse=True):
+                with os.scandir(day) as it:
+                    t = max((e.stat().st_mtime for e in it if e.name.endswith(".json.gz")), default=None)
+                if t:
+                    return datetime.fromtimestamp(t, timezone.utc)
         except OSError:
-            return None
-        return datetime.fromtimestamp(t, timezone.utc) if t else None
+            pass
+        return None
 
     # ------------------------------------------------------------------ the thread
     def start(self) -> "LiveStream":

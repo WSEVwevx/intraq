@@ -427,7 +427,7 @@ class Api(unittest.TestCase):
         b = {"status": "ok", "levels": {"ZG": {"point": 5800.0, "p10": 5790.0, "p25": 5795.0, "p50": 5800.0, "p75": 5805.0,
                                                "p90": 5810.0, "n": 10, "width_by_group": {"iv": 20.0}, "most": "iv"}}}
         with mock.patch.object(B, "latest", lambda m, c: b if (m, c) == ("ES", "tradier") else None):
-            out = component._with_bands(w)
+            out = component._with_bands(w.result, component._bands(w))
         zg = out["bands"]["levels"]["ZG"]
         self.assertEqual(zg["p10"], round((5790.0 * 1.01 + 2.0) * 4) / 4)
         self.assertAlmostEqual(zg["width_by_group"]["iv"], 20.2)

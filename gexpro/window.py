@@ -6,7 +6,8 @@ session (05:00 ET to 30 min after the close), when the 09:30 plan and the live s
   1. If INTRAQ already answers on the port, just open another window onto it.
   2. If another program holds the port, say so in a message box and stop.
   3. Otherwise start the service hidden (`serve --auto --window`, the same as START.bat plus the idle stop), with its
-     log in %LOCALAPPDATA%\\gexsys\\logs\\window.log, wait for it, and open the window.
+     log in %LOCALAPPDATA%\\gexsys\\logs\\window.log, open the window as soon as it has the port (its first request waits
+     the second the rest of the start takes), and say so if the service ends instead of answering.
 
 The window is Microsoft Edge in app mode (its own profile, no tabs or address bar); without Edge, the default browser.
 The page beats /api/heartbeat every 15 s; 3 minutes after the last window closes, and never while a refresh or a
@@ -23,11 +24,13 @@ import time
 import urllib.request
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HOST, PORT = "127.0.0.1", 8765
 URL = f"http://{HOST}:{PORT}"
 ROOT = Path(__file__).resolve().parents[1]
-WAIT = 180.0                                  # the first start runs the catch-up before it answers (a git fetch)
+WAIT = 60.0                                   # s for the service to answer (it takes about 2)
+CLOSED = 0.25                                 # s: an open port of this PC answers in 1 ms; Windows needs 2 s to say one is closed
 
 
 def local_dir() -> Path:
@@ -36,6 +39,9 @@ def local_dir() -> Path:
 
 def ours(url: str = URL, timeout: float = 2.0) -> bool:
     """True when INTRAQ answers at url (its /api/markets is a JSON list or object of markets)."""
+    u = urlsplit(url)
+    if not port_busy(u.hostname, u.port):
+        return False
     try:
         with urllib.request.urlopen(f"{url}/api/markets", timeout=timeout) as r:
             json.loads(r.read())
@@ -46,7 +52,7 @@ def ours(url: str = URL, timeout: float = 2.0) -> bool:
 
 def port_busy(host: str = HOST, port: int = PORT) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(1.0)
+        s.settimeout(CLOSED)
         return s.connect_ex((host, port)) == 0
 
 
@@ -109,7 +115,7 @@ def message(text: str) -> None:
         print(text, file=sys.stderr)
 
 
-def wait_for(proc, timeout: float = WAIT, every: float = 0.5, check=None) -> bool:
+def wait_for(proc, timeout: float = WAIT, every: float = 0.05, check=None) -> bool:
     check = check or ours                    # looked up when called (a default would bind it once, at import)
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -122,19 +128,20 @@ def wait_for(proc, timeout: float = WAIT, every: float = 0.5, check=None) -> boo
 
 
 def main() -> int:
-    if ours():
-        open_window()
-        return 0
     if port_busy():
+        if ours():
+            open_window()
+            return 0
         message(f"Another program is using port {PORT}, so INTRAQ cannot start.\n"
                 "Close it (or a START.bat window that has stopped) and try again.")
         return 1
     proc = start_service()
-    if not wait_for(proc):
-        message("INTRAQ did not start. Its log: " + str(local_dir() / "logs" / "window.log"))
-        return 1
-    open_window()
-    return 0
+    if wait_for(proc, check=port_busy):
+        open_window()
+        if wait_for(proc):
+            return 0
+    message("INTRAQ did not start. Its log: " + str(local_dir() / "logs" / "window.log"))
+    return 1
 
 
 if __name__ == "__main__":

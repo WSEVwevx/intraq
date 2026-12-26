@@ -181,6 +181,7 @@ class Ledger(unittest.TestCase):
             a.warm()
             with mock.patch.object(J.reactions, "summarize", side_effect=AssertionError("built again")):
                 self.assertIsNotNone(a.payload()["reactions"])
+            a._kept.clear()
             with mock.patch.object(a, "rows", side_effect=OSError("disk")), self.assertLogs("trackrecord.joined", "ERROR"):
                 a.warm()                                                       # a failure is logged, the loop goes on
 

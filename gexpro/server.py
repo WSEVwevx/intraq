@@ -140,7 +140,8 @@ def busy(components) -> bool:
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 
-def make_handler(components, beats: "Beats | None" = None):
+def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str], bool] = lambda path: True):
+    """`ready(path)`: the component behind an address has started (`serve`); an address asked before that waits for it."""
     routes = collect_routes(components)
     actions = collect_actions(components)
     beats = beats or Beats()
@@ -190,6 +191,8 @@ def make_handler(components, beats: "Beats | None" = None):
             fn = routes.get(u.path)
             if fn is None:
                 return self._send(404, b'{"error": "not found"}', "application/json")
+            if not ready(u.path):
+                return self._send(503, NOT_YET, "application/json")
             try:
                 code, body = fn(parse_qs(u.query))
             except Exception as e:                      # one failing endpoint never takes the site down
@@ -197,6 +200,8 @@ def make_handler(components, beats: "Beats | None" = None):
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
             if isinstance(body, str):
                 return self._send(code, body.encode(), "text/plain; charset=utf-8")
+            if isinstance(body, bytes):                 # JSON the component has already written
+                return self._send(code, body, "application/json")
             return self._send(code, json.dumps(body, default=str).encode(), "application/json")
 
         def do_POST(self):
@@ -208,6 +213,8 @@ def make_handler(components, beats: "Beats | None" = None):
                 return self._send(404, b'{"error": "not found"}', "application/json")
             if self.headers.get(ACTION_HEADER) != "1":
                 return self._send(403, b'{"error": "only the INTRAQ page can start this"}', "application/json")
+            if not ready(u.path):
+                return self._send(503, NOT_YET, "application/json")
             try:
                 code, body = fn(parse_qs(u.query))
             except Exception as e:
@@ -263,19 +270,51 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
     return t
 
 
-def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = False) -> None:
-    beats = Beats()
+# What the first screen asks for, and nothing that reads a morning: these start first and answer at once. The rest start
+# after the catch-up, in the order of default_components(): it may have to fetch and rebuild a morning that the records
+# must not miss, and with a slow network at sign-in that took minutes in which nothing opened at all.
+START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "page_errors")
+READY_WAIT_S = 20.0                    # an address waits this long for its component, then says so
+NOT_YET = b'{"why": "INTRAQ has just started and this part is not ready yet"}'
+
+
+def bind(host: str = "127.0.0.1", port: int = 8765) -> ExclusiveHTTPServer:
+    """The port, taken before the rest of the app is even loaded: a second copy stops here, and the app window can open
+    at once (its first request waits in the queue until `serve` answers)."""
     try:
-        httpd = ExclusiveHTTPServer((host, port), make_handler(components, beats))   # bind first: fail fast if port busy
+        return ExclusiveHTTPServer((host, port), BaseHTTPRequestHandler)
     except OSError:
         print(f"\nINTRAQ is ALREADY RUNNING in another window, so this copy will not start.\n"
               f"Use that window, or close it and run START.bat again to pick up updates.\n"
               f"Website: http://{host}:{port}", flush=True)
         raise SystemExit(3)
+
+
+def serve(components, httpd: ExclusiveHTTPServer, window: bool = False) -> None:
+    beats = Beats()
+    host, port = httpd.server_address[:2]
     from feeds import hostswitch
     hostswitch.install()                            # GEX_OFF_HOSTS covers every fetch, not only the ones that check
-    for c in components:
-        c.start()
+    up = {id(c): threading.Event() for c in components}
+    of = {path: up[id(c)] for c in components for path in (*c.routes(), *(c.actions() if hasattr(c, "actions") else ()))}
+    httpd.RequestHandlerClass = make_handler(components, beats, lambda path: path not in of or of[path].wait(READY_WAIT_S))
+
+    def start(some) -> None:
+        for c in some:
+            c.start()
+            up[id(c)].set()
+
+    failed: list = []
+
+    def start_rest() -> None:
+        try:
+            start([c for c in components if c.name not in START_FIRST])
+        except Exception as e:                      # as when everything started before the first answer: the app ends and says why
+            failed.append(e)
+            httpd.shutdown()
+
+    start([c for c in components if c.name in START_FIRST])
+    threading.Thread(target=start_rest, daemon=True, name="start").start()
     from . import awake
     awake.start()                                   # no idle sleep from 05:00 ET to close+30 (gexpro/awake.py)
     log.info("serving on http://%s:%d (components: %s)", host, port, ", ".join(c.name for c in components))
@@ -289,3 +328,5 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
     finally:
         for c in components:
             c.stop()
+    if failed:
+        raise failed[0]

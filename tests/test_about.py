@@ -124,6 +124,16 @@ class Backup(unittest.TestCase):
         self.assertEqual((dest / "snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
         self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 3})
 
+    def test_the_commands_reach_them(self):
+        # `backup --out` and `restore` crashed before they got here: another command of the same function imported Path
+        # for itself, which made the name local to all of them (26 Dec 2026)
+        from gexpro.__main__ import main
+        for data, args in ((self.src, ["backup", "--out", str(self.tmp / "other drive")]), (self.tmp / "new pc", ["restore", ""])):
+            args[-1] = args[-1] or str(next((self.tmp / "other drive").glob("*.zip")))
+            with mock.patch.object(A, "data_dir", return_value=data), mock.patch("gexsys.logfmt.basic"), mock.patch("builtins.print"):
+                self.assertEqual(main(["--env-file", str(self.tmp / "none"), *args]), 0)
+        self.assertEqual((self.tmp / "new pc/snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
+
     def test_restore_refuses_a_foreign_or_escaping_zip(self):
         for name in ("../evil.txt", "lse/key.json", "snapshots/../../evil.txt"):
             bad = self.tmp / "bad.zip"
