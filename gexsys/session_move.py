@@ -47,7 +47,16 @@ def _raw(s: dict, session: date) -> Optional[dict]:
         method, expiry = FORWARD, session.isoformat()       # saved on 23 and 24 Dec 2026 without them; Tradier's chain has both closes
     if s.get("status") == "UNAVAILABLE" or not pts or not math.isfinite(pts) or (method, expiry) != (FORWARD, session.isoformat()):
         return None
-    return {"points": pts, "iv": em.get("iv_now", em.get("daily_iv")), "asof": s["asof"]}
+    return {"points": pts, "iv": em.get("iv_now", em.get("daily_iv")), "asof": s["asof"], "days": em.get("days") or []}
+
+
+def _held_days(got: list) -> list:
+    """Each coming session's own price (extras.priced_days), held like the move: by date, the median of the calculations."""
+    by: dict = {}
+    for x in got:
+        for d in x["days"]:
+            by.setdefault(d["date"], []).append(d["points"])
+    return [{"date": k, "points": median(v) if (v := [p for p in by[k] if p]) else None} for k in sorted(by)]
 
 
 def source(folder: Path, close: datetime, chain: Optional[str]) -> Optional[dict]:
@@ -72,7 +81,8 @@ def source(folder: Path, close: datetime, chain: Optional[str]) -> Optional[dict
                 break
     if not got:
         return None
-    return {"points": median(x["points"] for x in got), "iv": median(x["iv"] for x in got), "asof": got[0]["asof"], "n": len(got)}
+    return {"points": median(x["points"] for x in got), "iv": median(x["iv"] for x in got), "asof": got[0]["asof"], "n": len(got),
+            "days": _held_days(got)}
 
 
 def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
@@ -98,5 +108,10 @@ def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
             em[k] = math.sqrt(max(em[k] ** 2 - now ** 2, 0.0) + pts ** 2) if rth else max(em[k], pts)
     em.update(daily_points=pts, daily_iv=got["iv"], daily_def=DEF, daily_from=got["asof"], daily_n=got["n"], daily_iv_expiry=nxt.isoformat(),
               variance_from=close.isoformat(), daily_method="priced at the last close, close to close")
+    if not rth and em.get("days"):                          # the coming days as priced at that close too; its first is this session
+        em["days"] = [dict(d) for d in got.get("days") or em["days"]]
+        em["days_from"] = got["asof"] if got.get("days") else em["days_from"]
+        if em["days"][0]["date"] == nxt.isoformat():
+            em["days"][0]["points"] = pts
     if rth:
         em["spot_sigma"] = (summary["ref_price"] - em["anchor"]) / pts

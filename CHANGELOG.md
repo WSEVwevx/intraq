@@ -11,6 +11,8 @@ pull request on GitHub (WSEVwevx/intraq).
 - New versions of two tests, registered before their first session (28 Dec): first_expiry_levels v2 and the clean test of all levels (pooled_v2) read the
   levels at the futures ratio frozen with the plan, as the Cockpit does. The old ratio was up to 63 NQ points off on a morning. Nothing else changes, and
   the first versions, which had counted nothing, are never run. (#405)
+- News: what options charge for each of the coming sessions, NQ and ES, beside that day's US releases, the largest in bold; "Next up" shows the price of the release's own
+  session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
 
 ### Changed
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the

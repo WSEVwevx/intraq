@@ -32,6 +32,7 @@ import dataclasses
 import math
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from statistics import fmean, median
 from typing import Optional
 
 from . import engine as eng
@@ -225,6 +226,72 @@ def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof
         return t0
     return min(max(ts[len(ts) // 2], t0), asof)
 
+
+DAYS_AHEAD, CLOCK_GAP = 8, timedelta(minutes=30)
+
+
+def _straddle_vol(k: float, price: float) -> float:
+    """sigma x sqrt(T) at which a straddle costs `price`, in units of the discounted forward; k = ln(strike / forward)."""
+    cdf, lo, hi = (lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))), 1e-7, 2.0
+    for _ in range(50):
+        v = (lo + hi) / 2
+        d = -k / v + v / 2
+        call = cdf(d) - math.exp(k) * cdf(d - v)
+        lo, hi = (v, hi) if 2 * call - 1 + math.exp(k) < price else (lo, v)     # put = call - 1 + K/F
+    return (lo + hi) / 2
+
+
+def straddle_variance(contracts: list[OptionContract], e: datetime, rate: float, asof: datetime, least: int = 5) -> Optional[tuple]:
+    """(total variance to expiry e at the money, time of its quotes), or None with fewer than `least` strikes quoted on both
+    sides. Quotes alone: no index price, no clock, any open interest. The forward is where the call and the put cost the
+    same (the median of the 15 strikes where they are closest); then each of the 9 strikes nearest it gives the volatility
+    of its straddle's mid, the lowest and highest two are dropped and the rest averaged. Not atm_pair: that needs open
+    interest on both sides, and on 7 Dec 2026 it read NDX's 15 Dec expiry at 27,500 with the index at 26,430 (the skew made
+    15 Dec no number and 16 Dec 826 points, where the quotes at the money say about 470)."""
+    by: dict = {}
+    for c in contracts:
+        if c.bid and c.ask and c.ask >= c.bid > 0:
+            by.setdefault(c.strike, {})[c.option_type] = c
+    mid = {k: [(v[t].bid + v[t].ask) / 2 for t in (OptionType.CALL, OptionType.PUT)] for k, v in by.items() if len(v) == 2}
+    if len(mid) < least:
+        return None
+    df = math.exp(-rate * (e - asof).total_seconds() / eng.YEAR_SECONDS)
+    f = median(k + (mid[k][0] - mid[k][1]) / df for k in sorted(mid, key=lambda k: abs(mid[k][0] - mid[k][1]))[:15])
+    near = sorted(mid, key=lambda k: abs(k - f))[:9]
+    vols = sorted(_straddle_vol(math.log(k / f), sum(mid[k]) / (f * df)) for k in near)
+    cut = len(vols) // 4
+    ts = sorted(c.greeks_time for k in near for c in by[k].values() if c.greeks_time)
+    return fmean(vols[cut:len(vols) - cut]) ** 2, ts[len(ts) // 2] if ts else asof
+
+
+def priced_days(snap: ChainSnapshot, first: date, rth: bool, asof: datetime) -> tuple[list[dict], datetime]:
+    """What the options charge for each coming session alone, close to close, 1 sigma, and the time of the quotes: S x
+    sqrt(w(B) - w(A)) for two sessions in a row, w the variance the index's own straddles hold. Market closed: the first is
+    w itself; in the session it is the one after today's. The list ends at the first session without an expiration. points is
+    None where the later expiry holds no more variance than the earlier one, or their quotes are over 30 minutes apart."""
+    own: dict = {}
+    for c in snap.contracts:
+        if c.group_strike is None and c.expiration > asof:
+            own.setdefault(c.expiration, []).append(c)
+
+    def left(d):                    # today's options lose their bids in the last two minutes: what is left of them is nearly nothing
+        e = _session_close_expiry(own, d)
+        return straddle_variance(own[e], e, snap.rate, asof, 1 if rth and d == first else 5) if e else None
+
+    out, d, since, prev = [], first, asof, None
+    while len(out) < DAYS_AHEAD and (now := left(d)):
+        if not out and prev is None:
+            since = now[1]
+        if prev or not rth:
+            v = now[0] - (prev[0] if prev else 0.0)
+            ok = v > 0 and (prev is None or abs(now[1] - prev[1]) <= CLOCK_GAP)
+            out.append({"date": d.isoformat(), "points": snap.spot * math.sqrt(v) if ok else None})
+        prev, d = now, d + timedelta(days=1)
+        while not marketcal.is_trading_day(d):
+            d += timedelta(days=1)
+    return out, since
+
+
 def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_from: list[OptionContract]) -> Optional[dict]:
     if snap.spot is None or not basket:
         return None
@@ -290,6 +357,9 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
     out.update(daily_points=snap.spot * math.sqrt(dvar), daily_iv=day_iv,
                daily_iv_expiry=used.date().isoformat(), daily_method=method,
                variance_from=quote_clock(ivs_from, used, t0, asof, snap.spot).isoformat())
+    if snap.source == "tradier":                            # live quotes of each expiry; a vol curve would only draw itself
+        days, since = priced_days(snap, sd, rth, asof)
+        out.update(days=days, days_from=since.isoformat())
     # where price sits in the prior-close band, in band widths (decision 001, C1). Only while the band is centred on
     # the prior close (RTH); elsewhere it is centred on price and the figure would always be 0. NQ 2026-11-23 17:39 UTC:
     # +1.99 after a +7% day, which the page did not say. Unitless, so the futures mapping leaves it unchanged.

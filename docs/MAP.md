@@ -29,7 +29,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
-| `gexsys/extras.py` | extra levels beyond the core set |
+| `gexsys/extras.py` | extra levels beyond the core set, the expected moves, what options charge for each coming session (`priced_days`, shown on News) |
 | `gexsys/regime.py` | the regime's label: a side only when five guesses about the dealers' side agree (`studies/regime_vote/v1.json`) |
 | `gexsys/session_move.py` | the session's one expected move, read at the last close and held to this one |
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |

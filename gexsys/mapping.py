@@ -201,6 +201,8 @@ def map_extras(ex: dict, ctx: MappingContext, tick: float) -> dict:
         for k in ("daily_points", "weekly_points", "monthly_points"):
             if em.get(k) is not None:
                 em[k + "_fut"] = em[k] * ctx.factor
+        if em.get("days"):
+            em["days"] = [dict(d, points_fut=d["points"] * ctx.factor if d.get("points") else None) for d in em["days"]]
         out["expected_move"] = em
     if ex.get("profile"):
         out["profile"] = dict(ex["profile"], base_fut=ctx.map_price(ex["profile"]["base"]),
