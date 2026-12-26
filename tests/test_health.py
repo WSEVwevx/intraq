@@ -147,6 +147,21 @@ class TestGexRow(unittest.TestCase):
             self.assertIsNone(step("OK"))
 
 
+    def test_right_after_a_start_the_last_saved_levels_count_by_their_age(self):
+        """26 Dec 2026: the row stood amber for the first minute of every start, with levels that were minutes old."""
+        from types import SimpleNamespace
+        from gexsys.component import GexComponent
+        g = GexComponent([])
+        now = datetime.now(timezone.utc)
+        for hours, want in ((0.2, "ok"), (9, "late"), (None, "waiting")):
+            saved = None if hours is None else {"asof": (now - timedelta(hours=hours)).isoformat()}
+            g.workers = {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ", source="NDX"), key="NQ-TRADIER", label="TRADIER", last_success=None, failures=0,
+                                                       last_error=None, health=lambda: {}, published=None, result=None, store=SimpleNamespace(latest=lambda k, usable: saved))}
+            row = next(r for r in g.sources() if r["name"] == "NQ options chain")
+            self.assertEqual((status(row, now), row["note"]), (want, None if saved else "first refresh in progress"))
+            self.assertEqual("the first calculation since the start is running" in (row["detail"] or ""), bool(saved))
+
+
 class TestBasisRow(unittest.TestCase):
     def test_carry_fallback_shows_as_partial(self):
         # Yahoo's minute bars failing used to switch the website to the carry model (~20 NQ points off) silently

@@ -17,10 +17,17 @@ function when(t){                                  // "2:46 AM" today, "Thu 1:00
 const span = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 172800 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : Math.round(s / 86400) + " days";
 const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
 
-const READ = {run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
+// when this page was last open: away for two hours or more, and what came since then is new
+let stay = {};
+try{ stay = JSON.parse(localStorage.getItem("intraq.dev.here") || "{}"); }catch(e){}
+if(!stay.last || Date.now() - stay.last > 72e5) stay = {since: stay.last || Date.now() - 864e5};
+const seenNow = () => { stay.last = Date.now(); try{ localStorage.setItem("intraq.dev.here", JSON.stringify(stay)); }catch(e){} };
+
+const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
   sources: "/api/sources", pass: "/api/passcheck", math: "/api/mathcheck", studies: "/api/studies", nq: "/api/ledger?market=NQ", es: "/api/ledger?market=ES"};
 const WHY = {}, GOT = {}, ASKED = {};               // why an answer is missing, when each came last, and the ones on their way
-let marked = 0;                                    // when the last mark was saved (plans.js)
+let marked = 0;                                    // when the notes last changed here
+const notesNow = j => { S.notes = {...S.notes, ...j}; marked = performance.now(); };     // an action's answer (plans.js, ask.js, maker.js) is the newest there is
 async function get(path){
   let r;
   try{ r = await fetch(path, {cache: "no-store"}); }catch(e){ throw new Error("INTRAQ does not answer. Is it running?"); }
@@ -32,13 +39,14 @@ async function readOne(n){                         // one that fails keeps its l
   const at = performance.now();
   try{
     const j = await get(READ[n]);
-    if(n === "notes" && marked > at) j.marks = S.notes.marks;       // asked before a mark was saved: it does not know that one
-    S[n] = j; GOT[n] = Date.now(); delete WHY[n];
+    if(n === "about" && S.about && S.about.commit !== j.commit){ location.reload(); return; }       // INTRAQ was started on a newer version
+    if(n !== "notes" || marked <= at) S[n] = j;       // notes asked for before the last change here do not know of it
+    GOT[n] = Date.now(); delete WHY[n];
   }catch(e){ WHY[n] = e.message; }
   delete ASKED[n];
 }
 const read = names => Promise.all(names.map(n => ASKED[n] = ASKED[n] || readOne(n)));
-const missing = n => `<p>Unavailable. ${esc(WHY[n] || "It has not answered yet.")}</p>`;
+const missing = n => `<p>Unavailable: ${esc(WHY[n] || "It has not answered yet.")}</p>`;
 async function act(path, form){
   const r = await fetch(path, {method: "POST", headers: {"X-GEX-Action": "1"}, body: new URLSearchParams(form)}), j = await r.json();
   if(!r.ok) throw new Error(j.error);
@@ -48,12 +56,13 @@ async function act(path, form){
 // the tabs: what each reads, what it cannot be drawn without (`needs`; else all of it), how often, and the function that draws it
 // (plans.js has the ideas and the looks)
 const TABS = {
-  now: {name: "Now", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
+  now: {name: "Now", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
   ideas: {name: "Ideas", reads: ["notes"], draw: () => drawIdeas()},
   looks: {name: "New looks", reads: ["notes"], draw: () => drawLooks()},
+  point: {name: "Point at it", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint()},
   speed: {name: "Speed", reads: ["run"], every: 5, draw: () => drawSpeed()},
   errors: {name: "Errors", reads: ["log"], every: 30, draw: () => drawErrors()},
-  checks: {name: "Checks", reads: ["math", "pass", "studies"], needs: [], every: 60, draw: () => drawChecks()},
+  checks: {name: "Checks", reads: ["math", "pass", "studies", "replay"], needs: [], every: 60, draw: () => drawChecks()},
   data: {name: "Data", reads: ["files", "run"], every: 60, draw: () => drawData()},
   code: {name: "Code", reads: ["files"], every: 60, draw: () => drawCode()},
 };
@@ -141,7 +150,7 @@ function stopsOf(w){
   ];
 }
 function drawNow(){
-  const ws = S.all.workers.filter(w => w.result), r = S.run, up = r.now - r.started, t = troubles();
+  const ws = S.all.workers.filter(w => w.result), r = S.run, up = r.up_s, t = troubles();
   const next = [["Next calculation", ws.length ? when(Date.now() + Math.min(...ws.map(w => w.health.next_run_in_s)) * 1000) : "unavailable"],
     ["Next paste for TradingView", ws.length && ws[0].health.next_publish_et ? when(nyTime(ws[0].health.next_publish_et)) : "unavailable"],
     ["Next cash open", ((S.all.calendar.sessions.find(s => new Date(s.open) > Date.now()) || {}).open && when(S.all.calendar.sessions.find(s => new Date(s.open) > Date.now()).open)) || "unavailable"]];
@@ -149,13 +158,22 @@ function drawNow(){
     <div class="line"><span></span>${STOPS.map(([n], i) => `<button type="button" class="stop" data-stop="${i}" aria-pressed="${stop === i}">${n}</button>`).join("")}
     ${ws.map(w => `<b class="mk">${w.market}</b>${stopsOf(w).map(([b, s, c], i) => `<div class="at ${c}${i === 6 ? " end" : ""}"><b title="${esc(b)}">${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}`).join("")}</div>
     <p class="d-stop">${stop == null ? "Click a stop to see which file does it." : coded(STOPS[stop][1])}</p></section>
-    <div class="d-cols"><section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
-      : `<div><i class="dot"></i><span>Nothing</span><span></span></div>`}</div></section>
-    <section><h2>This run</h2><div class="rows two">${[["Version", `${esc(S.about.version)} <small>${esc(S.about.commit)}</small>`], ["Running for", span(up)], ["Memory", r.memory_mb == null ? "unavailable" : num(r.memory_mb) + " MB"],
+    <div class="d-two"><section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
+      : `<div><i class="dot"></i><span>Nothing</span><span></span></div>`}</div>${t.length ? `<p class="d-ask">${asker("troubles", askTroubles)}</p>` : ""}</section>
+    <section><h2>Since you were last here, ${when(stay.since)}</h2>${sinceThen()}</section></div>
+    <div class="d-two"><section><h2>This run</h2><div class="rows two">${[["Version", `${esc(S.about.version)} <small>${esc(S.about.commit)}</small>`], ["Running for", span(up)], ["Memory", r.memory_mb == null ? "unavailable" : num(r.memory_mb) + " MB"],
       ["Processor, on average", `${num(100 * r.cpu_s / up, 1)}% of one core`], ["Free on this drive", `${size(r.disk.free)} of ${size(r.disk.total)}`], ["Python", esc(r.python)]].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div></section>
     <section><h2>Next</h2><div class="rows two">${next.map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div><p class="d-note" style="margin-top:var(--sp-3)!important">Times are New York time.</p></section></div>
     <section><h2>Was every half-hour saved?</h2><p class="d-note">The last five trading days, 6 PM to 5 PM. Solid: calculated on this PC. Blue: by the cloud while this PC was off. Empty: nobody did.</p><div class="saves">${saves()}</div></section>`;
   ride(ws);
+}
+let allNews = false;
+function sinceThen(){                               // what reached this PC, and problems that were not there before
+  const c = (S.since || {changes: null}).changes, bad = (S.log || {rows: []}).rows.filter(r => r.is === "look" && Date.parse(r.first) > stay.since);
+  if(!c) return missing("since");
+  const list = [...bad.map(r => [`New problem: ${r.msg.split("\n")[0].slice(0, 130)}`, r.first]), ...c.map(x => [x.subject, x.at])], n = allNews ? list.length : 7;
+  return `<div class="rows two">${list.slice(0, n).map(([what, at]) => `<div><span>${esc(what)}</span><span class="r quiet">${when(at)}</span></div>`).join("") || "<div><span>Nothing changed.</span></div>"}</div>`
+    + (list.length > n ? `<p class="d-ask"><button type="button" data-news>Show ${count(list.length - n, "more change")}</button></p>` : "");
 }
 function saves(){                                   // the levels ledger: one row a market and day, one mark a half-hour
   const at = s => { const [h, m] = clock(s.slot).match(/\d+/g).map(Number), h24 = h % 12 + (/PM/.test(clock(s.slot)) ? 12 : 0); return ((h24 + 6) % 24) * 2 + m / 30; };
@@ -186,11 +204,11 @@ function drawSpeed(){
   const most = Math.max(...cpu.map(t => t.cpu_s), .1);
   $("tab").innerHTML = `<section><h2>How long each answer takes</h2><p class="d-note">Every mark is one answer since the app started, the thick one is the typical answer. The page asks for these addresses while you use it.</p>
     <div class="rows ans"><div class="names"><span>Address</span><div class="strip scale">${[1, 10, 100, 1000, 10000].map(v => `<span style="left:${LOG_X(v)}%">${ms(v).replace(".0", "")}</span>`).join("")}</div><span class="r">typical</span><span class="r">slowest</span><span class="r">size</span><span class="r">times</span></div>
-    ${r.answers.map(a => `<div><code>${esc(a.path)}</code><div class="strip">${a.times.map(t => `<i style="left:${LOG_X(t).toFixed(2)}%"></i>`).join("")}<u style="left:${LOG_X(a.typical).toFixed(2)}%"></u></div><span class="r">${ms(a.typical)}</span><span class="r">${ms(a.worst)}</span><span class="r">${num(a.kb)} KB</span><span class="r">${num(a.n)}</span></div>`).join("") || "<div><span>No page has asked for anything yet.</span></div>"}</div></section>
+    ${r.answers.map(a => `<div><code>${esc(a.path)}</code><div class="strip">${a.times.map(t => `<i style="left:${LOG_X(t).toFixed(2)}%"></i>`).join("")}<u style="left:${LOG_X(a.typical).toFixed(2)}%"></u></div><span class="r">${ms(a.typical)}</span><span class="r">${ms(a.worst)}</span><span class="r">${num(a.kb)} KB</span><span class="r">${num(a.n)}</span></div>`).join("") || "<div><span>No page has asked for anything yet.</span></div>"}</div>${r.answers.length ? `<p class="d-ask">${asker("slow", askSlow)}</p>` : ""}</section>
     <div class="d-two"><section><h2>This start</h2><p class="d-note">${st.length ? `Loading the program took ${ms(first)}. The window can open before the parts below are ready; each address waits only for its own part.` : "This copy's start was not timed."}</p>
     <div class="rows start">${slow.map(s => `<div><span>${esc(s.name)}</span><div class="bar"><i style="left:${x(s.from_ms)}%;width:${x(s.took_ms)}%"></i></div><span class="r">${ms(s.took_ms)}</span></div>`).join("")}
     ${rest ? `<div class="quiet"><span>${count(rest, "more part")}</span><span></span><span class="r">under 20 ms</span></div>` : ""}</div></section>
-    <section><h2>Processor time since the start</h2><p class="d-note">${num(100 * r.cpu_s / Math.max(1, r.now - r.started), 1)}% of one of ${r.cores} cores on average. The level bands and the edge tests run in a second process and are not in here.</p>
+    <section><h2>Processor time since the start</h2><p class="d-note">${num(100 * r.cpu_s / Math.max(1, r.up_s), 1)}% of one of ${r.cores} cores on average. The level bands and the edge tests run in a second process and are not in here.</p>
     <div class="rows cpu">${cpu.map(t => `<div><span>${esc(t.name)}</span><div class="bar"><i style="left:0;width:${(100 * t.cpu_s / most).toFixed(1)}%"></i></div><span class="r">${span2(t.cpu_s)}</span></div>`).join("")}</div></section></div>
     <section><h2>Calculations</h2><p class="d-note">Typical seconds of each part since the start: reading the options, the gamma and the levels, saving.</p>
     <div class="rows calc"><div class="names"><span></span><span class="r">done</span><span class="r">reading</span><span class="r">levels</span><span class="r">saving</span></div>
@@ -205,7 +223,7 @@ function drawErrors(){
   const rows = S.log.rows.filter(r => fineToo || r.is !== "fine"), fine = S.log.rows.filter(r => r.is === "fine"), open_ = new Set([...document.querySelectorAll(".err details[open]")].map(d => d.dataset.k));
   $("tab").innerHTML = `<section><h2>What went wrong in the last ${S.log.days} days</h2><p class="d-note">The same message is one row, with how often it came. Amber: INTRAQ tries again by itself, and Data health says if it still fails. Red: somebody has to look. From <code>${esc(S.log.file)}</code>.</p>
     <div class="rows err">${rows.map((r, i) => `<details data-k="${esc(r.log + r.first)}"${open_.has(r.log + r.first) ? " open" : ""}><summary><i class="dot ${r.is === "look" ? "bad" : r.is === "watched" ? "warn" : "off"}"></i><span class="r">${num(r.n)}×</span>
-      <div>${esc(r.msg.split("\n")[0].slice(0, 220))}<p>${esc(r.means || "No explanation written for this one yet.")} <code>${esc(r.log)}</code></p></div><span class="r quiet">first ${when(r.first)}</span><span class="r">${when(r.last)}</span></summary><pre>${esc(r.trace || r.msg)}</pre></details>`).join("") || "<div>Nothing went wrong.</div>"}</div>
+      <div>${esc(r.msg.split("\n")[0].slice(0, 220))}<p>${esc(r.means || "No explanation written for this one yet.")} <code>${esc(r.log)}</code></p></div><span class="r quiet">first ${when(r.first)}</span><span class="r">${when(r.last)}</span></summary><pre>${esc(r.trace || r.msg)}</pre>${r.is === "fine" ? "" : `<p class="d-ask">${asker("error" + i, askError(r))}</p>`}</details>`).join("") || "<div>Nothing went wrong.</div>"}</div>
     <p style="margin-top:var(--sp-4)!important"><button type="button" id="fine">${fineToo ? "Hide" : "Show"} the ${count(fine.length, "harmless message")}</button></p></section>`;
   $("fine").onclick = () => { fineToo = !fineToo; drawErrors(); };
 }
@@ -220,8 +238,34 @@ function drawChecks(){
     <div class="rows chk">${m.checks.map(c => `<div><i class="dot${c.exit === 0 ? "" : " bad"}"></i><span>${esc(c.name)}</span><small>${esc(c.summary)}</small><span class="r">${esc(c.verdict)}</span></div>`).join("")}</div></section>
     <section><h2>The newest levels, recounted</h2><p class="d-note">Every 5 minutes in the session, from Tradier's raw answer.</p>
     ${S.pass ? "" : missing("pass")}<div class="rows chk">${Object.entries(p5).map(([k, p]) => `<div><i class="dot${p.verdict === "match" ? "" : " bad"}"></i><span>${k}, levels of ${when(p.pass)}</span><small>${esc((p.checks || []).slice(0, 3).map(c => c.replace(/^OK\s+/, "")).join("; "))}</small><span class="r">${esc(p.summary)}</span></div>`).join("")}</div>
+    <h2 style="margin-top:var(--sp-8)">Play a saved day</h2>${playDay()}
     <h2 style="margin-top:var(--sp-8)">Edge tests still counting</h2><p class="d-note">Sessions collected of the sessions each test needs before it may answer. The rules were fixed before the first result.</p>${S.studies ? "" : missing("studies")}
     <div class="rows reg">${Object.entries(n).flatMap(([k, v]) => v.needs.map(x => `<div><span>${esc(STUDY[x.study] || x.study)} <small>${k}</small></span><div class="bar"><i style="left:0;width:${Math.min(100, 100 * x.have / (x.need || 1))}%"></i></div><span class="r">${x.have} of ${x.need ?? "?"}${x.reached ? "" : x.est_date ? `<br><small>${new Date(x.est_date + "T12:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})} earliest</small>` : ""}</span></div>`)).join("")}</div></section></div>`;
+}
+
+// a saved day in the app itself: a second copy with its own clock, so a change can be seen moving while the market is shut
+let playPick = {};
+function playDay(){
+  const r = S.replay;
+  if(!r) return missing("replay");
+  const say = s => `<p class="d-note">The whole app on that day's real answers, about sixty times as fast, in a tab of its own. To see a change move while the market is shut.</p>${s}`;
+  if(r.on) return say(`<div class="ctl"><b>${dayName(r.day)}</b>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Open it</a>` : `<span class="saved">Getting it ready, about fifteen seconds</span>`}<button type="button" data-play="stop">Stop it</button></div>`);
+  if(document.querySelector(".replay-strip")) return say("<p>This one is a replay already.</p>");
+  if(!r.days.length) return say("<p>No past session's Tradier answers are on this PC.</p>");
+  const opt = (v, t, now) => `<option value="${v}"${v === now ? " selected" : ""}>${t}</option>`;
+  return say(`<div class="ctl"><select id="playOn" aria-label="Day">${r.days.map(d => opt(d, dayName(d), playPick.day)).join("")}</select><select id="playFrom" aria-label="From">${r.starts.map(s => opt(s, `from ${hour(s)}`, playPick.start)).join("")}</select>
+    <button type="button" data-play="go"${r.not_now ? " disabled" : ""}>Play it</button></div><p class="saved" id="playSay" aria-live="polite">${esc(r.not_now || (r.why ? `It stopped: ${r.why}` : ""))}</p>`);
+}
+document.addEventListener("change", e => { if(/^play(On|From)$/.test(e.target.id)) playPick = {day: $("playOn").value, start: $("playFrom").value}; });
+const dayName = d => new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"});
+const hour = s => { const [h, m] = s.split(":"); return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };
+async function play(go){
+  try{
+    if(go) playPick = {day: $("playOn").value, start: $("playFrom").value};
+    S.replay = await act("/api/dev/replay", go ? playPick : {});
+    drawChecks();
+    while(tab === "checks" && S.replay.on && !S.replay.url){ await new Promise(ok => setTimeout(ok, 1500)); S.replay = await get(READ.replay); if(tab === "checks") drawChecks(); }
+  }catch(e){ if($("playSay")) $("playSay").textContent = e.message; }
 }
 
 // ---------- Data
@@ -268,6 +312,8 @@ function find(){
 }
 
 document.addEventListener("click", e => {
+  if(e.target.closest("[data-news]")){ allNews = true; drawNow(); }
+  if(e.target.closest("[data-play]")) play(e.target.dataset.play === "go");
   const s = e.target.closest("[data-stop]");
   if(s){ stop = stop === +s.dataset.stop ? null : +s.dataset.stop; drawNow(); document.querySelector(`[data-stop="${s.dataset.stop}"]`).focus(); }
 });
@@ -287,7 +333,8 @@ $("theme").onclick = () => {
   themed();
 };
 themed();
-setInterval(() => fetch("/api/heartbeat").catch(() => {}), 15000);          // this page too keeps the app from closing itself
+setInterval(() => { fetch("/api/heartbeat").catch(() => {}); if(!document.hidden) seenNow(); }, 15000);          // this page too keeps the app from closing itself
+seenNow();
 document.addEventListener("DOMContentLoaded", async () => {
   const first = location.hash.slice(1) || "now";
   open(first);

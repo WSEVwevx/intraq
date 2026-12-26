@@ -521,6 +521,7 @@ def main(argv=None) -> int:
     ap.add_argument("--fail", help="HH:MM-HH:MM ET: Tradier does not answer then")
     ap.add_argument("--raw", type=Path, help="the saved Tradier responses (default: this PC's tradier_raw folder)")
     ap.add_argument("--bars", type=Path, help="1-minute bars, <day>/<name>-1m.json (default: the archive branch)")
+    ap.add_argument("--while-asked", action="store_true", help="stop when the input closes: the app that started it has ended (gexpro/dev.py)")
     ap.add_argument("--pages", type=Path, help="tests only: a JSON file {route: answer} for what a replay cannot answer")
     ap.add_argument("--dashboard", type=Path, help="tests only: another copy of the dashboard folder")
     ap.add_argument("--notes", type=Path, help="tests only: the developer dashboard's ideas and looks")
@@ -565,6 +566,8 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     stop = threading.Event()
     if a.speed:
         threading.Thread(target=replay.play, args=(parts[4].run_once, stop), daemon=True, name="replay").start()
+    if a.while_asked:
+        threading.Thread(target=lambda: (sys.stdin.buffer.read(), httpd.shutdown()), daemon=True).start()
     print(f"REPLAY of {day}: {len(replay.passes)} passes, http://127.0.0.1:{httpd.server_address[1]}  (Ctrl+C to stop)", flush=True)
     try:
         httpd.serve_forever()

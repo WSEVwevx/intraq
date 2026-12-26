@@ -392,10 +392,19 @@ class DeveloperDashboard(unittest.TestCase):
                 if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
                     bad.append((w, name, said[name][:200]))
         self.assertEqual((bad, b.errors), ([], []))
-        for name, words in {"now": "One number's way to your screen", "ideas": "First idea", "looks": "A page of its own.", "speed": "/api/all", "errors": "What went wrong",
+        for name, words in {"now": "One number's way to your screen", "ideas": "First idea", "looks": "A page of its own.", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
                             "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
         self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
+
+    def test_a_mark_saved_while_the_page_refreshes_stays_on_the_screen(self):
+        """26 Dec 2026: the click went into the notes the page held when it was sent; a refresh answered in between showed it undone."""
+        b = BROWSER
+        b.open(MAIN.url + "/dev?mark#ideas")
+        self.tab("ideas")
+        got = b.js("""(async () => { const sent = act; act = async (...a) => { const j = await sent(...a); S.notes = await get(READ.notes); S.notes.marks = {}; return j; };        // a refresh in between
+          try{ await mark('second', {mark: 'yes'}); return S.notes.marks.second.mark; } finally { act = sent; await mark('second', {mark: '', note: ''}); } })()""")
+        self.assertEqual((got, MAIN.get("/api/dev/notes")["marks"].get("second")), ("yes", None))
 
     def test_a_mark_is_saved_and_the_search_finds_a_file(self):
         b = BROWSER
@@ -423,6 +432,65 @@ class DeveloperDashboard(unittest.TestCase):
         b.js("document.querySelector('[data-mkt=ES]').click()")
         b.wait(f"{inside}.eval(\"typeof market !== 'undefined' && market\") === 'ES' && {inside}.eval('page') === 'levels'", 20, "the other market")
         self.assertEqual(json.loads(b.js("JSON.stringify(localStorage)")), json.loads(kept))
+        self.assertEqual(b.errors, [])
+
+
+    def inside(self, b, page: str) -> str:
+        """The app in the dashboard's frame, once the dashboard has put it on this page."""
+        b.wait(f"(document.querySelector('.stage iframe') || {{dataset: {{}}}}).dataset.shows === '{page}'", 20, "the app in its frame")
+        return "document.querySelector('.stage iframe').contentWindow"
+
+    def test_pointing_at_a_card_names_its_code_and_puts_a_wish_on_the_list(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#point")
+        w = self.inside(b, "cockpit")
+        b.js(f"{w}.eval(\"setPage('levels')\")")
+        click = "(() => { const e = %s.document.querySelector('%s'); for(const k of ['pointerdown', 'mousedown', 'click']) e.dispatchEvent(new (%s.MouseEvent)(k, {bubbles: true, cancelable: true})); })()"
+        b.js(click % (w, "[data-card=\"levels.level-map\"] .head", w))
+        b.wait("!!document.getElementById('wish')", 10, "the card's own panel")
+        named = json.loads(b.js("JSON.stringify(Object.fromEntries([...document.querySelector('.stage iframe').contentDocument.querySelectorAll('[data-card]')].map(c => [c.dataset.card, drawnBy(c).map(x => x.name)])))"))
+        self.assertGreater(len(named), 70)
+        self.assertEqual([c for c, by in named.items() if not by], ["indicator.install"])         # fixed words: no code draws it
+        for card, by in {"cockpit.changes": ["ckRender", "ckChanges"], "cockpit.chart": ["CKC", "heatChart"], "bias.regime-strip": ["renderLedger"], "levels.changes": ["renderPlan", "chgFold"]}.items():
+            self.assertEqual(named[card], by)
+        self.assertRegex(b.js("document.getElementById('spot').innerText"), r"(?s)^Level map.*renderLevelMap\s+levels\.js, line \d+")
+        b.js("document.getElementById('wish').value = 'Bigger names. Two lines are fine.', document.getElementById('wish').dispatchEvent(new Event('input'))")
+        text = b.js("ASKS.spot()")
+        for part in ("What I want: Bigger names. Two lines are fine.", 'Levels, the card "Level map" (data-card="levels.level-map"', "renderLevelMap() in dashboard/js/levels.js line "):
+            self.assertIn(part, text)
+        b.js("document.getElementById('keep').click()")
+        b.wait("/On your list/.test(document.getElementById('saved').textContent)", 10, "the wish on the list")
+        got = MAIN.get("/api/dev/notes")
+        own = got["ideas"][-1]
+        self.assertEqual((own["title"], own["where"], got["marks"][own["id"]]["mark"]), ("Bigger names", "Levels: Level map", "yes"))
+        self.tab("ideas")                                                                        # the one just written is the open one, and its text can be changed
+        self.assertEqual(b.js("document.getElementById('ownSee').value"), "Bigger names. Two lines are fine.")
+        b.js("(e => { e.value = 'Bigger names on the ladder too.'; e.dispatchEvent(new Event('change')); })(document.getElementById('ownSee'))")
+        b.wait("S.notes.ideas.some(i => i.see === 'Bigger names on the ladder too.')", 10, "the changed text kept")
+        self.assertEqual([(i["title"], i["see"]) for i in MAIN.get("/api/dev/notes")["ideas"] if i.get("mine")], [("Bigger names", "Bigger names on the ladder too.")])
+        b.js("document.getElementById('gone').click(), document.getElementById('gone').click()")
+        b.wait(f"!{self.TAB}.innerText.includes('Bigger names')", 10, "the wish gone")
+        self.assertEqual([i["id"] for i in MAIN.get("/api/dev/notes")["ideas"]], ["first", "second", "done"])
+        self.assertEqual(b.errors, [])
+
+    def test_a_look_made_by_hand_dresses_the_app_and_can_be_kept(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#looks")
+        self.tab("looks")
+        b.js("document.querySelector('[data-pick=make]').click()")
+        w = self.inside(b, "cockpit")
+        b.wait("!document.querySelector('[data-colour=page]').disabled", 10, "the maker")
+        b.js("(() => { const set = (s, v) => { const i = document.querySelector(s); i.value = v; i.oninput(); i.onchange(); }; set('[data-colour=page]', '#10231c'); set('[data-colour=ink]', '#31473d'); set('[data-size=fs]', 110); })()")
+        self.assertEqual(b.js(f"{w}.getComputedStyle({w}.document.body).backgroundColor"), "rgb(16, 35, 28)")
+        self.assertIn("too faint", b.js("document.getElementById('faint').textContent"))
+        b.js("document.getElementById('lookName').value = 'Felt', document.getElementById('keepLook').click()")
+        b.wait("document.querySelector('.look aside h2').textContent === 'Felt'", 10, "the look on the list")
+        look = MAIN.get("/api/dev/notes")["looks"][-1]
+        w = self.inside(b, "cockpit")
+        b.wait(f"{w}.getComputedStyle({w}.document.body).backgroundColor === 'rgb(16, 35, 28)'", 10, "the app in the kept look")
+        self.assertRegex(b.js("ASKS[look]()"), "Give INTRAQ this look: Felt")
+        b.js("document.getElementById('gone').click(), document.getElementById('gone').click()")
+        b.wait("!document.querySelector(`[data-pick='" + look["id"] + "']`)", 10, "the look gone")
         self.assertEqual(b.errors, [])
 
 

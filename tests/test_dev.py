@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -55,6 +56,7 @@ class Times(unittest.TestCase):
         if os.name == "nt":
             self.assertLess(p["started"], datetime.now().timestamp())
             self.assertGreater(p["started"], datetime.now().timestamp() - 86400)
+            self.assertAlmostEqual(p["up_s"], datetime.now().timestamp() - p["started"], delta=2)
             self.assertGreater(p["memory_mb"], 5)
             self.assertIn("MainThread", [t["name"] for t in p["threads"]])
 
@@ -158,6 +160,133 @@ class Marks(Folder):
         got = self.dev.notes_answer()
         self.assertEqual((got["ideas"], got["looks"], got["marks"]), ([], [], {}))
         self.assertEqual(self.mark(id="steady", mark="yes")[0], 400)
+
+
+class Own(Folder):
+    """What the owner writes or makes in the dashboard: kept beside the ideas and looks that Claude writes, never over them."""
+    def own(self, at):
+        return json.loads((self.dir / f"notes/{at}/mine.json").read_text(encoding="utf-8"))
+
+    def test_an_idea_is_kept_changed_and_taken_away(self):
+        code, got = self.dev.idea({"title": [" Bigger names "], "see": ["On the map"], "where": ["Levels: Level map"], "code": ["Drawn by: x"]})
+        what = got["id"]
+        self.assertEqual((code, [(i["id"], i.get("mine")) for i in got["ideas"]]), (200, [("steady", None), (what, True)]))
+        self.assertEqual({k: self.own("ideas")[0][k] for k in ("title", "see", "where", "code", "size")},
+                         {"title": "Bigger names", "see": "On the map", "where": "Levels: Level map", "code": "Drawn by: x", "size": "Yours"})
+        self.assertEqual(self.dev.mark({"id": [what], "mark": ["yes"]})[0], 200)                # and can be marked like any other
+        made = self.own("ideas")[0]["made"]
+        self.dev.idea({"id": [what], "title": ["Bigger names"], "see": ["On the ladder too"]})
+        self.assertEqual([(i["see"], i["made"]) for i in self.own("ideas")], [("On the ladder too", made)])
+        gone = self.dev.idea({"id": [what], "gone": ["1"]})[1]
+        self.assertEqual(([i["id"] for i in gone["ideas"]], gone["marks"]), (["steady"], {}))        # its mark goes with it
+        self.assertEqual((self.dev.idea({"title": ["  "]})[0], self.dev.idea({"id": ["steady"], "title": ["mine now"]})[0],
+                          self.dev.idea({"id": ["steady"], "gone": ["1"]})[0], self.dev.idea({"gone": ["1"]})[0]), (400, 400, 400, 400))
+        self.assertEqual(json.loads((self.dir / "notes/ideas/ideas.json").read_text(encoding="utf-8")), [{"id": "steady"}])
+
+    def test_a_list_that_cannot_be_read_is_never_written_over(self):
+        (self.dir / "notes/ideas/mine.json").write_text('[{"id": "mi', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.dev.idea({"title": ["another"]})
+        self.assertEqual((self.dir / "notes/ideas/mine.json").read_text(encoding="utf-8"), '[{"id": "mi')
+
+    def test_a_look_becomes_a_style_sheet_of_plain_tokens(self):
+        tokens = {"all": {"--fs-md": "14.85px", "--mono": '"Cascadia Mono",monospace', "--holo": "transparent"}, "dark": {"--page": "#10231c"}, "light": {}}
+        code, got = self.dev.skin({"name": ["Felt"], "tokens": [json.dumps(tokens)]})
+        look = got["looks"][-1]
+        self.assertEqual((code, look["name"], look["skin"], look["file"], look["mine"]), (200, "Felt", True, look["id"] + ".css", True))
+        self.assertEqual((self.dir / "notes/looks" / look["file"]).read_text(encoding="utf-8"),
+                         ':root{--fs-md:14.85px!important;--mono:"Cascadia Mono",monospace!important;--holo:transparent!important}\n'
+                         ':root:not([data-theme="light"]){--page:#10231c!important}\n')
+        self.dev.skin({"id": [look["id"]], "gone": ["1"]})
+        self.assertEqual((self.own("looks"), (self.dir / "notes/looks" / look["file"]).exists()), ([], True))
+
+    def test_nothing_else_gets_into_a_style_sheet(self):
+        for tokens in ({"dark": {"--page": "url(https://example.com/x)"}}, {"dark": {"--page": "#fff;}body{display:none"}}, {"dark": {"color": "#ffffff"}},
+                       {"dark": {"--page": "#10231c}"}}, {"dark": {"--page;x": "#10231c"}}, {"other": {"--page": "#10231c"}}, {"dark": {}}, {}, [], 7):
+            self.assertEqual(self.dev.skin({"tokens": [json.dumps(tokens)]})[0], 400, tokens)
+        self.assertEqual(self.dev.skin({"tokens": ["{"]})[0], 400)
+        self.assertEqual([f.name for f in (self.dir / "notes/looks").iterdir()], ["looks.json"])
+
+
+class Since(Folder):
+    def test_what_reached_this_pc_counts_not_when_it_was_written(self):
+        code, now = self.dir / "code", time.time()
+        code.mkdir()
+
+        def git(*args, ago=0.0, written=0.0):
+            at = {"GIT_COMMITTER_DATE": f"{int(now - ago * 86400)} +0000", "GIT_AUTHOR_DATE": f"{int(now - written * 86400)} +0000"}
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=code, env={**os.environ, **at}, check=True, capture_output=True)
+        try:
+            git("init", "-q", ago=3)
+        except OSError:
+            self.skipTest("no git")
+        git("commit", "-q", "--allow-empty", "-m", "old", ago=3, written=3)
+        git("commit", "-q", "--allow-empty", "-m", "pulled today, written last week", ago=0.1, written=7)
+        with mock.patch.object(dev, "ROOT", code):
+            ask = lambda days: [c["subject"] for c in self.dev.since({"t": [str(now - days * 86400)]})["changes"]]
+            self.assertEqual((ask(1), ask(0)), (["pulled today, written last week"], []))
+        with mock.patch.object(dev, "ROOT", self.dir / "data"):                                 # a copy without git: nothing, no error
+            self.assertEqual(self.dev.since({})["changes"], [])
+
+
+class Playing(Folder):
+    """A saved day beside the app: which days, when not, and that its process ends with the app."""
+    class Process:
+        def __init__(self, *said):
+            self.stdin, self.stdout, self.killed = mock.Mock(), iter(said), False
+
+        def wait(self, timeout=None):
+            return 0
+
+    def replays(self, now=datetime(2026, 12, 26, 9, 0, tzinfo=timezone.utc), *said):
+        raw = self.dir / "tradier_raw"
+        for root, days in (("NDX", ("20261223", "20261224", "20261225", "20261228")), ("SPX", ("20261222", "20261223", "20261224", "20261225", "20261228"))):
+            for d in days:
+                (raw / root / d).mkdir(parents=True, exist_ok=True)
+        self.asked = []
+        return dev.Replays(lambda: raw, lambda: now, lambda args, **kw: (self.asked.append((args, kw)), self.Process(*said))[1])
+
+    def heard(self):
+        for t in threading.enumerate():
+            if t.name == "dev-replay":
+                t.join(5)
+
+    def test_the_sessions_saved_for_both_markets_that_are_over(self):
+        self.assertEqual(self.replays().days(), ["2026-12-24", "2026-12-23"])                    # no holiday, no day to come, none of one market
+        self.assertEqual(dev.Replays(lambda: self.dir / "none").days(), [])
+
+    def test_never_around_a_session(self):
+        at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=timezone.utc)
+        for now, free in ((at(28, 13, 29), True), (at(28, 13, 30), False), (at(28, 21, 14), False), (at(28, 21, 15), True), (at(26, 15, 0), True)):
+            r = self.replays(now)
+            self.assertEqual(r.not_now() is None, free, now)
+            self.assertEqual(r.play("2026-12-23", "09:25") is None, free)
+            self.assertEqual(len(self.asked), int(free))
+
+    def test_it_says_where_it_plays_and_stops_with_the_app(self):
+        r = self.replays(NOW, "loading\n", "REPLAY of 2026-12-23: 98 passes, http://127.0.0.1:8770  (Ctrl+C to stop)\n")
+        self.assertIn("not saved", r.play("2026-12-22", "09:25"))
+        self.assertIn("not saved", r.play("2026-12-23", "09:25 --port 1"))
+        self.assertEqual(self.asked, [])
+        with mock.patch.object(self.Process, "wait", lambda p, timeout=None: threading.Event().wait(0.3)):
+            self.assertIsNone(r.play("2026-12-23", "11:00"))
+            for _ in range(100):
+                if r.state()["url"]:
+                    break
+                time.sleep(0.01)
+            got, p = r.state(), r._p
+            self.assertEqual((got["on"], got["day"], got["url"]), (True, "2026-12-23", "http://127.0.0.1:8770"))
+            r.stop()
+            self.heard()
+        p.stdin.close.assert_called_once()
+        self.assertEqual({k: r.state()[k] for k in ("on", "day", "url", "why")}, {"on": False, "day": None, "url": None, "why": None})
+        self.assertIn("--while-asked", self.asked[0][0])
+
+    def test_one_that_ends_by_itself_says_why(self):
+        r = self.replays(NOW, "Traceback\n", "OSError: port 8770 is taken\n")
+        r.play("2026-12-23", "09:25")
+        self.heard()
+        self.assertEqual((r.state()["on"], r.state()["why"]), (False, "OSError: port 8770 is taken"))
 
 
 class Served(Folder):

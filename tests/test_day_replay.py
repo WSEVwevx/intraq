@@ -1,6 +1,7 @@
 """gexpro/day_replay.py without a browser: the replay cannot touch, reach or look like the live app, and shows nothing
 from after its own clock."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from unittest import mock
 
 from gexpro import day_replay as R
 from gexsys import marketcal
+from tests import replay_fixture as F
 
 ROOT = Path(__file__).resolve().parents[1]
 T = marketcal.rth_open_dt(datetime(2026, 12, 22).date()).timestamp() + 3600         # 10:30 AM ET
@@ -78,8 +80,9 @@ class KeptApart(unittest.TestCase):
         self.assertGreater(len(routes), 25)
         real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at",
                 "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/macro",
-                "/api/about", "/api/ledger", "/api/sources", "/api/page-error", "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes"}
-        actions = {"/api/mathcheck/run", "/api/about/open-folder", "/api/dev/mark"}
+                "/api/about", "/api/ledger", "/api/sources", "/api/page-error",
+                "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes", "/api/dev/since", "/api/dev/replay"}
+        actions = {"/api/mathcheck/run", "/api/about/open-folder", "/api/dev/mark", "/api/dev/idea", "/api/dev/skin"}
         self.assertEqual(routes - real - actions, set(R.NOT_HERE))
 
     def test_the_page_is_marked_before_any_other_script(self):
@@ -144,11 +147,29 @@ class NothingFromLater(unittest.TestCase):
                 p(url)
 
 
+class EndsWithTheApp(unittest.TestCase):
+    def test_it_stops_when_the_program_that_started_it_is_gone(self):
+        """The developer dashboard plays a day in a process of its own: it must never outlive the app (gexpro/dev.py Replays)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            F.write_day(Path(tmp))
+            p = subprocess.Popen([sys.executable, "-m", "gexpro.day_replay", "--day", F.DAY.isoformat(), "--speed", "0", "--port", "0", "--raw", f"{tmp}/raw", "--bars", f"{tmp}/bars",
+                                  "--pages", f"{tmp}/pages.json", "--notes", f"{tmp}/notes", "--while-asked"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", env=dict(os.environ, TMP=tmp, TEMP=tmp, TMPDIR=tmp, PYTHONUTF8="1"))
+            try:
+                said = next(line for line in p.stdout if "http://" in line or "Error" in line)
+                self.assertIn("http://127.0.0.1:", said)
+                self.assertIsNone(p.poll())
+                p.stdin.close()
+                self.assertEqual(p.wait(20), 0)
+            finally:
+                p.kill()
+                p.stdout.close()
+
+
 class TheMadeUpDay(unittest.TestCase):
     """One run of the replay itself on the browser tests' day: the passes are the app's own, at their own times."""
 
     def test_each_pass_has_its_own_time_and_the_folder_is_gone_afterwards(self):
-        from tests import replay_fixture as F
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             F.write_day(Path(tmp))
             s = F.Server(Path(tmp), "--start", "10:00", "--end", "10:15")
