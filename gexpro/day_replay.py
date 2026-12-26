@@ -495,10 +495,10 @@ def handler(parts: list, clock: Clock, what: str, dashboard: Optional[Path] = No
             self.send_header("X-Replay-Rate", f"{rate:g}")
             super().end_headers()
 
-        def _send(self, code: int, body: bytes, ctype: str):
+        def _send(self, code: int, body: bytes, ctype: str, *cache: str):
             if ctype.startswith("text/html"):
                 body = mark(body, clock, what)
-            return super()._send(code, body, ctype)
+            return super()._send(code, body, ctype, *cache)
 
         def do_GET(self):
             if self.path.split("?")[0] == "/sw.js":       # nothing of a replay is kept by the browser
