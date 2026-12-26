@@ -5,6 +5,7 @@ import json
 import lzma
 import os
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -33,6 +34,7 @@ class FakeGh:
         self.tamper = set()
 
     def __call__(self, args):
+        assert len(subprocess.list2cmdline(args)) < 32_000, "longer than a Windows command line"
         self.calls.append(list(args))
         if args[:2] == ["repo", "view"]:
             return self.visibility + "\n"
@@ -61,8 +63,9 @@ class FakeGh:
                 import base64
                 return json.dumps({"content": base64.b64encode(self.files[path].encode()).decode(), "sha": "s1"})
             import base64
-            content = [a for a in args if a.startswith("content=")][0][8:]
-            self.files[path] = base64.b64decode(content).decode()
+            body = json.loads(Path(args[args.index("--input") + 1]).read_text(encoding="utf-8"))
+            assert body["message"] and (path not in self.files or body["sha"] == "s1")
+            self.files[path] = base64.b64decode(body["content"]).decode()
             return "{}"
         raise AssertionError(args)
 
@@ -178,6 +181,15 @@ class Upload(Base):
         self.assertEqual({f.name: f.read_bytes() for f in d.iterdir()}, before)          # originals untouched
         self.assertTrue((self.tmp / "tradier_compact" / "NDX" / "NDX-20261207-compact.jsonl.xz").exists())
         self.assertEqual(list((self.tmp / "tradier_archive_staging").glob("*.tar")), [])
+
+    def test_a_full_month_still_gets_its_list(self):
+        # 25 Dec 2026: the list went on the command line, which holds 32,767 characters on Windows; from then on no day
+        # could be marked as saved (the stand-in above refuses such a call)
+        old = {f"SPX-202612{d:02d}-{i}.tar": {"bytes": 1, "sha256": "0" * 64} for d in range(1, 32) for i in range(8)}
+        self.gh.files["manifest/2026-12.json"] = json.dumps({"repo": ta.REPO, "assets": old})
+        save_day(self.tmp)
+        self.assertIsNone(self.arc.run_once(NIGHT_AFTER)["error"])
+        self.assertEqual(len(json.loads(self.gh.files["manifest/2026-12.json"])["assets"]), len(old) + 2)
         n = len(self.gh.calls)
         self.arc.run_once(NIGHT_AFTER)                                     # done days are not sent again
         self.assertEqual([c[:2] for c in self.gh.calls[n:]], [])
