@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from gexsys import marketcal, session_move
+from tools import verify_em
 
 NY = marketcal.NY
 FWD, NIGHT = "forward variance between session expirations", "variance to the next session's expiration"      # expected_moves' own words
@@ -77,6 +78,33 @@ class Held(unittest.TestCase):
     def test_the_week_holds_the_same_day(self):
         self.save(datetime(2026, 12, 22, 15, 59, tzinfo=NY), 55.0)
         self.assertAlmostEqual(self.em(datetime(2026, 12, 23, 11, 0, tzinfo=NY))["weekly_points"], math.sqrt(80 ** 2 - 30 ** 2 + 55 ** 2))
+        # the hours that run off overnight run off the day and the week alike (26 Dec 2026: the week shrank, then jumped at the open)
+        rest, night = 58.0, datetime(2026, 12, 23, tzinfo=NY)
+        for h, m, day in ((0, 0, 50.0), (6, 0, 47.0), (9, 20, 43.4)):
+            em = self.em(night.replace(hour=h, minute=m), day, method=NIGHT, weekly_points=math.hypot(day, rest), monthly_points=math.hypot(day, 250.0))
+            self.assertAlmostEqual(em["weekly_points"], math.hypot(55, rest))
+            self.assertAlmostEqual(em["monthly_points"], math.hypot(55, 250.0))
+
+    def test_a_week_that_ends_with_this_session_is_this_session(self):
+        self.save(datetime(2026, 12, 23, 15, 59, tzinfo=NY), 55.0)
+        em = self.em(datetime(2026, 12, 23, 19, 0, tzinfo=NY), 60.0, method=NIGHT, weekly_points=60.0, weekly_expiry="2026-12-24")
+        self.assertAlmostEqual(em["weekly_points"], em["daily_points"])        # one date, one number
+
+    def test_the_recount_of_the_week_and_the_month(self):
+        """tools/verify_em.py prices them from the variance left at each expiry: the same numbers, by night and in the session."""
+        self.save(datetime(2026, 12, 21, 15, 59, tzinfo=NY), 55.0)
+        end = lambda d, m=12, y=2026: datetime(y, m, d, 16, 0, tzinfo=NY)
+        for at, sd, left in ((datetime(2026, 12, 22, 3, 0, tzinfo=NY), 22, {22: 44.0, 24: 80.0, 15: 260.0}), (datetime(2026, 12, 22, 11, 0, tzinfo=NY), 22, {22: 20.0, 24: 70.0, 15: 255.0})):
+            atm = {end(d) if d > 15 else end(15, 1, 2027): (p / 7360.0) ** 2 for d, p in left.items()}
+            now = left[22] if at.hour == 3 else 41.0             # in the session: the next session's, whatever is left of this one
+            em = self.em(at, now, method=NIGHT if at.hour == 3 else FWD, weekly_expiry="2026-12-24", monthly_expiry="2027-01-15", session=f"2026-12-{sd}",
+                         **{f"{k}_points": math.sqrt(now ** 2 + left[d] ** 2 - left[22] ** 2) for k, d in (("weekly", 24), ("monthly", 15))})
+            mine = verify_em.spans(atm, 7360.0, em)
+            self.assertEqual(sorted(mine), ["monthly", "weekly"])
+            for k, v in mine.items():
+                self.assertAlmostEqual(v, em[f"{k}_points"], places=6)
+            self.assertNotAlmostEqual(verify_em.spans(atm, 7360.0, dict(em, daily_points=60.0))["weekly"], em["weekly_points"], places=1)
+        self.assertEqual(verify_em.spans({end(23): 1e-4}, 7360.0, em), {})      # an expiry without quotes: nothing to compare
 
     def test_nothing_saved_another_chain_or_a_many_session_average_is_not_used(self):
         at = datetime(2026, 12, 23, 11, 0, tzinfo=NY)

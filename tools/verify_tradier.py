@@ -597,7 +597,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
             borrowed += x["iv"] is not None and x["oi"] > 0
 
     use = [x for x in rows if x["iv"] is not None and x["oi"] > 0]
-    held = ref
+    held = money = ref                          # where these quotes are at the money: the close's price while they do not trade
     if asleep and night.get("moved_futures"):
         ref = night["moved_futures"] / night["moved_basis"]
         # the expiries' forwards move with the futures, that price rises by the interest between the two sessions on top
@@ -640,7 +640,8 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
-            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "sides": sides, "atm": at_the_money([x for x in use if x["sym"] == index] or use, ref)}
+            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "sides": sides, "index": s,
+            "atm": at_the_money([x for x in use if x["sym"] == index] or use, money)}
 
 
 def latest_session_snapshot(folder: Path, night: bool = False):

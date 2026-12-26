@@ -550,7 +550,7 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     if not marketcal.is_trading_day(day):
         print(f"{day} was not a trading day", file=sys.stderr)
         return 2
-    et = lambda s: datetime.combine(day, clocktime.fromisoformat(s), marketcal.NY)
+    et = lambda s: datetime.combine(day, clocktime.fromisoformat("0" + s if s[1:2] == ":" else s), marketcal.NY)      # 9:20 as well as 09:20
     start = et(a.start) if a.start else marketcal.rth_open_dt(day) - timedelta(minutes=10)
     end = et(a.end) if a.end else marketcal.rth_close_dt(day) + timedelta(minutes=15)
     prices = Prices(saved_bars(day, a.bars), clock)
