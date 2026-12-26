@@ -49,6 +49,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   On the chart, no gamma bar lies behind the time of the profile any more, and coloured cards lost a blue blob in their corner. (#415)
 - Quant, "Who bought, who sold": an answer with a reason read "INTRAQ did not answer". It now shows the reason, like the other cards. (#415)
 - Glossary: the terms that start with a number stand under one "#" instead of four. (#415)
+- Charts, on an early close (24 Dec): Yahoo has no futures bars from midnight to 9:30 AM ET, and nothing said so. The chart now names the missing hours,
+  a VWAP that starts after them is labelled "VWAP from 9:30 AM", and "Today" and "2 days" begin at 6 PM again. (#415)
 - Weekly recap: the index changes at the top were rounded twice, so the Dow read +2.0% above a text that says 1.9%. They now show the stored
   number with both decimals, +1.95%. (#415)
 - Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a

@@ -5,7 +5,9 @@ import random
 import shutil
 import subprocess
 import unittest
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +65,58 @@ class Vwap(unittest.TestCase):
 
     def test_no_volume_yet_means_no_value(self):
         self.assertEqual(js_vwap([[0, 1, 2, 0.5, 1.5, 0]], [0]), [{"time": 0}])
+
+
+def bars(*spans, step=300):
+    """Bar times (unix s) of each "2026-12-23 18:00" to "2026-12-23 23:55" New York span, both ends in."""
+    at = lambda s: int(datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("America/New_York")).timestamp())
+    return [t for a, b in spans for t in range(at(a), at(b) + 1, step)]
+
+
+def js_sessions(times, step=300):
+    fn = lambda n: f"function {n}(" + JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+    src = ("const ET = {timeZone: 'America/New_York'}, etDay = d => d.toLocaleDateString('en-CA', ET);\n"
+           + "const hmFmt = {" + JS.split("const hmFmt = {", 1)[1].split("\n};\n", 1)[0] + "\n};\n" + "".join(map(fn, ("hmSessions", "hmHoleTxt", "hmVwName")))
+           + f"const times = {json.dumps(times)}, s = hmSessions(times, {step}), h = {{_times: times, _starts: s.starts, _days: s.days, _holes: s.holes}};\n"
+           + "console.log(JSON.stringify({...s, text: hmHoleTxt(h), name: hmVwName(h)}))")
+    return json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class MissingBars(unittest.TestCase):
+    """26 Dec 2026: on an early close Yahoo has the futures from 9:30 AM to 1:00 PM only. The chart hid nine and a half
+    traded hours, called a VWAP counted from 9:30 AM the session's, and "2 days" showed one."""
+    TUE, WED = ("2026-12-21 18:00", "2026-12-22 16:55"), ("2026-12-22 18:00", "2026-12-23 16:55")
+
+    def test_hours_without_bars_inside_a_session_are_named(self):
+        t = bars(self.TUE, self.WED, ("2026-12-23 18:00", "2026-12-23 23:55"), ("2026-12-24 09:30", "2026-12-24 13:00"))
+        got, (*evenings, open_) = js_sessions(t), bars(*[(x, x) for x in ("2026-12-21 18:00", "2026-12-22 18:00", "2026-12-23 18:00", "2026-12-24 09:30")])
+        self.assertEqual([t[i] for i in got["days"]], evenings)
+        self.assertEqual(got["starts"], got["days"] + [t.index(open_)])              # the VWAP and the traded range still count from the bars there are
+        self.assertEqual(got["holes"], [[open_ - 34200, open_]])                     # midnight to 9:30
+        self.assertEqual((got["text"], got["name"]), (", none Thu 12:00 AM to 9:30 AM", "VWAP from 9:30 AM"))
+
+    def test_a_session_whose_first_bars_are_missing(self):
+        t = bars(self.TUE, self.WED, ("2026-12-24 09:30", "2026-12-24 13:00"))
+        got = js_sessions(t)
+        self.assertEqual(got["starts"], got["days"])
+        self.assertEqual((got["text"], got["name"]), (", none Wed 6:00 PM to 9:30 AM", "VWAP from 9:30 AM"))
+
+    def test_the_hours_the_futures_are_shut_are_no_hole(self):
+        for name, spans in {"daily halt": (self.TUE, self.WED), "a first bar ten minutes late": (self.TUE, ("2026-12-22 18:10", "2026-12-23 16:55")),
+                            "weekend": (("2026-12-17 18:00", "2026-12-18 16:55"), ("2026-12-20 18:00", "2026-12-21 16:55")),
+                            "Christmas": (("2026-12-23 18:00", "2026-12-24 13:10"), ("2026-12-27 18:00", "2026-12-28 16:55")),
+                            "MLK Day's early halt": (("2027-01-17 18:00", "2027-01-18 12:55"), ("2027-01-18 18:00", "2027-01-19 16:55")),
+                            "the clocks go forward": (("2027-03-11 18:00", "2027-03-12 16:55"), ("2027-03-14 18:00", "2027-03-15 16:55"))}.items():
+            with self.subTest(name):
+                got = js_sessions(bars(*spans))
+                self.assertEqual((got["holes"], got["text"], got["name"], len(got["days"])), ([], "", "VWAP", 2))
+                self.assertEqual(got["starts"], got["days"])
+
+    def test_an_old_hole_is_not_told_for_good(self):
+        t = bars(("2026-12-21 18:00", "2026-12-21 23:55"), ("2026-12-22 09:30", "2026-12-22 16:55"), self.WED, ("2026-12-23 18:00", "2026-12-24 13:10"))
+        got = js_sessions(t)
+        self.assertEqual((len(got["holes"]), got["text"], got["name"]), (1, "", "VWAP"))
 
 
 class Toggle(unittest.TestCase):

@@ -158,7 +158,7 @@ Multipliers: 50 for ES options, 20 for NQ, 5 and 2 for the micros. Timestamps ne
 
 | Source | Used for | Where |
 |---|---|---|
-| Yahoo Finance futures candles | the charts, the levels' futures ratio, the touches in the Alpha Ledger. On a day with an early close it has none from midnight ET to 9:30 AM (NQ and ES on 27 Nov 2026, six contracts on 24 Dec), and they do not come later; its last trade, 10 minutes old, goes on | `gexsys/heatmap.py`, `gexsys/basis.py` |
+| Yahoo Finance futures candles | the charts, the levels' futures ratio, the touches in the Alpha Ledger. On a day with an early close it has none from midnight ET to 9:30 AM (NQ and ES on 27 Nov 2026, six contracts on 24 Dec), and they do not come later; its last trade, 10 minutes old, goes on. The chart names the missing hours, and its VWAP says "from 9:30 AM" | `gexsys/heatmap.py`, `gexsys/basis.py` |
 | Yahoo Finance | index, sector and stock closes for the weekly recap; Screener prices | `feeds/weekinfo.py`, `feeds/drivers.py`, `trackrecord/prices.py` |
 | Nasdaq.com calendars | past earnings with the surprise, economic data with actual vs consensus (this PC's weekly recap: the releases the hosted build matched, below; no past earnings); the Screener's next 30 days of report dates | `feeds/weekinfo.py`, `feeds/drivers.py` |
 | Robinhood earnings list (public, no key) | each Screener stock's next report date and whether the company confirmed it | `feeds/drivers.py` |

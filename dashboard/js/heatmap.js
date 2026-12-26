@@ -76,22 +76,40 @@ function hmAsOf(h, tf, live = true, est = ""){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}`
+  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${hmHoleTxt(h)}${est}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
     timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
-// cash opens (9:30 AM ET, a marker each day) and futures-session starts (the first bar after 18:00 ET or after a gap)
-function hmSessions(times){
-  const opens = [], starts = [];
+// cash opens (9:30 AM ET, a marker each day) and where a futures session's bars start: the first one after 18:00 ET or after an
+// hour's gap. days: the starts of a session itself. Any other start follows a hole in the source's bars, and holes has it as
+// [from, to]: on 24 Dec 2026, an early close, Yahoo gave no futures bar before 9:30 AM though they traded all night, and the chart
+// said nothing. A session's date is New York's six hours later, so its evening counts with its day; bar: seconds in a candle
+function hmSessions(times, bar = 60){
+  const opens = [], starts = [], days = [], holes = [], ses = t => etDay(new Date((t + 21600) * 1000));
   times.forEach((t, i) => {
     const clock = t % 1800 ? "" : hmFmt.hm.format(new Date(t * 1000));          // New York is whole hours from UTC: 9:30 and 18:00 fall on a half-hour
     if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.month} ${q.day}`]); }
-    if(i === 0 || clock === "18:00" || t - times[i - 1] > 3600) starts.push(i);
+    if(i && clock !== "18:00" && t - times[i - 1] <= 3600) return;
+    starts.push(i);
+    if(i && ses(t) === ses(times[i - 1])) return holes.push([times[i - 1] + bar, t]);
+    days.push(i);
+    const [h, m] = hmFmt.hm.format(new Date(t * 1000)).split(":").map(Number), late = (h * 60 + m + 360) % 1440 * 60;      // since the 18:00 reopen
+    if(i && late > 3600) holes.push([t - late, t]);
   });
-  return {opens, starts};
+  return {opens, starts, days, holes};
+}
+// "none Thu 12:00 AM to 9:30 AM": the newest hole of the last two sessions, for the chart's line of sources
+function hmHoleTxt(h){
+  const d = h._days || [], since = d.length ? h._times[d[Math.max(0, d.length - 2)]] : 0, x = (h._holes || []).filter(x => x[1] >= since).pop();
+  return x ? `, none ${new Date(x[0] * 1000).toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(new Date(x[0] * 1000))} to ${hmFmt.hm12.format(new Date(x[1] * 1000))}` : "";
+}
+// the VWAP's name on the price axis: with its start when the session's first bars are missing, since it is not the session's then
+function hmVwName(h){
+  const t = h._starts && h._starts.length ? h._times[h._starts[h._starts.length - 1]] : null;
+  return "VWAP" + ((h._holes || []).some(x => x[1] === t) ? ` from ${hmFmt.hm12.format(new Date(t * 1000))}` : "");
 }
 // one column per candle: snapshots that fall in the same bar are averaged band by band (several 2 px
 // slivers drawn on top of each other stacked their colour into stripes)
@@ -350,8 +368,8 @@ function hmPrep(hm){
   hm._gaps = hmGaps(hm._times, hm._cols);
   hm._held = hmHeld(hm._times, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
-  const ses = hmSessions(hm._times);
-  hm._opens = ses.opens; hm._starts = ses.starts;
+  const ses = hmSessions(hm._times, (parseInt(tf, 10) || 1) * 60);
+  hm._opens = ses.opens; hm._starts = ses.starts; hm._days = ses.days; hm._holes = ses.holes;
   hm._profile = [...hm.columns].reverse().find(c => !c.rel) || null;
   // today's key levels from the latest calculation: the first expiry's C / P / Ab (index + ETF, as the indicator ranks them) and its flip
   const wk = data && data.workers.find(x => x.market === market && x.result), nr = wk && ((wk.result.summary.extras || {}).nearest || {});
@@ -450,7 +468,7 @@ function heatChart(el, tip, msg, cfg){
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     hmCandles.setData([...hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
     hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
-    hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
+    hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm)});
     hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
@@ -469,7 +487,7 @@ function heatChart(el, tip, msg, cfg){
       if(!hmWait){ hmWait = new ResizeObserver(() => { if(el.clientWidth >= 100){ hmWait.disconnect(); hmWait = null; cfg.redraw(); } }); hmWait.observe(el); }
     } else {
       hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
-      const n = hm.candles.length + est.length, st = hm._starts || [0];
+      const n = hm.candles.length + est.length, st = hm._days || [0];
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
       const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
       const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);

@@ -87,9 +87,10 @@ class EveryPage(unittest.TestCase):
     def test_no_page_grows_wordy(self):
         """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
         2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
-        size, an "as of" time or the reason a number is missing is never the thing to cut."""
+        size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
+        when "Who bought, who sold" began to give its reason."""
         cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
-               "backtest": 428, "quant": 109, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 230,
+               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 230,
                "past levels": 179}
         b, words = open_page(MAIN), {}
         shut_folds(b)

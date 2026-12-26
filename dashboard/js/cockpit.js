@@ -221,7 +221,7 @@ function ckRpWant(t){
 // replay: the 1-minute data as it stood at t (unix s): only candles that had closed and snapshots saved by then
 function ckAt(hm, t, tfS = 60){
   return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), columns: hm.columns.filter(c => c.t <= t),
-    _key: hm._key, _cols: null, _times: null, _starts: null, _atlas: null, _atlasKey: null, _replay: t};
+    _key: hm._key, _cols: null, _times: null, _starts: null, _days: null, _holes: null, _atlas: null, _atlasKey: null, _replay: t};
 }
 // the levels a past moment can show: only zero gamma and the walls are saved with each snapshot (in futures)
 function ckSavedLevels(col, factor, offset){
@@ -604,7 +604,7 @@ function ckRender(){
   // candles (hmSessions), not a fixed time
   const ok = ckView && ckView._key === market && ckView.candles.length, wait = !(ckHm && ckHm._key === market) && ckHmBad !== market;
   // a replayed view needs only its bar times and session starts here (the chart draws the whole day under a curtain)
-  if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); ckView._starts = hmSessions(ckView._times).starts; } }
+  if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); const s = hmSessions(ckView._times); Object.assign(ckView, {_starts: s.starts, _days: s.days, _holes: s.holes}); } }
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
