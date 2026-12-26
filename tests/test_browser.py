@@ -454,6 +454,9 @@ class BrokenOnPurpose(unittest.TestCase):
 class DeveloperDashboard(unittest.TestCase):
     """dashboard/dev on the made-up day. A replay has no recounts and no edge tests: their tab has to say so, not break."""
     TAB = "document.getElementById('tab')"
+    # what git says differs between computers, and GitHub's has no history: here the folder as it stands, against itself
+    SAME = """(() => { const same = {rows: [{commit: 'now', before: 'now', at: Date.now() / 1000, pr: null, title: 'The same twice', files: ['js/cockpit.js']}], coming: [], repo: ''};
+      Object.defineProperty(S, 'versions', {get: () => same, set(){}}); })(), true"""
 
     def tab(self, name: str):
         b = BROWSER
@@ -468,6 +471,7 @@ class DeveloperDashboard(unittest.TestCase):
         b.open(MAIN.url + "/dev")
         self.assertIn("/api/heartbeat", b.js("asked"))        # at once: 26 Dec 2026 INTRAQ closed itself seconds after this page was opened
         b.call("Page.removeScriptToEvaluateOnNewDocument", identifier=listen["identifier"])
+        b.js(self.SAME)
         for w in (1920, 1366, 900):
             b.size(w)
             for name in b.js("Object.keys(TABS)"):
@@ -475,7 +479,11 @@ class DeveloperDashboard(unittest.TestCase):
                 if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
                     bad.append((w, name, said[name][:200]))
         self.assertEqual((bad, b.errors), ([], []))
-        for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
+        self.assertEqual([name for name in said if "NaN" in said[name]], [])
+        self.tab("code")                                      # a copy with only its newest commit (GitHub's) has no share of the work to show
+        alone = b.js("(() => { for(const c of S.files.code) c.changed = 0; drawCode(); return document.getElementById('tab').innerText; })()")
+        self.assertEqual(("NaN" in alone, "What costs the most" in alone, "lines" in alone), (False, False, True))
+        for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "was": "The same twice", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
                             "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
         self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
@@ -576,6 +584,33 @@ class DeveloperDashboard(unittest.TestCase):
         b.wait("!!window.said", 30, "the faults of a page with a broken number")
         self.assertIn("NaN", b.js("window.said.join()"))
         self.assertEqual((b.js(f"!{w}"), b.errors), (True, []))
+
+    def test_two_versions_lie_on_each_other_and_only_what_differs_is_named(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?was#now")
+        b.js(self.SAME + ", location.hash = 'was'")
+        b.wait("Object.values(WAS.found).some(f => f.why || f.pages.slice(0, 4).every(p => p.n !== null)) && WAS.looks > 0", 45, "the first four pages of both compared")
+        self.assertEqual(json.loads(b.js("JSON.stringify(Object.values(WAS.found).map(f => [f.why || '', f.pages.slice(0, 4).map(p => [p.id, p.n])]))")),
+                         [["", [["levels", 0], ["ladder", 0], ["heatmap", 0], ["cockpit", 0]]]])                # the same code on the same numbers
+        got = json.loads(b.js("""(() => {
+          const [, now] = WAS.two, card = [...now.contentDocument.querySelectorAll('#cockpitView [data-card] b, #cockpitView [data-card] span')].find(e => e.checkVisibility() && !e.children.length && /^[a-z ]{4,}$/i.test(e.textContent));
+          card.textContent = 'ANOTHER WORD HERE';
+          wasCompare();
+          return JSON.stringify([WAS.page, WAS.parts.map(p => [p.kind, p.said]), card.classList.contains('was-r'), document.getElementById('wasList').innerText.includes('ANOTHER WORD HERE')]); })()"""))
+        self.assertEqual(got, ["cockpit", [["other words", "ANOTHER WORD HERE"]], True, True])
+        b.js("window.kept = localStorage.length, WAS.two[0].contentWindow.eval(`localStorage.setItem('left', '1')`), WAS.two[0].contentWindow.fetch('/api/dev/mark', {method: 'POST'}).then(() => { window.sent = 'sent'; }, e => { window.sent = e.message; }), true")
+        b.wait("!!window.sent", 10, "the answer to a copy that wants to send something")
+        self.assertEqual(json.loads(b.js("JSON.stringify([/only looks/.test(sent), localStorage.length === kept, localStorage.getItem('left')])")), [True, True, None])
+        turns = "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', bubbles: true})), WAS.show"
+        self.assertEqual([b.js("WAS.show"), b.js(turns), b.js(turns)], ["both", "before", "after"])
+        b.js("location.hash = 'now'")                          # leaving ends the walk and takes its copies away
+        b.wait("!document.querySelector('.walker, iframe')", 30, "no copy of the app left")
+        b.js("location.hash = 'was'")                          # and leaving while a page is still being compared ends that too
+        b.wait("WAS.two && WAS.two.every(f => f.isConnected && f.contentDocument.querySelector('.area'))", 30, "both versions loading again")
+        b.js("wasTurn('levels'), location.hash = 'now'")
+        b.wait("!document.querySelector('iframe')", 30, "no copy of the app left")
+        time.sleep(1)
+        self.assertEqual(b.errors, [])
 
     def test_all_looks_stand_as_pictures_until_one_is_opened(self):
         b = BROWSER

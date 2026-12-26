@@ -23,7 +23,7 @@ try{ stay = JSON.parse(localStorage.getItem("intraq.dev.here") || "{}"); }catch(
 if(!stay.last || Date.now() - stay.last > 72e5) stay = {since: stay.last || Date.now() - 864e5};
 const seenNow = () => { stay.last = Date.now(); try{ localStorage.setItem("intraq.dev.here", JSON.stringify(stay)); }catch(e){} };
 
-const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, works: "/api/dev/works", replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
+const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, works: "/api/dev/works", versions: "/api/dev/versions", replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
   sources: "/api/sources", pass: "/api/passcheck", math: "/api/mathcheck", studies: "/api/studies", nq: "/api/ledger?market=NQ", es: "/api/ledger?market=ES"};
 const KEEP = {since: 60, works: 60, nq: 60, es: 60, notes: 60};        // seconds: these change slowly, and a tab that refreshes itself need not ask every time
 const WHY = {}, GOT = {}, CAME = {}, ASKED = {};    // why an answer is missing, when each came last (by the clock, and by the page's own: a replay stops the first), and the ones on their way
@@ -62,6 +62,7 @@ const TABS = {
   ideas: {name: "Ideas", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
   looks: {name: "New looks", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
   pages: {name: "All pages", reads: ["notes"], draw: () => drawPages()},
+  was: {name: "Before and after", reads: ["versions"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
   point: {name: "Point at it", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
   speed: {name: "Speed", reads: ["run"], every: 5, draw: () => drawSpeed()},
   errors: {name: "Errors", reads: ["log"], every: 30, draw: () => drawErrors(), pick: k => { shownError = k; }},
@@ -198,7 +199,7 @@ function sinceThen(){                               // what reached this PC, and
   if(!c) return missing("since");
   const list = [...bad.map(r => [`New problem: ${r.msg.split("\n")[0].slice(0, 130)}`, r.first]), ...c.map(x => [x.subject, x.at])], n = allNews ? list.length : 7;
   return `<div class="rows two">${list.slice(0, n).map(([what, at]) => `<div><span>${esc(what)}</span><span class="r quiet">${when(at)}</span></div>`).join("") || "<div><span>Nothing changed.</span></div>"}</div>`
-    + (list.length > n ? `<p class="d-ask"><button type="button" data-news>Show ${count(list.length - n, "more change")}</button></p>` : "");
+    + `<p class="d-ask">${list.length > n ? `<button type="button" data-news>Show ${count(list.length - n, "more change")}</button> ` : ""}<a href="#was">See the pages before and after</a></p>`;
 }
 function saves(){                                   // the levels ledger: one row a market and day, one mark a half-hour
   const at = s => { const [h, m] = clock(s.slot).match(/\d+/g).map(Number), h24 = h % 12 + (/PM/.test(clock(s.slot)) ? 12 : 0); return ((h24 + 6) % 24) * 2 + m / 30; };
@@ -329,11 +330,11 @@ function drawCode(){
   const place = Object.entries(by).map(([k, v]) => ({k, v: v.sort((a, b) => b.lines - a.lines), lines: v.reduce((a, c) => a + c.lines, 0)})).filter(p => f.does[p.k]).sort((a, b) => b.lines - a.lines);
   const days = {}, bare = f.code.filter(c => /^(gexsys|gexpro|feeds|briefings|trackrecord|tools)\/.*\.py$/.test(c.path) && !/__init__|__main__|\/stress\//.test(c.path) && !c.tests.length);
   for(const c of f.commits.slice(0, 60)) (days[day(c.at)] = days[day(c.at)] || []).push(c);
-  const dear = [...f.code].sort((a, b) => (b.changed || 0) * b.bytes - (a.changed || 0) * a.bytes).slice(0, 8);
+  const cost = c => (c.changed || 0) * c.bytes, all = f.code.reduce((a, c) => a + cost(c), 0), share = v => num(100 * v / all) + "%", dear = [...f.code].sort((a, b) => cost(b) - cost(a)).slice(0, 8);
   $("tab").innerHTML = `${drawFile()}<div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Click one for what it does, its tests and its changes. To look for a word, press /.</p>
     ${place.map(p => `<div class="place"><div><code>${esc(p.k)}/</code><small>${esc(f.does[p.k])}</small><span class="r">${count(p.v.length, "file")}, ${num(p.lines)} lines</span></div><div class="block">${p.v.filter(c => c.lines).slice(0, 160).map(c => `<i style="flex:${c.lines}" data-file="${esc(c.path)}"${c.path === file ? ' class="on"' : ""} data-t="${esc(c.path)}, ${num(c.lines)} lines"></i>`).join("")}</div></div>`).join("")}
     ${bare.length ? `<p class="d-ask">${count(bare.length, "Python file")} no test loads or names: ${bare.map(c => `<button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button>`).join(" ")}</p>` : ""}
-    <h2 style="margin-top:var(--sp-7)">What costs the most to work on</h2><p class="d-note">Long and changed often: Claude reads such a file again and again.</p><div class="rows dear">${dear.map(c => `<div><button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button><span class="r">changed ${num(c.changed)}×</span><span class="r">${toRead(c)}</span></div>`).join("")}</div></section>
+    ${all ? `<h2 style="margin-top:var(--sp-7)">What costs the most to work on</h2><p class="d-note">Long and changed often: Claude reads such a file again and again. If every change read its files whole, these ${dear.length} would be ${share(dear.reduce((a, c) => a + cost(c), 0))} of all reading.</p><div class="rows dear">${dear.map(c => `<div><button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button><span class="r">changed ${num(c.changed)}×</span><span class="r">${toRead(c)}</span><span class="r">${share(cost(c))}</span></div>`).join("")}</div>` : ""}</section>
     <section><h2>Newest changes</h2>${Object.entries(days).map(([d, cs]) => `<p class="day">${new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"})}</p><div class="rows two">${cs.map(change).join("")}</div>`).join("")}</section></div>`;
 }
 

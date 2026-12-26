@@ -280,6 +280,50 @@ class Since(Folder):
         with mock.patch.object(dev, "ROOT", self.dir / "data"):                                 # a copy without git: nothing, no error
             self.assertEqual(self.dev.since({})["changes"], [])
 
+    def test_every_change_of_the_pages_with_the_pages_before_and_after_it(self):
+        code, now, git = self.repository()
+
+        def write(name, text):
+            (code / name).parent.mkdir(parents=True, exist_ok=True)
+            (code / name).write_text(text, encoding="utf-8")
+            git("add", name)
+        write("dashboard/index.html", "<html><head><title>1</title></head>one")
+        git("commit", "-q", "-m", "first", ago=9)
+        write("dashboard/assets/terminal.css", "a{}")
+        write("gexsys/levels.py", "n = 1")
+        git("commit", "-q", "-m", "Colours", ago=8)
+        git("checkout", "-q", "-b", "work")
+        write("dashboard/index.html", "<html><head><title>2</title></head>two")
+        git("commit", "-q", "-m", "wip", ago=7)
+        git("checkout", "-q", "main")
+        git("commit", "-q", "--allow-empty", "-m", "no page", ago=6)
+        git("merge", "-q", "--no-ff", "-m", "Merge pull request #12 from x/work", "-m", "A second page", "work", ago=5)
+        write("dashboard/dev/dev.js", "x")
+        git("commit", "-q", "-m", "the dashboard's own page", ago=4)
+        git("checkout", "-q", "-b", "soon")
+        write("dashboard/assets/terminal.css", "b{}")
+        git("commit", "-q", "-m", "Other colours", ago=1)
+        git("checkout", "-q", "main")
+        v = dev.Versions()
+        with mock.patch.object(dev, "ROOT", code):
+            got = v.rows()
+            self.assertEqual([(r["title"], r["pr"], r["files"]) for r in got["rows"]], [("A second page", 12, ["index.html"]), ("Colours", None, ["assets/terminal.css"])])        # the newest first
+            self.assertEqual([(r["title"], r["branch"], r["files"]) for r in got["coming"]], [("Other colours", "soon", ["assets/terminal.css"])])
+            merged, colours, soon = *got["rows"], got["coming"][0]
+            text = lambda commit, name="": v.file(f"{commit}/{name}")[0].decode()
+            self.assertEqual([text(merged[k])[-3:] for k in ("before", "commit")] + [text("now")[-3:]], ["one", "two", "two"])
+            self.assertEqual([text(soon[k], "assets/terminal.css") for k in ("before", "commit")], ["a{}", "b{}"])
+            self.assertRegex(text(merged["commit"]), "^<html><head><script src=\"/dev/fence.js\"></script><title>2")      # before any script of the page itself
+            self.assertEqual([v.file(p)[1:] for p in (f"{colours['commit']}/assets/terminal.css", f"{colours['commit']}/", "now/assets/terminal.css")],
+                             [("assets/terminal.css", True), ("index.html", False), ("assets/terminal.css", False)])        # a file of a commit never changes; the folder does
+            for path in ("now/../gexsys/levels.py", f"{merged['commit']}/../gexsys/levels.py", f"{merged['commit']}/gexsys/levels.py", f"{merged['commit']}/dev/dev.js", "now/dev/dev.js", "now/..", "now/assets/..",
+                         "main/", "HEAD/", "--output=x/", "0000000/", "now/nothing.js", f"{colours['before']}/assets/terminal.css", "now", ""):
+                self.assertIsNone(v.file(path), path)
+            with mock.patch.object(v, "KEPT", 1):
+                self.assertEqual((text(colours["commit"])[-3:], list(v._at)), ("one", [colours["commit"]]))       # the others are read again when asked for
+        with mock.patch.object(dev, "ROOT", self.dir / "data"):                                 # a copy without git
+            self.assertEqual((dev.Versions().rows(), dev.Versions().file("0000000/")), ({"rows": [], "coming": [], "repo": ""}, None))
+
 
 class Playing(Folder):
     """A saved day beside the app: which days, when not, and that its process ends with the app."""
@@ -371,8 +415,11 @@ class Served(Folder):
         self.assertEqual(self.ask("/dev/dev.css")[0], 200)
         self.assertEqual(self.ask("/dev/looks/one.html")[2], "<p>one</p>")
         for path in ("/dev/looks/looks.json", "/dev/looks/../ideas/ideas.json", "/dev/looks/..%2fideas%2fideas.json", "/dev/looks", "/dev/ideas/ideas.json",
-                     "/dev/nothing.js", "/notes/ideas/ideas.json"):
+                     "/dev/nothing.js", "/notes/ideas/ideas.json", "/dev/was/now/../../gexpro/dev.py", "/dev/was/now/sw.py", "/dev/was/", "/dev/was/../dev.js"):
             self.assertEqual(self.ask(path)[0], 404, path)
+        code, kind, body = self.ask("/dev/was/now/")
+        self.assertEqual((code, kind, "/dev/fence.js" in body), (200, "text/html; charset=utf-8", True))
+        self.assertEqual(self.ask("/dev/was/now/js/shell.js")[1:], ("text/javascript; charset=utf-8", (ROOT / "dashboard/js/shell.js").read_bytes().decode("utf-8")))
 
     def test_a_mark_comes_as_a_form_from_the_page_only(self):
         self.assertEqual(self.ask("/api/dev/mark", {"id": "steady", "mark": "yes"}, action=False)[0], 403)

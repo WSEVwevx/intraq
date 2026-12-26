@@ -188,6 +188,10 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                     return self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
             if u.path in ROOT_FILES:
                 return self._send(200, (DASHBOARD / u.path[1:]).read_bytes(), ROOT_FILES[u.path])
+            if dev and u.path.startswith("/dev/was/"):               # a page as it was at an earlier version
+                got = dev.versions.file(u.path.removeprefix("/dev/was/"))
+                kind = got and ASSET_TYPES.get(Path(got[1]).suffix)
+                return self._send(200, got[0], kind, KEEP if got[2] else "no-store") if kind else self._send(404, b'{"error": "not found"}', "application/json")
             folder, _, name = u.path[1:].rpartition("/")
             if u.path.strip("/") in own:
                 folder, name = u.path.strip("/"), "index.html"

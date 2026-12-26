@@ -24,6 +24,7 @@ function byWords(words){                            // [heading, [[where it lead
     ["Pages", viewsOf().filter(v => named(v, words) || all(nameOf(v), v.id)).map(v => [`point=${v.id}`, nameOf(v), "open it here and click a card"])],
     ["Ideas", n.ideas.filter(i => all(i.title, i.see, i.where, i.change || "")).map(i => [`ideas=${i.id}`, i.title, i.see])],
     ["New looks", n.looks.filter(l => all(l.name, l.for || "")).map(l => [`looks=${l.id}`, l.name, l.for || "You made this one."])],
+    ["The pages before and after", (S.versions ? wasAll() : []).filter(v => all(v.title, wasParts(v))).map(v => [`was=${v.commit}`, when(v.at * 1000), v.title])],
     [most < words.length ? "Which file does it: no line of the project map has all of these words, the closest" : "Which file does it", [
       ...best.map(r => [fileOf(r) && `code=${fileOf(r)}`, r.where, r.what]),
       ...f.code.filter(c => all(c.path) && !best.some(r => r.where.includes(c.path))).map(c => [`code=${c.path}`, "`" + c.path + "`", count(c.lines, "line")])]],
@@ -73,7 +74,7 @@ async function search(text){
   const run = ++searches, said = [...new Set(text.toLowerCase().split(/\s+/).filter(Boolean))], naming = said.filter(w => !SMALL.has(w)), words = (naming.length ? naming : said).map(stem), x = asNumber(text);
   hits.hidden = !text; $("tab").hidden = !!text;
   if(!text) return;
-  await read(["files", "notes", "log"].filter(n => !S[n] || n === "files" && !S.files.map));
+  await read(["files", "notes", "log", "versions"].filter(n => !S[n] || n === "files" && !S.files.map));
   if(run !== searches) return;
   if(!S.files || !S.notes || !S.log){ hits.innerHTML = missing(["files", "notes", "log"].find(n => !S[n])); return; }
   if(!S.files.map) setTimeout(() => run === searches && search(text), 1500);      // INTRAQ has just started and still counts its files
