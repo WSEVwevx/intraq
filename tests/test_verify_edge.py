@@ -71,6 +71,25 @@ class TheSecondCount(unittest.TestCase):
         self.assertEqual([x[:13] for x in differences(records)], [f"{s['session']} {s['market']}"])
 
 
+class QuietGroups(unittest.TestCase):
+    def test_a_group_without_a_touch_is_unavailable_on_both_sides(self):
+        """The app shows "unavailable" for it; the recount called that a difference (26 Dec 2026)."""
+        days = [V.Day(f"2025-01-{i + 1:02d}" if i < 28 else f"2025-02-{i - 27:02d}", "NQ", 0, 1, None, [], {}) for i in range(44)]
+        label = {(d.day, "NQ"): {"regime": "POSITIVE" if i % 2 else "NEGATIVE"} for i, d in enumerate(days)}
+        def bad(touching, status):
+            real = {("NQ", "CW"): [(d.day, False, ("touch", "above", 1, "reject", 1)) for d in days if touching(label[(d.day, "NQ")]["regime"])]}
+            drawn = [{"cat": "touch", "session": d.day, "market": "NQ", "outcome": "break"} for d in days]
+            t = {"id": "regime:NQ", "split": "regime", "market": "NQ", "status": status, "p_value": None, "unavailable": {},
+                 "groups": {g: {"sessions": 22, "difference": 1.0} for g in ("POSITIVE", "NEGATIVE")}}
+            out = []
+            with mock.patch.object(V, "groups_of", lambda d, *a: label[(d.day, "NQ")]), contextlib.redirect_stdout(io.StringIO()):
+                V.days_against(days, real, drawn, {"tests": [t], "survivors": []}, label, {}, {}, {}, out, 3000, 3000)
+            return out
+        self.assertEqual(bad(lambda g: g == "POSITIVE", "unavailable"), [])
+        self.assertEqual(len(bad(lambda g: g == "POSITIVE", "tested")), 1)
+        self.assertEqual(len(bad(lambda g: True, "unavailable")), 1)
+
+
 class ItsOwnStatistics(unittest.TestCase):
     def test_against_the_textbook(self):
         self.assertAlmostEqual(V.student(0.975, 9), 2.2622, 4)                     # Student's t, table values

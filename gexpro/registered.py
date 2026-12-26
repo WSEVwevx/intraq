@@ -20,6 +20,8 @@ Where a definition can be read two ways, the reading used, settled on 24 Dec 202
 And of level_overshoot, settled on 26 Dec 2026:
   - a session is a day, NQ and ES together; the newest day counts once both markets are in, an older one with what it has;
   - "the 30 minutes from the touch" are 30 one-minute bars, the touching one the first;
+  - the result waits while a half hour up to its last day has no calculation and that day is under a week older than the
+    newest graded one: the cloud's rows can come after the grade;
   - a mirror price that is itself a level stays in, and so does a row the ledger wrote late (from what was saved then).
 """
 from __future__ import annotations
@@ -57,6 +59,7 @@ FE_TOUCH, FE_SLIP, FE_HOLD, FE_MIN, FE_TOUCHES, FE_SEED, FE_PASS = 0.01, 0.05, 6
 STEP = {"NQ": 10, "ES": 5}
 # level_overshoot
 LO_NEAR, LO_BARS, LO_ROOM, LO_MIN, LO_SEED = 0.02, 25, 30, 60, 20261227
+LO_LATE = timedelta(days=7)                                 # a half hour without a row is waited for this long: the cloud's come later
 LO_LEVELS = {1: ("nearest_call_1", "call_wall"), -1: ("nearest_put_1", "put_wall")}      # by side: above the price, below it
 
 
@@ -490,7 +493,7 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         out[m]["first_expiry_levels"] = entry(
             "first_expiry_levels", m, len(fe), FE_MIN, dict(left, **{"no 9:30 paste": n} if (n := sum(not g["paste"] for g in got)) else {}),
             f"{FE_MIN} sessions and {FE_TOUCHES} touches: {touches} touches so far", first and (lambda: fe_test(first, m)))
-    per, left, none = {}, {}, 0
+    per, left, none, gaps = {}, {}, 0, set()
     for m in STEP:
         got, why = tradier_rows(files, m, any_rule=True)
         for g in got:
@@ -500,13 +503,20 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
             at = marketcal.rth_open_dt(date.fromisoformat(g["session"]))
             t, n = lo_session(g["at_plan"], lambda k: ledger(g["session"], m, at + timedelta(minutes=k)))
             per.setdefault(g["session"], {})[m], none = {"touches": t, "em": g["at_plan"]["em"]}, none + n
+            gaps |= {g["session"]} if n else set()
         for k, n in why.items():
             left[k] = left.get(k, 0) + n
     take = lo_days(per)
+
+    def once():
+        late = [d for d in gaps if d <= take[-1][0] and date.fromisoformat(max(per)) - date.fromisoformat(d) < LO_LATE]
+        if late:
+            raise Waits(f"the result waits: {max(late)} has half hours without a calculation, and they may still come")
+        return lo_test(take)
     n = {k: sum(q == k for _, x in take for v in x.values() for q, _ in v["touches"]) for k in ("level", "mirror")}
     both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
                  f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price across from one",
-                 (lambda: lo_test(take)) if len(take) >= LO_MIN else None)
+                 once if len(take) >= LO_MIN else None)
     for m in out:
         out[m]["level_overshoot"] = both
     return out

@@ -290,6 +290,23 @@ class WholeRun(unittest.TestCase):
             with mock.patch.object(G, "lo_test", side_effect=AssertionError("a second run")):
                 self.assertEqual(self.go({})["NQ"]["level_overshoot"]["result"], r)
 
+    def test_a_half_hour_that_may_still_come_is_waited_for(self):
+        """A day captured by the cloud can be graded here before its ledger rows arrive, and the result is saved for good."""
+        for name in list(self.files):
+            self.files[name.replace("_NQ", "_ES")] = self.files[name]
+        lost = self.days[-1]
+        row = lambda d, m, t: None if d == lost else {"calc": {"levels": [{"name": "nearest_call_1", "index": 1003.0}]}}
+        go = lambda: G.run(self.joined, self.files, self.root / "snapshots", self.root, lambda m: {}, row)["NQ"]["level_overshoot"]
+        with mock.patch.object(G, "LO_MIN", 44):
+            self.assertEqual(go()["result"]["sessions"], 44)                                          # the gap is after the sample
+            next((self.root / "registered").glob("level_overshoot*")).unlink()
+            lost = self.days[42]
+            x = go()
+            self.assertEqual((x["have"], x["result"]), (44, None))
+            self.assertIn("the result waits", x["basis"])
+            lost = self.days[20]                                                                      # long gone: it will not come
+            self.assertEqual(go()["result"]["sessions"], 44)
+
     def test_a_result_waits_for_the_volatility_history_and_the_counts_do_not(self):
         nq = self.go({})["NQ"]
         self.assertEqual([(k, x["have"], x["result"] is None) for k, x in nq.items()],

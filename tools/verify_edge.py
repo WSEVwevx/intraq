@@ -476,13 +476,17 @@ def days_against(days: list[Day], real: dict, app_drawn: list[dict], app: dict, 
         lost = sum(k[1] == t["market"] and v[t["split"]] is None for k, v in label.items())
         if lost != sum(t["unavailable"].values()):
             bad.append(f"{name}: {lost} sessions without a group, app {t['unavailable']}")
-        if (min(have.values()) >= 20) != (t["status"] == "tested"):
+        if (min(have.values()) >= 20) != (t["status"] in ("tested", "unavailable")):
             bad.append(f"{name}: smallest group {min(have.values())}, app {t['status']}")
             continue
-        if t["status"] != "tested":
+        if min(have.values()) < 20:
             continue
-        tested, ps[t["id"]], rng = tested + 1, t["p_value"], random.Random(tested)
-        for g, x in parts.items():
+        rng, silent = random.Random(tested), spread(list(parts.values())) is None         # silent: a group without one touch
+        if silent:
+            if t["status"] == "tested":
+                bad.append(f"{name}: a group has no touch, app tested it")
+            continue
+        for g, x in parts.items() if t["status"] == "tested" else ():
             if abs(gap(x) - t["groups"][g]["difference"]) > 5.1e-5:
                 bad.append(f"{name} {g}: difference {gap(x)}, app {t['groups'][g]['difference']}")
         seen, pool, more, used = spread(list(parts.values())), [x for v in parts.values() for x in v], 0, 0
@@ -495,6 +499,11 @@ def days_against(days: list[Day], real: dict, app_drawn: list[dict], app: dict, 
             s = spread(cut)
             if s is not None:
                 used, more = used + 1, more + (s >= seen - 1e-12)
+        if abs(used / mine - 0.9) > 5 * math.sqrt(0.09 * (1 / mine + 1 / perms)) and (used >= 0.9 * mine) != (t["status"] == "tested"):
+            bad.append(f"{name}: {used} of {mine} shuffles leave every group a touch, app {t['status']}")
+        if t["status"] != "tested":
+            continue
+        tested, ps[t["id"]] = tested + 1, t["p_value"]
         p = (1 + more) / (1 + used)
         if abs(p - t["p_value"]) > 5 * math.sqrt(max(p * (1 - p), 1 / perms) * (1 / perms + 1 / used)) + 1e-4:
             bad.append(f"{name}: p-value {p:.4f}, app {t['p_value']}")
