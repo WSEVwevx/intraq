@@ -228,7 +228,7 @@ class Start(unittest.TestCase):
         from gexpro.__main__ import FREE_CONFIGS
         from gexpro.components import default_components
         from gexsys import config
-        here = {"GITHUB_ACTIONS": "", "GEX_NO_LSE": "", "GEX_TRADIER": "1", "TRADIER_KEY": "made up", "GEX_LSE": "1", "LSE_KEY": "made up"}
+        here = {"GITHUB_ACTIONS": "", "GEX_NO_LSE": "", "GEX_TRADIER": "1", "TRADIER_KEY": "made-up", "GEX_LSE": "1", "LSE_KEY": "made-up"}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {**here, "LOCALAPPDATA": tmp}):
             parts = default_components([config.load(ROOT / p) for p in FREE_CONFIGS])
             for c in parts:
