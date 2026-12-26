@@ -53,7 +53,8 @@ function renderAbout(){
   if(!about) return;
   $("abSub").textContent = about.error || `Version ${about.label || about.version}${about.commit ? " · " + about.commit : ""}`;
   const rows = [["Version", `${about.version || "unknown"}${about.commit ? " (commit " + about.commit + ")" : ""}`,
-    about.behind == null ? (STATIC ? "the hosted copy" : "not compared with GitHub yet") : about.behind ? `${about.behind} newer commit${about.behind === 1 ? "" : "s"} on GitHub: git pull, then start it again` : "up to date with GitHub"]];
+    about.behind == null ? (STATIC ? "the hosted copy" : "not compared with GitHub yet") : about.behind ? `${about.behind} newer commit${about.behind === 1 ? "" : "s"} on GitHub: git pull, then start it again`
+      : about.restart ? `${about.restart} newer commit${about.restart === 1 ? " is" : "s are"} in the folder and not running yet: start it again` : "up to date with GitHub"]];
   if(!STATIC && about.data_dir) rows.push(["Data on this PC", about.data_dir, `logs in ${about.logs}`]);
   const lb = about.last_backup;
   if(!STATIC && "last_backup" in about) rows.push(["Last backup", lb ? `${dayName(etDay(new Date(lb.at)))}, ${tmET(Date.parse(lb.at))} ET` : "never made",
@@ -61,7 +62,7 @@ function renderAbout(){
     "The raw Tradier answers, the Tradier record and the levels ledger are also copied to your private GitHub repo."]);
   if(!STATIC) rows.push(["Developer dashboard", "ideas, new looks, speed, errors, code", "or type DEV"]);
   const act = {"Data on this PC": '<button class="btn ghost sm" type="button" id="abOpen">Open the folder</button>', "Developer dashboard": '<button class="btn ghost sm" type="button" id="abDev">Open it</button>'};
-  $("abList").innerHTML = rows.map(([k, v, note, more], i) => `<div class="hl-row"><i class="dot ${i === 0 && about.behind || k === "Last backup" && !lb ? "warn" : "ok"}"></i><div><b>${esc(k)}</b><span>${esc(v)}</span></div>
+  $("abList").innerHTML = rows.map(([k, v, note, more], i) => `<div class="hl-row"><i class="dot ${i === 0 && (about.behind || about.restart) || k === "Last backup" && !lb ? "warn" : "ok"}"></i><div><b>${esc(k)}</b><span>${esc(v)}</span></div>
     <div>${act[k] || ""}</div><div class="hl-msg">${esc(note)}${more ? ` <span class="note">${esc(more)}</span>` : ""}</div></div>`).join("");
   $("abNote").textContent = about.disclaimer || "Not investment advice. Levels are estimates.";
   const o = $("abOpen"), dev = $("abDev");

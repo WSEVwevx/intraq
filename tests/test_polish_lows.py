@@ -63,8 +63,8 @@ class Sweep2(unittest.TestCase):
         self.assertIn('redraw: () => renderHeatmap()', JS)        # the Heatmap tab's chart redraws the whole tab
 
     def test_the_first_view_keeps_its_span(self):
-        # the first load showed the library's default zoom (~155 bars) instead of "2 days"
-        self.assertIn("requestAnimationFrame(() => requestAnimationFrame(() => { if(!hmUser) hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2}); }));", JS)
+        # the first load showed the library's default zoom (~155 bars) instead of "2 days"; in a browser: tests/test_browser.py, a chart stands still
+        self.assertIn("hmRaf = requestAnimationFrame(() => { if(hmSpanAt && !hmUser && !hmReset && hmAgain++ < 5) frame(); }); });", JS)
 
     def test_backup_volume_is_unavailable_not_zero(self):
         self.assertIn('${s.backup ? "no volume (OCC open interest only)" : `volume calls', JS)

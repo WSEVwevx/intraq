@@ -1,6 +1,7 @@
 // The Quant page (this PC only): odds, options and volatility, and the flow test.
 // ---------- Quant desk (local app only; gexpro/quant.py)
 let quant = null, quantPrev = {};
+const quantWhy = e => e.said ? e.said.replace(/^Unavailable: /, "") : offline(e);      // the service's own reason, else what went wrong
 async function loadQuant(){
   loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
@@ -9,7 +10,7 @@ async function loadQuant(){
   if(quant && quant._market !== want){ $("quantView").classList.add("qt-wait"); $("qtSub").innerHTML = `<span class="skeleton sk-line">Loading</span>`; }
   let got;
   try { got = await okJson(await fetchFresh(`${API.quant}?market=${encodeURIComponent(want)}`)); }
-  catch(e){ got = {status: "unavailable", why: e.said ? e.said.replace(/^Unavailable: /, "") : offline(e)}; }
+  catch(e){ got = {status: "unavailable", why: quantWhy(e)}; }
   if(want !== market) return;                              // switched meanwhile: that market's own answer is coming
   quant = got; quant._market = want;
   $("quantView").classList.remove("qt-wait");
@@ -20,12 +21,13 @@ setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 600
 let flowRes = null;
 async function loadFlow(){
   if(STATIC){ $("qtFlowCard").hidden = true; return; }
-  try { const r = await fetchFresh("/api/flow"); flowRes = r.ok ? await r.json() : null; } catch(e){ flowRes = null; }
+  try { flowRes = await okJson(await fetchFresh("/api/flow")); } catch(e){ flowRes = {bad: quantWhy(e)}; }
   renderFlow();
 }
 function renderFlow(){
   const F = flowRes;
-  if(!F){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">Unavailable: INTRAQ did not answer.</div>`; return; }
+  if(!F) return;                                           // its first answer is on the way
+  if(F.bad){ $("qtFlowSub").textContent = ""; $("qtFlow").innerHTML = `<div class="qt-na">${esc(F.bad)}</div>`; return; }
   const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", L = (F.live || {})[mk] || {};
   const B = x => `${x < 0 ? "−" : "+"}$${num(Math.abs(x) / 1e9, 1)}B`, n0 = x => num(x, 0), sg = x => `${x < 0 ? "−" : "+"}${n0(Math.abs(x))}`;
   $("qtFlowSub").textContent = L.to ? `${sday(L.session)} to ${etTime(new Date(L.to * 1000).toISOString())} ET · ${qtPc(L.coverage)} of near-term volume has a side` : "";

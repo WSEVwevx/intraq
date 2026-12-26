@@ -76,22 +76,38 @@ function hmAsOf(h, tf, live = true, est = ""){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}`
+  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
     timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
-// cash opens (9:30 AM ET, a marker each day) and futures-session starts (the first bar after 18:00 ET or after a gap)
+// cash opens (9:30 AM ET, a marker each day) and where a futures session's bars start: the first one after 18:00 ET or after an
+// hour's gap. days: only the starts with an 18:00 ET since the bar before; any other start follows a hole in the source's bars
 function hmSessions(times){
-  const opens = [], starts = [];
+  const opens = [], starts = [], days = [], ses = t => etDay(new Date((t + 21600) * 1000));      // the evening, from 6 PM ET, belongs to the next day's session
   times.forEach((t, i) => {
     const clock = t % 1800 ? "" : hmFmt.hm.format(new Date(t * 1000));          // New York is whole hours from UTC: 9:30 and 18:00 fall on a half-hour
     if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.month} ${q.day}`]); }
-    if(i === 0 || clock === "18:00" || t - times[i - 1] > 3600) starts.push(i);
+    if(i && clock !== "18:00" && t - times[i - 1] <= 3600) return;
+    starts.push(i);
+    if(!i || ses(t) !== ses(times[i - 1])) days.push(i);
   });
-  return {opens, starts};
+  return {opens, starts, days};
+}
+// "no candles Thu 12:00 AM to 9:30 AM": the newest stretch of the last two sessions that traded without a candle here (missing: gexsys/heatmap.py
+// holes), for the chart's line of sources
+function hmHoleTxt(h){
+  const d = h._days || [], since = d.length ? h._times[d[Math.max(0, d.length - 2)]] : 0, x = (h.missing || []).filter(x => x[1] >= since).pop();
+  if(!x) return "";
+  const [a, b] = x.map(t => new Date(t * 1000)), wd = t => t.toLocaleDateString("en-US", {...ET, weekday: "short"});
+  return `, no candles ${wd(a)} ${hmFmt.hm12.format(a)} to ${wd(a) === wd(b) ? "" : wd(b) + " "}${hmFmt.hm12.format(b)}`;
+}
+// the VWAP's name on the price axis: with its start when it begins after such a stretch, since it is not the session's then
+function hmVwName(h){
+  const t = h._starts && h._starts.length ? h._times[h._starts[h._starts.length - 1]] : null;
+  return "VWAP" + ((h.missing || []).some(x => x[1] === t) ? ` from ${hmFmt.hm12.format(new Date(t * 1000))}` : "");
 }
 // one column per candle: snapshots that fall in the same bar are averaged band by band (several 2 px
 // slivers drawn on top of each other stacked their colour into stripes)
@@ -275,7 +291,7 @@ class HeatPrimitive {
       // the latest GEX profile and today's key levels, in the space right of the last candle
       const px0 = lastX == null ? null : lastX + bar * 2, pw = px0 == null ? 0 : W / hr - px0 - 6;
       if(hm._profile && pw >= 50){
-        const P = hm._profile, mx = Math.max(1e-9, ...P.v.map(Math.abs)), len = pw * .5;
+        const P = hm._profile, mx = Math.max(1e-9, ...P.v.map(Math.abs)), len = pw * .5, lab = Math.round(fs + 5 * vr);   // no bar behind the label on top
         ctx.globalAlpha = .9;
         P.v.forEach((v, j) => {
           if(!v) return;
@@ -283,7 +299,8 @@ class HeatPrimitive {
           if(ya == null || yb == null) return;
           const rgb = v > 0 ? pos : neg;
           ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},.75)`;
-          ctx.fillRect(Math.round(px0 * hr), Math.round(ya * vr), Math.max(1, Math.round(Math.abs(v) / mx * len * hr)), Math.max(1, Math.round((yb - ya) * vr)));
+          const y = Math.round(ya * vr), h = Math.max(1, Math.round((yb - ya) * vr)), cut = Math.max(0, lab - y);
+          if(h > cut) ctx.fillRect(Math.round(px0 * hr), y + cut, Math.max(1, Math.round(Math.abs(v) / mx * len * hr)), h - cut);
         });
         ctx.globalAlpha = 1;
         ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.45)`;
@@ -350,7 +367,7 @@ function hmPrep(hm){
   hm._held = hmHeld(hm._times, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
   const ses = hmSessions(hm._times);
-  hm._opens = ses.opens; hm._starts = ses.starts;
+  hm._opens = ses.opens; hm._starts = ses.starts; hm._days = ses.days;
   hm._profile = [...hm.columns].reverse().find(c => !c.rel) || null;
   // today's key levels from the latest calculation: the first expiry's C / P / Ab (index + ETF, as the indicator ranks them) and its flip
   const wk = data && data.workers.find(x => x.market === market && x.result), nr = wk && ((wk.result.summary.extras || {}).nearest || {});
@@ -380,6 +397,7 @@ function hmKeep(r, was, now){
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
   let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
+  let hmSpanAt = null, hmAgain = 0, hmRaf = 0;           // the chart's own view {from, n} in bars, and how often it was set again since the last draw
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
     addEventListener("pointerup", () => setTimeout(() => { const t1 = hmChart.timeScale().getVisibleLogicalRange();
       if(t0 && t1 && (Math.abs(t1.from - t0.from) > .5 || Math.abs(t1.to - t0.to) > .5) || !hmCandles.priceScale().options().autoScale) hmUser = true; }, 0), {once: true}); };
@@ -390,6 +408,13 @@ function heatChart(el, tip, msg, cfg){
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
   const fade = c => `rgba(${rgbOf(c)},.5)`;
   const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
+  // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
+  function frame(){
+    const {from, n} = hmSpanAt, plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
+    const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
+    hmChart.timeScale().applyOptions({rightOffset: ro2});
+    hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
+  }
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
     const from = hm._end;
@@ -416,6 +441,10 @@ function heatChart(el, tip, msg, cfg){
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
       hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
       hmChart.subscribeCrosshairMove(hmHover);
+      // the library measures its box a frame late, and the price axis takes its width from labels drawn after the view was set: each cut the
+      // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once
+      hmChart.timeScale().subscribeSizeChange(() => { cancelAnimationFrame(hmRaf);
+        hmRaf = requestAnimationFrame(() => { if(hmSpanAt && !hmUser && !hmReset && hmAgain++ < 5) frame(); }); });
       let roTimer = null;
       hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
         const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
@@ -437,7 +466,7 @@ function heatChart(el, tip, msg, cfg){
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     hmCandles.setData([...hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
     hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
-    hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
+    hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm)});
     hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
@@ -456,17 +485,11 @@ function heatChart(el, tip, msg, cfg){
       if(!hmWait){ hmWait = new ResizeObserver(() => { if(el.clientWidth >= 100){ hmWait.disconnect(); hmWait = null; cfg.redraw(); } }); hmWait.observe(el); }
     } else {
       hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
-      const n = hm.candles.length + est.length, st = hm._starts || [0];
+      const n = hm.candles.length + est.length, st = hm._days || [0];
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
       const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
       const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
-      // pick the right offset so the profile space is hmGexW() once the candles fill the rest of the width
-      const plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
-      const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
-      hmChart.timeScale().applyOptions({rightOffset: ro2});
-      hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
-      // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
-      requestAnimationFrame(() => requestAnimationFrame(() => { if(!hmUser) hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2}); }));
+      hmSpanAt = {from, n}; hmAgain = 0; frame();
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }

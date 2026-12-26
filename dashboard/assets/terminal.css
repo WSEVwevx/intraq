@@ -1000,9 +1000,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
-:root[data-ui="holo"] main :is(.card,.sbx-tile)::before,:root[data-ui="holo"] main :is(.card,.sbx-tile)::after{content:"";position:absolute;width:10px;height:10px;border:solid var(--pos);pointer-events:none}
+:root[data-ui="holo"] main :is(.card,.sbx-tile)::before,:root[data-ui="holo"] main :is(.card,.sbx-tile)::after{content:"";position:absolute;width:10px;height:10px;border:solid var(--accent,var(--pos));border-radius:0;background:none;pointer-events:none}
 :root[data-ui="holo"] main :is(.card,.sbx-tile)::before{top:-1px;left:-1px;border-width:1px 0 0 1px}:root[data-ui="holo"] main :is(.card,.sbx-tile)::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0}
-:root[data-ui="holo"] main .eyebrow,:root[data-ui="holo"] main .card .head h2{color:var(--holo-ink);font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;font-size:var(--fs-xs)}
+:root[data-ui="holo"] main .eyebrow,:root[data-ui="holo"] main .card :is(.head,.codehead) h2{color:var(--holo-ink);font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;font-size:var(--fs-xs)}
 :root[data-ui="field"] main :is(.card,.sbx-tile){border-radius:var(--r-3);border:1px solid var(--line);background:linear-gradient(180deg,var(--raise),var(--panel))}
 :root[data-ui="field"] main .ck-big{letter-spacing:-.03em;font-weight:600}
 :root[data-ui="space"] main{background-image:repeating-linear-gradient(0deg,transparent 0 95px,var(--holo-grid) 95px 96px)}

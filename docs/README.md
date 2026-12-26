@@ -2,7 +2,7 @@
 
 ## Use it
 
-| | |
+| Document | What is in it |
 |---|---|
 | [USER_GUIDE.md](USER_GUIDE.md) | start it, a trading day by the clock, the levels, the pages, keys, the paste, alerts, your data |
 | [TRADINGVIEW_SETUP.md](TRADINGVIEW_SETUP.md) | the indicator: install, settings, what each line and tag means, the checklist |
@@ -10,7 +10,7 @@
 
 ## Understand it
 
-| | |
+| Document | What is in it |
 |---|---|
 | [LIMITATIONS.md](LIMITATIONS.md) | what the levels are not, the main sources of error, what happens on bad data |
 | [METHODOLOGY.md](METHODOLOGY.md) | the math of every number, step by step |
@@ -20,7 +20,7 @@
 
 ## Work on it
 
-| | |
+| Document | What is in it |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | first time in the code: run it, follow one number, change something, prove it |
 | [MAP.md](MAP.md) | which file does what: every module, page, address and tool |
@@ -32,7 +32,7 @@
 
 ## Decisions
 
-| | |
+| Decision | What it settled |
 |---|---|
 | [000-original-architecture.md](decisions/000-original-architecture.md) | 20 Oct 2026: an outside service, a paste, a local page |
 | [001-rework-path.md](decisions/001-rework-path.md) | 23 Nov 2026: how to rework the first version |
@@ -47,7 +47,7 @@
 Kept as written, for the reasons behind things. Nothing here describes the app of today. The product was called GEX PRO
 then, and paths are those of the day: the journal, `docs/prompts/` and `docs/redesign/` moved here on 26 Dec 2026.
 
-| | |
+| Document | What is in it |
 |---|---|
 | [JOURNAL.md](history/JOURNAL.md) | what was tried, kept and cut from October to December 2026, with study results |
 | [status-until-2026-12-23.md](history/status-until-2026-12-23.md) | the status tables of the first two months |

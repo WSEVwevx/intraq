@@ -34,12 +34,12 @@ class Version(unittest.TestCase):
 
 
 class Payload(unittest.TestCase):
-    def comp(self, behind="3", since="176"):
+    def comp(self, behind="3", since="176", pulled="0"):
         calls = []
 
         def git(*a):
             calls.append(a)
-            return {"rev-parse": "abc1234", "rev-list": since if "--first-parent" in a else behind}.get(a[0], "")
+            return {"rev-parse": "abc1234", "rev-list": since if "--first-parent" in a else pulled if "abc1234..HEAD" in a else behind}.get(a[0], "")
         c = A.AboutComponent(git_fn=git, opener=lambda p: calls.append(("open", p)))
         return c, calls
 
@@ -57,6 +57,17 @@ class Payload(unittest.TestCase):
         c.git = lambda *a: "200"                         # a git pull while the app runs
         self.assertEqual(c.payload(local=True)["version"], "1.0.176")
 
+    def test_a_pull_without_a_restart_is_told(self):
+        """The folder had PR 413's code and the app still ran PR 412's: the card said "up to date with GitHub" (26 Dec 2026)."""
+        c, calls = self.comp(behind="0", pulled="7")
+        p = c.payload(local=True)
+        self.assertEqual((p["behind"], p["restart"]), (0, 7))
+        self.assertIn(("rev-list", "--count", "abc1234..HEAD", "--", "gexsys", "feeds", "briefings", "trackrecord", "gexpro"), calls)
+        page = page_js()
+        note = page[page.index("about.behind == null ?"):page.index('''"up to date with GitHub"]];''')]
+        self.assertLess(note.index("about.behind ?"), note.index("about.restart ?"))        # both: pull first, it covers the start
+        self.assertIn("(about.behind || about.restart)", page)                               # and the dot is not green
+
     def test_no_git_no_tag_or_the_release_itself_reads_the_release(self):
         for since in ("", "0"):
             p = self.comp(since=since)[0].payload(local=True)
@@ -65,6 +76,9 @@ class Payload(unittest.TestCase):
     def test_behind_unknown(self):
         c, _ = self.comp(behind="")
         self.assertIsNone(c.payload(local=True)["behind"])
+        c, _ = self.comp()
+        c.commit = None                                  # a copy without git
+        self.assertIsNone(c.payload(local=True)["restart"])
 
     def test_the_hosted_copy_has_no_local_paths(self):
         c, _ = self.comp()

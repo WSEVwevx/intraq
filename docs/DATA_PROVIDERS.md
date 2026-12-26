@@ -72,7 +72,7 @@ of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
 
 ## OCC chain (`gexsys/providers/occ.py`)
 
-| | |
+| What | Where it comes from |
 |---|---|
 | Open interest | `marketdata.theocc.com/series-search?symbolType=U&symbol={NDX,SPX,QQQ,SPY}`: end of day, all exchanges |
 | Vols | Yahoo daily closes of ^VIX1D, ^VIX9D, ^VIX, ^VIX3M (SPX curve) and ^VXN (NDX scale); no skew |
@@ -158,7 +158,7 @@ Multipliers: 50 for ES options, 20 for NQ, 5 and 2 for the micros. Timestamps ne
 
 | Source | Used for | Where |
 |---|---|---|
-| Yahoo Finance futures candles | the charts, the levels' futures ratio, the touches in the Alpha Ledger. On a day with an early close it has none from midnight ET to 9:30 AM (NQ and ES on 27 Nov 2026, six contracts on 24 Dec), and they do not come later; its last trade, 10 minutes old, goes on | `gexsys/heatmap.py`, `gexsys/basis.py` |
+| Yahoo Finance futures candles | the charts, the levels' futures ratio, the touches in the Alpha Ledger. On a day with an early close it has none from midnight ET to 9:30 AM (NQ and ES on 27 Nov 2026, six contracts on 24 Dec), on a cash holiday none at all (26 Nov), and they do not come later; its last trade, 10 minutes old, goes on. The chart names the missing hours (`gexsys/heatmap.py` `holes`), and a VWAP that starts after them says from when | `gexsys/heatmap.py`, `gexsys/basis.py` |
 | Yahoo Finance | index, sector and stock closes for the weekly recap; Screener prices | `feeds/weekinfo.py`, `feeds/drivers.py`, `trackrecord/prices.py` |
 | Nasdaq.com calendars | past earnings with the surprise, economic data with actual vs consensus (this PC's weekly recap: the releases the hosted build matched, below; no past earnings); the Screener's next 30 days of report dates | `feeds/weekinfo.py`, `feeds/drivers.py` |
 | Robinhood earnings list (public, no key) | each Screener stock's next report date and whether the company confirmed it | `feeds/drivers.py` |

@@ -41,6 +41,7 @@ SETTLE_S = 180         # and only this long after its time: both start together,
 # estimate slipped in between two overnight Tradier passes and the chart jumped 290 NQ points and back (14 Dec 2026,
 # 2:11 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
 HOSTED_GAP_S = 3900
+HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
                 "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
@@ -97,6 +98,22 @@ def clean_candles(bars: list) -> list:
         bars[i] = [t, new_o, max(new_h, new_o, c), min(new_l, new_o, c), c, *b[5:]]
         log.info("candle %s: bad open %s replaced by the previous close %s", t, o, new_o)
     return bars
+
+
+def holes(candles: list, bar_s: int) -> list:
+    """[[from, to], ...] in unix seconds: where the futures were open for more than an hour (gexsys/marketcal.py) and the source has
+    no candle. Yahoo has none before 9:30 AM ET on an early close (24 Dec 2026) and none at all on a cash holiday, its evening
+    included (26 Nov 2026), though the futures trade; the chart joined the two sides without a word."""
+    out = []
+    for a, b in zip(candles, candles[1:]):
+        t0, t1 = a[0] + bar_s, b[0]
+        if t1 - t0 <= HOLE_S:
+            continue
+        # every change of the futures' hours falls on a quarter-hour
+        traded = [t for t in range(t0 - t0 % 900, t1, 900) if marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")]
+        if len(traded) * 900 > HOLE_S:
+            out.append([max(t0, traded[0]), t1])
+    return out
 
 
 def _fetch(sym: str, tf: str, rng: Optional[str] = None) -> list:
@@ -354,6 +371,7 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         candles = [c for c in candles if c[0] >= cut]
     out = {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
            "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "columns": cols,
+           "missing": holes(candles, 60 * int(tf.rstrip("m"))),
            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
     if local:
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)

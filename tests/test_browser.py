@@ -87,9 +87,10 @@ class EveryPage(unittest.TestCase):
     def test_no_page_grows_wordy(self):
         """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
         2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
-        size, an "as of" time or the reason a number is missing is never the thing to cut."""
+        size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
+        when "Who bought, who sold" began to give its reason."""
         cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
-               "backtest": 428, "quant": 109, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 230,
+               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 230,
                "past levels": 179}
         b, words = open_page(MAIN), {}
         shut_folds(b)
@@ -125,6 +126,46 @@ class EveryPage(unittest.TestCase):
             bad += [f"{theme} {width}: {x}" for p in PAGES for x in problems(b, p) if "wider than" in x]
         self.assertEqual(bad, [])
 
+
+    def test_a_chart_stands_still_once_it_is_drawn(self):
+        """26 Dec 2026: the price axis takes its width from its labels, after the chart's view was set. It cut the day's first bars off, and the next
+        refresh, 15 seconds later, moved the whole chart: after every opening and every switch of market. A reader's own zoom stays."""
+        view = """(async () => { const now = () => { const r = %s.chart.timeScale().getVisibleLogicalRange(), p = y => Math.round(%s.series.coordinateToPrice(y));
+            return JSON.stringify([Math.round(r.from), Math.round(r.to), p(0), p(200)]); };
+          let was = now(), still = 0; for(let i = 0; i < 100 && still < 8; i++){ await new Promise(r => setTimeout(r, 100)); const v = now(); still = v === was ? still + 1 : 0; was = v; }
+          return was; })()"""                                     # once it has been the same for 0.8 s: a busy test computer draws late
+        b = open_page(MAIN)
+        for page, chart, again, ready in (("cockpit", "CKC", "renderCockpit()", "CKC.key === market"), ("heatmap", "HMC", "renderHeatmap()", "HMC.key === market + hmTf")):
+            go(b, page)
+            for m in ("ES", "NQ"):
+                b.js(f"setMarket('{m}'), true")
+                b.wait(ready, 20, f"{m}'s chart on {page}")
+                was = b.js(view % (chart, chart))
+                b.js(f"{again}, true")
+                self.assertEqual(b.js(view % (chart, chart)), was, (page, m))
+            b.js(f"{chart}.mine(), {chart}.chart.timeScale().setVisibleLogicalRange({{from: 40, to: 80}}), true")
+            for _ in range(2):                                       # as zoomed, then after a refresh
+                self.assertEqual(json.loads(b.js(view % (chart, chart)))[:2], [40, 80], page)
+                b.js(f"{again}, true")
+
+    def test_the_glossary_has_one_heading_per_letter(self):
+        b = open_page(MAIN)
+        go(b, "glossary")
+        heads = b.js("[...document.querySelectorAll('#glList .gl-letter')].map(e => e.textContent)")
+        self.assertEqual(heads, sorted(set(heads)))                 # "#" once, for 0DTE, 3-year rank and 80% band together
+        self.assertEqual(heads[0], "#")
+
+    def test_a_weekly_recap_shows_its_changes_as_they_were_saved(self):
+        """26 Dec 2026: 1.946% was saved as 1.95 and rounded again, so +2.0% stood above "The Dow rose 1.9%"."""
+        b = open_page(MAIN)
+        go(b, "briefings")
+        got = b.js("""(() => { const was = [brief, briefPick]; try { const x = {kind: "weekly", id: "w", title: "Weekly recap", session: "2026-12-24", slot: "2026-12-24T22:00:00+00:00",
+              generated_at: "2026-12-24T22:41:00+00:00", headline: "The Dow rose 1.9%.", indexes: [{name: "Dow", close: 50539.15, pct: 1.95}, {name: "VIX", close: 14.82, pct: -14.78}],
+              sections: [{title: "Price action", text: "The Dow rose 1.9%."}], headlines: [], markets: [], calendar: [], posts: {}};
+            brief = {latest: {weekly: x}, by_id: {w: x}, history: [], next: {}}; briefPick = "weekly"; renderBriefings(); return $("briefMeta").textContent; }
+          finally { [brief, briefPick] = was; } })()""")
+        self.assertIn("Dow +1.95%", got)
+        self.assertIn("14.78%", got)
 
     def test_no_word_lies_over_a_number_in_a_narrow_banner(self):
         """26 Dec 2026: in the Sandbox's half-width tiles "+γ positive gamma" ran into the zero gamma beside it, and ranges were cut off.
@@ -258,6 +299,8 @@ class WhenThingsFail(unittest.TestCase):
         go(b, "briefings")
         b.wait("document.querySelector('#briefTitle').textContent === 'Briefings unavailable'")
         self.assertIn("not part of a replay", b.js("document.querySelector('#briefLead').textContent"))
+        go(b, "quant")
+        b.wait("document.querySelector('#qtFlow').textContent.includes('not part of a replay')")      # its reason, not "INTRAQ did not answer"
         go(b, "screener")
         b.wait("document.querySelector('#drvRows').textContent.includes('Yahoo gave no stock prices')")
 
