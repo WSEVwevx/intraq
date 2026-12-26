@@ -651,7 +651,7 @@ function newsHero(nh, now){
       <div class="nh-title">${esc(nh.title)}</div>
       <div class="nh-meta"><b class="m">${esc(new Date(nh.time).toLocaleDateString("en-US", {...ET, weekday: "short"}))} ${esc(etTime(nh.time))} ET</b><span class="chip">in ${dur(Date.parse(nh.time) - now)}</span>${nh.forecast ? `<span>Forecast <b class="m">${esc(nh.forecast)}</b></span>` : ""}${nh.previous ? `<span>Previous <b class="m">${esc(nh.previous)}</b></span>` : ""}</div></div>
       ${ownMove || move ? `<div class="nh-move"><span class="eyebrow">Priced in ${ownMove ? "for its session" : moveDay === "today" ? "today" : "for " + esc(moveDay)} (±1<i class="sg">σ</i>)</span><b class="m">${esc(ownMove || move)}</b></div>` : ""}` : "";
-  return hero || week ? `${hero}${cap}${week ? `<div class="nh-week" aria-label="${ahead.length ? "The coming sessions: what options charge, and the US releases" : "This week's US releases"}">${week}</div>` : ""}` : "";
+  return hero || week ? `${hero}${cap}${week ? `<div class="nh-week${ahead.length ? " ahead" : ""}" aria-label="${ahead.length ? "The coming sessions: what options charge, and the US releases" : "This week's US releases"}">${week}</div>` : ""}` : "";
 }
 // ---------- News: the backdrop (feeds/macro.py). One tile per subject: the key number first, each value with its own time or
 // date; a source that did not answer says so in its tile. Everything is computed by the service, only the words are made here.
