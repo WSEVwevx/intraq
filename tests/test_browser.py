@@ -501,9 +501,30 @@ class DeveloperDashboard(unittest.TestCase):
             self.assertIn(first, b.js("found.innerText"))
         self.assertEqual(b.errors, [])
 
+    def test_all_looks_stand_as_pictures_until_one_is_opened(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#looks")
+        b.js("localStorage.removeItem('intraq.dev.opened')")
+        b.open(MAIN.url + "/dev?wall#looks")
+        said = self.tab("looks")
+        self.assertIn("To decide, 2", said)
+        self.assertEqual(json.loads(b.js("JSON.stringify([...document.querySelectorAll('.wall button')].map(x => x.innerText.replace(/\\s+/g, ' ').trim()))")),
+                         ["Plain not opened yet A page of its own.", "Skin not opened yet The app in other clothes."])
+        b.wait("document.querySelector('.wall img').naturalWidth === 1", 10, "the picture of the first look")
+        b.js("document.querySelector('.wall [data-pick=plain]').click()")
+        b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('m=NQ')", what="the look itself")
+        b.js("document.querySelector('[data-mark=later]').click()")
+        b.wait("S.notes.marks.plain?.mark === 'later'", 10, "the answer kept")
+        b.js("document.activeElement.blur(), document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+        self.assertEqual(b.js("[...document.querySelectorAll('.looks h2')].map(x => x.textContent).join(' | ')"), "To decide, 1 | Not now, 1")
+        self.assertNotIn("not opened yet", b.js("document.querySelector('.wall [data-pick=plain]').innerText"))
+        b.js("mark('plain', {mark: '', note: ''})")
+        b.wait("!(S.notes.marks.plain || {}).mark", 10, "the answer taken back")
+        self.assertEqual(b.errors, [])
+
     def test_a_skin_dresses_the_app_and_changes_nothing_the_owner_chose(self):
-        b = open_page(MAIN)
-        kept = b.js("JSON.stringify(localStorage)")
+        b, memory = open_page(MAIN), "JSON.stringify({...localStorage, 'intraq.dev.opened': 0})"        # all but which looks were opened
+        kept = b.js(memory)
         b.open(MAIN.url + "/dev#looks")
         self.tab("looks")
         b.js("document.querySelector('[data-pick=skin]').click()")
@@ -511,9 +532,8 @@ class DeveloperDashboard(unittest.TestCase):
         b.wait(f"{inside}.eval('page') === 'levels' && {inside}.getComputedStyle({inside}.document.body).letterSpacing === '7px'", 20, "the app in the skin")
         b.js("document.querySelector('[data-mkt=ES]').click()")
         b.wait(f"{inside}.eval(\"typeof market !== 'undefined' && market\") === 'ES' && {inside}.eval('page') === 'levels'", 20, "the other market")
-        self.assertEqual(json.loads(b.js("JSON.stringify(localStorage)")), json.loads(kept))
+        self.assertEqual(json.loads(b.js(memory)), json.loads(kept))
         self.assertEqual(b.errors, [])
-
 
     def inside(self, b, page: str) -> str:
         """The app in the dashboard's frame, once the dashboard has put it on this page."""

@@ -13,6 +13,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Developer dashboard, this PC only (`DEV` in the search bar, or Data health, About; http://127.0.0.1:8765/dev). How this copy of INTRAQ runs: one number's
   way from the quote to your screen, every answer's speed, the log's messages with what they mean, the recounts, what each data folder holds and where its
   second copy is, and a search for which file does what. Beside it, ideas and new looks on live numbers, to mark "Build it", "Not now" or "No". (#411)
+- New looks in the developer dashboard open as a wall of pictures, by what you said to each, with the ones you have not opened yet marked. Escape goes
+  back to it. (#417)
 - Helpers in the developer dashboard. Point at a card: the app opens inside it, a click on any card names the exact lines that draw it and the data it
   reads, and your wish becomes a ready prompt or goes on your list. Every trouble, error and slow answer can be copied for Claude the same way. Write
   your own ideas; make your own look with colours, lettering, spacing and corners on the live app, with a warning where text gets too faint. Play any of the

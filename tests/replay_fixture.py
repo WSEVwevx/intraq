@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -117,10 +118,12 @@ def write_notes(root: Path) -> None:
         {"id": "second", "title": "Second idea", "size": "Large", "where": "News", "see": "Something else."},
         {"id": "done", "title": "Third idea", "size": "Small", "where": "News", "see": "It is there.", "built": "Built on 22 Dec."}]), encoding="utf-8")
     (root / "looks" / "looks.json").write_text(json.dumps([
-        {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "for": "A page of its own.", "better": ["Less"], "takes": "Little."},
+        {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "shot": "plain.png", "for": "A page of its own. With more to say.", "better": ["Less"], "takes": "Little."},
         {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."}]),
         encoding="utf-8")
     (root / "looks" / "plain.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>plain</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
+    (root / "looks" / "plain.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(len(d).to_bytes(4, "big") + k + d + zlib.crc32(k + d).to_bytes(4, "big") for k, d in (
+        (b"IHDR", (1).to_bytes(4, "big") * 2 + b"\x08\0\0\0\0"), (b"IDAT", zlib.compress(b"\0\x80")), (b"IEND", b""))))                    # one grey dot
     (root / "looks" / "skin.css").write_text("body{letter-spacing:7px}", encoding="utf-8")
 
 
