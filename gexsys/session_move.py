@@ -103,9 +103,12 @@ def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
     if not rth:                                             # overnight the reference moves; the window starts at the close
         em["anchor"] = (summary.get("forward") or {}).get("quoted_price") or em["anchor"]
         em.update(anchor_kind="last close", anchor_label="last close")
-    for k in ("weekly_points", "monthly_points"):           # both hold one session's move: put the held one in
+    # The week's and the month's: the held session, then what the quotes hold after its close. Until 26 Dec 2026 they were taken
+    # as quoted outside the session: ES's options trade all night, so its week shrank (66.8 points at the close of 22 Dec, 59.8 at
+    # 9:20 AM ET) around a centre that stood still, and jumped back at the open
+    for k in ("weekly_points", "monthly_points"):
         if em.get(k):
-            em[k] = math.sqrt(max(em[k] ** 2 - now ** 2, 0.0) + pts ** 2) if rth else max(em[k], pts)
+            em[k] = math.sqrt(max(em[k] ** 2 - now ** 2, 0.0) + pts ** 2)
     em.update(daily_points=pts, daily_iv=got["iv"], daily_def=DEF, daily_from=got["asof"], daily_n=got["n"], daily_iv_expiry=nxt.isoformat(),
               variance_from=close.isoformat(), daily_method="priced at the last close, close to close")
     if not rth and em.get("days"):                          # the coming days as priced at that close too; its first is this session

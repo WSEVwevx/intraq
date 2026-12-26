@@ -40,6 +40,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
 
 #### Fixed
+- Expected high and low this week: on ES the range shrank through the night while its centre stood still (±67 to ±60 points in the night to 23 Dec) and
+  jumped back at the open. It now holds, like the session's own range, and a week that ends with this session shows the same number for both. At night,
+  when S&P options trade, their price at the money is read at the price now, no longer at the close. A second count by separate code covers the week
+  and the month too. (#416)
 - The Cockpit's and the Heatmap's charts stand still after they open and after a switch between NQ and ES. Their view left no room for the price scale's
   own width, so the session's first minutes were cut off until the next refresh, up to 15 seconds later, moved the whole chart. (#415)
 - Data health, About: after a `git pull` without a restart it said "up to date with GitHub" while the old code still ran. It now says how many commits

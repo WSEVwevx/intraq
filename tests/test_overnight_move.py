@@ -118,8 +118,10 @@ class EngineMove(unittest.TestCase):
         n = ex["nearest"]
         exp0 = n["expiration"]
         self.assertLess(abs(n["net"] - self.moved.by_expiry[exp0]["net"]), 1e-9 * self.moved.totals["gross"])
-        held = extras.compute_extras(self.snap, CFG, self.held)["nearest"]
+        at_close = extras.compute_extras(self.snap, CFG, self.held)
+        held = at_close["nearest"]
         self.assertLess(abs(held["net"] - self.held.by_expiry[exp0]["net"]), 1e-9 * self.held.totals["gross"])
+        self.assertEqual(ex["expected_move"], at_close["expected_move"])      # quotes of the close: at the money is the close's strike
 
 
 class FuturesImplied(unittest.TestCase):

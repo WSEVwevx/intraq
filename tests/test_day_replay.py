@@ -195,7 +195,7 @@ class TheMadeUpDay(unittest.TestCase):
     def test_each_pass_has_its_own_time_and_the_folder_is_gone_afterwards(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             F.write_day(Path(tmp))
-            s = F.Server(Path(tmp), "--start", "10:00", "--end", "10:15")
+            s = F.Server(Path(tmp), "--start", "9:59", "--end", "10:15")          # one digit for the hour is an hour too
             try:
                 self.assertEqual(s.next()["passes"], 4)
                 s.next()

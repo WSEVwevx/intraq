@@ -5,8 +5,10 @@ The app takes the median of the calculations of the previous session's last 15 m
 (gexsys/session_move.py). For each market this finds those calculations itself, takes the median, prices the middle one
 from its raw chains, and checks that every pass saved since the close holds that number. The same for the price of each
 coming session alone (extras.priced_days, from 25 Dec 2026): held by date at the median, the middle pass's own priced again.
+And the week's and the month's move in the newest pass since that close: the held one, then what that pass's chains hold from
+this session's close to the last expiry (from 26 Dec 2026, when they were found to shrink overnight on ES).
 
-Tolerance: 0.1% of the move for the pass priced again (six sessions of 18 to 22 Dec 2026 matched to 0.01%), 0.5% for a coming
+Tolerance: 0.1% of the move for a pass priced again (six sessions of 18 to 22 Dec 2026 matched to 0.01%), 0.5% for a coming
 session, the difference of two such prices (fixed before the first run); the medians exact.
 
   python tools/verify_em.py [--market NQ|ES]"""
@@ -76,6 +78,14 @@ def coming(raw: Path, m: str, at: datetime, ref: float) -> dict:
     return out
 
 
+def spans(atm: dict, ref: float, em: dict) -> dict:
+    """{"weekly": points, "monthly": points}: the held session's move, then the variance left between this session's close and the
+    period's last expiry, on the price the range is centred on (ref). A date without quotes at the money gives none."""
+    left = {e.astimezone(NY).date().isoformat(): atm[e] for e in sorted(atm)}
+    return {k: math.sqrt(em["daily_points"] ** 2 + ref ** 2 * max(left[last] - left[em["session"]], 0.0))
+            for k in ("weekly", "monthly") if (last := em.get(f"{k}_expiry")) in left and em.get("session") in left and em.get(f"{k}_points")}
+
+
 def held_variance(mids: dict, df: float) -> float | None:
     """The total variance at the money: Newton's method on the straddles of the 9 strikes nearest the forward, the mean of
     the middle ones (without the lowest and highest quarter)."""
@@ -117,12 +127,14 @@ def check_days(src: list, held: list, own: list, mine: dict) -> tuple[bool | Non
 def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     folder = base / "snapshots" / f"{m}-TRADIER"
     close = marketcal.last_close(now)
-    held, since = [], passes(folder, close, now)
+    held, newest, since = [], None, passes(folder, close, now)
     for t, f in since:
         s = json.loads(f.read_text(encoding="utf-8"))
         em = (s.get("extras") or {}).get("expected_move") or {}
         if em.get("daily_def") == "close_v1":
             held.append((t, em["daily_points"], em["daily_from"], (em.get("days") or []) if em.get("days_from") == em["daily_from"] else []))
+            if s.get("chain") == "tradier" and s.get("capture") != "cloud" and s.get("status") != "UNAVAILABLE":      # its raw answers are on this PC
+                newest = (datetime.fromisoformat(s["asof"]), s)
     if len({(p, a) for _, p, a, _ in held}) > 1:
         return False, f"{m}: {len(held)} passes since the close hold different moves: {sorted({round(p, 2) for _, p, _, _ in held})}"
     src = []
@@ -140,13 +152,28 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     if abs((mid[0][0] + mid[1][0]) / 2 - held[-1][1]) > 1e-6:
         return False, f"{m}: held ±{held[-1][1]:.2f}, the median of the {len(src)} passes is ±{(mid[0][0] + mid[1][0]) / 2:.2f}"
     app, at = mid[1][0], datetime.fromisoformat(mid[1][1])
-    raw = base / "tradier_raw" / vt.MARKETS[m][0] / f"{at.astimezone(NY):%Y%m%d}"
+    raw = base / "tradier_raw" / vt.MARKETS[m][0]
+    ok2, longer = check_spans(raw, m, *newest) if newest else (None, "")
+    raw = raw / f"{at.astimezone(NY):%Y%m%d}"
     got = vt.recount_forward(raw, m, at)
     mine = move(got["atm"], got["ref"], at, close)
     ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], coming(raw, m, at, got["ref"]) if mid[1][2] else {})
-    return abs(mine / app - 1) <= TOL and ok is not False, (
+    return abs(mine / app - 1) <= TOL and ok is not False and ok2 is not False, (
         f"{m}: {len(held)} passes hold ±{held[-1][1]:.2f} index points, the median of {len(src)}; the "
-        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%}); {days}")
+        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%}); {days}{longer}")
+
+
+def check_spans(raw: Path, m: str, at: datetime, s: dict) -> tuple[bool | None, str]:
+    """The newest pass's week and month, priced again from its own chains. s: that pass, for its futures price at night."""
+    em = s["extras"]["expected_move"]
+    try:
+        got = vt.recount_forward(raw / f"{at.astimezone(NY):%Y%m%d}", m, at, s)
+    except (LookupError, OSError) as e:
+        return None, f"; week and month not counted: {e}"
+    mine = spans(got["atm"], got["ref" if marketcal.session_state(at) == "RTH" else "index"], em)
+    off = {k: em[f"{k}_points"] / v - 1 for k, v in mine.items()}
+    return (all(abs(x) <= TOL for x in off.values()) if off else None), "".join(
+        f"; {k} of {at.astimezone(NY):%a %H:%M} ET ±{em[f'{k}_points']:.2f}, recount ±{mine[k]:.2f} ({x:+.2%})" for k, x in off.items())
 
 
 def main(argv=None) -> int:

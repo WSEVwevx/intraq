@@ -254,6 +254,12 @@ class EtfOnTheReference(unittest.TestCase):
         self.assertIn("SPXW", res.forward["reference_source"])
         em = extras.compute_extras(snap, CFG, res)["expected_move"]
         self.assertEqual((em["anchor"], em["anchor_label"]), (snap.spot, "last close"))
+        # but its options trade now: at the money is the strike at their own price, 21,000, not 21,050 at the close (24 Dec 2026,
+        # 8:00 AM ET, 18 points above the close: the day's move read 26.5 points where the quotes said 24.6)
+        iv = lambda k: sum(r.iv for r in res.rows if (r.contract.root, r.contract.strike, r.contract.expiration.date().isoformat()) == ("SPXW", k, em["daily_iv_expiry"])) / 2
+        self.assertEqual((round(res.spot, -1), snap.spot), (S, S + 40))
+        self.assertAlmostEqual(em["daily_iv"], iv(S), 12)
+        self.assertGreater(iv(S) - iv(S + 50), 5e-4)
         # the ETF's ratio is close / close: its strikes stand still while the reference moves (22 Dec 2026, ES: SPY
         # strikes 28 points low before the open)
         self.assertEqual(res.forward["etf_rebase"], 1.0)

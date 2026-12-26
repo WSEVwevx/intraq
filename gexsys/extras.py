@@ -292,9 +292,12 @@ def priced_days(snap: ChainSnapshot, first: date, rth: bool, asof: datetime) -> 
     return out, since
 
 
-def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_from: list[OptionContract]) -> Optional[dict]:
+def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_from: list[OptionContract],
+                   money: Optional[float] = None) -> Optional[dict]:
+    """money: the price these quotes are at the money at, when it is not the price the bands are centred on (compute_extras)."""
     if snap.spot is None or not basket:
         return None
+    money = money or snap.spot
     rth = marketcal.session_state(asof) == "RTH"
     anchor = snap.prev_close if (rth and snap.prev_close) else snap.spot
     anchor_kind = "previous close" if (rth and snap.prev_close) else "last close/price"
@@ -313,14 +316,14 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
                    and c.expiration.date().isoformat() in b})
     w, iv_of = {}, {}
     for e in sorted({c.expiration for c in ivs_from if c.iv and c.expiration > asof and c.expiration.date().isoformat() in b}):
-        iv = atm_iv([c for c in ivs_from if c.expiration == e], e.date().isoformat(), snap.spot)
+        iv = atm_iv([c for c in ivs_from if c.expiration == e], e.date().isoformat(), money)
         # the backup's IVs are not frozen quotes: they are its vol curve read at the time left from now, which rises
         # toward VIX1D while the clock here stands still (NQ 2026-11-21: 1,257 to 1,324 on unchanged prices). Read the
         # curve at this clock instead; nothing else uses it, and during RTH t0 = asof, so nothing changes then.
         if iv and snap.vol_points and t0 < asof:
             iv = curve_iv(snap.vol_points, (e - t0).total_seconds() / 86400)
         if iv:
-            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof, snap.spot)).total_seconds() / eng.YEAR_SECONDS, iv
+            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof, money)).total_seconds() / eng.YEAR_SECONDS, iv
     if not w or not days:
         return None                     # no usable IV for the session's expirations: no band (not a centre alone)
     nxt = sd + timedelta(days=1)
@@ -356,7 +359,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         dvar, day_iv, method = one * one / SESSIONS_A_YEAR, one, "one session at VIX1D (backup, market closed)"
     out.update(daily_points=snap.spot * math.sqrt(dvar), daily_iv=day_iv,
                daily_iv_expiry=used.date().isoformat(), daily_method=method,
-               variance_from=quote_clock(ivs_from, used, t0, asof, snap.spot).isoformat())
+               variance_from=quote_clock(ivs_from, used, t0, asof, money).isoformat())
     if snap.source == "tradier":                            # live quotes of each expiry; a vol curve would only draw itself
         days, since = priced_days(snap, sd, rth, asof)
         out.update(days=days, days_from=since.isoformat())
@@ -460,8 +463,11 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
         snap = dataclasses.replace(snap, spot=res.spot, contracts=rebase_etf(snap.contracts, res.forward.get("etf_rebase", 1.0)))
     basket_cs = _basket_contracts(snap, res.basket)
     # outside the cash session the bands stay centred on the index's last close, as expected_moves labels them, not
-    # on the forward path's reference
-    em_snap = snap if quoted is None or marketcal.session_state(res.asof) == "RTH" else dataclasses.replace(snap, spot=quoted)
+    # on the forward path's reference. Options that trade then (SPXW at night) are at the money at their own price, though:
+    # until 26 Dec 2026 their IV was read at the close's strike (24 Dec, 8:00 AM ET, 18 points above the close: 0.150 for 0.140)
+    shut = quoted is not None and marketcal.session_state(res.asof) != "RTH"
+    em_snap = dataclasses.replace(snap, spot=quoted) if shut else snap
+    money = res.spot if shut and res.forward.get("options_live") else None
     # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
     with_iv = [r.contract if r.contract.iv else r.contract.but(iv=r.iv) for r in res.rows if r.iv]
     # overnight on the futures' price (engine move_to): the first-expiry tags are computed the same way, from the
@@ -474,7 +480,7 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
         "nearest": nearest_expiry_levels(dataclasses.replace(snap, spot=held) if move else snap, cfg, res, move),
         **volume_and_oi_walls(snap, res.basket),
         "max_pain": max_pain_by_expiry(snap, res.basket),
-        "expected_move": expected_moves(em_snap, res.basket, res.asof, with_iv or basket_cs),
+        "expected_move": expected_moves(em_snap, res.basket, res.asof, with_iv or basket_cs, money),
         "profile": profile_bins(res),
         "ratios": flow_ratios(snap, res.basket),
         "greeks": greek_exposures(snap, res),

@@ -254,7 +254,7 @@ All append-only: never rewrite them.
 | `tools/verify_registered.py` | independent recount of `gexpro/registered.py` (written from the definition files): samples, statistics, p-values and intervals on made-up sessions (`tools/check.py` step registered) |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/verify_agree.py` | every page, paste and brief shows the Cockpit's levels, compared value by value on the running app's answers (`tools/check.py` step agree) |
-| `tools/verify_em.py` | independent recount of the session's expected move: the median of the last close's 15 minutes, its middle pass priced again from Tradier's raw answers (`tools/check.py` step em) |
+| `tools/verify_em.py` | independent recount of the session's expected move: the median of the last close's 15 minutes, its middle pass priced again from Tradier's raw answers, and the week's and the month's in the newest pass (`tools/check.py` step em) |
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the Cockpit gauges and the banner's zero gamma recounted from the live answer with their own formulas, against the page's own `ckGauges` and `ckZgText` run in node (`tools/check.py` step gauges) |
 | `tools/bands_recount.py` | the bands recount itself, written by the verifier from docs/METHODOLOGY.md 4f alone (numpy, the standard library and the calendar; never `gexsys/bands.py`): `recount(inputs)`, `compare(claim, mine)` |

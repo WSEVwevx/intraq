@@ -176,12 +176,13 @@ class AsleepOptions(unittest.TestCase):
         self.t = (exp - asof).total_seconds() / V.YEAR
         opt = {"root_symbol": "NDXP", "option_type": "call", "strike": 27100.0, "expiration_date": "2026-12-11", "open_interest": 50,
                "contract_size": 100, "bid": None, "ask": None, "greeks": {"mid_iv": 0.2}}
+        pairs = [dict(opt, strike=k, option_type=c, open_interest=1e-9, greeks={"mid_iv": iv}) for k, iv in ((27000.0, 0.3), (27275.0, 0.1)) for c in ("call", "put")]
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             save(d, "a.gz", asof, "/v1/markets/quotes", {"symbols": "NDX,QQQ"},
                  {"quotes": {"quote": [{"symbol": "NDX", "last": 26800.0, "close": close}, {"symbol": "QQQ", "last": 650.0}]}})
             save(d, "b.gz", asof, "/v1/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-11"},
-                 {"options": {"option": [opt]}})
+                 {"options": {"option": [opt] + pairs}})
             return V.recount_forward(d, "NQ", asof, {"forward": forward})
 
     def test_gamma_is_priced_at_the_futures_with_the_closes_vol(self):
@@ -190,6 +191,9 @@ class AsleepOptions(unittest.TestCase):
         self.assertAlmostEqual(out["ref"], at, places=9)
         want = 50 * V.gamma(at, 27100.0, self.t, V.rate(), V.div("NDX"), 0.2) * 100 * at * at * 0.01
         self.assertAlmostEqual(out["net"], want, delta=want * 1e-9)
+        # these quotes are the close's: at the money is the strike at 27,000, not the one at the futures' 27,267
+        self.assertEqual(out["index"], 27000.0)
+        self.assertAlmostEqual(list(out["atm"].values())[0], 0.3 ** 2 * 4 / 365, places=12)          # counted from the close
 
     def test_without_a_futures_price_it_stays_at_the_close(self):
         self.assertEqual(self.recount({"options_live": False, "quoted_price": 26999.0})["ref"], 27000.0)      # Tradier's own close
