@@ -275,7 +275,7 @@ class HeatPrimitive {
       // the latest GEX profile and today's key levels, in the space right of the last candle
       const px0 = lastX == null ? null : lastX + bar * 2, pw = px0 == null ? 0 : W / hr - px0 - 6;
       if(hm._profile && pw >= 50){
-        const P = hm._profile, mx = Math.max(1e-9, ...P.v.map(Math.abs)), len = pw * .5;
+        const P = hm._profile, mx = Math.max(1e-9, ...P.v.map(Math.abs)), len = pw * .5, lab = Math.round(fs + 5 * vr);   // no bar behind the label on top
         ctx.globalAlpha = .9;
         P.v.forEach((v, j) => {
           if(!v) return;
@@ -283,7 +283,8 @@ class HeatPrimitive {
           if(ya == null || yb == null) return;
           const rgb = v > 0 ? pos : neg;
           ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},.75)`;
-          ctx.fillRect(Math.round(px0 * hr), Math.round(ya * vr), Math.max(1, Math.round(Math.abs(v) / mx * len * hr)), Math.max(1, Math.round((yb - ya) * vr)));
+          const y = Math.round(ya * vr), h = Math.max(1, Math.round((yb - ya) * vr)), cut = Math.max(0, lab - y);
+          if(h > cut) ctx.fillRect(Math.round(px0 * hr), y + cut, Math.max(1, Math.round(Math.abs(v) / mx * len * hr)), h - cut);
         });
         ctx.globalAlpha = 1;
         ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.45)`;
@@ -380,6 +381,7 @@ function hmKeep(r, was, now){
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
   let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
+  let hmSpanAt = null, hmAgain = 0, hmRaf = 0;           // the chart's own view {from, n} in bars, and how often it was set again since the last draw
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
     addEventListener("pointerup", () => setTimeout(() => { const t1 = hmChart.timeScale().getVisibleLogicalRange();
       if(t0 && t1 && (Math.abs(t1.from - t0.from) > .5 || Math.abs(t1.to - t0.to) > .5) || !hmCandles.priceScale().options().autoScale) hmUser = true; }, 0), {once: true}); };
@@ -390,6 +392,13 @@ function heatChart(el, tip, msg, cfg){
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
   const fade = c => `rgba(${rgbOf(c)},.5)`;
   const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
+  // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
+  function frame(){
+    const {from, n} = hmSpanAt, plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
+    const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
+    hmChart.timeScale().applyOptions({rightOffset: ro2});
+    hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
+  }
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
     const from = hm._end;
@@ -416,6 +425,10 @@ function heatChart(el, tip, msg, cfg){
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
       hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
       hmChart.subscribeCrosshairMove(hmHover);
+      // the library measures its box a frame late, and the price axis takes its width from labels drawn after the view was set: each cut the
+      // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once
+      hmChart.timeScale().subscribeSizeChange(() => { cancelAnimationFrame(hmRaf);
+        hmRaf = requestAnimationFrame(() => { if(hmSpanAt && !hmUser && !hmReset && hmAgain++ < 5) frame(); }); });
       let roTimer = null;
       hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
         const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
@@ -460,13 +473,7 @@ function heatChart(el, tip, msg, cfg){
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
       const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
       const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
-      // pick the right offset so the profile space is hmGexW() once the candles fill the rest of the width
-      const plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
-      const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
-      hmChart.timeScale().applyOptions({rightOffset: ro2});
-      hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
-      // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
-      requestAnimationFrame(() => requestAnimationFrame(() => { if(!hmUser) hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2}); }));
+      hmSpanAt = {from, n}; hmAgain = 0; frame();
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }

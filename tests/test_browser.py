@@ -126,6 +126,27 @@ class EveryPage(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+    def test_a_chart_stands_still_once_it_is_drawn(self):
+        """26 Dec 2026: the price axis takes its width from its labels, after the chart's view was set. It cut the day's first bars off, and the next
+        refresh, 15 seconds later, moved the whole chart: after every opening and every switch of market. A reader's own zoom stays."""
+        view = """(async () => { const now = () => { const r = %s.chart.timeScale().getVisibleLogicalRange(), p = y => Math.round(%s.series.coordinateToPrice(y));
+            return JSON.stringify([Math.round(r.from), Math.round(r.to), p(0), p(200)]); };
+          let was = now(), still = 0; for(let i = 0; i < 100 && still < 8; i++){ await new Promise(r => setTimeout(r, 100)); const v = now(); still = v === was ? still + 1 : 0; was = v; }
+          return was; })()"""                                     # once it has been the same for 0.8 s: a busy test computer draws late
+        b = open_page(MAIN)
+        for page, chart, again, ready in (("cockpit", "CKC", "renderCockpit()", "CKC.key === market"), ("heatmap", "HMC", "renderHeatmap()", "HMC.key === market + hmTf")):
+            go(b, page)
+            for m in ("ES", "NQ"):
+                b.js(f"setMarket('{m}'), true")
+                b.wait(ready, 20, f"{m}'s chart on {page}")
+                was = b.js(view % (chart, chart))
+                b.js(f"{again}, true")
+                self.assertEqual(b.js(view % (chart, chart)), was, (page, m))
+            b.js(f"{chart}.mine(), {chart}.chart.timeScale().setVisibleLogicalRange({{from: 40, to: 80}}), true")
+            for _ in range(2):                                       # as zoomed, then after a refresh
+                self.assertEqual(json.loads(b.js(view % (chart, chart)))[:2], [40, 80], page)
+                b.js(f"{again}, true")
+
     def test_no_word_lies_over_a_number_in_a_narrow_banner(self):
         """26 Dec 2026: in the Sandbox's half-width tiles "+γ positive gamma" ran into the zero gamma beside it, and ranges were cut off.
         Also with the wide letters of a computer that lacks Bahnschrift (GitHub's), where a range was cut off after the first repair."""
