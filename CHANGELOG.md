@@ -18,6 +18,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   which pages show it and which file makes it. (#418)
 - Developer dashboard, Decide: ideas and looks that have no answer yet, one after the other and large, with the keys 1 Build it, 2 Not now, 3 No, and
   one key to take an answer back. (#418)
+- Developer dashboard, Before and after: pick any change of the pages since October and both versions run on top of each other on the same numbers, with a
+  line between them to drag, or press `B`. It goes through every page of both, says which ones the change touched, rings what differs and lists it, and
+  copies it for Claude with what you want back. Work that is not in INTRAQ yet can be looked at the same way. (#419)
+- Developer dashboard: new looks by the page they are for, ideas that a count has ruled out with that count, and what share of all reading the longest
+  files cost Claude. (#419)
 - Developer dashboard, All pages: every page of INTRAQ side by side, in either market and theme, at 1920, 1366 or 900 px, as it is or in a new look. One
   button goes through all of them at every size, 150 views in about a minute, and names a page that is too wide, shows a broken number or has an error. (#418)
 - Developer dashboard: what only you can do, to tick or answer Yes or No; what other sessions are building; on which days an error came; what a file does,

@@ -3,7 +3,8 @@
 const MARK = {yes: "Build it", later: "Not now", no: "No"}, GROUP = {"": "To decide", yes: "To build", later: "Not now", no: "No"};
 const pick = (name, now, opts) => `<span role="group" aria-label="${name}">${opts.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${now === v}">${t}</button>`).join("")}</span>`;
 const markOf = id => (S.notes.marks[id] || {}).mark || "";
-let idea = null, ideaSeen = null, look = "all", side = "new", mkt = "NQ", tone = null;
+const stillOpen = i => !i.built && !i.dropped;        // an idea that is not in INTRAQ yet and that no count has ruled out
+let idea = null, ideaSeen = null, look = "all", only = "", side = "new", mkt = "NQ", tone = null;
 
 async function mark(id, form){
   const was = S.notes.marks[id] || {};
@@ -35,8 +36,8 @@ const told = rows => `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}<
 
 // ---------- Decide: what has no answer yet, one after the other and as large as it goes, with one key for each answer
 let turn = 0, before = null;                        // how many were passed over, and the one answered last
-const undecided = () => [...[...S.notes.looks].sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(i => !i.built).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
-const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => !x.built && markOf(x.id) === "yes").map(x => [x, k]));
+const undecided = () => [...[...S.notes.looks].sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
+const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => stillOpen(x) && markOf(x.id) === "yes").map(x => [x, k]));
 function drawDecide(){
   if(document.activeElement && document.activeElement.id === "note") return;
   const left = undecided(), [kind, x] = left[turn % (left.length || 1)] || [], yes = toBuild();
@@ -62,7 +63,7 @@ const sketch = i => framed({w: i.sketch[0], h: i.sketch[1], title: `Sketch: ${i.
 function drawIdeas(){
   const all = S.notes.ideas;
   if(document.activeElement && ["note", "ownTitle", "ownSee"].includes(document.activeElement.id)) return;
-  const groups = [...Object.entries(GROUP).map(([k, t]) => [t, all.filter(i => !i.built && markOf(i.id) === k)]), ["Built", all.filter(i => i.built)]].filter(([, l]) => l.length);
+  const groups = [...Object.entries(GROUP).map(([k, t]) => [t, all.filter(i => stillOpen(i) && markOf(i.id) === k)]), ["Built", all.filter(i => i.built)], ["Counted and dropped", all.filter(i => i.dropped)]].filter(([, l]) => l.length);
   const i = idea === "new" || !all.length ? null : all.find(x => x.id === idea) || groups[0][1][0], build = toBuild().length;
   idea = i ? i.id : "new";
   const was = document.querySelector(".ideas nav"), y = was ? was.scrollTop : 0;
@@ -70,8 +71,8 @@ function drawIdeas(){
     ${groups.map(([t, l]) => `<h3>${t}, ${l.length}</h3>${l.map(x => `<button type="button" class="row" data-idea="${x.id}" aria-current="${x === i}"><b>${esc(x.title)}</b><small>${esc(x.size)}</small><small>${esc(x.where)}</small></button>`).join("")}`).join("")}</nav>
     <article class="idea">${i ? `<h2>${esc(i.title)}</h2>${i.mine ? `<p class="d-note">${esc(i.where)}, written ${when(i.made)}</p><textarea id="ownSee" class="see" aria-label="What you want to see">${esc(i.see)}</textarea>` : `<p class="see">${esc(i.see)}</p>`}
     ${i.sketch ? `<div class="stage" id="stage"></div><p class="d-note">A sketch. ${esc(i.drawn || "Its numbers are the last session's.")}</p>` : ""}
-    ${told([["You'd do differently", i.change], ["How we'd know it works", i.proof], ["What it takes", i.takes], ["Careful", i.careful], ["Tried so far", i.tried]])}
-    ${i.look ? `<p style="margin-bottom:var(--sp-5)"><button type="button" data-look="${esc(i.look)}">See how it could look</button></p>` : ""}${i.built ? `<p class="saved">${esc(i.built)}</p>` : votes(i, "ideas")}`
+    ${told([["Why it was dropped", i.dropped], ["You'd do differently", i.change], ["How we'd know it works", i.proof], ["What it takes", i.takes], ["Careful", i.careful], ["Tried so far", i.tried]])}
+    ${i.look ? `<p style="margin-bottom:var(--sp-5)"><button type="button" data-look="${esc(i.look)}">See how it could look</button></p>` : ""}${i.built ? `<p class="saved">${esc(i.built)}</p>` : i.dropped ? "" : votes(i, "ideas")}`
     : `<h2>Write your own</h2><p class="see">It goes on your list as “Build it”. To change something you can see, Point at it is quicker.</p>
     <input type="text" id="ownTitle" maxlength="120" placeholder="Name it in a few words" aria-label="Name of the idea"><textarea id="ownSee" class="see" placeholder="What do you want to see, and what would you do differently because of it?" aria-label="What you want to see"></textarea>
     <p class="vote"><button type="button" id="ownSave">Put it on my list</button><span class="saved" id="saved" aria-live="polite"></span></p>`}</article></div>`;
@@ -83,7 +84,7 @@ function drawIdeas(){
   document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { idea = b.dataset.idea; drawIdeas(); });
   document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; location.hash = "looks"; });
   if(!i) $("ownSave").onclick = async () => { $("ownSave").focus(); if(await keepIdea({title: $("ownTitle").value, see: $("ownSee").value})) drawIdeas(); };
-  else if(!i.built){ voting(i.id, drawIdeas); goneWire(i, "/api/dev/idea", drawIdeas); }
+  else if(stillOpen(i)){ voting(i.id, drawIdeas); goneWire(i, "/api/dev/idea", drawIdeas); }
   if(i && i.mine) $("ownSee").onchange = async e => { if(await keepIdea({...i, see: e.target.value})) $("saved").textContent = "Saved " + clock(Date.now()); };
 }
 
@@ -93,12 +94,18 @@ const opened = {                                     // the looks opened in this
   has: id => { try{ return JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]").includes(id); }catch(e){ return true; } },
   add: id => { try{ if(!opened.has(id)) localStorage.setItem("intraq.dev.opened", JSON.stringify([...JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]"), id])); }catch(e){} },
 };
-function drawWall(all){                             // by what the owner said to each, the newest first
+const PAGE = {cockpit: "Cockpit", sandbox: "Sandbox", levels: "Levels", ladder: "Live table", heatmap: "Heatmap", screener: "Screener", bias: "Bias", track: "Alpha Ledger", quant: "Quant", briefings: "Briefings", news: "News",
+  indicator: "Indicator", library: "Library", glossary: "Glossary", health: "Data health", settings: "Settings"};
+const KINDS = [["", "All", () => true], ...Object.entries(PAGE).map(([id, name]) => [id, name, x => !x.skin && !x.mine && x.page === id]), ["skin", "The whole app", x => x.skin || x.mine], ["popup", "Small windows", x => x.popup]];
+function drawWall(all){                             // by what the owner said to each, the newest first; only those for one page when that is picked
+  const kinds = KINDS.map(([id, name, of]) => [id, name, all.filter(of)]).filter(([, , l]) => l.length), shown = (kinds.find(([id]) => id === only) || kinds[0])[2];
   const own = x => { const t = (x.tokens || {})[tone] || {}; return `<span class="pic own" style="background:${esc(t["--page"] || "var(--page)")};color:${esc(t["--ink"] || "var(--ink)")}">28,000</span>`; };
   const tile = x => `<button type="button" data-pick="${x.id}">${x.shot ? `<img class="pic" src="/dev/looks/${esc(x.shot)}" alt="" loading="lazy">` : x.mine ? own(x) : `<span class="pic"></span>`}
     <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : x.for.split(". ")[0].replace(/\.$/, "") + ".")}</small></button>`;
-  const by = Object.entries(GROUP).map(([k, t]) => [t, all.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
-  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
+  const by = Object.entries(GROUP).map(([k, t]) => [t, shown.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
+  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>
+    <div class="turns" role="group" aria-label="Looks for">${kinds.map(([id, name, l]) => `<button type="button" data-only="${id}" aria-current="${l === shown}">${name}<sup>${l.length}</sup></button>`).join("")}</div>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
+  document.querySelectorAll("[data-only]").forEach(b => b.onclick = () => { only = b.dataset.only; drawWall(all); });
   looksWire();
 }
 function looksWire(){                               // what a drawn look and the maker have in common
@@ -156,7 +163,7 @@ function framed({w, h, src, title, popup}, then){   // a page at its real size i
 }
 function dress(f, l, page, then, m = mkt, t = tone){        // the app itself in a frame: it keeps nothing it is told here, and never sounds
   const w = f.contentWindow, d = f.contentDocument;
-  w.eval(`store.set = () => {}; alSet.on = {};`);
+  w.eval(`store.set = () => {}; if(typeof alSet !== "undefined") alSet.on = {};`);         // the first versions had no alerts
   d.documentElement.dataset.theme = t;
   if(l) d.head.append(Object.assign(d.createElement("link"), {rel: "stylesheet", href: `/dev/looks/${l.file}`}));
   const ready = setInterval(() => { if(!f.isConnected) return clearInterval(ready); if(!w.eval("typeof data !== 'undefined' && !!data")) return;
@@ -164,7 +171,7 @@ function dress(f, l, page, then, m = mkt, t = tone){        // the app itself in
 }
 document.addEventListener("keydown", e => {
   if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey || !$("hits").hidden) return;
-  const list = tab === "ideas" ? [...document.querySelectorAll(".row[data-idea]")] : tab === "looks" ? [...document.querySelectorAll("[data-pick]")] : [];
+  const list = tab === "ideas" || tab === "was" ? [...document.querySelectorAll(".row")] : tab === "looks" ? [...document.querySelectorAll("[data-pick]")] : [];
   const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key], vote = {1: "yes", 2: "later", 3: "no"}[e.key];
   if(tab === "looks" && e.key === "Escape" && look !== "all"){ look = "all"; drawLooks(); return; }
   if(tab === "decide" && $(step > 0 ? "skip" : step ? "back" : "")){ $(step > 0 ? "skip" : "back").click(); return; }

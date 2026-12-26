@@ -126,7 +126,7 @@
 .dev .file h2 code{font-size:var(--fs-xl);overflow-wrap:anywhere}
 .file p{margin-bottom:var(--sp-3);max-width:80ch;color:var(--ink2);overflow-wrap:anywhere}
 .dev .plain{background:none;padding:0;white-space:normal;text-decoration:underline;text-decoration-color:var(--line3);text-underline-offset:3px}
-.dear>div{grid-template-columns:minmax(0,1fr) 120px 150px}
+.dear>div{grid-template-columns:minmax(0,1fr) 110px 140px 44px}
 .dear button{justify-self:start}
 .place{padding:var(--sp-3) 0;box-shadow:0 1px 0 var(--line)}
 .place>div:first-child{display:flex;gap:var(--sp-3);align-items:baseline}
@@ -191,6 +191,32 @@
 .pages iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none}
 .pages b{font:400 var(--fs-xl)/1.3 var(--num)}
 .pages small{display:block}
+/* before and after: two versions, one on the other */
+.was h2{font-size:var(--fs-x2);line-height:1.2;max-width:46ch;margin-bottom:var(--sp-4)}
+.was .stage{margin-bottom:var(--sp-2)}
+.was .ctl{margin-top:var(--sp-4)}
+.stage.held iframe{pointer-events:none}
+.stage .none{position:absolute;top:44%;width:50%;text-align:center;color:var(--ink3)}
+.wipe{position:absolute;top:0;bottom:0;width:30px;margin-left:-15px;cursor:ew-resize;touch-action:none}
+.wipe::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:2px;background:var(--ink)}
+.wipe span{position:absolute;bottom:var(--sp-3);background:var(--ink);color:var(--page);font-size:var(--fs-sm);padding:4px 9px;border-radius:var(--r-1)}
+.wipe span:first-child{right:18px}.wipe span:last-child{left:18px}
+.wipe:focus-visible{outline:none}.wipe:focus-visible::before{width:4px;left:13px}
+.turns{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:center;margin-bottom:var(--sp-3)}
+.ideas .turns{position:static;max-height:none;overflow:visible;min-height:68px;align-content:start}
+.dev .turns button{padding:5px 11px;font:400 var(--fs-md) var(--num);background:var(--panel)}
+.dev .turns button.same{color:var(--ink3);background:none}
+.dev .turns button[aria-current=true]{background:var(--ink);color:var(--page)}
+.turns sup{margin-left:4px;font-size:.72em}
+.was>#wasList h3{margin:var(--sp-5) 0 var(--sp-2)}
+.differ{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--sp-5);margin-bottom:var(--sp-4)}
+.differ b{font:400 var(--fs-md)/1.4 var(--num);padding-top:7px}
+.dev .differ button{display:grid;grid-template-columns:170px minmax(0,1fr);gap:var(--sp-4);width:100%;text-align:left;white-space:normal;background:none;border-radius:0;padding:8px 0;font-size:var(--fs-base);box-shadow:0 1px 0 var(--line)}
+.differ small{display:block;padding:8px 0}
+.dev .differ button:hover{background:var(--panel)}
+.differ .new{color:var(--good)}.differ .gone{color:var(--bad-fg)}.differ .other{color:var(--warn)}
+.differ del{display:block;color:var(--ink3)}
+.was textarea{margin-top:var(--sp-5)}
 .rows.three>div{grid-template-columns:200px 200px minmax(0,1fr)}
 .look{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:var(--sp-6);align-items:start}
 .stage{position:relative;overflow:hidden;background:var(--sunk2);border-radius:var(--r-2);box-shadow:0 0 0 1px var(--line2)}

@@ -10,6 +10,8 @@ log, and the owner's ideas and new looks. This PC only: the hosted build has nei
   GET  /api/dev/since   what reached this PC's copy of the code since a time (t, unix seconds)
   GET  /api/dev/works   what is being built on this PC and is not in the version here yet: its branches and work copies
   GET  /api/dev/replay  the saved days that can be played, and the one that plays
+  GET  /api/dev/versions  every change that reached the pages (dashboard/), and the branches that would change them
+  GET  /dev/was/<commit>/…  the pages as they were at that commit, from git; "now" is the folder as it stands
   POST /api/dev/mark    id, mark (yes, later, no or empty) and a note, kept in notes/ideas/marks.json for the next work session
   POST /api/dev/idea    an idea of the owner's: title, see, where, code; with id: that one changed, and with gone=1 taken away
   POST /api/dev/skin    a look the owner made: name and the tokens of dashboard/assets/terminal.css it sets; id and gone=1 as above
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import ast
 import ctypes
+import io
 import json
 import logging
 import os
@@ -29,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 from collections import deque
@@ -208,6 +212,12 @@ def _git(root: Path, *args: str) -> str:
         return ""
 
 
+def _home(root: Path) -> str:
+    """The repository's page on GitHub, or "" when this copy has none."""
+    url = _git(root, "remote", "get-url", "origin").strip().removesuffix(".git")
+    return url if url.startswith("https://") else ""
+
+
 def _works(root: Path, now: float) -> dict:
     copies, at = {}, ""
     for line in _git(root, "worktree", "list", "--porcelain").splitlines():
@@ -312,7 +322,6 @@ def count_code(root: str) -> dict:
         for f in (by[n] for n in names if n in by):          # each file: how often it changed in all, and the newest eight times
             f["changed"] = f.get("changed", 0) + 1
             f.setdefault("last", []).extend([len(merged) - 1] if f["changed"] <= 8 else [])
-    home = _git(here_, "remote", "get-url", "origin").strip().removesuffix(".git")
     text = lambda name: (here_ / name).read_text(encoding="utf-8") if (here_ / name).is_file() else ""
     rows = []
     try:
@@ -327,7 +336,7 @@ def count_code(root: str) -> dict:
     at = {i: n for n, i in enumerate(used)}
     for f in files:
         f["last"] = [at[i] for i in f.get("last", ())]
-    return {"code": files, "commits": [merged[i] for i in used], "map": rows, "built": changelog(text("CHANGELOG.md")), "repo": home if home.startswith("https://") else ""}
+    return {"code": files, "commits": [merged[i] for i in used], "map": rows, "built": changelog(text("CHANGELOG.md")), "repo": _home(here_)}
 
 
 class Replays:
@@ -417,6 +426,73 @@ def style_sheet(tokens: dict) -> str:
     return "".join(f"{WHERE[k]}{{{';'.join(f'{t}:{v}!important' for t, v in at.items())}}}\n" for k, at in tokens.items() if at)
 
 
+class Versions:
+    """INTRAQ's pages as they were before and after a change: the files of dashboard/ at any commit, read from git on this PC. A page
+    gets dashboard/dev/fence.js in front of its own code, so that an old copy keeps nothing, sends nothing and makes no sound."""
+    PAGE = re.compile(r"(now|[0-9a-f]{7,40})/((?:(?:assets|js)/)?[A-Za-z0-9_.-]*)")
+    PATHS = ("--", "dashboard", ":!dashboard/dev")             # this dashboard's own page is not one of INTRAQ's
+    KEPT = 6                                                 # about 1.3 MB each
+    FENCE = b'<head><script src="/dev/fence.js"></script>'
+
+    def __init__(self):
+        self._at: dict = {}                                  # commit -> its files, the last asked for at the end
+        self._lock = threading.Lock()
+
+    def _files(self, commit: str) -> dict:
+        with self._lock:
+            files = self._at.pop(commit, None)
+            if files is None:
+                files = {}
+                try:
+                    tar = subprocess.run(["git", "archive", "--format=tar", commit, "dashboard"], cwd=ROOT, capture_output=True, timeout=30,
+                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+                    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+                        files = {m.name.removeprefix("dashboard/"): t.extractfile(m).read() for m in t if m.isfile()}
+                except (OSError, subprocess.SubprocessError, tarfile.TarError):
+                    return {}                                # no git, or no such commit: nothing to keep
+            self._at[commit] = files
+            for old in list(self._at)[:-self.KEPT]:
+                del self._at[old]
+            return files
+
+    def file(self, path: str) -> Optional[tuple[bytes, str, bool]]:
+        """(the file, its name, whether it can never change) for what follows /dev/was/, or None."""
+        m = self.PAGE.fullmatch(path)
+        if not m:
+            return None
+        name = m[2] or "index.html"
+        if m[1] == "now":
+            f = ROOT / "dashboard" / name
+            body = f.read_bytes() if f.is_file() else None
+        else:
+            body = self._files(m[1]).get(name)
+        if body is None:
+            return None
+        page = name == "index.html"
+        return (body.replace(b"<head>", self.FENCE, 1) if page else body), name, m[1] != "now" and not page
+
+    def rows(self) -> dict:
+        """Every change that reached the pages, the newest first, each with the version before it; and the branches of the last days
+        that would change them, each with where it left this version."""
+        rows, name = [], lambda files: [f.removeprefix("dashboard/") for f in files if f]
+        said = _git(ROOT, "log", "--first-parent", "-m", "--name-only", "--format=%x01%h%x09%p%x09%ct%x09%s%x02%b%x02", *self.PATHS)
+        for block in said.split("\x01")[1:]:
+            head, text, files = block.split("\x02")
+            commit, parents, at, subject = head.split("\t", 3)
+            merged = re.match(r"Merge pull request #(\d+)", subject)
+            if parents:
+                rows.append({"commit": commit, "before": parents.split()[0], "at": int(at), "pr": int(merged[1]) if merged else None,
+                             "title": (text.strip() if merged else "").split("\n")[0] or subject, "files": name(files.split("\n"))})
+        coming = []
+        for line in _git(ROOT, "for-each-ref", "--no-merged", "HEAD", "refs/heads", "--format=%(refname:short)%09%(objectname:short)%09%(committerdate:unix)%09%(subject)").splitlines():
+            branch, commit, at, subject = line.split("\t", 3)
+            if time.time() - float(at) < WORKS_FOR and (left := _git(ROOT, "merge-base", "HEAD", commit).strip()):
+                files = name(_git(ROOT, "diff", "--name-only", left, commit, *self.PATHS).splitlines())
+                if files:
+                    coming.append({"commit": commit, "before": left[:len(commit)], "at": int(at), "branch": branch, "title": subject, "files": files})
+        return {"rows": rows, "coming": sorted(coming, key=lambda r: -r["at"]), "repo": _home(ROOT)}
+
+
 class DevComponent:
     name = "dev"
     watches_server = True                                    # files(), answered() and started() are for the server (server.watcher)
@@ -425,6 +501,7 @@ class DevComponent:
                  call: Callable = here):
         self.workers, self.data, self.page, self.notes, self.call = workers, data, page, notes, call
         self.replays = Replays(lambda: self.data() / "tradier_raw")
+        self.versions = Versions()
         self.answers = Answers()
         self.parts: list = []                                # each component's start: (name, when, seconds)
         self._counted: Optional[dict] = None
@@ -568,7 +645,7 @@ class DevComponent:
         return {"/api/dev/run": lambda q: (200, self.run()), "/api/dev/log": lambda q: (200, self.logged(q)),
                 "/api/dev/files": lambda q: (200, self.counts()), "/api/dev/notes": lambda q: (200, self.notes_answer()),
                 "/api/dev/since": lambda q: (200, self.since(q)), "/api/dev/works": lambda q: (200, self.works()),
-                "/api/dev/replay": lambda q: (200, self.replays.state())}
+                "/api/dev/replay": lambda q: (200, self.replays.state()), "/api/dev/versions": lambda q: (200, self.versions.rows())}
 
     def actions(self) -> dict:
         return {"/api/dev/mark": self.mark, "/api/dev/idea": self.idea, "/api/dev/skin": self.skin, "/api/dev/replay": self.replay}
