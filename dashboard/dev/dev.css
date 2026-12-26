@@ -126,7 +126,7 @@
 .dev .file h2 code{font-size:var(--fs-xl);overflow-wrap:anywhere}
 .file p{margin-bottom:var(--sp-3);max-width:80ch;color:var(--ink2);overflow-wrap:anywhere}
 .dev .plain{background:none;padding:0;white-space:normal;text-decoration:underline;text-decoration-color:var(--line3);text-underline-offset:3px}
-.dear>div{grid-template-columns:minmax(0,1fr) 110px 140px 44px}
+.dear>div{grid-template-columns:minmax(0,1fr) 110px 140px 52px}
 .dear button{justify-self:start}
 .place{padding:var(--sp-3) 0;box-shadow:0 1px 0 var(--line)}
 .place>div:first-child{display:flex;gap:var(--sp-3);align-items:baseline}

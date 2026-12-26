@@ -479,6 +479,10 @@ class DeveloperDashboard(unittest.TestCase):
                 if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
                     bad.append((w, name, said[name][:200]))
         self.assertEqual((bad, b.errors), ([], []))
+        self.assertEqual([name for name in said if "NaN" in said[name]], [])
+        self.tab("code")                                      # a copy with only its newest commit (GitHub's) has no share of the work to show
+        alone = b.js("(() => { for(const c of S.files.code) c.changed = 0; drawCode(); return document.getElementById('tab').innerText; })()")
+        self.assertEqual(("NaN" in alone, "What costs the most" in alone, "lines" in alone), (False, False, True))
         for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "was": "The same twice", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
                             "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
@@ -601,6 +605,11 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertEqual([b.js("WAS.show"), b.js(turns), b.js(turns)], ["both", "before", "after"])
         b.js("location.hash = 'now'")                          # leaving ends the walk and takes its copies away
         b.wait("!document.querySelector('.walker, iframe')", 30, "no copy of the app left")
+        b.js("location.hash = 'was'")                          # and leaving while a page is still being compared ends that too
+        b.wait("WAS.two && WAS.two.every(f => f.isConnected && f.contentDocument.querySelector('.area'))", 30, "both versions loading again")
+        b.js("wasTurn('levels'), location.hash = 'now'")
+        b.wait("!document.querySelector('iframe')", 30, "no copy of the app left")
+        time.sleep(1)
         self.assertEqual(b.errors, [])
 
     def test_all_looks_stand_as_pictures_until_one_is_opened(self):

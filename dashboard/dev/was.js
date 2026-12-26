@@ -193,7 +193,7 @@ const finish = f => f.contentDocument.getAnimations().forEach(a => { if(a.effect
 async function ready(two){                           // nothing on its way (settled), nothing fades, and the charts stand still: two looks in a row see the same
   await Promise.all(two.map(settled));
   await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));       // behind another tab nothing is painted, and an empty chart is like any other: it goes on when this page is seen again
-  for(let was = null, n = 0; n < 15; n++){
+  for(let was = null, n = 0; n < 15 && two.every(f => f.isConnected); n++){          // the tab can be left meanwhile
     const now = two.flatMap(charts).map(c => dots(c).reduce((h, d) => h * 31 + d | 0, 0)).join();
     two.forEach(finish);
     if(now === was) return;
