@@ -464,8 +464,10 @@ class DeveloperDashboard(unittest.TestCase):
 
     def test_every_tab_draws_at_every_width(self):
         b, said, bad = BROWSER, {}, []
+        listen = b.call("Page.addScriptToEvaluateOnNewDocument", source="window.asked = []; const real = window.fetch; window.fetch = (...a) => { asked.push(a[0]); return real(...a); };")
         b.open(MAIN.url + "/dev")
-        b.wait("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/heartbeat'))", 5, "the first sign of life: without it INTRAQ may close itself")
+        self.assertIn("/api/heartbeat", b.js("asked"))        # at once: 26 Dec 2026 INTRAQ closed itself seconds after this page was opened
+        b.call("Page.removeScriptToEvaluateOnNewDocument", identifier=listen["identifier"])
         for w in (1920, 1366, 900):
             b.size(w)
             for name in b.js("Object.keys(TABS)"):
