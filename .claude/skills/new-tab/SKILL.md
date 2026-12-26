@@ -20,7 +20,7 @@ Stop after step 1 and wait for the user's OK. Everything else follows CLAUDE.md.
 3. Engine: a feed module that returns data with its "as of" time, and `sources()` rows for Data health (status
    down / failing / late / partial / waiting / ok, with the reason in words). Missing data is "unavailable" and why,
    never stale numbers shown as current.
-4. Page: a `button[data-p]` in `dashboard/index.html` and its view; rendering in `dashboard/assets/app.js`; add the
+4. Page: a `button[data-p]` in `dashboard/index.html` and its view; rendering in its own file in `dashboard/js/`; add the
    new view's card heights to `DEFAULT_H` (wide and narrow) so nothing jumps while loading. NQ and ES, dark and light.
 5. Hosted build, only when the page belongs there too: the data file is written by `build-site`. Tradier and LSE data
    never do.

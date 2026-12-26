@@ -1,7 +1,7 @@
 # 001: How to rework GEX PRO
 
-Decided: Mon 23 Nov 2026 (owner, after the close). This series is separate from the older
-`docs/ADR-001-architecture.md`.
+Decided: Mon 23 Nov 2026 (owner, after the close). It follows the first decision,
+`docs/decisions/000-original-architecture.md` (called ADR-001 until 26 Dec 2026).
 
 Evidence: the session 1 evidence page, https://claude.ai/artifact/B8t1ZNkxkXNMakoTtsSzR9 (private to the owner),
 files `speed_*.json`, `freshness.json`, `build_to_live.json`, `look/judge.md`, `redteam/v0-v2.json`.

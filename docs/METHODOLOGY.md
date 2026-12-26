@@ -899,7 +899,7 @@ not opened yet. Against the median ratio of 10:15 to 11:00 AM ET, in index point
 | ES, frozen with the plan | +4.1 | +2.8 | +1.2 | +1.8 | +1.6 |
 
 The saved minutes keep their own ratio for good: the registered studies name it (`studies/level_reaction/v2.json` writes the
-formula, `first_expiry_levels/v1.json` and `regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
+formula, `studies/first_expiry_levels/v1.json` and `studies/regime_half_hour/v1.json` point at the field), so the Edge tests still read it.
 
 The rule never looks at a result. The headline counts live plans only; rebuilt ones are counted beside it. The two
 kinds of plan pooled here do not use the same expected move or the same number of levels, so the page also shows each
@@ -943,7 +943,7 @@ at the current rate.
 rejects and n the counted touches (reject + break + stall, as v2 defines them). Both sites read the Alpha
 Ledger's joined sessions (above; the public site without Tradier's): the tip names the last session counted. Below 15
 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
-`dashboard/assets/app.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
+`dashboard/js/levels.js`). Nothing is computed for it: the counts are the study's, kept in its rows below its own
 20-touch minimum. C1-C3, P1-P3 and Ab1 show none since 23 Dec 2026: the study takes them from the all-expiry ranking
 (the paste's R token), the page from the first expiry's, and those are usually other strikes. A count, not a forecast. Tested in `tests/test_level_hit_rate.py`.
 

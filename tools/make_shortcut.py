@@ -3,7 +3,8 @@
     python tools/make_shortcut.py            (writes %LOCALAPPDATA%\\gexsys\\gexpro.ico and Desktop\\INTRAQ.lnk)
     python tools/make_shortcut.py --ico-only
 
-Nothing starts with Windows (the owner's choice); the shortcut only opens the app when clicked."""
+The shortcut opens the app when clicked. This tool sets nothing to start by itself: INTRAQ starts at sign-in on the owner's
+PC because a copy of the shortcut was put into Windows' Startup folder by hand (1 Dec 2026)."""
 from __future__ import annotations
 
 import argparse

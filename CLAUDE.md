@@ -16,7 +16,7 @@ When goals pull against each other: correct, then current, then clear, then fast
 ## Finding your way
 - `docs/MAP.md` says which file owns what: search it first, for the word you need. `docs/METHODOLOGY.md` has the math.
   Both are long: read the part you need, never the whole file. `docs/LIMITATIONS.md` says what the levels are not,
-  `docs/style.md` the look, `docs/VISION.md` the product.
+  `docs/style.md` the look, `docs/VISION.md` the product; `docs/README.md` lists every document.
 - `notes/` (gitignored, never commit) holds the owner's plans and hand-overs. For work in progress, read the newest
   state file in `notes/prompts/` first.
 - Python 3.11+, standard library only at runtime. The site is plain JS and CSS: no framework, no build step.
@@ -74,7 +74,7 @@ When goals pull against each other: correct, then current, then clear, then fast
 - Dense but calm: one colour per meaning, numbers aligned, nothing that moves without a reason. No hype, no "signals".
 - Keyboard first: a new page or action gets a command-bar entry.
 - NQ and ES, dark and light, at 1920, 1366 and 900 px (check them all only when layout changes): no horizontal scroll,
-  no layout jump. New cards go in `DEFAULT_H` (`dashboard/assets/app.js`); anything filled in later reserves its space.
+  no layout jump. New cards go in `DEFAULT_H` (`dashboard/js/core.js`); anything filled in later reserves its space.
   Desktop only, no phone work.
 - Colours and spacing come from the tokens in `terminal.css`. Look at the page in a browser before calling it done.
 
@@ -118,4 +118,5 @@ When goals pull against each other: correct, then current, then clear, then fast
   whole file.
 - GitHub's test runner has no numpy: tests that need it must skip there.
 - `CHANGELOG.md` conflicts whenever two PRs are open. Rebase and keep both entries.
-- `tests/test_map.py` fails when a new module or route is missing from `docs/MAP.md`.
+- `tests/test_map.py` fails when a new module or route is missing from `docs/MAP.md`; `tests/test_docs.py` when a link is
+  broken, a document is missing from `docs/README.md` or a component from `docs/ARCHITECTURE.md`.

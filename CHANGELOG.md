@@ -20,8 +20,13 @@ pull request on GitHub (WSEVwevx/intraq).
   the first versions, which had counted nothing, are never run. (#405)
 - News: what options charge for each of the coming sessions, NQ and ES, beside that day's US releases, the largest in bold; "Next up" shows the price of the release's own
   session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
+- `python tools/demo.py`: the whole app on a made-up trading day, for a first look. No key, no request to anyone, and every page says that its numbers
+  are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 
 ### Changed
+- The documents, for whoever opens this project for the first time: a short front page with a picture, a user guide (a trading day by the clock, the
+  pages, the keys, the paste), a guide to the code that follows one number from the quote to the screen, an index of everything written down, and a
+  page each for the tests, the tools and the studies. The journal and finished plans are in `docs/history/`. A test keeps every link and list true. (#413)
 - Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4), the levels after 1.5 s (was 7.5), the Cockpit's chart less than
   2 s after the window. Pages answer from what is already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). What was read
   from the saved calculations is kept for the next start, and the start waits for GitHub only when a morning is missing. The level bands, the edge tests
@@ -40,6 +45,7 @@ pull request on GitHub (WSEVwevx/intraq).
 ### Fixed
 - Sandbox: in half-width tiles of the Cockpit's banner the regime ran into the zero gamma beside it, and at 900 px ranges were cut off. The regime now has a
   line of its own there. The grey loading bars no longer show behind a card that is already drawn. (#413)
+- `python tools/check.py --help` started the whole check, and a misspelled option was passed over in silence. (#413)
 - Data health showed the options chains amber for the first minute after every start ("first refresh in progress") while levels a few minutes old were on
   the screen. The last saved levels now count by their age until the first calculation is through, and the row says so. (#412)
 - `python -m gexpro restore <zip>` and `backup --out <folder>` stopped with an error before doing anything: a backup on another drive could not be made. Both

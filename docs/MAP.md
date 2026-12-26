@@ -239,6 +239,7 @@ All append-only: never rewrite them.
 | `tools/verify_golden.py` | the golden case recounted from docs/METHODOLOGY.md alone (no app code): writes `tests/fixtures/golden/expected.json`, which `tests/test_golden.py` holds the engine to (1e-9) |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
+| `tools/demo.py` | the app on a made-up day, for a first look: writes the browser tests' day (`tests/replay_fixture.py`) and plays it with `gexpro/day_replay.py --made-up` |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/run_tests.py` | the whole suite with its files side by side (GitHub's `tests` check), or only the files named: `python tools/run_tests.py cockpit level_map` |
@@ -270,8 +271,7 @@ All append-only: never rewrite them.
 | Path | Holds |
 |---|---|
 | `configs/free_nq.json`, `configs/free_es.json` | the live markets: sources, expirations, refresh, `forward_math` |
-| `configs/nq_demo_synthetic.json`, `configs/es_demo_synthetic.json` | synthetic chains for tests and demos (no network) |
-| `configs/es_fop_csv.json` | ES futures options from a CSV file |
+| `configs/es_fop_csv.json` | ES futures options from a CSV file (it points at the hand-made sample in `tests/data/`) |
 | `.claude/agents/` | the `verifier` and `ui-auditor` subagents |
 | `.claude/skills/` | `/check`, `backtest-study`, `new-tab` |
 | `.claude/launch.json` | the local preview (`gexpro`, http://127.0.0.1:8765) |
@@ -294,7 +294,6 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 - `GEX_OFF_HOSTS=api.nasdaq.com`: `feeds/hostswitch.py`.
 
 ## Docs
-`docs/ARCHITECTURE.md` (component contract), `docs/METHODOLOGY.md` (the math), `docs/DATA_PROVIDERS.md`,
-`docs/LIMITATIONS.md`, `docs/HOSTING.md`, `docs/REALTIME_SETUP.md`, `docs/TROUBLESHOOTING.md`,
-`docs/STATUS.md`, `docs/style.md` (writing style), `docs/decisions/` (decisions), `docs/JOURNAL.md` (results journal),
-`docs/VISION.md`, `CHANGELOG.md` (releases). Private notes and prompts: `notes/` (gitignored, never committed).
+`docs/README.md` lists every document in one line each: to use it, to understand it, to work on it, decisions, history.
+First time in the code: `docs/CONTRIBUTING.md`. `tests/README.md`, `tools/README.md` and `studies/README.md` explain their
+folders. Private notes and prompts: `notes/` (gitignored, never committed).

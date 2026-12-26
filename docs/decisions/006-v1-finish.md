@@ -21,7 +21,8 @@ Decided: Tue 1 Dec 2026 (owner) and Wed 2 Dec 2026 (Claude, on the owner's instr
 ## 1.0.0 ships today (owner, Wed 2 Dec 2026, evening)
 The owner overrode the 3-session rule above: "release this app as version one now". 1.0.0 is rc2 plus #152-#153
 (the side rail back, the paste published again, Data health). The 3-session rule is not met: 1 full live session
-(2 Dec) ran on the code that became rc2. What 005's claims still lack is in docs/STATUS.md.
+(2 Dec) ran on the code that became rc2. What 005's claims still lacked is in
+`docs/history/status-until-2026-12-23.md` (docs/STATUS.md then).
 
 **The paste is published from the OCC estimate** (owner, 2 Dec: "I don't use Cboe anymore"). The hold on
 estimates (rework workstreams 7-8) left TradingView on 16 Nov levels. The paste marks its provider (`prov=OCC` or

@@ -1,3 +1,4 @@
+"""The market calendar (gexsys/marketcal.py) on known dates, and index prices turned into futures prices (gexsys/mapping.py)."""
 import unittest
 from datetime import date, datetime, timedelta, timezone
 

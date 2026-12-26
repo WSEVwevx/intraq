@@ -1,0 +1,40 @@
+# Tools
+
+Commands for people, run from the project folder. The app itself needs none of them, except the recounts, which it runs
+after every close. [docs/MAP.md](../docs/MAP.md#tools) has one line on every file.
+
+## Every day
+
+| Command | Does |
+|---|---|
+| `python tools/run_tests.py cockpit engine` | runs those test files; without names, all of them side by side |
+| `python tools/merge_deploy.py 123` | merges pull request 123, waits for the tests on `main`, deploys the hosted copy, confirms the commit |
+| `python tools/check.py` | everything: tests, linters, every recount. `--help` lists the steps, `--only=math,bands` runs some, `--quick` leaves out the live ones |
+| `python tools/make_shortcut.py` | makes the desktop shortcut |
+| `python tools/demo.py` | the app on a made-up day, for a first look: no key, no request to anyone |
+
+## The recounts: is this number right?
+
+Each `verify_*.py` works numbers out again from the raw data with its own code, and ends with ALL MATCH or names the
+number and both values. They read only.
+
+| File | Recounts |
+|---|---|
+| `verify_tradier.py`, `replay_recount.py` | the levels, from Tradier's raw answers |
+| `verify_math.py`, `verify_smile.py`, `verify_livevol.py` | the levels on the free path, from OCC, Yahoo and LSE |
+| `verify_agree.py` | that every page, paste and brief shows the same levels |
+| `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |
+| `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` | what its name says |
+| `verify_track.py`, `verify_alpha.py`, `verify_ledger.py`, `verify_registered.py` | the record: plans, grades, the joined Alpha Ledger, the half-hour ledger, the registered studies |
+| `verify_golden.py` | the golden case the engine's tests are held to |
+
+## Now and then
+
+- `session_watch.py` records a live session and sums it up; `tradier_day.py` does the same from saved files.
+- `probe_sources.py` asks every outside source once whether it still answers.
+- `tradier_archive.py`, `import_occ_raw.py`, `backfill_bars.py` move saved data around. They add, never overwrite.
+- `band_studies.py` shows how many sessions the two band studies have; `pricing_stress.py` tries every pricing formula
+  over a wide grid.
+- `parity.py` and `forward_replay.py` run saved inputs through the engine again, to compare two versions of the code.
+- `watchdog.py` and `probe_vix.py` are GitHub's: the first restarts the hosted build when it gets stuck.
+- `stress/` holds one longer experiment per file, each with its tolerance written down first.

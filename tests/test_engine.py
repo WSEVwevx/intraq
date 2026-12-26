@@ -1,3 +1,4 @@
+"""The GEX calculation (gexsys/engine.py) on small hand-worked chains: exposure, filters, zero gamma, the expected move, the regime."""
 import unittest
 from datetime import datetime, timedelta, timezone
 

@@ -1,3 +1,4 @@
+"""The levels picked from a calculation (gexsys/levels.py), and what the chain's check drops or repairs (gexsys/normalize.py)."""
 import unittest
 from dataclasses import replace
 from datetime import timedelta

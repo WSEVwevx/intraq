@@ -1,3 +1,4 @@
+"""Small hand-made chains shared by the engine's tests."""
 from datetime import datetime, timedelta, timezone
 
 from gexsys.models import ChainSnapshot, OptionContract, OptionType, Quality, SourceKind
