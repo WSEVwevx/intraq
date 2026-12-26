@@ -272,11 +272,11 @@ class Gh:
         return base64.b64decode(d["content"]).decode("utf-8"), d["sha"]
 
     def put_file(self, path: str, text: str, sha: Optional[str], message: str) -> None:
-        args = ["api", "-X", "PUT", f"repos/{REPO}/contents/{path}", "-f", f"message={message}",
-                "-f", f"content={base64.b64encode(text.encode('utf-8')).decode()}"]
-        if sha:
-            args += ["-f", f"sha={sha}"]
-        self.run(args)
+        body = {"message": message, "content": base64.b64encode(text.encode("utf-8")).decode(), **({"sha": sha} if sha else {})}
+        with tempfile.TemporaryDirectory() as tmp:      # in a file: Windows allows 32,767 characters of command line, which
+            f = Path(tmp) / "body.json"                 # the manifest of December 2026 passed on the 25th
+            f.write_text(json.dumps(body), encoding="utf-8")
+            self.run(["api", "-X", "PUT", f"repos/{REPO}/contents/{path}", "--input", str(f)])
 
 
 # ---------------------------------------------------------------------------------------------- the nightly run
