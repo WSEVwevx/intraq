@@ -202,7 +202,7 @@ class Process(unittest.TestCase):
     def test_wired_only_where_tradier_runs_and_on_data_health(self):
         src = (ROOT / "gexpro" / "components.py").read_text(encoding="utf-8")
         self.assertIn("pc = [PassCheck(base=tradier_root(gex.configs))] if tradier_series_on() else []", src)
-        self.assertRegex(src, r"quant, math, \*pc,\s+AboutComponent\(\), HealthComponent\(\[.*quant, math, \*pc\]\)\]")
+        self.assertRegex(src, r"quant, math, \*pc,\s+\*dev, AboutComponent\(\), HealthComponent\(\[.*quant, math, \*pc\]\)\]")
 
 
 def chips(cases, static=False):

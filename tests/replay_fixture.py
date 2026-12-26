@@ -108,10 +108,27 @@ def write_pages(path: Path) -> None:
     path.write_text(json.dumps(pages), encoding="utf-8")
 
 
+def write_notes(root: Path) -> None:
+    """Made-up plans for the developer dashboard: no test reads or marks the owner's."""
+    (root / "ideas").mkdir(parents=True)
+    (root / "looks").mkdir()
+    (root / "ideas" / "ideas.json").write_text(json.dumps([
+        {"id": "first", "title": "First idea", "size": "Small", "where": "Levels", "see": "What the trader sees.", "change": "What they do.", "look": "plain"},
+        {"id": "second", "title": "Second idea", "size": "Large", "where": "News", "see": "Something else."},
+        {"id": "done", "title": "Third idea", "size": "Small", "where": "News", "see": "It is there.", "built": "Built on 22 Dec."}]), encoding="utf-8")
+    (root / "looks" / "looks.json").write_text(json.dumps([
+        {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "for": "A page of its own.", "better": ["Less"], "takes": "Little."},
+        {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."}]),
+        encoding="utf-8")
+    (root / "looks" / "plain.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>plain</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
+    (root / "looks" / "skin.css").write_text("body{letter-spacing:7px}", encoding="utf-8")
+
+
 def write_day(folder: Path) -> None:
     write_raw(folder / "raw")
     write_bars(folder / "bars")
     write_pages(folder / "pages.json")
+    write_notes(folder / "notes")
 
 
 class Server:
@@ -123,7 +140,7 @@ class Server:
         self.log_path = Path(name)
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "gexpro.day_replay", "--day", DAY.isoformat(), "--speed", "0", "--port", "0", "--raw", str(folder / "raw"),
-             "--bars", str(folder / "bars"), "--pages", str(folder / "pages.json"), *args],
+             "--bars", str(folder / "bars"), "--pages", str(folder / "pages.json"), "--notes", str(folder / "notes"), *args],
             cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
             env=dict(os.environ, TMP=str(folder), TEMP=str(folder), TMPDIR=str(folder), PYTHONUTF8="1"))
         end = time.monotonic() + 60

@@ -35,8 +35,10 @@ from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
 from . import occ_seed
 from .context import estimates_only, pre_open, snapshot, snapshot_before_open, week_data
+from .dev import DevComponent
 from .health import HealthComponent
 from .quant import QuantComponent
+from .server import DASHBOARD
 from .mathcheck import MathCheckComponent
 from .passcheck import PassCheck
 from .studies import StudiesComponent
@@ -137,8 +139,10 @@ def default_components(gex_configs) -> list:
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
+    # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark
+    dev = [] if os.environ.get("GITHUB_ACTIONS") else [DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", call=once)]
     return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
-            AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
+            *dev, AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 
 def ledger_component(gex, cloud: CloudCapture) -> Ledger:

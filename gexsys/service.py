@@ -10,6 +10,7 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -98,6 +99,7 @@ class MarketWorker(threading.Thread):
         self.failures = 0                 # refreshes in a row that failed
         self.rejected = 0                 # calculations in a row that gave nothing usable while a good one is kept (_accept)
         self.next_run = 0.0
+        self.took: deque = deque(maxlen=400)       # seconds of each calculation's parts, a session of them (gexpro/dev.py)
         self._pruned_at = 0.0
         self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else _futures_candles   # reaction stats
         self.published: Optional[dict] = None
@@ -294,6 +296,7 @@ class MarketWorker(threading.Thread):
         started = time.time()
         try:
             r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts)
+            self.took.append({"at": now.isoformat(), **r.pop("took", {})})
             self._add_session(r, now)
             if time.time() - self._pruned_at > 6 * 3600:      # keep the local snapshot folder small
                 self._pruned_at = time.time()

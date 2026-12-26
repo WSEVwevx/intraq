@@ -406,15 +406,17 @@ class Extras:
         return {"/api/replay/next": step, "/api/replay/stop": stop}
 
 
-def components(replay: Replay, pages: Optional[dict] = None, commit: str = "") -> list:
+def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", notes: Optional[Path] = None) -> list:
     """The app's own components where the day has something real for them."""
     from feeds.component import FeedsComponent
     from gexsys import marketcal
 
     from .about import AboutComponent, data_dir
+    from .dev import DevComponent
     from .health import HealthComponent
     from .ledger import Ledger
     from .page_errors import PageErrors
+    from .server import DASHBOARD
     pages = pages or {}
 
     def no_folder(p):
@@ -431,7 +433,8 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "") -
     feeds = Feeds(sessions=lambda d: marketcal.sessions_ahead(d, 3)[1:])
     about = AboutComponent(git_fn=lambda *a: commit if a[0] == "rev-parse" else "", opener=no_folder)
     errors = PageErrors(lambda: base / "logs")
-    parts = [gex, feeds, about, errors, led]
+    dev = DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", notes or ROOT / "notes")
+    parts = [gex, feeds, about, errors, led, dev]
     taken = {p for c in parts for p in c.routes()}
 
     class Gex:                                           # the paste's routes answer "not part of a replay"
@@ -439,7 +442,7 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "") -
 
         def routes(self) -> dict:
             return {p: fn for p, fn in gex.routes().items() if p not in NOT_HERE and p not in pages}
-    return [Gex(), feeds, about, errors, led, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)),
+    return [Gex(), feeds, about, errors, led, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)), dev,
             HealthComponent([gex, feeds, errors])]
 
 
@@ -520,6 +523,7 @@ def main(argv=None) -> int:
     ap.add_argument("--bars", type=Path, help="1-minute bars, <day>/<name>-1m.json (default: the archive branch)")
     ap.add_argument("--pages", type=Path, help="tests only: a JSON file {route: answer} for what a replay cannot answer")
     ap.add_argument("--dashboard", type=Path, help="tests only: another copy of the dashboard folder")
+    ap.add_argument("--notes", type=Path, help="tests only: the developer dashboard's ideas and looks")
     a = ap.parse_args(argv)
     if a.port == APP_PORT:
         ap.error(f"port {APP_PORT} is the running app's")
@@ -554,7 +558,7 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     if not replay.passes:
         print(f"no saved Tradier pass on {day} between {marketcal.clock(start)} and {marketcal.clock(end)} ET in {raw}", file=sys.stderr)
         return 2
-    parts = components(replay, pages, commit)
+    parts = components(replay, pages, commit, a.notes)
     what = f"saved data of {day:%a}, {day:%b} {day.day}, not live"
     httpd = ExclusiveHTTPServer(("127.0.0.1", a.port), handler(parts, clock, what, a.dashboard))
     parts[5].stop = lambda: threading.Thread(target=httpd.shutdown, daemon=True).start()

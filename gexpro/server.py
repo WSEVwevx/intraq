@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlparse
 log = logging.getLogger("gexpro.server")
 DASHBOARD = Path(__file__).resolve().parent.parent / "dashboard"
 ASSET_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
-               ".png": "image/png", ".woff2": "font/woff2"}
+               ".png": "image/png", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8"}
 PAGE_FOLDERS = ("assets", "js")       # the look, icons and libraries; the page's own code, one file per page
 ASSET_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")            # one plain file name: no folders, no ".." tricks
 PAGE_LINK = re.compile(rf'"((?:{"|".join(PAGE_FOLDERS)})/[A-Za-z0-9_.-]+)"')
@@ -63,6 +63,7 @@ def collect_routes(components) -> dict:
 
 
 ACTION_HEADER = "X-GEX-Action"
+FORM_MOST = 20_000                     # bytes of a form an action reads
 
 
 def collect_actions(components) -> dict:
@@ -146,6 +147,9 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
     routes = collect_routes(components)
     actions = collect_actions(components)
     beats = beats or Beats()
+    # a component with pages of its own names their folders by address, and one may keep the answers' times (gexpro/dev.py)
+    own = {at: folder for c in components if hasattr(c, "files") for at, folder in c.files().items()}
+    answered = next((c.answered for c in components if hasattr(c, "answered")), lambda path, seconds, size: None)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -178,9 +182,11 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                     return self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
             if u.path in ROOT_FILES:
                 return self._send(200, (DASHBOARD / u.path[1:]).read_bytes(), ROOT_FILES[u.path])
-            folder, _, name = u.path[1:].partition("/")
-            if folder in PAGE_FOLDERS:
-                f = DASHBOARD / folder / name
+            folder, _, name = u.path[1:].rpartition("/")
+            if u.path.strip("/") in own:
+                folder, name = u.path.strip("/"), "index.html"
+            if folder in PAGE_FOLDERS or folder in own:
+                f = (own[folder] if folder in own else DASHBOARD / folder) / name
                 if ASSET_NAME.match(name) and f.suffix in ASSET_TYPES and f.is_file():
                     body = f.read_bytes()             # kept only when the address carries this very content's mark
                     kept = parse_qs(u.query).get("v") == [content_mark(body)]
@@ -192,6 +198,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             fn = routes.get(u.path)
             if fn is None:
                 return self._send(404, b'{"error": "not found"}', "application/json")
+            asked = time.perf_counter()
             if not ready(u.path):
                 return self._send(503, NOT_YET, "application/json")
             try:
@@ -199,11 +206,11 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             except Exception as e:                      # one failing endpoint never takes the site down
                 log.exception("endpoint %s failed", u.path)
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
-            if isinstance(body, str):
-                return self._send(code, body.encode(), "text/plain; charset=utf-8")
-            if isinstance(body, bytes):                 # JSON the component has already written
-                return self._send(code, body, "application/json")
-            return self._send(code, json.dumps(body, default=str).encode(), "application/json")
+            kind = "text/plain; charset=utf-8" if isinstance(body, str) else "application/json"
+            if not isinstance(body, bytes):             # bytes: JSON the component has already written
+                body = (body if isinstance(body, str) else json.dumps(body, default=str)).encode()
+            self._send(code, body, kind)
+            answered(u.path, time.perf_counter() - asked, len(body))
 
         def do_POST(self):
             if not self._local():
@@ -217,7 +224,9 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             if not ready(u.path):
                 return self._send(503, NOT_YET, "application/json")
             try:
-                code, body = fn(parse_qs(u.query))
+                n = int(self.headers.get("Content-Length") or 0)      # a longer text (a note) comes as a small form
+                form = parse_qs(self.rfile.read(n).decode("utf-8")) if 0 < n <= FORM_MOST else {}
+                code, body = fn({**parse_qs(u.query), **form})
             except Exception as e:
                 log.exception("action %s failed", u.path)
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
@@ -274,7 +283,7 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
 # What the first screen asks for, and nothing that reads a morning: these start first and answer at once. The rest start
 # after the catch-up, in the order of default_components(): it may have to fetch and rebuild a morning that the records
 # must not miss, and with a slow network at sign-in that took minutes in which nothing opened at all.
-START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "page_errors")
+START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "page_errors", "dev")
 READY_WAIT_S = 20.0                    # an address waits this long for its component, then says so
 TURN_S = 0.001                         # how long one thread computes before another gets its turn
 NOT_YET = b'{"why": "INTRAQ has just started and this part is not ready yet"}'
@@ -313,10 +322,14 @@ def serve(components, httpd: ExclusiveHTTPServer, window: bool = False) -> None:
     of = {path: up[id(c)] for c in components for path in (*c.routes(), *(c.actions() if hasattr(c, "actions") else ()))}
     httpd.RequestHandlerClass = make_handler(components, beats, lambda path: path not in of or of[path].wait(READY_WAIT_S))
 
+    told = next((c.started for c in components if hasattr(c, "started")), lambda name, at, seconds: None)
+
     def start(some) -> None:
         for c in some:
+            at = time.time()
             c.start()
             up[id(c)].set()
+            told(c.name, at, time.time() - at)
 
     failed: list = []
 

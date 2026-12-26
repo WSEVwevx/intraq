@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INTRAQ developer dashboard</title>
+<link rel="icon" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/terminal.css">
+<link rel="stylesheet" href="/dev/dev.css">
+<script>try{ document.documentElement.dataset.theme = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); }catch(e){}</script>
+</head>
+<body class="dev">
+<header class="d-head">
+  <h1>INTRAQ developer dashboard</h1>
+  <p id="say" aria-live="polite">Reading how the app is doing.</p>
+  <button id="theme" type="button">Light</button>
+  <a href="/">Open INTRAQ</a>
+</header>
+<nav class="d-tabs" id="tabs" role="tablist" aria-label="Parts of the dashboard"></nav>
+<main id="tab" role="tabpanel" tabindex="-1"></main>
+<script src="/dev/dev.js"></script>
+<script src="/dev/plans.js"></script>
+</body>
+</html>

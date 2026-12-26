@@ -179,6 +179,7 @@ $("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme ==
 setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 // ---------- command line
+const openDev = () => window.open("/dev", "intraq-dev");             // this PC only: gexpro/dev.py
 const COMMANDS = [
   ...PAGES.map(([p, name, code]) => ({code, desc: `Open ${name}`, run: () => setPage(p)})),
   {code: "NQ", desc: "Switch to NQ", run: () => setMarket("NQ")}, {code: "ES", desc: "Switch to ES", run: () => setMarket("ES")},
@@ -205,6 +206,7 @@ const COMMANDS = [
   {code: "GLANCE", desc: "Levels at a glance: price, key levels, plan, map", run: () => { setDensity("glance"); setPage("levels"); }},
   {code: "WORK", desc: "Levels: today's full screen", run: () => { setDensity("work"); setPage("levels"); }},
   {code: "STUDY", desc: "Levels with history and every number open", run: () => { setDensity("study"); setPage("levels"); }},
+  ...(STATIC ? [] : [{code: "DEV", desc: "Developer dashboard: how this copy runs, and the ideas and new looks to mark", run: openDev}]),
 ];
 // the command bar also finds today's levels (the same prices as Levels, in the same units) and every glossary term
 const CMD_LEVELS = [["CW", "Call wall", s => pickP(s.call_wall)], ["PW", "Put wall", s => pickP(s.put_wall)], ["ZG", "Zero gamma", s => pickP(s.zero_gamma)],

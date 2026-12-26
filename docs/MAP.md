@@ -1,7 +1,8 @@
 # Project map: to change X, open Y
 
-Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python
-module in the five packages and every file of the page's code is listed, and so is every `/api/` route. Names, not line numbers: grep the name, then read with an offset.
+Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python module in the
+five packages and every file of the page's code is listed, and so is every `/api/` route. Names, not line numbers: grep the
+name, then read with an offset. The developer dashboard (`/dev`, Code) searches it too.
 
 The product is INTRAQ (called GEX PRO until 18 Dec 2026). The package `gexpro`, the data folder `gexsys` and the `GEXPRO_*`
 settings keep their names (the repositories are `intraq` and `intraq-data`, were `gex-pro` and `gex-pro-data`); history files (journal, decisions, study definitions) keep the old one.
@@ -27,9 +28,9 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/helper.py` | long calculations (the level bands, the edge tests, the pin counts) in a second, low-priority Python process, so they never hold up a page or a levels pass; same numbers, and done in the app's own process when it cannot run |
 | `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
-| `gexsys/engine.py` | the GEX calculation |
+| `gexsys/engine.py` | the GEX calculation (`compute`): every option's gamma, added up by strike and by expiry; the gamma profile and zero gamma (`gamma_profile`, `find_crossings`) |
 | `gexsys/export.py` | the TradingView payload text |
-| `gexsys/extras.py` | extra levels beyond the core set, the expected moves, what options charge for each coming session (`priced_days`, shown on News) |
+| `gexsys/extras.py` | extra levels beyond the core set: the first expiry's C1, P1, Ab1 and flip (`nearest_expiry_levels`), max pain; the expected moves, what options charge for each coming session (`priced_days`, shown on News) |
 | `gexsys/regime.py` | the regime's label: a side only when five guesses about the dealers' side agree (`studies/regime_vote/v1.json`) |
 | `gexsys/session_move.py` | the session's one expected move, read at the last close and held to this one |
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
@@ -49,7 +50,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
-| `gexsys/levels.py` | level selection from a GexResult |
+| `gexsys/levels.py` | the levels picked from the calculation: call wall, put wall, abs gamma (`summarize`), and the ranked C1, P1, Ab1 and on (`ranked_levels`) |
 | `gexsys/steady.py` | holds a wall where it was until another strike is clearly bigger or price crosses it (`studies/wall_hold/v2.json`) |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
 | `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times; the hedging calendar (`hedging_dates`: monthly expiry, quad witching, VIX expiry, the roll, the quarter-end collar reset) |
@@ -135,6 +136,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
 | `gexpro/server.py` | the local website, http://127.0.0.1:8765: takes its address, starts what the first screen asks for, then the rest behind it (each address waits for its own part); `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 05:00 ET to 30 min after the close, nor when the next session opens within 20 h: weeknights and Sunday evening) |
 | `gexpro/awake.py` | keeps the PC and its screen from idle sleep (Modern Standby) from 05:00 ET to 30 min after the close on trading days and through the night before a session (owner, 6 Dec; Windows `SetThreadExecutionState`); state in `/api/about` `awake` |
+| `gexpro/dev.py` | the developer dashboard, this PC only: its answers (`/api/dev/run`, `/api/dev/log`, `/api/dev/files`, `/api/dev/notes`, `POST /api/dev/mark`), the pages under `/dev`, and what a log message means (`MEANS`); the ideas, the new looks and the owner's marks live in `notes/ideas/` and `notes/looks/` |
 | `gexpro/about.py` | the version (`gexpro/__init__.py` `__version__`, pyproject matches), the About card (`/api/about`, `POST /api/about/open-folder`, hosted `about.json`), the data folder `%LOCALAPPDATA%\gexsys`, the rotating log, and `python -m gexpro backup` / `restore` |
 | `gexpro/passcheck.py` | the Levels page's "Recounted" chip and its Data health row (local only, when Tradier is on): the newest Tradier pass of each market recounted by `tools/verify_tradier.py` in its own process, every 5 minutes at most, day and night, below normal priority; route `/api/passcheck` (each market's last verdict and the pass it names); kept in `passcheck.json` beside the snapshots |
 | `gexpro/mathcheck.py` | the Math check card and its Data health row (local only): every recount step of `tools/check.py` (`--local --only=<step>`, 10 steps), run by the app after each cash close and by `POST /api/mathcheck/run`; `/api/mathcheck` answers the last run and the schedule (needs the `X-GEX-Action: 1` header); the last run and a history kept in `mathcheck.json` beside the snapshots |
@@ -181,6 +183,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/shell.js` | the list of pages (`PAGES`) and how one opens (`setPage`), the ticker, the market tape, the copy button, the look and theme (`setUi`, `setTheme`), the command line (`COMMANDS`), the keyboard |
 | `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
 | `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`) |
+| `dashboard/dev/index.html`, `dashboard/dev/dev.css`, `dashboard/dev/dev.js`, `dashboard/dev/plans.js` | the developer dashboard at `/dev` (command `DEV`): a page of its own beside the app, one function per tab; ideas and new looks in plans.js |
 | `dashboard/js/main.js` | the main load of `/api/all` (`load`), what it draws (`render`), the first page and every timer |
 
 | Page | View id | File | Data |

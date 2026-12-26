@@ -371,6 +371,61 @@ class BrokenOnPurpose(unittest.TestCase):
         self.assertIn("core.js", row["detail"])
 
 
+class DeveloperDashboard(unittest.TestCase):
+    """dashboard/dev on the made-up day. A replay has no recounts and no edge tests: their tab has to say so, not break."""
+    TAB = "document.getElementById('tab')"
+
+    def tab(self, name: str):
+        b = BROWSER
+        b.js(f"location.hash = '{name}'")
+        b.wait(f"document.querySelector('[data-k={name}]').getAttribute('aria-selected') === 'true' && {self.TAB}.innerText.length > 30 && !/Counting/.test({self.TAB}.innerText)",
+               20, f"the {name} tab")
+        return b.js(self.TAB + ".innerText")
+
+    def test_every_tab_draws_at_every_width(self):
+        b, said, bad = BROWSER, {}, []
+        b.open(MAIN.url + "/dev")
+        for w in (1920, 1366, 900):
+            b.size(w)
+            for name in b.js("Object.keys(TABS)"):
+                said[name] = self.tab(name)
+                if "could not be drawn" in said[name] or b.js("document.documentElement.scrollWidth > innerWidth"):
+                    bad.append((w, name, said[name][:200]))
+        self.assertEqual((bad, b.errors), ([], []))
+        for name, words in {"now": "One number's way to your screen", "ideas": "First idea", "looks": "A page of its own.", "speed": "/api/all", "errors": "What went wrong",
+                            "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
+            self.assertIn(words, said[name])
+        self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
+
+    def test_a_mark_is_saved_and_the_search_finds_a_file(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#ideas")
+        self.assertIn("To decide, 2", self.tab("ideas"))
+        b.js("document.getElementById('note').value = 'soon & small', document.querySelector('[data-mark=yes]').click()")
+        b.wait(f"{self.TAB}.innerText.includes('To build, 1')")
+        self.assertEqual({k: v["note"] for k, v in MAIN.get("/api/dev/notes")["marks"].items()}, {"first": "soon & small"})
+        b.js("document.querySelector('[data-idea=first]').click(), document.querySelector('[data-look]').click()")
+        b.wait("document.querySelector('.stage iframe')?.contentDocument.body.innerText.includes('m=NQ')", what="the idea's own look")
+        self.tab("code")
+        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py")):
+            b.js(f"seek.value = '{words}', seek.dispatchEvent(new Event('input'))")
+            self.assertIn(first, b.js("found.innerText"))
+        self.assertEqual(b.errors, [])
+
+    def test_a_skin_dresses_the_app_and_changes_nothing_the_owner_chose(self):
+        b = open_page(MAIN)
+        kept = b.js("JSON.stringify(localStorage)")
+        b.open(MAIN.url + "/dev#looks")
+        self.tab("looks")
+        b.js("document.querySelector('[data-pick=skin]').click()")
+        inside = "document.querySelector('.stage iframe').contentWindow"
+        b.wait(f"{inside}.eval('page') === 'levels' && {inside}.getComputedStyle({inside}.document.body).letterSpacing === '7px'", 20, "the app in the skin")
+        b.js("document.querySelector('[data-mkt=ES]').click()")
+        b.wait(f"{inside}.eval(\"typeof market !== 'undefined' && market\") === 'ES' && {inside}.eval('page') === 'levels'", 20, "the other market")
+        self.assertEqual(json.loads(b.js("JSON.stringify(localStorage)")), json.loads(kept))
+        self.assertEqual(b.errors, [])
+
+
 class HandsOn(unittest.TestCase):
     def type(self, b, key: str, code: str = "", text: str = "") -> None:
         for kind in ("keyDown", "keyUp"):
