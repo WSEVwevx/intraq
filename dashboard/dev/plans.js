@@ -3,7 +3,7 @@
 const MARK = {yes: "Build it", later: "Not now", no: "No"}, GROUP = {"": "To decide", yes: "To build", later: "Not now", no: "No"};
 const pick = (name, now, opts) => `<span role="group" aria-label="${name}">${opts.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${now === v}">${t}</button>`).join("")}</span>`;
 const markOf = id => (S.notes.marks[id] || {}).mark || "";
-let idea = null, ideaSeen = null, look = null, side = "new", mkt = "NQ", tone = null;
+let idea = null, ideaSeen = null, look = "all", side = "new", mkt = "NQ", tone = null;
 
 async function mark(id, form){
   const was = S.notes.marks[id] || {};
@@ -58,8 +58,20 @@ function drawIdeas(){
   if(i && i.mine) $("ownSee").onchange = async e => { if(await keepIdea({...i, see: e.target.value})) $("saved").textContent = "Saved " + clock(Date.now()); };
 }
 
-// ---------- New looks: each at its real size on live numbers, scaled to fit, beside today's page
-const looksNav = () => `<nav aria-label="New looks">${[...S.notes.looks, {id: "make", name: "Make your own"}].map(x => `<button type="button" data-pick="${x.id}" aria-current="${x.id === look}">${esc(x.name)}</button>`).join("")}</nav>`;
+// ---------- New looks: all of them as pictures, and each at its real size on live numbers, scaled to fit, beside today's page
+const looksNav = (names = S.notes.looks) => `<nav aria-label="New looks">${[{id: "all", name: "All looks"}, ...names, {id: "make", name: "Make your own"}].map(x => `<button type="button" data-pick="${x.id}" aria-current="${x.id === look}">${esc(x.name)}</button>`).join("")}</nav>`;
+const opened = {                                     // the looks opened in this browser, so the wall can say which ones wait
+  has: id => { try{ return JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]").includes(id); }catch(e){ return true; } },
+  add: id => { try{ if(!opened.has(id)) localStorage.setItem("intraq.dev.opened", JSON.stringify([...JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]"), id])); }catch(e){} },
+};
+function drawWall(all){                             // by what the owner said to each, the newest first
+  const own = x => { const t = (x.tokens || {})[tone] || {}; return `<span class="pic own" style="background:${esc(t["--page"] || "var(--page)")};color:${esc(t["--ink"] || "var(--ink)")}">28,000</span>`; };
+  const tile = x => `<button type="button" data-pick="${x.id}">${x.shot ? `<img class="pic" src="/dev/looks/${esc(x.shot)}" alt="" loading="lazy">` : x.mine ? own(x) : `<span class="pic"></span>`}
+    <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : x.for.split(". ")[0].replace(/\.$/, "") + ".")}</small></button>`;
+  const by = Object.entries(GROUP).map(([k, t]) => [t, all.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
+  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No.</p>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
+  looksWire();
+}
 function looksWire(){                               // what a drawn look and the maker have in common
   document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { look = b.dataset.pick; side = "new"; drawLooks(); });
   document.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { side = b.dataset.side; drawLooks(); });
@@ -70,8 +82,9 @@ function drawLooks(){
   const all = S.notes.looks;
   tone = tone || document.documentElement.dataset.theme;
   if(look === "make" || !all.length){ look = "make"; drawMaker(); return; }
-  const l = all.find(x => x.id === look) || all[0];
-  look = l.id;
+  const l = all.find(x => x.id === look);
+  if(!l){ look = "all"; drawWall(all); return; }
+  opened.add(look);
   $("tab").innerHTML = `<div class="looks">${looksNav()}
     <div class="look"><div><div class="ctl">${pick("side", side, [["new", "New"], ["today", "Today"]])}${pick("mkt", mkt, [["NQ", "NQ"], ["ES", "ES"]])}${pick("tone", tone, [["dark", "Dark"], ["light", "Light"]])}
       ${l.skin ? "" : `<span><button type="button" id="full">${l.popup ? "Open it as its own window" : "Open it full size"}</button></span>`}</div>
@@ -124,6 +137,7 @@ document.addEventListener("keydown", e => {
   if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   const list = tab === "ideas" ? [...document.querySelectorAll(".row[data-idea]")] : tab === "looks" ? [...document.querySelectorAll("[data-pick]")] : [];
   const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key], vote = {1: "yes", 2: "later", 3: "no"}[e.key];
+  if(tab === "looks" && e.key === "Escape" && look !== "all"){ look = "all"; drawLooks(); return; }
   if(list.length && step){ e.preventDefault(); const at = list.findIndex(b => b.getAttribute("aria-current") === "true"); list[(at + step + list.length) % list.length].click(); }
   if(list.length && vote){ const b = document.querySelector(`[data-mark="${vote}"]`); if(b) b.click(); }
 });
