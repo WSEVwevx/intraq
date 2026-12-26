@@ -105,6 +105,7 @@ function troubles(){
   for(const [m, p] of Object.entries((S.pass || {}).markets || {})) if(p.verdict !== "match") out.push({s: "bad", what: `${m}: the recount differs from the levels`, why: p.summary, at: p.ran});
   const a = S.about || {};
   if(a.behind) out.push({s: "warn", what: `${count(a.behind, "update")} on GitHub ${a.behind === 1 ? "is" : "are"} not on this PC yet`, why: "git pull in the main folder, then start INTRAQ again"});
+  else if(a.restart) out.push({s: "warn", what: `${count(a.restart, "update")} ${a.restart === 1 ? "is" : "are"} in the folder but not running yet`, why: "start INTRAQ again; on a trading day after the cash close"});
   if(a.version && !a.last_backup) out.push({s: "off", what: "INTRAQ's own backup was never made", why: "needs a second drive: python -m gexpro backup --out D:\\"});
   return out;
 }

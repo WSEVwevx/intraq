@@ -5,9 +5,9 @@
                                           track-record files stay as they are), so a restore only fills gaps
 
 Everything lives in one folder, %LOCALAPPDATA%\\gexsys (data_dir()). The local log rotates at 10 MB x 5.
-The About card on Data health shows the version and its commit, whether this folder is behind GitHub's main (the app
-never updates itself: `git pull`, then start it again), the data folder with a button to open it, and the line
-"Not investment advice. Levels are estimates." The hosted site gets the version and commit only."""
+The About card on Data health shows the version and its commit, whether this folder is behind GitHub's main or newer than
+the code that runs (the app never updates itself: `git pull`, then start it again), the data folder with a button to
+open it, and the line "Not investment advice. Levels are estimates." The hosted site gets the version and commit only."""
 from __future__ import annotations
 
 import json
@@ -28,6 +28,7 @@ from gexsys.logfmt import UtcFormatter
 from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
+PROGRAM = ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")      # loaded at the start; the pages are read from the folder each time
 BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger")
 OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
 LAST = "last_backup.json"
@@ -130,6 +131,7 @@ class AboutComponent:
         self.git, self.opener = git_fn, opener or (lambda p: os.startfile(p))      # noqa: S606 (Windows only)
         self._fetched = 0.0
         self._behind: tuple = (None, None)               # (counted at, commits behind)
+        self._restart: tuple = (None, None)              # (counted at, commits not running)
         self._lock = threading.Lock()
         self.commit = self.git("rev-parse", "--short", "HEAD") or None
         self.version = running(self.git)                 # at the start: a later git pull does not change the running code
@@ -144,17 +146,27 @@ class AboutComponent:
                     self._fetched = time.monotonic()
                     self._lock.release()
             threading.Thread(target=fetch, daemon=True, name="about-fetch").start()
-        at, n = self._behind
-        if at is None or time.monotonic() - at > self.COUNT_EVERY:
-            got = self.git("rev-list", "--count", "HEAD..origin/main")
-            self._behind = _, n = (time.monotonic(), int(got) if got.isdigit() else None)
-        return n
+        self._behind = self._count(self._behind, "HEAD..origin/main")
+        return self._behind[1]
+
+    def restart(self) -> Optional[int]:
+        """Commits in this folder that changed the program after this run started, so it does not run them yet. After a pull
+        without a restart the card said "up to date" over the old code (26 Dec 2026)."""
+        if self.commit:
+            self._restart = self._count(self._restart, f"{self.commit}..HEAD", "--", *PROGRAM)
+        return self._restart[1]
+
+    def _count(self, last: tuple, *what: str) -> tuple:
+        if last[0] is not None and time.monotonic() - last[0] <= self.COUNT_EVERY:
+            return last
+        got = self.git("rev-list", "--count", *what)
+        return time.monotonic(), int(got) if got.isdigit() else None
 
     def payload(self, local: bool) -> dict:
         out = {"version": self.version, "label": label(self.version), "commit": self.commit, "disclaimer": DISCLAIMER}
         if local:
             from . import awake
-            out.update(data_dir=str(data_dir()), behind=self.behind(), backed_up=list(BACKED_UP), last_backup=last_backup(),
+            out.update(data_dir=str(data_dir()), behind=self.behind(), restart=self.restart(), backed_up=list(BACKED_UP), last_backup=last_backup(),
                        logs=str(data_dir() / "logs"), awake=awake.status())
         return out
 
