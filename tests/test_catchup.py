@@ -241,6 +241,32 @@ class FetchFails(unittest.TestCase):
         self.assertEqual((row["last_ok"], health.status(row, now[0])), ("2026-12-23T18:00:00+00:00", "failing"))
 
 
+class TheStart(unittest.TestCase):
+    """Only a missing morning makes the app's start wait for GitHub (26 Dec 2026: every start waited 5 s)."""
+
+    def start(self, store_root, now=datetime(2026, 12, 1, 18, 0, tzinfo=timezone.utc)):
+        order, cfg = [], cfgmod.load(ROOT / "configs/free_es.json")
+        w = Worker(cfg, SnapshotStore(store_root), None)
+        raw = type("Raw", (), {"fetch": lambda self: order.append("fetch") or [], "saves": lambda self, d: []})()
+        c = catchup.CatchUpComponent(lambda: {w.key: w}, raw=raw, clock=lambda: now)
+        c._stop = type("S", (), {"wait": lambda self, s: order.append(s) or len(order) > 3, "set": lambda self: None})()
+        c.start()
+        self.assertTrue(c.started)
+        c._thread.join(5)
+        return order[:4]
+
+    def test_it_waits_only_when_a_morning_is_missing(self):
+        every, soon = catchup.EVERY.total_seconds(), catchup.FIRST_LOOK_S
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.start(tmp), ["fetch", every, "fetch", every])               # nothing saved here: GitHub's save first
+            store = SnapshotStore(tmp)
+            for d in (date(2026, 11, 20) + timedelta(days=i) for i in range(12)):
+                store.save("ES-OCCLSE", {"asof": datetime(d.year, d.month, d.day, 14, 0, tzinfo=timezone.utc).isoformat(), "status": "OK"})
+            self.assertEqual(self.start(tmp), [soon, "fetch", every, "fetch"])                # every morning is here
+            with mock.patch.object(catchup, "has_morning", side_effect=OSError("disk")), self.assertLogs("gexpro.catchup", "ERROR"):
+                self.assertEqual(self.start(tmp)[0], "fetch")                                 # not known: as before
+
+
 class TwoFetchesAtOnce(unittest.TestCase):
     """23 Dec 2026: Data health went red because the studies fetched the track record in the same second."""
     LOCK = b"error: cannot lock ref 'refs/remotes/origin/track-record': is at e3616c0 but expected e20d306"

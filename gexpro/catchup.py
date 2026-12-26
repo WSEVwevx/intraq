@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BRANCHES = ("raw", "archive", "track-record")
 LOOKBACK_DAYS = 10                       # = trackrecord.component.LOOKBACK_DAYS: older days are never planned
 EVERY = timedelta(minutes=10)
+FIRST_LOOK_S = 20.0                      # with every morning here, the first fetch waits until the first screen has its answers
 LOCK_WAIT_S = 2.0                        # two fetches of one branch at once: the later one waits and asks again
 
 
@@ -149,7 +150,7 @@ def has_morning(store_root: Path, market: str, d: date) -> bool:
     weekend test found Tuesday planned from Monday's 08:00 snapshot that way.)"""
     lo, opens = plan_window(d)
     for folder in store_root.glob(f"{market}-OCC*"):
-        for s in session.saved(folder, f"{lo.astimezone(timezone.utc):%Y%m%d}", f"{opens.astimezone(timezone.utc):%Y%m%d}"):
+        for s in session.saved(folder, lo, opens):
             try:
                 if lo <= datetime.fromisoformat(s["asof"]) < opens:
                     return True
@@ -171,6 +172,17 @@ class CatchUpComponent:
         self.started = False                        # only `serve` starts it: the hosted build never does
 
     # ---------------------------------------------------------------- one pass
+    def _mornings(self, now: datetime):
+        """(worker, day) of each of the last LOOKBACK_DAYS sessions that has opened, oldest first."""
+        today = now.astimezone(marketcal.NY).date()
+        for d in (today - timedelta(days=back) for back in range(LOOKBACK_DAYS, -1, -1)):
+            if marketcal.is_trading_day(d) and now >= marketcal.rth_open_dt(d):
+                yield from ((w, d) for w in self.workers().values() if (w.cfg.provider or {}).get("name") == "occ")
+
+    def lacking(self) -> bool:
+        """A morning is missing here, so the records have to wait for the save on GitHub."""
+        return any(not has_morning(w.store.root, w.cfg.market, d) for w, d in self._mornings(self.clock()))
+
     def run(self) -> dict:
         with self._lock:
             now = self.clock()
@@ -180,15 +192,8 @@ class CatchUpComponent:
                     self.state["fetched_at"] = now.isoformat()
                 except (OSError, subprocess.TimeoutExpired) as e:
                     self.state["fetch_error"] = f"git fetch failed: {e}"[:300]
-            today = now.astimezone(marketcal.NY).date()
-            for back in range(LOOKBACK_DAYS, -1, -1):
-                d = today - timedelta(days=back)
-                if not marketcal.is_trading_day(d) or now < marketcal.rth_open_dt(d):
-                    continue
-                for w in self.workers().values():
-                    if (w.cfg.provider or {}).get("name") != "occ":
-                        continue
-                    self._one(w, d, now)
+            for w, d in self._mornings(now):
+                self._one(w, d, now)
             self.state["last_run"] = now.isoformat()
             return dict(self.state)
 
@@ -232,18 +237,29 @@ class CatchUpComponent:
         return self._lock.locked()                  # a rebuild is mid-write: the window's idle stop waits
 
     def start(self) -> None:
+        """A missing morning is rebuilt before the track record's first look at the day; only then does the start wait for it
+        (26 Dec 2026: every start waited 5 s for GitHub, with nothing to rebuild)."""
         self.started = True
+
+        def once() -> None:
+            try:
+                self.run()
+            except Exception:
+                log.exception("catch-up failed")
         try:
-            self.run()                              # before the track record's first look at the day
-        except Exception:
-            log.exception("catch-up failed")
+            lacking = self.lacking()
+        except Exception:                           # not known: as if one were missing
+            log.exception("catch-up: the saved mornings could not be looked through")
+            lacking = True
+        if lacking:
+            once()
+        wait = EVERY.total_seconds() if lacking else FIRST_LOOK_S
 
         def loop():
-            while not self._stop.wait(EVERY.total_seconds()):
-                try:
-                    self.run()
-                except Exception:
-                    log.exception("catch-up failed")
+            pause = wait
+            while not self._stop.wait(pause):
+                once()
+                pause = EVERY.total_seconds()
         self._thread = threading.Thread(target=loop, daemon=True, name="catchup")
         self._thread.start()
 

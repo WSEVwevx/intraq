@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
-from . import marketcal
+from . import kept, marketcal
 
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
@@ -57,13 +57,6 @@ def session_start(now: datetime) -> datetime:
     return start if t >= start else start - timedelta(days=1)
 
 
-# A saved summary never changes once written, so each file is parsed once and kept in the small form the readers
-# here use (asof, status and what key_levels reads). Re-parsing every one of the day's files on every refresh,
-# and 12 days of them for the hourly reaction stats, was 0.7 s and 3.2 s a refresh (perf_profile, 2026-11-13).
-_LIGHT: dict = {}
-LIGHT_MAX = 40_000      # 12 days of saved summaries for both markets is ~11,000
-
-
 def _light(s: dict) -> dict:
     n = (s.get("extras") or {}).get("nearest") or {}
     trim = lambda rk: {side: (rk.get(side) or [])[:2] for side in ("call", "put", "abs")} if rk else rk
@@ -80,13 +73,14 @@ def _light(s: dict) -> dict:
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
 
 
+# Each file is parsed once and kept in the small form the readers here use (asof, status and what key_levels reads).
+# Re-parsing every one of the day's files on every refresh, and 12 days of them for the hourly reaction stats, was
+# 0.7 s and 3.2 s a refresh (perf_profile, 2026-11-13). 12 days of saved summaries for both markets is ~11,000.
+LIGHT = kept.Reader("light", lambda f: _light(json.loads(f.read_text(encoding="utf-8"))), most=40_000)
+
+
 def _read_light(f: os.DirEntry) -> dict:
-    st = f.stat()                                   # comes with the folder's listing: asking for each file took 0.2 s a look
-    key = (f.path, st.st_mtime_ns, st.st_size)
-    hit = _LIGHT.get(key)
-    if hit is None:
-        hit = _LIGHT[key] = _light(json.loads(Path(f.path).read_text(encoding="utf-8")))
-    return hit
+    return LIGHT.get(f)
 
 
 def _entries(folder, want) -> list:
@@ -97,31 +91,36 @@ def _entries(folder, want) -> list:
         return []
 
 
-def saved(folder: Path, first: str, last: Optional[str] = None) -> Iterator[dict]:
-    """The reduced form of every summary saved in the day folders first to last (YYYYMMDD), in the order they were saved.
-    One that cannot be read is left out."""
-    for day in _entries(folder, lambda e: len(e.name) == 8 and first <= e.name <= (last or "99999999") and e.is_dir()):
-        for f in _entries(day.path, lambda e: e.name.endswith(".json") and not e.name.endswith(".chain.json")):
+def _stamp(t: datetime) -> str:
+    return f"{t.astimezone(timezone.utc):%Y%m%d%H%M%S_%f}"
+
+
+def saved(folder: Path, since: datetime, until: Optional[datetime] = None) -> Iterator[dict]:
+    """The reduced form of every summary saved from `since` to `until`, in the order they were saved. A summary's folder and
+    name are its own time (gexsys/storage.py), so the others are not even opened. One that cannot be read is left out."""
+    lo, hi = _stamp(since), _stamp(until) if until else "99999999"
+    in_time = lambda at: not at[8:14].isdigit() or lo <= at <= hi                    # another name says nothing: it is read
+    for day in _entries(folder, lambda e: len(e.name) == 8 and lo[:8] <= e.name <= hi[:8] and e.is_dir()):
+        for f in _entries(day.path, lambda e: e.name.endswith(".json") and not e.name.endswith(".chain.json")
+                          and in_time(day.name + e.name[:13])):
             try:
                 yield _read_light(f)
             except (OSError, ValueError, KeyError):
                 continue
+        LIGHT.keep(day.path)
 
 
 def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = None) -> list:
-    """Saved summaries (not raw chains) with asof >= since, oldest first; only the day folders that can hold them.
-    Each is the reduced form above: what the session and reaction-stat readers use, nothing else. With `until`, the
-    day folders after until's (UTC) day are not read (the caller still filters by asof)."""
+    """Saved summaries (not raw chains) with since <= asof (<= until), oldest first. Each is the reduced form above: what the
+    session and reaction-stat readers use, nothing else."""
     out = []
-    first, last = since - timedelta(days=1), until and until + timedelta(days=1)
-    for s in saved(folder, f"{first:%Y%m%d}", last and f"{last:%Y%m%d}"):
+    for s in saved(folder, since, until):
         try:
-            if datetime.fromisoformat(s["asof"]) >= since and s.get("status") != "UNAVAILABLE":
+            at = datetime.fromisoformat(s["asof"])
+            if since <= at and (until is None or at <= until) and s.get("status") != "UNAVAILABLE":
                 out.append(s)
         except ValueError:                          # a time that is none
             continue
-    if len(_LIGHT) > LIGHT_MAX:                     # pruned folders leave entries behind: start over (rare, cheap)
-        _LIGHT.clear()
     out.sort(key=lambda s: s["asof"])
     return out
 
@@ -130,7 +129,7 @@ def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) 
     """The watched levels as the newest saved snapshot at or before t had them (never one after t), in futures prices
     with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
     None when no usable snapshot was saved in the `back` window before t."""
-    snaps = [s for s in summaries_since(folder, t - back, t) if datetime.fromisoformat(s["asof"]) <= t]
+    snaps = summaries_since(folder, t - back, t)
     if not snaps:
         return None
     s = snaps[-1]

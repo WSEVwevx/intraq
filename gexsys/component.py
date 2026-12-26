@@ -29,7 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import atomic, freshness, heatmap, hosted, marketcal, session, timeline
+from . import atomic, freshness, heatmap, hosted, kept, marketcal, session, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -202,9 +202,11 @@ class GexComponent:
                 shadow = self._beside_tradier(w)
                 if shadow is not None and shadow.key not in self.workers:
                     self.workers[shadow.key] = shadow
+        store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
+        if store is not None:
+            kept.keep_in(store.root.parent / "kept")          # what the readers took from the snapshots, for the next start
         for w in self.workers.values():
             w.start()
-        store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
         if store is not None and not _BANDS_STARTED:      # the level bands' background pass (gexsys/bands.py)
             from . import bands
             from .helper import Helper
@@ -245,6 +247,7 @@ class GexComponent:
             wait = self.HEAT_EVERY_S if done else self.HEAT_FIRST_S
 
     def stop(self) -> None:
+        kept.FOLDER = None
         if getattr(self, "_heat_stop", None):
             self._heat_stop.set()
         for w in self.workers.values():

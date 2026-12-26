@@ -69,6 +69,7 @@ AUTH_RETRY_S = 900
 # 41 s in: every quote of the next day's expiry was still from 8:15 AM ET and half its strikes had no bid)
 OPEN_WAIT_S = 40.0
 SILENT_OPEN_S = 150.0     # the comparison beside Tradier (silent): after the main levels' first two calculations, not in their way
+SILENT_START_S = 10.0     # and after a start of the app: when the first screen has its answers
 # the provider keys used before the OCC chain became the only one (2026-11-28): their last result and paste carry
 # over once, so a restart (or a hosted run with an older state cache) keeps them
 RETIRED_LABELS = ("CBOE",)
@@ -247,6 +248,8 @@ class MarketWorker(threading.Thread):
 
     def run(self) -> None:
         self._republish = not os.environ.get("GITHUB_ACTIONS")
+        if self.silent:
+            self._stop.wait(SILENT_START_S)
         while not self._stop.is_set():
             try:
                 self.step()

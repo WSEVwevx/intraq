@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from . import marketcal
+from . import kept, marketcal
 
 log = logging.getLogger("gexsys.heatmap")
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={tf}&range={rng}"
@@ -178,8 +178,8 @@ def held(s: dict) -> bool:
     return str(fwd.get("reference_source", "")).startswith("quoted price (the market is closed")
 
 
-def _column(f: Path) -> Optional[tuple]:
-    """(time, provider, column) of one saved snapshot; None when it has nothing to draw. Raises when it cannot be read."""
+def _column(f: Path) -> Optional[list]:
+    """[time, provider, column] of one saved snapshot; None when it has nothing to draw. Raises when it cannot be read."""
     s = json.loads(f.read_text(encoding="utf-8"))
     t = datetime.fromisoformat(s["asof"])
     if s.get("status") == "UNAVAILABLE":
@@ -202,35 +202,26 @@ def _column(f: Path) -> Optional[tuple]:
         col["held"] = True
         if (s.get("forward") or {}).get("held_reference") is not None:
             col["moved"] = True        # the close's options priced at the futures' price (engine move_to)
-    return t, s.get("provider"), col
+    return [t.isoformat(), s.get("provider"), col]
 
 
-_SAVED: dict = {}                 # day folder -> {file name: ((mtime, size), _column's answer)}
-SAVED_DAYS = 16                   # longer than any RANGE
+# every open chart read them all again each minute, 1 to 2 s of processor time (24 Dec 2026). Ten days of both markets are ~10,000
+COLUMNS = kept.Reader("heat", lambda f: _column(f), most=15_000)
 
 
 def _day_columns(day: Path) -> list:
-    """_column of a day folder's snapshots, in the order they were saved. A saved snapshot never changes, so each is read
-    once: every open chart read them all again each minute, 1 to 2 s of processor time (24 Dec 2026)."""
-    seen = _SAVED.get(str(day))
-    if seen is None:
-        old = (datetime.now(timezone.utc) - timedelta(days=SAVED_DAYS)).strftime("%Y%m%d")
-        for k in [k for k in list(_SAVED) if k[-8:] < old]:        # a copy: the other market's chart may add to it
-            _SAVED.pop(k, None)
-        seen = _SAVED.setdefault(str(day), {})
+    """(time, provider, column) of a day folder's snapshots, in the order they were saved, each read once."""
     out = []
     for e in sorted(os.scandir(day), key=lambda e: e.name):
         if not e.name.endswith(".json") or e.name.endswith(".chain.json"):
             continue
         try:
-            st = e.stat()
-            sig, got = (st.st_mtime_ns, st.st_size), seen.get(e.name)
-            if got is None or got[0] != sig:
-                got = seen[e.name] = (sig, _column(Path(e.path)))
+            got = COLUMNS.get(e)
         except (OSError, ValueError, KeyError):
             continue
-        if got[1]:
-            out.append(got[1])
+        if got:
+            out.append((datetime.fromisoformat(got[0]), *got[1:]))
+    COLUMNS.keep(str(day))
     return out
 
 

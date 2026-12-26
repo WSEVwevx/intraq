@@ -56,6 +56,7 @@ HOLDS = {
     "briefings": ("the written briefings", "only here"),
     "flow": ("who bought, who sold: the test's rows", "made again from the trades"),
     "bands": ("how far each level could sit off, per calculation", "only here"),
+    "kept": ("what the charts read from the snapshots, so a start need not read them again", "made again from the snapshots"),
     "quant": ("price history for the Quant page", "loaded again when missing"),
     "live_price": ("the futures price made from SPY and QQQ trades", "only here"),
     "logs": ("this app's log", "no copy needed"),

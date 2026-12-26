@@ -49,6 +49,15 @@ class BesideTradier(unittest.TestCase):
             got = self.shadow.next_run - t0
             self.assertAlmostEqual(got, wait, delta=2) if wait else self.assertGreater(got, 1000)         # a holiday has no open
 
+    def test_after_a_start_it_lets_the_first_screen_go_first(self):
+        from gexsys import service
+        for w, first in ((self.main, "step"), (self.shadow, service.SILENT_START_S)):
+            order = []
+            w._stop = SimpleNamespace(wait=order.append, is_set=lambda: len(order) > 1)
+            with mock.patch.object(w, "step", lambda: order.append("step")):
+                w.run()
+            self.assertEqual((order[0], "step" in order), (first, True))
+
     def test_a_silent_worker_is_added_only_beside_tradier(self):
         self.assertEqual(self.main.key, "NQ-TRADIER")
         self.assertTrue(self.shadow.silent)

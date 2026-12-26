@@ -18,9 +18,11 @@ pull request on GitHub (WSEVwevx/intraq).
   session. Read like the expected move, so the first one is the Cockpit's number. This PC only (it needs Tradier's quotes). (#409)
 
 ### Changed
-- Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4) and the levels after 1.5 s (was 7.5). Pages answer from what is
-  already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). The level bands, the edge tests and the pin counts, hours of
-  computing a day, run in a second process and no longer hold up a page or a calculation. Same numbers to the last digit. (#411)
+- Faster everywhere, measured on this PC. A cold start: the window after 0.6 s (was 7.4), the levels after 1.5 s (was 7.5), the Cockpit's chart less than
+  2 s after the window. Pages answer from what is already worked out: Heatmap 15 ms (was 2 s), Data health's sources 23 ms (was 613). What was read
+  from the saved calculations is kept for the next start, and the start waits for GitHub only when a morning is missing. The level bands, the edge tests
+  and the pin counts, hours of computing a day, run in a second process and no longer hold up a page or a calculation. Same numbers to the last
+  digit. (#411)
 - For whoever reads the code: the page's one script of 5,851 lines is 20 files in `dashboard/js/`, one per page plus the shared ones. (#411)
 - Cockpit, redrawn around one picture: the gamma field. A strip across the page shows the modeled gamma at every price, the levels standing in it, the
   expected range, where price traded since 9:30 AM ET and where it is now; the next level below and above are at its two ends, by their own price. Under
