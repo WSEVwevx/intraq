@@ -1,9 +1,10 @@
-"""Independent recount of the three studies registered on 23 Dec 2026: regime_range v2, regime_half_hour v1 and
-first_expiry_levels v2 (v1 but for the futures ratio, which the record handed in already carries).
+"""Independent recount of the registered studies: regime_range v2, regime_half_hour v1, first_expiry_levels v2 (v1 but for
+the futures ratio, which the record handed in already carries) and level_overshoot v1.
 
-Written from the definitions (studies/<name>/v<n>.json) before gexpro/registered.py was opened. It shares with the app
-only those definitions, the raw inputs (1-minute record, label row, paste text) and gexsys/marketcal.py; the app's
-functions are called for the comparison in main() and nowhere else.
+The first three were written from the definitions (studies/<name>/v<n>.json) before gexpro/registered.py was opened, the
+fourth from its definition by the hand that wrote the app's. It shares with the app only those definitions, the raw inputs
+(1-minute record, label row, paste text, ledger row) and gexsys/marketcal.py; the app's functions are called for the
+comparison in compare() and overshoot() and nowhere else.
 
 main() makes synthetic sessions with a fixed seed (nothing here is a market result), runs both sides and compares.
 Tolerances, fixed before the first comparison: every deterministic value 1e-9 relative (counts exact), every p-value
@@ -278,6 +279,56 @@ def level_minimum(rows):
     return len(rows) >= 40 and touches >= 60
 
 
+# ---- (d) level_overshoot v1 -----------------------------------------------------------------------------------------
+KINDS4 = ("level", "mirror")
+
+
+def runs_past(rec, named):
+    """{"level": [...], "mirror": [...]}: how far past each price the 30 minutes from its first touch went, in expected
+    moves. rec: a 1-minute record at the plan's ratio; named: {minutes after the open: {a level's name: index price}}."""
+    out, at = {k: [] for k in KINDS4}, {b[0]: [x / rec["ratio"] for x in b[1:]] for b in rec["bars"]}
+    for start, lv in named.items():
+        earlier = [m for m in at if m < start]
+        if sum(m in at for m in range(start, start + 30)) < 25 or not earlier:
+            continue
+        price = at[max(earlier)][2]
+        far = {lv[n] for n in ("nearest_call_1", "call_wall") if n in lv and (lv[n] - price) / rec["em"] >= 0.02}
+        far |= {lv[n] for n in ("nearest_put_1", "put_wall") if n in lv and (price - lv[n]) / rec["em"] >= 0.02}
+        for p in far:
+            for kind, target in zip(KINDS4, (p, price - (p - price))):
+                short = {m: (target - at[m][0] if target > price else at[m][1] - target) / rec["em"]
+                         for m in range(start + 1, start + 60) if m in at}                     # still to go, bar by bar
+                first = min((m for m, v in short.items() if m < start + 30 and v <= 0.02), default=None)
+                if first is not None:
+                    out[kind].append(-min(v for m, v in short.items() if first <= m <= first + 29))
+    return out
+
+
+def overshoot_days(runs):
+    """runs: {market: {day: runs_past}} -> the first 60 days with a touch of either kind, a last day only with both markets."""
+    every = sorted(set().union(*runs.values()))
+    if every and not all(every[-1] in x for x in runs.values()):
+        every.pop()
+    return [d for d in every if any(any(x[d].values()) for x in runs.values() if d in x)][:60]
+
+
+def quantile(xs, q):
+    xs, x = sorted(xs), q * (len(xs) - 1)
+    return xs[int(x)] + (x - int(x)) * (xs[min(int(x) + 1, len(xs) - 1)] - xs[int(x)])
+
+
+def overshoot_study(runs, take, ems, reps=4000, seed=99):
+    pool = [[[v for x in runs.values() if d in x for v in x[d][k]] for k in KINDS4] for d in take]
+
+    def gap(ds):
+        return median(v for d in ds for v in d[0]) - median(v for d in ds for v in d[1])
+    rng = random.Random(seed)
+    room = {(m, k): [(v, v * ems[m][d]) for d in take if d in runs[m] for v in runs[m][d][k]] for m in runs for k in KINDS4}
+    return {"stat": gap(pool), "ci": interval95([gap(rng.choices(pool, k=len(pool))) for _ in range(reps)]),
+            "medians": [median(v for d in pool for v in d[i]) for i in (0, 1)], "touches": [sum(len(d[i]) for d in pool) for i in (0, 1)],
+            "room": {key: [quantile([x[i] for x in xs], q) for i in (0, 1) for q in (0.5, 0.75, 0.9)] for key, xs in room.items()}}
+
+
 # ---- synthetic sessions ---------------------------------------------------------------------------------------------
 def make(market, effect, seed, n=60):
     """n full sessions from the start date: [(session, record, 12 labels, paste)]. With effect, negative half hours
@@ -334,6 +385,31 @@ def make(market, effect, seed, n=60):
         paste = f"V=3;R=C{px * 1.1:.2f}:9.0,P{px * .9:.2f}:8.0;R0={','.join(ent)};R1=C{px * 1.2:.2f}:5.0;F={open_:.2f}"
         out.append((rec["session"], rec, labels, paste))
         px = bars[-1][3] / ratio * (1 + rng.gauss(0, .002))
+    return out
+
+
+def level_rows(rec, market, effect, rng):
+    """{minute: {name: index price}} at about half the half hours of make()'s record: levels up to 0.15 expected moves away,
+    some doubled, too near, on the wrong side or missing. With effect the walls sit where the next half hour turned."""
+    step, out = STEP[market], {}
+    for m in SLOTS:
+        before, after = [b for b in rec["bars"] if b[0] < m], [b for b in rec["bars"] if m < b[0] < m + 30]
+        if rng.random() < .5 or not before or not after:
+            continue
+
+        def spot(sign):
+            return round((before[-1][3] / rec["ratio"] + sign * rng.uniform(0, .15) * rec["em"]) / step) * step
+        lv = {"nearest_call_1": spot(1), "call_wall": spot(1), "nearest_put_1": spot(-1), "put_wall": spot(-1)}
+        if effect:
+            lv["call_wall"] = math.floor(max(b[1] for b in after) / rec["ratio"] / step) * step
+            lv["put_wall"] = math.ceil(min(b[2] for b in after) / rec["ratio"] / step) * step
+        if rng.random() < .2:
+            lv["nearest_call_1"] = lv["call_wall"]
+        if rng.random() < .1:
+            lv["nearest_put_1"] = spot(1)
+        if rng.random() < .1:
+            del lv["put_wall"]
+        out[m] = lv
     return out
 
 
@@ -477,6 +553,37 @@ def compare(c, app, market, effect, seed):
         c.ci(f"{name} {what}", a["ci"], b["interval"])
 
 
+def overshoot(c, app, effect):
+    """level_overshoot: one test for both markets, 66 days made, the last of them without ES."""
+    name, mine, ems, per = f"level_overshoot {'effect' if effect else 'no effect'}", {}, {}, {}
+    for i, market in enumerate(STEP):
+        rng, mine[market], ems[market] = random.Random(505 + i), {}, {}
+        for day, rec, _, _ in make(market, effect, 20261231 + i, 66 - i):
+            rows = level_rows(rec, market, effect, rng)
+            mine[market][day], ems[market][day] = runs_past(rec, rows), rec["em"]
+            got, none = app.lo_session(rec, lambda m: {"calc": {"levels": [{"name": n, "index": p} for n, p in rows[m].items()]}} if m in rows else None)
+            c.n += 1
+            if none != 12 - len(rows):
+                c.bad.append(f"{name} {market} {day}: {none} half hours without a calculation, recount {12 - len(rows)}")
+            per.setdefault(day, {})[market] = {"touches": got, "em": rec["em"]}
+        for k in KINDS4:
+            c.many(f"{name} {market} past a {k}", [v for d in sorted(mine[market]) for v in sorted(mine[market][d][k])],
+                   [v for d in sorted(per) if market in per[d] for v in sorted(p for q, p in per[d][market]["touches"] if q == k)])
+    take, theirs = overshoot_days(mine), app.lo_days(per)
+    c.value(f"{name} sample", take, days(theirs))
+    short = {m: dict(list(x.items())[:40]) for m, x in mine.items()}                          # the newest of 40 days has both
+    c.value(f"{name} 40 days", overshoot_days(short), days(app.lo_days({d: x for d, x in per.items() if d in short["NQ"]})))
+    a, b = overshoot_study(mine, take, ems), app.lo_test(theirs, APP_REPS)
+    c.value(f"{name} statistic", a["stat"], b["statistic"])
+    c.many(f"{name} medians", a["medians"], [b["medians"][k] for k in KINDS4])
+    c.value(f"{name} touches", a["touches"], [b["touches"][k] for k in KINDS4])
+    c.value(f"{name} passes", (a["ci"][1] < 0, effect), (b["pass"], b["pass"]))
+    c.ci(name, a["ci"], b["interval"])
+    for (m, k), xs in a["room"].items():
+        r = b["room"][m][k]
+        c.many(f"{name} {m} room past a {k}", xs, [r[u][q] for u in ("moves", "points") for q in ("median", "p75", "p90")])
+
+
 def thin(c, app, market):
     """Data on which 40 sessions are not enough: few sessions of one label, few touches. The other half of each minimum
     then decides where the sample ends."""
@@ -509,6 +616,8 @@ def main() -> int:
         compare(c, app, market, effect, 20261227 + i)
     for market in ("NQ", "ES"):
         thin(c, app, market)
+    for effect in (False, True):
+        overshoot(c, app, effect)
     print(f"{c.n} comparisons on synthetic sessions, {time.time() - t:.0f} s")
     if c.bad:
         print(f"{len(c.bad)} DIFFER:", *c.bad, sep="\n  ")

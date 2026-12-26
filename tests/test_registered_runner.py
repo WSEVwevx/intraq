@@ -1,4 +1,4 @@
-"""gexpro/registered.py: the three studies of 23 Dec 2026 follow their definition files, by hand-made sessions."""
+"""gexpro/registered.py: the registered studies follow their definition files, by hand-made sessions."""
 import json
 import math
 import re
@@ -53,6 +53,85 @@ class Definitions(unittest.TestCase):
         self.assertIn(f"{G.FE_TOUCH} x em", f["touch"])
         self.assertIn(f"{G.FE_SLIP} x em", f["held"])
         self.assertEqual(re.findall(r"NDX (\d+), SPX (\d+)", f["baseline"]), [(str(G.STEP["NQ"]), str(G.STEP["ES"]))])
+
+
+class Overshoot(unittest.TestCase):
+    """level_overshoot v1: how far price runs past a level after touching it, against the price across from it."""
+    CALC = staticmethod(lambda **at: {"calc": {"levels": [{"name": k, "index": v} for k, v in at.items()]}})
+
+    def test_the_constants_are_the_file_s(self):
+        d = json.loads(G.DEFS["level_overshoot"].read_text(encoding="utf-8"))
+        self.assertIn(f"seed {G.LO_SEED}", d["test"])
+        self.assertIn(f"{G.REPS:,} resamples of whole days", d["test"])
+        self.assertIn(f"first {G.LO_MIN} sessions", d["sample"])
+        self.assertIn(f"within {G.LO_NEAR} expected moves", d["touch"])
+        self.assertIn(f"at least {G.LO_NEAR} expected moves away", d["levels"])
+        self.assertIn(f"fewer than {G.LO_BARS} bars", d["touch"])
+        self.assertIn(f"the {G.LO_ROOM} minutes from the touch", d["past"])
+        self.assertIn(G.START, d["sessions"])
+
+    def test_the_prices_of_a_half_hour(self):
+        bars = flat()
+        bars[29][3] = 1000.5                                                                          # the last close before 10:00
+        got = lambda **at: G.lo_prices(bars, 30, self.CALC(**at)["calc"], 100.0)
+        self.assertEqual(got(nearest_call_1=1010, call_wall=1010, nearest_put_1=980), [("level", 1, 1010), ("mirror", -1, 991.0), ("level", -1, 980), ("mirror", 1, 1021.0)])
+        self.assertEqual(got(nearest_call_1=990, put_wall=1005, call_wall=1002), [])                  # the wrong side of the price, or nearer than 2
+        self.assertEqual(G.lo_prices(bars[30:], 30, self.CALC(call_wall=1010)["calc"], 100.0), [])    # nothing before the half hour
+        bars[30][3] = bars[31][1] = 1200.0
+        self.assertEqual(len(got(call_wall=1010)), 2)
+        self.assertEqual(got(call_wall=1010)[1], ("mirror", -1, 991.0))                               # what comes after moves nothing
+
+    def test_how_far_past(self):
+        def past(level, side=1, **at):                                                                # at: {minute: high}, or {minute: low} on side -1
+            bars = flat(half=0.5)
+            for m, v in at.items():
+                bars[int(m[1:])][1 if side > 0 else 2] = v
+            return G.lo_past(bars, 30, side, level, 100.0)
+        self.assertAlmostEqual(past(1010, m40=1008.5), -0.015)                                        # 2 near enough, never reached
+        self.assertIsNone(past(1010, m40=1007.5))
+        self.assertIsNone(past(1010, m30=1020.0))                                                     # the minute the levels were made in
+        self.assertIsNone(past(1010, m60=1020.0))                                                     # the next half hour's
+        self.assertAlmostEqual(past(1010, m40=1010, m69=1030, m70=1050), 0.20)                         # 30 bars, the touching one the first
+        self.assertAlmostEqual(past(990, -1, m40=989, m45=970), 0.20)
+        late = flat(half=0.5)
+        late[389][1] = 1013.0
+        self.assertAlmostEqual(G.lo_past(late, 360, 1, 1010, 100.0), 0.03)                            # to the close, no further
+
+    def test_a_session_in_index_points_at_its_plan_s_ratio(self):
+        bars = [[m, (p + 0.5) * 1.25, (p - 0.5) * 1.25, p * 1.25] for m in range(390) for p in [1015.0 if 35 <= m < 40 else 1000.0]]
+        row = lambda m: self.CALC(nearest_call_1=1010) if m == 30 else {"calc": None} if m == 60 else None if m == 90 else self.CALC(call_wall=1100)
+        got, none = G.lo_session(rec(bars, ratio=1.25), row)
+        self.assertEqual((none, [k for k, _ in got]), (2, ["level"]))
+        self.assertAlmostEqual(got[0][1], 0.055)
+        thin = [b for b in bars if not 40 <= b[0] < 46]                                               # 24 bars
+        self.assertEqual(G.lo_session(rec(thin, ratio=1.25), row)[0], [])
+
+    def test_the_days_that_count(self):
+        ds, some, no = days(70), {"touches": [("level", 0.1)], "em": 100.0}, {"touches": [], "em": 100.0}
+        per = {d: {"NQ": some, "ES": no} for d in ds[:50]}
+        self.assertEqual(len(G.lo_days(per)), 50)
+        self.assertEqual(len(G.lo_days({**per, ds[50]: {"NQ": some}})), 50)                           # ES is not graded yet
+        self.assertEqual(len(G.lo_days({**per, ds[50]: {"NQ": some}, ds[51]: {"NQ": some, "ES": some}})), 52)
+        self.assertEqual(len(G.lo_days({**per, ds[50]: {"NQ": no, "ES": no}})), 50)                   # no touch at all
+        full = {d: {"NQ": some, "ES": some} for d in ds}
+        self.assertEqual([d for d, _ in G.lo_days(full)], ds[:60])
+        self.assertEqual(G.lo_days({}), [])
+
+    def test_the_test_finds_a_difference_and_only_then(self):
+        def day(i, gap):
+            t = [("level", (i * 7 + k) % 11 / 20) for k in range(3)] + [("mirror", gap + (i * 5 + k) % 11 / 20) for k in range(3)]
+            return {"NQ": {"touches": t, "em": 300.0}, "ES": {"touches": t[:1], "em": 50.0}}
+        ds = days(60)
+        r = G.lo_test([(d, day(i, 0.2)) for i, d in enumerate(ds)], 200)
+        self.assertAlmostEqual(r["statistic"], -0.2)
+        self.assertEqual((r["pass"], r["sessions"], r["touches"]), (True, 60, {"level": 240, "mirror": 180}))
+        self.assertAlmostEqual(r["room"]["NQ"]["level"]["points"]["median"], 300 * r["room"]["NQ"]["level"]["moves"]["median"])
+        self.assertEqual((r["room"]["ES"]["level"]["touches"], r["room"]["ES"]["mirror"]), (60, {"touches": 0, "moves": None, "points": None}))
+        self.assertEqual(r["roll_weeks"]["sessions"], sum(marketcal.roll_week(date.fromisoformat(d)) for d in ds))
+        self.assertIn("passed: half the touches ran 0.25 of the day's expected move past a level, 0.45 past", G.says("level_overshoot", r))
+        same = G.lo_test([(d, day(i, 0.0)) for i, d in enumerate(ds)], 200)
+        self.assertFalse(same["pass"])
+        self.assertTrue(same["interval"][0] <= same["statistic"] <= same["interval"][1])
 
 
 class RegimeRange(unittest.TestCase):
@@ -189,18 +268,32 @@ class WholeRun(unittest.TestCase):
             labels[d] = [k] * 12
         p = mock.patch.object(G, "labels_kept", side_effect=lambda folder, d: labels[d])
         p.start(); self.addCleanup(p.stop)
-        for name in ("rr_test", "hh_test", "fe_test"):                                                # 50 draws are enough here
+        for name in ("rr_test", "hh_test", "fe_test", "lo_test"):                                     # 50 draws are enough here
             real = getattr(G, name)
             p = mock.patch.object(G, name, side_effect=lambda *a, real=real: real(*a, 50))
             p.start(); self.addCleanup(p.stop)
 
     def go(self, vol):
-        return G.run(self.joined, self.files, self.root / "snapshots", self.root, lambda m: vol)
+        row = lambda d, m, t: {"calc": {"levels": [{"name": "nearest_call_1", "index": 1003.0}]}}
+        return G.run(self.joined, self.files, self.root / "snapshots", self.root, lambda m: vol, row)
+
+    def test_the_two_markets_test_waits_for_both_and_runs_once(self):
+        x = self.go({})
+        self.assertIs(x["NQ"]["level_overshoot"], x["ES"]["level_overshoot"])
+        for name in list(self.files):                                                                 # ES too: the newest day counts
+            if "_NQ" in name:
+                self.files[name.replace("_NQ", "_ES")] = self.files[name]
+        self.assertEqual(self.go({})["NQ"]["level_overshoot"]["have"], 45)
+        with mock.patch.object(G, "LO_MIN", 45):
+            r = self.go({})["ES"]["level_overshoot"]["result"]
+            self.assertEqual((r["sessions"], r["market"], r["sha256"]), (45, "NQ+ES", G.sha("level_overshoot")))
+            with mock.patch.object(G, "lo_test", side_effect=AssertionError("a second run")):
+                self.assertEqual(self.go({})["NQ"]["level_overshoot"]["result"], r)
 
     def test_a_result_waits_for_the_volatility_history_and_the_counts_do_not(self):
         nq = self.go({})["NQ"]
         self.assertEqual([(k, x["have"], x["result"] is None) for k, x in nq.items()],
-                         [("regime_range", 22, True), ("regime_half_hour", 45, True), ("first_expiry_levels", 45, False)])
+                         [("regime_range", 22, True), ("regime_half_hour", 45, True), ("first_expiry_levels", 45, False), ("level_overshoot", 44, True)])
         self.assertIn("waits", nq["regime_range"]["basis"])
         self.assertEqual([f.name for f in (self.root / "registered").iterdir()], ["first_expiry_levels_v2_NQ.json"])
         nq = self.go({self.days[0]: 20.0})["NQ"]
@@ -208,8 +301,9 @@ class WholeRun(unittest.TestCase):
         for f in (self.root / "registered").iterdir():
             json.loads(f.read_text(encoding="utf-8"), parse_constant=self.fail)                       # no NaN in a saved result
         for k, x in nq.items():
-            self.assertEqual(x["result"]["sessions"], 40)
-            self.assertIn(" sessions", G.says(k, x["result"]))
+            if k != "level_overshoot":                                                                # ES has none here: 44 of its 60 days
+                self.assertEqual(x["result"]["sessions"], 40)
+                self.assertIn(" sessions", G.says(k, x["result"]))
         self.assertEqual(self.go({})["NQ"], nq)                                                      # saved: no second run, no download
 
     def test_the_levels_are_read_at_the_ratio_frozen_with_the_plan(self):
@@ -248,9 +342,11 @@ class OnThePage(unittest.TestCase):
                 studies.with_registered(out, {}, now)
             rows = out["markets"]["NQ"]["needs"]
             self.assertEqual([(r["study"], r["have"], r["need"], r["reached"]) for r in rows],
-                             [("regime_range", 0, 20, False), ("regime_half_hour", 0, 40, False), ("first_expiry_levels", 0, 40, False)])
+                             [("regime_range", 0, 20, False), ("regime_half_hour", 0, 40, False), ("first_expiry_levels", 0, 40, False),
+                              ("level_overshoot", 0, 60, False)])
             # 20 sessions of each regime take 40 at best (it said 26 Jan, 24 Dec 2026)
-            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels"), "2027-02-24"))
+            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels"), "2027-02-24")
+                             | {"level_overshoot": "2027-03-24"})
             self.assertFalse((Path(tmp) / "registered").exists())
             self.assertNotIn("%", " ".join(r["basis"] for r in rows))
 

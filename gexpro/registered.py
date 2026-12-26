@@ -1,9 +1,12 @@
-"""The three studies registered on 23 Dec 2026, on this PC only (they read the Tradier record, which never leaves it):
+"""The registered studies, on this PC only (they read the Tradier record, which never leaves it), three written on 23 Dec 2026
+and level_overshoot the day after:
 
   regime_range v2          does the regime frozen before 9:30 say how far the session ranges?      studies/regime_range/v2.json
   regime_half_hour v1      ... and the regime on screen, how far the next half hour ranges?         studies/regime_half_hour/v1.json
   first_expiry_levels v2   does a first touch of the first expiry's C1-C3 / P1-P3 hold more often than one of a plain
                            strike the same distance from the open?                                  studies/first_expiry_levels/v2.json
+  level_overshoot v1       after a touch, does price run less far past a level than past the price as far away on the
+                           other side? NQ and ES together                                           studies/level_overshoot/v1.json
 
 Until a market has its minimum only counts are given, never a rate. The sample is then fixed: the shortest run of
 sessions from the start date that reaches the minimum, so later sessions cannot move it. The test runs once and its
@@ -14,6 +17,10 @@ Where a definition can be read two ways, the reading used, settled on 24 Dec 202
   - a session without one usable half hour is not one of regime_half_hour's sessions (left out and counted);
   - "less than 60 minutes to the close" is measured from the start of the touching 1-minute bar, so 3:00 PM ET counts;
   - "the first three C": three entries are taken, then a repeated price is dropped, so there can be fewer than three.
+And of level_overshoot, settled on 26 Dec 2026:
+  - a session is a day, NQ and ES together; the newest day counts once both markets are in, an older one with what it has;
+  - "the 30 minutes from the touch" are 30 one-minute bars, the touching one the first;
+  - a mirror price that is itself a level stays in, and so does a row the ledger wrote late (from what was saved then).
 """
 from __future__ import annotations
 
@@ -33,7 +40,8 @@ from trackrecord.tradier_series import rebuilt
 ROOT = Path(__file__).resolve().parents[1]
 DEFS = {"regime_range": ROOT / "studies" / "regime_range" / "v2.json",
         "regime_half_hour": ROOT / "studies" / "regime_half_hour" / "v1.json",
-        "first_expiry_levels": ROOT / "studies" / "first_expiry_levels" / "v2.json"}
+        "first_expiry_levels": ROOT / "studies" / "first_expiry_levels" / "v2.json",
+        "level_overshoot": ROOT / "studies" / "level_overshoot" / "v1.json"}
 START = "2026-12-28"
 REPS = 10_000
 SIDES = ("POSITIVE", "NEGATIVE")
@@ -47,6 +55,9 @@ AGE = (timedelta(minutes=3), timedelta(minutes=15))         # how old the regime
 # first_expiry_levels
 FE_TOUCH, FE_SLIP, FE_HOLD, FE_MIN, FE_TOUCHES, FE_SEED, FE_PASS = 0.01, 0.05, 60, 40, 60, 20261226, 0.0125
 STEP = {"NQ": 10, "ES": 5}
+# level_overshoot
+LO_NEAR, LO_BARS, LO_ROOM, LO_MIN, LO_SEED = 0.02, 25, 30, 60, 20261227
+LO_LEVELS = {1: ("nearest_call_1", "call_wall"), -1: ("nearest_put_1", "put_wall")}      # by side: above the price, below it
 
 
 def sha(study: str) -> str:
@@ -321,9 +332,77 @@ def fe_test(rows: list, market: str, reps: int = REPS) -> dict:
             "roll_weeks": {"sessions": len(roll), "statistic": diff(roll) if roll else None}}
 
 
+# ---------------------------------------------------------------- level_overshoot v1
+def lo_past(bars: list, start: int, side: int, level: float, em: float) -> Optional[float]:
+    """How far price ran past a level (side 1: above the price at the half hour, -1: below) in the 30 minutes from its first
+    touch, in expected moves; below 0 when it stopped short of it, None without a touch in the half hour from `start`."""
+    ahead = lambda b: (b[1] - level if side > 0 else level - b[2]) / em
+    t = next((b[0] for b in bars if start < b[0] < start + 30 and ahead(b) >= -LO_NEAR), None)
+    return None if t is None else max(ahead(b) for b in bars if t <= b[0] < t + LO_ROOM)
+
+
+def lo_prices(bars: list, start: int, calc: dict, em: float) -> list[tuple[str, int, float]]:
+    """[("level" or "mirror", side, price)] at a half hour, all known then: the calculation's levels against the last bar before it."""
+    before, at, out = [b for b in bars if b[0] < start], {x["name"]: x["index"] for x in calc.get("levels") or []}, []
+    for side, names in LO_LEVELS.items() if before else ():
+        price = before[-1][3]
+        for lv in sorted({at[n] for n in names if at.get(n) is not None and side * (at[n] - price) >= LO_NEAR * em}):
+            out += [("level", side, lv), ("mirror", -side, 2 * price - lv)]
+    return out
+
+
+def lo_session(rec: dict, row: Callable[[int], Optional[dict]]) -> tuple[list[tuple[str, float]], int]:
+    """([("level" or "mirror", past)], half hours without a calculation) of one market's session at its plan's ratio, in index points.
+    row(minute): the levels ledger's row at that many minutes after the open."""
+    r, em, out, none = rec["ratio"], rec["em"], [], 0
+    bars = [[b[0], *(x / r for x in b[1:])] for b in rec["bars"]]
+    for m in SLOTS:
+        calc, after = (row(m) or {}).get("calc"), [b for b in bars if m <= b[0] < m + 30 + LO_ROOM]
+        none += not calc
+        if calc and sum(b[0] < m + 30 for b in after) >= LO_BARS:
+            got = [(kind, lo_past(after, m, side, lv, em)) for kind, side, lv in lo_prices(bars, m, calc, em)]
+            out += [x for x in got if x[1] is not None]
+    return out, none
+
+
+def lo_days(per: dict[str, dict[str, dict]]) -> list[tuple[str, dict[str, dict]]]:
+    """{session: {market: its touches and expected move}} as the sample's days: the first 60 with a touch, the newest one only
+    when both markets are in."""
+    if per and len(per[max(per)]) < len(STEP):
+        per = {d: x for d, x in per.items() if d != max(per)}
+    return [(d, x) for d, x in sorted(per.items()) if any(v["touches"] for v in x.values())][:LO_MIN]
+
+
+def lo_test(days: list, reps: int = REPS) -> dict:
+    kinds = ("level", "mirror")
+    pasts = [{k: [p for v in x.values() for q, p in v["touches"] if q == k] for k in kinds} for _, x in days]
+
+    def diff(ds):
+        a, b = ([p for d in ds for p in d[k]] for k in kinds)
+        return statistics.median(a) - statistics.median(b) if a and b else None
+    rng, boot = random.Random(LO_SEED), []
+    for _ in range(reps):
+        v = diff([pasts[rng.randrange(len(pasts))] for _ in pasts])
+        if v is not None:
+            boot.append(v)
+    stat, ends = diff(pasts), _interval(boot)
+
+    def shown(xs):
+        q = statistics.quantiles(xs, n=20, method="inclusive") if len(xs) > 1 else None
+        return {"median": q[9], "p75": q[14], "p90": q[17]} if q else None
+    room = {m: {k: {"touches": sum(q == k for _, x in days if m in x for q, _ in x[m]["touches"]),
+                    "moves": shown([p for _, x in days if m in x for q, p in x[m]["touches"] if q == k]),
+                    "points": shown([p * x[m]["em"] for _, x in days if m in x for q, p in x[m]["touches"] if q == k])} for k in kinds} for m in STEP}
+    roll = [d for (s, _), d in zip(days, pasts) if marketcal.roll_week(date.fromisoformat(s))]
+    return {"statistic": stat, "interval": ends, "pass": ends[1] < 0, "sessions": len(days),
+            "medians": {k: statistics.median(p for d in pasts for p in d[k]) for k in kinds}, "touches": {k: sum(len(d[k]) for d in pasts) for k in kinds},
+            "room": room, "roll_weeks": {"sessions": len(roll), "statistic": diff(roll)}}
+
+
 # ---------------------------------------------------------------- the record
-def tradier_rows(files: dict[str, bytes], market: str) -> tuple[list[dict], dict]:
-    """The live sessions from START of this PC's Tradier record with plan and minutes, early closes and gaps counted."""
+def tradier_rows(files: dict[str, bytes], market: str, any_rule: bool = False) -> tuple[list[dict], dict]:
+    """The live sessions from START of this PC's Tradier record with plan and minutes, early closes and gaps counted. any_rule: a
+    plan the cloud made while this PC was off counts too, though its expected move is from that morning."""
     out, left = [], {}
     for f in sorted(x for x in files if x.startswith("sessions/") and x.endswith(f"_{market}.json")):
         d = f[len("sessions/"):][:10]
@@ -332,7 +411,7 @@ def tradier_rows(files: dict[str, bytes], market: str) -> tuple[list[dict], dict
         s, m = json.loads(files[f]), files.get(f"minutes/{d}_{market}.json")
         rec = corrected(json.loads(m)) if m else None              # a contract Yahoo swapped is replaced, as in the other studies
         why = ("rebuilt plan" if rebuilt(s) else "early close" if early(d)
-               else "another plan rule" if (s.get("plan") or {}).get("em_def") != EM_DEF
+               else "another plan rule" if not any_rule and (s.get("plan") or {}).get("em_def") != EM_DEF
                else "no 1-minute record" if not rec or not rec.get("bars") or not rec.get("em") or not rec.get("ratio") else None)
         if why:
             left[why] = left.get(why, 0) + 1
@@ -371,9 +450,11 @@ def _with_vol(res: dict, days: dict[str, list[str]], vol: Callable[[], dict[str,
     return dict(res, vol_median={k: statistics.median(x) if x else None for k, x in got.items()})
 
 
-def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Path, vol: Callable[[str], dict]) -> dict:
+def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Path, vol: Callable[[str], dict],
+        ledger: Callable[[str, str, datetime], Optional[dict]]) -> dict:
     """{market: {study: {"have", "need", "basis", "left_out", "result" or None}}}. joined: the Alpha Ledger's session files;
-    files: this PC's Tradier record; vol(market): the volatility index by date."""
+    files: this PC's Tradier record; vol(market): the volatility index by date; ledger(session, market, half hour): the levels
+    ledger's Tradier row. A study of both markets together is the same entry under each."""
     out, folder = {}, state / "registered"
 
     def entry(study, m, have, need, left, basis, make, more=None):      # more: sessions still needed at best, when not need - have
@@ -409,6 +490,25 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         out[m]["first_expiry_levels"] = entry(
             "first_expiry_levels", m, len(fe), FE_MIN, dict(left, **{"no 9:30 paste": n} if (n := sum(not g["paste"] for g in got)) else {}),
             f"{FE_MIN} sessions and {FE_TOUCHES} touches: {touches} touches so far", first and (lambda: fe_test(first, m)))
+    per, left, none = {}, {}, 0
+    for m in STEP:
+        got, why = tradier_rows(files, m, any_rule=True)
+        for g in got:
+            if not g["at_plan"]:
+                why["no futures ratio in the plan"] = why.get("no futures ratio in the plan", 0) + 1
+                continue
+            at = marketcal.rth_open_dt(date.fromisoformat(g["session"]))
+            t, n = lo_session(g["at_plan"], lambda k: ledger(g["session"], m, at + timedelta(minutes=k)))
+            per.setdefault(g["session"], {})[m], none = {"touches": t, "em": g["at_plan"]["em"]}, none + n
+        for k, n in why.items():
+            left[k] = left.get(k, 0) + n
+    take = lo_days(per)
+    n = {k: sum(q == k for _, x in take for v in x.values() for q, _ in v["touches"]) for k in ("level", "mirror")}
+    both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
+                 f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price across from one",
+                 (lambda: lo_test(take)) if len(take) >= LO_MIN else None)
+    for m in out:
+        out[m]["level_overshoot"] = both
     return out
 
 
@@ -422,5 +522,10 @@ def says(study: str, r: dict) -> str:
         lo, hi = r["range_pct_interval"]
         return (f"{v}: negative-gamma half hours range {r['range_pct']:+.0f}% ({lo:+.0f} to {hi:+.0f}) against positive ones, after the clock and "
                 f"the last half hour · p {r['p']:.4f} · {r['sessions']} sessions")
+    if study == "level_overshoot":
+        (a, b), (lo, hi), room = (r["medians"][k] for k in ("level", "mirror")), r["interval"], {m: r["room"][m]["level"]["points"] for m in STEP}
+        return (f"{v}: half the touches ran {a:.2f} of the day's expected move past a level, {b:.2f} past the price across from it "
+                f"(difference {r['statistic']:+.2f}, 95% range {lo:+.2f} to {hi:+.2f}) · {r['sessions']} sessions · past a level, half / one in four / "
+                f"one in ten went " + ", ".join(f"{x['median']:.0f} / {x['p75']:.0f} / {x['p90']:.0f} {m} points" for m, x in room.items() if x))
     (a, b), (c, d) = r["real"], r["plain"]
     return f"{v}: held {100 * a / b:.0f}% of {b} touches, plain strikes {100 * c / d:.0f}% of {d} · p {r['p']:.4f} · {r['sessions']} sessions"

@@ -213,7 +213,8 @@ async function loadStudies(){
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
                     weekday: "Weekday", opex_week: "Opex week", zero_dte_tercile: "0DTE share third"};
 const STUDY_NAME = {level_reaction: "Levels vs random", splits: "When it works", rules: "Rule tester",
-  regime_range: "Regime and the day's range", regime_half_hour: "Regime and the next half hour", first_expiry_levels: "First-expiry levels vs plain strikes"};
+  regime_range: "Regime and the day's range", regime_half_hour: "Regime and the next half hour", first_expiry_levels: "First-expiry levels vs plain strikes",
+  level_overshoot: "How far past a level price runs"};
 function renderStudies(){
   const X = studies;
   if(!X) return;

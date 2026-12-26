@@ -2,6 +2,7 @@
 the app's code. A recount that never says no proves nothing."""
 import contextlib
 import io
+import json
 import unittest
 from datetime import timedelta
 from unittest import mock
@@ -21,10 +22,11 @@ def setUpModule():
     FILES = joined.join_files(MADE[0])[0]
 
 
-def differences() -> list[str]:
+def differences(records=None) -> list[str]:
     """Both sides on the made-up sessions, with fewer draws and resamples than the app takes."""
+    files = joined.join_files(records)[0] if records else FILES
     with mock.patch.object(L, "DRAWS", 150), contextlib.redirect_stdout(io.StringIO()):
-        return V.compare(MADE[0], FILES, *MADE[1:], 300, 300, 600, "made up", "2025-01-01")[0]
+        return V.compare(records or MADE[0], files, *MADE[1:], 300, 300, 600, "made up", "2025-01-01")[0]
 
 
 def came_back(level, s, rules):
@@ -57,6 +59,16 @@ class TheSecondCount(unittest.TestCase):
         }.items():
             with self.subTest(what), mock.patch.object(module, name, wrong):
                 self.assertNotEqual(differences(), [])
+
+
+    def test_a_plan_and_its_bars_on_two_contracts_are_named(self):
+        """14 to 18 Dec 2026: the plan's ratio was the December contract's, the saved bars were March's, 0.9% apart."""
+        records = {rec: dict(files) for rec, files in MADE[0].items()}
+        rec, name = next((r, n) for r, files in records.items() for n in files if n.startswith("sessions/") and f"minutes/{n[9:]}" in files)
+        s = json.loads(records[rec][name])
+        s["plan"]["ratio"] *= 1.009
+        records[rec][name] = json.dumps(s).encode()
+        self.assertEqual([x[:13] for x in differences(records)], [f"{s['session']} {s['market']}"])
 
 
 class ItsOwnStatistics(unittest.TestCase):

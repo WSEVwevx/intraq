@@ -230,7 +230,8 @@ function drawErrors(){
 
 // ---------- Checks
 const STUDY = {level_reaction: "Do levels turn price more than random strikes?", splits: "Does it depend on the day (regime, distance, week)?", rules: "The rule tester",
-  regime_range: "Are positive gamma days calmer?", regime_half_hour: "Is the half hour calmer in positive gamma?", first_expiry_levels: "Do the first expiry's levels hold?"};
+  regime_range: "Are positive gamma days calmer?", regime_half_hour: "Is the half hour calmer in positive gamma?", first_expiry_levels: "Do the first expiry's levels hold?",
+  level_overshoot: "Does price run less far past a level?"};
 function drawChecks(){
   const m = S.math || {checks: []}, bad = m.checks.filter(c => c.exit !== 0), n = (S.studies || {}).markets || {}, p5 = (S.pass || {}).markets || {};
   $("tab").innerHTML = `<div class="d-two"><section><h2>${!m.checks.length ? "No recount yet" : bad.length ? count(bad.length, "recount differs", "recounts differ") : `All ${m.checks.length} recounts match`}</h2>

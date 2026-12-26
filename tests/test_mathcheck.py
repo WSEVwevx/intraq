@@ -74,7 +74,7 @@ class Check(unittest.TestCase):
         src = (ROOT / "tools/check.py").read_text(encoding="utf-8")
         for _, step in M.CHECKS:
             self.assertIn(f'("{step}", ', src)
-        self.assertEqual([s for _, s in M.CHECKS], ["pricing", "math", "smile", "smile-saved", "audit", "track", "alpha", "livevol", "tradier", "em", "quant", "heatmap", "agree", "ledger",
+        self.assertEqual([s for _, s in M.CHECKS], ["pricing", "math", "smile", "smile-saved", "audit", "track", "alpha", "edge", "livevol", "tradier", "em", "quant", "heatmap", "agree", "ledger",
                                                      "bias", "gauges", "bands", "registered", "liveprice"])
         seen = []
         c = M.MathCheckComponent(run=lambda args: (seen.append(args), report(step_of(args)))[1])
@@ -234,7 +234,7 @@ class Help(unittest.TestCase):
     def test_the_help_states_the_constants(self):
         js = page_js()
         h = js[js.index("  mathcheck: {title"):js.index("\n  health: {title")]
-        words = {19: "Nineteen"}
+        words = {20: "Twenty"}
         self.assertIn(words[len(M.CHECKS)] + " independent recounts", h)
         self.assertIn(f"again {M.RETRY.seconds // 3600} hours later", h)
         self.assertEqual(M.BEFORE_OPEN, timedelta(hours=1)); self.assertIn("the hour before it", h)

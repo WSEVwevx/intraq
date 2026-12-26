@@ -17,6 +17,8 @@ fixed seed that both sides read as files. So its code is proven before its first
 Tolerances, fixed on 26 Dec 2026 before the first comparison. Every count, outcome, rate and difference: equal, to the four
 decimals the page keeps. A drawn rate against the whole list: a binomial chance of 1 in 10 million or more. The end of a
 range and a p-value: within 5 standard errors of the two sides' resampling, as the share of this side's resamples beyond it.
+A plan's futures ratio against the ratio of the two closing prices: 0.5% (in 88 sessions it moved 0.32% in a day at most; two
+futures contracts are 0.9% apart, and 14 to 18 Dec 2026 had one in the plan and the other in the bars).
 
 Run: python tools/verify_edge.py [--base <gexsys folder>] [--made-up]      (--made-up: only the made-up sessions)"""
 from __future__ import annotations
@@ -161,7 +163,7 @@ def days_of(records: dict[str, dict[str, bytes]], shift: dict | None = None, at_
             levels.update({f"{side}{i}": x for side in "CP" for i, x in enumerate(ranked(text, side), 1)})
         out.append(Day(day, m, start, p["em"] * k, raw[eve][picks[eve]]["outcome"]["close"] * k if eve in picks else None,
                        bars, {t: x * k + (shift or {}).get(m, 0.0) for t, x in levels.items() if x is not None},
-                       regime=p.get("regime"), roll=cal.roll_week(d), plan=p, record=rec, ratio=k, raw_bars=bars))
+                       regime=p.get("regime"), roll=cal.roll_week(d), plan=p, record=rec, ratio=k, raw_bars=bars, closed=s["outcome"]["close"]))
     return out
 
 
@@ -381,6 +383,8 @@ def clean_against(records: dict, files: dict, start: str, bad: list[str], say: s
     from gexpro import studies as T
     per: dict = {}
     for d in days_of(records, at_plan=True):
+        if d.plan.get("ratio") and abs(d.raw_bars[-1][3] / d.closed / d.ratio - 1) > 0.005:
+            bad.append(f"{d.day} {d.market}: the plan's ratio {d.ratio} and the saved bars are of two futures contracts")
         if d.day >= start:
             per.setdefault(d.day, []).append(d)
     if per and len(per[max(per)]) < len(MARKETS):

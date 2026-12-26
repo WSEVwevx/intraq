@@ -10,6 +10,8 @@
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   smile-saved  the same recount on the newest session's own LSE trades as this PC saved them (local; SKIP without them)
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
+  edge       the Edge tests' tables judged again from the raw records, every real and random level, and first on made-up
+             sessions with enough touches (tools/verify_edge.py; without a record on this PC those only)
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
@@ -24,7 +26,7 @@
              (tools/verify_gauges.py)
   bands      the newest level-band row per market redrawn with independent code (tools/verify_bands.py); with no
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
-  registered the three studies registered on 23 Dec 2026 against the verifier's own code, on made-up sessions
+  registered the registered studies' rules against the verifier's own code, on made-up sessions
              (tools/verify_registered.py)
   liveprice  the live futures price of the newest recorded session, recounted from Tradier's saved trades and the
              snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
@@ -266,6 +268,7 @@ def main() -> int:
                   ("audit", lambda: run(["-m", "gexsys", "audit"], "0 failed")),
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
                   ("alpha", lambda: skippable(["tools/verify_alpha.py"], "ALL MATCH")),
+                  ("edge", lambda: run(["tools/verify_edge.py"], "ALL MATCH")),
                   ("livevol", livevol),
                   ("tradier", tradier),
                   ("em", em),

@@ -952,12 +952,21 @@ be rerun exactly. Every input is known before the session's 09:30 ET (`tools/str
 | Levels vs random levels (`gexpro/reaction_lab.py`) | `studies/level_reaction/v2.json` | Is price rejected at a 09:30 level more often than at a random level the same distance from the open? | a level type has 20 counted touches |
 | When it works (`gexpro/splits.py`) | `studies/splits/v1.json` | Does that difference change with regime, distance from zero gamma, VIX / VXN third, event days, weekday, opex week or 0DTE share? | every group of a split has 20 sessions; Benjamini-Hochberg q = 0.10 over the tests run |
 | Rule tester (`gexpro/rules.py`) | `studies/rules/fade_first_touch_v1.json`, `studies/rules/tries.json` | Does fading the first touch make money out of sample after slippage and fees? Hypothetical. | 30 out-of-sample trades in an expanding walk-forward |
+| All levels together, once (`gexpro/studies.py` `clean_pooled`) | `studies/level_reaction/pooled_v2.json` | The first question for every kind of level at once, on sessions from 28 Dec 2026 on | 400 counted touches |
+| Four tests that count from 28 Dec 2026 (`gexpro/registered.py`, Tradier record on this PC) | `studies/regime_range/v2.json`, `studies/regime_half_hour/v1.json`, `studies/first_expiry_levels/v2.json`, `studies/level_overshoot/v1.json` | Does the regime say how far the day, or the next half hour, ranges? Do the first expiry's levels hold more often than plain strikes? Does price run less far past a level than past the price as far away on the other side? | each at its own minimum; it runs once and the saved result is never rewritten |
 | Start at a later half-hour (`gexpro/slot_study.py`, Tradier record on this PC) | `studies/level_reaction/slots_v1.json` (v2's rules, named by their hash) | The same question from 10:00 AM to 3:00 PM ET, with that half-hour's levels | a half-hour x level type has 20 counted touches; Benjamini-Hochberg q = 0.10 over every half-hour x level type tested |
 
 Intervals (`gexpro/uncertainty.py`): 95%, 10,000 whole-session resamples, expanded percentile (BCa when the
 bootstrap's bias is large), seed 20261118; the method's coverage is checked by `tools/stress/uncertainty_coverage.py`.
 An interval that includes 0 reads "no proven edge yet". The tab also shows how many sessions each study still needs
 at the current rate.
+
+**Second count.** `tools/verify_edge.py` (step edge of `tools/check.py` and of the math check) judges every real level and every
+random one again from the raw records with its own code, and checks each share against its counts, each interval and
+p-value against its own resamples (within five standard errors of the draws), and every group and half-hour. It does so
+first on 220 made-up sessions, because the record is still too short for most tables. It also stops when a session's saved bars and its
+plan's futures ratio belong to two contracts. The four tests that wait for their sessions are recounted on made-up ones by
+`tools/verify_registered.py`.
 
 **Each level's hit rate (Levels page, Levels near price).** Beside zero gamma and the walls, the levels-vs-random study's own first-touch counts for that market: "held r of n", where r is the
 rejects and n the counted touches (reject + break + stall, as v2 defines them). Both sites read the Alpha

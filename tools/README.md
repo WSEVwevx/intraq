@@ -25,7 +25,7 @@ number and both values. They read only.
 | `verify_agree.py` | that every page, paste and brief shows the same levels |
 | `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |
 | `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` | what its name says |
-| `verify_track.py`, `verify_alpha.py`, `verify_ledger.py`, `verify_registered.py` | the record: plans, grades, the joined Alpha Ledger, the half-hour ledger, the registered studies |
+| `verify_track.py`, `verify_alpha.py`, `verify_edge.py`, `verify_ledger.py`, `verify_registered.py` | the record: plans, grades, the joined Alpha Ledger, the Edge tests' tables, the half-hour ledger, the registered studies |
 | `verify_golden.py` | the golden case the engine's tests are held to |
 
 ## Now and then

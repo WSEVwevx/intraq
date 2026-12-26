@@ -280,9 +280,11 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
 def audit_slots(bad: list[str], folder: Path | None = None, sessions: list[dict] | None = None) -> list[str]:
     """L18 Backtesting at any half-hour (gexpro/slot_study.py): what a session's test from a half-hour reads (the
     levels, the price, the move, the range traded so far) is unchanged when every bar from that half-hour on is scaled
-    and every later ledger row is dropped; a ledger day that failed L13 is named."""
+    and every later ledger row is dropped; so are the prices that level_overshoot watches (gexpro/registered.py). A ledger day
+    that failed L13 is named."""
     import os as _os
     from gexpro import ledger, studies
+    from gexpro import registered as G
     from gexpro import reaction_lab as L
     from gexpro import slot_study as SL
     folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
@@ -296,18 +298,19 @@ def audit_slots(bad: list[str], folder: Path | None = None, sessions: list[dict]
         key = f"{s['market']}-TRADIER/{s['session']}"
         rows = ledger.read_rows(folder / f"{key}.jsonl")
         out += [f"L18 half-hour backtests read {key}, which failed: {b}" for b in bad if b.startswith("L13") and key in b]
-        for t in SL.slot_times(d):
+        watched = lambda x, r: G.lo_prices([[b[0], *(v / x["ratio"] for v in b[1:])] for b in x["bars"]], minute, r["calc"], x["em"] / x["ratio"])
+        for t in SL.slot_times(d, 30):
             minute = int((t - marketcal.rth_open_dt(d)).total_seconds() // 60)
             at = [r for r in rows if r.get("slot") and datetime.fromisoformat(r["slot"]) == t]
             full, _ = SL.slot_input(s, at[0] if at else None, minute)
             if full is None:
                 continue
-            n += 1
+            n, seen = n + 1, watched(s, at[0])
             cut_rows = [r for r in rows if r.get("slot") and datetime.fromisoformat(r["slot"]) <= t]
             cut = dict(s, bars=[b if b[0] < minute else [b[0], *(x * 1.37 for x in b[1:])] for b in s["bars"]])
             at = [r for r in cut_rows if datetime.fromisoformat(r["slot"]) == t]
             got, _ = SL.slot_input(cut, at[0] if at else None, minute)
-            same = got is not None and all(got[k] == full[k] for k in ("levels", "open", "em", "reached", "open_930"))
+            same = got is not None and all(got[k] == full[k] for k in ("levels", "open", "em", "reached", "open_930")) and watched(cut, at[0]) == seen
             if not same:
                 out.append(f"L18 {key} {SL.label(t)}: the test's inputs changed when later bars and rows changed")
     print(f"half-hour backtests: {n} session half-hour(s) read, {len(out)} with a violation")

@@ -12,6 +12,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   smile-saved  the same on the newest session's LSE trades as this PC saved them (no LSE call either)
   audit     live data, levels and the TradingView paste end to end, NQ and ES
   track     every track-record plan and grade re-derived; the backtest recounted from raw files
+  edge      the Edge tests' tables: every real and random level judged again from the raw records
   livevol   the LSE stream's newest saved day recounted
   tradier   the newest Tradier pass recounted (or the newest saved session replayed on today's code)
   quant     the Quant tab's panels from this PC's saved Quant files
@@ -54,6 +55,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Live data, levels and the TradingView paste", "audit"),
           ("Track record plans and grades", "track"),
           ("Alpha Ledger (the records as one)", "alpha"),
+          ("Edge tests' tables", "edge"),
           ("LSE live stream, newest day", "livevol"),
           ("Tradier pass", "tradier"),
           ("Expected move", "em"),
