@@ -84,7 +84,8 @@ Words the code uses:
 3. **Run what covers it.** `python tools/run_tests.py cockpit level_map` runs `tests/test_cockpit.py` and
    `tests/test_level_map.py`; without names it runs everything, side by side. `python -m pyflakes <files>` for Python.
 4. **Look at it** in a browser, if a page changed: NQ and ES; dark and light at 1920, 1366 and 900 px if the layout did.
-5. **Write it down.** A line in `CHANGELOG.md`, the row in `docs/MAP.md` for a new file, the document that describes it.
+5. **Write it down.** A line in `CHANGELOG.md` under the day's date, the row in `docs/MAP.md` for a new file, the
+   document that describes it.
 6. **Pull request.** GitHub runs the whole suite. The text says what was checked and what was not.
 7. **Merge.** `python tools/merge_deploy.py <number>` merges, waits for the tests on `main`, deploys the hosted copy and
    confirms the commit. Nobody pushes to `main` directly.

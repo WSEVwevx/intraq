@@ -28,7 +28,7 @@
 | [style.md](style.md) | the look: tokens, type, colour, wording |
 | [HOSTING.md](HOSTING.md) | the free copy on GitHub: set-up, how it keeps itself going |
 | [../tests/README.md](../tests/README.md), [../tools/README.md](../tools/README.md), [../studies/README.md](../studies/README.md) | the tests, the commands, the studies |
-| [../CHANGELOG.md](../CHANGELOG.md) | every change, by day |
+| [../CHANGELOG.md](../CHANGELOG.md) | what changed, by day |
 
 ## Decisions
 
