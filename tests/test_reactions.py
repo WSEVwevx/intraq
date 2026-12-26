@@ -1,5 +1,6 @@
 """Level reaction study: touch / outcome rules on synthetic days with known answers, and the random baseline."""
 import json
+import random
 import unittest
 import urllib.error
 from datetime import date, datetime
@@ -24,7 +25,52 @@ def walk(*legs, start=1000.0):
     return (out + [p] * 390)[:390]
 
 
+def read_on(r, level):
+    """The first touch by reading every bar in turn, written from the rule in docs/METHODOLOGY.md: what `react` must find by halving."""
+    up, tol = level * r["ratio"] > r["index_open"] * r["ratio"], R.TOUCH * r["em"] * r["ratio"]
+    for m, high, low, _ in r["bars"]:
+        if (high >= level * r["ratio"] - tol) if up else (low <= level * r["ratio"] + tol):
+            return m
+    return None
+
+
 class TestReact(unittest.TestCase):
+    def test_the_first_touch_is_the_one_reading_every_minute_finds(self):
+        rnd = random.Random(26)
+        found = 0
+        for _ in range(60):
+            p, path = 1000.0, []
+            for _ in range(390):
+                p += rnd.gauss(0, 3)
+                path.append(p)
+            r = dict(rec(path), ratio=rnd.choice([1.0, 1.0083, 0.9971]))
+            r["bars"] = [b for b in r["bars"] if rnd.random() > 0.05]                      # minutes without a bar
+            seen = R.scan(r)
+            edges = [rnd.choice(r["bars"])[k] / r["ratio"] for k in (1, 2)]                # a level exactly at a high and at a low
+            for level in [rnd.uniform(900, 1100) for _ in range(20)] + edges:
+                got = R.react(r, level)
+                self.assertEqual(R.react(r, level, seen), got)
+                if got is not None:
+                    self.assertEqual(got["minute"], read_on(r, level))
+                    found += got["touched"]
+        self.assertGreater(found, 300)
+
+    def test_random_strikes_near_that_days_own_levels_are_left_out(self):
+        """The nearest level on each side decides; written out in full here."""
+        rnd = random.Random(7)
+        recs = [rec(walk((60, 1000 + rnd.uniform(-90, 90)), (90, 1000 + rnd.uniform(-90, 90))), session=f"2026-11-{d:02d}") for d in range(2, 14)]
+        levels = {(r["session"], "NQ"): [(t, 1000 + rnd.uniform(-90, 90)) for t in ("CW", "PW", "AG", "C1", "P1")] for r in recs}
+        want = 0
+        for r in recs:
+            for _, p in levels[(r["session"], "NQ")]:
+                x = R.react(r, p)
+                want += bool(x and x["touched"])
+                for o in recs if x else []:
+                    q = round((o["index_open"] + x["dist"] * o["em"]) / R.GRID["NDX"]) * R.GRID["NDX"]
+                    if o is not r and all(abs(q - lp) > R.TOUCH * o["em"] for _, lp in levels[(o["session"], "NQ")]):
+                        want += bool((R.react(o, q) or {}).get("touched"))
+        self.assertEqual(len(R.observations(recs, levels)), want)
+
     def test_bounce_off_a_level_above(self):
         r = R.react(rec(walk((10, 1020), (20, 990))), 1020.0)        # up to 1020 at 09:40, then quickly back down
         self.assertEqual((r["side"], r["touched"], r["minute"]), (1, True, 10))

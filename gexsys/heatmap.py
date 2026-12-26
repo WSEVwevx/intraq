@@ -385,6 +385,7 @@ class HeatmapCache:
         self.ttl_s = ttl_s
         self._lock = threading.Lock()
         self._data: dict = {}
+        self._building: dict = {}         # the same key -> its lock: a second ask waits for the build under way, never repeats it
         self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
         self.get_hosted = get_hosted
         self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
@@ -425,6 +426,15 @@ class HeatmapCache:
         with self._lock:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:
+                return got[1]
+            building = self._building.setdefault(key, threading.Lock())
+        with building:
+            return self._make(worker, tf, key)
+
+    def _make(self, worker, tf: str, key: tuple) -> dict:
+        with self._lock:
+            got = self._data.get(key)
+            if got and time.time() - got[0] < self.ttl_s:      # made while this ask waited
                 return got[1]
         hc, herr = self.hosted(worker.cfg.market, tf)
         try:

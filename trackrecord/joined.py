@@ -199,9 +199,9 @@ class AlphaLedger:
             if not text:
                 continue
             rec, o = self._minutes(r), r.get("outcome") or {}
-            ratio, lv = (rec or r["plan"]).get("ratio"), []
+            ratio, lv, seen = (rec or r["plan"]).get("ratio"), [], reactions.scan(rec) if rec else None
             for name, p in day_levels(r["plan"], text):
-                x = reactions.react(rec, p) if rec else None
+                x = reactions.react(rec, p, seen) if rec else None
                 lv.append({"name": name, "index": p, "price": on_tick(p * ratio) if ratio else None,
                            "touch": None if not rec else {"at": "open"} if x is None else
                            {"at": x["minute"], "out": {str(h): v for h, v in x["out"].items()}}})
@@ -256,7 +256,7 @@ class AlphaLedger:
 
     def start(self) -> None:
         def loop():                                  # the records run their own loops
-            wait = 60
+            wait = 3
             while not self._stop.wait(wait):
                 self.warm()
                 wait = WARM_EVERY_S

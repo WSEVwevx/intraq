@@ -17,10 +17,11 @@ factor (prices) and reported in futures points.
 from __future__ import annotations
 
 import json
+import os
 import statistics
 from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Iterator, Optional
 
 from . import marketcal
 
@@ -79,13 +80,32 @@ def _light(s: dict) -> dict:
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
 
 
-def _read_light(f: Path) -> Optional[dict]:
-    st = f.stat()
-    key = (str(f), st.st_mtime_ns, st.st_size)
+def _read_light(f: os.DirEntry) -> dict:
+    st = f.stat()                                   # comes with the folder's listing: asking for each file took 0.2 s a look
+    key = (f.path, st.st_mtime_ns, st.st_size)
     hit = _LIGHT.get(key)
     if hit is None:
-        hit = _LIGHT[key] = _light(json.loads(f.read_text(encoding="utf-8")))
+        hit = _LIGHT[key] = _light(json.loads(Path(f.path).read_text(encoding="utf-8")))
     return hit
+
+
+def _entries(folder, want) -> list:
+    try:
+        with os.scandir(folder) as it:
+            return sorted(filter(want, it), key=lambda e: e.name)
+    except OSError:                                 # no such folder yet
+        return []
+
+
+def saved(folder: Path, first: str, last: Optional[str] = None) -> Iterator[dict]:
+    """The reduced form of every summary saved in the day folders first to last (YYYYMMDD), in the order they were saved.
+    One that cannot be read is left out."""
+    for day in _entries(folder, lambda e: len(e.name) == 8 and first <= e.name <= (last or "99999999") and e.is_dir()):
+        for f in _entries(day.path, lambda e: e.name.endswith(".json") and not e.name.endswith(".chain.json")):
+            try:
+                yield _read_light(f)
+            except (OSError, ValueError, KeyError):
+                continue
 
 
 def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = None) -> list:
@@ -93,20 +113,13 @@ def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = N
     Each is the reduced form above: what the session and reaction-stat readers use, nothing else. With `until`, the
     day folders after until's (UTC) day are not read (the caller still filters by asof)."""
     out = []
-    first = (since - timedelta(days=1)).strftime("%Y%m%d")
-    last = (until + timedelta(days=1)).strftime("%Y%m%d") if until else None
-    for day in sorted(folder.glob("????????")):
-        if not day.is_dir() or day.name < first or (last and day.name > last):
+    first, last = since - timedelta(days=1), until and until + timedelta(days=1)
+    for s in saved(folder, f"{first:%Y%m%d}", last and f"{last:%Y%m%d}"):
+        try:
+            if datetime.fromisoformat(s["asof"]) >= since and s.get("status") != "UNAVAILABLE":
+                out.append(s)
+        except ValueError:                          # a time that is none
             continue
-        for f in sorted(day.glob("*.json")):
-            if f.name.endswith(".chain.json"):
-                continue
-            try:
-                s = _read_light(f)
-                if datetime.fromisoformat(s["asof"]) >= since and s.get("status") != "UNAVAILABLE":
-                    out.append(s)
-            except (OSError, ValueError, KeyError):
-                continue
     if len(_LIGHT) > LIGHT_MAX:                     # pruned folders leave entries behind: start over (rare, cheap)
         _LIGHT.clear()
     out.sort(key=lambda s: s["asof"])

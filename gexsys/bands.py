@@ -48,6 +48,7 @@ except ImportError:                                    # the bands need numpy; t
     np = None
 
 from . import engine as eng, marketcal, pricing
+from .helper import here
 from .levels import RANK0_N, RANK0_WINDOW, ranked_levels
 from .models import OptionType
 
@@ -782,9 +783,19 @@ def ratio_range(snaps: Path, market: str, chain: str, asof: datetime, r0: Option
     return min([r0] + seen), max([r0] + seen), len(seen)
 
 
+def one_pass(root: Path, market: str, res, snap, cfg, summary: dict, resid: Optional[dict], inputs_by: Optional[datetime]) -> dict:
+    """The bands of one calculation, with the open interest pairs and the ETF ratios saved before it. (A pair's factors and a
+    file's session are kept by the process this runs in: the files never change.)"""
+    snaps = root / "snapshots"
+    return compute(res, snap, cfg, summary, market, resid=resid, inputs_by=inputs_by,
+                   oi_hist=oi_history(root / "occ_cache" / "raw", snaps, market, ROOTS[market], res.asof),
+                   ratio_range=ratio_range(snaps, market, snap.source, res.asof, snap.etf_ratio))
+
+
 class Runner:
-    def __init__(self, root: Path):
-        self.root = Path(root)
+    def __init__(self, root: Path, call=here):
+        """call: where a pass is computed, `here` or a helper process's `call` (gexsys/helper.py)."""
+        self.root, self.call = Path(root), call
         self.done: dict = {}                     # key -> (asof done, monotonic time)
 
     def start(self) -> None:
@@ -814,10 +825,6 @@ class Runner:
                 continue
             self.done[key] = (asof, time.monotonic())
             self.run(key, inp)
-
-    def oi_hist(self, market: str, asof: datetime) -> dict:
-        """The pairs as of this pass (each file's session and each pair's factors are kept: the files never change)."""
-        return oi_history(self.root / "occ_cache" / "raw", self.root / "snapshots", market, ROOTS[market], asof)
 
     def resid_path(self, market: str) -> Path:
         return self.root / "bands" / f"resid-{market}.json"       # Tradier-derived: this PC only
@@ -865,9 +872,8 @@ class Runner:
                 by = residuals(res, occ["res"], sigma)
                 if by:
                     self.save_resid(market, day.isoformat(), by)
-        out = compute(res, snap, cfg, summary, market, oi_hist=self.oi_hist(market, res.asof),
-                      ratio_range=ratio_range(self.root / "snapshots", market, chain, res.asof, snap.etf_ratio),
-                      resid=None if chain == "tradier" else self.load_resid(market), inputs_by=inp.get("inputs_by"))
+        out = self.call("gexsys.bands:one_pass", self.root, market, res, snap, cfg, summary,
+                        None if chain == "tradier" else self.load_resid(market), inp.get("inputs_by"))
         with _LOCK:
             _OUT[key] = out
         self.append_log(market, chain, out)

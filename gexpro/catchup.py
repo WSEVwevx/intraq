@@ -30,7 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import marketcal
+from gexsys import marketcal, session
 from gexsys.session import plan_window
 
 log = logging.getLogger("gexpro.catchup")
@@ -149,16 +149,12 @@ def has_morning(store_root: Path, market: str, d: date) -> bool:
     weekend test found Tuesday planned from Monday's 08:00 snapshot that way.)"""
     lo, opens = plan_window(d)
     for folder in store_root.glob(f"{market}-OCC*"):
-        for day in {lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}:
-            for f in (folder / day.strftime("%Y%m%d")).glob("*.json"):
-                if f.name.endswith(".chain.json"):
-                    continue
-                try:
-                    t = datetime.fromisoformat(json.loads(f.read_text(encoding="utf-8"))["asof"])
-                except (OSError, ValueError, KeyError):
-                    continue
-                if lo <= t < opens:
+        for s in session.saved(folder, f"{lo.astimezone(timezone.utc):%Y%m%d}", f"{opens.astimezone(timezone.utc):%Y%m%d}"):
+            try:
+                if lo <= datetime.fromisoformat(s["asof"]) < opens:
                     return True
+            except ValueError:
+                continue
     return False
 
 

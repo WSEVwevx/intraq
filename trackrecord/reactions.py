@@ -33,7 +33,9 @@ import json
 import math
 import urllib.error
 import urllib.request
+from bisect import bisect_left
 from datetime import date, datetime, time, timedelta
+from itertools import accumulate
 from pathlib import Path
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
@@ -200,9 +202,16 @@ def missing(rec: dict) -> int:
 
 
 # ---------------------------------------------------------------------------- one level, one session
-def react(rec: dict, level_idx: float) -> Optional[dict]:
+def scan(rec: dict) -> tuple:
+    """What `react` looks up, made once for a session's many levels: the highest high and the lowest low (as its negative) so
+    far, minute by minute, and each minute's close. The first bar at a price is then found by halving, not by reading on."""
+    bars = rec["bars"]
+    return list(accumulate((b[1] for b in bars), max)), list(accumulate((-b[2] for b in bars), max)), {b[0]: b[3] for b in bars}
+
+
+def react(rec: dict, level_idx: float, seen: Optional[tuple] = None) -> Optional[dict]:
     """The first touch of one level (index points) in one session: {"side", "dist", "touched", out per horizon}.
-    None when the level sits at the open (no side to come from)."""
+    None when the level sits at the open (no side to come from). seen: the session's `scan`."""
     r, em = rec["ratio"], rec["em"] * rec["ratio"]
     L, o = level_idx * r, rec["index_open"] * r
     tol = TOUCH * em
@@ -210,13 +219,13 @@ def react(rec: dict, level_idx: float) -> Optional[dict]:
         return None
     side = 1 if L > o else -1                     # +1: tested from below (resistance), -1: from above (support)
     bars = rec["bars"]
-    hit = next((i for i, (m, h, lo, c) in enumerate(bars) if (h >= L - tol if side > 0 else lo <= L + tol)), None)
-    res = {"side": side, "dist": round((L - o) / em, 4), "touched": hit is not None, "minute": None, "out": {}}
-    if hit is None:
+    highs, lows, at = seen or scan(rec)
+    hit = bisect_left(highs, L - tol) if side > 0 else bisect_left(lows, -(L + tol))      # the first high >= L - tol, or low <= L + tol
+    res = {"side": side, "dist": round((L - o) / em, 4), "touched": hit < len(bars), "minute": None, "out": {}}
+    if hit == len(bars):
         return res
     t0 = bars[hit][0]
     res["minute"] = t0
-    at = {m: c for m, h, lo, c in bars}
     for hz in HORIZONS:
         if t0 + hz >= rec.get("close_min", 390):
             continue                                # would run past the close (16:00, or 13:00 on early closes)
@@ -239,12 +248,14 @@ def observations(records: Iterable[dict], levels: dict) -> list[dict]:
     """Every real and random-strike touch: {"day", "type", "real", "out": {h: result}}.
     records: minutes records; levels: {(session, market): [(type, index price)]}."""
     recs = [r for r in records if levels.get((r["session"], r["market"]))]
+    seen = {id(r): scan(r) for r in recs}
+    prices = {id(r): sorted(p for _, p in levels[(r["session"], r["market"])]) for r in recs}
     obs = []
     for rec in recs:
         key = (rec["session"], rec["market"])
         mine = levels[key]
         for typ, p in mine:
-            x = react(rec, p)
+            x = react(rec, p, seen[id(rec)])
             if x and x["touched"]:
                 obs.append({"day": rec["session"], "type": typ, "real": True, "out": x["out"]})
             if not x:
@@ -255,9 +266,10 @@ def observations(records: Iterable[dict], levels: dict) -> list[dict]:
                 grid = GRID.get(other.get("underlying") or "", 5.0)
                 q = _strike(other["index_open"] + x["dist"] * other["em"], grid)
                 tol = TOUCH * other["em"]
-                if any(abs(q - lp) <= tol for _, lp in levels[(other["session"], other["market"])]):
+                near, i = prices[id(other)], bisect_left(prices[id(other)], q)
+                if any(abs(q - lp) <= tol for lp in near[max(0, i - 1):i + 1]):      # the nearest on each side
                     continue                        # that day's real level: not a random strike
-                y = react(other, q)
+                y = react(other, q, seen[id(other)])
                 if y and y["touched"]:
                     obs.append({"day": other["session"], "type": typ, "real": False, "out": y["out"]})
     return obs

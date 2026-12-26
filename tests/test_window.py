@@ -4,6 +4,7 @@ No browser, no real port beyond an ephemeral one on 127.0.0.1, no network."""
 import json
 import socket
 import struct
+import sys
 import tempfile
 import threading
 import time
@@ -158,6 +159,7 @@ class Start(unittest.TestCase):
                               "stop": lambda self: None, "sources": lambda self: []})()
 
     def run_app(self, components, fails=False):
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
         httpd, out = server.bind("127.0.0.1", 0), {}
 
         def run():
@@ -183,6 +185,12 @@ class Start(unittest.TestCase):
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+    def test_answers_get_their_turn_beside_a_computing_pass(self):
+        self.run_app([self.part("gex", "/api/all")])
+        self.assertAlmostEqual(sys.getswitchinterval(), server.TURN_S)
+        with mock.patch.object(server, "ctypes", object()):           # not Windows: the clock step is left alone
+            server.short_turns()
 
     def test_the_first_screen_answers_while_a_slow_part_still_starts(self):
         gate, order = threading.Event(), []

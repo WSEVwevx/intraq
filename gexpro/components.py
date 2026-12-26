@@ -23,6 +23,7 @@ from briefings.component import BriefingsComponent
 from feeds.component import FeedsComponent
 from gexsys import marketcal, publish
 from gexsys.component import GexComponent
+from gexsys.helper import once
 from trackrecord.component import TrackRecordComponent
 from trackrecord.joined import AlphaLedger
 from trackrecord.occ_series import OccMirror, OccPublicRecord
@@ -89,7 +90,7 @@ def default_components(gex_configs) -> list:
                                  stopped={"after": "2026-11-20",          # its newest graded session
                                           "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"}).use_reach()
     arc = ArchiveComponent()
-    st = StudiesComponent(tradier=tradier_series_on())
+    st = StudiesComponent(tradier=tradier_series_on(), call=once)
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
                               session_close=track.session_close)] if smile_series_on() else []
     # the OCC estimate the site shows since 19 Nov: its own record, written on GitHub by the hosted build (the owner,
@@ -262,7 +263,7 @@ def quant_component(gex, state=None, ledger=None) -> QuantComponent:
             made["p"] = tradier.TradierProvider(raw=tradier_raw.RawStore(base / "tradier_raw"))
         return made["p"]
     return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider, move_dir=tradier_dir(),
-                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state, ledger=ledger)
+                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state, ledger=ledger, call=once)
 
 
 PROOF_URL = "https://github.com/WSEVwevx/intraq/commits/track-record"   # every plan and grade, committed as it happens

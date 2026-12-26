@@ -41,9 +41,10 @@ import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
+from gexsys.helper import here
 from gexsys.quant import strategies as Q
 from trackrecord import joined
 from trackrecord.tradier_series import rebuilt
@@ -466,7 +467,8 @@ def _current(f: Path, series: str) -> dict:
 class StudiesComponent:
     name = "studies"
 
-    def __init__(self, state: Optional[Path] = None, tradier: bool = False) -> None:
+    def __init__(self, state: Optional[Path] = None, tradier: bool = False, call: Callable = here) -> None:
+        self.call = call                               # where the studies are worked out (8 s): here, or in another process
         self.state = state or Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "gexsys"
         # with this PC's Tradier plans (components.tradier_series_on), or the public records only
         self.series = "joined" if tradier else "joined-public"
@@ -497,7 +499,7 @@ class StudiesComponent:
         """Bring the saved result up to date, so a page finds it ready. Returns the series checked."""
         done = []
         try:
-            current(self.state, self.series)
+            self.call("gexpro.studies:current", self.state, self.series)
             done.append(self.series)
         except Exception:                              # noqa: BLE001 - current() keeps the last good result; retried
             log.exception("studies warm-up failed (%s)", self.series)

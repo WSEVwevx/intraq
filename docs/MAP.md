@@ -24,6 +24,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
 | `gexsys/basis.py` | index -> futures: the contract the levels are in (NQ1!'s, `marketcal.chart_contract`: the next one from the roll date), its measured basis on Yahoo's bars of that contract (NQH27.CME / ^NDX; NQ=F only when it matches), else its carry model; the overnight futures-implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
+| `gexsys/helper.py` | long calculations (the level bands, the edge tests, the pin counts) in a second, low-priority Python process, so they never hold up a page or a levels pass; same numbers, and done in the app's own process when it cannot run |
 | `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`) `/api/hedging` (the News page's hedging dates, from `marketcal`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `hedging.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |

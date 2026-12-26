@@ -1,6 +1,7 @@
 """The local website (http://127.0.0.1:8765): the dashboard page plus every component's endpoints."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import logging
@@ -275,6 +276,7 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
 # must not miss, and with a slow network at sign-in that took minutes in which nothing opened at all.
 START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "page_errors")
 READY_WAIT_S = 20.0                    # an address waits this long for its component, then says so
+TURN_S = 0.001                         # how long one thread computes before another gets its turn
 NOT_YET = b'{"why": "INTRAQ has just started and this part is not ready yet"}'
 
 
@@ -290,11 +292,23 @@ def bind(host: str = "127.0.0.1", port: int = 8765) -> ExclusiveHTTPServer:
         raise SystemExit(3)
 
 
+def short_turns() -> None:
+    """An answer waits for its turn at every file it opens while a pass computes. Python's turns are 5 ms, but Windows wakes the
+    one that waits only at a step of its clock, every 15.6 ms: 20 files took 2 s beside a computing thread. With turns of 1 ms
+    and a clock step of 1 ms, for this program alone, 0.16 s; the computing gives up a fifth of its speed meanwhile."""
+    sys.setswitchinterval(TURN_S)
+    try:
+        ctypes.windll.winmm.timeBeginPeriod(1)
+    except (AttributeError, OSError):               # not Windows
+        pass
+
+
 def serve(components, httpd: ExclusiveHTTPServer, window: bool = False) -> None:
     beats = Beats()
     host, port = httpd.server_address[:2]
     from feeds import hostswitch
     hostswitch.install()                            # GEX_OFF_HOSTS covers every fetch, not only the ones that check
+    short_turns()
     up = {id(c): threading.Event() for c in components}
     of = {path: up[id(c)] for c in components for path in (*c.routes(), *(c.actions() if hasattr(c, "actions") else ()))}
     httpd.RequestHandlerClass = make_handler(components, beats, lambda path: path not in of or of[path].wait(READY_WAIT_S))

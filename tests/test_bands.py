@@ -434,6 +434,26 @@ class Api(unittest.TestCase):
         self.assertNotIn("bands", w.result)                       # the saved result is never touched
 
 @NEEDS_NP
+class Apart(unittest.TestCase):
+    def test_a_pass_in_its_own_process_gives_the_same_bands(self):
+        from gexsys.helper import Helper
+        snap, cfg, res, sm = calc(n_strikes=12, dtes=(0, 7), forward=True)
+        h = Helper()
+        self.addCleanup(h.close)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(B, "_INPUTS", {}), mock.patch.object(B, "_OUT", {}):
+            got = []
+            for call in (B.here, h.call):
+                B.offer("ES", res, snap, cfg, sm)
+                r = B.Runner(Path(td), call)
+                r.tick()
+                got.append(B.latest("ES", snap.source))
+        self.assertEqual(got[0]["status"], "ok")
+        for g in got:
+            g.pop("seconds"), g.pop("inputs_by")                  # each pass's own clock
+        self.assertEqual(json.dumps(got[1]), json.dumps(got[0]))  # to the last digit
+
+
+@NEEDS_NP
 class LogAndStudies(unittest.TestCase):
     def test_each_pass_is_appended_and_counted_before_the_open(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))

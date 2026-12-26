@@ -190,7 +190,7 @@ class GexComponent:
         """A refresh is running (it may be writing a snapshot): the window's idle stop waits for it."""
         return any(getattr(w, "stepping", False) for w in self.workers.values())
 
-    HEAT_FIRST_S, HEAT_EVERY_S = 15, 1800      # owner, 3 Dec 2026: Data health green on open, not after minutes
+    HEAT_FIRST_S, HEAT_EVERY_S = 5, 1800       # owner, 3 Dec 2026: Data health green on open, not after minutes
 
     def start(self) -> None:
         if not self.workers:
@@ -207,8 +207,9 @@ class GexComponent:
         store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
         if store is not None and not _BANDS_STARTED:      # the level bands' background pass (gexsys/bands.py)
             from . import bands
+            from .helper import Helper
             globals()["_BANDS_STARTED"] = True
-            bands.Runner(store.root.parent).start()
+            bands.Runner(store.root.parent, Helper().call).start()
         # the Heatmap's sources (futures candles, the hosted copy) are fetched when the page opens; keep their Data
         # health rows current without it, as the hosted build does every run: 2 minutes after start, then every 30
         self._heat_stop = threading.Event()
@@ -235,6 +236,7 @@ class GexComponent:
                     checked.add(w.key)
                     try:
                         self.heat.get(w, "5m")
+                        self._bias_history({"key": [w.key]})      # reads the day's saved levels once: the Bias page's first look had to
                     except Exception:                     # noqa: BLE001 - the row shows the failure
                         log.exception("heatmap refresh %s failed", w.key)
             done = checked >= {w.key for w in primary(self.workers.values())}
