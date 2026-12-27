@@ -66,7 +66,7 @@ function places(x, text){                           // [[address, how many, [[pl
   }).filter(([, n]) => n);
 }
 const shownOn = p => viewsOf().filter(v => v.row.what.includes("`" + p.split("?")[0])).map(nameOf).join(", ");
-const madeBy = p => (S.files.map.find(r => /\.py`/.test(r.where) && r.what.includes("`" + p.split("?")[0] + "`")) || {where: ""}).where.replace(/`/g, "");
+const madeBy = p => ((S.run || {}).made || {})[p.split("?")[0]] || (S.files.map.find(r => /\.py`/.test(r.where) && r.what.includes("`" + p.split("?")[0] + "`")) || {where: ""}).where.replace(/`/g, "");
 const askNumber = (text, found) => () => `INTRAQ shows me ${text}. Tell me in plain words what this number is, work it out again from the raw data behind it with code of your own, and say whether it is right. If it is wrong, find the cause and fix it.\n\n`
   + `It stands in these answers now:\n` + found.map(([p, , l]) => `${p} (shown on ${shownOn(p) || "no page by itself"}; made by ${madeBy(p) || "see docs/MAP.md"})\n` + l.slice(0, 6).map(([at, v, more]) => `  ${at} = ${String(v).slice(0, 120)}${more ? `, and ${more} more like it` : ""}`).join("\n")).join("\n");
 
@@ -88,7 +88,7 @@ async function search(text){
     if(run !== searches) return;
     const found = places(x, text), n = found.reduce((a, [, k]) => a + k, 0);
     html = (n ? `<h2>${esc(text)} stands in ${count(n, "place")} of ${count(found.length, "answer")}</h2><p class="d-note">Read ${clock(answers.at, true)}. A page rounds, so every value that reads the same is here.</p><p>${asker("number", askNumber(text, found), "Ask Claude whether it is right")}</p>`
-      + found.map(([p, , l]) => `<h3><code>${esc(p)}</code> <small>${[shownOn(p) && `shown on ${shownOn(p)}`, madeBy(p) && `made by <code>${esc(madeBy(p))}</code>`].filter(Boolean).join(", ")}</small></h3><div class="rows found num">${many(p, l, ([at, v, more]) => `<div><code>${esc(at)}</code><span>${esc(String(v).slice(0, 200))}${more ? ` <small>and ${num(more)} more like it</small>` : ""}</span></div>`, 5)}</div>`).join("")
+      + found.map(([p, , l]) => `<h3><a href="#answers=${esc(encodeURIComponent(p))}"><code>${esc(p)}</code></a> <small>${[shownOn(p) && `shown on ${shownOn(p)}`, madeBy(p) && `made by <code>${esc(madeBy(p))}</code>`].filter(Boolean).join(", ")}</small></h3><div class="rows found num">${many(p, l, ([at, v, more]) => `<div><code>${esc(at)}</code><span>${esc(String(v).slice(0, 200))}${more ? ` <small>and ${num(more)} more like it</small>` : ""}</span></div>`, 5)}</div>`).join("")
       : `<p>No answer of the app has ${esc(text)} now. A number that only the page works out, or one that has changed since, is not found this way.</p>`) + html;
   }
   if(S.files.map && !x && words.length > 1) html = `<p class="d-ask" style="margin:0 0 var(--sp-5)!important">${asker("words", () => askWords(text, words), "Ask Claude for this")} <span class="saved">Copies your words with the files, tests and last changes they belong to.</span></p>` + html;

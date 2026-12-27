@@ -24,11 +24,12 @@ def piece(start, end="\n}"):
     return start + JS.split(start, 1)[1].split(end, 1)[0] + end
 
 
-SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
+SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels(")]
+                + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
-                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
+                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckEvery", "const ckSide", "function ckLevels(")]])
 
 
 def run(expr):
@@ -46,8 +47,8 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
         self.assertEqual(got, {"C1": {"broke": 24}})                # 6 points of basis drift: the same level
 
     def test_the_page_tests_the_open_levels(self):
-        self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv), k.sigma)", CK)
-        self.assertIn("ckLadder(ckLevels(k.lv), k.price, k.sigma, kept)", CK)
+        self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv, k.flip), k.sigma)", CK)
+        self.assertIn("ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma, kept)", CK)
         self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
 
 
@@ -75,7 +76,7 @@ class LivePrice(unittest.TestCase):
     def test_estimated_candles_follow_the_last_real_one(self):
         # the free candles end about 10 minutes ago; on 24 Dec 2026 they had stopped at 11:58 PM ET
         src = piece("const ckEst = ", "); };") + "\n" + piece("function ckHole(") + """
-            let market = "NQ", ckReplay = null, old = "old"; const overAge = () => old, tmET = t => String(t / 1000), esc = x => x;
+            let market = "NQ", old = "old"; const overAge = () => old, tmET = t => String(t / 1000), esc = x => x;
             const h = {_key: "NQ", candles: [[0, 1, 2, 0, 1], [60, 1, 2, 0, 1]]}, est = [60, 120, 180].map(t => [t, 5, 6, 4, 5]);"""
         have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
@@ -319,11 +320,44 @@ class RoomToTheNextLevel(unittest.TestCase):
         self.assertNotIn("ck-ring", JS)
         self.assertIn('${m.t ? ` · ${tmET(m.t)}` : ""}', JS)                                        # the map's price says when it is from
 
+    def test_the_next_level_is_looked_up_among_all_of_them(self):
+        """26 Dec 2026: "NEXT LEVEL ABOVE CW, then none" with C3, C6 and C4 between the price and the call wall: the tiles knew C1, C2, P1
+        and P2 alone. They read the Levels page's own list now; a past time has only the levels that were saved for it."""
+        r = lambda *xs: [{"price": p, "value": 1} for p in xs]
+        k = {"lv": {"CW": 1300, "C1": 1000, "C2": 1040, "ZG": 900, "flip": 950, "Ab1": 1000, "P1": 940, "P2": 980, "PW": 930}, "flip": "Flip",
+             "M": {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150, 1200), "put": r(940, 980, 1090), "abs": r(1000, 1040, 1175)}}}}}
+        got = run(f"(k => [null, 5].map(at => {{ ckReplay = at; const L = ckLadder(ckEvery(k), 1100, 100); const n = r => [r.p, r.names]; "
+                  f"return [L.filter(x => x.pts > 0).reverse().map(n), L.filter(x => x.pts < 0).map(n)]; }}))({json.dumps(k)})")
+        up, down = got[0]
+        self.assertEqual(up, [[1150, ["C3"]], [1175, ["Ab3"]], [1200, ["C4"]], [1300, ["CW"]]])
+        self.assertEqual(down[:3], [[1090, ["P3"]], [1040, ["C2"]], [1000, ["C1", "Ab1"]]])      # Ab2 stands where C2 does: no second name
+        self.assertEqual(got[1][0], [[1300, ["CW"]]])
+        self.assertIn("const rows = ckLadder(ckEvery(k), price, k.sigma)", CK)                    # and the pointer's nearest level
+
+    def test_the_timeline_says_whose_session_it_is(self):
+        """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
+        js = chr(10).join(["const ET = {timeZone: 'America/New_York'}, chgPair = () => '', whyShort = () => '', flipName = () => '0DTE flip', CK_TALL = {};",
+                           "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false;",
+                           piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
+const from = Date.parse("2026-12-24T14:30:00Z") / 1000, to = from + 12600, bars = [...Array(210).keys()].map(i => [from + i * 60, 100, 101 + i % 7, 99, 100]);
+const day = {bars, open: [["C1", 100]], close: "2026-12-24T18:00:00Z", moves: [], name: "Thu, Dec 24"}, line = [[from + 60, 0.5], [from + 120, 0.6]];
+const say = d => ckRibbon(from, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, {...day, ...d});
+console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger, Past levels"}), say({}),
+  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day)]));"""])
+        over, live, some = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertRegex(some, "1 high-impact release · 2 zero-gamma crossings · no first touch or level move<")
+        self.assertIn("<b>Thu, Dec 24</b>", over)
+        self.assertIn("listed for the current session only", over)
+        self.assertIn("first touches: Alpha Ledger, Past levels", over)
+        self.assertNotRegex(over, "no [^<]*(first touch|level move)")
+        self.assertIn("no high-impact release, first touch, zero-gamma crossing or level move<", live)                # counted, and none
+        self.assertNotIn("current session only", live)
+
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
         self.assertIn('a ? "then none" : "&nbsp;"}</span></div>`; };', JS)      # one level on that side: its price stood lower than the other side's
         self.assertIn("\n  ckRoomFill();\n", CK)
-        self.assertLess(CK.index("const every = rows;"), CK.index('if(ckMode === "focus" && k.price != null) rows'))   # all levels, not focus's three
+        self.assertIn("const every = ckLadder(ckEvery(k), k.price, k.sigma);", CK)   # every level, not the ladder's nine or focus's three
         for gone in ("ckLineSvg", "function ckStrip("):
             self.assertNotIn(gone, JS)
 

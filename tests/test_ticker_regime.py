@@ -17,4 +17,5 @@ class TickerRegime(unittest.TestCase):
 
     def test_flip_means_only_the_0dte_flip(self):
         self.assertNotIn('INDETERMINATE: "FLIP"', JS)
-        self.assertIn('["FLIP", "0DTE flip", (s, lv) => lv.flip]', JS)
+        self.assertIn('["FLIP", "", (s, lv) => lv.flip]', JS)
+        self.assertIn('name = nm || flipName(Date.now(), (s.extras || {}).nearest) + ", first expiry"', JS)      # "0DTE" only on its own day

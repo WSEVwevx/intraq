@@ -44,6 +44,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from gexpro.health import when_et
 from gexsys import atomic, marketcal
 
 log = logging.getLogger("gexpro.mathcheck")
@@ -269,9 +270,11 @@ class MathCheckComponent:
         skipped = [c["step"] for c in checks if c["verdict"] == "skipped"]
         clean = next((h["finished"] for h in reversed(self.history)
                       if not any(v in ("differences", "did not finish") for v in h.get("verdicts", {}).values())), None)
+        match, new = sum(c["verdict"] == "all match" for c in checks), len(CHECKS) - len(checks)      # a recount written after the last run
         detail = (f"{len(CHECKS)} independent recounts (tools/check.py), run after every cash close and on request; "
-                  + (f"last run {self.state['finished'][:16].replace('T', ' ')} UTC, {self.state['seconds']} s, "
-                     f"{sum(c['verdict'] == 'all match' for c in checks)} all match"
+                  + (f"last run {when_et(self.state['finished'])}, {self.state['seconds']} s, "
+                     + (f"all {match} match" if match == len(checks) else f"{match} of {len(checks)} match")
+                     + (f", {new} added since" if new > 0 else "")
                      + (f", skipped (not passed): {', '.join(skipped)}" if skipped else "") if checks else "not run yet"))
         return [{"name": "Math check (independent recounts)", "provider": "this PC: tools/check.py --local",
                  "pages": [], "last_ok": clean, "fresh_h": FRESH_H, "detail": detail,

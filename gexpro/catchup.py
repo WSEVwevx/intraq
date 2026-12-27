@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from gexpro.health import when_et
 from gexsys import marketcal, session
 from gexsys.session import plan_window
 
@@ -275,7 +276,7 @@ class CatchUpComponent:
         st = self.state
         last = st["built"][-1] if st["built"] else None
         week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
-        detail = [f"last morning rebuilt: {last['session']} {last['market']} (built {last['built_at'][:16]} UTC)"
+        detail = [f"last morning rebuilt: {last['session']} {last['market']} (built {when_et(last['built_at'])})"
                   if last else "no morning rebuilt yet"]
         detail += missed_lines({k: v for k, v in st["missed"].items() if k[:10] >= week_ago})
         detail.append(f"LSE calls for rebuilds: {st['lse_calls']}")

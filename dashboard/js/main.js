@@ -30,8 +30,10 @@ async function load(){
     // hosted: the site rebuilds every few minutes, so check its build stamp (a few bytes) before the full data file
     const st = STATIC ? await fetchFresh("data/stamp.txt").then(r => r.ok ? r.text() : null).catch(() => null) : null;
     if(!st || st !== stamp || !data){
+      const first = !data;
       data = await okJson(await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : fetchFresh(API.all)));
       stamp = st;
+      if(first) renderTape();                          // drawn before the calendar came, it could not know that the futures are shut
     }
     if(data.calendar && data.calendar.sessions) store.set("gex.cal", JSON.stringify({sessions: data.calendar.sessions}));   // the next visit orders Levels by it
     if(pcp) await pcp;

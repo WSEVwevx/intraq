@@ -7,6 +7,43 @@ pull request on GitHub (WSEVwevx/intraq).
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 27 Dec 2026
+
+#### Added
+- Settings, Look: a fifth look, Rose, made in the developer dashboard. Navy and lilac, blue-violet for calls, pink for puts, Trebuchet numbers, small
+  letters set close together. It has a light side too, and the help and the lessons say pink there where the other looks say orange. (#422)
+- Developer dashboard, Answers: every address of the app with its time, its size and the file that answers it. Pick one and its answer opens as a tree;
+  sift it by any words, ask again or watch it, and every value that changed stands there, old beside new. (#422)
+- Developer dashboard, Code: a file's tests, or all of them, run with a click and say how they went. Never around a session, one run at a time. (#422)
+- Developer dashboard: keys for everything. `g` and a letter opens a tab, `[` and `]` the one beside it, `r` asks again, `?` shows them all. (#422)
+
+#### Changed
+- The levels read each option quote more exactly (on this PC, where the quotes are). Every strike has one volatility for its call and its put, from the
+  option that is out of the money, whose price is all time value; before, each had its own and the two disagreed. Far strikes quoted in pennies follow the
+  line through their neighbours instead of changing with every tick, which was most of what moved zero gamma from one minute to the next. QQQ and SPY
+  options are priced with the interest and the dividend their own calls and puts show for each expiry, not with fixed numbers that missed the quarterly
+  dividend. At night and before the open the options go with the price they were last quoted at, not with the official close. From 7:30 AM ET NQ's
+  nearest expiries follow QQQ's morning quotes: NDX options do not trade before the open, and the evening's volatility is far too low for what is left
+  of the day by then. That was in NQ's morning levels, and in the move left today. The level bands draw their
+  prices and their open interest the same way: a contract's open interest changes as one real contract like it did, not as its whole group. What a level
+  means is the same. The estimate from public open interest, on the hosted site and as the backup here, is not touched. The recounts by separate code
+  were written anew from the methodology. The band study starts again with these bands, before its first counted session. (#421)
+- Which expirations count is settled once for a session, from the evening before. Until now the monthly options that settle at the open, the largest block
+  of open interest, came in at the opening bell itself, on a Tuesday 45 days before they end, and the levels jumped off the plan made minutes earlier. The
+  next such morning would have been 5 Jan 2027. (#421)
+- Levels, More numbers: what modeled dealers trade if the price falls 1% and if it rises 1%, each over the whole move, and what time passing alone has them
+  trade until the close. The two tiles before took the pace of the moment for a whole 1% and a whole day, and could name the wrong side. (#421)
+- A little more room in every look but Rose: 4 px more between the cards, inside them, and in the rows of tables and ladders. The Cockpit's first screen
+  still ends with its chart, and a low window keeps the closer room it had there. (#422)
+
+#### Fixed
+- Every page was looked through on a day without a session, and what was wrong or badly put is right again. The Cockpit looks for the next level among all
+  of them, C3 to C7 and P3 to P7 too: it said "none" with three in between. Its timeline names its session and no longer says 0 of what nobody counted.
+  The Live table names the biggest strike, not the middle of its row. A quote from before the market shut says there is no change to show, not 0.00%. Day
+  marks on the charts stand at midnight New York time. "0DTE" and "today" are gone on a day without an expiry or a session. A new level that holds less
+  gamma than the old one says why it leads. Walls outside the heatmap's prices are named at its edge. Dates read "Mon Dec 28", and names, headlines and the
+  chart's hover box are no longer cut off or covered. (#422)
+
 ### 26 Dec 2026
 
 #### Added
@@ -45,21 +82,6 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 
 #### Changed
-- The levels read each option quote more exactly (on this PC, where the quotes are). Every strike has one volatility for its call and its put, from the
-  option that is out of the money, whose price is all time value; before, each had its own and the two disagreed. Far strikes quoted in pennies follow the
-  line through their neighbours instead of changing with every tick, which was most of what moved zero gamma from one minute to the next. QQQ and SPY
-  options are priced with the interest and the dividend their own calls and puts show for each expiry, not with fixed numbers that missed the quarterly
-  dividend. At night and before the open the options go with the price they were last quoted at, not with the official close. From 7:30 AM ET NQ's
-  nearest expiries follow QQQ's morning quotes: NDX options do not trade before the open, and the evening's volatility is far too low for what is left
-  of the day by then. That was in NQ's morning levels, and in the move left today. The level bands draw their
-  prices and their open interest the same way: a contract's open interest changes as one real contract like it did, not as its whole group. What a level
-  means is the same. The estimate from public open interest, on the hosted site and as the backup here, is not touched. The recounts by separate code
-  were written anew from the methodology. The band study starts again with these bands, before its first counted session. (#421)
-- Which expirations count is settled once for a session, from the evening before. Until now the monthly options that settle at the open, the largest block
-  of open interest, came in at the opening bell itself, on a Tuesday 45 days before they end, and the levels jumped off the plan made minutes earlier. The
-  next such morning would have been 5 Jan 2027. (#421)
-- Levels, More numbers: what modeled dealers trade if the price falls 1% and if it rises 1%, each over the whole move, and what time passing alone has them
-  trade until the close. The two tiles before took the pace of the moment for a whole 1% and a whole day, and could name the wrong side. (#421)
 - METHODOLOGY and LIMITATIONS, checked line by line against the code. What had gone stale is right again: how a wall is held and what that does to "why a
   level moved", the Bias's special cases, how the regime names a side, which plans' expected moves cover the same hours, which test reads which futures
   ratio, what happens on a morning this PC missed. The limits now also list what the levels leave out: options on the futures themselves, other products,

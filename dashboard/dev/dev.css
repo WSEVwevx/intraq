@@ -16,7 +16,7 @@
 .dev button,.d-head a{font:inherit;color:var(--ink2);background:var(--panel2);border:0;border-radius:var(--r-2);padding:6px var(--sp-3);text-decoration:none;white-space:nowrap}
 .dev button:hover,.d-head a:hover{background:var(--raise);color:var(--ink)}
 .d-tabs{display:flex;gap:var(--sp-6);position:sticky;top:0;z-index:5;background:var(--page);box-shadow:0 1px 0 var(--line2)}
-.dev .d-tabs button{background:none;border-radius:0;padding:var(--sp-3) 0;font:400 var(--fs-xl) var(--num);color:var(--ink3);box-shadow:inset 0 -3px 0 transparent}
+.dev .d-tabs button{position:relative;background:none;border-radius:0;padding:var(--sp-3) 0;font:400 var(--fs-xl) var(--num);color:var(--ink3);box-shadow:inset 0 -3px 0 transparent}
 .dev .d-tabs button:hover{color:var(--ink)}
 .dev .d-tabs [aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
 .d-tabs sup{font:600 var(--fs-xs) var(--sans);color:var(--ink3);margin-left:4px;vertical-align:6px;line-height:0}
@@ -117,7 +117,7 @@
 .found.num>div{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .dev #hits h2{margin:var(--sp-6) 0 var(--sp-2)}.dev #hits h2:first-child{margin-top:0}
 .dev #hits h3{font-size:var(--fs-lg);margin:var(--sp-5) 0 var(--sp-1)}
-.found mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit}
+.found mark,.tree mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:inherit}
 .found code{overflow-wrap:anywhere}
 .block{display:flex;height:34px;gap:1px;margin:6px 0 2px}
 .block i{background:var(--ink3);opacity:.55;min-width:1px}
@@ -248,3 +248,40 @@
   .ans>div{grid-template-columns:200px minmax(0,1fr) 74px 74px 64px 50px}}
 @media(max-width:1000px){.look.work,.decide:not(.bare){grid-template-columns:1fr}.decide>:nth-child(2){order:-1}.d-tabs{gap:var(--sp-4);overflow-x:auto}.d-head{flex-wrap:wrap}.d-head input{flex:1}.d-head p{order:9;flex:0 0 100%}.ideas{grid-template-columns:1fr}.ideas nav{position:static;max-height:300px}
   .line{grid-template-columns:44px repeat(7,minmax(104px,1fr));overflow-x:auto}.fold>div{grid-template-columns:150px minmax(0,1fr) 80px}.fold>div>:nth-child(3),.fold>div>:nth-child(5){display:none}}
+
+/* answers: the addresses, one answer as a tree */
+.d-ans{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--sp-7);align-items:start}
+#ansList{position:sticky;top:60px;max-height:calc(100vh - 80px);overflow:auto;display:grid;gap:1px}
+.dev #ansList .d-note{margin-top:0!important}
+.dev #ansList button,.dev .tree .plain{text-decoration:none}
+.dev #ansList button{display:grid;grid-template-columns:minmax(0,1fr) 58px 72px;gap:var(--sp-2);text-align:right;padding:5px var(--sp-2);align-items:baseline}
+#ansList code{text-align:left;overflow:hidden;text-overflow:ellipsis}
+.dev #ansList [aria-current=true]{background:var(--panel2);color:var(--ink)}
+#ansForm{display:flex;gap:var(--sp-2)}
+#ansAt{flex:1;font-family:var(--mono)!important}
+.dev .says{margin:var(--sp-3) 0 var(--sp-4);color:var(--ink2)}
+.bad{color:var(--bad-fg)}.dot.bad{color:inherit}
+#ansSift{flex:1;min-width:160px}
+#ansNews h3{margin-top:var(--sp-5)}
+#ansNews .d-note{margin-top:0!important}
+.moved>div{grid-template-columns:84px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);overflow-wrap:anywhere}
+.moved .on{color:var(--ink)}.moved>div:not(.on){color:var(--ink3)}
+.tree{margin-top:var(--sp-5);font-size:var(--fs-base)}
+.tree>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-sm)/1.5 var(--mono)}
+.tree details{padding-left:0}
+.tree details>div,.tree details>details{margin-left:18px}
+.tree summary{cursor:pointer;padding:3px 0;color:var(--ink2)}
+.tree summary small{margin-left:var(--sp-3)}
+.tree div{display:flex;gap:var(--sp-3);align-items:baseline;padding:2px 0}
+.dev .tree .plain{padding:0;color:var(--ink3);text-align:left;white-space:normal;overflow-wrap:anywhere}
+.dev .tree .plain:hover{color:var(--ink)}.dev .tree .plain.done{color:var(--good)}
+.v{overflow-wrap:anywhere;color:var(--ink)}.v.number,.v.boolean{font-family:var(--num);font-size:var(--fs-lg)}.v.no{color:var(--ink3)}
+
+/* the keys, and the letters on the tabs while g waits for one */
+.d-tabs kbd{display:none}
+.d-tabs.keyed kbd{display:block;position:absolute;top:-2px;left:0;font:600 var(--fs-xs)/14px var(--mono);color:var(--page);background:var(--ink);border-radius:var(--r-1);padding:0 5px}
+#keys{border:0;border-radius:var(--r-3);background:var(--panel);color:var(--ink);padding:var(--sp-6);max-width:640px}
+#keys::backdrop{background:rgb(0 0 0/.5)}
+#keys>div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-5);line-height:1.9}
+#keys b,#keys kbd{font:600 var(--fs-base) var(--mono)}
+#keys kbd{background:var(--panel2);border-radius:var(--r-1);padding:1px 6px}

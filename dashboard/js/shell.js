@@ -119,17 +119,26 @@ function setMarket(m){
   if(page === "quant") loadQuant();
 }
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
-// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field or σ-space, on <html data-ui>
+// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field, σ-space or Rose, on <html data-ui>
 // the chart's own settings (Settings > Chart, owner 11 Dec 2026): empty means the look's colour; saved in this browser
 const CHART_DEF = {up: "", down: "", bg: "", vwap: "", grid: "faint"};
 let chartSet = (() => { try { return Object.assign({}, CHART_DEF, JSON.parse(store.get("gex.chart", "{}"))); } catch(e){ return {...CHART_DEF}; } })();
 const chUp = () => chartSet.up || lcVar("--good"), chDn = () => chartSet.down || lcVar("--bad");
 const chBg = () => chartSet.bg || lcVar("--panel"), chVw = () => chartSet.vwap || lcVar("--warn");
-const UI_LOOKS = ["holo", "classic", "field", "space"];
+const UI_LOOKS = ["holo", "classic", "field", "space", "rose"];
 function setUi(u){
   if(!UI_LOOKS.includes(u)) u = "holo";
-  document.documentElement.dataset.ui = u; store.set("gex.ui", u); uiMark();
+  document.documentElement.dataset.ui = u; store.set("gex.ui", u); uiMark(); repaint();
+  if(heights()){ reserve(); settle(); }            // Rose's cards are shorter: their heights are remembered apart
+  if(page === "library") renderLibrary();          // a lesson in a Sandbox tile names the colour of puts (hueWord)
+}
+// what does not take a changed look or theme by itself: the charts are painted, the Chart settings and the title bar hold a copy of a colour
+function repaint(){
   if(window.__hmTheme) window.__hmTheme();
+  if(window.__chartMark) window.__chartMark();
+  // the window's title bar takes the page's own background (the app window and phones colour it from this)
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if(tc) tc.content = hexOf(getComputedStyle(document.body).backgroundColor);
 }
 // each look's preview in Settings: two small Cockpit cards drawn in that look (CSS only, so it follows the theme)
 document.querySelectorAll(".ui-sw").forEach(s => { s.innerHTML = `<i class="pv-c"><i class="pv-h">Regime</i><i class="pv-n neg">−γ negative</i><i class="pv-bar"></i></i>`
@@ -149,11 +158,7 @@ function radioKeys(box, pick){                       // arrow keys move the choi
 function setTheme(t){
   document.documentElement.dataset.theme = t; store.set("gex.theme", t); uiMark();
   $("themeBtn").title = `Switch to ${t === "light" ? "dark" : "light"} mode (T)`;
-  if(window.__hmTheme) window.__hmTheme();          // the heatmap chart takes its colours from the theme
-  if(window.__chartMark) window.__chartMark();      // the Chart settings show the new look's colours
-  // the window's title bar takes the page's own background (the app window and phones colour it from this)
-  const tc = document.querySelector('meta[name="theme-color"]');
-  if(tc) tc.content = hexOf(getComputedStyle(document.body).backgroundColor);
+  repaint();
 }
 // any CSS colour (the tokens are oklch) as #rrggbb, which every title bar reads
 function hexOf(css){
@@ -197,7 +202,7 @@ const COMMANDS = [
   {code: "TRK", desc: "Alpha Ledger, Live record: each session's levels graded after the close (was Track record)", run: () => setPage("track")},
   {code: "BT", desc: "Alpha Ledger, Edge tests: do the levels beat random ones (was Backtesting)", run: () => setPage("backtest")},
   {code: "PASTES", desc: "Alpha Ledger, Past levels: any day's 9:30 AM New York levels, ready to paste", run: () => showPastes()},
-  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
+  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose) and the theme", run: () => setPage("settings")},
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
@@ -211,11 +216,11 @@ const COMMANDS = [
 // the command bar also finds today's levels (the same prices as Levels, in the same units) and every glossary term
 const CMD_LEVELS = [["CW", "Call wall", s => pickP(s.call_wall)], ["PW", "Put wall", s => pickP(s.put_wall)], ["ZG", "Zero gamma", s => pickP(s.zero_gamma)],
   ["AG", "Abs gamma", s => pickP(s.abs_gamma)], ["C1", "C1, first expiry", (s, lv) => lv.C1], ["P1", "P1, first expiry", (s, lv) => lv.P1],
-  ["AB1", "Ab1, first expiry", (s, lv) => lv.Ab1], ["FLIP", "0DTE flip", (s, lv) => lv.flip]];
+  ["AB1", "Ab1, first expiry", (s, lv) => lv.Ab1], ["FLIP", "", (s, lv) => lv.flip]];
 function cmdLevels(){
   const w = curW(), r = w && w.result; if(!r) return [];
   const s = r.mapped || r.summary, lv = (r.session && r.session.levels) || {};
-  return CMD_LEVELS.map(([code, name, get]) => { const v = get(s, lv);
+  return CMD_LEVELS.map(([code, nm, get]) => { const v = get(s, lv), name = nm || flipName(Date.now(), (s.extras || {}).nearest) + ", first expiry";
     return {code, kind: "Level", desc: v == null ? `${market} ${name}: unavailable (Levels says why)` : `${market} ${name} ${num(v, 2)}`,
       run: () => { setPage("levels"); const el = $("lvMap"); if(el) el.scrollIntoView({block: "center"}); }}; });
 }
@@ -320,11 +325,12 @@ function renderTape(){
   const qs = (quotes && quotes.quotes) || [];
   if(!qs.length){ $("mqTrack").innerHTML = ""; return; }
   const one = qs.map(q => {
-    const pc = q.pct == null ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0, cls = up ? "up" : dn ? "dn" : "";
+    const still = (q.kind === "future" || q.label === "DXY") && noChange(q);
+    const pc = q.pct == null || still ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0, cls = up ? "up" : dn ? "dn" : "";
     // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
     const px = q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2);
     const when = new Date(q.time).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-    return `<span class="mq-i${q.stale ? " stale" : ""}" title="${esc(q.symbol)} · last ${esc(when)} ET${q.stale ? " (could not refresh)" : ""}${pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}"><b>${esc(q.label)}</b><em>${px}</em><i class="${cls}">${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}</i></span>`;
+    return `<span class="mq-i${q.stale ? " stale" : ""}" title="${esc(q.symbol)} · last ${esc(when)} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}"><b>${esc(q.label)}</b><em>${px}</em><i class="${cls}">${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}</i></span>`;
   }).join("");
   $("mqTrack").innerHTML = `<div class="mq-run">${one}</div><div class="mq-run" aria-hidden="true">${one}</div>`;
   $("mqTrack").style.setProperty("--mq-dur", Math.max(40, qs.length * 4.5) + "s");

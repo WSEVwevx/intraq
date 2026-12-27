@@ -23,7 +23,7 @@ try{ stay = JSON.parse(localStorage.getItem("intraq.dev.here") || "{}"); }catch(
 if(!stay.last || Date.now() - stay.last > 72e5) stay = {since: stay.last || Date.now() - 864e5};
 const seenNow = () => { stay.last = Date.now(); try{ localStorage.setItem("intraq.dev.here", JSON.stringify(stay)); }catch(e){} };
 
-const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, works: "/api/dev/works", versions: "/api/dev/versions", replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
+const READ = {since: `/api/dev/since?t=${Math.floor(stay.since / 1000)}`, works: "/api/dev/works", versions: "/api/dev/versions", tests: "/api/dev/tests", replay: "/api/dev/replay", run: "/api/dev/run", log: "/api/dev/log", files: "/api/dev/files", notes: "/api/dev/notes", all: "/api/all", about: "/api/about",
   sources: "/api/sources", pass: "/api/passcheck", math: "/api/mathcheck", studies: "/api/studies", nq: "/api/ledger?market=NQ", es: "/api/ledger?market=ES"};
 const KEEP = {since: 60, works: 60, nq: 60, es: 60, notes: 60};        // seconds: these change slowly, and a tab that refreshes itself need not ask every time
 const WHY = {}, GOT = {}, CAME = {}, ASKED = {};    // why an answer is missing, when each came last (by the clock, and by the page's own: a replay stops the first), and the ones on their way
@@ -55,20 +55,21 @@ async function act(path, form){
 }
 
 // the tabs: what each reads, what it cannot be drawn without (`needs`; else all of it), how often, the function that draws it, and what
-// an address opens in it (`pick`: #ideas=steady). plans.js has the ideas and the looks, pages.js and ask.js their own
+// an address opens in it (`pick`: #ideas=steady). plans.js has the ideas and the looks, pages.js, ask.js and answers.js their own
 const TABS = {
-  now: {name: "Now", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since", "works", "notes"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
-  decide: {name: "Decide", reads: ["notes"], draw: () => drawDecide()},
-  ideas: {name: "Ideas", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
-  looks: {name: "New looks", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
-  pages: {name: "All pages", reads: ["notes"], draw: () => drawPages()},
-  was: {name: "Before and after", reads: ["versions"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
-  point: {name: "Point at it", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
-  speed: {name: "Speed", reads: ["run"], every: 5, draw: () => drawSpeed()},
-  errors: {name: "Errors", reads: ["log"], every: 30, draw: () => drawErrors(), pick: k => { shownError = k; }},
-  checks: {name: "Checks", reads: ["math", "pass", "studies", "replay"], needs: [], every: 60, draw: () => drawChecks()},
-  data: {name: "Data", reads: ["files", "run"], every: 60, draw: () => drawData()},
-  code: {name: "Code", reads: ["files"], every: 60, draw: () => drawCode(), pick: p => { file = p; }},
+  now: {name: "Now", key: "n", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since", "works", "notes"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
+  decide: {name: "Decide", key: "d", reads: ["notes"], draw: () => drawDecide()},
+  ideas: {name: "Ideas", key: "i", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
+  looks: {name: "New looks", key: "l", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
+  pages: {name: "All pages", key: "p", reads: ["notes"], draw: () => drawPages()},
+  was: {name: "Before and after", key: "b", reads: ["versions"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
+  point: {name: "Point at it", key: "o", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
+  speed: {name: "Speed", key: "s", reads: ["run"], every: 5, draw: () => drawSpeed()},
+  answers: {name: "Answers", key: "a", reads: ["run", "files"], draw: () => S.files.map ? drawAnswers() : drawCode(), pick: p => { ANS.want = p; }},
+  errors: {name: "Errors", key: "e", reads: ["log"], every: 30, draw: () => drawErrors(), pick: k => { shownError = k; }},
+  checks: {name: "Checks", key: "k", reads: ["math", "pass", "studies", "replay"], needs: [], every: 60, draw: () => drawChecks()},
+  data: {name: "Data", key: "t", reads: ["files", "run"], every: 60, draw: () => drawData()},
+  code: {name: "Code", key: "c", reads: ["files", "tests"], needs: ["files"], every: 60, draw: () => drawCode(), pick: p => { file = p; }},
 };
 let tab = "now", timer = 0;
 async function open(to, keep){
@@ -94,7 +95,7 @@ function draw(t){
 }
 function tabsBar(){
   const n = {decide: S.notes && undecided().length, errors: S.log && S.log.rows.filter(recent).length};
-  $("tabs").innerHTML = Object.entries(TABS).map(([k, t]) => (k === "speed" ? "<i></i>" : "") + `<button type="button" role="tab" aria-selected="${k === tab}" data-k="${k}">${t.name}`
+  $("tabs").innerHTML = Object.entries(TABS).map(([k, t]) => (k === "speed" ? "<i></i>" : "") + `<button type="button" role="tab" aria-selected="${k === tab}" data-k="${k}"><kbd>${t.key}</kbd>${t.name}`
     + (n[k] ? `<sup${k === "errors" ? ' class="bad"' : ""}>${n[k]}</sup>` : "") + "</button>").join("");
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if(b){ endSearch(); location.hash = b.dataset.k; } });
@@ -228,9 +229,9 @@ function drawSpeed(){
   const slow = st.filter(s => s.took_ms >= 20), rest = st.length - slow.length, x = v => (100 * v / end).toFixed(2);
   const known = r.threads.reduce((a, t) => a + t.cpu_s, 0), cpu = [...r.threads, {name: "answers and other finished work", cpu_s: Math.max(0, r.cpu_s - known)}].filter(t => t.cpu_s >= .05).sort((a, b) => b.cpu_s - a.cpu_s).slice(0, 14);
   const most = Math.max(...cpu.map(t => t.cpu_s), .1);
-  $("tab").innerHTML = `<section><h2>How long each answer takes</h2><p class="d-note">Every mark is one answer since the app started, the thick one is the typical answer. The page asks for these addresses while you use it.</p>
+  $("tab").innerHTML = `<section><h2>How long each answer takes</h2><p class="d-note">Every mark is one answer since the app started, the thick one is the typical answer. The page asks for these addresses while you use it. Click one for what it says.</p>
     <div class="rows ans"><div class="names"><span>Address</span><div class="strip scale">${[1, 10, 100, 1000, 10000].map(v => `<span style="left:${LOG_X(v)}%">${ms(v).replace(".0", "")}</span>`).join("")}</div><span class="r">typical</span><span class="r">slowest</span><span class="r">size</span><span class="r">times</span></div>
-    ${r.answers.map(a => `<div><code>${esc(a.path)}</code><div class="strip">${a.times.map(t => `<i style="left:${LOG_X(t).toFixed(2)}%"></i>`).join("")}<u style="left:${LOG_X(a.typical).toFixed(2)}%"></u></div><span class="r">${ms(a.typical)}</span><span class="r">${ms(a.worst)}</span><span class="r">${num(a.kb)} KB</span><span class="r">${num(a.n)}</span></div>`).join("") || "<div><span>No page has asked for anything yet.</span></div>"}</div>${r.answers.length ? `<p class="d-ask">${asker("slow", askSlow)}</p>` : ""}</section>
+    ${r.answers.map(a => `<div><a href="#answers=${esc(encodeURIComponent(inFull(a.path)))}"><code>${esc(a.path)}</code></a><div class="strip">${a.times.map(t => `<i style="left:${LOG_X(t).toFixed(2)}%"></i>`).join("")}<u style="left:${LOG_X(a.typical).toFixed(2)}%"></u></div><span class="r">${ms(a.typical)}</span><span class="r">${ms(a.worst)}</span><span class="r">${num(a.kb)} KB</span><span class="r">${num(a.n)}</span></div>`).join("") || "<div><span>No page has asked for anything yet.</span></div>"}</div>${r.answers.length ? `<p class="d-ask">${asker("slow", askSlow)}</p>` : ""}</section>
     <div class="d-two"><section><h2>This start</h2><p class="d-note">${st.length ? `Loading the program took ${ms(first)}. The window can open before the parts below are ready; each address waits only for its own part.` : "This copy's start was not timed."}</p>
     <div class="rows start">${slow.map(s => `<div><span>${esc(s.name)}</span><div class="bar"><i style="left:${x(s.from_ms)}%;width:${x(s.took_ms)}%"></i></div><span class="r">${ms(s.took_ms)}</span></div>`).join("")}
     ${rest ? `<div class="quiet"><span>${count(rest, "more part")}</span><span></span><span class="r">under 20 ms</span></div>` : ""}</div></section>
@@ -313,25 +314,41 @@ function drawData(){
 let file = "";                                      // the one picked: what it does, its tests, what changed in it
 const change = (c, dated) => { const at = S.files.repo && `${S.files.repo}/commit/${c.commit}`; return `<div><span>${esc(c.subject.length > 160 ? c.subject.slice(0, 150) + "…" : c.subject)}${dated === true ? ` <small>${when(c.at)}</small>` : ""}</span>${at ? `<a class="r quiet" href="${esc(at)}" target="_blank" rel="noopener"><code>${esc(c.commit)}</code></a>` : `<code class="r quiet">${esc(c.commit)}</code>`}</div>`; };
 const toRead = c => `about ${num(Math.max(100, Math.round(c.bytes / 400) * 100))} tokens`;      // four letters a token
+// the tests of a file, or all of them, run by a click: gexpro/dev.py starts them, this says how they went
+function ranSays(names){
+  const t = S.tests || {}, mine = t.names && t.names.join(" ") === names;
+  if(!mine) return "";
+  if(t.on) return `<p>Running for ${span(Date.now() / 1000 - t.at)}.</p>`;
+  const sum = (/^.*tests in .*$/m.exec(t.said) || [""])[0], bad = (/^FAILED: (.*)$/m.exec(t.said) || ["", ""])[1];
+  return t.ok ? `<p><i class="dot"></i> All passed at ${clock((t.at + t.took) * 1000)}. ${esc(sum)}</p>`
+    : `<p><i class="dot bad"></i> ${bad ? `Failed: ${esc(bad)}` : "They did not get to the end"}, at ${clock((t.at + t.took) * 1000)}. ${asker("tests", () => `These tests fail on the code in the main folder: python tools/run_tests.py ${names}\n\n${t.said.slice(-5000)}`)}</p><pre>${esc(t.said)}</pre>`;
+}
+async function runTests(names){
+  const say = () => { for(const id of ["ran", "ranAll"]) if($(id)) $(id).innerHTML = ranSays(id === "ran" ? ($(id).parentNode.querySelector("[data-run]") || {dataset: {}}).dataset.run : ""); };
+  try{ S.tests = await act("/api/dev/tests", {names}); }catch(e){ const at = $(names ? "ran" : "ranAll"); if(at) at.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  while(S.tests.on && tab === "code"){ say(); await new Promise(r => setTimeout(r, 1000)); await readOne("tests"); }
+  say();
+}
 function drawFile(){
   const f = S.files, c = f.code.find(x => x.path === file), own = /^tests\/test_(\w+)\.py$/.exec(file), tests = own ? [own[1]] : c ? c.tests : [];
   if(!c) return "";
   const does = f.map.filter(r => r.where.includes(file)).map(r => `<p>${coded(r.what)}</p>`).join(""), run = tests.length && tests.length < 13 ? `python tools/run_tests.py ${tests.join(" ")}` : "python tools/run_tests.py";
   return `<section class="d-two"><div class="file"><h2><code>${esc(file)}</code></h2>${does || "<p>docs/MAP.md has no line for it.</p>"}
     <p>${num(c.lines)} lines, ${toRead(c)} for Claude to read. ${tests.length ? `${own ? "To run it" : `${count(tests.length, "test file")} ${tests.length === 1 ? "loads" : "load"} or name${tests.length === 1 ? "s" : ""} it`}: <code>${esc(run)}</code>` : /\.(py|js)$/.test(file) ? "No test file loads or names it." : ""}</p>
-    <p class="vote">${f.repo ? `<a href="${esc(`${f.repo}/blob/main/${file}`)}" target="_blank" rel="noopener">Read it on GitHub</a>` : ""}<button type="button" data-file="">Close</button></p></div>
+    <p class="vote">${f.repo ? `<a href="${esc(`${f.repo}/blob/main/${file}`)}" target="_blank" rel="noopener">Read it on GitHub</a>` : ""}${tests.length ? `<button type="button" data-run="${esc(tests.join(" "))}">${tests.length === 1 ? "Run its test" : own ? "Run it" : `Run its ${num(tests.length)} tests`}</button>` : ""}<button type="button" data-file="">Close</button></p>
+    <div id="ran">${ranSays(tests.join(" "))}</div></div>
     <div><h2>Changed ${count(c.changed || 0, "time")}</h2><div class="rows two">${c.last.map(i => change(f.commits[i], true)).join("")}</div></div></section>`;
 }
 function drawCode(){
   const f = S.files;
-  if(!f.code){ $("tab").innerHTML = "<p>Counting the files. This takes a few seconds.</p>"; setTimeout(() => tab === "code" && open("code", true), 1500); return; }
+  if(!f.code){ $("tab").innerHTML = "<p>Counting the files. This takes a few seconds.</p>"; setTimeout(() => ["code", "answers"].includes(tab) && open(tab, true), 1500); return; }
   const by = {};
   for(const c of f.code){ const at = c.path.includes("/") ? c.path.split("/")[0] : "top folder"; (by[at] = by[at] || []).push(c); }
   const place = Object.entries(by).map(([k, v]) => ({k, v: v.sort((a, b) => b.lines - a.lines), lines: v.reduce((a, c) => a + c.lines, 0)})).filter(p => f.does[p.k]).sort((a, b) => b.lines - a.lines);
   const days = {}, bare = f.code.filter(c => /^(gexsys|gexpro|feeds|briefings|trackrecord|tools)\/.*\.py$/.test(c.path) && !/__init__|__main__|\/stress\//.test(c.path) && !c.tests.length);
   for(const c of f.commits.slice(0, 60)) (days[day(c.at)] = days[day(c.at)] || []).push(c);
   const cost = c => (c.changed || 0) * c.bytes, all = f.code.reduce((a, c) => a + cost(c), 0), share = v => num(100 * v / all) + "%", dear = [...f.code].sort((a, b) => cost(b) - cost(a)).slice(0, 8);
-  $("tab").innerHTML = `${drawFile()}<div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Click one for what it does, its tests and its changes. To look for a word, press /.</p>
+  $("tab").innerHTML = `${drawFile()}<div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Click one for what it does, its tests and its changes. To look for a word, press /.</p><p class="vote"><button type="button" data-run="">Run every test</button></p><div id="ranAll">${ranSays("")}</div>
     ${place.map(p => `<div class="place"><div><code>${esc(p.k)}/</code><small>${esc(f.does[p.k])}</small><span class="r">${count(p.v.length, "file")}, ${num(p.lines)} lines</span></div><div class="block">${p.v.filter(c => c.lines).slice(0, 160).map(c => `<i style="flex:${c.lines}" data-file="${esc(c.path)}"${c.path === file ? ' class="on"' : ""} data-t="${esc(c.path)}, ${num(c.lines)} lines"></i>`).join("")}</div></div>`).join("")}
     ${bare.length ? `<p class="d-ask">${count(bare.length, "Python file")} no test loads or names: ${bare.map(c => `<button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button>`).join(" ")}</p>` : ""}
     ${all ? `<h2 style="margin-top:var(--sp-7)">What costs the most to work on</h2><p class="d-note">Long and changed often: Claude reads such a file again and again. If every change read its files whole, these ${dear.length} would be ${share(dear.reduce((a, c) => a + cost(c), 0))} of all reading.</p><div class="rows dear">${dear.map(c => `<div><button type="button" class="plain" data-file="${esc(c.path)}"><code>${esc(c.path)}</code></button><span class="r">changed ${num(c.changed)}×</span><span class="r">${toRead(c)}</span><span class="r">${share(cost(c))}</span></div>`).join("")}</div>` : ""}</section>
@@ -341,6 +358,7 @@ function drawCode(){
 document.addEventListener("click", e => {
   if(e.target.closest("[data-news]")){ allNews = true; drawNow(); }
   if(e.target.closest("[data-play]")) play(e.target.dataset.play === "go");
+  if(e.target.closest("[data-run]")) runTests(e.target.dataset.run);
   const y = e.target.closest("[data-answer]");      // Yes or No to a question; the same one again takes it back
   if(y) mark(y.dataset.of, {mark: markOf(y.dataset.of) === y.dataset.answer ? "" : y.dataset.answer}).then(ok => ok && drawNow());
   const f = e.target.closest("[data-file]");
@@ -368,6 +386,22 @@ $("theme").onclick = () => {
   themed();
 };
 themed();
+// the keys: g and a letter opens a tab, [ and ] the one beside it, r asks again, ? shows them all
+const keyed = on => $("tabs").classList.toggle("keyed", on);
+const KEYS = () => [["g", `then ${Object.values(TABS).map(t => `<kbd>${t.key}</kbd> ${t.name}`).join(", ")}`], ["[ ]", "the tab before, the tab after"], ["/", "find anything"], ["r", "ask again, now"], ["1 2 3", "Build it, Not now, No, while Decide shows an idea"], ["B", "turn between the two versions, in Before and after"], ["Esc", "close, or empty the search"]];
+let going = 0;
+document.addEventListener("keydown", e => {
+  if(e.ctrlKey || e.altKey || e.metaKey || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || $("keys").open) return;
+  const k = e.key.toLowerCase(), names = Object.keys(TABS), to = going && Date.now() - going < 3000 ? names.find(n => TABS[n].key === k) : null, go = n => { e.preventDefault(); e.stopImmediatePropagation(); endSearch(); location.hash = n; };
+  going = 0; keyed(false);
+  if(to) go(to);
+  else if(k === "g"){ going = Date.now(); keyed(true); setTimeout(() => { if(going && Date.now() - going >= 3000) keyed(false); }, 3050); }
+  else if(k === "[" || k === "]") go(names[(names.indexOf(tab) + (k === "]" ? 1 : names.length - 1)) % names.length]);
+  else if(k === "r" && $("hits").hidden){ if(tab === "answers" && ANS.at) askAt(ANS.at, true); else{ TABS[tab].reads.forEach(n => delete CAME[n]); open(tab, true); } }
+  else if(k === "?"){ $("keys").querySelector("div").innerHTML = KEYS().map(([a, b]) => `<b>${esc(a)}</b><span>${b}</span>`).join(""); $("keys").showModal(); }
+});
+$("help").onclick = () => document.dispatchEvent(new KeyboardEvent("keydown", {key: "?"}));
+$("keys").onclick = e => { if(e.target === $("keys") || e.target.tagName === "BUTTON") $("keys").close(); };
 const beat = () => { fetch("/api/heartbeat", {cache: "no-store"}).catch(() => {}); if(!document.hidden) seenNow(); };      // this page too keeps the app from closing itself:
 beat(); setInterval(beat, 15000);                   // from its first moment, or one about to close closes under it
 document.addEventListener("DOMContentLoaded", async () => {

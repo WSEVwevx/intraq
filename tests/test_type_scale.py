@@ -12,8 +12,9 @@ JS = page_js()
 
 class TypeScale(unittest.TestCase):
     def test_eight_steps(self):
-        steps = re.findall(r"--fs-([a-z0-9]+):([\d.]+)px", CSS)
-        self.assertEqual(len(steps), 8, steps)
+        names = ["xs", "sm", "base", "md", "lg", "xl", "x2", "x3"]
+        steps = re.findall(r"--fs-([a-z0-9]+):[\d.]+px", CSS)
+        self.assertEqual(steps, names * 2)                                   # the site's scale, then Rose's own size of each step
 
     def test_no_raw_size_in_css(self):
         body = CSS.split("--fs-x3:", 1)[1]                                   # after the scale's own definition

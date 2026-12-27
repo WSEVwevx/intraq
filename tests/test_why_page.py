@@ -53,6 +53,18 @@ class WhyText(unittest.TestCase):
                          "27,925 $2.34B → $43M: ETF conversion -$2.32B, IV and time +$28M, price (+12 pts) +$1M; "
                          "open interest unchanged.")
 
+    def test_a_new_strike_that_holds_less_says_why_it_leads(self):
+        """26 Dec 2026, ES: Ab1 moved to a strike with less gamma than the one it left, and the line only showed the two amounts."""
+        part = lambda b, a: dict(before=b, after=a, oi=0.0, price=0.0, etf=a - b, iv_time=0.0)
+        c = lambda what, new, old: {"what": what, "frm": 1005, "to": 1000, "why": {"kind": "strike", "measure": "abs", "px": [990.0, 991.0],
+                                    "new": part(3e6, new), "old": part(9e6, old)}}
+        said = "Ab1 counts the strikes beside it too: alone, 1,000 holds less."
+        less, more, wall, put = self.page([c("Ab1", 4e6, 6e6), c("Ab1", 7e6, 6e6), c("CW", 4e6, 6e6), c("P1", -4e6, -6e6)])
+        self.assertTrue(less.endswith(said), less)
+        self.assertNotIn("holds less", more)
+        self.assertNotIn("holds less", wall)                                        # a wall is one strike alone
+        self.assertTrue(put.endswith(said.replace("Ab1", "P1")), put)                # a P level counts negative gamma
+
     def test_a_crossing_in_points_and_open_interest_that_moved(self):
         c = {"what": "ZG", "frm": 27194.5, "to": 27215.0, "why": {"kind": "crossing", "px": [27300.0, 27300.2],
              "before": 27194.5, "after": 27215.0, "oi": 1.2, "price": -0.02, "etf": -2.69, "iv_time": 22.0}}

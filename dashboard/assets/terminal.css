@@ -1,10 +1,13 @@
 /* INTRAQ, design language "Meridian" (docs/style.md). Surfaces and ink are OKLCH tones of one night-glass (dark) or
    porcelain (light) material; depth is lightness, not borders. Data colours: blue = positive gamma / calls, orange =
    negative gamma / puts, grey = zero gamma, green = volume, gold = max pain, violet = open interest. They stay hex
-   because the TradingView indicator uses the same eight values (tests/test_pine_static.py). */
-:root{
+   because the TradingView indicator uses the same eight values (tests/test_pine_static.py). The looks' previews in Settings (.ui-sw)
+   carry them too: under another look's tokens each still shows its own. */
+.ui-sw,:root{
   --fs-xs:10.5px; --fs-sm:11.5px; --fs-base:12.5px; --fs-md:13.5px; --fs-lg:15px; --fs-xl:17px; --fs-x2:22px; --fs-x3:34px;   /* the type scale: every font size is one of these (old sizes between two steps took the lower one) */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px;   /* spacing: a 4 px grid */
+  --sp-1:4px; --sp-2:8px; --sp-3:16px; --sp-4:20px; --sp-5:24px; --sp-6:28px; --sp-7:36px; --sp-8:44px;   /* spacing: a 4 px grid. From the third step on 4 px more since 27 Dec 2026: the owner asked for a little more room between and inside the blocks */
+  --stack:var(--sp-3); --row:8px;                      /* between cards that follow each other; above and below the text of a table's or a ladder's row */
+  --ck-lad:340px; --ck-top:615px;                      /* Cockpit: the ladder's column; where the chart begins, so its first screen ends with it */
   --r-1:4px; --r-2:7px; --r-3:12px;                     /* radius: small controls and tags / buttons and inputs / cards */
   --page:oklch(0.165 0.012 260); --panel:oklch(0.2 0.014 260); --panel2:oklch(0.235 0.015 260); --raise:oklch(0.275 0.016 260); --bar:oklch(0.165 0.012 260);   /* surfaces: page < card < raised */
   --line:rgba(var(--fg-rgb),.06); --line2:rgba(var(--fg-rgb),.11); --line3:rgba(var(--fg-rgb),.18);
@@ -22,7 +25,7 @@
   --sans:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","JetBrains Mono","SF Mono",ui-monospace,Consolas,monospace;
   --num:"Bahnschrift","DIN Alternate",var(--mono);          /* one big number: Windows' own DIN, the lettering of instrument panels. Its digits are not all one width: never in a column */
-  --top:52px; --nav:42px; --mq:26px; --side:196px; --tick:34px;
+  --top:52px; --nav:42px; --mq:26px; --side:196px; --tick:34px; --sbx-gap:12px;
   /* MOTION: the only durations and curves anything on the site may use (tests/test_site_motion.py).
      fast = hover and press feedback; std = a control or a page changing state; slow = a value or a level that changed.
      ease = movement between two states; ease-out = something arriving. */
@@ -44,7 +47,7 @@ a{color:var(--ink2)}
 
 
 /* light mode: the same tokens, a paper palette (toggle in the top bar; saved per browser) */
-:root[data-theme="light"]{
+:root[data-theme="light"] .ui-sw,:root[data-theme="light"]{
   --holo:color-mix(in srgb,var(--pos) 35%,transparent); --holo-grid:color-mix(in srgb,var(--pos) 6%,transparent); --holo-ink:color-mix(in srgb,var(--pos) 70%,var(--ink));
   --glow-near:color-mix(in srgb,var(--ink3) 60%,transparent);
   --page:oklch(0.972 0.006 85); --panel:oklch(0.995 0.003 85); --panel2:oklch(0.958 0.007 85); --raise:oklch(0.93 0.009 85); --bar:oklch(0.995 0.003 85);
@@ -57,6 +60,23 @@ a{color:var(--ink2)}
   --shadow:oklch(0.22 0.014 260 / 0.18); --shadow2:oklch(0.22 0.014 260 / 0.16); --btn-fg:oklch(0.995 0.003 85); --ag:#1f2937;
   --bad-fg:oklch(0.48 0.17 27); --high-fg:oklch(0.5 0.18 27); color-scheme:light;
   --card-shadow:0 1px 2px oklch(0.22 0.014 260 / 0.05),0 0 0 1px oklch(0.22 0.014 260 / 0.05);
+}
+/* ROSE: the owner's own look, made on the running app in the developer dashboard (26 Dec 2026). Classic's plain cards in these tokens, with no rules of
+   its own: small letters set close together, on purpose tighter than the other looks. Dark is as the owner made it. Light is the same by day: a lilac
+   ground, their navy as the ink, the same violet and pink as deep as 4.5:1 on every surface needs (tests/test_design_tokens.py) */
+.ui-sw.rose,:root[data-ui="rose"]{
+  --fs-xs:9.45px; --fs-sm:10.35px; --fs-base:11.25px; --fs-md:12.15px; --fs-lg:13.5px; --fs-xl:15.3px; --fs-x2:19.8px; --fs-x3:30.6px;
+  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px; --stack:0px; --row:7px; --ck-lad:330px; --ck-top:575px;
+  --sans:"Consolas",sans-serif; --mono:"Trebuchet MS",monospace; --num:"Trebuchet MS",monospace;
+}
+:root:not([data-theme="light"]) .ui-sw.rose,:root[data-ui="rose"]:not([data-theme="light"]){
+  --page:#000724; --bar:#000724; --sunk:#000721; --sunk2:#00061f; --panel:#00092e; --panel2:#0a1238; --raise:#141b43;
+  --ink:#c4bdff; --ink2:#a5a0dc; --ink3:#8d8ac2; --ink4:#8785bb; --pos:#666bff; --neg:#f4a3ff;
+}
+:root[data-theme="light"] .ui-sw.rose,:root[data-ui="rose"][data-theme="light"]{
+  --page:#f0edff; --bar:#f0edff; --sunk:#ece9fb; --sunk2:#e9e6f7; --panel:#faf9ff; --panel2:#efecfb; --raise:#e4e0f5;
+  --ink:#00092e; --ink2:#262d4f; --ink3:#434969; --ink4:#4a506f; --pos:#504af1; --neg:#b505a9;
+  --zg:#5e6572; --vol:#00725f; --mp:#9b5100; --oi:#74569e; --em:#396b7c; --kpi-bg:rgba(250,249,255,.92); --tip-bg:rgba(250,249,255,.98);
 }
 :root[data-theme="light"] .code{--sunk2:var(--tape-bg2)}           /* the indicator's source keeps its dark editor look */
 :root[data-theme="light"] .regime{text-shadow:none}
@@ -176,7 +196,7 @@ a{color:var(--ink2)}
 .hl-row .dot{margin-top:5px}
 .hl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--sp-7);align-items:start;border-top:1px solid var(--line);padding-top:var(--sp-1)}
 .hl-d>summary{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;cursor:pointer;list-style:none;font-size:var(--fs-base)}.hl-d>summary::-webkit-details-marker{display:none}
-.hl-d>summary b{font-weight:500;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hl-d>summary span{margin-left:auto;color:var(--ink3);font-size:var(--fs-sm);white-space:nowrap}
+.hl-d>summary b{font-weight:500;color:var(--ink);min-width:0}.hl-d>summary span{margin-left:auto;color:var(--ink3);font-size:var(--fs-sm);white-space:nowrap}
 .hl-d>summary:hover b{text-decoration:underline}.hl-d[open]{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:var(--sp-2)}.hl-d[open]>summary span{margin-left:var(--sp-2)}
 .hl-d .hl-msg{padding-left:var(--sp-5)}.hl-d .hl-msg span{display:block;color:var(--ink3);font-size:var(--fs-sm)}
 @media(max-width:1200px){.hl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -196,6 +216,7 @@ a{color:var(--ink2)}
 .hero{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:var(--sp-3);margin-top:6px}
 .main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
 .stack{display:grid;gap:var(--sp-3)}
+#quantView>.card~.card,#settingsView>.card~.card,#healthView>.card~.card,#cockpitView>:is(.card,.ck-main)~:is(.card,.ck-main,.ck-low){margin-top:var(--stack)}      /* pages of cards that follow each other without a grid */
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
 .grid2.wide-left{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);margin-top:6px}
 .eyebrow{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);font-weight:650}
@@ -221,17 +242,17 @@ a{color:var(--ink2)}
 
 /* the explain button on every module */
 .ex{position:absolute;top:12px;right:12px;width:22px;height:22px;display:grid;place-items:center;border-radius:var(--r-2);border:1px solid var(--line2);background:var(--panel2);color:var(--ink3);font:700 var(--fs-xs) var(--mono);z-index:2}
-.head .ex{position:static;margin-left:2px}
+.head .ex{position:static;inset:auto;margin-left:2px}      /* inset: a narrow window makes it relative, and 12 px off its title */
 td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var(--sp-1)}
 .st-paused{white-space:nowrap}
 .st-slot{margin:0 0 var(--sp-2);align-items:center;width:max-content;max-width:100%}
 .st-slot button{padding:var(--sp-1);font-variant-numeric:tabular-nums}
-#planCard .head{padding-right:var(--sp-6)}      /* its ? is placed on the card, over the end of this line */
+#planCard .head,:is(#biasCard,#regimeCard,#priceCard,#netCard)>.eyebrow:first-child{padding-right:var(--sp-6)}      /* its ? is placed on the card, over the end of this line */
 .ex:hover,.ex.on{color:var(--prompt);border-color:color-mix(in srgb,var(--prompt) 50%,transparent);background:color-mix(in srgb,var(--prompt) 8%,transparent)}
 
 /* level ladder */
 .ladder{display:flex;flex-direction:column;margin:0 -8px}
-.row{display:grid;grid-template-columns:3px 1fr auto;gap:var(--sp-3);padding:7px var(--sp-2);border-radius:var(--r-2);align-items:center}
+.row{display:grid;grid-template-columns:3px 1fr auto;gap:var(--sp-3);padding:var(--row) var(--sp-2);border-radius:var(--r-2);align-items:center}
 .row:hover{background:rgba(var(--fg-rgb),.025)}
 .row+.row{box-shadow:0 -1px 0 var(--line)}
 .rule{border-radius:var(--r-2)}
@@ -241,7 +262,7 @@ td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var
 .desc{color:var(--ink3);font-size:var(--fs-sm);margin-top:2px;line-height:1.5}
 .px{display:flex;align-items:baseline;justify-content:flex-end;gap:10px;white-space:nowrap}
 .also{color:var(--ink3);font-size:var(--fs-sm);margin-top:1px}
-.px .p{font:600 var(--fs-lg) var(--mono)}
+.row .px .p{font:600 var(--fs-lg) var(--mono)}
 .row.key .px .p{font-size:var(--fs-xl)}
 .now{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:7px var(--sp-2)}
 .now:before{content:"";height:1px;background:var(--line3)}
@@ -314,7 +335,7 @@ svg text{fill:var(--ink3);font:var(--fs-xs) var(--mono)}
 
 /* tables */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-size:var(--fs-base)}
+th,td{padding:var(--row) 6px;border-bottom:1px solid var(--line);text-align:right;font-size:var(--fs-base)}
 tr:last-child td{border-bottom:0}
 th{color:var(--ink3);font-weight:650;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.09em}
 tr:hover td{background:rgba(var(--fg-rgb),.02)}
@@ -547,7 +568,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .sw.prompt{background:var(--prompt)}.sw.mp{background:var(--mp)}.sw.ag{background:var(--ag)}.sw.band{background:rgba(var(--fg-rgb),.12)}
 .sw.ln{height:2px}.sw.ln3{height:3px}.sw.cone{height:10px;opacity:.35}
 /* Levels: the headline row (no card), the level map, the folded detail */
-.lv-head{display:flex;align-items:flex-end;gap:var(--sp-3) var(--sp-8);flex-wrap:wrap;margin:var(--sp-2) 0 var(--sp-4);min-height:160px}
+.lv-head{display:flex;align-items:flex-end;gap:var(--sp-3) clamp(24px,calc(2.4vw - 6px),var(--sp-8));flex-wrap:wrap;margin:var(--sp-2) 0 var(--sp-4);min-height:160px}
 @media(min-width:1340px){.lv-head{min-height:92px}}      /* one row */
 .lv-head .eyebrow{white-space:nowrap}
 .lvh-big{font:500 var(--fs-x3)/1.1 var(--num);margin-top:var(--sp-1);white-space:nowrap}
@@ -575,14 +596,14 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .lv-map svg{touch-action:pan-y}.m-probe{min-height:1.5em;margin-top:var(--sp-1);font:var(--fs-xs) var(--mono);color:var(--ink2)}
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .m-grid{stroke:var(--line)}
-.m-t{font:var(--fs-xs) var(--mono);fill:var(--ink3);stroke:var(--panel);stroke-width:3px;paint-order:stroke}
+.m-t{font:var(--fs-xs) var(--mono);fill:var(--ink3);stroke:var(--panel);stroke-width:5px;stroke-linejoin:round;paint-order:stroke}
 .m-lv{stroke-width:1.5}.m-lv.pos{stroke:var(--pos)}.m-lv.neg{stroke:var(--neg)}.m-lv.zg{stroke:var(--zg)}.m-lv.ag{stroke:var(--ag)}
 .m-lv.dash{stroke-dasharray:5 4}.m-lv.off{stroke-dasharray:2 3}
 .m-lead{fill:none;stroke:var(--ink4);opacity:.6}.m-lead.pos{stroke:var(--pos)}.m-lead.neg{stroke:var(--neg)}.m-lead.zg{stroke:var(--zg)}
 .m-px{stroke:var(--ink);stroke-width:1.5}.m-pill{fill:var(--ink)}.m-pillt{font:600 var(--fs-sm) var(--mono);fill:var(--page)}
 .m-k{font-size:var(--fs-sm);font-weight:650}.m-k.pos{fill:var(--pos)}.m-k.neg{fill:var(--neg)}.m-k.zg{fill:var(--zg)}.m-k.ag{fill:var(--ag)}
 .m-v{font-family:var(--mono);font-weight:500}
-.m-z{font-size:var(--fs-xs);font-weight:650;letter-spacing:.06em}.m-z.pos{fill:var(--pos)}.m-z.neg{fill:var(--neg)}
+.m-z{font-size:var(--fs-xs);font-weight:650;letter-spacing:.06em;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;paint-order:stroke}.m-z.pos{fill:var(--pos)}.m-z.neg{fill:var(--neg)}
 .lv-chg{margin-top:var(--sp-3)}
 .lv-more{margin-top:var(--sp-3)}
 /* the phone's bottom bar: four places and the paste, 56 px plus the home-indicator area */
@@ -971,7 +992,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .mc-w{font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink3);white-space:nowrap}.mc-w.on{color:var(--warn)}
 .mc-big{font:500 var(--fs-x2)/1.15 var(--num);color:var(--ink)}.mc-big small{font:500 var(--fs-sm) var(--mono);letter-spacing:0;color:var(--ink2)}
 .mc-b{display:grid;gap:var(--sp-1);align-content:start}.mc-b b{color:var(--ink);font-weight:600}.mc-t i,.mc-t em,.ev .fp i{font-style:normal}.mc-t i,.ev .fp i{color:var(--ink3)}
-.mc-ln{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);min-width:0}.mc-ln.one{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-ln{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);min-width:0}.mc-ln.one{display:block}
 .mc-ln.top{margin-top:var(--sp-1);padding-top:var(--sp-2);border-top:1px solid var(--line)}
 .mc-src{margin-top:auto;color:var(--ink3);font-size:var(--fs-xs)}
 .mc-curve{display:block;width:100%;max-width:300px;height:auto}.mc-curve polyline{fill:none;stroke:var(--zg);stroke-width:2}.mc-curve circle{fill:var(--zg)}.mc-curve polygon{fill:color-mix(in srgb,var(--zg) 14%,transparent)}
@@ -996,7 +1017,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @container nh (max-width:727px){.nh-week.ahead{grid-template-columns:repeat(4,1fr)}}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
 /* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
-   Holo: no rules here), Gamma field and σ-space, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+   Holo: no rules here), Gamma field, σ-space and Rose (tokens only, at the top), on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
@@ -1025,7 +1046,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-mid{font-size:var(--fs-lg);font-weight:500}.ck-tag{font-size:var(--fs-sm);color:var(--ink3)}
 .ck-ban .ck-tag{font-size:var(--fs-xs)}.ck-wide{flex-basis:100%;min-width:0}
 /* the room to the next level each way: below on the left, above on the right, a price map of today between them */
-.ck-room{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:var(--sp-5);align-items:center;margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
+.ck-room{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:var(--sp-5);align-items:center;margin-top:calc(1.5*var(--sp-2));padding-top:calc(1.5*var(--sp-2));border-top:1px solid var(--line)}
 .ck-side.above{text-align:right}.ck-side .ck-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck-side .ck-tag b{font-weight:650}
 .ck-map{position:relative;height:186px;font-size:var(--fs-xs)}.ck-map i,.ck-map span,.ck-map .fld{position:absolute}
 .ck-map .fld{left:0;top:46px;width:100%;height:100px;pointer-events:none}      /* the gamma field: ckFieldDraw */
@@ -1039,7 +1060,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-map .nm,.ck-map .pn{transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:13px;color:var(--ink2);font-family:var(--mono)}
 .ck-map .nm.r0{top:16px}.ck-map .nm.r1{top:159px}.ck-map .pn{top:0;color:var(--ink);font-weight:600}
 .ck-say{display:flex;flex-wrap:wrap;justify-content:center;gap:0 var(--sp-4)}.ck-say .sw{margin-right:var(--sp-1)}
-.ck-main{display:grid;grid-template-columns:330px minmax(0,1fr) 340px;gap:var(--sp-3)}
+.ck-main{display:grid;grid-template-columns:var(--ck-lad) minmax(0,1fr) 340px;gap:var(--sp-3)}
 .ck-row{display:grid;grid-template-columns:64px minmax(0,1fr) 76px;align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2);border-radius:var(--r-2);transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
 .ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
 .ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
@@ -1051,7 +1072,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-gap{display:block;height:3px;margin:0 var(--sp-2);border-radius:999px;background:var(--line)}
 .ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}
 .ck-gap.neg.g1{background:color-mix(in srgb,var(--neg) 20%,transparent)}.ck-gap.neg.g2{background:color-mix(in srgb,var(--neg) 40%,transparent)}.ck-gap.neg.g3,.ck-gap.neg.g4{background:color-mix(in srgb,var(--neg) 65%,transparent)}
-.ck-hm{height:clamp(360px,calc(100vh - 575px),640px);min-height:0}      /* the first screen ends with the chart */
+.ck-hm{height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);min-height:0}      /* the first screen ends with the chart */
+/* a low window (a laptop, 768 px): the Cockpit keeps the closer room it had until 27 Dec 2026, so its chart and ladder stay where they were */
+@media(max-height:900px){:root:not([data-ui="rose"]) #cockpitView{--sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --stack:12px; --ck-top:583px}:root:not([data-ui="rose"]) .ck-room{margin-top:var(--sp-2);padding-top:var(--sp-2)}:root:not([data-ui="rose"]) .ck-lad>.head{margin-bottom:var(--sp-1)}}
 .ck-zones{display:grid;gap:var(--sp-2)}
 .term:has(#cockpitView:not([hidden])) .chip-ev{display:none}   /* the banner has the next release */
 .ck-zones>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);border:1px solid var(--line2);font-size:var(--fs-base)}
@@ -1066,6 +1089,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-tn,.ck-tb{display:grid;grid-template-rows:68px 20px 6px;row-gap:var(--sp-2);align-content:start}.ck-tn{align-items:center;font-size:var(--fs-xs);color:var(--ink3)}
 .ck-tb{position:relative}.ck-t1,.ck-t2,.ck-t3{position:relative;border-radius:var(--r-1);background:var(--line)}.ck-t1 i,.ck-t3 i,.ck-tb>i{position:absolute}
 .ck-t1 svg{position:absolute;inset:0;width:100%;height:100%}.ck-t1 path{fill:color-mix(in srgb,var(--ink3) 55%,transparent);stroke:var(--ink2);stroke-width:1;vector-effect:non-scaling-stroke}.ck-t1 .cash{top:0;bottom:0;background:color-mix(in srgb,var(--pos) 9%,transparent);border:solid var(--holo);border-width:0 1px}
+.ck-t2 .ck-tag{position:absolute;inset:0 var(--sp-2);line-height:20px;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-t3 i{top:0;bottom:0}.ck-t3 i.pos{background:var(--pos)}.ck-t3 i.neg{background:var(--neg)}
 .ck-mk{position:absolute;padding:0;border:0;background:none;transform:translateX(-50%)}
 .ck-mk.ev{top:0;bottom:0;width:9px;background:linear-gradient(var(--warn),var(--warn)) center/1px 100% no-repeat}.ck-mk.ev::before{content:"";position:absolute;top:0;left:0;width:9px;height:9px;background:var(--warn);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
@@ -1086,7 +1110,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-lad{display:flex;flex-direction:column}#ckLad{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}   /* the rows fill the height beside the chart */
 /* what changed: one block per reading, each move with its reason under it */
 .ck-cg{display:grid;grid-template-columns:62px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}.ck-cg:first-child{border-top:0}
-.ck-ct{color:var(--ink3);font-size:var(--fs-sm)}.ck-chg{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 var(--sp-2)}.ck-chg+.ck-chg{margin-top:var(--sp-1)}.ck-chg b{font-weight:600}
+.ck-ct{color:var(--ink3);font-size:var(--fs-sm);line-height:1.35}.ck-chg{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 var(--sp-2)}.ck-chg+.ck-chg{margin-top:var(--sp-1)}.ck-chg b{font-weight:600}
 .ck-cw{grid-column:1/-1;color:var(--ink3);font-size:var(--fs-sm)}
 .ck-chgc{display:flex;flex-direction:column;min-height:0}.ck-chgc #ckChg{flex:1 1 0;min-height:240px;overflow-y:auto;scrollbar-gutter:stable}
 .ck-mcw{display:none}
@@ -1095,12 +1119,12 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
 .ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low{display:none}
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
-@media(max-width:1499px){.ck-main{grid-template-columns:330px minmax(0,1fr)}.ck-chgc{grid-column:1/-1}.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}.ck-d{font-size:var(--fs-xs)}}
+@media(max-width:1499px){.ck-main{grid-template-columns:var(--ck-lad) minmax(0,1fr)}.ck-chgc{grid-column:1/-1}.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}.ck-d{font-size:var(--fs-xs)}}
 @media(max-width:1100px){.ck-main,.ck.ck-focus .ck-main{grid-template-columns:1fr}.ck-low{grid-template-columns:1fr}}
 @media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-ev{margin-left:0;text-align:left}}
 @media(max-width:1100px){.ck-room{grid-template-columns:1fr 1fr}.ck-mapw{grid-column:1/-1;grid-row:2}}
 /* SETTINGS: one choice per row, each a radio button with a small swatch of the look */
-.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .ui-opt:hover{border-color:var(--line3)}.ui-opt[aria-checked="true"]{border-color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos)}
 .ui-sw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);width:100%;height:96px;padding:var(--sp-2);border-radius:var(--r-1);background:var(--page);overflow:hidden}
@@ -1113,11 +1137,12 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ui-sw.holo .pv-c{border:1px solid var(--holo);border-radius:var(--r-1);font-family:var(--mono)}
 .ui-sw.holo .pv-c::before{content:"";position:absolute;top:-1px;left:-1px;width:var(--sp-2);height:var(--sp-2);border:solid var(--pos);border-width:1px 0 0 1px}
 .ui-sw.holo .pv-h{color:var(--holo-ink);text-transform:uppercase;letter-spacing:.12em}
-.ui-sw.classic .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}
+.ui-sw:is(.classic,.rose) .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}.ui-sw.rose .pv-n{font-family:var(--num)}
 .ui-sw.field .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(180deg,var(--raise),var(--panel))}.ui-sw.field .pv-n{font-weight:600;letter-spacing:-.03em}
 .ui-sw.space .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:color-mix(in srgb,var(--panel) 55%,transparent)}.ui-sw.space .pv-h{font-weight:300;letter-spacing:.06em}.ui-sw.space .pv-n{font-family:var(--mono)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
-.ck-bd{display:block;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a band with its arrow is wider than its column (NQ at 1366 px: "wide 27,648-27,88..."): it may use the room left of the level's price */
+.ck-bd{display:block;margin-right:-24px;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck.ck-focus .ck-bd{margin-right:0}
 .ck-rpt{font-size:var(--fs-xs);color:var(--ink3);font-variant-numeric:tabular-nums;min-width:7ch;text-align:right}
 .ck-off{visibility:hidden}
 .ck-noanchor{overflow-anchor:none}                              /* the Cockpit replay corrects the scroll itself */
@@ -1169,6 +1194,8 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .qt-sm{width:100%;height:150px;display:block}.qt-sm .ax{stroke:var(--line2);stroke-width:1}.qt-sm .ours{fill:none;stroke:var(--holo-ink);stroke-width:2}.qt-sm .trd{fill:none;stroke:var(--ink3);stroke-width:1.5;stroke-dasharray:4 3}.qt-sm .lse{stroke:var(--warn);stroke-width:3}.qt-sm .atm{stroke:var(--ink4);stroke-width:1;stroke-dasharray:2 3}
 .qt-smk{display:inline-block;width:14px;height:0;border-top:2px solid var(--holo-ink);vertical-align:middle;margin-right:var(--sp-1)}.qt-smk.trd{border-top:2px dashed var(--ink3)}.qt-smk.lse{width:3px;height:9px;border:0;background:var(--warn)}
 @media(max-width:1100px){.qt-otbl{font-size:var(--fs-xs)}.qt-otbl .qt-nm{display:none}.qt-otbl td .qt-dim{display:block}.qt-otbl th,.qt-otbl td{white-space:normal}}
+.nw{white-space:nowrap}
+@media(max-width:480px){.qt-otbl td .qt-nm{display:none}.qt-otbl th,.qt-otbl td{padding-left:2px;padding-right:2px}}      /* a Sandbox tile at 900 px: the codes, without their names */
 
 /* Regime by half-hour (Bias): one cell per paste slot of the last five ledger days, from the levels ledger */
 .lg{display:grid;gap:var(--sp-1);margin-top:var(--sp-2)}
@@ -1209,8 +1236,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .sbx-menu button{background:none;border:0;text-align:left;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);color:var(--ink2);font-size:var(--fs-base)}
 .sbx-menu button:is(:hover,:focus-visible){background:var(--raise);color:var(--ink);outline:0}
 .sbx-menu hr{border:0;border-top:1px solid var(--line);margin:var(--sp-1) 0}
-.sbx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:32px;grid-auto-flow:row dense;gap:var(--sp-3);border-radius:var(--r-2)}
-.sbx-grid.editing{background:linear-gradient(to right,var(--holo-grid) calc(100% - var(--sp-3)),transparent 0) 0 0/calc((100% + var(--sp-3)) / 12) 100%;outline:1px dashed var(--line2);outline-offset:var(--sp-2)}
+/* rows of 32 px, --sbx-gap apart, in every look: a tile's height is saved in rows, and sandbox.js counts with the same two numbers */
+.sbx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:32px;grid-auto-flow:row dense;gap:var(--sbx-gap);border-radius:var(--r-2)}
+.sbx-grid.editing{background:linear-gradient(to right,var(--holo-grid) calc(100% - var(--sbx-gap)),transparent 0) 0 0/calc((100% + var(--sbx-gap)) / 12) 100%;outline:1px dashed var(--line2);outline-offset:var(--sp-2)}
 .sbx-tile{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow);overflow:hidden;transition:box-shadow var(--t-std) var(--ease)}
 .sbx-tile.moved{animation:fade-in var(--t-slow) var(--ease-out)}
 .sbx-strip{display:flex;align-items:center;gap:var(--sp-2);height:28px;flex:none;padding:0 var(--sp-2) 0 var(--sp-3);border-bottom:1px solid var(--line);font:var(--fs-xs) var(--mono);color:var(--ink3);user-select:none;transition:background var(--t-fast) var(--ease)}

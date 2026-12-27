@@ -21,7 +21,7 @@ function yGap(y, session){
   // the day right before, not Friday's on a Monday (24 Dec 2026)
   return !!session && !!y.session && Date.parse(session) - Date.parse(y.session) > 864e5;
 }
-const nowWord = s => String(s || "").replace(/(in )?balanced gamma/g, (x, i) => i ? "without a clear regime" : "no clear regime");
+const nowWord = s => nowName(s).replace(/(in )?balanced gamma/g, (x, i) => i ? "without a clear regime" : "no clear regime");
 function briefMarket2(m, grades, kind, session){
   const col = regInk(m.regime);
   const go = (p, t) => `<button class="blink" data-go="${p}" data-m="${esc(m.market)}">${t} →</button>`;

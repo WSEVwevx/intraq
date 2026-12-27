@@ -73,7 +73,7 @@ class OnThePage(unittest.TestCase):
         self.assertEqual([r[:2] for r in got[:2]], [[0, 1], [1, 2]]); self.assertIsNone(got[13][1])
 
     def test_every_place_that_draws_a_column_level(self):
-        for s in ('hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset)', 'price: colFut(lastCol, k, hm.factor, hm.offset)',
+        for s in ('hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset)', 'p: colFut(lastCol, k, hm.factor, hm.offset)',
                   'colFut(col, "zg", hm.factor, hm.offset)', 'colFut(c, "zg", factor, offset)', 'run.key === key'):
             self.assertTrue(s in JS, s)
         self.assertFalse("c[k] * hm.factor" in JS or "lastCol[k] * hm.factor" in JS or "col.zg * hm.factor" in JS)

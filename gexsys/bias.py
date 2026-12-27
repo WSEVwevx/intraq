@@ -140,7 +140,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     if magnet is not None:
         w = 1.0 if side == "positive" else 0.5
         add("Magnet strike", w * _clip((magnet - ref) / (0.5 * emd)),
-            f"the {'biggest gamma (all expirations)' if magnet == ag else 'largest +GEX'} strike {magnet:,.2f} is {'above' if magnet >= ref else 'below'} the price; "
+            f"the {'strike with the most gamma (all expirations)' if magnet == ag else 'largest +GEX strike'}, {magnet:,.2f}, is {'above' if magnet >= ref else 'below'} the price; "
             + ("full weight in positive gamma" if side == "positive" else "half weight outside positive gamma"))
     flow = g.get("charm_flow_usd_per_day")
     if flow:

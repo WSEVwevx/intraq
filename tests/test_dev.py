@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -385,6 +386,70 @@ class Playing(Folder):
         self.assertEqual((r.state()["on"], r.state()["why"]), (False, "OSError: port 8770 is taken"))
 
 
+class TestRuns(Folder):
+    """The tests of a file by a click: only tests there are, one run at a time, none around a session, and what a failure said."""
+    def runs(self, now=datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc), code="print('3 tests in 1 files'); print('OK')"):
+        (self.dir / "tests").mkdir(exist_ok=True)
+        for n in ("test_levels.py", "test_bands.py", "helper.py"):
+            (self.dir / "tests" / n).write_text("", encoding="utf-8")
+        self.asked = []
+        return dev.TestRuns(self.dir, lambda: now, lambda args, **kw: (self.asked.append(args), subprocess.Popen([sys.executable, "-c", code], **kw))[1])
+
+    def heard(self):
+        for t in threading.enumerate():
+            if t.name == "dev-tests":
+                t.join(20)
+
+    def test_it_runs_the_tests_it_is_given_and_says_how_they_went(self):
+        r = self.runs()
+        self.assertIsNone(r.start(["levels", "bands"]))
+        self.heard()
+        got = r.state()
+        self.assertEqual((got["on"], got["ok"], got["names"]), (False, True, ["levels", "bands"]))
+        self.assertIn("OK", got["said"])
+        self.assertGreater(got["took"], 0)
+        self.assertEqual(self.asked[0][1:], ["tools/run_tests.py", "levels", "bands"])
+        self.assertIsNone(r.start([]))                                                              # no names: all of them
+        self.heard()
+        self.assertEqual(self.asked[1][1:], ["tools/run_tests.py"])
+
+    def test_a_failure_is_one_and_brings_its_words(self):
+        r = self.runs(code="import sys; print('AssertionError: 2 != 3'); sys.exit(1)")
+        r.start(["levels"])
+        self.heard()
+        self.assertEqual((r.state()["ok"], r.state()["said"].strip()), (False, "AssertionError: 2 != 3"))
+
+    def test_nothing_but_a_test_is_started(self):
+        r = self.runs()
+        for names in (["helper"], ["levels", "../tools/check"], ["-j"], ["test_levels"]):
+            self.assertIn("no such test", r.start(names))
+        self.assertEqual(self.asked, [])
+
+    def test_one_run_at_a_time_and_it_ends_with_the_app(self):
+        r = self.runs(code="import time; time.sleep(60)")
+        self.assertIsNone(r.start(["levels"]))
+        self.assertIn("already", r.start(["bands"]))
+        r.stop()
+        self.heard()
+        self.assertEqual((r.state()["on"], r.state()["ok"], len(self.asked)), (False, False, 1))
+
+    def test_a_run_that_hangs_is_ended_and_one_that_cannot_start_says_why(self):
+        r = self.runs(code="import time; time.sleep(60)")
+        r.LONGEST_S = 0.5
+        r.start(["levels"])
+        self.heard()
+        self.assertEqual((r.state()["on"], r.state()["ok"]), (False, False))
+        with mock.patch.object(dev.subprocess, "Popen", side_effect=OSError("replay: no other program is started")):        # as a replay shuts it
+            self.assertIn("no other program", dev.TestRuns(self.dir, lambda: datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc)).start(["levels"]))
+
+    def test_never_around_a_session(self):
+        for h, m, free in ((13, 29, True), (13, 30, False), (21, 14, False), (21, 15, True)):
+            r = self.runs(datetime(2026, 12, 28, h, m, tzinfo=timezone.utc))
+            self.assertEqual(r.start(["levels"]) is None, free, (h, m))
+            self.heard()
+            self.assertEqual(len(self.asked), int(free))
+
+
 class Served(Folder):
     def setUp(self):
         super().setUp()
@@ -436,6 +501,10 @@ class Served(Folder):
         run = json.loads(self.ask("/api/dev/run")[2])
         self.assertEqual([(r["path"], r["n"]) for r in run["answers"]], [("/api/other", 2)])
         self.assertEqual([(s["name"], s["took_ms"]) for s in run["start"]], [("gex", 250)])
+        self.assertEqual((run["made"]["/api/other"].endswith("test_dev.py"), run["made"]["/api/dev/run"]), (True, "gexpro/dev.py"))
+        self.assertEqual(self.ask("/api/dev/tests", {"names": "levels"}, action=False)[0], 403)                 # a run only from the page
+        self.assertEqual(self.ask("/api/dev/tests", {"names": "no/such"})[0], 409)
+        self.assertFalse(json.loads(self.ask("/api/dev/tests")[2])["on"])
         self.assertEqual(json.loads(self.ask("/api/dev/log?days=9999")[2])["days"], 60)
 
 

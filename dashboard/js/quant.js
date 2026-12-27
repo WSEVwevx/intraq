@@ -35,11 +35,11 @@ function renderFlow(){
   if(!L.enough) html = `<div class="qt-na">${esc(L.why || `Only ${qtPc(L.coverage)} of near-term volume has a side (80% needed): the stream missed part of the session.`)}</div>`;
   else {
     const row = (k, name) => { const [b, s] = L.customers.all[k]; return `<tr><td>${name}</td><td class="m">${n0(b)}</td><td class="m">${n0(s)}</td><td class="m"><b>${sg(b - s)}</b></td></tr>`; };
-    const g = L.gamma, same = g.trades * g.assumed > 0;
+    const g = L.gamma, same = g.trades * g.assumed > 0, now = L.session === etDay(new Date()), day = now ? "today" : sday(L.session);
     html = `<div class="qt-half"><table class="qt-tbl"><tr><th>Customers, ${mk === "ES" ? "SPX" : "NDX"} contracts</th><th>Bought</th><th>Sold</th><th>Net</th></tr>${row("call", "Calls")}${row("put", "Puts")}</table><div>
-      <div class="kv"><span>Dealer gamma from ${L.session === etDay(new Date()) ? "today's" : sday(L.session) + "'s"} trades</span><b class="${g.trades >= 0 ? "c-pos" : "c-neg"}">${B(g.trades)}</b></div>
+      <div class="kv"><span>Dealer gamma from ${day}'s trades</span><b class="${g.trades >= 0 ? "c-pos" : "c-neg"}">${B(g.trades)}</b></div>
       <div class="kv"><span>Dealer gamma the levels assume</span><b class="${g.assumed >= 0 ? "c-pos" : "c-neg"}">${B(g.assumed)}</b></div>
-      <div class="expl mt-1">Today's trades put dealers on the ${same ? "same side as" : "opposite side to"} the model. $ per 1% move, at the ${etTime(L.asof)} ET calculation.</div></div></div>`;
+      <div class="expl mt-1">${now ? "Today" : day}'s trades put dealers on the ${same ? "same side as" : "opposite side to"} the model. $ per 1% move, at the ${etTime(L.asof)} ET calculation.</div></div></div>`;
   }
   $("qtFlow").innerHTML = html + `<div class="qt-meta">${M.status === "tested" ? `test (sessions 31-60): ${Object.entries(M.test || {}).map(([k, v]) => `${k} ${esc(v.verdict || "-")}`).join(" · ")}`
     : `does it describe afternoons better? ${M.qualifying_days || 0} of ${M.need || 60} sessions so far`} · ${defVer(F.definition)} ${F.hash}</div>${F.error ? `<div class="qt-meta">last run failed: ${esc(F.error)}</div>` : ""}`;
@@ -66,14 +66,16 @@ const QT_NOW = {ZG: "zero_gamma", CW: "call_wall", PW: "put_wall", Ab1: "abs_gam
 const QT_SRC = {tradier: "Tradier chain", occ: "OCC estimate"};      // the plan's source, as the Alpha Ledger names it
 const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
 const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
+// a rate's 95% range and its count: in a narrow cell they part between them, never inside ("26-58 · n" over "32")
+const qtCn = (c, n) => `<span class="qt-dim"><span class="nw">${qtCi(c)} ·</span> <span class="nw">n ${n}</span></span>`;
 function qtOdds(O){
   if(!O || O.status !== "ok") return `<div class="qt-na">${esc((O && O.why) || "unavailable")}</div>`;
   const R = O.record || {}, T = R.types || {}, fin = O.mode === "final", F0 = qtFut(O), live = O.mode === "live" && F0, idx = O.index || "index";
   const rows = (O.levels || []).map(l => {
     const r = T[l.key] || {};
     const now = l.touched && !fin ? `<span class="qt-tag">touched</span>` : qtPc(l.p);
-    const rec = r.n ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)} · n ${r.n}</span>` : `<span class="qt-dim">n 0</span>`;
-    const hold = r.hold_n ? `${qtPc(r.hold_rate)} <span class="qt-dim">${qtCi(r.hold_ci)} · n ${r.hold_n}</span>` : `<span class="qt-dim">n 0</span>`;
+    const rec = r.n ? `${qtPc(r.rate)} ${qtCn(r.ci, r.n)}` : `<span class="qt-dim">n 0</span>`;
+    const hold = r.hold_n ? `${qtPc(r.hold_rate)} ${qtCn(r.hold_ci, r.hold_n)}` : `<span class="qt-dim">n 0</span>`;
     return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(qtKey(l.key))} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${F0 ? `${num(F0.p(l.price), 0)} <span class="qt-dim">${esc(idx)} ${num(l.price, 0)}</span>` : num(l.price, 0)}</td>${live ? `<td>${num(pickP(F0.now[QT_NOW[l.key]]), 0)}</td>` : ""}<td>${now}</td>${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td>${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
   }).join("");
   const head = `<tr><th>Level</th><th>${F0 ? "9:30 AM plan" : `Plan <span class="qt-dim">${esc(idx)}</span>`}</th>${live ? "<th>Now</th>" : ""}<th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${fin ? "<th>Session</th>" : ""}<th>Model at plan</th><th>Record: touched</th><th>Held if touched</th></tr>`;
@@ -94,7 +96,7 @@ function qtDay(D){
   const P = D.persist || {}, tol = num(D.tolerance_pts, 0);
   const prow = ["ZG", "CW", "PW", "Ab1"].map(k => {
     const r = P[k] || {};
-    const stay = r.steps ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)} · n ${r.steps}</span>` : `<span class="qt-dim">n 0</span>`;
+    const stay = r.steps ? `${qtPc(r.rate)} ${qtCn(r.ci, r.steps)}` : `<span class="qt-dim">n 0</span>`;
     return `<tr><td>${qtKey(k)}</td><td>${stay}</td><td>${r.median_move == null ? "-" : num(r.median_move, 1) + " pts"}</td><td>${r.kept_n ? `${r.kept} of ${r.kept_n}` : "-"}</td></tr>`;
   }).join("");
   const ptbl = `<table class="qt-tbl"><thead><tr><th>Level</th><th>Stayed within ${tol} pts</th><th>Median move</th><th>Kept 9:30 to close</th></tr></thead><tbody>${prow}</tbody></table>`;
@@ -204,7 +206,7 @@ function renderQuant(){
   k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
                            : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
   const RN = (Q.regime || {}).status === "ok" ? Q.regime.now : null;
-  k.push(RN ? qtK("regime", "Volatility state", RN.p_stormy >= 0.5 ? "Stormy" : "Calm", `${qtPc(RN.p_stormy >= 0.5 ? RN.p_stormy : 1 - RN.p_stormy)} chance · filtered · ${Q.market} 5-min · ${num(Q.regime.train.n, 0)} returns fitted · as of ${etTime(new Date(RN.t * 1000).toISOString())} ET`, RN.p_stormy >= 0.5 ? "warn" : "")
+  k.push(RN ? qtK("regime", "Volatility state", RN.p_stormy >= 0.5 ? "Stormy" : "Calm", `${qtPc(RN.p_stormy >= 0.5 ? RN.p_stormy : 1 - RN.p_stormy)} chance · filtered · ${Q.market} 5-min · ${num(Q.regime.train.n, 0)} returns fitted · as of ${tmET(RN.t * 1000)} ET`, RN.p_stormy >= 0.5 ? "warn" : "")
             : qtK("regime", "Volatility state", "-", esc((Q.regime || {}).why || "unavailable"), "dim"));
   hero.innerHTML = k.join("");
   $("qtOddsSub").textContent = O.status === "ok" ? `${sday(O.session)} plan · ${O.mode === "live" ? "live" : O.mode === "final" ? "graded" : "before the open"}${O.regime ? " · " + regWord(O.regime) : ""}${QT_SRC[O.source] ? " · " + QT_SRC[O.source] : ""}` : "";

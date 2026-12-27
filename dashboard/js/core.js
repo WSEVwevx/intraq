@@ -98,9 +98,15 @@ let data = null, market = (EMBED && EMBED.m) || store.get("gex.market", "NQ");
 
 // ---------- loading without jumps: each card keeps the height it had last time on this screen width, so the data
 // arriving moves nothing below it. Heights are remembered per card (and per market on the market pages).
-const HKEY = "gex.h3." + Math.round(innerWidth / 40);
-let cardH = {};
-try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
+// Rose keeps its own: its letters and spacing are smaller, so its cards are shorter
+const inRose = () => document.documentElement.dataset.ui === "rose", HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
+let HKEY = "", cardH = {};
+function heights(){                                          // those of the look that is worn; true when it needs others than before
+  const k = HWIDTH + (inRose() ? ".rose" : ""); if(k === HKEY) return false;
+  HKEY = k; cardH = {}; try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
+  return true;
+}
+heights();
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
@@ -111,9 +117,9 @@ if(STATIC) DEFAULT_H.wide.backtestView[1] = 262;           // Sample needed: the
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
   if(EMBED) return;
-  const usual = DEFAULT_H[innerWidth < 700 ? "narrow" : "wide"];
+  const usual = DEFAULT_H[innerWidth < 700 ? "narrow" : "wide"], part = inRose() ? .85 : 1;      // Rose: about that much of the others, 27 Dec 2026
   document.querySelectorAll("[id$=View] .card, [data-reserve]").forEach(c => {      // [data-reserve]: the banner keeps its last height
-    const v = c.closest("[id$=View]"), h = cardH[cardKey(c)] || (v ? (usual[v.id] || [])[c.dataset.ci] : 0);
+    const v = c.closest("[id$=View]"), h = cardH[cardKey(c)] || (v ? Math.round(((usual[v.id] || [])[c.dataset.ci] || 0) * part) : 0);
     c.style.minHeight = h ? h + "px" : "";
   });
 }
@@ -208,6 +214,10 @@ $("copyBox").onclick = e => { if(e.target === $("copyBox")) dlgShow("copyBox", f
 // 2026-11-20 -> Nov 20 (the year only when it is not this one), DEGRADED -> degraded
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T\d)/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
+// a record's saved words are never rewritten: the product's name before 18 Dec 2026 changes as they are drawn
+const nowName = t => String(t || "").replace(/GEX\s+PRO/g, "INTRAQ");
+// a text that names the colour of puts and negative gamma names the one on the screen: Rose draws them pink, every other look orange
+const hueWord = t => document.documentElement.dataset.ui === "rose" ? String(t).replace(/\borange\b/g, "pink").replace(/\bOrange\b/g, "Pink") : t;
 const sday = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
 const sdayY = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "-";
 const sgn = (x, d=3) => x == null ? "-" : (x > 0 ? "+" : "") + num(x, d);

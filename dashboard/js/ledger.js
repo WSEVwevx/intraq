@@ -90,7 +90,7 @@ function renderStrip(rows){
   const at = (d, m) => rows.find(s => s.session === d && s.market === m), nm = id => (trk.names || {})[id] || id;
   const cell = (d, m) => { const s = at(d, m), o = s && s.outcome;
     const cls = !s || !s.plan ? "gap" : !o ? "wait" : (o.em_close ? "in" : "out") + (s.rebuilt ? " rb" : "");
-    const say = !s || !s.plan ? `no plan: ${(s && s.why) || "none saved"}` : !o ? pendWord(d) : `closed ${o.em_close ? "inside" : "outside"} the band, ${signed(o.move_em, 2)}σ`;
+    const say = !s || !s.plan ? `no plan: ${nowName(s && s.why) || "none saved"}` : !o ? pendWord(d) : `closed ${o.em_close ? "inside" : "outside"} the band, ${signed(o.move_em, 2)}σ`;
     return `<button type="button" tabindex="-1" class="al-c ${cls}" data-d="${d}" title="${esc(`${dayName(d)} · ${m}${s && s.source ? ` · ${nm(s.source)}${s.rebuilt ? ", rebuilt" : ""}` : ""} · ${say}`)}" aria-label="${esc(`${dayName(d)} ${m}: ${say}`)}"></button>`; };
   const runs = [];                       // the sources under the days, one block per unbroken run
   days.forEach(d => { const id = (at(d, ms[0]) || {}).source || "", r = runs.at(-1); r && r.id === id ? r.n++ : runs.push({id, n: 1}); });
@@ -307,12 +307,12 @@ function renderStudies(){
     $("stRule").innerHTML = `<div class="trk-kpis st-one"><div class="kpi"><div class="eyebrow">Out-of-sample trades</div><div class="big sm">${r.oos_trades ?? 0} of ${RU.min_oos_trades}</div><div class="s"><span class="trk-tag warn ml-0">not enough data</span> ${r.sessions ?? 0} session${r.sessions === 1 ? "" : "s"} with 1-minute bars; nothing is scored before ${RU.min_oos_trades} out-of-sample trades</div></div></div>` + foot;
     return;
   }
-  const e = r.per_trade, ps = r.per_session, nr = r.without_roll_weeks || {};
+  const e = r.per_trade, ps = r.per_session, nr = r.without_roll_weeks || {}, usd = x => x == null || !isFinite(x) ? "-" : (Math.round(x) < 0 ? "-$" : "$") + num(Math.abs(x), 0);
   $("stRule").innerHTML = `<div class="trk-kpis">`
-    + kpi("Expectancy per trade", `${sgn(e.r.mean, 2)} R`, `${ivTxt(e.r.interval, 2)} · ${sgn(e.pts.mean, 1)} pts · $${num(e.usd.mean, 0)} · p ${num(e.r.p_value, 3)}, ${num(r.p_adjusted, 3)} adjusted for ${r.tries} tries`)
-    + kpi("Per session", `$${num(ps.usd.mean, 0)}`, `${ivTxt(ps.usd.interval, 0)} · ${r.oos_sessions} sessions`)
-    + kpi("Win rate", pct(r.win_rate), `avg win $${num((r.avg_win || {}).usd, 0)} · avg loss $${num((r.avg_loss || {}).usd, 0)}`)
-    + kpi("Max drawdown", `$${num(r.max_drawdown_usd, 0)}`, `longest losing streak ${r.longest_losing_streak} · in-sample ${sgn(r.in_sample_r, 2)} R vs ${sgn(r.out_of_sample_r, 2)} R out of sample`)
+    + kpi("Expectancy per trade", `${sgn(e.r.mean, 2)} R`, `${ivTxt(e.r.interval, 2)} · ${sgn(e.pts.mean, 1)} pts · ${usd(e.usd.mean)} · p ${num(e.r.p_value, 3)}, ${num(r.p_adjusted, 3)} adjusted for ${r.tries} tries`)
+    + kpi("Per session", usd(ps.usd.mean), `${ivTxt(ps.usd.interval, 0)} · ${r.oos_sessions} sessions`)
+    + kpi("Win rate", pct(r.win_rate), `avg win ${usd((r.avg_win || {}).usd)} · avg loss ${usd((r.avg_loss || {}).usd)}`)
+    + kpi("Max drawdown", usd(r.max_drawdown_usd), `longest losing streak ${r.longest_losing_streak} · in-sample ${sgn(r.in_sample_r, 2)} R vs ${sgn(r.out_of_sample_r, 2)} R out of sample`)
     + `</div>${equitySvg(r.equity)}<div class="expl">${r.oos_trades} hypothetical trades in ${r.oos_sessions} out-of-sample sessions. Without roll weeks: ${nr.status === "tested" ? sgn(nr.per_trade.r.mean, 2) + " R" : "not enough data"}. Levels shifted ${Object.entries(r.shifted || {}).map(([k, v]) => `${k}: ${v.r_per_trade == null ? "not enough data" : sgn(v.r_per_trade, 2) + " R"}`).join(", ")}.</div>` + foot;
 }
 function equitySvg(q){
@@ -398,7 +398,7 @@ function renderTrack(){
     ${row("Walls held vs plain levels", wh, !wb && wh.n ? "plain levels unavailable" : wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.", wb && wb.rate)}
     ${row("Walls held to within 5% of the expected move", ws, !sb && ws && ws.n ? "plain levels unavailable" : sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. A strict test: any price level rarely passes<span class="note">. Held = at its worst, price went no more than 5% of the expected move past the wall, all session. The row above asks only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.", sb && sb.rate)}
     ${row("Traded through zero gamma", S.zg_crossed, "")}
-    ${row("Bias direction right", S.bias, `${biasVerdict} always picking the more common direction: ${pct(bi.baseline)}<span class="note"> Neutral days are not graded.</span>`, bi.baseline)}
+    ${row("Bias direction right", S.bias, `${biasVerdict} always picking the more common direction: ${pct(bi.baseline)}.<span class="note"> Neutral days are not graded.</span>`, bi.baseline)}
     ${row("Base case beat \"no change\"", S.target_beat, `<span class="note">The close was nearer the base-case target than to the price the plan was made at.</span>`)}
     ${row("Closed nearer the most-gamma strike", S.magnet, `positive gamma only<span class="note">: the close ended nearer the absolute gamma strike than the open</span>`)}
   </table>` : `<div class="expl">Nothing graded yet. The first plan is graded after its session closes.</div>`;
@@ -407,7 +407,7 @@ function renderTrack(){
   const live = ss.filter(s => !s.rebuilt);          // rebuilt plans are counted apart everywhere but the strip and this list
   renderStrip(ss); renderTrackMoves(live); renderTrackSplit(live); renderReactions(); renderTrackSources();
   $("trkCsv").onclick = () => trackCsv(ss);
-  $("trkLogSub").textContent = `${ss.length} session${ss.length === 1 ? "" : "s"} · newest first`;
+  $("trkLogSub").textContent = `${ss.length} session${ss.length === 1 ? "" : "s"} · newest first · ${{NQ: "NDX", ES: "SPX"}[trkM] || "NDX and SPX"} prices`;      // the plan and its grade are the index's
   // the closing rule's word, then the furthest price went through the wall, in % of the expected move: up to 5% is the
   // slip the second rule allows (trackrecord/wall_slip.py)
   const wall = (w, x) => { if(!w) return `<span class="dim">-</span>`;
@@ -420,7 +420,7 @@ function renderTrack(){
     const p = s.plan, o = s.outcome, day = new Date(s.session + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
     // the weekday folds away in a narrow window (900 px: the log was 689 px in 636, sweep L6); the date stays
     const dayTd = `<td title="${esc(day)}"><span class="trk-wd">${esc(day.split(", ")[0])}, </span>${esc(day.split(", ").slice(1).join(", "))}</td>`;
-    if(!p) return `<tr>${dayTd}<td>${esc(s.market)}</td><td colspan="10" class="dim">${esc(s.why || s.status)}</td></tr>`;
+    if(!p) return `<tr>${dayTd}<td>${esc(s.market)}</td><td colspan="10" class="dim">${esc(nowName(s.why) || s.status)}</td></tr>`;
     const reg = p.regime ? regWord(p.regime) : "", regCol = regInk(p.regime);
     const tail = s.status === "pending" ? `<span class="trk-tag">${pendWord(s.session)}</span>` : s.status === "no_prices" ? `<span class="trk-tag bad">no price data</span>` : "";
     const rb = s.rebuilt ? `<span class="trk-tag" title="Frozen later from saved snapshots; the data is timestamped ${esc(new Date(p.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET, before the open">rebuilt</span>` : "";
@@ -450,11 +450,11 @@ function renderTrackMoves(ss){
   const every = Math.ceil(days.length / Math.max(2, Math.floor((W - pl - pr) / 60)));
   days.forEach((d, i) => { if(i % every) return;
     const first = rows.findIndex(s => s.session === d), n = rows.filter(s => s.session === d).length;
-    g += `<text x="${pl + (first + n / 2) * bw}" y="${H - 8}" text-anchor="middle">${esc(d.slice(5))}</text>`; });
+    g += `<text x="${pl + (first + n / 2) * bw}" y="${H - 8}" text-anchor="middle">${sday(d)}</text>`; });
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = g;
   svg.onmousemove = e => {
     const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left - pl) / bw))), s = rows[i], o = s.outcome;
-    tip.innerHTML = `<b>${esc(s.session)} ${esc(s.market)}</b><br>Move ${signed(o.move, 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
+    tip.innerHTML = `<b>${esc(dayName(s.session))} · ${esc(s.market)}</b><br>Move ${signed(o.move, 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
     tipAt(tip, Math.min(pl + i * bw + 12, W - 230), 14);
   };
   svg.onmouseleave = () => { tip.classList.remove("on"); };

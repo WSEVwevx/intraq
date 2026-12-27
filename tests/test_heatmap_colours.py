@@ -3,12 +3,15 @@ the same full blue, and rows 40 points high ran into each other. Now each strike
 of the strongest one at that moment. The page's own functions run in node on made-up numbers; the expected values are worked out
 here by hand."""
 import json
+import re
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from gexpro.site import page_js
 
+ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
 
 
@@ -84,8 +87,13 @@ class Paint(unittest.TestCase):
 
 
 class Legend(unittest.TestCase):
-    def test_the_legend_says_what_the_brightest_means(self):
-        self.assertIn("brightest: the strongest price of that moment", JS)
+    def test_the_legend_is_right_in_both_themes(self):
+        # 26 Dec 2026: the strongest strike is the brightest line on a dark page and the darkest on a light one
+        self.assertIn("strongest color: the price with the most gamma at that moment", JS)
+        self.assertIn("stronger color: more net gamma", JS)
+        lib = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
+        for text in (JS, lib):
+            self.assertEqual(re.findall(r"(?i)[^\n]{0,40}\b(?:brightest|brightness|darker|darkest)\b[^\n]{0,40}", text), [])
         self.assertNotIn("hm._scale", JS)                                                 # one scale for all days is gone
 
     def test_the_library_paints_its_figure_as_the_page_does(self):
