@@ -36,7 +36,8 @@ const told = rows => `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}<
 
 // ---------- Decide: what has no answer yet, one after the other and as large as it goes, with one key for each answer
 let turn = 0, before = null;                        // how many were passed over, and the one answered last
-const undecided = () => [...S.notes.looks.filter(stillOpen).sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
+const undecided = () => [...S.notes.looks.filter(stillOpen).sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id)).sort((a, b) => rank(a[1]) - rank(b[1]));
+const rank = x => x.first ? x.first[0] : 99;       // Claude's few picks come first, each with its reason: [1, "why"]
 const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => stillOpen(x) && markOf(x.id) === "yes").map(x => [x, k]));
 function drawDecide(){
   if(document.activeElement && document.activeElement.id === "note") return;
@@ -47,8 +48,8 @@ function drawDecide(){
   if(!x){ $("tab").innerHTML = `<section><h2>Everything has an answer</h2><p>${yes.length ? `To build: ${yes.map(([y]) => esc(y.title || y.name)).join(", ")}.` : "Nothing is marked “Build it”."}</p>${copy}<p class="d-ask">${back}</p></section>`; }
   else{
     const l = kind === "looks" ? x : x.sketch ? null : S.notes.looks.find(y => y.id === x.look), seen = l || x.sketch;
-    $("tab").innerHTML = `<div class="decide${seen ? "" : " bare"}">${seen ? `<div><div class="stage" id="stage"></div></div>` : ""}<div><p class="d-note">${num(left.length)} to go. Every answer is saved at once, so stop whenever you like.</p>
-      <h2>${esc(x.title || x.name)}</h2><p class="see">${esc(x.see || x.for)}</p>${kind === "ideas" ? told([["You'd do differently", x.change], ["What it takes", x.takes], ["Careful", x.careful]]) : `<ul>${(x.better || []).map(b => `<li>${esc(b)}</li>`).join("")}</ul>`}
+    $("tab").innerHTML = `<div class="decide${seen ? "" : " bare"}">${seen ? `<div><div class="stage" id="stage"></div></div>` : ""}<div><p class="d-note">${num(left.length)} to go${left.some(([, y]) => y.first) ? `, Claude's ${count(left.filter(([, y]) => y.first).length, "pick")} first` : ""}. Every answer is saved at once, so stop whenever you like.</p>
+      <h2>${esc(x.title || x.name)}</h2><p class="see">${esc(x.see || x.for)}</p>${x.first ? `<p class="why"><b>Why this one first.</b> ${esc(x.first[1])}</p>` : ""}${kind === "ideas" ? told([["You'd do differently", x.change], ["What it takes", x.takes], ["Careful", x.careful]]) : `<ul>${(x.better || []).map(b => `<li>${esc(b)}</li>`).join("")}</ul>`}
       ${votes(x, kind, `<button type="button" id="skip" class="plain">Pass</button>`)}<p class="d-note keys">Keys: 1 Build it, 2 Not now, 3 No, → pass${back ? ", ← take back" : ""}.</p>${back ? `<p class="d-ask">${back}</p>` : ""}${copy}</div></div>`;
     if(l){ opened.add(l.id); showLook(l); } else if(x.sketch) sketch(x);
     voting(x.id, () => { if(markOf(x.id)) before = x; drawDecide(); });
@@ -153,13 +154,17 @@ function drawLooks(){
   opened.add(look);
   $("tab").innerHTML = `<div class="looks">${looksNav()}
     <div class="look"><div><div class="ctl">${pick("side", side, [["new", "New"], ["today", "Today"]])}${pick("mkt", mkt, [["NQ", "NQ"], ["ES", "ES"]])}${pick("tone", tone, [["dark", "Dark"], ["light", "Light"]])}
-      ${l.skin ? "" : `<span><button type="button" id="full">${l.popup ? "Open it as its own window" : "Open it full size"}</button></span>`}</div>
+      ${l.skin ? "" : `<span><button type="button" id="full">${l.popup ? "Open it as its own window" : "Open it full size"}</button>${l.small && window.documentPictureInPicture ? `<button type="button" id="over">Keep it over TradingView</button>` : ""}</span>`}</div>
       <div class="stage" id="stage"></div>
       ${l.session && side === "new" ? `<div class="ctl play"><button type="button" id="play" disabled>Play the session</button><input type="range" id="part" disabled min="0" max="1" step="0.002" value="1" aria-label="Time of the session"><span class="saved" id="state">reading the session</span></div>` : ""}</div>
     <aside><h2>${esc(l.name)}</h2>${l.mine ? `<p>You made this one ${when(l.made)}. It lies over the app as it is.</p>`
       : `<p>${esc(l.for)}</p><h3>Better than today</h3><ul>${l.better.map(b => `<li>${esc(b)}</li>`).join("")}</ul><p>${esc(l.takes)}</p>`}${stillOpen(l) ? votes(l, "looks") : `<p class="saved">${esc(l.built)}</p>`}</aside></div></div>`;
   looksWire();
   if($("full")) $("full").onclick = () => window.open(address(l), l.popup ? "intraq-" + l.id : "_blank", l.popup ? `popup,width=${l.width},height=${l.height}` : "");
+  if($("over")) $("over").onclick = async () => {     // a small window above every other one, as long as this page is open: a look is judged in a session, not on a picture
+    const w = await documentPictureInPicture.requestWindow({width: l.small[0], height: l.small[1]}), f = w.document.createElement("iframe");
+    Object.assign(f, {src: location.origin + address(l), title: l.name, allow: "autoplay"}); f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0"; w.document.title = l.name; w.document.body.append(f);
+  };
   if($("play")){
     const tell = m => { const f = document.querySelector(".stage iframe"); if(f) f.contentWindow.postMessage(m, location.origin); };
     $("play").onclick = () => tell({look: "play", on: $("play").textContent !== "Stop"});
