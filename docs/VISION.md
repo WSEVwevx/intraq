@@ -14,7 +14,7 @@ levels on a TradingView chart. They know what a call wall is; they don't want to
 
 ## What the site must answer in 5 seconds
 The Cockpit, top to bottom: the regime, zero gamma, the expected range, the next level each way, the map of today's
-levels, and what changed. The plan, the paste and everything else are one key away, not in the way.
+levels, the day on film (Director; one key puts the price chart back) and what changed. The plan, the paste and everything else are one key away, not in the way.
 
 ## What every number carries
 Its "as of" time, its source, and for a statistic its sample size. Missing data says "unavailable" and why. Old data

@@ -99,6 +99,8 @@ face".
 Its key numbers (the regime, the next levels, the readouts) are set in `--num`, a condensed DIN face that reads from across the
 desk, in tabular figures (24 Dec 2026). The gamma field on the price map is the one drawn thing on the page; the timeline, the
 change list and the gauges stay quiet around it.
+Director stands in the price chart's place (27 Dec 2026). Its candles have no colour of their own, hollow rose and solid fell: colour
+belongs to the levels. Blur means one thing there, a level that is not what the picture is about, and only the camera moves.
 Settings (owner, 9 Dec 2026) switches the whole site between eight looks on `<html data-ui>`: Holo terminal (the default),
 Classic (plain cards, the look before Holo), Gamma field (soft raised cards), σ-space (open panels on σ bands), Rose, Quiet, Blueprint and Salmon.
 A look changes only how things are drawn.

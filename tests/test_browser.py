@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 
 from tests import replay_fixture
@@ -117,8 +118,9 @@ class EveryPage(unittest.TestCase):
         """Words on each page as it opens on the made-up day (folds shut, notes off, the wordier market), as cut on 23 Dec
         2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
         size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
-        when "Who bought, who sold" began to give its reason."""
-        cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+        when "Who bought, who sold" began to give its reason, and the Cockpit by 35 on 27 Dec, when Director's headline and sentence
+        took the place of the price chart."""
+        cut = {"cockpit": 525, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
                "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 200,
                "past levels": 179}
         b, words = open_page(MAIN), {}
@@ -164,7 +166,7 @@ class EveryPage(unittest.TestCase):
           let was = now(), still = 0; for(let i = 0; i < 100 && still < 8; i++){ await new Promise(r => setTimeout(r, 100)); const v = now(); still = v === was ? still + 1 : 0; was = v; }
           return was; })()"""                                     # once it has been the same for 0.8 s: a busy test computer draws late
         b = open_page(MAIN)
-        for page, chart, again, ready in (("cockpit", "CKC", "renderCockpit()", "CKC.key === market"), ("heatmap", "HMC", "renderHeatmap()", "HMC.key === market + hmTf")):
+        for page, chart, again, ready in (("the price chart", "CKC", "renderCockpit()", "CKC.key === market"), ("heatmap", "HMC", "renderHeatmap()", "HMC.key === market + hmTf")):
             go(b, page)
             for m in ("ES", "NQ"):
                 b.js(f"setMarket('{m}'), true")
@@ -228,6 +230,92 @@ class CutOff(unittest.TestCase):
         while there() and time.monotonic() < end:
             time.sleep(0.2)
         self.assertFalse(there())
+
+
+class Director(unittest.TestCase):
+    """The film of the day against the app's own answers, counted again here: which candle was at which level, where price stands and the VWAP."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = replay_fixture.Server(DAY)
+        cls.addClassCleanup(cls.server.close)
+        cls.server.next(2 * len(replay_fixture.TIMES))              # to 11:01 AM
+
+    def test_every_picture_and_sentence_is_what_the_answers_say(self):
+        b, et, kinds, between = open_page(self.server), replay_fixture.marketcal.NY, set(), 0
+        go(b, "cockpit")
+        clock = lambda s: f"{datetime.fromtimestamp(s, et):%I:%M %p}".lstrip("0")
+        whole, utc = lambda v: f"{v:,.0f}", lambda x: datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp()
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            b.wait(f"drNow && drNow.S.id.startsWith('{m}') && drRow.length > 3", 20, f"{m}'s pictures")
+            day, heat = self.server.get(f"/api/levels-day?market={m}"), self.server.get(f"/api/heatmap?market={m}&tf=1m")
+            steps, opens = day["steps"], utc(day["open"])
+            candles = [c for c in heat["candles"] if c[0] >= opens]
+            stood = lambda k, t: next(s["levels"].get(k) for s in reversed(steps) if s["t"] <= t)
+            film = b.js("drScenesNow.at(-1).shots.map(s => ({kind: s.kind, k: s.k, start: s.start / 1000, end: s.end && s.end / 1000, from: s.move && s.move.from, to: s.move && s.move.to}))")
+            self.assertEqual(film[0]["start"], opens)
+            for s, after in zip(film, film[1:]):
+                self.assertEqual(s["end"], after["start"])
+            for s in film:
+                kinds.add(s["kind"])
+                if s["kind"] == "level":                              # that minute's candle was at the level as it stood
+                    c = next(c for c in candles if c[0] == s["start"])
+                    self.assertTrue(c[3] <= stood(s["k"], s["start"]) <= c[2], (m, s))
+                if s["kind"] == "move":                               # two readings had it at the new price, the one before at the old
+                    old, new, now = (x["levels"].get(s["k"]) for x in [x for x in steps if x["t"] <= s["start"]][-3:])
+                    self.assertAlmostEqual(new, now, delta=now * 2.2e-4)
+                    self.assertGreater(abs(new - old), now * 2.2e-4)
+            now = b.js("({kind: drNow.s.kind, price: drNow.price, lv: ckState().lv, h: drH.innerText, s: drS.innerText})")
+            if now["kind"] != "wide":
+                continue
+            between += 1
+            names = b.js("Object.fromEntries(Object.keys(DR_KEYS).map(k => [k, drThe(k, drNow.t)]))")
+            own = {k: v for k, v in now["lv"].items() if k in names and v is not None}
+            below, above = max(v for v in own.values() if v <= now["price"]), min(v for v in own.values() if v > now["price"])
+            self.assertIn(now["h"], {f"Between {names[x]} and {names[y]}" for x in own for y in own if own[x] == below and own[y] == above})
+            self.assertIn(f" {whole(below)} below, ", now["s"])
+            self.assertIn(f" {whole(above)} above. ", now["s"])
+            last = max(c[0] for c in candles for k in names if stood(k, c[0]) is not None and c[3] <= stood(k, c[0]) <= c[2])
+            self.assertIn(f"At no level since {clock(last + 60)}. ", now["s"])
+            paid, size, side, since = 0.0, 0.0, 0, None               # the VWAP from the futures day's start, and the last candle to close across it
+            for t, _, h, l, c, v in (x[:6] for x in heat["candles"] if x[0] >= utc(day["from"])):
+                paid, size = paid + (h + l + c) / 3 * v, size + v
+                now_side = (c > paid / size) - (c < paid / size)
+                if t >= opens and now_side and now_side != side:
+                    since, side = side and t + 60, now_side
+            self.assertEqual((now["price"] > paid / size) - (now["price"] < paid / size), side)
+            self.assertTrue(now["s"].endswith(f" {m} has been {'above' if side > 0 else 'below'} VWAP {'since ' + clock(since) if since else 'all session'}."), now["s"])
+        self.assertGreater(between, 0)
+        self.assertEqual(kinds, {"wide", "level", "move"})
+        self.assertEqual(b.errors, [])
+
+    def test_the_button_the_keys_and_a_picture(self):
+        b = open_page(self.server)
+        go(b, "cockpit")
+        b.js("setMarket('NQ'), true")
+        b.wait("drNow && drNow.S.id.startsWith('NQ') && drRow.length > 3", 20, "the pictures")
+        seen = "[...document.querySelectorAll('.ck-main > .card')].filter(c => c.getClientRects().length).map(c => c.dataset.card.split('.')[1])"
+        self.assertEqual(b.js(seen), ["field-ladder", "director", "changes"])
+        self.assertFalse(b.js("!!window.LightweightCharts"))          # the chart's library waits until the chart is asked for
+        b.js("document.querySelector('.dr .ck-swap').click()")
+        b.wait("CKC.key === market", 20, "the price chart")
+        self.assertEqual(b.js(seen), ["field-ladder", "chart", "changes"])
+        b.open(self.server.url)                                       # this browser remembers the choice
+        b.wait(STARTED)
+        self.assertEqual(b.js(seen)[1], "chart")
+        press = "document.dispatchEvent(new KeyboardEvent('keydown', {key: '%s', bubbles: true}))"
+        b.js(press % "v")
+        b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
+        live = b.js("drNow.live && drH.innerText")
+        b.js(press % "ArrowLeft")
+        was = b.js("({live: drNow.live, h: drH.innerText, sub: drSub.innerText, back: !drLive.hidden, on: [...drStrip.children].findIndex(x => x.getAttribute('aria-current') === 'true') - drRow.length})")
+        self.assertEqual((was["live"], was["back"], was["on"]), (False, True, -2))
+        self.assertNotEqual(was["h"], live)
+        self.assertRegex(was["sub"], r"^NQ [\d,]+ at Tue \d+:\d\d AM, levels as of Tue \d+:\d\d AM ET$")
+        b.js("drLive.click()")
+        self.assertEqual(b.js("[drNow.live, drH.innerText, drLive.hidden]"), [True, live, True])
+        self.assertEqual(b.errors, [])
 
 
 class Numbers(unittest.TestCase):
