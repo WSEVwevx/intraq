@@ -290,6 +290,19 @@ class Director(unittest.TestCase):
         self.assertEqual(kinds, {"wide", "level", "move"})
         self.assertEqual(b.errors, [])
 
+    def test_the_bell_before_the_first_candle(self):
+        """27 Dec 2026, a rehearsal: the free candles come ten minutes late, and at 9:33 AM the picture was still the night's last one."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        b.js("setMarket('NQ'), true")
+        b.wait("drNow && drNow.S.id.startsWith('NQ')", 20, "the pictures")
+        got = b.js("""(() => { const D = drGot.NQ, open = D.open / 1000, H = ckHm, now = Date.now, a = D.steps, cut = n => ({...H, candles: H.candles.filter(c => c[0] < n)});
+          D.steps = [{...a[0], t: D.a + 60e3}, ...a]; D.at++; Date.now = () => D.open + 200e3;
+          const see = () => { const m = drMoment(ckState(), drScenes(ckState())); return [m.S.kind, m.live, Math.round((m.t - D.open) / 1e3)]; };
+          ckHm = cut(open); const before = see(); ckHm = cut(open + 60); const after = see(); ckHm = H; D.steps = a; D.at++; Date.now = now; return [before, after]; })()""")
+        self.assertEqual(got, [["night", True, 200], ["day", True, 200]])
+        b.open(self.server.url)
+
     def test_the_button_the_keys_and_a_picture(self):
         b = open_page(self.server)
         go(b, "cockpit")
