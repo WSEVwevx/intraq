@@ -78,6 +78,48 @@ a{color:var(--ink2)}
   --ink:#00092e; --ink2:#262d4f; --ink3:#434969; --ink4:#4a506f; --pos:#504af1; --neg:#b505a9;
   --zg:#5e6572; --vol:#00725f; --mp:#9b5100; --oi:#74569e; --em:#396b7c; --kpi-bg:rgba(250,249,255,.92); --tip-bg:rgba(250,249,255,.98);
 }
+/* QUIET (owner, 27 Dec 2026): the site with nothing moved, only calmer. One face for words and one for big numbers, a little larger, no frames,
+   no grid, no running tape; its few rules stand with the other looks' (LOOKS) */
+.ui-sw.quiet,:root[data-ui="quiet"]{
+  --fs-xs:11.5px; --fs-sm:12.5px; --fs-base:13.5px; --fs-md:14px; --fs-lg:16px;
+  --mono:var(--sans); --mq:0px; --holo:rgba(var(--fg-rgb),0); --holo-grid:rgba(var(--fg-rgb),0); --holo-ink:var(--ink); --ck-top:606px;
+}
+/* BLUEPRINT (owner, 27 Dec 2026): a sheet on the drafting table. White ink on Prussian blue over squared paper; by day the master drawing, blue ink on
+   film. Bahnschrift, the lettering of engineering drawings, for every title */
+.ui-sw.blueprint,:root[data-ui="blueprint"]{--fs-xs:11px; --mono:var(--sans); --r-1:2px; --r-2:2px; --r-3:0px; --card-shadow:none; --holo-grid:rgba(var(--fg-rgb),0)}
+:root:not([data-theme="light"]) .ui-sw.blueprint,:root[data-ui="blueprint"]:not([data-theme="light"]){
+  --page:#0a2a5c; --panel:#0a2a5c; --panel2:#12366f; --raise:#1b4585; --bar:#0a2a5c; --sunk:#0c2e63; --sunk2:#092552;
+  --line:rgba(255,255,255,.17); --line2:rgba(255,255,255,.3); --line3:rgba(255,255,255,.48);
+  --ink:#f5f8ff; --ink2:#d5e1f6; --ink3:#b5c9ea; --ink4:#abc1e6; --pos:#7ed3ff; --neg:#ffae63; --zg:#ffffff; --vol:#8defb6; --mp:#ffe27a; --oi:#d9c0ff; --em:#a9bfe4; --ag:#ffffff;
+  --good:#8defb6; --warn:#ffe27a; --bad:#ff98a4; --prompt:#ffe27a; --bad-fg:#ffb9c0; --high-fg:#ffb9c0;
+  --kpi-bg:#0a2a5c; --tip-bg:#12366f; --overlay:rgba(4,16,38,.75); --btn-fg:#0a2a5c; --holo:rgba(255,255,255,.4); --holo-ink:#f5f8ff;
+  --tape-bg:#082350; --tape-bg2:#082350; --tape-dim:#b5c9ea; --tape-ink:#f5f8ff; --tape-up:#8defb6; --tape-dn:#ffa294; --tape-line:rgba(255,255,255,.17); --sq:rgba(255,255,255,.05); --sq5:rgba(255,255,255,.07);
+}
+:root[data-theme="light"] .ui-sw.blueprint,:root[data-ui="blueprint"][data-theme="light"]{
+  --page:#f5f8fd; --panel:#f5f8fd; --panel2:#e6edf9; --raise:#d6e2f5; --bar:#f5f8fd; --sunk:#edf2fb; --sunk2:#e6edf9; --fg-rgb:16,54,116;
+  --line:rgba(16,54,116,.18); --line2:rgba(16,54,116,.32); --line3:rgba(16,54,116,.5);
+  --ink:#0f3066; --ink2:#25467d; --ink3:#3d5c91; --ink4:#456397; --pos:#0063bf; --neg:#b43a00; --zg:#4b5b77; --bad:#b00048; --bad-fg:#b00048;
+  --kpi-bg:#f5f8fd; --tip-bg:#ffffff; --holo:rgba(16,54,116,.42); --holo-ink:#0f3066; --sq:rgba(16,54,116,.05); --sq5:rgba(16,54,116,.07);
+}
+/* SALMON (owner, 27 Dec 2026): printed like a financial newspaper. Pink paper, headlines in a book face, a black rule over each story instead of a box;
+   at night the late edition, cream on warm black. Puts are red here (hueWord), and "bad" is plum so the two stay apart */
+.ui-sw.salmon,:root[data-ui="salmon"]{
+  --fs-xl:19px; --head:"Sitka Heading","Sitka Banner",Cambria,Georgia,serif; --num:Cambria,Georgia,serif; --mono:var(--sans); --r-1:0px; --r-2:0px; --r-3:0px; --card-shadow:none; --holo-grid:rgba(var(--fg-rgb),0);
+}
+:root:not([data-theme="light"]) .ui-sw.salmon,:root[data-ui="salmon"]:not([data-theme="light"]){
+  --page:#171412; --panel:#171412; --panel2:#26211d; --raise:#352e29; --bar:#171412; --sunk:#1d1916; --sunk2:#141110; --fg-rgb:244,232,218;
+  --line:rgba(244,232,218,.15); --line2:rgba(244,232,218,.26); --line3:rgba(244,232,218,.44);
+  --ink:#f4e8da; --ink2:#dccdbd; --ink3:#bbab9b; --ink4:#ab9b8c; --pos:#82bde6; --neg:#f08a76; --zg:#e3d9cd; --vol:#8bcbab; --mp:#e8c07a; --oi:#c6aee8; --em:#a39383; --ag:#f4e8da;
+  --good:#8bcbab; --warn:#e8c07a; --bad:#f18ac1; --prompt:#e8c07a; --bad-fg:#f4a5cf; --high-fg:#f4a5cf; --kpi-bg:#171412; --tip-bg:#26211d; --btn-fg:#171412; --holo:rgba(244,232,218,.45); --holo-ink:#f4e8da;
+  --tape-bg:#0f0d0b; --tape-bg2:#0f0d0b; --tape-dim:#ab9b8c; --tape-ink:#f4e8da; --tape-up:#8bcbab; --tape-dn:#f08a76; --tape-line:rgba(244,232,218,.15);
+}
+:root[data-theme="light"] .ui-sw.salmon,:root[data-ui="salmon"][data-theme="light"]{
+  --page:#f9e6d6; --panel:#f9e6d6; --panel2:#f0d6c1; --raise:#e8c8af; --bar:#f9e6d6; --sunk:#f4decb; --sunk2:#f0d6c1; --fg-rgb:52,34,22;
+  --line:rgba(52,34,22,.18); --line2:rgba(52,34,22,.3); --line3:rgba(52,34,22,.5);
+  --ink:#1d1712; --ink2:#3a2f27; --ink3:#574a40; --ink4:#5e5046; --pos:#0c5488; --neg:#a1261b; --zg:#594c52; --vol:#0b6350; --mp:#7a4a00; --oi:#5d3f8c; --em:#75665a; --ag:#1d1712;
+  --good:#0b6350; --warn:#7a4a00; --bad:#8d004c; --prompt:#0c5488; --bad-fg:#8d004c; --high-fg:#8d004c; --kpi-bg:#f9e6d6; --tip-bg:#fff6ee; --holo:rgba(29,23,18,.55); --holo-ink:#1d1712;
+  --tape-bg:#1d1712; --tape-bg2:#1d1712; --tape-dim:#c9b6a5; --tape-ink:#f9e6d6; --tape-up:#8fd0b4; --tape-dn:#f2a597; --tape-line:rgba(249,230,214,.2);
+}
 :root[data-theme="light"] .code{--sunk2:var(--tape-bg2)}           /* the indicator's source keeps its dark editor look */
 :root[data-theme="light"] .regime{text-shadow:none}
 .theme-btn{display:inline-grid;place-items:center;width:32px;height:30px;border:1px solid var(--line2);border-radius:var(--r-2);background:var(--panel2);color:var(--ink2);flex:none}
@@ -1017,7 +1059,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @container nh (max-width:727px){.nh-week.ahead{grid-template-columns:repeat(4,1fr)}}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
 /* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
-   Holo: no rules here), Gamma field, σ-space and Rose (tokens only, at the top), on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+   Holo: no rules here), Gamma field, σ-space, Rose (tokens only, at the top), Quiet, Blueprint and Salmon, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
@@ -1030,6 +1072,25 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 :root[data-ui="space"] main :is(.card,.sbx-tile){background:color-mix(in srgb,var(--panel) 55%,transparent);box-shadow:none;border:1px solid var(--line);border-radius:var(--r-3)}
 :root[data-ui="space"] main .card .head h2{font-weight:300;letter-spacing:.06em}
 :root[data-ui="space"] main .num,:root[data-ui="space"] main td{font-family:var(--mono)}
+:root[data-ui="quiet"] :not(.ui-sw *){letter-spacing:0!important;text-transform:none!important}      /* no capitals anywhere but in the other looks' previews */
+:root[data-ui="quiet"] .mq{display:none}:root[data-ui="quiet"] .side button{column-gap:var(--sp-2)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile){background:transparent;border:0;box-shadow:none;border-radius:0;padding-top:var(--sp-5)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile)::before{display:none}:root[data-ui="quiet"] main :where(.card) .head{border:0;margin-bottom:var(--sp-2)}
+:root[data-ui="quiet"] main .card :is(.head,.codehead) h2{font:400 var(--fs-xl)/1.3 var(--num);color:var(--ink)}
+:root[data-ui="quiet"] main .eyebrow{font:400 var(--fs-sm)/1.3 var(--sans)}
+:root[data-ui="blueprint"] main{background:linear-gradient(var(--sq5) 1px,transparent 1px) 0 0/120px 120px,linear-gradient(90deg,var(--sq5) 1px,transparent 1px) 0 0/120px 120px,linear-gradient(var(--sq) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--sq) 1px,transparent 1px) 0 0/24px 24px}
+:root[data-ui="blueprint"] main :is(.card,.sbx-tile){background:transparent;border:1px solid var(--line3);box-shadow:none}:root[data-ui="blueprint"] main :is(.card,.sbx-tile)::before{display:none}
+/* a card's title stands in its own box at the corner of the sheet, as on a drawing */
+:root[data-ui="blueprint"] main .card>.head{border-bottom:1px solid var(--line3);margin:calc(var(--sp-4)*-1) calc(var(--sp-5)*-1) var(--sp-3);padding:0 var(--sp-3) 0 0;min-height:32px;background:color-mix(in srgb,var(--page) 82%,transparent)}
+:root[data-ui="blueprint"] main .card>.head>h2:first-child{align-self:stretch;min-height:32px;display:flex;align-items:center;padding:0 var(--sp-4);border-right:1px solid var(--line3)}
+:root[data-ui="blueprint"] main .card>.head>:not(h2):last-child{padding:3px 0 3px var(--sp-3)}
+:root[data-ui="blueprint"] main :is(.card>.head h2,.eyebrow){font-family:var(--num);font-weight:400;letter-spacing:.02em;text-transform:none;color:var(--ink)}
+:root[data-ui="blueprint"] main .card>.head h2{font-size:var(--fs-lg)}:root[data-ui="blueprint"] main .eyebrow{font-size:var(--fs-base);color:var(--ink2)}
+:root[data-ui="salmon"] *{text-shadow:none!important;font-variant-numeric:lining-nums tabular-nums}
+:root[data-ui="salmon"] main :is(.card,.sbx-tile){background:transparent;border:0;border-top:3px solid var(--ink);box-shadow:none;padding-inline:0}
+:root[data-ui="salmon"] main :is(.card,.sbx-tile)::before{display:none}:root[data-ui="salmon"] main .card>.head{border-bottom:1px solid var(--line2)}
+:root[data-ui="salmon"] main :is(.card .head h2,.eyebrow){font-family:var(--head);text-transform:none;letter-spacing:-.005em;color:var(--ink)}
+:root[data-ui="salmon"] main .card .head h2{font-size:var(--fs-xl);font-weight:700;line-height:1.15}:root[data-ui="salmon"] main .eyebrow{font-size:var(--fs-base);font-weight:600;color:var(--ink2)}
 /* COCKPIT: the session on one screen; it takes the chosen look like every page. */
 .ck{border-radius:var(--r-1)}
 .ck-ban{container:ban/inline-size}
@@ -1124,7 +1185,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-ev{margin-left:0;text-align:left}}
 @media(max-width:1100px){.ck-room{grid-template-columns:1fr 1fr}.ck-mapw{grid-column:1/-1;grid-row:2}}
 /* SETTINGS: one choice per row, each a radio button with a small swatch of the look */
-.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--sp-3)}
+.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(300px,22%),1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .ui-opt:hover{border-color:var(--line3)}.ui-opt[aria-checked="true"]{border-color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos)}
 .ui-sw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);width:100%;height:96px;padding:var(--sp-2);border-radius:var(--r-1);background:var(--page);overflow:hidden}
@@ -1140,6 +1201,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ui-sw:is(.classic,.rose) .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}.ui-sw.rose .pv-n{font-family:var(--num)}
 .ui-sw.field .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(180deg,var(--raise),var(--panel))}.ui-sw.field .pv-n{font-weight:600;letter-spacing:-.03em}
 .ui-sw.space .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:color-mix(in srgb,var(--panel) 55%,transparent)}.ui-sw.space .pv-h{font-weight:300;letter-spacing:.06em}.ui-sw.space .pv-n{font-family:var(--mono)}
+.ui-sw.quiet .pv-c{padding-left:0}.ui-sw.quiet .pv-n{font-family:var(--num)}
+.ui-sw.blueprint{background:linear-gradient(var(--sq5) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,var(--sq5) 1px,transparent 1px) 0 0/12px 12px,var(--page)}.ui-sw.blueprint .pv-c{border:1px solid var(--line3)}.ui-sw.blueprint :is(.pv-h,.pv-n){font-family:var(--num)}
+.ui-sw.salmon .pv-c{border-top:3px solid var(--ink);padding-left:0}.ui-sw.salmon .pv-n{font-family:var(--num)}.ui-sw.salmon .pv-h{font-family:var(--head)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
 /* a band with its arrow is wider than its column (NQ at 1366 px: "wide 27,648-27,88..."): it may use the room left of the level's price */
 .ck-bd{display:block;margin-right:-24px;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck.ck-focus .ck-bd{margin-right:0}
