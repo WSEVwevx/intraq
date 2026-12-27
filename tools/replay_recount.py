@@ -13,7 +13,9 @@ recounts each one:
   1. the saved responses of the day are served back to the real Tradier provider (gexsys/providers/tradier_replay.py:
      nothing is fetched, no key is read, nothing is written to the raw store), failed answers as the HTTP errors they
      were (faithful=True): a pass the live app could not make (its index chain call failed) is "no levels", not a
-     mismatch, and a failed ETF call leaves the ETF out on both sides, as the live app did;
+     mismatch, and a failed ETF call leaves the ETF out on both sides, as the live app did. A pass from before the last rule
+     change that lacks an answer today's rules ask for is left out too, and said (24 Dec 2026, 11:43 PM ET: since 27 Dec the
+     expiries are counted from Monday's session, and 8 Feb had not been asked for); a newer one that lacks it is a failure;
   2. each chosen pass runs through gexsys.pipeline.run_once, the app's own cycle, into a temporary snapshot store, after the
      saved passes of the 6 minutes before it on the same provider (since 26 Dec 2026): the app holds the expiries over 7
      days out for up to 5 minutes, and prices them with the pass that asked for them. Until then every pass had a new
@@ -45,6 +47,7 @@ from gexsys import config as gconfig, marketcal, pipeline  # noqa: E402
 from gexsys.providers import tradier, tradier_raw  # noqa: E402
 from gexsys.providers.tradier_replay import Opener, key  # noqa: E402
 from gexsys.storage import SnapshotStore  # noqa: E402
+from tools.verify_tradier import RULES_SINCE  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
 WARM_UP = timedelta(minutes=6)                  # the app asks for a far expiry at least every 5 minutes in the session
@@ -130,7 +133,8 @@ def at_times(starts: list, day: str, times: list) -> list:
 
 def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = ()) -> tuple[bool | None, str]:
     """The pass from t0 to the next one's start t1, after the passes [(start, end)] before it on the same provider. (True: ALL
-    MATCH, False: a mismatch or a failure, None: the app made no levels from this pass, as it did live)."""
+    MATCH, False: a mismatch or a failure, None: nothing to recount, as the app made no levels from this pass live, or as the
+    rules since ask for an answer that it had not asked for)."""
     cfg_name, now = MARKETS[market][1], {}
     cfg = gconfig.load(ROOT / "configs" / cfg_name)
     with tempfile.TemporaryDirectory(prefix="replay_recount_") as tmp:
@@ -147,6 +151,8 @@ def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = ()) ->
                 if a == t0:
                     return None, f"SKIP no levels: {e}"
             except Exception as e:                    # noqa: BLE001 - a pass that cannot be rebuilt is a failure, shown
+                if t0 < RULES_SINCE and str(e).startswith("replay: no saved response"):
+                    return None, f"SKIP made by earlier rules, and today's ask for more than was saved then: {e}"
                 return False, f"could not rebuild: {type(e).__name__}: {e}"
         out = subprocess.run([sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market,
                               "--any-age", "--night", "--base", tmp], capture_output=True, text=True, encoding="utf-8")
@@ -198,7 +204,7 @@ def main(argv=None) -> int:
             ok_n += good is True
             bad += good is False
             none += good is None
-    also = f"; {none} with no levels, as live (a failed index chain call)" if none else ""
+    also = f"; {none} left out, NO PASS says why" if none else ""
     if bad:
         print(f"{bad} MISMATCH(ES), {ok_n} match{also}")
         return 1

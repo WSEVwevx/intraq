@@ -199,6 +199,22 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("could not recount: KeyError: 'bid'", text)
 
+    def test_a_pass_that_lacks_an_answer_is_left_out_only_if_it_is_older_than_the_rules(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True), tempfile.TemporaryDirectory() as tmp:
+            record(Path(tmp))
+            folder = Path(tmp) / "tradier_raw" / "NDX" / "20261207"
+            chains = {f: h["params"]["expiration"] for f in folder.glob("*.gz") if (h := tradier_raw.read(f)[0])["path"].endswith("/chains") and h["params"]["symbol"] == "NDX"}
+            for f in [f for f, day in chains.items() if day == max(chains.values())]:
+                f.unlink()                                      # the app had not asked for this expiry
+            saved = replay_recount.Day(folder)
+            t0 = [t for t, s in saved.starts if s.split(",")[0] == "NDX"][0]
+            for since, good, said in ((t0 + timedelta(seconds=1), None, "SKIP made by earlier rules"), (t0, False, "could not rebuild")):
+                with mock.patch.object(replay_recount, "RULES_SINCE", since), mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in a replay")):
+                    ok, text = replay_recount.one("NQ", saved, t0, t0 + timedelta(minutes=5))
+                self.assertIs(ok, good, text)
+                self.assertIn(said, text)
+                self.assertIn(max(chains.values()), text)
+
     def test_a_failed_index_call_is_no_levels_as_live_not_a_mismatch(self):
         ok, text = self.replay("NDX")
         self.assertIsNone(ok, text)
