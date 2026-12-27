@@ -223,11 +223,11 @@ function renderQuant(){
   $("qtDaySub").textContent = DY.status === "ok" ? `${DY.source === "TRADIER" ? "Tradier" : DY.source} levels ledger · ${Q.market} · ${Q.index} 1-minute bars · to ${sday(DY.last)}` : "";
   $("qtDay").innerHTML = qtDay(DY);
   // Vol desk
-  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "alpha" ? "Alpha Ledger" : `${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} record, not the Cockpit's`} · bars: futures 5-min` : "no plan record";
+  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "alpha" ? "Alpha Ledger" : `${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} record, not the Cockpit's`} · bars: futures 5-min${V.left_out ? ` · ${V.left_out} plan${V.left_out === 1 ? "" : "s"} left out: not a whole session's move` : ""}` : "no plan record";
   const lv = V.live;
   const row = (w, live) => `<tr${live ? ' class="qt-live"' : ""}><td>${live ? "Now" : sday(w.session)}</td><td>±${num(w.implied, 1)}</td><td>${num(w.realized, 1)}</td><td>${num(w.parkinson, 1)}</td><td class="${w.diff >= 0 ? "pos" : "neg"}">${sgn(w.diff, 1)}</td><td>${w.gamma_pnl == null ? "-" : (w.gamma_pnl >= 0 ? "+" : "−") + "$" + num(Math.abs(w.gamma_pnl) / 1e6, 0) + "M"}</td></tr>`;
   const tbl = `<table class="qt-tbl"><thead><tr><th>Session</th><th>Implied</th><th>Realized</th><th>Parkinson</th><th>Impl − real</th><th>Dealer γ P&amp;L <span class="qt-dim">model</span></th></tr></thead><tbody>${lv ? row(lv, true) : ""}${ws.slice().reverse().map(w => row(w, false)).join("") || `<tr><td colspan="6" class="qt-na">no complete window yet</td></tr>`}</tbody></table>`;
-  const note = `<div class="qt-meta${lv ? "" : " note"}">Index points, the last cash close to that session's close; realized from ${lv ? "the bars so far (" + num(100 * lv.elapsed, 0) + "% of today's window)" : "every 5-minute bar in the window"}.${V.left_out ? ` ${V.left_out} plan${V.left_out === 1 ? "" : "s"} left out: priced for the hours left that morning, not the whole session.` : ""}</div>`;
+  const note = `<div class="qt-meta${lv ? "" : " note"}">Index points, the last cash close to that session's close; realized from ${lv ? "the bars so far (" + num(100 * lv.elapsed, 0) + "% of today's window)" : "every 5-minute bar in the window"}.</div>`;
   const facts = [];
   if(G.status === "ok"){
     facts.push([`GARCH(1,1)-t · ${G.symbol}`, `±${num(G.next_points, 0)} pts next session (${num(G.next_pct, 2)}%)`]);

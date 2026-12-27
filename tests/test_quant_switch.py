@@ -34,6 +34,14 @@ class QuantSwitch(unittest.TestCase):
             console.log(JSON.stringify({shown, now: quant.is, waits: cls.has("qt-wait")}));""")
         self.assertEqual(got, {"shown": ["ES"], "now": "ES", "waits": False})
 
+    def test_the_vol_desk_says_how_many_plans_are_left_out_where_it_is_always_seen(self):
+        # 27 Dec 2026: the count stood in a line that the page hides unless "Show notes" is on
+        line = '$("qtVolSub").textContent = ' + JS.split('$("qtVolSub").textContent = Q.record', 1)[1].join(["Q.record", ""]).split(";\n", 1)[0] + ";"
+        got = self.run_js("const Q = {record: 'alpha'}, out = []; for(const n of [0, 1, 7]){ const V = {left_out: n}; "
+                          + line.replace('$("qtVolSub").textContent =', "out.push(").rstrip(";") + "); } console.log(JSON.stringify(out));")
+        own = "plans: Alpha Ledger · bars: futures 5-min"
+        self.assertEqual(got, [own, own + " · 1 plan left out: not a whole session's move", own + " · 7 plans left out: not a whole session's move"])
+
     def test_the_other_markets_numbers_are_hidden_until_the_answer(self):
         got = self.run_js("""loadQuant(); await tick(); waiting.NQ({is: "NQ"}); await tick();
             const a = cls.has("qt-wait"); loadQuant(); const refresh = cls.has("qt-wait");
