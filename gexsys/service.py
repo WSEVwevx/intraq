@@ -81,6 +81,27 @@ def primary(workers) -> list:
     return [w for w in workers if not getattr(w, "silent", False)]
 
 
+def _fut(p, fo: tuple):
+    """An index price in futures by fo = (factor, offset), on the 0.25 tick."""
+    return None if p is None else round((p * fo[0] + fo[1]) * 4) / 4
+
+
+def in_futures(c: dict, fo: tuple) -> dict:
+    """A change of session.changes or session.unconfirmed as the pages get it: its prices and its reason's points in futures."""
+    out = {k: v for k, v in c.items() if k != "map"}
+    if c["what"] != "regime":                         # its two are words
+        out.update({x: _fut(c[x], fo) for x in ("frm", "to", "via") if x in c})
+    if c.get("why"):
+        out["why"] = why_points(c["why"], *fo)
+    return out
+
+
+def moves(steady: list, own) -> list:
+    """The day's level moves as every page lists them (/api/all, /api/levels-day): session.changes without the steps of the ETF
+    ratio alone, each in futures by own(the mapping saved with it) -> (factor, offset)."""
+    return [in_futures(c, own(c["map"])) for c in steady if not session.ratio_step(c)]
+
+
 class MarketWorker(threading.Thread):
     def __init__(self, cfg: MarketConfig, gate: Optional[NotifyGate] = None, provider=None, silent: bool = False):
         self.cfg = cfg
@@ -200,20 +221,17 @@ class MarketWorker(threading.Thread):
         # past levels keep the mapping saved with their own snapshot (the open's: frozen at the open), not the latest
         # ratio, so they don't drift as the basis moves; without a saved one (or no mapping now), the current one
         own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if m.get("factor") and fm and fm.get("factor") else (f, o)
-        fut = lambda p, fo=(f, o): None if p is None else round((p * fo[0] + fo[1]) * 4) / 4
+        fut = lambda p, fo=(f, o): _fut(p, fo)
         opened = session.open_levels(every, now)
         stats = self._stats(folder, now, f, o)
-        row = lambda c: {k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
-               {x: fut(c[x], own(c["map"])) for x in ("frm", "to", "via") if x in c})
         steady = session.changes(snaps)
-        moved = [c for c in steady if not session.ratio_step(c)]
         steps: dict = {}                              # {level: how many of its changes were the ETF ratio alone}
         for c in steady:
             if session.ratio_step(c):
                 steps[c["what"]] = steps.get(c["what"], 0) + 1
-        chg = [row(c) | ({"why": why_points(c["why"], *own(c["map"]))} if c.get("why") else {}) for c in moved]
         op = own(opened["map"]) if opened else None
-        r["session"] = {"changes": chg, "ratio_steps": steps, "unconfirmed": [row(c) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
+        r["session"] = {"changes": moves(steady, own), "ratio_steps": steps,
+                        "unconfirmed": [in_futures(c, own(c["map"])) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
                         "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} | {"factor": op[0], "offset": op[1]} if opened else None,
                         "stats": stats,
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}
