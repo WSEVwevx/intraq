@@ -43,9 +43,9 @@ def go(b, page: str) -> None:
     b.js(f"""closeStockChart(), {OPEN.get(page) or f'setPage("{page}")'}, true""")
 
 
-# the words on the page as it opens: folded cards shut, the notes off (tests/test_browser.py, WordBudget)
+# the words on the page as it opens: folded cards shut, the notes off (tests/test_browser.py, WordBudget); the looks' previews in Settings are pictures
 WORDS = """(() => { const m = document.querySelector("main.area"), w = document.createTreeWalker(m, NodeFilter.SHOW_TEXT); let n, t = 0;
-  while(n = w.nextNode()){ const e = n.parentElement; if(e.checkVisibility() && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden") t += (n.textContent.match(/\\S+/g) || []).length; }
+  while(n = w.nextNode()){ const e = n.parentElement; if(e.checkVisibility() && !e.closest(".ui-sw") && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden") t += (n.textContent.match(/\\S+/g) || []).length; }
   return t; })()"""
 
 

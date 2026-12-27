@@ -14,7 +14,7 @@ class TypeScale(unittest.TestCase):
     def test_eight_steps(self):
         names = ["xs", "sm", "base", "md", "lg", "xl", "x2", "x3"]
         steps = re.findall(r"--fs-([a-z0-9]+):[\d.]+px", CSS)
-        self.assertEqual(steps, names * 2 + names[:5] + names[:1])           # the site's scale, Rose's own size of each step, Quiet's of the five smaller, Blueprint's smallest
+        self.assertEqual(steps, names * 2 + names[:5] + ["xs", "xl"])     # the site's scale, Rose's own size of each step, Quiet's of the five smaller, Blueprint's smallest, Salmon's headline
 
     def test_no_raw_size_in_css(self):
         body = CSS.split("--fs-x3:", 1)[1]                                   # after the scale's own definition

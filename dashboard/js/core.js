@@ -99,7 +99,7 @@ let data = null, market = (EMBED && EMBED.m) || store.get("gex.market", "NQ");
 // ---------- loading without jumps: each card keeps the height it had last time on this screen width, so the data
 // arriving moves nothing below it. Heights are remembered per card (and per market on the market pages).
 // a look with letters or spacing of its own keeps its own heights: about this much of the others' until it has drawn once
-const OWN_H = {rose: .85, quiet: 1, blueprint: 1}, wornH = () => { const u = document.documentElement.dataset.ui; return OWN_H[u] ? u : ""; }, HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
+const OWN_H = {rose: .85, quiet: 1, blueprint: 1, salmon: 1}, wornH = () => { const u = document.documentElement.dataset.ui; return OWN_H[u] ? u : ""; }, HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
 let HKEY = "", cardH = {};
 function heights(){                                          // those of the look that is worn; true when it needs others than before
   const k = HWIDTH + (wornH() && "." + wornH()); if(k === HKEY) return false;
@@ -216,8 +216,8 @@ const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T\d)/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
 // a record's saved words are never rewritten: the product's name before 18 Dec 2026 changes as they are drawn
 const nowName = t => String(t || "").replace(/GEX\s+PRO/g, "INTRAQ");
-// a text that names the colour of puts and negative gamma names the one on the screen: Rose draws them pink, every other look orange
-const hueWord = t => document.documentElement.dataset.ui === "rose" ? String(t).replace(/\borange\b/g, "pink").replace(/\bOrange\b/g, "Pink") : t;
+// a text that names the colour of puts and negative gamma names the one on the screen: Rose draws them pink, Salmon red, every other look orange
+const PUT_HUE = {rose: "pink", salmon: "red"}, hueWord = t => { const h = PUT_HUE[document.documentElement.dataset.ui]; return h ? String(t).replace(/\borange\b/g, h).replace(/\bOrange\b/g, h[0].toUpperCase() + h.slice(1)) : t; };
 const sday = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
 const sdayY = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "-";
 const sgn = (x, d=3) => x == null ? "-" : (x > 0 ? "+" : "") + num(x, d);

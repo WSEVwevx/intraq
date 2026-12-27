@@ -42,7 +42,7 @@ def sheets():
     day = ':root[data-theme="light"]'
     own = lambda ui, least: ((ui + " dark", tok(":root", f':root[data-ui="{ui}"]', f':root[data-ui="{ui}"]:not([data-theme="light"])'), least),
                              (ui + " light", tok(":root", day, f':root[data-ui="{ui}"]', f':root[data-ui="{ui}"][data-theme="light"]'), 4.5))
-    return (("dark", tok(":root"), 3.8), ("light", tok(":root", day), 3.8), *own("rose", 3.8), *own("blueprint", 4.5))
+    return (("dark", tok(":root"), 3.8), ("light", tok(":root", day), 3.8), *own("rose", 3.8), *own("blueprint", 4.5), *own("salmon", 4.5))
 
 
 def lab(c):
@@ -136,7 +136,7 @@ class DesignTokens(unittest.TestCase):
 
     def test_every_colour_token_parses(self):
         # a colour token is hex, rgb()/rgba() or oklch(), or built from other tokens: nothing the contrast test can't read
-        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--num", "--top", "--nav", "--mq", "--side", "--tick", "--sbx-gap", "--row", "--stack", "--ck-", "--card-shadow", "--fg-rgb")
+        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--num", "--head", "--top", "--nav", "--mq", "--side", "--tick", "--sbx-gap", "--row", "--stack", "--ck-", "--card-shadow", "--fg-rgb")
         for block in (m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)):
             for name, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", block):
                 if not name.startswith(skip):

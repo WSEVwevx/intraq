@@ -91,7 +91,7 @@ class EveryPage(unittest.TestCase):
         size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
         when "Who bought, who sold" began to give its reason."""
         cut = {"cockpit": 490, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
-               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 230,
+               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 200,
                "past levels": 179}
         b, words = open_page(MAIN), {}
         shut_folds(b)
