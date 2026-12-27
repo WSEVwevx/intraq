@@ -24,7 +24,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class QuantSwitch(unittest.TestCase):
     def run_js(self, body):
-        out = subprocess.run(["node", "-e", STUB + FN + "(async () => {" + body + "})();"], capture_output=True, text=True, timeout=60)
+        out = subprocess.run(["node", "-e", STUB + FN + "(async () => {" + body + "})();"], capture_output=True, encoding="utf-8", timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
         return json.loads(out.stdout)
 

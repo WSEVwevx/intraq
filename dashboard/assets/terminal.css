@@ -98,7 +98,7 @@ a{color:var(--ink2)}
 :root[data-theme="light"] .ui-sw.blueprint,:root[data-ui="blueprint"][data-theme="light"]{
   --page:#f5f8fd; --panel:#f5f8fd; --panel2:#e6edf9; --raise:#d6e2f5; --bar:#f5f8fd; --sunk:#edf2fb; --sunk2:#e6edf9; --fg-rgb:16,54,116;
   --line:rgba(16,54,116,.18); --line2:rgba(16,54,116,.32); --line3:rgba(16,54,116,.5);
-  --ink:#0f3066; --ink2:#25467d; --ink3:#3d5c91; --ink4:#456397; --pos:#0a68c6; --neg:#ad4506; --zg:#4b5b77; --bad:#ab0f45; --bad-fg:#ab0f45;
+  --ink:#0f3066; --ink2:#25467d; --ink3:#3d5c91; --ink4:#456397; --pos:#0063bf; --neg:#b43a00; --zg:#4b5b77; --bad:#b00048; --bad-fg:#b00048;
   --kpi-bg:#f5f8fd; --tip-bg:#ffffff; --holo:rgba(16,54,116,.42); --holo-ink:#0f3066; --sq:rgba(16,54,116,.05); --sq5:rgba(16,54,116,.07);
 }
 :root[data-theme="light"] .code{--sunk2:var(--tape-bg2)}           /* the indicator's source keeps its dark editor look */
