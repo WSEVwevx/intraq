@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from gexsys import marketcal
+
 log = logging.getLogger("gexpro.health")
 # worst first, for the summary
 ORDER = ["down", "failing", "late", "partial", "waiting", "ok"]
@@ -25,6 +27,12 @@ def _when(s: Optional[str]) -> Optional[datetime]:
     except (TypeError, ValueError):
         return None
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)      # a bare date (a weekly report) counts from midnight UTC
+
+
+def when_et(iso: str) -> str:
+    """'Thu Dec 24, 2:28 PM ET': a stored time as a row prints it."""
+    t = datetime.fromisoformat(iso).astimezone(marketcal.NY)
+    return f"{t:%a %b} {t.day}, {t:%I:%M %p} ET".replace(", 0", ", ")
 
 
 def status(row: dict, now: datetime) -> str:

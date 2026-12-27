@@ -91,7 +91,7 @@ function renderScreener(){
   const fAt = F && F.time ? ` · ${tmET(Date.parse(F.time))} ET` : scr.fetched ? ` · fetched ${tmET(Date.parse(scr.fetched))} ET` : "";
   $("drvSum").innerHTML = `
     <div class="drv-fut"><div class="eyebrow">${market} future${fAt}</div><div class="big">${F ? num(F.price, 2) : "-"}</div>
-      <div class="drv-chg">${F ? (F.change == null ? `<span class="dim">${esc(F.note || "change unavailable")}</span>` : sg(F.change, 2) + ` pts · ${signed(F.pct, 2)}%`) : ""}</div></div>
+      <div class="drv-chg">${F ? (F.change == null || noChange(F) ? `<span class="dim">${esc(F.note || (F.change == null ? "change unavailable" : "no change to show: shut since then"))}</span>` : sg(F.change, 2) + ` pts · ${signed(F.pct, 2)}%`) : ""}</div></div>
     <div class="drv-kv"><span>Top ${T.names || 0} stocks' move${scrLive ? "" : ", last session"}</span>${sg(pts)} <em>pts of ${market}</em></div>
     <div class="drv-kv"><span>They make up</span><b>${num(T.weight, 1)}%</b> <em>of the ${market === "ES" ? "S&P 500" : "Nasdaq-100"}</em></div>
     ${ext ? `<div class="drv-kv"><span>${extLabel(scr.stocks)}</span>${sg(ext)} <em>pts</em></div>` : ""}
@@ -107,7 +107,7 @@ function renderScreener(){
   const todayET = new Date().toLocaleDateString("en-CA", ET);
   const soon = scr.stocks.filter(r => r["w_" + k] && r.earnings && (r.earnings.date >= todayET || r.earn_move))
     .sort((a, b) => a.earnings.date.localeCompare(b.earnings.date)).slice(0, 8);
-  $("drvEarn").innerHTML = soon.length ? soon.map(r => `<span class="drv-e${earnSoon(r.earnings) ? " hot" : ""}"${r.earn_move ? ` title="Options price ±${num(r.earn_move.pct, 1)}% through the ${esc(r.earn_move.expiry.slice(5))} expiry (at-the-money straddle)"` : ""}><b>${esc(r.symbol)}</b>${esc(earnTxt(r.earnings))}${r.earn_move ? `<i>±${num(r.earn_move.pct, 1)}% · ±${num(Math.abs(r["earn_pts_" + k] || 0), 0)} ${esc(market)} pts</i>` : ""}</span>`).join("")
+  $("drvEarn").innerHTML = soon.length ? soon.map(r => `<span class="drv-e${earnSoon(r.earnings) ? " hot" : ""}"${r.earn_move ? ` title="Options price ±${num(r.earn_move.pct, 1)}% through the ${esc(expDay(r.earn_move.expiry))} expiry (at-the-money straddle)"` : ""}><b>${esc(r.symbol)}</b>${esc(earnTxt(r.earnings))}${r.earn_move ? `<i>±${num(r.earn_move.pct, 1)}% · ±${num(Math.abs(r["earn_pts_" + k] || 0), 0)} ${esc(market)} pts</i>` : ""}</span>`).join("")
     : earnReach(todayET).ok ? `<span class="expl">No driver reports through ${esc(ymdShort(scr.earnings_through))}.</span>`
     : `<span class="expl">Earnings dates unavailable: ${esc(earnReach(todayET).why)}.</span>`;
   $("drvEarnSub").textContent = earnSub(scr, tmET);
@@ -204,7 +204,7 @@ function renderStockChart(c){
   // dragging the price axis turns auto-fit off for good; every new stock or range starts fitted to its own prices
   scSeries.priceScale().applyOptions({autoScale: true});
   scChart.timeScale().fitContent();
-  $("scFoot").textContent = scRange === "intraday" ? "5-minute candles in ET, Yahoo Finance (delayed). Gray candles: pre-market and after-hours. Dashed line: yesterday's close."
+  $("scFoot").textContent = scRange === "intraday" ? "5-minute candles in ET, Yahoo Finance (delayed). Gray candles: pre-market and after-hours. Dashed line: the previous close."
     : "Daily candles for the last 3 months, Yahoo Finance.";
 }
 function closeStockChart(){ dlgShow("scChart", false); }

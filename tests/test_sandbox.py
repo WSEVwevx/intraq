@@ -227,6 +227,12 @@ class SharedRequests(unittest.TestCase):
 class TileGuards(unittest.TestCase):
     """A tile is the same page in embed mode: it must never change the main window or run the main window's jobs."""
 
+    def test_the_question_mark_stands_on_its_titles_line(self):
+        """A tile is a narrow window: there a rule for easier tapping makes the "?" position:relative, which switched on the top and right
+        a card's own corner button has, 12 px off its title (26 Dec 2026)."""
+        self.assertRegex(CSS, r"(?m)^\.head \.ex\{position:static;inset:auto;")
+        self.assertLess(CSS.index("\n.ex{position:absolute;top:12px"), CSS.index("\n.head .ex{position:static;inset:auto;"))
+
     def test_a_tile_writes_no_setting(self):
         self.assertIn("set(k, v){ if(EMBED) return; try { localStorage.setItem(k, v); }", JS)
 

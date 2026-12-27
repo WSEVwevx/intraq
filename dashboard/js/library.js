@@ -173,7 +173,7 @@ const LIVE = (() => {
     const x = t => { const i = C.findIndex(c => c.t > t), at = i < 0 ? C.length : i < 1 ? 0 : i - 1 + (t - C[i - 1].t) / (C[i].t - C[i - 1].t); return 10 + at * cw; };
     return {at: new Date(C[C.length - 1].t * 1000).toISOString(), svg: box(160, `Dealer gamma by price and time, last ${C.length} snapshots`, cell.map(([i, g, p0, p1, s]) => `<rect x="${(10 + i * cw).toFixed(1)}" y="${y(p1).toFixed(1)}" width="${(cw + .3).toFixed(1)}" height="${(y(p0) - y(p1) + .3).toFixed(1)}" fill="var(--${g > 0 ? "pos" : "neg"})" opacity="${(.9 * s).toFixed(2)}"/>`).join("")
         + `<polyline fill="none" stroke="var(--ink)" stroke-width="1.8" points="${bars.map(k => `${x(k[0]).toFixed(1)},${y(k[4]).toFixed(1)}`).join(" ")}"/>` + T(W - 64, y(last) + 4, n0(last), "var(--ink)", "start") + T(10, 156, etStamp(new Date(C[0].t * 1000).toISOString()), "var(--ink3)", "start") + T(W - 70, 156, etStamp(new Date(C[C.length - 1].t * 1000).toISOString()), "var(--ink3)", "end")),
-      text: `The last ${C.length} snapshots around price ${num(last)}: blue is positive gamma (modeled hedging leans against moves), orange negative (it follows them). Brightest: each snapshot's strongest price.`};
+      text: `The last ${C.length} snapshots around price ${num(last)}: blue is positive gamma (modeled hedging leans against moves), orange negative (it follows them). The strongest color is each snapshot's price with the most gamma.`};
   };
   return {"zero-gamma": zero, "walls": walls, "implied-volatility": move, "zero-dte": odte, "term-structure": curve, "heatmap": heat};
 })();

@@ -7,6 +7,16 @@ pull request on GitHub (WSEVwevx/intraq).
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 27 Dec 2026
+
+#### Fixed
+- Every page was looked through on a day without a session, and what was wrong or badly put is right again. The Cockpit looks for the next level among all
+  of them, C3 to C7 and P3 to P7 too: it said "none" with three in between. Its timeline names its session and no longer says 0 of what nobody counted.
+  The Live table names the biggest strike, not the middle of its row. A quote from before the market shut says there is no change to show, not 0.00%. Day
+  marks on the charts stand at midnight New York time. "0DTE" and "today" are gone on a day without an expiry or a session. A new level that holds less
+  gamma than the old one says why it leads. Walls outside the heatmap's prices are named at its edge. Dates read "Mon Dec 28", and names, headlines and the
+  chart's hover box are no longer cut off or covered. (#422)
+
 ### 26 Dec 2026
 
 #### Added

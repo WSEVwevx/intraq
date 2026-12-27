@@ -64,7 +64,7 @@ function renderBias(w){
     + dir.map(f => { const c = f.score > 0 ? "var(--pos)" : f.score < 0 ? "var(--neg)" : "var(--ink3)", wd = 50 * Math.min(1, Math.abs(f.score));
       return `<div class="fx"><span class="fx-n">${esc(FACTOR_NAME[f.name] || f.name)}</span><span class="fx-bar"><i style="width:${wd}%;${f.score < 0 ? "right" : "left"}:50%;background:${c}"></i></span><b style="color:${c}">${sg(f.score)}</b><span class="fx-why">${esc(whole(f.why))}</span></div>`; }).join("")
     + (dir.length ? `<div class="fx fx-sum"><span class="fx-n">Score</span><span class="fx-bar"></span><b style="color:${col}">${sg(b.score)}</b><span class="fx-why note">${sg(BIAS_FLIP)} or more is bullish, ${sg(-BIAS_FLIP)} or less is bearish. In the session a change counts once it has lasted 15 minutes.</span></div>`
-      : `<div>${stateHtml("empty", "No directional factor today", "Nothing in today's positioning leans either way, so the score is 0 and the bias is neutral.")}</div>`);
+      : `<div>${stateHtml("empty", "No directional factor", "Nothing in the positioning leans either way, so the score is 0 and the bias is neutral.")}</div>`);
   rpSync(b, col);
 }
 
@@ -137,7 +137,7 @@ function drawBias(b, col){
 
 // ---------- Regime by half-hour: the levels ledger's rows (gexpro/ledger.py view), the shown source, its last five
 // days. A cell is one paste slot, coloured by the regime of the newest calculation at or before it (the row's `calc`,
-// never the paste: no look-ahead); a slot not yet due is not drawn. Darker = more net gamma, against the largest shown.
+// never the paste: no look-ahead); a slot not yet due is not drawn. A stronger colour = more net gamma, against the largest shown.
 const lg = {m: null, d: null, at: 0, wait: null};
 const lgUrl = m => STATIC ? `data/ledger-${m}.json` : `/api/ledger?market=${encodeURIComponent(m)}`;
 const lgDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
@@ -198,7 +198,7 @@ function renderLedger(){
     + `<div class="lg-row lg-axis"><span class="lg-day"></span><div class="lg-cells">${marks}</div></div></div>`
     + `<div class="lg-legend"><span><i class="lg-c pos"></i>Positive gamma</span><span><i class="lg-c neg"></i>Negative gamma</span>`
     + (got.some(r => !({POSITIVE: 1, NEGATIVE: 1})[r.calc.regime]) ? `<span><i class="lg-c ind"></i>No clear regime</span>` : "")
-    + `<span><i class="lg-c none"></i>No levels saved (hover for why)</span><span>Underline: the cash session · darker: more net gamma</span></div>`;
+    + `<span><i class="lg-c none"></i>No levels saved (hover for why)</span><span>Underline: the cash session · stronger color: more net gamma</span></div>`;
 }
 
 // ---------- Bias replay: the session's levels as the site had them, minute by minute (gexsys/timeline.py).

@@ -27,7 +27,7 @@ function renderLiveTable(){
   const expired = e => { const x = e.date !== "other" && ses(e.date); return !!x && Date.now() >= Date.parse(/AM/.test(e.tag || "") ? x.open : x.close); };
   $("ldStrip").innerHTML = E.map((e, i) => {
     const h = Math.max(3, Math.round(Math.abs(e.net) / emax * 34)), pos = e.net >= 0;
-    return `<button class="ld-exp${on(i) ? " on" : ""}" data-i="${i}" type="button" title="${esc(e.date === "other" ? "Every later expiration in the basket" : e.date + ldSettle(e.tag))}: net GEX ${esc(money(e.net))}, net DEX ${esc(compact(e.dex))}">
+    return `<button class="ld-exp${on(i) ? " on" : ""}" data-i="${i}" type="button" title="${esc(e.date === "other" ? "Every later expiration in the basket" : expDay(e.date) + ldSettle(e.tag))}: net GEX ${esc(money(e.net))}, net DEX ${esc(compact(e.dex))}">
       <span class="ld-d">${ldDate(e.date)}</span><span class="ld-dte">${e.dte == null ? "rest" : expired(e) ? "expired" : num(e.dte, 1) + " DTE"}</span><span class="ld-tag">${esc(e.tag || "")}</span>
       <i class="ld-dot" style="background:${pos ? "var(--pos)" : "var(--neg)"}"></i>
       <span class="ld-mini"><i style="height:${h}px;background:${pos ? "var(--pos)" : "var(--neg)"}"></i></span><span class="ld-v ${pos ? "pos" : "neg"}">${compact(e.net)}</span></button>`;
@@ -105,12 +105,16 @@ function renderLiveTable(){
   const pcWhere = F ? `Put/call: every strike of ${all ? "all expirations (the Levels page's ratios)" : "the selected expirations"}.`
     : "Put/call: only the strikes near price that the table holds (this reading has no whole-chain totals).";
   const act = rows.reduce((b, x) => x.v[4] + x.v[5] > b.v[4] + b.v[5] ? x : b, rows[0]);
+  // the biggest single strike of the chain, the Levels page's largest + or - GEX strike: a row's price is only the middle of its 40 or 10
+  // points (26 Dec 2026: the tile named a price that is no strike). For some expirations only the rows are known, so it says row
+  const big = !all ? null : [s.max_positive, s.max_negative].filter(x => x && x.price != null && isFinite(x.value)).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0] || null;
+  const bigR = rows.reduce((b, x) => Math.abs(x.v[0]) > Math.abs(b.v[0]) ? x : b, rows[0]);
   const vDay = volDay();
   const vLag = /TRADIER/i.test(s.provider || "") ? "from your Tradier quotes" : "15-min delayed";
   $("ldActivity").innerHTML = `<div class="metrics">
     <div class="metric"><div class="eyebrow">Put/call OI</div><div class="v">${pcOI == null ? "-" : num(pcOI, 2)}</div><div class="s">${pcOI == null ? "" : pcOI > 1 ? "more puts open" : "more calls open"}</div></div>
-    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? `puts traded more ${vDay}` : `calls traded more ${vDay}`}</div></div>
-    <div class="metric"><div class="eyebrow">Most traded strike</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + ` contracts ${vDay}`}</div></div>
-    <div class="metric"><div class="eyebrow">Biggest net GEX strike</div><div class="v">${num(rows.reduce((b, x) => Math.abs(x.v[0]) > Math.abs(b.v[0]) ? x : b, rows[0]).f, 0)}</div><div class="s">in the rows shown</div></div></div>
+    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? `more puts traded ${vDay}` : `more calls traded ${vDay}`}</div></div>
+    <div class="metric"><div class="eyebrow">Most traded row</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + ` contracts ${vDay}`}</div></div>
+    <div class="metric"><div class="eyebrow">Biggest net GEX ${big ? "strike" : "row"}</div><div class="v">${num(big ? fut(big.price) : bigR.f, 0)}</div><div class="s">${money(big ? big.value : bigR.v[0])} ${big ? "at that strike" : "in that row"}</div></div></div>
     <div class="expl">${F ? `<span class="note">${pcWhere}</span>` : pcWhere} ${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : `Open interest is as of the previous close; volume is ${vDay === "today" ? "today's" : "the last session's"}, ${vLag}.`}</div>`;
 }

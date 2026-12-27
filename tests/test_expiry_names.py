@@ -33,7 +33,7 @@ class ExpiryNames(unittest.TestCase):
         self.assertNotIn("today's C / P / Ab", html)
 
     def test_the_tooltip_uses_it(self):
-        self.assertIn('e.date + ldSettle(e.tag))}: net GEX', JS)
+        self.assertIn('expDay(e.date) + ldSettle(e.tag))}: net GEX', JS)
 
 
 if __name__ == "__main__":

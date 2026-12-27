@@ -51,7 +51,7 @@ function hmSteady(vals){
 const hmFmt = {
   hm: new Intl.DateTimeFormat("en-US", {...ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23"}),   // matching only ("09:30")
   hm12: new Intl.DateTimeFormat("en-US", {...ET, hour: "numeric", minute: "2-digit"}),                 // what the axis shows
-  day: new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short", day: "numeric"}),      // the chart's day marks are UTC midnights
+  day: new Intl.DateTimeFormat("en-US", {...ET, month: "short", day: "numeric"}),                 // the axis' day marks (hmAxis: New York's midnights)
   full: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}),
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
@@ -83,6 +83,26 @@ function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
     timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
+// The chart library counts days, and the hours it marks first, in UTC: "Dec 24" stood at 7 PM ET on the 23rd (26 Dec 2026). It asks this
+// class how much each bar's time matters on the axis: the library's own weights (4.2.0), read off New York's clock
+const HM_TICK = [[43200, 33], [21600, 32], [10800, 31], [3600, 30], [1800, 22], [300, 21], [60, 20], [1, 10]];      // a new 12, 6, 3, 1 hours, 30, 5, 1 minutes, second
+const nyOff = t => { const h = Math.floor(t / 3600), d = new Date(h * 36e5), m = nyOff.m || (nyOff.m = new Map());      // New York less UTC, in seconds
+  if(!m.has(h)) m.set(h, ((+hmFmt.hm.format(d).slice(0, 2) - d.getUTCHours() + 24) % 24 - 24) * 3600); return m.get(h); };
+function hmTick(t, was){
+  const a = new Date((t + nyOff(t)) * 1000), b = new Date((was + nyOff(was)) * 1000);
+  if(a.getUTCFullYear() !== b.getUTCFullYear()) return 70;
+  if(a.getUTCMonth() !== b.getUTCMonth()) return 60;
+  if(a.getUTCDate() !== b.getUTCDate()) return 50;
+  const x = HM_TICK.find(([s]) => Math.floor(a / 1000 / s) !== Math.floor(b / 1000 / s));
+  return x ? x[1] : 0;
+}
+const hmAxis = LC => new (class extends LC.defaultHorzScaleBehavior() {
+  fillWeightsForPoints(ps, from = 0){
+    const n = ps.length, T = i => ps[i].originalTime;
+    for(let i = Math.max(1, from); i < n; i++) ps[i].timeWeight = hmTick(T(i), T(i - 1));
+    if(!from && n > 1) ps[0].timeWeight = hmTick(T(0), T(0) - Math.ceil((T(n - 1) - T(0)) / (n - 1)));      // the first bar: as if one more stood before it
+  }
+})();
 // cash opens (9:30 AM ET, a marker each day) and where a futures session's bars start: the first one after 18:00 ET or after an
 // hour's gap. days: only the starts with an 18:00 ET since the bar before; any other start follows a hole in the source's bars
 function hmSessions(times){
@@ -346,6 +366,14 @@ class HeatPrimitive {
           ctx.fillText(m.label, Math.round((px0 + pw * .56) * hr), Y + fs * .35);
         }
       }
+      // zero gamma and the walls outside the prices in view, named at the edge they are beyond (26 Dec 2026: both ES walls off the chart, unsaid)
+      if(this.cfg.showLv()){
+        const far = (hm._tags || []).map(t => ({...t, y: this.series.priceToCoordinate(t.p)})).filter(t => t.y != null && (t.y < 0 || t.y * vr > Hpx));
+        ctx.globalAlpha = 1; ctx.textAlign = "right";
+        for(const up of [true, false]) far.filter(t => t.y < 0 === up).sort((a, b) => up ? b.p - a.p : a.p - b.p).forEach((t, i) => {
+          ctx.fillStyle = t.col; ctx.fillText(`${up ? "↑" : "↓"} ${t.k} ${num(t.p, 0)}`, W - 6 * hr, up ? fs * (2.8 + 1.5 * i) : Hpx - 8 * vr - fs * 1.5 * i); });
+        ctx.textAlign = "left";
+      }
       // walls: one solid line per stretch where the wall held for at least 12 bars (an hour on 5m); shorter
       // stays and zero gamma (an estimate that moves every snapshot) only show as axis labels
       if(!this.cfg.showLv() || !hm._lv) return;
@@ -408,7 +436,7 @@ function hmPrep(hm){
     ...(rk.call || []).slice(0, 2).map((x, i) => ({p: fut(x.price), label: "C" + (i + 1), col: cssVar("--pos")})),
     ...(rk.put || []).slice(0, 2).map((x, i) => ({p: fut(x.price), label: "P" + (i + 1), col: cssVar("--neg")})),
     ...(rk.abs || []).slice(0, 1).map(x => ({p: fut(x.price), label: "Ab1", col: cssVar("--ag")})),
-    ...(nr.zero_gamma && nr.zero_gamma.price != null ? [{p: fut(nr.zero_gamma.price), label: "0D flip", col: cssVar("--zg")}] : [])];
+    ...(nr.zero_gamma && nr.zero_gamma.price != null ? [{p: fut(nr.zero_gamma.price), label: flipName(Date.now(), nr) === "Flip" ? "Flip" : "0D flip", col: cssVar("--zg")}] : [])];
   // merge marks at the same price into one label (C1 · Ab1)
   hm._marks = hm._marks.reduce((a, m) => { const o = a.find(x => Math.abs(x.p - m.p) < 0.5); if(o) o.label += " · " + m.label; else a.push({...m}); return a; }, []);
 }
@@ -457,7 +485,7 @@ function heatChart(el, tip, msg, cfg){
     el.classList.remove("hm-wait");
     const fresh = !hmChart;
     if(fresh){
-      hmChart = LC.createChart(el, Object.assign({autoSize: true, handleScale: {axisPressedMouseMove: true}}, hmColors()));
+      hmChart = LC.createChartEx(el, hmAxis(LC), Object.assign({autoSize: true, handleScale: {axisPressedMouseMove: true}, localization: {dateFormat: "dd MMM 'yy"}}, hmColors()));
       hmChart.applyOptions(hmTimeOpts());
       // two days of 1-minute bars (~2,700) must fit the width: below the library's default minimum bar spacing
       // (0.5 px) it ignores the requested range and falls back to its default zoom
@@ -505,9 +533,9 @@ function heatChart(el, tip, msg, cfg){
     for(const k of ["cw", "pw"]) hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset);
     (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
     const lastCol = hm.columns[hm.columns.length - 1];
-    hmLines.tags = !cfg.showLv() || !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
-      .filter(([k]) => lastCol[k] != null)
-      .map(([k, title, color]) => hmCandles.createPriceLine({price: colFut(lastCol, k, hm.factor, hm.offset), color, title, lineVisible: false, axisLabelVisible: true}));
+    hm._tags = !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
+      .filter(([k]) => lastCol[k] != null).map(([k, title, col]) => ({k: title, p: colFut(lastCol, k, hm.factor, hm.offset), col}));
+    hmLines.tags = !cfg.showLv() ? [] : hm._tags.map(t => hmCandles.createPriceLine({price: t.p, color: t.col, title: t.k, lineVisible: false, axisLabelVisible: true}));
     if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
     else if(el.clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
       hmReset = true;
@@ -524,6 +552,9 @@ function heatChart(el, tip, msg, cfg){
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }
+  // beside the pointer, never over it, and all of it inside the chart: near the bottom its last lines were cut off (26 Dec 2026)
+  const hmTipAt = p => { tipAt(tip, 8, 8); const w = tip.offsetWidth, h = tip.offsetHeight;      // shown first: only then has it a size
+    tipAt(tip, p.x + w + 24 <= el.clientWidth ? p.x + 16 : Math.max(8, p.x - 16 - w), Math.max(8, Math.min(p.y - 60, el.clientHeight - h - 8))); };
   function hmHover(p){
     const hm = cfg.data(), until = cfg.until && cfg.until();
     // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
@@ -533,7 +564,7 @@ function heatChart(el, tip, msg, cfg){
     if(price == null || !col){ tip.classList.remove("on"); return; }
     if(p.time - col.t > HM_GAP_S){
       tip.innerHTML = `<b>${num(price, 2)}</b> · no GEX saved for this time<br><span class="c-ink3">the newest saved snapshot is ${esc(new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET</span>`;
-      tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60)); return; }
+      hmTipAt(p.point); return; }
     // the strike nearest the pointer that holds real gamma, or the band under it where the snapshot has only those
     const [cf, co] = colMap(col, hm.factor, hm.offset), at = (price - co) / cf;
     const j = col.k ? col.k.reduce((best, k, i) => Math.abs(k - at) < Math.abs(col.k[best] - at) ? i : best, 0) : Math.round((at - col.base) / col.w), v = (col.g || col.v)[j];
@@ -549,7 +580,7 @@ function heatChart(el, tip, msg, cfg){
     tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX${where} <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%${col.k ? "" : ` in this ${num(col.w, 0)}-point row`}${than}`}`
       + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
-    tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
+    hmTipAt(p.point);
   }
   return {draw, grow, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
@@ -573,7 +604,7 @@ function renderHeatmap(){
   $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
-  $("hmScale").innerHTML = `<i class="hm-ramp"></i>brightest: the strongest price of that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;
+  $("hmScale").innerHTML = `<i class="hm-ramp"></i>strongest color: the price with the most gamma at that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;
   HMC.update();
 }
 // both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque

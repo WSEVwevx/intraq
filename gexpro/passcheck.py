@@ -226,6 +226,6 @@ class PassCheck:
 
 
 def _et(iso: str) -> str:
-    """'Fri 18 Dec 3:59:37 PM' in ET (the PC is Central time: zoneinfo, never the local clock)."""
+    """'Fri Dec 18, 3:59:37 PM' in ET (the PC is Central time: zoneinfo, never the local clock)."""
     t = datetime.fromisoformat(iso).astimezone(marketcal.NY)
-    return t.strftime("%a %d %b ") + t.strftime("%I:%M:%S %p").lstrip("0")
+    return f"{t:%a %b} {t.day}, " + t.strftime("%I:%M:%S %p").lstrip("0")

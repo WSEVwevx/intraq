@@ -157,7 +157,7 @@ class Runner(unittest.TestCase):
         code, body = p.routes()["/api/passcheck"]({})
         self.assertEqual((code, body["every_min"], sorted(body["markets"])), (200, 5, ["ES", "NQ"]))
         row = p.sources()[0]
-        self.assertIn("ES pass of Fri 18 Dec 3:59:37 PM ET: FAIL net", row["error"])
+        self.assertIn("ES pass of Fri Dec 18, 3:59:37 PM ET: FAIL net", row["error"])
         self.assertEqual(row["last_ok"], p.last["NQ"]["ran"])
         self.assertIn("every 5 minutes at most, day and night", row["detail"])
         self.assertIsNone(row["note"])

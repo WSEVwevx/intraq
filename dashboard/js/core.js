@@ -208,6 +208,8 @@ $("copyBox").onclick = e => { if(e.target === $("copyBox")) dlgShow("copyBox", f
 // 2026-11-20 -> Nov 20 (the year only when it is not this one), DEGRADED -> degraded
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T\d)/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
+// a record's saved words are never rewritten: the product's name before 18 Dec 2026 changes as they are drawn
+const nowName = t => String(t || "").replace(/GEX\s+PRO/g, "INTRAQ");
 const sday = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
 const sdayY = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "-";
 const sgn = (x, d=3) => x == null ? "-" : (x > 0 ? "+" : "") + num(x, d);

@@ -54,9 +54,26 @@ class Charts(unittest.TestCase):
 
 
 class Sweep2(unittest.TestCase):
-    def test_heatmap_day_marks_name_the_utc_date(self):
-        # 2026-11-21 sweep: the marks are UTC midnights (evening before in ET), so an ET date read one day early
-        self.assertIn('day: new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short", day: "numeric"}),', JS)
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_heatmap_day_marks_stand_at_new_yorks_midnight(self):
+        """The chart library marks days at midnight UTC: "Dec 24" stood over 7 PM ET of the 23rd (26 Dec 2026). hmAxis gives each
+        bar the weight the library itself gives a clock that reads New York's time, in winter, in summer and as the clocks change."""
+        cut = lambda a, b: a + JS.split(a, 1)[1].split(b, 1)[0] + b
+        src = "\n".join(["globalThis.window = globalThis; globalThis.document = {}; const fs = require('fs');",
+                         f"(0, eval)(fs.readFileSync({json.dumps(str(ROOT / 'dashboard' / 'assets' / 'lightweight-charts-4.2.0.js'))}, 'utf8'));",
+                         'const ET = {timeZone: "America/New_York"};', cut("const hmFmt = {", "\n};"), cut("const HM_TICK = ", "\n})();"), """
+const LC = window.LightweightCharts, weigh = (b, T, from) => { const p = T.map(t => ({timeWeight: 0, time: b.convertHorzItemToInternal(t), originalTime: t})); b.fillWeightsForPoints(p, from); return p.map(x => x.timeWeight); };
+const wall = t => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {...ET, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"}).formatToParts(new Date(t * 1000)).map(x => [x.type, x.value]));
+  return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute, +p.second) / 1000; };
+const out = {}; for(const [name, iso, n, step] of [["winter", "2026-12-30T20:00:00Z", 3000, 60], ["summer", "2026-07-06T20:00:00Z", 3000, 60], ["clocks", "2027-03-13T20:00:00Z", 900, 300]]){
+  const T = [...Array(n).keys()].map(i => Date.parse(iso) / 1000 + i * step), a = weigh(hmAxis(LC), T, 0), b = weigh(new (LC.defaultHorzScaleBehavior())(), T.map(wall), 0);
+  out[name] = [a.filter((w, i) => w !== b[i]).length, T.filter((t, i) => i && a[i] >= 50).map(t => hmFmt.full.format(new Date(t * 1000)) + " / " + hmFmt.day.format(new Date(t * 1000)))]; }
+console.log(JSON.stringify(out));"""])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual({k: v[0] for k, v in got.items()}, {"winter": 0, "summer": 0, "clocks": 0})
+        self.assertEqual(got["winter"][1], ["Thu, Dec 31, 12:00 AM / Dec 31", "Fri, Jan 1, 12:00 AM / Jan 1"])
+        self.assertEqual(got["summer"][1], ["Tue, Jul 7, 12:00 AM / Jul 7", "Wed, Jul 8, 12:00 AM / Jul 8"])
+        self.assertIn("hmChart = LC.createChartEx(el, hmAxis(LC), ", JS)
 
     def test_the_heatmap_reframes_after_a_resize(self):
         self.assertIn("if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; cfg.redraw(); }, 200); }", JS)

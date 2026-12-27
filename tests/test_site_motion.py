@@ -2,6 +2,8 @@
 curves, no endless animation, a shape wherever something is loading, and failures that say what happens next."""
 import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from gexpro.site import page_js
@@ -169,7 +171,8 @@ class TestBiasPage(unittest.TestCase):
         if not shutil.which("node"):
             self.skipTest("node is not installed")
         src = ("function planHere(" + JS.split("function planHere(", 1)[1].split("\n}", 1)[0] + "\n}\n"
-               + "const planEdges" + JS.split("const planEdges", 1)[1].split("\n", 1)[0])
+               + "const planEdges" + JS.split("const planEdges", 1)[1].split("\n", 1)[0]
+               + "\nconst zoneGamma" + JS.split("const zoneGamma", 1)[1].split("\n", 1)[0])
         self.assertIn("const [hi, lo] = planEdges(C1, P1, F)", JS)
         # the Cockpit's plan uses the same edges (sweep, 14 Dec 2026: its "Below P1" overlapped when P1 sat above the flip)
         self.assertIn("const [hiE, loE] = planEdges(P.C1, P.P1, F)", JS)
@@ -187,7 +190,7 @@ class TestBiasPage(unittest.TestCase):
             self.assertEqual([k for k, v in zones.items() if v], [here], (ref, c1, p1, f))
         self.assertEqual(got[cases.index((27647, 27460, 27731, 27035))], ["above", [27460, 27035]])
         # run the Cockpit's own zone lines: with P1 above the flip, the outer zone starts at the flip, not at P1
-        ck = "const [hiE, loE] = planEdges(P.C1" + JS.split("const [hiE, loE] = planEdges(P.C1", 1)[1].split(".filter(z => z[0]);", 1)[0] + ".filter(z => z[0]);"
+        ck = "const fr = true, k = {flip: 'Flip'}; const [hiE, loE] = planEdges(P.C1" + JS.split("const [hiE, loE] = planEdges(P.C1", 1)[1].split(".filter(z => z[0]);", 1)[0] + ".filter(z => z[0]);"
         run = (src + "\nconst p0 = x => String(x);\nconsole.log(JSON.stringify(" + json.dumps(levels) + ".map(([C1, P1, F]) => {"
                "const P = {C1, P1, flip: F}; " + ck + " return zones.map(z => z[2]); })))")
         labels = json.loads(subprocess.run(["node", "-e", run], capture_output=True, encoding="utf-8", check=True).stdout)
@@ -236,10 +239,23 @@ class TestBiasPage(unittest.TestCase):
         self.assertIn(".pagebar #status{flex-basis:100%;min-height:64px;align-content:flex-start}", CSS)
         self.assertNotIn("#status:empty{min-height:64px}", CSS)
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_next_call_level_is_beyond_the_price(self):
+        """26 Dec 2026: "Above C1 ... next call level 28,239 (C2), price is here" with the price above C2 already. Made-up prices."""
+        cut = lambda a, b: a + JS.split(a, 1)[1].split(b, 1)[0] + b
+        r = lambda *xs: [{"price": p} for p in xs]
+        M = {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150), "put": r(900, 860, 820), "abs": []}}}}
+        js = "\n".join([cut("const lvPrice", "\n"), cut("function rankedLevels(", "\n}"), cut("const nextRanked", ";\n"),
+                        f"const M = {json.dumps(M)}, p = String;", "const " + cut("nx1 = (code, edge, px = edge) =>", "};"),
+                        "console.log(JSON.stringify([nx1('C', 1000, 1060), nx1('C', 1000, 950), nx1('P', 900, 850), nx1('P', 900), nx1('C', 1000, 2000)]));"])
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, ["1150 (C3)", "1040 (C2)", "820 (P3)", "860 (P2)", ""])
+        self.assertIn('const nC = nx1("C", hiE, ref), nP = nx1("P", loE, ref)', JS)
+
     def test_plan_zones_name_their_scope(self):
         """Today's plan: the Regime row counts every expiry, the zones use the first expiry's flip; on 2026-11-19 NQ read
         "negative gamma" with price in a "positive gamma" zone. The zones now say 0DTE and the note says which is which."""
-        self.assertIn('g0 = lv.flip != null ? (/^next/.test((X.nearest || {}).label || "") ? "first-expiry " : "0DTE ") : ""', JS)
+        self.assertIn('g0 = lv.flip != null ? zoneGamma(flipName(Date.now(), X.nearest)) : ""', JS)
         self.assertIn("`positive ${g0}gamma: modeled hedging leans against moves`", JS)
         self.assertIn("`negative ${g0}gamma: modeled hedging follows moves`", JS)
         self.assertIn("Zones: first expiry. Regime: every expiry.", JS)

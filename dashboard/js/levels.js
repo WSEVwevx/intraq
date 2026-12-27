@@ -74,7 +74,7 @@ function renderHero(w, s, L, X, ref){
       : w.result.mapped ? market + " equivalent of the index price, from " + (/^measured/.test(w.result.mapped.mapping.futures_ref_mode || "") ? "the measured futures / index basis" : "the carry model") + ". Your TradingView chart uses the live price." : "Options-underlying price (no futures conversion available)."}</div>`;
   $("netCard").innerHTML = `<div class="eyebrow">Net gamma exposure</div>
     <div class="big sm" style="color:${s.net>=0?"var(--pos)":"var(--neg)"}">${money(s.net)}<span class="fs-base c-ink3"> per 1% move</span></div>
-    <div class="kv"><span>Expirations included</span><b>${s.basket.length} (to ${esc((s.basket.at(-1)||"").slice(5))})</b></div>
+    <div class="kv"><span>Expirations included</span><b>${s.basket.length}${s.basket.length ? ` (to ${esc(expDay(s.basket.at(-1)))})` : ""}</b></div>
     <div class="expl">Roughly how many dollars of stock or futures dealers would trade for a 1% move.</div>`;
 }
 
@@ -82,7 +82,7 @@ function renderHero(w, s, L, X, ref){
 const volDay = () => /^(cash session|after the close)$/.test(sessionPhase(new Date(), data && data.calendar).phase) ? "today" : "in the last session";
 function levels(L, X){
   const p = v => v && typeof v === "object" ? v.price : v;
-  const n = X.nearest || {}, lab = n.label || "0DTE", em = X.expected_move || {};
+  const n = X.nearest || {}, lab = expName(n) || "0DTE", em = X.expected_move || {};
   const a = em.anchor_fut ?? em.anchor, d = em.daily_points_fut ?? em.daily_points, wk = em.weekly_points_fut ?? em.weekly_points;
   const out = [
     ["key","zg","Zero gamma (est.)", p(L.zero_gamma), "Where modeled dealer gamma changes sign: positive above, negative below."],
@@ -98,10 +98,10 @@ function levels(L, X){
     ["flow","vol","Volume put wall", p(X.vol_put), `Strike below price with the most puts traded ${volDay()}.`],
     ["flow","oi","OI call wall", p(X.oi_call), "Strike above price with the most open calls, end of day."],
     ["flow","oi","OI put wall", p(X.oi_put), "Strike below price with the most open puts, end of day."],
-    ...(X.max_pain || []).slice(0, 2).map((m, i) => ["mp","mp",`Max pain ${m.expiration.slice(5)}`, m.price, i === 0 ? "Price where option holders lose the most at this expiration. Not a target." : "Max pain for the next expiration."]),
-    ["range","em",`Expected high ${emDay(em)}`, a != null && d != null ? a + d : null, `One standard deviation above the previous close, priced from options. If options are priced right, about two closes in three land inside the band; during the day price leaves it more often.${em.daily_method ? ` Vol: ${esc(em.daily_method)}${em.daily_iv_expiry ? `, the ${esc(em.daily_iv_expiry.slice(5))} expiry` : ""}.` : ""}`],
+    ...(X.max_pain || []).slice(0, 2).map((m, i) => ["mp","mp",`Max pain ${expDay(m.expiration)}`, m.price, i === 0 ? "Price where option holders lose the most at this expiration. Not a target." : "Max pain for the next expiration."]),
+    ["range","em",`Expected high ${emDay(em)}`, a != null && d != null ? a + d : null, `One standard deviation above the previous close, priced from options. If options are priced right, about two closes in three land inside the band; during the day price leaves it more often.${em.daily_method ? ` Vol: ${esc(em.daily_method)}${em.daily_iv_expiry ? ` (${expDay(em.daily_iv_expiry)})` : ""}.` : ""}`],
     ["range","em",`Expected low ${emDay(em)}`, a != null && d != null ? a - d : null, "One standard deviation below the previous close."],
-    ["range","em",`Expected high ${emWeek(em)}`, a != null && wk != null ? a + wk : null, `The same range through ${esc((em.weekly_expiry||"").slice(5))}, ${emWeek(em)}'s last expiration.`],
+    ["range","em",`Expected high ${emWeek(em)}`, a != null && wk != null ? a + wk : null, `The same range through ${expDay(em.weekly_expiry)}, ${emWeek(em)}'s last expiration.`],
     ["range","em",`Expected low ${emWeek(em)}`, a != null && wk != null ? a - wk : null, `One standard deviation below, through ${emWeek(em)}'s last expiration.`],
   ];
   return out.filter(x => x[3] != null && isFinite(x[3]));
@@ -192,7 +192,7 @@ function renderChart(w, s, L, ref){
 const POINT_VALUE = {NQ: 20, MNQ: 2, ES: 50, MES: 5};        // $ per index point per futures contract
 function renderStats(w, s, L, X){
   const r = X.ratios || {}, em = X.expected_move || {}, g = X.greeks || {}, d = w.result.delta, f = w.result.mapped ? w.result.mapped.mapping.factor : 1;
-  const nearExp = s.basket[0], near = (s.by_expiry || {})[nearExp], lab = (X.nearest && X.nearest.label) || "Nearest";
+  const nearExp = s.basket[0], near = (s.by_expiry || {})[nearExp], lab = expName(X.nearest) || "Nearest";
   const fut = L.futures_equiv_of_ref ?? s.ref_price, contract = fut * (POINT_VALUE[market] || 1);    // $ notional of one contract
   const ct = usd => usd == null || !isFinite(usd) ? null : usd / contract;
   const tile = (k, v, sub, color) => `<div class="stat"><div class="eyebrow">${k}</div><div class="v"${color ? ` style="color:${color}"` : ""}>${v}</div><div class="s">${sub}</div></div>`;
@@ -375,7 +375,9 @@ function renderLevelMap(w, L, X, ref){
       <text x="0" y="${l.ly + 4}" class="m-k ${l.c}">${l.off}${esc(l.k)} <tspan class="m-v">${num(l.v)}</tspan></text>`;
   }
   for(const t of ticks) g += `<text x="${xe - 4}" y="${y(t) - 3}" text-anchor="end" class="m-t">${num(t, 0)}</text>`;
-  if(yz != null){ g += `<text x="${xr + 6}" y="${top + 12}" class="m-z pos">POSITIVE GAMMA</text><text x="${xr + 6}" y="${bot - 5}" class="m-z neg">NEGATIVE GAMMA</text>`; }
+  // each zone's name stands in its corner, or the first place further in that no level's line runs through
+  const free = (from, step, end) => { for(let q = from; step > 0 ? q <= end : q >= end; q += step) if(!pins.some(l => l.yy > q - 13 && l.yy < q + 5)) return q; return from; };
+  if(yz != null){ g += `<text x="${xr + 6}" y="${free(top + 12, 4, yz - 5)}" class="m-z pos">POSITIVE GAMMA</text><text x="${xr + 6}" y="${free(bot - 5, -4, yz + 13)}" class="m-z neg">NEGATIVE GAMMA</text>`; }
   // the same picture in words, for screen readers
   const here = fieldAt(curve, ref), deep = bins.filter(b => b[0] >= lo && b[0] <= hi).sort((u, v) => Math.abs(v[2]) - Math.abs(u[2]))[0];
   const words = `${market} ${num(ref)}. ${here == null ? "Total modeled gamma at the price: unavailable." : `Total modeled gamma at the price: ${money(here)} per 1% move.`} `
@@ -419,10 +421,10 @@ function setDensity(d, save = true){
 }
 document.querySelectorAll("#density button").forEach(b => b.onclick = () => setDensity(b.dataset.d));
 const LV_LEAD = {"before the open": ["lvHead", "planRow"], "after the close": ["lvHead", "lvHist"], "no cash session today": ["lvHead", "lvHist"]};
-const LV_PHASE = {"before the open": ["Before the open", "the plan leads"], "cash session": ["Cash session"],
-  "after the close": ["After the close", "how the levels held leads"], "no cash session today": ["No cash session today", "how the levels held leads"]};
+const LV_PHASE = {"before the open": ["Before the open", "the plan comes first"], "cash session": ["Cash session"],
+  "after the close": ["After the close", "level history comes first"], "no cash session today": ["No cash session today", "level history comes first"]};
 let lvPhase = null;                      // the phase the cards were put in order for, once, at load
-// what leads is said only while it does: a page opened before the bell kept "Before the open: the plan leads" all day (24 Dec 2026)
+// what comes first is said only while it does: a page opened before the bell kept "Before the open" and its plan all day (24 Dec 2026)
 const phaseLine = phase => { const [word, lead] = LV_PHASE[phase] || [""]; return lead && lead === (LV_PHASE[lvPhase] || [])[1] ? `${word}: ${lead}` : word; };
 function orderLevels(phase){
   const v = $("levelsView"), lead = LV_LEAD[phase] || [];
@@ -492,11 +494,20 @@ function thinLevels(M){
   return out;
 }
 const thinTip = (nm, x) => `${nm} holds ${x}'s modeled gamma: too little to lean on, and it can jump to another strike at any reading.`;
+// the first expiry's ranked levels with their prices, every one there is (C1-C7, P1-P7, Ab1-Ab3): what "the next level" is looked up in,
+// here, in the plan and on the Cockpit, whose tiles knew only C1, C2, P1 and P2 ("CW, then none" with C3 above it, 26 Dec 2026)
+function rankedLevels(M){
+  const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {};          // as gexsys/session.py picks C1 and P1
+  return [["call", "C"], ["put", "P"], ["abs", "Ab"]].flatMap(([k, c]) => (rk[k] || []).map((x, i) => [c + (i + 1), lvPrice(x)])).filter(x => x[1] != null && isFinite(x[1]));
+}
+// the next call level above a price (put level below it) among them, [name, price], or null. They are numbered by strength: C2 can lie below C1
+const nextRanked = (M, code, from) => rankedLevels(M).filter(([n, v]) => n[0] === code && (code === "C" ? v > from + 0.005 : v < from - 0.005))
+  .reduce((a, x) => !a || (code === "C" ? x[1] < a[1] : x[1] > a[1]) ? x : a, null);
+// whose gamma the plan's zones hold, by the flip's name (flipName): on a weekend, a holiday or an evening nothing expires that day
+const zoneGamma = flip => flip === "0DTE flip" ? "0DTE " : "first-expiry ";
 function nearLevels(w, ref){
-  const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {}), rk = n.ranked || {};
-  const pr = x => x == null ? null : typeof x === "number" ? x : x.price;
-  const all = [["ZG", pr(M.zero_gamma)], ["CW", pr(M.call_wall)], ["PW", pr(M.put_wall)]];
-  [["call", "C"], ["put", "P"], ["abs", "Ab"]].forEach(([k, c]) => (rk[k] || []).forEach((x, i) => all.push([c + (i + 1), pr(x)])));
+  const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {});
+  const all = [["ZG", lvPrice(M.zero_gamma)], ["CW", lvPrice(M.call_wall)], ["PW", lvPrice(M.put_wall)], [flipName(Date.now(), n), lvPrice(n.zero_gamma)], ...rankedLevels(M)];
   if(ref == null) return "";
   const lv = [];                                         // levels at one price share a row: three names, one price to read
   for(const [nm, p] of all){ if(p == null || !isFinite(p)) continue; const same = lv.find(x => Math.abs(x[1] - p) < 0.005); same ? same[0].push(nm) : lv.push([[nm], p]); }
@@ -507,7 +518,7 @@ function nearLevels(w, ref){
   const col = nm => nm[0] === "C" ? "c-pos" : nm[0] === "P" ? "c-neg" : "";
   const row = ([names, p]) => { const h = names.map(nm => [nm, thin[nm] ? {txt: "thin", tip: thinTip(nm, thin[nm])} : hitText(w.market, nm)]).filter(x => x[1]);
     return `<div><b>${names.map(nm => `<span class="${col(nm)}">${esc(nm)}</span>`).join(" · ")}</b><span class="m">${num(p, 2)}</span><span class="hit"${h.length ? ` title="${esc(h.map(x => x[1].tip).join(" "))}"` : ""}>${h.map(([nm, x]) => esc((names.length > 1 ? nm + " " : "") + x.txt)).join(" · ")}</span></div>`; };
-  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span></div>${dn.map(row).join("")}</div>`;
+  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(expName(n)) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span></div>${dn.map(row).join("")}</div>`;
 }
 function renderPlan(w){
   const S = w && w.result && w.result.session;
@@ -520,20 +531,20 @@ function renderPlan(w){
   const now = new Date(), phase = sessionPhase(now, data && data.calendar).phase;
   // where price sits, and what each side of it means
   const C1 = lv.C1, P1 = lv.P1, F = lv.flip ?? lv.ZG;
-  // levels are numbered by strength, not price: only name a "next" level that lies beyond C1 / P1
-  const C2 = lv.C2 != null && lv.C2 > C1 ? lv.C2 : null, P2 = lv.P2 != null && lv.P2 < P1 ? lv.P2 : null;
   const here = planHere(ref, C1, P1, F);
   const [hiE, loE] = planEdges(C1, P1, F);
-  // the outer zones start at their edge (C1 or the flip): a "next" level must lie beyond that edge, not just beyond C1 / P1
-  const C2o = C2 != null && C2 > hiE ? C2 : null, P2o = P2 != null && P2 < loE ? P2 : null;
+  // the outer zones start at their edge (C1 or the flip): the "next" level is the first ranked one beyond it, or beyond the price once
+  // price is past the edge (26 Dec 2026: "next call level C2" with the price above C2)
+  const M = w.result.mapped || s, nx1 = (code, edge, px = edge) => { const x = edge == null ? null : nextRanked(M, code, code === "C" ? Math.max(edge, px ?? edge) : Math.min(edge, px ?? edge)); return x ? `${p(x[1])} (${x[0]})` : ""; };
+  const nC = nx1("C", hiE, ref), nP = nx1("P", loE, ref), nP1 = nx1("P", P1);
   // the zones use the first expiry's flip; the Regime row counts every expiry, so the zones name their own scope
-  const fl = lv.flip != null ? "the flip" : "zero gamma", g0 = lv.flip != null ? (/^next/.test((X.nearest || {}).label || "") ? "first-expiry " : "0DTE ") : "";
+  const fl = lv.flip != null ? "the flip" : "zero gamma", g0 = lv.flip != null ? zoneGamma(flipName(Date.now(), X.nearest)) : "";
   const [hi, lo] = planEdges(C1, P1, F), top = hi === C1 ? `C1 ${p(C1)}` : `${fl} ${p(F)}`, bot = lo === P1 ? `P1 ${p(P1)}` : `${fl} ${p(F)}`;
   const rows = [
-    C1 != null && [`Above ${top}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1` + (C2o != null ? `; next call level ${p(C2o)}` : ""), here === "above"],
+    C1 != null && [`Above ${top}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1` + (nC ? `; next call level ${nC}` : ""), here === "above"],
     C1 != null && F != null && C1 > F && [`Between ${fl} ${p(F)} and C1 ${p(C1)}`, `positive ${g0}gamma: modeled hedging leans against moves`, here === "upper"],
-    P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: modeled hedging follows moves` + (P2 != null ? `; next below P1 ${p(P2)}` : ""), here === "lower"],
-    P1 != null && [`Below ${bot}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1` + (P2o != null ? `; next put level ${p(P2o)}` : ""), here === "below"],
+    P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: modeled hedging follows moves` + (nP1 ? `; next below P1 ${nP1}` : ""), here === "lower"],
+    P1 != null && [`Below ${bot}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1` + (nP ? `; next put level ${nP}` : ""), here === "below"],
   ].filter(Boolean);
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
   // a reading made after its session's close prices the next session's expirations: that session's plan, in preview
@@ -553,7 +564,7 @@ function renderPlan(w){
   const R = {POSITIVE: ["Positive gamma", "var(--pos)"], NEGATIVE: ["Negative gamma", "var(--neg)"]}[lv.regime] || ["No clear regime", "var(--ink3)"];
   $("planCard").innerHTML = `<div class="head"><h2>${esc(title)}</h2><span class="sub">${old ? `<b class="c-warn">an earlier session</b>` : nx ? "from the latest reading, until the open freezes it" : esc(phase)}${esc(refAt(s.asof))}</span></div>
     <div class="plan-kv"><span>Regime</span><b style="color:${R[1]}">${R[0]}</b><span>Price${refAt(s.ref_time)}</span><b class="m">${num(ref, 2)}</b>
-      <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1, most gamma${(X.nearest || {}).label ? " " + esc(X.nearest.label) : ""}</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
+      <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1, most gamma${expName(X.nearest) ? ", " + esc(expName(X.nearest)) : ""}</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
     <div class="plan-sc">${rows.map(([when, what, here]) => `<div class="${here ? "here" : ""}"><b>${esc(when)}</b><span>${esc(what)}</span>${here ? `<em>price ${old || review ? "was" : "is"} here</em>` : ""}</div>`).join("")}</div>
     ${usd.length ? `<div class="plan-ev"><span class="eyebrow">Data ${nx ? esc(day) : "today"} (ET)</span>${usd.map(e => `<span class="${e.impact === "High" ? "hi" : ""}">${esc(new Date(e.time).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"}))} ${esc(e.title)}</span>`).join("")}</div>` : !old && noCal() ? `<div class="plan-ev"><span class="eyebrow">Data ${nx ? esc(day) : "today"} (ET)</span><span>calendar unavailable</span></div>` : ""}
     ${earn.length ? `<div class="plan-ev"><span class="eyebrow">Earnings ahead</span>${earn.map(r => `<span>${esc(r.symbol)} ${esc(earnTxt(r.earnings))}: ±${num(r.earn_move.pct, 1)}% ≈ ±${num(Math.abs(r["earn_pts_" + k]), 0)} ${esc(market)} pts</span>`).join("")}</div>` : ""}
@@ -563,18 +574,18 @@ function renderPlan(w){
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
   const ch = S.changes || [], un = S.unconfirmed || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why && c.via == null).length;
-  const at = x => tmET(Date.parse(x));
-  const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
+  const at = x => (noCash() ? wdTime : tmET)(Date.parse(x)), nmOf = c => c.what === "flip" ? flipName(Date.parse(c.t)) : nm[c.what] || c.what;
+  const since = sinceTxt(S) || " since the session start", nLv = ch.filter(c => c.what !== "regime").length;
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">9:30 AM plan</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
-    + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">one reading, not confirmed</span></div>`).join("")
+    + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">one reading, not confirmed</span></div>`).join("")
     + (ch.length ? chgFold(ch).map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
-        return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
+        return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b>
           <span class="m">${chgPair(c)}${chgTimes(c)}</span>
           ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}${whyText(c) || c.via != null ? `<span class="chg-why m">${esc(whyText(c) || `In two steps, through ${num(c.via, 0)}: a split covers one step only.`)}</span>` : ""}</div>`; }).join("")
-      + (nosplit ? `<div class="chg-why-na">${nosplit} of ${ch.filter(c => c.what !== "regime").length} level changes have no split: the pass before them is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level had no value in it.</div>` : "")
-      : un.length ? "" : `<div class="expl">No level has moved and held for two readings since ${esc(since)}.</div>`)
+      + (nosplit ? `<div class="chg-why-na">${nosplit} of ${nLv} level change${nLv === 1 ? "" : "s"} ${nosplit === 1 ? "has" : "have"} no split: the pass before ${nosplit === 1 ? "it" : "them"} is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level had no value in it.</div>` : "")
+      : un.length ? "" : `<div class="expl">No level has moved and held for two readings${esc(since)}.${shutTxt() ? " " + esc(shutTxt()) : ""}</div>`)
     + chgSteps(S, nm);
-  $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
+  $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"}${since}` : "";
 }
 
 // the changes left out of the list: the ETF ratio alone put the same contracts at the next index strike (session.ratio_step)
@@ -606,8 +617,10 @@ function whyText(c){
   const tail = oi ? "; open interest unchanged." : ".";
   if(w.kind === "crossing") return parts(w, true) + tail;
   if(!w.new || !w.old) return null;
+  // C, P and Ab levels rank a strike with the ones beside it (gexsys/extras.py): the new one can hold less than the old (ES Ab1, 26 Dec 2026)
+  const own = e => /^P/.test(c.what) ? -e.after : e.after, less = /^(C|P|Ab)\d/.test(c.what) && own(w.new) < own(w.old) ? ` ${c.what} counts the strikes beside it too: alone, ${num(c.to, 0)} holds less.` : "";
   return (crossed ? `The ${c.what === "CW" ? "call wall sits at or above" : "put wall sits at or below"} the price, and ${crossed}. ` : "") + `${num(c.to, 0)} ${WHY_MEASURE[w.measure] || "gamma"} ${amt(w.new.before)} → ${amt(w.new.after)}: ${parts(w.new)}. `
-    + `${num(c.frm, 0)} ${amt(w.old.before)} → ${amt(w.old.after)}: ${parts(w.old)}${tail}`;
+    + `${num(c.frm, 0)} ${amt(w.old.before)} → ${amt(w.old.after)}: ${parts(w.old)}${tail}${less}`;
 }
 // a call wall is never below the price, a put wall never above it: one that price went through gives way to the next strike, and comes
 // back with the price, whatever the gamma did (ES call wall, 24 Dec 2026, 12:16 and 12:34 PM ET). In words, or ""

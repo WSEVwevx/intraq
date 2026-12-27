@@ -275,13 +275,13 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "Why don't the levels update on their own in TradingView?", choices: ["They are fixed for the week", "TradingView scripts cannot download data, so you paste updates", "It is a paid feature"], answer: 1, why: "Pine scripts cannot make web requests, so new levels arrive by pasting the latest update."}}),
     L({id: "heatmap", chapter: "use", title: "Reading the heatmap", minutes: 3,
       oneLiner: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.",
-      body: `<p>Each column behind the candles is a GEX snapshot; each line in it is a strike with its net dealer gamma at that time. <b>Blue</b> is positive gamma (modeled hedging leans against moves there); <b>orange</b> is negative gamma (it follows them). The brightest line is the strongest strike of that moment, and the others are shown against it, so the picture says where the gamma is, not whether the day has much of it.</p>
+      body: `<p>Each column behind the candles is a GEX snapshot; each line in it is a strike with its net dealer gamma at that time. <b>Blue</b> is positive gamma (modeled hedging leans against moves there); <b>orange</b> is negative gamma (it follows them). The strongest color is the strike with the most gamma at that moment, and the others are shown against it, so the picture says where the gamma is, not whether the day has much of it.</p>
         <p>The call wall (blue line) and put wall (orange line) are drawn where they held for an hour or more; the ZG, CW and PW labels on the price axis show the current values.</p>
         <p>Use it to see how price behaved at those strikes earlier in the session, and which ones gained or lost weight as the day went on.</p>`,
-      points: ["Blue = positive gamma, orange = negative, brightest = the strongest strike at that moment.", "Each column is one snapshot in time.", "Hover anywhere for the exact value at that price and time."],
-      example: `Price turns three times under a bright blue line during the morning. One morning proves nothing: the Alpha Ledger counts each day's first touch.`,
+      points: ["Blue = positive gamma, orange = negative, strongest color = the strike with the most gamma at that moment.", "Each column is one snapshot in time.", "Hover anywhere for the exact value at that price and time."],
+      example: `Price turns three times under a strong blue line during the morning. One morning proves nothing: the Alpha Ledger counts each day's first touch.`,
       gex: ["heatmap", "Open the Heatmap"],
-      quiz: {q: "What does a bright orange line mean?", choices: ["Strong positive gamma", "Strong negative gamma", "High volume"], answer: 1, why: "Orange is negative gamma, and brightness compares it with the strongest strike at that moment."}}),
+      quiz: {q: "What does a strong orange line mean?", choices: ["Strong positive gamma", "Strong negative gamma", "High volume"], answer: 1, why: "Orange is negative gamma, and the strength of the color compares it with the biggest strike at that moment."}}),
     L({id: "index-drivers", chapter: "use", title: "Index drivers: the stocks behind NQ and ES", minutes: 3,
       oneLiner: "A handful of the largest companies account for much of each index's daily move.",
       body: `<p>The Nasdaq-100 and S&P 500 are weighted by company size, so the largest names account for a large share of each index. The Screener ranks them by <b>index weight</b> and estimates each stock's contribution to the futures' move:</p>
@@ -296,7 +296,7 @@ window.GEX_LIBRARY = (() => {
       body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, zero gamma, the walls and the day's expected range. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
         <li><b>Update the chart</b>: paste the latest levels into the indicator.</li>
         <li><b>Set expectations by regime</b>. Positive gamma: modeled hedging leans against moves. Negative gamma: it follows them. Check the Alpha Ledger for how the levels really did before leaning on one.</li>
-        <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at the heatmap's bright strikes. Paste again for fresher levels.</li>
+        <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at the heatmap's strongest strikes. Paste again for fresher levels.</li>
         <li><b>Into the close</b>: modeled charm flow is largest in the final hours, and today's expiry ends at the close, its levels with it.</li>
         <li><b>Evening</b>: the <b>Asia briefing</b> sets up the overnight session.</li></ol>`,
       points: ["Know the regime and the key levels before the open.", "The regime says how modeled hedging works, not which way price goes.", "Refresh the paste during the day."],

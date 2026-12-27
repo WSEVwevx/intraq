@@ -47,6 +47,20 @@ class LiveTablePutCall(unittest.TestCase):
         got = self.run_js([{"oi": [0, 5], "vol": [0, 3]}], [], self.ROWS)
         self.assertEqual((got["pcOI"], got["pcV"]), (None, None))
 
+    def test_the_biggest_strike_is_a_strike_not_a_row(self):
+        """26 Dec 2026: "Biggest net GEX strike" gave the middle of a 40-point row, a price with no option on it, 14 points from the
+        strike +G1 named beside it. Made-up numbers: the rows hold less than the strike 1,234 has on its own."""
+        m = re.search(r"\n(  const big = !all.*?\n  const bigR = .*?;\n)", JS, re.S)
+        rows = [{"f": 1220, "v": [3e6]}, {"f": 1260, "v": [-4e6]}]
+        for s, sel, want in (({"max_positive": {"price": 1234, "value": 9e6}, "max_negative": {"price": 1251, "value": -7e6}}, True, [1234, 9e6]),
+                             ({"max_positive": {"price": 1234, "value": 9e6}, "max_negative": {"price": 1251, "value": -12e6}}, True, [1251, -12e6]),
+                             ({"max_positive": {"price": 1234, "value": 9e6}}, False, [1260, -4e6]),       # some expirations: the row, and it says row
+                             ({}, True, [1260, -4e6])):
+            js = (f"const s = {json.dumps(s)}, all = {json.dumps(sel)}, rows = {json.dumps(rows)};" + m.group(1)
+                  + "console.log(JSON.stringify(big ? [big.price, big.value] : [bigR.f, bigR.v[0]]));")
+            self.assertEqual(json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout), want)
+        self.assertIn('Biggest net GEX ${big ? "strike" : "row"}</div><div class="v">${num(big ? fut(big.price) : bigR.f, 0)}', JS)
+
     def test_the_help_says_so(self):
         self.assertIn("Put/call ratios over every strike of the selected expirations", JS)
         self.assertNotIn("Put/call ratios over the selected expirations and the rows shown", JS)

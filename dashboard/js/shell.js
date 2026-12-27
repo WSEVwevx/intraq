@@ -211,11 +211,11 @@ const COMMANDS = [
 // the command bar also finds today's levels (the same prices as Levels, in the same units) and every glossary term
 const CMD_LEVELS = [["CW", "Call wall", s => pickP(s.call_wall)], ["PW", "Put wall", s => pickP(s.put_wall)], ["ZG", "Zero gamma", s => pickP(s.zero_gamma)],
   ["AG", "Abs gamma", s => pickP(s.abs_gamma)], ["C1", "C1, first expiry", (s, lv) => lv.C1], ["P1", "P1, first expiry", (s, lv) => lv.P1],
-  ["AB1", "Ab1, first expiry", (s, lv) => lv.Ab1], ["FLIP", "0DTE flip", (s, lv) => lv.flip]];
+  ["AB1", "Ab1, first expiry", (s, lv) => lv.Ab1], ["FLIP", "", (s, lv) => lv.flip]];
 function cmdLevels(){
   const w = curW(), r = w && w.result; if(!r) return [];
   const s = r.mapped || r.summary, lv = (r.session && r.session.levels) || {};
-  return CMD_LEVELS.map(([code, name, get]) => { const v = get(s, lv);
+  return CMD_LEVELS.map(([code, nm, get]) => { const v = get(s, lv), name = nm || flipName(Date.now(), (s.extras || {}).nearest) + ", first expiry";
     return {code, kind: "Level", desc: v == null ? `${market} ${name}: unavailable (Levels says why)` : `${market} ${name} ${num(v, 2)}`,
       run: () => { setPage("levels"); const el = $("lvMap"); if(el) el.scrollIntoView({block: "center"}); }}; });
 }
@@ -320,11 +320,12 @@ function renderTape(){
   const qs = (quotes && quotes.quotes) || [];
   if(!qs.length){ $("mqTrack").innerHTML = ""; return; }
   const one = qs.map(q => {
-    const pc = q.pct == null ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0, cls = up ? "up" : dn ? "dn" : "";
+    const still = (q.kind === "future" || q.label === "DXY") && noChange(q);
+    const pc = q.pct == null || still ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0, cls = up ? "up" : dn ? "dn" : "";
     // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
     const px = q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2);
     const when = new Date(q.time).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-    return `<span class="mq-i${q.stale ? " stale" : ""}" title="${esc(q.symbol)} · last ${esc(when)} ET${q.stale ? " (could not refresh)" : ""}${pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}"><b>${esc(q.label)}</b><em>${px}</em><i class="${cls}">${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}</i></span>`;
+    return `<span class="mq-i${q.stale ? " stale" : ""}" title="${esc(q.symbol)} · last ${esc(when)} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}"><b>${esc(q.label)}</b><em>${px}</em><i class="${cls}">${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}</i></span>`;
   }).join("");
   $("mqTrack").innerHTML = `<div class="mq-run">${one}</div><div class="mq-run" aria-hidden="true">${one}</div>`;
   $("mqTrack").style.setProperty("--mq-dur", Math.max(40, qs.length * 4.5) + "s");
