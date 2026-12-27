@@ -171,6 +171,22 @@ class Recount(unittest.TestCase):
         self.assertIs(verify_em.check_days([app], bad, app, mine)[0], False)
         self.assertIsNone(verify_em.check_days([[]], [], [], mine)[0])
 
+    def test_a_pass_made_by_earlier_rules_is_held_against_its_median_only(self):
+        # 27 Dec 2026: the rules changed on a Sunday, and Thursday's move, held till Monday's close, was called a mismatch
+        at, since = datetime(2026, 12, 24, 17, 49, tzinfo=timezone.utc), datetime(2026, 12, 24, 19, tzinfo=timezone.utc)
+        em = {"daily_points": 100.0, "daily_def": "close_v1", "daily_from": "2026-12-24"}
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "snapshots" / "NQ-TRADIER" / "20261224"
+            day.mkdir(parents=True)
+            for t, x in ((at, {"daily_points": 100.0}), (since, em)):
+                (day / f"{t:%H%M%S}_a.json").write_text(json.dumps({"status": "OK", "chain": "tradier", "asof": t.isoformat(), "extras": {"expected_move": x}}), encoding="utf-8")
+            for rules, off, longer, want in ((since, 1.01, True, True), (since, 1.01, None, None), (since, 1.01, False, False), (at, 1.01, True, False), (at, 1.0, True, True)):
+                with mock.patch.object(verify_em.vt, "RULES_SINCE", rules), mock.patch.object(verify_em.vt, "recount_forward", lambda *a: {"atm": {}, "ref": 100.0}), \
+                        mock.patch.object(verify_em, "move", lambda *a: 100.0 * off), mock.patch.object(verify_em, "check_spans", lambda *a: (longer, "")):
+                    ok, text = verify_em.check(Path(tmp), "NQ", since + timedelta(hours=1))
+                self.assertIs(ok, want, text)
+                self.assertEqual("not priced again" in text, rules == since)
+
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Page(unittest.TestCase):

@@ -256,7 +256,7 @@ def main() -> int:
     quick = "--quick" in sys.argv
     if "--local" in sys.argv:
         os.environ.update(local_env(dict(os.environ)))
-    steps = [("tests", lambda: run(["-m", "unittest", "discover", "-s", "tests", "-q"])),
+    steps = [("tests", lambda: run(["tools/run_tests.py"])),
              ("pyflakes", lambda: run(["-m", "pyflakes", *PACKAGES, "tests", "tools"])),
              ("vulture", lambda: run(["-m", "vulture", *PACKAGES, "--min-confidence", "80"])),
              ("pricing", lambda: run(["tools/pricing_stress.py"], "ALL PRICING CHECKS PASS"))]
