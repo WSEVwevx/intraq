@@ -721,7 +721,8 @@ class Page(unittest.TestCase):
         self.assertEqual(json.loads((ROOT / "studies" / "band_width" / "v3.json").read_text(encoding="utf-8"))["statistics"]["min_n"], 40)
         # v16 only says which moves the Vol desk counts
         v16 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
-        self.assertEqual({k for k in v16 if v16[k] != v15.get(k)}, {"version", "written", "changes", "vol"})
+        self.assertEqual({k for k in v16 if v16[k] != v15.get(k)}, {"version", "written", "changes", "vol", "options"})
+        self.assertEqual({k for k in v16["options"] if v16["options"][k] != v15["options"].get(k)}, {"spot_check"})       # an example's words
         self.assertEqual({k for k in v16["vol"] if v16["vol"][k] != v15["vol"].get(k)}, {"implied"})
         self.assertIn("one with %d hours or more in it" % desk.WHOLE_H, v16["vol"]["implied"])
 
