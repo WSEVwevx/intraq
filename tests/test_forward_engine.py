@@ -4,7 +4,7 @@ import math
 import unittest
 from datetime import date, datetime, timezone
 
-from gexsys import engine, marketcal, parity, pricing
+from gexsys import engine, marketcal, parity, pricing, strike_vol
 from gexsys.models import ChainSnapshot, OptionContract, OptionType, Quality, SourceKind
 
 ASOF = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)            # Mon 10:00 ET
@@ -31,7 +31,7 @@ def chain(strike_step=25, n=40, etf=False, wide=(), paid=False, uneven=0.0):
             k = S + strike_step * i
             for ot in (OptionType.CALL, OptionType.PUT):
                 p = parity.black_price(f, k, t, df, vol(k), ot == OptionType.CALL)
-                h = 0.5 * parity.tick(root, p) if (root, d, k) not in wide else 0.3 * p + 1
+                h = 0.5 * parity.tick(root, p) if (root, d, k) not in wide else 0.8 * p + 1
                 p += uneven * (-1) ** i * (d == ASOF.date() and ot == OptionType.CALL)
                 if p - h <= 0.05:
                     continue
@@ -62,12 +62,14 @@ class ForwardEngine(unittest.TestCase):
         for r in self.res.rows:
             c = r.contract
             if r.iv_source != "quote":
-                # refused only where the price can't pin the vol: half a cent / vega > 2 vol points
-                vega = r.carry[1] * r.carry[0] * self.res.spot * math.sqrt(r.t_years) * pricing.norm_pdf(
-                    (math.log(r.carry[0] * self.res.spot / c.strike) + 0.5 * vol(c.strike) ** 2 * r.t_years)
-                    / (vol(c.strike) * math.sqrt(r.t_years)))
-                self.assertGreater(pricing.QUOTE_TOL / vega, pricing.QUOTE_MAX_VOL_ERR * 0.5, c.symbol)
-                self.assertEqual((r.iv_source, r.iv), ("vendor", 0.33))
+                # only where the strike's option out of the money has no quote, or one half its spread more than five vol points wide
+                f = r.carry[0] * self.res.spot
+                vega = strike_vol.vega(f, c.strike, r.t_years, r.carry[1], vol(c.strike))
+                p = parity.black_price(f, c.strike, r.t_years, r.carry[1], vol(c.strike), c.strike >= f)
+                h = 0.5 * parity.tick(c.root, p)
+                self.assertTrue(p - h <= 0.05 or h > strike_vol.MAX_ERR * vega * 0.99, c.symbol)
+                self.assertIn(r.iv_source, ("between", "beyond"))
+                self.assertLess(abs(r.iv - vol(c.strike)), 0.02, c.symbol)
                 continue
             self.assertLess(abs(r.iv - vol(c.strike)), 1e-4, c.symbol)   # mids are exact
             f, df = S * math.exp((R - Q) * r.t_years), math.exp(-R * r.t_years)
@@ -77,8 +79,8 @@ class ForwardEngine(unittest.TestCase):
             self.assertLess(abs(r.carry[0] * self.res.spot / f - 1), 1e-6)
         self.assertEqual(self.res.forward["old_path"], 0)
         src = self.res.forward["iv_source"]
-        self.assertGreater(src["quote"] / sum(src.values()), 0.9)
-        self.assertEqual(set(src), {"quote", "vendor"})
+        self.assertGreater(src["quote"] / sum(src.values()), 0.85)
+        self.assertLessEqual(set(src), {"quote", "between", "beyond"})
 
     def test_the_profile_at_the_reference_equals_the_net(self):
         mid = self.res.profile[len(self.res.profile) // 2]
@@ -95,21 +97,23 @@ class ForwardEngine(unittest.TestCase):
             want *= engine.unit_scale(CFG.unit, p) * (S / res.spot) ** 2
             self.assertLess(abs(v - want), 2e-3 * max(abs(want), 1e-9) + 1e-9 * res.totals["gross"])
 
-    def test_etf_contracts_and_failed_expiries_keep_the_old_path_and_say_so(self):
+    def test_expiries_without_a_forward_are_priced_with_the_set_rate_and_say_so(self):
         res = engine.compute(chain(etf=True, n=1), CFG, ASOF)              # 3 strikes per expiry: no fit
-        self.assertGreater(res.forward["old_path"], 0)
-        self.assertTrue(any("old rate/dividend path" in w for w in res.warnings))
+        self.assertEqual(res.forward["old_path"], 1)                       # the QQQ option that came without a forward
+        self.assertTrue(any("without a parity forward" in w for w in res.warnings), res.warnings)
         self.assertIn("quoted price", res.forward["reference_source"])
         self.assertEqual(res.spot, S + 40.0)
 
-    def test_a_quote_failing_v5_takes_the_vendor_iv(self):
+    def test_a_strike_whose_quotes_say_nothing_lies_between_its_neighbours(self):
         e = (EXPS[1][0], EXPS[1][1], S + 25 * 3)
         res = engine.compute(chain(wide={e}), CFG, ASOF)
-        rows = [r for r in res.rows if r.contract.strike == e[2] and r.contract.root == e[0]
-                and r.contract.expiration.date() == e[1]]
-        self.assertTrue(rows)
-        self.assertTrue(all(r.iv == 0.33 for r in rows))
-        self.assertEqual(res.forward["iv_source"]["vendor"], self.res.forward["iv_source"]["vendor"] + len(rows))
+        rows = [r for r in res.rows if r.contract.root == e[0] and r.contract.expiration.date() == e[1]]
+        iv = {r.contract.strike: r.iv for r in rows}
+        own = [r for r in rows if r.contract.strike == e[2]]
+        self.assertEqual([r.iv_source for r in own], ["between"] * 2)
+        self.assertAlmostEqual(own[0].iv, 0.5 * (iv[e[2] - 25] + iv[e[2] + 25]), places=12)
+        self.assertEqual(own[0].iv, own[1].iv)
+        self.assertNotIn("vendor", res.forward["iv_source"])
 
     def test_without_a_same_day_expiry_the_nearest_forward_is_carried_back(self):
         no_today = chain(paid=True)
@@ -162,8 +166,11 @@ class ForwardEngine(unittest.TestCase):
         # was used instead, 2.9 points high
         few = chain(paid=True, uneven=1.0)
         res = engine.compute(few, CFG, ASOF)
-        self.assertFalse(next(f for f in res.forward["fits"] if f["expiry"].startswith("2026-12-07"))["ok"])       # V6 refuses it
-        self.assertEqual(res.forward["reference_source"], "NDXP 2026-12-07 parity forward (its quotes are uneven)")
+        today = [c for c in few.contracts if c.expiration.date() == ASOF.date()]
+        fit = parity.fit_expiry("NDXP", today[0].expiration, (today[0].expiration - ASOF).total_seconds() / parity.YEAR_S,
+                                parity.legs(today), few.spot, short_rate=R)
+        self.assertEqual((fit.ok, parity.close_enough(fit)), (False, True))   # V6 refuses it, and it is good enough to be the price
+        self.assertEqual(res.forward["reference_source"], "NDXP 2026-12-07 parity forward")
         self.assertLess(abs(res.spot - S), 1.5)
         res = engine.compute(chain(paid=True, uneven=60.0), CFG, ASOF)    # too uneven to say: the next expiry's
         self.assertIn("carried back", res.forward["reference_source"])

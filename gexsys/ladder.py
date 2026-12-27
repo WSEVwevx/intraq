@@ -31,7 +31,7 @@ MAX_EXPIRIES = 12
 
 
 def band_width(spot: float) -> float:
-    """Price-band width: 40 points on NDX, 10 on SPX (about 60 rows over +/-3.5%)."""
+    """Price-band width, about 60 rows over +/-3.5%: 40 points on NDX above about 26,370 (25 below), 10 on SPX from 5,715 to 11,428."""
     span = 2 * WINDOW * spot
     return min(NICE, key=lambda w: abs(span / w - TARGET_ROWS))
 

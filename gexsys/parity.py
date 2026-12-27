@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Callable, Iterable, Optional
 
-from . import pricing
+from . import marketcal, pricing
 
 INDEX_TICKS = (3.0, 0.05, 0.10)        # (break, tick below, tick at or above)
 ETF_TICK = 0.01
@@ -31,6 +31,7 @@ MIN_STRIKES = 5
 LONG_DAYS = 30.0
 RATE_BAND = 0.015                       # V7: +-1.5 rate points
 DF_RANGE = (0.80, 1.02)                 # a fitted DF outside this is not a discount factor: the fit fails
+REF_ERROR = 1e-4                        # the most a forward V6 refused may be off (its share) to serve as a price
 YEAR_S = 365.0 * 86400.0
 
 
@@ -83,6 +84,38 @@ class Fit:
     why: str = ""
     checks: list = field(default_factory=list)
     fallback: str = ""                  # why a long expiry's rate was fixed instead of fitted
+
+
+def legs(contracts: Iterable) -> list[Leg]:
+    """The strikes of one root and expiry where the call and the put both pass V5."""
+    by: dict = {}
+    for c in contracts:
+        if quote_check(c.root, c.bid, c.ask) is None:
+            by.setdefault(c.strike, {})[c.option_type.value] = c
+    return [Leg(k, d["C"].mid, d["P"].mid, d["C"].ask - d["C"].bid, d["P"].ask - d["P"].bid)
+            for k, d in by.items() if len(d) == 2]
+
+
+def close_enough(fit: Fit) -> bool:
+    """Whether the forward may serve as a price: V6 passed, or the median's own error (residual RMS over the root of its
+    strikes) stays under REF_ERROR. In a fast market the quotes are a few cents uneven and V6 refuses them; an ETF's
+    American options are never as even as V6 asks, for what early exercise is worth in the money."""
+    return fit.forward is not None and (fit.ok or fit.resid_rms / math.sqrt(fit.n) <= REF_ERROR * fit.forward)
+
+
+def carry(rate: float, q: float, day: date, expiry: datetime, t: float) -> float:
+    """What the forward of `expiry` is over the underlying's price in session `day`, t years before: the interest between the two
+    settlement days (T+1, gexsys/marketcal.py), less the dividends of those t years. The days themselves are not what is paid
+    for: 23 to 24 Dec 2026 is one night and four days' interest (24 Dec is paid for on the 28th), a Friday to its Monday one."""
+    paid = (marketcal.settlement_date(expiry.astimezone(marketcal.NY).date()) - marketcal.settlement_date(day)).days
+    return math.exp(rate * max(0, paid) / 365.0 - q * t)
+
+
+def settle_carry(rate: float, q: float, a: date, b: date) -> float:
+    """What a forward's ratio to the underlying is multiplied by from session a to a later session b: the interest between their
+    settlement days is no longer owed, the dividends in between are paid."""
+    paid = (marketcal.settlement_date(b) - marketcal.settlement_date(a)).days
+    return math.exp(-(rate * paid - q * (b - a).days) / 365.0)
 
 
 def weighted_median(values: list[float], weights: list[float]) -> float:

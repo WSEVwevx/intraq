@@ -24,21 +24,21 @@ def occ(rows):
 
 
 class Basket(unittest.TestCase):
-    """The engine keeps an expiry while it is at most 45 days from NOW, to the second (engine.select_basket). Found on
-    1 Dec: the recount used calendar days, so at 15:44 it kept a 16:00 expiry 45.011 days away and its GEX differed."""
+    """The engine keeps an expiry that ends at most 45 days from the session's opening bell (engine.select_basket). Found on
+    1 Dec: the recount used calendar days, and kept a 16:00 expiry 45 dates out that the engine left out."""
 
     def legs(self, now):
-        raw = {"occ_SPX": occ([("SPXW", date(2026, 12, 1), 7000), ("SPXW", date(2027, 1, 14), 7000),
+        raw = {"occ_SPX": occ([("SPXW", date(2026, 12, 1), 7000), ("SPXW", date(2026, 12, 2), 7000), ("SPXW", date(2027, 1, 14), 7000),
                                ("SPXW", date(2027, 1, 15), 7000)])}
         legs, _ = V.legs_0dte(raw, "SPX", now, lambda e, k: 0.2)
         return sorted({x["d"] for x in legs})
 
     def test_in_session_drops_the_expiry_past_45_days(self):
-        self.assertEqual(self.legs(NOW), [date(2026, 12, 1), date(2027, 1, 14)])
+        self.assertEqual(self.legs(NOW), [date(2026, 12, 1), date(2026, 12, 2), date(2027, 1, 14)])
 
-    def test_after_the_close_45_days_exactly_is_kept(self):
-        after = datetime(2026, 12, 1, 21, 0, tzinfo=timezone.utc)   # 16:00 ET: Jan 15 16:00 is 45.000 days away
-        self.assertEqual(self.legs(after), [date(2027, 1, 14), date(2027, 1, 15)])
+    def test_the_next_sessions_set_stands_from_the_evening_before(self):
+        self.assertEqual(self.legs(datetime(2026, 12, 1, 21, 59, tzinfo=timezone.utc)), [date(2026, 12, 2), date(2027, 1, 14)])      # 4:59 PM ET
+        self.assertEqual(self.legs(datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc)), [date(2026, 12, 2), date(2027, 1, 14), date(2027, 1, 15)])
 
     def test_each_leg_has_both_sides(self):
         raw = {"occ_SPX": occ([("SPXW", date(2026, 12, 2), 7000)])}

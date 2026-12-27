@@ -171,19 +171,18 @@ def live_smiles(ticks, now, ivf):
 # ------------------------------------------------------------------ GEX with today's expiry kept
 def legs_0dte(raw, sym, now, iv_of):
     """verify_smile.legs with today's expiry kept (the live path gives it an IV)."""
-    today = now.astimezone(NY).date()
+    today, bell = now.astimezone(NY).date(), VM.session_bell(raw["occ_" + sym], now)
     out, strikes = [], set()
     for root, d, k, coi, poi in VM.occ_rows(raw["occ_" + sym]):
-        if root not in VM.STANDARD[sym] or not 0 <= (d - today).days <= VM.MAX_DTE:
+        if root not in VM.STANDARD[sym] or not today <= d <= bell.date() + timedelta(days=VM.MAX_DTE):
             continue
         E = VM.expiry(root, d)
         if E <= now:
             continue
         strikes.add(k)
-        # the basket is max_dte days from NOW, to the second (engine.select_basket's written rule): at 15:44 a 16:00
-        # expiry 45 calendar days out is 45.011 days away and left out. Calendar days agree with it only after the
-        # close, which is when verify_math / verify_smile have been run (found 1 Dec on the live recount)
-        if (E - now).total_seconds() / 86400 > VM.MAX_DTE + 1e-9:
+        # the basket is max_dte days from the session's opening bell (engine.select_basket's written rule): 45 days out, a
+        # 16:00 expiry is left out, an AM-settled one is in
+        if E > bell + timedelta(days=VM.MAX_DTE):
             continue
         iv = iv_of(E, k)
         for cp, oi in (("C", coi), ("P", poi)):

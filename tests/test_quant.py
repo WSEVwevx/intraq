@@ -661,7 +661,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v14.json", "quant-v14"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v15.json", "quant-v15"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -691,12 +691,18 @@ class Page(unittest.TestCase):
         self.assertEqual({k for k in v13["vol"] if v13["vol"][k] != v12["vol"].get(k)}, {"implied"})
         self.assertEqual({k for k in v13["odds"] if v13["odds"][k] != v12["odds"].get(k)}, {"plans"})
         # v14 only gives the odds the session's part of a close-to-close move
-        v14 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v14 = json.loads((ROOT / "studies" / "quant" / "v14.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v14 if v14[k] != v13.get(k)}, {"version", "changes", "odds", "day"})
         self.assertEqual({k for k in v14["odds"] if v14["odds"][k] != v13["odds"].get(k)}, {"model", "live"})
         self.assertEqual({k for k in v14["day"] if v14["day"][k] != v13["day"].get(k)}, {"model"})
         self.assertIn("times %.2f for a plan whose em counts from the last cash close" % odds.SESSION_PART, v14["odds"]["model"])
         self.assertIn("s = %.2f (em.daily_points / ref)" % odds.SESSION_PART, v14["day"]["model"])
+        # v15 only points the band-width row at band_width v3 (bands-v3 rows)
+        v15 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v15 if v15[k] != v14.get(k)}, {"version", "written", "changes", "edge"})
+        self.assertEqual({k for k in v15["edge"] if v15["edge"][k] != v14["edge"].get(k)}, {"band_width"})
+        self.assertEqual(v15["edge"]["band_width"], {"file": "studies/band_width/v3.json", "min_n": 40})
+        self.assertEqual(json.loads((ROOT / "studies" / "band_width" / "v3.json").read_text(encoding="utf-8"))["statistics"]["min_n"], 40)
 
 
 class RecountsOneMoment(unittest.TestCase):

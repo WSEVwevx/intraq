@@ -8,11 +8,12 @@ gateway answered 504 for QQQ's chain at 11:59:59 AM ET (the live app left QQQ ou
 error page. The recount's replay now serves them as the errors they were.
 """
 import io
+import json
 import os
 import urllib.error
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -21,9 +22,21 @@ from gexsys import marketcal
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.tradier_replay import Opener, key, load
 from tests.test_tradier import CLEAN, NOW, Fake
+from tests.test_verify_tradier import quotes, when
 from tools import replay_recount
 
 UTC = timezone.utc
+
+
+def served(fake):
+    """The fake server with 1,000 times its open interest, the calls' 1.5 times the puts': the app saves a strike's exposure to
+    $0.1M, too coarse for a few contracts, and a call and a put at one strike share one volatility, so equal ones net nothing."""
+    def opener(req, timeout=None):
+        answer = json.loads(fake(req, timeout).read())
+        for o in (answer.get("options") or {}).get("option") or []:
+            o["open_interest"] = (o["open_interest"] or 0) * (1500 if o["option_type"] == "call" else 1000)
+        return io.BytesIO(json.dumps(answer).encode())
+    return opener
 
 
 def record(root: Path) -> None:
@@ -31,7 +44,7 @@ def record(root: Path) -> None:
     store = tradier_raw.RawStore(root / "tradier_raw")
     real_save = store.save
     store.save = lambda *a, **k: real_save(*a, **{**k, "now": NOW})
-    p = tradier.TradierProvider(token="test-token-not-real", opener=Fake(), clock=NOW.timestamp,
+    p = tradier.TradierProvider(token="test-token-not-real", opener=served(Fake()), clock=NOW.timestamp,
                                 limiter=SimpleNamespace(wait=lambda: None), raw=store)
     p.fetch_snapshot("NDX", 45, True)
 
@@ -110,7 +123,7 @@ def record_with_a_504(root: Path, symbol: str) -> None:
     store = tradier_raw.RawStore(root / "tradier_raw")
     real_save = store.save
     store.save = lambda *a, **k: real_save(*a, **{**k, "now": NOW})
-    fake = Fake()
+    fake = served(Fake())
 
     def opener(req, timeout=None):
         if "/options/chains" in req.full_url and f"symbol={symbol}" in req.full_url:
@@ -142,9 +155,14 @@ class Choosing(unittest.TestCase):
             later = Path(tmp) / "tradier_raw" / "NDX" / "20261212"            # a weekend day: nothing in the session
             later.mkdir(parents=True)
             (later / "010000_000000_1.gz").write_bytes(b"")
-            day, calls, starts = replay_recount.session_day(Path(tmp) / "tradier_raw", "NDX")
-            self.assertEqual(day, "20261207")
+            day, saved = replay_recount.session_day(Path(tmp) / "tradier_raw", "NDX")
+            self.assertEqual((day, len(saved.starts)), ("20261207", 1))
             self.assertIsNone(replay_recount.session_day(Path(tmp) / "nothing", "NDX"))
+
+    def test_the_first_pass_at_or_after_each_time(self):
+        starts = [when(2026, 12, 7, h, m) for h, m in ((9, 0), (9, 30), (9, 32), (16, 0), (22, 1))]
+        self.assertEqual(replay_recount.at_times(starts, "20261207", ["0900", "0931", "2200"]), [starts[0], starts[2], starts[4]])
+        self.assertEqual(replay_recount.at_times(starts, "20261207", ["0931", "0932", "2300"]), [starts[2]])      # once each; none that late
 
 
 class EndToEnd(unittest.TestCase):
@@ -152,10 +170,10 @@ class EndToEnd(unittest.TestCase):
         with mock.patch.dict(os.environ, CLEAN, clear=True), tempfile.TemporaryDirectory() as tmp:
             record(Path(tmp))
             raw = Path(tmp) / "tradier_raw"
-            day, calls, starts = replay_recount.session_day(raw, "NDX")
-            t0 = [t for t, s in starts if s.split(",")[0] == "NDX"][0]
+            _, saved = replay_recount.session_day(raw, "NDX")
+            t0 = [t for t, s in saved.starts if s.split(",")[0] == "NDX"][0]
             with mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in a replay")):
-                ok, text = replay_recount.one("NQ", raw, calls, t0, t0 + timedelta(minutes=5))
+                ok, text = replay_recount.one("NQ", saved, t0, t0 + timedelta(minutes=5))
             self.assertTrue(ok, text)
             self.assertIn("ALL MATCH", text)
 
@@ -163,20 +181,100 @@ class EndToEnd(unittest.TestCase):
         with mock.patch.dict(os.environ, CLEAN, clear=True), tempfile.TemporaryDirectory() as tmp:
             record_with_a_504(Path(tmp), symbol)
             raw = Path(tmp) / "tradier_raw"
-            calls, starts = load(raw / "NDX" / "20261207")
-            t0 = [t for t, s in starts if s.split(",")[0] == "NDX"][0]
+            saved = replay_recount.Day(raw / "NDX" / "20261207")
+            t0 = [t for t, s in saved.starts if s.split(",")[0] == "NDX"][0]
             with mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in a replay")):
-                return replay_recount.one("NQ", raw, calls, t0, t0 + timedelta(minutes=5))
+                return replay_recount.one("NQ", saved, t0, t0 + timedelta(minutes=5))
 
     def test_a_failed_etf_call_leaves_the_etf_out_on_both_sides(self):
         ok, text = self.replay("QQQ")
         self.assertTrue(ok, text)
         self.assertIn("ALL MATCH", text)
 
+    def test_a_recount_that_breaks_says_why(self):
+        """It leaves with exit code 1, as a mismatch does: a bare first line said nothing."""
+        broken = SimpleNamespace(returncode=1, stdout="NQ pass (2 contracts)\n", stderr="Traceback ...\nKeyError: 'bid'\n")
+        with mock.patch.object(replay_recount.subprocess, "run", return_value=broken):
+            ok, text = self.replay("QQQ")
+        self.assertFalse(ok)
+        self.assertIn("could not recount: KeyError: 'bid'", text)
+
     def test_a_failed_index_call_is_no_levels_as_live_not_a_mismatch(self):
         ok, text = self.replay("NDX")
         self.assertIsNone(ok, text)
         self.assertIn("no levels", text)
+
+
+class ADaysAnswers(unittest.TestCase):
+    """Only the headers of a day are read; a pass gets the answers of its own time and the newest good one before."""
+    def test_a_pass_is_served_as_from_the_whole_day(self):
+        t0, call = datetime(2026, 12, 7, 15, 45, tzinfo=UTC), ("/markets/options/chains", {"symbol": "NDX", "expiration": "2027-01-15"})
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tradier_raw.RawStore(Path(tmp))
+            for m, body, status in ((-40, b"a", 200), (-30, b"b", 200), (-20, b"down", 504), (1, b"c", 200), (2, b"d", 504), (3, b"b", 200), (9, b"e", 200)):
+                store.save("NDX", *call, status, {"Date": f"at {m}"}, body, now=t0 + timedelta(minutes=m))
+            day = replay_recount.Day(Path(tmp) / "NDX" / "20261207")
+            got = day.answers(t0, t0 + timedelta(minutes=5))[key(*call)]
+        self.assertEqual([(x[1], x[2], x[3]) for x in got], [(b"b", "at -30", 200), (b"c", "at 1", 200), (b"d", "at 2", 504), (b"b", "at 3", 200)])
+
+    def test_the_replays_answers_are_kept_at_the_passes_time(self):
+        t0 = datetime(2026, 12, 7, 15, 45, tzinfo=UTC)
+        with tempfile.TemporaryDirectory() as tmp:
+            kept = replay_recount.Kept(Path(tmp))
+            kept.at = t0
+            for path in ("/markets/quotes", "/markets/options/chains"):
+                kept.save("NDX", path, {"symbols": "NDX"}, 200, {"Date": "Mon, 07 Dec 2026 15:40:00 GMT"}, b"{}")
+            heads = [tradier_raw.read(f)[0] for f in sorted((Path(tmp) / "NDX" / "20261207").glob("*.gz"))]
+        self.assertEqual([datetime.fromisoformat(h["fetched_at"]) - t0 for h in heads], [timedelta(0), timedelta(milliseconds=1)])
+        self.assertEqual({h["date"] for h in heads}, {"Mon, 07 Dec 2026 15:40:00 GMT"})               # when the server really answered
+
+
+class AMadeUpDay(unittest.TestCase):
+    """The app's own provider, engine and pipeline against the recount on invented chains: Wednesday 9 Dec 2026, a pass every 70
+    seconds from 10:55 AM ET. The index climbs from 27,000 to 27,060; the far expiries are asked for over several passes."""
+    DAYS = [(date(2026, 12, 9), 1.0), (date(2026, 12, 11), 1.0005), (date(2026, 12, 21), 1.0013), (date(2027, 1, 15), 1.004)]
+    TIMES = [when(2026, 12, 9, 10, 55) + timedelta(seconds=70 * i) for i in range(4)]
+    PRICES = (27000.0, 27020.0, 27035.0, 27060.0)
+
+    def saved(self, root: Path, change=lambda o: None) -> replay_recount.Day:
+        store = tradier_raw.RawStore(root)
+        for t, price in zip(self.TIMES, self.PRICES):
+            n = iter(range(99))
+
+            def save(path, params, content):
+                at = t + timedelta(milliseconds=next(n))
+                store.save("NDX", path, params, 200, {"Date": f"{at:%a, %d %b %Y %H:%M:%S} GMT"}, json.dumps(content).encode(), now=at)
+            etf = price / 41.5
+            save("/markets/quotes", {"symbols": "NDX,QQQ"}, {"quotes": {"quote": [
+                {"symbol": "NDX", "last": price - 12.0, "prevclose": 26900.0}, {"symbol": "QQQ", "last": etf - 0.1, "prevclose": 648.0, "trade_date": int(t.timestamp() * 1000)}]}})
+            for sym in ("NDX", "QQQ"):
+                save("/markets/options/expirations", {"symbol": sym, "includeAllRoots": "true"}, {"expirations": {"date": [d.isoformat() for d, _ in self.DAYS]}})
+            for d, c in self.DAYS:
+                chains = {"NDX": quotes("NDXP", d, t, price * c, range(26500, 27601, 50), 0.044), "QQQ": quotes("QQQ", d, t, etf * c, range(638, 667))}
+                for sym, opts in chains.items():
+                    for o in opts:
+                        o["symbol"] = f"{o['root_symbol']}{d:%y%m%d}{o['option_type'][0].upper()}{int(o['strike'] * 1000):08d}"
+                        change(o)
+                    save("/markets/options/chains", {"symbol": sym, "expiration": d.isoformat(), "greeks": "true"}, {"options": {"option": opts}})
+        return replay_recount.Day(root / "NDX" / "20261209")
+
+    def test_a_held_far_expiry_is_recounted_with_the_pass_that_asked_for_it(self):
+        asked, real = [], replay_recount.Kept.save
+
+        def spy(kept, underlying, path, params, *a, **k):
+            asked.append((kept.at, params.get("symbol"), params.get("expiration")))
+            return real(kept, underlying, path, params, *a, **k)
+        with mock.patch.dict(os.environ, CLEAN, clear=True), tempfile.TemporaryDirectory() as tmp, mock.patch.object(replay_recount.Kept, "save", spy):
+            day, ends = self.saved(Path(tmp)), [*self.TIMES[1:], self.TIMES[-1] + timedelta(minutes=5)]
+            with mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in a replay")):
+                ok, text = replay_recount.one("NQ", day, self.TIMES[-1], ends[-1], list(zip(self.TIMES, ends))[:-1])
+        self.assertTrue(ok, text)
+        self.assertIn("forwards: 8 expiries", text)
+        self.assertIn("reference: app 27060.00 recount 27060.00", text)
+        first, last = ({x[1:] for x in asked if lo <= x[0] < hi} for lo, hi in ((self.TIMES[0], ends[0]), (self.TIMES[-1], ends[-1])))
+        far = {(s, d.isoformat()) for s in ("NDX", "QQQ") for d, _ in self.DAYS[2:]}
+        self.assertLessEqual(far, first)
+        self.assertTrue(far - last, "the last pass asked for every expiry: none was held, so this test proves nothing")
 
 
 if __name__ == "__main__":

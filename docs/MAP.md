@@ -37,7 +37,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
-| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v14.json`) |
+| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v15.json`) |
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin): verdicts at the Sidak level over every registered try; the band and pin session counters (also used by `tools/band_studies.py`) |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile (ours, Tradier's, LSE's trades), the straddle's Greeks, a one-day Taylor P&L and the parity gap, from the newest saved Tradier chain pass; local only |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute futures returns, fitted on earlier sessions, filtered probabilities only, and the Bayes switch chance after a big print |
@@ -59,14 +59,15 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
 | `gexsys/pricing.py` | option prices, Greeks, the IV solver |
-| `gexsys/parity.py` | Tradier step 2 math: the V5 quote filter, forward and discount per (root, expiry) from put-call parity (V6, V7), Black-76 on each expiry's own forward, gamma with respect to spot; used by the engine when `engine.forward_math` is on (on in configs/free_*.json since 7 Dec 2026; `gexsys/pipeline.py` runs it on the Tradier chain only) |
+| `gexsys/strike_vol.py` | one volatility per strike and expiration of a quoted chain, from its option out of the money; strikes without a quote from the ones beside them (docs/METHODOLOGY.md 4b); the engine, the bands and the ETF options use it |
+| `gexsys/parity.py` | quoted chains: the V5 quote filter, forward and discount per (root, expiry) from put-call parity (V6, V7), Black-76 on each expiry's own forward, gamma with respect to spot, the carry between two settlement days; used by the engine when `engine.forward_math` is on (on in configs/free_*.json since 7 Dec 2026; `gexsys/pipeline.py` runs it on the Tradier chain only) |
 | `gexsys/providers/base.py` | provider interface, HTTP retries, rate limits |
-| `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
+| `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF options on their own forwards, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
 | `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, saved minutes kept for good, bytes capped at 80% of 50 GiB a month; local only |
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback; tiers: 0-7 DTE every refresh (60 s in the session), later expiries every 5 min, expirations once a day |
-| `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider with their own Date header (no network): the loader `tools/forward_replay.py`, `tools/replay_recount.py` and the flow test share |
+| `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider with their own Date header (no network): the loader `tools/replay_recount.py` and the flow test share |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`), durable writes, never deletes |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices; each distinct raw file kept gzipped in `%LOCALAPPDATA%/gexsys/occ_cache/raw/<UTC day>/` (never rewritten) |
@@ -235,13 +236,12 @@ All append-only: never rewrite them.
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per clock minute, smallest X-Ratelimit-Available, non-200s and quota violations, V1-V4 tallies, V3 at 10:00 / 12:00 / 15:30 ET, disk per day; fetches nothing |
 | `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
-| `tools/band_studies.py` | the level-band studies (band_width v2 on bands-v2 rows, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
+| `tools/band_studies.py` | the level-band studies (band_width v3 on bands-v3 rows, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
 | `tools/verify_golden.py` | the golden case recounted from docs/METHODOLOGY.md alone (no app code): writes `tests/fixtures/golden/expected.json`, which `tests/test_golden.py` holds the engine to (1e-9) |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
 | `tools/demo.py` | the app on a made-up day, for a first look: writes the browser tests' day (`tests/replay_fixture.py`) and plays it with `gexpro/day_replay.py --made-up` |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
-| `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/run_tests.py` | the whole suite with its files side by side (GitHub's `tests` check), or only the files named: `python tools/run_tests.py cockpit level_map` |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
@@ -258,7 +258,7 @@ All append-only: never rewrite them.
 | `tools/verify_bias.py` | independent recount of the Daily Bias (its own code, the exchange calendar only): the live Bias in `/api/all` and every snapshot of the last 3 days, every field after its rounding; a rounding tie is reported, never matched (`tools/check.py` step bias) |
 | `tools/verify_gauges.py` | the Cockpit gauges and the banner's zero gamma recounted from the live answer with their own formulas, against the page's own `ckGauges` and `ckZgText` run in node (`tools/check.py` step gauges) |
 | `tools/bands_recount.py` | the bands recount itself, written by the verifier from docs/METHODOLOGY.md 4f alone (numpy, the standard library and the calendar; never `gexsys/bands.py`): `recount(inputs)`, `compare(claim, mine)` |
-| `tools/verify_bands.py` | the level bands recounted (the verifier's own code from docs/METHODOLOGY.md 4f): the newest bands-v2 row per market, its calculation rebuilt from the saved Tradier answers; `--replay newest --at last` a saved session's pass on today's code (`tools/check.py` step bands) |
+| `tools/verify_bands.py` | the level bands recounted (the verifier's own code from docs/METHODOLOGY.md 4f): the newest bands-v3 row per market, its calculation rebuilt from the saved Tradier answers; `--replay newest --at last` a saved session's pass on today's code (`tools/check.py` step bands) |
 | `tools/verify_ledger.py` | independent recount of every levels-ledger row this PC wrote from the snapshot it names: values, futures points, the newest usable calculation at or before the slot, the mapping frozen before 9:30 (`tools/check.py` step ledger) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |

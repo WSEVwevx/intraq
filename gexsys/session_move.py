@@ -37,8 +37,8 @@ def _next(close: datetime) -> date:
 
 
 def _raw(s: dict, session: date) -> Optional[dict]:
-    """The engine's own move in a saved calculation, when it is the one of `session`. OCC + LSE leaves the same-day options
-    out, so its two nearest closes are one session further on: on 23 Dec 2026 it gave the holiday weekend's 416 points for
+    """The engine's own move in a saved calculation, when it is the one of `session`. As long as OCC + LSE leaves the same-day
+    options out, its two nearest closes are one session further on: on 23 Dec 2026 it gave the holiday weekend's 416 points for
     the half day of the 24th, where Tradier had 197. A calculation that shows a held move has the engine's own beside it."""
     em = ((s.get("extras") or {}).get("expected_move")) or {}
     pts = em.get("daily_now", em.get("daily_points"))

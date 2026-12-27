@@ -6,7 +6,7 @@ All prices are in the options-underlying space (mapped to futures in mapping.py)
   the basket only.  Labeled "0DTE" only when it expires today (ET), else "next <MM-DD>".
 * Volume walls - strikes within +/-5% of the reference price with the largest call / put VOLUME summed
   over the basket (calls at/above price, puts at/below, like the GEX walls).  Volume is
-  today's (15-min delayed) and therefore moves intraday, unlike open interest (EOD).
+  today's (live on Tradier; the OCC estimate has none) and moves intraday, unlike open interest (EOD).
   Outside the session it is the last session's volume.
 * OI walls - strikes within +/-5% of the reference price with the largest raw call / put open interest
   (no gamma weighting).
@@ -416,9 +416,12 @@ def greek_exposures(snap: ChainSnapshot, res: eng.GexResult) -> Optional[dict]:
     """Dealer vanna and charm exposure under the same positioning signs as GEX.
 
     vanna_usd_per_vol_pt = sum s*OI*M*vanna*S*0.01  -> change in dealer dollar delta if implied vol rises 1 point
-    charm_usd_per_day    = sum s*OI*M*charm*S/365   -> change in dealer dollar delta per calendar day of decay
+    charm_usd_per_day    = sum s*OI*M*charm*S/365   -> the rate at which dealer dollar delta changes at this moment, per calendar
+                                                      day; near an expiry it does not hold for the whole day
     Dealers stay hedged by trading the OPPOSITE of their delta change, so the implied hedge flow is the
     negative of each number (charm_flow_usd_per_day).  Only contracts with an IV contribute; coverage says how much.
+
+    Beside those rates of the moment, three trades over a real stretch of price or time (hedge_trades).
     """
     s = res.spot
     rows = [r for r in res.rows if r.iv]
@@ -433,7 +436,38 @@ def greek_exposures(snap: ChainSnapshot, res: eng.GexResult) -> Optional[dict]:
         cex += w * pricing.bsm_charm(s, c.strike, r.t_years, snap.rate, q, r.iv, c.option_type == OptionType.CALL) / 365.0
     gross = sum(abs(r.exposure) for r in res.rows)
     return {"vanna_usd_per_vol_pt": vex, "charm_usd_per_day": cex, "charm_flow_usd_per_day": -cex,
+            **hedge_trades(snap, res, rows),
             "coverage": sum(abs(r.exposure) for r in rows) / gross if gross else 0.0}
+
+
+CHARM_ENDS = timedelta(minutes=15)          # before the close: a strike near the price is then a toss-up, and so is its hedge
+
+
+def hedge_trades(snap: ChainSnapshot, res: eng.GexResult, rows: list) -> dict:
+    """What modeled dealers buy (+) or sell (-) to stay hedged, in dollars of the index at the price, over a real stretch:
+    fall_1pct_usd, rise_1pct_usd   while the price falls or rises 1%, the volatilities and the time left standing still
+    charm_to_close_usd             from now to the session's close, the price and the volatilities standing still; an option that
+                                   ends at the close has a minute left then; None in the last CHARM_ENDS (charm_until: that close)
+    Minus the change of their delta: the sum of sign x OI x multiplier x each option's own delta on its own forward, which does not
+    change within a session (parity.carry). Net GEX and charm are slopes at the price and the moment: over 1% gamma changes, and
+    with it what they trade, sometimes its side; and an option with hours left cannot keep its charm for a day."""
+    s, close = res.spot, marketcal.rth_close_dt(session_date(res.asof))
+    left = close - res.asof
+    gone = left.total_seconds() / eng.YEAR_SECONDS if left >= CHARM_ENDS else None
+    now = fall = rise = later = 0.0
+    lo, hi, cdf = math.log(0.99), math.log(1.01), pricing.norm_cdf
+    for r in rows:
+        c, t = r.contract, max(r.t_years, pricing.MIN_T)
+        ct, df = r.carry or (math.exp((snap.rate - eng.contract_q(c, snap)) * r.t_years), math.exp(-snap.rate * r.t_years))
+        w, x, v = r.sign * c.open_interest * c.multiplier * df * ct, math.log(ct * s / c.strike), r.iv * math.sqrt(t)
+        now += w * cdf(x / v + 0.5 * v)
+        fall += w * cdf((x + lo) / v + 0.5 * v)
+        rise += w * cdf((x + hi) / v + 0.5 * v)
+        if gone is not None:
+            v = r.iv * math.sqrt(max(r.t_years - gone, pricing.MIN_T))
+            later += w * cdf(x / v + 0.5 * v)                 # a put's delta is its call's less a constant: the change is the same
+    return {"fall_1pct_usd": (now - fall) * s, "rise_1pct_usd": (now - rise) * s,
+            "charm_to_close_usd": (now - later) * s if gone is not None else None, "charm_until": close.isoformat()}
 
 
 def flow_ratios(snap: ChainSnapshot, basket: list[str]) -> dict:
@@ -468,8 +502,14 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     shut = quoted is not None and marketcal.session_state(res.asof) != "RTH"
     em_snap = dataclasses.replace(snap, spot=quoted) if shut else snap
     money = res.spot if shut and res.forward.get("options_live") else None
-    # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
-    with_iv = [r.contract if r.contract.iv else r.contract.but(iv=r.iv) for r in res.rows if r.iv]
+    # IVs for the bands: the ones the engine priced with (on the forward path the strike's own, never the vendor's beside it)
+    # and an expiry read off its sister's quotes (strike_vol.lent) its own again: these moves are counted from its own quotes' time
+    with_iv = []
+    for r in res.rows:
+        sm = res.smiles.get((r.contract.root, r.contract.expiration))
+        iv = r.iv if sm is None or sm.own is None else sm.own.vols.get(r.contract.strike if r.contract.own_strike is None else r.contract.own_strike, (None,))[0]
+        if iv:
+            with_iv.append(r.contract if r.carry is None and r.contract.iv else r.contract.but(iv=iv))
     # overnight on the futures' price (engine move_to): the first-expiry tags are computed the same way, from the
     # close's reference with the same move, never from the moved price as if the options' quotes were there
     held = (res.forward or {}).get("held_reference")

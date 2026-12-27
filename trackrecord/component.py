@@ -17,7 +17,7 @@ the open (every pre-open snapshot exists by then, even from 15-minute delayed da
 It is graded when that session's final bar is available. Sessions the app could not see are kept as
 "missed" from the first recorded day on, so gaps are visible rather than quietly skipped.
 
-The record is kept forever, apart from the snapshots (which are pruned after 12 days):
+The record is kept forever, apart from the OCC + VIX chain's snapshots (pruned after 12 days):
   sessions/*.json   one file per session, never deleted
   pastes/*.txt      the TradingView paste as it stood at each session's 09:30 open (for backtesting), never changed
   minutes/*.json    each graded session's 1-minute futures bars (09:30-16:00), for the level reaction stats

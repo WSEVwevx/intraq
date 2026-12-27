@@ -205,16 +205,18 @@ function renderStats(w, s, L, X){
   $("keyStrip").innerHTML = key("Zero gamma (est.)", p(L.zero_gamma), "var(--zg)", zgWhy) + key("Call wall", p(L.call_wall), "var(--pos)")
     + key("Put wall", p(L.put_wall), "var(--neg)")
     + tile("Expected move " + emDay(em), emd == null ? "-" : "±" + num(emd, 0), emd == null ? "" : `${num(emc - emd, 0)} – ${num(emc + emd, 0)} ${em.anchor_label ? "· " + esc(em.anchor_label) : "(1σ)"}${emWindow(em) ? " · " + emWindow(em) : ""}${bandNote(em) ? " · " + bandNote(em) : ""}`);   // ink: --em text read 4.4:1 in light
-  const hedge = ct(s.net), charm = ct(g.charm_flow_usd_per_day), vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt);
-  const cts = x => num(Math.abs(x), 0) + " " + market;
+  const vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt), fall = ct(g.fall_1pct_usd), rise = ct(g.rise_1pct_usd), charm = ct(g.charm_to_close_usd);
+  // what modeled dealers do, one color per side of the trade: blue they buy, orange they sell. Over the whole 1% and until the close
+  // (hedge_trades, gexsys/extras.py): the slopes at the price, shown until 27 Dec 2026, can have the other side
+  const deal = (k, x, sub, none = "unavailable") => tile(k, x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
+  const end = g.charm_until ? new Date(g.charm_until) : null, endDay = end && etDay(end) !== etDay(new Date()) ? end.toLocaleDateString("en-US", {...ET, weekday: "short"}) + "'s" : "the";
   $("stats").innerHTML = [
-    tile("Hedging per 1% move", hedge == null ? "-" : cts(hedge), hedge == null ? "" : hedge >= 0
-      ? "modeled: against a 1% move" : "modeled: with a 1% move", hedge == null ? "" : hedge >= 0 ? "var(--pos)" : "var(--neg)"),
-    tile("Charm flow per day", charm == null ? "-" : (charm >= 0 ? "Dealers buy " : "Dealers sell ") + cts(charm), "modeled hedging from time decay alone", charm == null ? "" : charm >= 0 ? "var(--pos)" : "var(--neg)"),
-    tile("Vanna: if IV rises 1 pt", vanna == null ? "-" : (vanna >= 0 ? "Dealers buy " : "Dealers sell ") + cts(vanna), "modeled hedging; the reverse if IV falls", vanna == null ? "" : vanna >= 0 ? "var(--pos)" : "var(--neg)"),
+    deal("If price falls 1%", fall, `modeled hedging, ${fall >= 0 ? "against" : "with"} the fall`),
+    deal("If price rises 1%", rise, `modeled hedging, ${rise >= 0 ? "with" : "against"} the rise`),
+    deal(`Charm to ${endDay} close`, charm, "modeled hedging from time alone, price and IV unchanged", end ? "not in the last 15 minutes" : "unavailable"),
+    deal("Vanna: if IV rises 1 pt", vanna, "modeled hedging; the reverse if IV falls"),
     tile("Zero gamma moved", !d || d.zero_gamma == null ? "-" : signed(d.zero_gamma * f) + " pts", `since the previous update${!d || d.net_change == null ? "" : "; net GEX " + money(d.net_change)}`, !d || d.zero_gamma == null ? "" : d.zero_gamma >= 0 ? "var(--pos)" : "var(--neg)"),
-    tile("Put / call OI", r.pc_oi == null ? "-" : num(r.pc_oi), "open puts per open call"),
-    tile("Put / call volume", r.pc_volume == null ? "-" : num(r.pc_volume), `puts traded per call ${volDay()}`),
+    tile("Put / call: OI, volume", [r.pc_oi, r.pc_volume].map(x => x == null ? "-" : num(x)).join(" · "), `puts per call: open, and traded ${volDay()}`),
     tile("ATM implied vol", (em.iv_now ?? em.daily_iv) == null ? "-" : num((em.iv_now ?? em.daily_iv) * 100, 1) + "%", "annualized, next expiration"),
     tile(`${esc(lab)} share of gamma`, near && s.gross ? num(100 * near.abs / s.gross, 0) + "%" : "-", "of all gamma expires next"),
   ].join("");

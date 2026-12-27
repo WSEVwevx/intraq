@@ -1,4 +1,4 @@
-"""The level-band studies (studies/band_width/v2.json, studies/pin_forecast/v1.json): how many sessions each has.
+"""The level-band studies (studies/band_width/v3.json, studies/pin_forecast/v1.json): how many sessions each has.
 
 Each study reports 'too few (n)' with no test until it reaches its definition's min_n; the graded statistics are
 built and run (with the verifier) once a study has that many sessions. One line per study and chain.
@@ -20,7 +20,7 @@ from gexsys.quant.edge import band_sessions, pin_sessions  # noqa: E402  (the Qu
 HERE = Path(__file__).resolve().parents[1]
 
 
-VERSIONS = {"band_width": 2, "pin_forecast": 1}     # the definitions counted now (band_width v2: bands-v2 rows)
+VERSIONS = {"band_width": 3, "pin_forecast": 1}     # the definitions counted now (band_width v3: bands-v3 rows)
 
 
 def definition(name: str) -> tuple[dict, str]:

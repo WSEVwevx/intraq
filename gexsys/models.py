@@ -68,9 +68,10 @@ class OptionContract:
                                            # gamma is unchanged by the conversion)
     vendor_iv: Optional[float] = None      # the vendor's own IV kept beside a quote-solved one (Tradier: ORATS),
                                            # the fallback when the quote fails the V5 filter
-    etf_quote: Optional[tuple] = None      # a converted ETF option whose IV merge_etf solved from its own mid: that
-                                           # quote in the ETF's terms (bid, ask, ETF price, strike, T years, rate, q),
-                                           # drawn by the level bands (gexsys/bands.py); the engine never reads it
+    asked_price: Optional[float] = None    # a later expiry held from an earlier pass (gexsys/providers/tradier.py): the
+                                           # underlying's price when its quotes were asked for, which its forward goes with
+    own_strike: Optional[float] = None     # a converted ETF option priced on its expiry's own forward: its strike in the
+                                           # ETF's price, the key to its volatility (ChainSnapshot.etf_smiles)
 
     def but(self, **changes) -> "OptionContract":
         """dataclasses.replace for the chain's own loops: a calculation makes 150,000 of these copies, and replace, which
@@ -110,6 +111,9 @@ class ChainSnapshot:
     prev_close: Optional[float] = None   # underlying's previous session close (anchors expected-move bands)
     vol_points: Optional[list] = None    # [(days, vol)] when IVs come from a curve read at fetch time (the OCC backup)
     etf_ratio: Optional[float] = None    # index price / ETF price used to convert the ETF's options (gexsys/bands.py)
+    etf_smiles: Optional[dict] = None    # {(root, expiration): strike_vol.Smile} of the ETF's options, in the ETF's own prices
+                                         # (gexsys/providers/common.py on_own_forwards); None: priced at the set rate and yield
+    etf_fits: Optional[list] = None      # each ETF expiry's own forward, for the result
 
     def expirations(self) -> list[datetime]:
         return sorted({c.expiration for c in self.contracts})

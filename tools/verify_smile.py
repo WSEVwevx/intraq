@@ -253,16 +253,16 @@ def smiles(lse_rows, P, now, ivf):
 
 # ------------------------------------------------------------------ GEX from the contracts
 def legs(raw, sym, now, iv_of):
-    today = now.astimezone(NY).date()
+    today, bell = now.astimezone(NY).date(), VM.session_bell(raw["occ_" + sym], now)
     out, strikes = [], set()
     for root, d, k, coi, poi in VM.occ_rows(raw["occ_" + sym]):
-        if root not in VM.STANDARD[sym] or not 0 <= (d - today).days <= VM.MAX_DTE:
+        if root not in VM.STANDARD[sym] or not today <= d <= bell.date() + timedelta(days=VM.MAX_DTE):
             continue
         E = VM.expiry(root, d)
         if E <= now:
             continue
         strikes.add(k)
-        if (E - now).total_seconds() / 86400 > VM.MAX_DTE + 1e-9:  # max_dte from now, to the second (engine rule)
+        if E > bell + timedelta(days=VM.MAX_DTE):                  # max_dte from the session's opening bell (engine rule)
             continue
         iv = None if d == today else iv_of(E, k)
         for cp, oi in (("C", coi), ("P", poi)):

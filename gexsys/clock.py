@@ -12,7 +12,7 @@ exactly the delta factor of an option on F = c_T x S. Futures options (Black-76)
 
 Everything here is a model: "time decay only; price, IV and open interest held". Levels are in the options'
 underlying (index) prices; the futures mapping frozen at 9:30 converts them, as for every level (CLAUDE.md).
-docs: notes/bands-charm/math.md, docs/METHODOLOGY.md.
+docs: docs/METHODOLOGY.md 4e.
 """
 from __future__ import annotations
 

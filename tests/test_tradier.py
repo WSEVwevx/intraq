@@ -14,6 +14,7 @@ from unittest import mock
 
 from gexpro import archive
 from gexpro.context import pre_open
+from gexsys import marketcal, parity, pricing, strike_vol
 from gexsys.models import ChainSnapshot, OptionType, Quality, SourceKind
 from gexsys.providers import tradier
 from gexsys.providers.base import AuthError, ProviderError, ProviderUnavailable, RateLimitError
@@ -170,16 +171,56 @@ class Snapshot(unittest.TestCase):
             self.assertEqual([tradier.yahoo_recent("NDX")[0] for _ in range(3)], [1.0, 1.0, 2.0])
         self.assertEqual(y.call_count, 2)
 
-    def test_outside_cash_hours_each_two_sided_quote_is_solved_at_its_own_time(self):
+    def test_outside_cash_hours_each_quote_is_solved_at_its_own_time(self):
         lim = SimpleNamespace(wait=lambda: None)
         eve = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)               # Monday 17:00 ET, after the close
         s = tradier.TradierProvider(token="test-token-not-real", opener=Fake(), clock=eve.timestamp, limiter=lim).fetch_snapshot("NDX")
         two = [c for c in s.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0]
         self.assertEqual(two.greeks_time, datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc))   # the bid (10:59:55) stood at the close
         one = [c for c in s.contracts if c.root == "NDXP" and c.option_type == OptionType.PUT][0]
-        self.assertEqual(one.greeks_time, datetime(2026, 12, 7, 15, 15, tzinfo=timezone.utc))  # one-sided: the vendor IV's own time
+        self.assertEqual(one.greeks_time, two.greeks_time)                     # one without a bid too: its ask caps a far strike
         live = provider(Fake()).fetch_snapshot("NDX")                          # in the session: solved now, as before
-        self.assertIsNone([c for c in live.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0].greeks_time)
+        self.assertEqual({c.greeks_time for c in live.contracts}, {None})
+
+    def test_the_age_of_the_vendors_greeks_changes_no_level(self):
+        # 27 Dec 2026, found by the independent recount: an option without a bid took the time of greeks.updated_at, so its ask, which
+        # caps the volatility of a strike past the last quoted one, was solved with up to an hour too long to go. Same quotes, only
+        # the stamp fresh, 55 minutes old or missing: the same volatility at every strike, and the cap at the ask costs the ask
+        close, f, vol = marketcal.option_expiry_time(date(2026, 12, 7), "NDXP"), 26000.0, 0.16
+        t = (close - NOW).total_seconds() / parity.YEAR_S
+        def chain(stamp):
+            rows = []
+            for k in range(25000, 27001, 50):
+                for kind in ("call", "put"):
+                    p = pricing.black76_price(f, k, t, 1.0, vol, kind == "call")
+                    far = abs(k - f) > 500                                 # past the last quoted strike: an ask and no bid
+                    rows.append(opt("NDX", "NDXP", kind, float(k), 0.0 if far else max(0.05, p - 0.2), 0.05 if far else p + 0.2))
+                    rows[-1]["greeks"]["updated_at"] = stamp
+            return rows
+        got = {}
+        for stamp in ("2026-12-07 16:00:00", "2026-12-07 15:05:00", ""):
+            fake, rows = Fake(qqq=False), chain(stamp)
+            def answer(req, timeout=None, rows=rows, fake=fake):
+                return io.BytesIO(json.dumps({"options": {"option": rows}}).encode()) if "/chains" in req.full_url else fake(req, timeout)
+            s = provider(answer).fetch_snapshot("NDX", 45, True)
+            cs = [c for c in s.contracts if c.root == "NDXP"]
+            sm = strike_vol.smile(strike_vol.quotes_of(cs, t), f, 1.0, t, f)
+            got[stamp] = sm.vols
+            self.assertAlmostEqual(pricing.black76_price(f, 26900, t, 1.0, sm.caps[26900.0], True), 0.05, delta=1e-4)
+        self.assertEqual({v[1] for v in got[""].values()}, {"quote", "beyond"})
+        self.assertEqual(got["2026-12-07 16:00:00"], got["2026-12-07 15:05:00"])
+        self.assertEqual(got["2026-12-07 16:00:00"], got[""])
+
+    def test_a_placeholder_volatility_of_the_vendor_leaves_its_other_one(self):
+        # ORATS writes 1000% for an option it cannot solve: then its smoothed volatility stands, and with neither none does
+        put = lambda s: next(c for c in s.contracts if c.root == "NDXP" and c.option_type == OptionType.PUT)
+        for mid, smooth, want in ((10.0, 0.27, 0.27), (0.0, 0.27, 0.27), (0.31, 0.27, 0.31), (10.0, 10.0, None), (None, 5.0, 5.0)):
+            rows = [opt("NDX", "NDXP", "call", 26000.0, 150.0, 152.0), opt("NDX", "NDXP", "put", 26000.0, 0.0, 3.0)]
+            rows[1]["greeks"].update(mid_iv=mid, smv_vol=smooth)
+            fake = Fake(qqq=False)
+            got = put(provider(lambda req, timeout=None: io.BytesIO(json.dumps({"options": {"option": rows}}).encode())
+                               if "/chains" in req.full_url else fake(req, timeout)).fetch_snapshot("NDX", 45, True))
+            self.assertEqual((got.iv, got.vendor_iv), (want, want), (mid, smooth))
 
     def test_a_quote_restamped_overnight_counts_only_where_the_root_trades_then(self):
         # Mon 7 Dec 2026 08:00 UTC: Tradier restamped Friday's NDXP quotes (unchanged) to 03:00 ET; solved there, the
@@ -196,18 +237,23 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(q(root, mon_3am, fri_close, now), mon_3am, root)
             self.assertEqual(q(root, now + timedelta(hours=1), fri_close, now), now)          # never after now
         self.assertEqual(q("NDXP", fri_close - timedelta(hours=3), fri_close, now), fri_close)  # at least the close
+        # an option that stopped trading has no newer quote, whatever its stamp says: SPX's AM-settled one on its last night
+        self.assertEqual(q("SPX", mon_3am, fri_close, now, fri_close + timedelta(hours=5)), fri_close + timedelta(hours=5))
+        self.assertEqual(q("SPX", mon_3am, fri_close, now, fri_close - timedelta(hours=1)), fri_close)
 
     def test_the_etf_quotes_count_from_the_options_close_not_its_last_evening_trade(self):
-        # 23 Dec 2026: overnight QQQ's own trade_date is 8:00 PM ET, its options stopped at 4:15 PM
+        # 23 Dec 2026: overnight QQQ's own trade_date is 8:00 PM ET, its options stopped at 4:15 PM, whatever their stamps say
         lim = SimpleNamespace(wait=lambda: None)
         close = datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc)
-        for now, want in ((datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc), close + timedelta(minutes=15)), (NOW, NOW)):
-            f = Fake()
+        night = datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc)
+        for now, exp, want in ((night, "2026-12-08", close + timedelta(minutes=15)), (night, EXP, close), (NOW, EXP, None)):
+            f = Fake()                                 # an expiry that ended at 4:00 PM had its last quote then
             with mock.patch.object(tradier, "_ms", lambda v: v and (datetime(2026, 12, 8, 1, 0, tzinfo=timezone.utc)
                                                                       if now != NOW else NOW)), \
-                 mock.patch.object(tradier, "merge_etf", side_effect=tradier.merge_etf) as m:
+                 mock.patch.dict(globals(), EXP=exp), mock.patch.object(tradier, "on_own_forwards", side_effect=tradier.on_own_forwards) as m:
                 tradier.TradierProvider(token="test-token-not-real", opener=f, clock=now.timestamp, limiter=lim).fetch_snapshot("NDX")
-            self.assertEqual(m.call_args.kwargs["asof"], want)
+            self.assertEqual({c.greeks_time for c in m.call_args.args[0]}, {want})     # none of its own in the session: now
+            self.assertEqual(m.call_args.args[4], date(2026, 12, 7))                   # the session whose price they were made at
 
     def morning(self, now, stamp, price=644.0, vol=0.22, n=12):
         """QQQ calls and puts around `price`, 7 Dec's expiry, quoted at `stamp`: the provider's rows (contract, stamp)."""
@@ -225,36 +271,37 @@ class Snapshot(unittest.TestCase):
         return out
 
     def test_before_the_open_the_etf_options_are_read_at_the_price_they_are_quoted_for(self):
-        """24 Dec 2026, 9:20 AM ET: QQQ's last price was the evening's 677.26 while its options, quoted anew since 7:30, all said
-        679.94: its calls read 17.7% and its puts nothing where both say 22.5%, and NQ's plan had its put wall at 27,360, not 27,770."""
+        """24 Dec 2026, 9:20 AM ET: QQQ's last price was the evening's while its options, quoted anew since 7:30, all said a higher
+        one: its calls read far too low a volatility and its puts none."""
         from gexsys import marketcal
-        from gexsys.providers.common import merge_etf
+        from gexsys.providers.common import on_own_forwards
         now = datetime(2026, 12, 7, 9, 20, tzinfo=marketcal.NY)
         rows = self.morning(now, now - timedelta(minutes=1))
-        price, at, symbols = tradier.morning_quotes(rows, now)
-        self.assertAlmostEqual(price, 644.0, delta=0.02)
-        self.assertEqual((at, symbols), (now, {r[0].symbol for r in rows}))
-        atm = [r[0] for r in rows if r[0].strike == 644.0]
-        iv = lambda fresh: [c.iv for c in merge_etf([], atm, 41.0, "NDX", 100.0, etf_spot=640.0, asof=datetime(2026, 12, 4, 16, 15, tzinfo=marketcal.NY), fresh=fresh)]
-        for v in iv((price, at, symbols)):
-            self.assertAlmostEqual(v, 0.22, delta=0.004)
-        old = iv(None)                                                       # at the evening's price and time: a call and a put apart, both wrong
-        self.assertTrue(all(v is None or abs(v - 0.22) > 0.05 for v in old), old)
-        quote = merge_etf([], atm, 41.0, "NDX", 100.0, etf_spot=640.0, asof=now, fresh=(price, at, symbols))[0].etf_quote
-        self.assertEqual(quote[2], price)                                    # the bands' draws re-price the same quote at the same price
+        new = tradier.morning_quotes([r[0] for r in rows], rows, now)
+        self.assertEqual(new, {r[0].symbol for r in rows})
+        read = lambda cs: next(iter(on_own_forwards(cs, "QQQ", 640.0, now, date(2026, 12, 7), tradier.risk_free_rate(), 0.0)[1].values()))
+        s = read([r[0] for r in rows])
+        self.assertAlmostEqual(s.made_at, 644.0, delta=0.02)
+        self.assertEqual(s.made_on, date(2026, 12, 7))
+        self.assertAlmostEqual(s.vols[644.0][0], 0.22, delta=0.004)
+        # what was not quoted anew comes without a quote: no say in the price nor in a volatility, and one between its neighbours'
+        old = [r[0].but(symbol="old" + r[0].symbol, strike=r[0].strike + 0.5, bid=None, ask=None) for r in rows]
+        t = read([r[0] for r in rows] + old)
+        self.assertEqual((t.made_at, t.quotes), (s.made_at, s.quotes))
+        self.assertEqual(t.vols[644.5][1], "between")
 
     def test_the_evenings_quotes_stamped_anew_at_3_and_630_are_not_this_mornings(self):
         from gexsys import marketcal
         at = lambda h, m, d=7: datetime(2026, 12, d, h, m, tzinfo=marketcal.NY)
-        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 20), at(6, 30)), at(9, 20)))      # not requoted since 7:30
-        self.assertIsNone(tradier.morning_quotes(self.morning(at(7, 10), at(7, 0)), at(7, 10)))        # before 7:30
-        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 45), at(9, 44)), at(9, 45)))       # in the session QQQ's own price is live
-        self.assertIsNone(tradier.morning_quotes(self.morning(at(9, 20), at(9, 19), n=2), at(9, 20)))  # five strikes: too few to say
+        ask = lambda rows, now: tradier.morning_quotes([r[0] for r in rows], rows, now)
+        self.assertIsNone(ask(self.morning(at(9, 20), at(6, 30)), at(9, 20)))      # not requoted since 7:30
+        self.assertIsNone(ask(self.morning(at(7, 10), at(7, 0)), at(7, 10)))        # before 7:30
+        self.assertIsNone(ask(self.morning(at(9, 45), at(9, 44)), at(9, 45)))       # in the session QQQ's own price is live
+        self.assertIsNone(ask(self.morning(at(9, 20), at(9, 19), n=1), at(9, 20)))  # three strikes: too few to say
         some = self.morning(at(9, 20), at(9, 19)) + [(r[0].but(symbol="old" + r[0].symbol, strike=r[0].strike + 0.5), at(3, 0))
                                                      for r in self.morning(at(9, 20), at(3, 0), price=600.0)]
-        price, _, symbols = tradier.morning_quotes(some, at(9, 20))
-        self.assertAlmostEqual(price, 644.0, delta=0.02)                       # the old ones have no say, and keep the evening's price
-        self.assertFalse(any(x.startswith("old") for x in symbols))
+        symbols = ask(some, at(9, 20))
+        self.assertTrue(symbols and not any(x.startswith("old") for x in symbols))    # the old ones keep the evening's price
 
     def test_an_index_price_stamped_after_its_close_counts_from_the_close(self):
         lim = SimpleNamespace(wait=lambda: None)
@@ -915,7 +962,7 @@ class AskedTogether(unittest.TestCase):
         p = provider(opener)
         p.at_once, p.expirations = at_once, lambda sym, at=None: self.DAYS
         with mock.patch.dict(os.environ, CLEAN, clear=True):
-            return p, st, p._chain("NDX", 100, NOW, 45, True)
+            return p, st, p._chain("NDX", 100, NOW, 45, True, 26000.0)
 
     def test_the_same_rows_in_the_same_order_each_with_its_own_server_time(self):
         _, one, want = self.run_with(1)
@@ -948,7 +995,7 @@ class OneLaterExpiryUnanswered(unittest.TestCase):
                 raise tradier.ProviderUnavailable("HTTP 502 from Tradier")
             return [row(d)]
         p._chain_rows = rows
-        ask = lambda: p._chain("NDX", 100, now[0], 45, True)
+        ask = lambda: p._chain("NDX", 100, now[0], 45, True, 26000.0)
         ask()
         down[0] = True
         now[0] = NOW + timedelta(seconds=400)

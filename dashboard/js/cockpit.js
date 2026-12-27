@@ -240,8 +240,8 @@ function ckGauges(s){
   g.push({key: "near", label: (k0 || "Nearest") + " share", text: sh == null ? "-" : num(sh * 100, 1) + "%", frac: sh || 0, tone: "zg",
     note: sh == null ? "unavailable" : "of all gamma"});
   const hf = s.net != null && s.gross > 0 ? Math.abs(s.net) / s.gross : null;
-  g.push({key: "hedge", label: "Hedging per 1% move", text: s.net == null ? "-" : money(s.net), frac: hf || 0, tone: s.net == null ? "" : s.net >= 0 ? "pos" : "neg",
-    note: s.net == null ? "unavailable" : s.net >= 0 ? "modeled dealers long gamma" : "modeled dealers short gamma"});
+  g.push({key: "hedge", label: "Net gamma", text: s.net == null ? "-" : money(s.net), frac: hf || 0, tone: s.net == null ? "" : s.net >= 0 ? "pos" : "neg",
+    note: s.net == null ? "unavailable" : `per 1% move: modeled dealers ${s.net >= 0 ? "long" : "short"} gamma`});
   return g;
 }
 function ckGaugeHtml(g, asof){
@@ -427,7 +427,7 @@ function ckBandLine(bands, r, sigma){
   const nc = v.no_crossing ? ` · no crossing in ${Math.round(v.no_crossing * 100)}% of draws` : "";
   return `<span class="ck-bd${wide ? " wide" : ""}" title="${esc(side + tip)}">${wide ? "wide" : "band"} ${num(v.p10, 0)}–${num(v.p90, 0)}${out ? " " + out : ""}${nc}</span>`;
 }
-// the share of gamma whose IV the bands held (bands-v2: no quote or fallback to draw it from)
+// the share of gamma whose IV the bands held (bands-v3: no strike of its expiry has a quote to draw it from)
 function ckBandHeld(iv){
   if(!iv || !iv.on || iv.held_share == null) return "";
   const p = x => `${Math.round(100 * x)}%`;

@@ -35,6 +35,6 @@ number and both values. They read only.
 - `tradier_archive.py`, `import_occ_raw.py`, `backfill_bars.py` move saved data around. They add, never overwrite.
 - `band_studies.py` shows how many sessions the two band studies have; `pricing_stress.py` tries every pricing formula
   over a wide grid.
-- `parity.py` and `forward_replay.py` run saved inputs through the engine again, to compare two versions of the code.
+- `parity.py` runs saved inputs through the engine again, to compare two versions of the code.
 - `watchdog.py` and `probe_vix.py` are GitHub's: the first restarts the hosted build when it gets stuck.
 - `stress/` holds one longer experiment per file, each with its tolerance written down first.

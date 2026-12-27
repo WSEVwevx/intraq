@@ -2,8 +2,8 @@
 
 Blackout (the Fed's own published rule): from midnight ET of the second Saturday before the meeting's first day through
 the end of the day after the meeting. A "*" on the Fed's calendar marks a meeting with economic projections.
-The scheduled speakers are ForexFactory's "... Speaks" rows for this week. When the meeting page can't be read, nothing
-old is shown as the next meeting: the line says so.
+The scheduled speakers are ForexFactory's "... Speaks" rows for this week. When the meeting page can't be read, its last
+good copy stays in use (feeds/kept.py) and Data health names the error; without a copy the tile says unavailable and why.
 """
 from __future__ import annotations
 

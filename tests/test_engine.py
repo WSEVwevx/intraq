@@ -1,9 +1,9 @@
 """The GEX calculation (gexsys/engine.py) on small hand-worked chains: exposure, filters, zero gamma, the expected move, the regime."""
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from gexsys import engine as eng
-from gexsys import pricing
+from gexsys import marketcal, pricing
 from gexsys.models import SourceKind
 from tests.util import ASOF, chain, contract
 
@@ -51,6 +51,21 @@ class TestHandCalculations(unittest.TestCase):
 
 
 class TestFiltering(unittest.TestCase):
+    def test_a_session_has_one_set_of_expirations_from_the_evening_before(self):
+        # the AM-settled monthly of 19 Feb 2027 ends 45 days after the opening bell of Tuesday 5 Jan; the PM one 45 days and 6.5 hours
+        end, ny = date(2027, 2, 19), lambda d, h, m=0: datetime(2027, 1, d, h, m, tzinfo=marketcal.NY)
+        cs = [contract(100, "C", exp=marketcal.option_expiry_time(d, r), root=r) for d, r in
+              ((date(2027, 1, 29), "SPXW"), (end, "SPX"), (end, "SPXW"), (date(2027, 2, 18), "SPXW"))]
+        got = lambda now: [e.strftime("%m-%d %H") for e in eng.select_basket(chain(cs), eng.EngineConfig(max_dte=45), now)]
+        monday, tuesday = ["01-29 16"], ["01-29 16", "02-18 16", "02-19 09"]
+        self.assertEqual([got(ny(4, 9, 31)), got(ny(4, 15, 59)), got(ny(4, 16, 59))], [monday] * 3)
+        for now in (ny(4, 17), ny(4, 20), ny(5, 9, 20), ny(5, 9, 29), ny(5, 9, 30), ny(5, 9, 31), ny(5, 15, 59)):
+            self.assertEqual(got(now), tuesday, now)
+        # what a provider asks for reaches that far, over a weekend too
+        self.assertEqual(marketcal.basket_end(ny(4, 20), 45), end)
+        self.assertEqual(marketcal.basket_end(ny(4, 12), 45), date(2027, 2, 18))
+        self.assertEqual(marketcal.basket_end(ny(8, 18), 45), date(2027, 2, 25))      # Friday evening: Monday's
+
     def test_expiration_filters(self):
         zero = ASOF.replace(hour=20)          # 16:00 ET same day
         cs = [contract(100, "C", gamma=0.01, exp=zero), contract(100, "C", gamma=0.01, days=10),
@@ -174,6 +189,17 @@ class TestExpectedMove(unittest.TestCase):
         em = eng.compute(snap, asof=ASOF).expected_move
         self.assertEqual(em["atm_strike"], 101.0)
         self.assertAlmostEqual(em["atm_iv"], 0.20)
+
+    def test_on_a_monthly_expiry_morning_it_runs_to_the_close_not_to_the_opening_print(self):
+        # Fri 18 Dec 2026, 9:20 AM ET: the AM-settled SPX stopped trading on Thursday evening and settles in ten minutes
+        now, both = datetime(2026, 12, 18, 9, 20, tzinfo=marketcal.NY), []
+        for root, iv in (("SPX", 0.10), ("SPXW", 0.25)):
+            e = marketcal.option_expiry_time(now.date(), root)
+            both += [contract(100, t, iv=iv, exp=e, root=root) for t in "CP"]
+        em = eng.compute(chain(both, spot=100.0), asof=now).expected_move
+        self.assertAlmostEqual(em["atm_iv"], 0.25)
+        self.assertAlmostEqual(em["t_years"], (6 * 3600 + 2400) / (365 * 86400), places=12)
+        self.assertAlmostEqual(eng.compute(chain(both[:2], spot=100.0), asof=now).expected_move["atm_iv"], 0.10)      # nothing else: that one
 
 
 class TestRegimeAndDiff(unittest.TestCase):

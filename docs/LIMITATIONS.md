@@ -10,9 +10,9 @@ level as a *modeled concentration of option gamma*.
 
 | Label | Meaning |
 |---|---|
-| RT | real-time value. No free source gives real-time quotes or open interest. On this PC, Tradier's chain gives live quotes (open interest stays end of day) and LSE's stream gives each option trade (price and IV) as it happens |
+| RT | real-time value. On this PC only: Tradier's live option quotes and QQQ / SPY trades, and each option trade on LSE's stream. No free source gives real-time futures prices or open interest |
 | DL / DELAYED | exchange-delayed quote |
-| EOD | end-of-day value. **Open interest is always EOD.** Intraday trading does not change today's OI until the next morning. |
+| EOD | end-of-day value. **Open interest is always EOD**: trading during the day does not change it. A close's open interest reaches the levels at about 6:30 AM ET the next trading day on Tradier's chain, between about 9:30 and 11:00 PM ET that evening on the OCC estimate. Until then they rest on the close before it. |
 | PROV | Greek/IV computed by the vendor (LSE, this PC only; cross-checked against our own IV solve) |
 | CALC | Greek/IV computed by this system from IV or from quote mids |
 | SYN / SYNTHETIC | generated test data; never market data |
@@ -26,22 +26,26 @@ level as a *modeled concentration of option gamma*.
    nobody publishes what dealers hold.
 2. **Stale OI.** 0DTE positions opened today are invisible until tomorrow's OI, and 0DTE volume
    often dwarfs OI. The live smile gives today's expiry a vol, but its positions are still yesterday's OI.
-3. **Vendor Greeks are stale relative to spot.** They were computed at the vendor's timestamp.
-   `recompute_greeks: "always"` uses the current reference price instead, at the cost of relying on
-   vendor IV.
+3. **Volatility.** On Tradier's chain each strike's volatility is solved from the middle of its own quote; the true one lies
+   anywhere between bid and ask (the level bands show how much that moves a level). Far strikes without a usable quote follow
+   the line through their neighbours, and while the options do not trade the last quotes stand. The OCC estimate has one
+   volatility per expiry at the money and no quotes at all.
 4. **Sticky-strike profile.** Zero gamma assumes IV per strike stays fixed as price moves, and
    ignores time decay across the grid.
-5. **American exercise (SPY/QQQ).** BSM gamma is an approximation. A test bounds the error near ATM.
+5. **American exercise (SPY/QQQ).** The European formula is an approximation, for their gamma and for the forward read from
+   their calls and puts. A test bounds the error near ATM.
 6. **Proxy mapping.** Index and ETF options are not ES/NQ futures options. Basis drifts with rates
    and dividends, and ETF ratios drift with distributions and fees. Settlement, exercise style,
    trading hours and IV surfaces all differ.
-7. **Reference price outside RTH.** Cash indices don't trade overnight. Pine holds the last factor,
-   and the service refuses basis mapping when the prices are more than `max_skew_s` apart.
+7. **Reference price outside RTH.** Cash indices don't trade overnight. The levels are then priced at the index price the
+   futures imply, from the close's options (SPX options trade at night and keep their own price). NDX options say nothing new
+   until 9:30 AM ET: through the night NQ's nearest expiries go with the volatility of the evening, which gets too low as the
+   hours pass, and from 7:30 AM ET with that of QQQ's morning quotes. Pine holds the last factor until a newer paste brings its own.
 8. **TradingView is a snapshot.** Pine levels change only when you paste a new payload.
 9. **Calendar.** NYSE holiday rules are coded from 2022 on. Unscheduled closures have to be added
    to `EXTRA_CLOSURES`. CME's abbreviated holiday sessions are modeled as Globex trading until 13:00 ET on
-   every NYSE holiday except New Year's Day, Good Friday and Christmas (closed all day, with no session the
-   evening before); CME occasionally changes a holiday's hours, which is not picked up automatically.
+   every NYSE holiday except New Year's Day, Good Friday, Christmas and those special closures (closed all day, with no
+   session the evening before); CME occasionally changes a holiday's hours, which is not picked up automatically.
 10. **Rollover.** The website's futures prices are in the contract NQ1! / ES1! show: the next quarterly from the
     roll date (the Thursday 8 days before the third Friday). TradingView sets each continuous symbol's switch from
     its volume history and does not publish the day. If your chart switches on another day, the website's futures
@@ -50,36 +54,61 @@ level as a *modeled concentration of option gamma*.
     (10 Dec 2026, 4:00 PM ET); its carry model then stands in, about 70 NQ points low three months out.
     Futures-options payloads must name the same contract month as the chart, or use `calendar_offset`.
 11. **SPY/QQQ in index terms.** ETF options are converted with the live index/ETF price ratio. Dollar
-    gamma is exact (exact converted strikes are used for all math), and the ETF's own IV, dividend yield and
-    American exercise are kept. Levels group each ETF strike with the nearest listed index strike.
+    gamma is exact (exact converted strikes are used for all math), and each expiry keeps its own volatilities and
+    forward. Levels group each ETF strike with the nearest listed index strike. On the morning SPY or QQQ first trades without
+    its quarterly dividend, their strikes are converted with the evening's price until 9:30 AM ET and sit that dividend (about 0.3%
+    for SPY, 0.15% for QQQ) off; next on 19 and 22 March 2027.
+12. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC, before the bell and in the cash
+    session, the price is an estimate from live QQQ and SPY quotes, and says so (METHODOLOGY section 11).
+13. **Set rates.** Interest of 4% and dividend yields of 0.7% (NDX), 0.6% (QQQ) and 1.3% (SPX, SPY) are fixed numbers. The OCC
+    estimate prices everything with them. Quoted options need them only where the quotes give no forward, to discount an ETF's
+    options and for the interest between two sessions; the futures ratio only when it cannot be measured.
+
+## What is left out
+
+- Options on CME's own NQ and ES futures: positions held there are unseen.
+- Every index and ETF option but NDX, NDXP, SPX, SPXW, QQQ and SPY: no XSP, XND, VIX or FLEX options, no other or
+  leveraged ETFs, no single stocks.
+- Expirations more than 45 days away (`max_dte`).
+- How options were combined. Calls get one sign and puts the other at every strike, expiry and product, so spreads,
+  collars and overwriting are not told apart.
+- A zero gamma more than 5% from the price: it shows as none.
 
 ## Track record and backtest
 
 - **Kept forever.** Every session is its own file plus a row in `history.csv`, in
   `%LOCALAPPDATA%\gexsys\trackrecord` and in the public `track-record` branch on GitHub. Neither is ever
-  pruned (only the snapshots are, after 12 days). The local app copies in, every hour, any session the
-  public record has that it is missing, so days the PC was off are filled from GitHub.
+  pruned. Of the calculation snapshots only the OCC + VIX estimate's are deleted, after 12 days; Tradier's and the OCC +
+  LSE estimate's are kept for good. The local app copies in, every hour, any session the public record has that it is
+  missing, so days the PC was off are filled from GitHub. The Tradier record is not public: this PC and the private repo
+  hold it.
 - **GitHub pauses scheduled workflows after 60 days without repository activity.** The workflow's own
   track-record commits may not count; push any change (or press "Run workflow") at least every couple
   of months so the public record keeps growing.
 
 - **Short history.** Free historical open interest does not exist, so gamma levels can only be graded from
-  the first saved session on (2026-10-21). Until about 20 sessions are graded the numbers mean little.
+  the first saved session on (2026-10-21), one stretch of market. Each chain's own record needs about 20 sessions before
+  its numbers mean much.
+- **Only the 9:30 plan is graded.** Levels as they change during the day are counted in the half-hour studies only.
 - **Rebuilt plans.** Sessions before the track record existed were frozen later from saved snapshots. They
   use only data timestamped before the open, and the page marks them "rebuilt".
-- **Early bands were too narrow.** Plans for 2026-10-21 to 10-23 were frozen before the overnight
-  expected-move fix, so their bands are 10-20% narrower than a close-to-close band. They stay as they were shown.
+- **Three early plans have another band.** The plan for 2026-10-23 was made at 11:08 PM ET the evening before and counts
+  only the 17 hours left, so its band is about 16% narrower than a close-to-close band. Those for 10-21 and 10-22 use
+  IV / √252 (one of 252 sessions a year). They stay as they were shown.
 - **Index, not futures.** Plans are graded on SPX and NDX, so futures-only moves outside cash hours are not counted.
-- **Price sources.** SPX and NDX daily bars, and the VIX / VXN closes, come from Yahoo (unofficial).
+- **Price sources.** SPX and NDX daily bars, and the VIX / VXN closes, come from Yahoo (unofficial). Sessions to 19 Nov 2026
+  were graded on Cboe's 1-minute bars; where those missed the closing print, the page grades on the official close and keeps
+  the first one beside it.
 - **The backtest is a proxy.** It uses the 30-day VIX / VXN, not INTRAQ's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
   type gathers about one touch every few sessions; most types need 30+ sessions for 15 touches. The free 1-minute
   source keeps about 30 days, so a session whose bars were not saved in time is left out for good. Levels are
   converted to futures with one 9:30 ratio, so a basis change during the day shifts them by a few points. The Edge tests'
-  ratio is the futures' first trade over the index's opening print: on some days tens of NQ points off (METHODOLOGY 12).
-  Bounce, break and stall are fixed rules (a quarter of the move expected over the horizon), not a trading
-  strategy: no entries, stops, costs or slippage.
+  tables and the half-hour regime test use the futures' first trade over the index's opening print, and so does everything
+  read from a plan before 28 Dec 2026: on some days tens of NQ points off (METHODOLOGY 12). Bounce, break and stall are
+  fixed rules, not a trading strategy: no entries, stops, costs or slippage. In the Edge tests a minute that both closes
+  beyond a level and trades back from it counts as a break: the order inside a minute is unknown.
 
 ## Behaviour on bad data
 
@@ -87,15 +116,17 @@ level as a *modeled concentration of option gamma*.
 |---|---|
 | Missing spot | calculation UNAVAILABLE, no levels |
 | No OI or no Greeks anywhere | UNAVAILABLE |
+| More than half the exposure over 10% from the price | UNAVAILABLE, no levels |
 | Some Greeks missing | those contracts are excluded, with a count in the warnings |
 | IV coverage < 80% | no zero gamma |
 | Stale spot | status DEGRADED, with a warning |
 | Duplicate contracts | the most recently updated one is kept, with a count |
-| Invalid or mismatched OCC symbols | dropped, with a count |
+| Contracts without a valid strike, multiplier or expiry | dropped, with a count (an option symbol is not checked against its fields) |
+| Over 2% of the contracts with invalid values | status DEGRADED, "the feed may be corrupt" |
 | Crossed quotes or negative OI | the field becomes missing, with a count |
 | Provider down | last good result is still served; health shows `degraded`, then `stale`; stale alert |
 | Live stream down or no trades yet (this PC) | each strike's vol falls back to the previous session's smile, then the VIX-family curve; the "Vol live" chip turns amber, "Vol from HH:MM ET (stream quiet)", once the newest trade is 5 minutes old, and Data health says why |
-| PC asleep or off at the open | no live plan that morning; the catch-up rebuilds it from GitHub's save before the open, marked "rebuilt" |
+| PC asleep or off at the open | the plan is frozen later from the private repo's 9:20 AM ET Tradier capture; it counts as live when GitHub had that capture by 11:00 AM ET. Without it the Tradier record marks the day missed and the ledger uses the OCC estimate's plan. The catch-up rebuilds only this PC's OCC estimate, from GitHub's save before the open, marked "rebuilt" |
 | Refused (HTTP 401/403: a bad key, or a free source blocking automated requests) | `REFUSED` error, the same request retried every 15 min (sooner at a paste slot) |
 | Wrong market in Pine | nothing drawn; the panel names the market the paste was for |
-| Implausible mapping in Pine (a level over 8% from price) | BLOCKED, nothing drawn |
+| Implausible mapping in Pine (the paste's index price, mapped, over 8% from the chart's price) | BLOCKED, nothing drawn; a single level over 8% away is left out by itself |

@@ -124,7 +124,7 @@ class Sweep(Base):
         self.assertEqual((rec["want"], rec["saved"], rec["contracts"], rec["missing"]), (12, 12, 24, {}))
         near = FakeTradier()                                               # the levels' own call asks for all the others
         p = tradier.TradierProvider(token="t", opener=near, limiter=_NoWait(), clock=lambda: at("09:40").timestamp())
-        p._chain("NDX", 100, at("09:40"), 45, True)
+        p._chain("NDX", 100, at("09:40"), 45, True, 100.0)
         self.assertEqual([e for _, e in near.chains()] + FAR, LISTED)      # nothing twice, nothing lost
         got = sorted(tradier_raw.read(f)[0]["params"]["expiration"]
                      for f in (self.base / far_chain.FOLDER / "SPX").rglob("*.gz")

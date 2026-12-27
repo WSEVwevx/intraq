@@ -19,7 +19,7 @@ How to add one, step by step: `.claude/skills/backtest-study/SKILL.md`.
 | `first_expiry_levels/v2.json` | do C1 to C3 and P1 to P3 hold more often than plain strikes? | `gexpro/registered.py` |
 | `level_overshoot/v1.json` | does price go less far past a level than past an ordinary price? | `gexpro/registered.py` |
 | `wall_slip/v1.json` | how often does a wall hold when a small slip is allowed? | `trackrecord/wall_slip.py` |
-| `band_width/v2.json` | do levels with a narrow band hold more often? | `tools/band_studies.py` |
+| `band_width/v3.json` | do levels with a narrow band hold more often? | `tools/band_studies.py` |
 
 ## Does the regime, or the bias, say anything?
 
