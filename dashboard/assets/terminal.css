@@ -5,7 +5,9 @@
    carry them too: under another look's tokens each still shows its own. */
 .ui-sw,:root{
   --fs-xs:10.5px; --fs-sm:11.5px; --fs-base:12.5px; --fs-md:13.5px; --fs-lg:15px; --fs-xl:17px; --fs-x2:22px; --fs-x3:34px;   /* the type scale: every font size is one of these (old sizes between two steps took the lower one) */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px;   /* spacing: a 4 px grid */
+  --sp-1:4px; --sp-2:8px; --sp-3:16px; --sp-4:20px; --sp-5:24px; --sp-6:28px; --sp-7:36px; --sp-8:44px;   /* spacing: a 4 px grid. From the third step on 4 px more since 27 Dec 2026: the owner asked for a little more room between and inside the blocks */
+  --stack:var(--sp-3); --row:8px;                      /* between cards that follow each other; above and below the text of a table's or a ladder's row */
+  --ck-lad:340px; --ck-top:615px;                      /* Cockpit: the ladder's column; where the chart begins, so its first screen ends with it */
   --r-1:4px; --r-2:7px; --r-3:12px;                     /* radius: small controls and tags / buttons and inputs / cards */
   --page:oklch(0.165 0.012 260); --panel:oklch(0.2 0.014 260); --panel2:oklch(0.235 0.015 260); --raise:oklch(0.275 0.016 260); --bar:oklch(0.165 0.012 260);   /* surfaces: page < card < raised */
   --line:rgba(var(--fg-rgb),.06); --line2:rgba(var(--fg-rgb),.11); --line3:rgba(var(--fg-rgb),.18);
@@ -64,7 +66,7 @@ a{color:var(--ink2)}
    ground, their navy as the ink, the same violet and pink as deep as 4.5:1 on every surface needs (tests/test_design_tokens.py) */
 .ui-sw.rose,:root[data-ui="rose"]{
   --fs-xs:9.45px; --fs-sm:10.35px; --fs-base:11.25px; --fs-md:12.15px; --fs-lg:13.5px; --fs-xl:15.3px; --fs-x2:19.8px; --fs-x3:30.6px;
-  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px;
+  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px; --stack:0px; --row:7px; --ck-lad:330px; --ck-top:575px;
   --sans:"Consolas",sans-serif; --mono:"Trebuchet MS",monospace; --num:"Trebuchet MS",monospace;
 }
 :root:not([data-theme="light"]) .ui-sw.rose,:root[data-ui="rose"]:not([data-theme="light"]){
@@ -214,6 +216,7 @@ a{color:var(--ink2)}
 .hero{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:var(--sp-3);margin-top:6px}
 .main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
 .stack{display:grid;gap:var(--sp-3)}
+#quantView>.card~.card,#settingsView>.card~.card,#healthView>.card~.card,#cockpitView>:is(.card,.ck-main)~:is(.card,.ck-main,.ck-low){margin-top:var(--stack)}      /* pages of cards that follow each other without a grid */
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
 .grid2.wide-left{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);margin-top:6px}
 .eyebrow{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);font-weight:650}
@@ -249,7 +252,7 @@ td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var
 
 /* level ladder */
 .ladder{display:flex;flex-direction:column;margin:0 -8px}
-.row{display:grid;grid-template-columns:3px 1fr auto;gap:var(--sp-3);padding:7px var(--sp-2);border-radius:var(--r-2);align-items:center}
+.row{display:grid;grid-template-columns:3px 1fr auto;gap:var(--sp-3);padding:var(--row) var(--sp-2);border-radius:var(--r-2);align-items:center}
 .row:hover{background:rgba(var(--fg-rgb),.025)}
 .row+.row{box-shadow:0 -1px 0 var(--line)}
 .rule{border-radius:var(--r-2)}
@@ -332,7 +335,7 @@ svg text{fill:var(--ink3);font:var(--fs-xs) var(--mono)}
 
 /* tables */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-size:var(--fs-base)}
+th,td{padding:var(--row) 6px;border-bottom:1px solid var(--line);text-align:right;font-size:var(--fs-base)}
 tr:last-child td{border-bottom:0}
 th{color:var(--ink3);font-weight:650;font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.09em}
 tr:hover td{background:rgba(var(--fg-rgb),.02)}
@@ -565,7 +568,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .sw.prompt{background:var(--prompt)}.sw.mp{background:var(--mp)}.sw.ag{background:var(--ag)}.sw.band{background:rgba(var(--fg-rgb),.12)}
 .sw.ln{height:2px}.sw.ln3{height:3px}.sw.cone{height:10px;opacity:.35}
 /* Levels: the headline row (no card), the level map, the folded detail */
-.lv-head{display:flex;align-items:flex-end;gap:var(--sp-3) var(--sp-8);flex-wrap:wrap;margin:var(--sp-2) 0 var(--sp-4);min-height:160px}
+.lv-head{display:flex;align-items:flex-end;gap:var(--sp-3) clamp(24px,calc(2.4vw - 6px),var(--sp-8));flex-wrap:wrap;margin:var(--sp-2) 0 var(--sp-4);min-height:160px}
 @media(min-width:1340px){.lv-head{min-height:92px}}      /* one row */
 .lv-head .eyebrow{white-space:nowrap}
 .lvh-big{font:500 var(--fs-x3)/1.1 var(--num);margin-top:var(--sp-1);white-space:nowrap}
@@ -1043,7 +1046,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-mid{font-size:var(--fs-lg);font-weight:500}.ck-tag{font-size:var(--fs-sm);color:var(--ink3)}
 .ck-ban .ck-tag{font-size:var(--fs-xs)}.ck-wide{flex-basis:100%;min-width:0}
 /* the room to the next level each way: below on the left, above on the right, a price map of today between them */
-.ck-room{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:var(--sp-5);align-items:center;margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
+.ck-room{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:var(--sp-5);align-items:center;margin-top:calc(1.5*var(--sp-2));padding-top:calc(1.5*var(--sp-2));border-top:1px solid var(--line)}
 .ck-side.above{text-align:right}.ck-side .ck-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck-side .ck-tag b{font-weight:650}
 .ck-map{position:relative;height:186px;font-size:var(--fs-xs)}.ck-map i,.ck-map span,.ck-map .fld{position:absolute}
 .ck-map .fld{left:0;top:46px;width:100%;height:100px;pointer-events:none}      /* the gamma field: ckFieldDraw */
@@ -1057,7 +1060,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-map .nm,.ck-map .pn{transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:13px;color:var(--ink2);font-family:var(--mono)}
 .ck-map .nm.r0{top:16px}.ck-map .nm.r1{top:159px}.ck-map .pn{top:0;color:var(--ink);font-weight:600}
 .ck-say{display:flex;flex-wrap:wrap;justify-content:center;gap:0 var(--sp-4)}.ck-say .sw{margin-right:var(--sp-1)}
-.ck-main{display:grid;grid-template-columns:330px minmax(0,1fr) 340px;gap:var(--sp-3)}
+.ck-main{display:grid;grid-template-columns:var(--ck-lad) minmax(0,1fr) 340px;gap:var(--sp-3)}
 .ck-row{display:grid;grid-template-columns:64px minmax(0,1fr) 76px;align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2);border-radius:var(--r-2);transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
 .ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
 .ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
@@ -1069,7 +1072,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-gap{display:block;height:3px;margin:0 var(--sp-2);border-radius:999px;background:var(--line)}
 .ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}
 .ck-gap.neg.g1{background:color-mix(in srgb,var(--neg) 20%,transparent)}.ck-gap.neg.g2{background:color-mix(in srgb,var(--neg) 40%,transparent)}.ck-gap.neg.g3,.ck-gap.neg.g4{background:color-mix(in srgb,var(--neg) 65%,transparent)}
-.ck-hm{height:clamp(360px,calc(100vh - 575px),640px);min-height:0}      /* the first screen ends with the chart */
+.ck-hm{height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);min-height:0}      /* the first screen ends with the chart */
+/* a low window (a laptop, 768 px): the Cockpit keeps the closer room it had until 27 Dec 2026, so its chart and ladder stay where they were */
+@media(max-height:900px){:root:not([data-ui="rose"]) #cockpitView{--sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --stack:12px; --ck-top:583px}:root:not([data-ui="rose"]) .ck-room{margin-top:var(--sp-2);padding-top:var(--sp-2)}:root:not([data-ui="rose"]) .ck-lad>.head{margin-bottom:var(--sp-1)}}
 .ck-zones{display:grid;gap:var(--sp-2)}
 .term:has(#cockpitView:not([hidden])) .chip-ev{display:none}   /* the banner has the next release */
 .ck-zones>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);border:1px solid var(--line2);font-size:var(--fs-base)}
@@ -1114,7 +1119,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
 .ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low{display:none}
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
-@media(max-width:1499px){.ck-main{grid-template-columns:330px minmax(0,1fr)}.ck-chgc{grid-column:1/-1}.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}.ck-d{font-size:var(--fs-xs)}}
+@media(max-width:1499px){.ck-main{grid-template-columns:var(--ck-lad) minmax(0,1fr)}.ck-chgc{grid-column:1/-1}.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}.ck-d{font-size:var(--fs-xs)}}
 @media(max-width:1100px){.ck-main,.ck.ck-focus .ck-main{grid-template-columns:1fr}.ck-low{grid-template-columns:1fr}}
 @media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-ev{margin-left:0;text-align:left}}
 @media(max-width:1100px){.ck-room{grid-template-columns:1fr 1fr}.ck-mapw{grid-column:1/-1;grid-row:2}}
