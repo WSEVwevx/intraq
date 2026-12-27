@@ -73,8 +73,8 @@ def charm_weight(day: date) -> float:
 def rest_of_day(L: dict, day: date) -> Optional[float]:
     """The 1 sigma move from now to `day`'s close as its own expiration prices it (at-the-money IV and the time left:
     engine.expected_move), in the units of L's levels. None without a quoted chain expiring that day.
-    In the session the daily expected move is the NEXT session's (gexsys/extras.py), and a clock share of it is not today's:
-    23 Dec 2026, 1:41 PM ET, NDX read +/-113 to the close where the 0DTE options priced +/-73 (straddle 58.50)."""
+    The daily expected move is the whole day's, counted from the last close (gexsys/session_move.py; until 24 Dec 2026 it
+    was the next session's in the session), so a clock share of it is not what is left of today."""
     x = L.get("expected_move") or {}
     v = x.get("one_sigma_points_fut") or x.get("one_sigma_points")
     if L.get("backup") or x.get("expiration") != day.isoformat() or not v or not math.isfinite(v) or v <= 0:

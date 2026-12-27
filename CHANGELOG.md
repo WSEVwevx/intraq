@@ -45,6 +45,25 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   are invented. It replaces two demo settings that showed made-up levels beside real prices. (#413)
 
 #### Changed
+- The levels read each option quote more exactly (on this PC, where the quotes are). Every strike has one volatility for its call and its put, from the
+  option that is out of the money, whose price is all time value; before, each had its own and the two disagreed. Far strikes quoted in pennies follow the
+  line through their neighbours instead of changing with every tick, which was most of what moved zero gamma from one minute to the next. QQQ and SPY
+  options are priced with the interest and the dividend their own calls and puts show for each expiry, not with fixed numbers that missed the quarterly
+  dividend. At night and before the open the options go with the price they were last quoted at, not with the official close. From 7:30 AM ET NQ's
+  nearest expiries follow QQQ's morning quotes: NDX options do not trade before the open, and the evening's volatility is far too low for what is left
+  of the day by then. That was in NQ's morning levels, and in the move left today. The level bands draw their
+  prices and their open interest the same way: a contract's open interest changes as one real contract like it did, not as its whole group. What a level
+  means is the same. The estimate from public open interest, on the hosted site and as the backup here, is not touched. The recounts by separate code
+  were written anew from the methodology. The band study starts again with these bands, before its first counted session. (#421)
+- Which expirations count is settled once for a session, from the evening before. Until now the monthly options that settle at the open, the largest block
+  of open interest, came in at the opening bell itself, on a Tuesday 45 days before they end, and the levels jumped off the plan made minutes earlier. The
+  next such morning would have been 5 Jan 2027. (#421)
+- Levels, More numbers: what modeled dealers trade if the price falls 1% and if it rises 1%, each over the whole move, and what time passing alone has them
+  trade until the close. The two tiles before took the pace of the moment for a whole 1% and a whole day, and could name the wrong side. (#421)
+- METHODOLOGY and LIMITATIONS, checked line by line against the code. What had gone stale is right again: how a wall is held and what that does to "why a
+  level moved", the Bias's special cases, how the regime names a side, which plans' expected moves cover the same hours, which test reads which futures
+  ratio, what happens on a morning this PC missed. The limits now also list what the levels leave out: options on the futures themselves, other products,
+  expirations past 45 days, how options were combined. No number changed.
 - Heatmap: clear levels instead of a blue block. Each strike is now a line at its own price, and the brightest one is the strongest strike of that moment;
   before, everything above one fixed amount had the same full blue, in rows 40 NQ or 10 ES points high, so on 24 Dec the strikes near the price ran together.
   That day's numbers were right: recounted from the raw options, every row matched. The bars on the right are single strikes too, hover names the strike and

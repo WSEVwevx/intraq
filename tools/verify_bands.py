@@ -1,10 +1,13 @@
 """The level bands recounted with independent code (the recount, tools/bands_recount.py, was written by the
-verifier from docs/METHODOLOGY.md 4f alone, 20 Dec 2026):
+verifier from docs/METHODOLOGY.md 4f alone, 20 Dec 2026; bands-v3 26 Dec 2026):
 
-    python tools/verify_bands.py [--root <gexsys folder>] [--n 1]           the newest bands-v2 Tradier rows, per market
+    python tools/verify_bands.py [--root <gexsys folder>] [--n 1]           the newest bands-v3 Tradier rows, per market
     python tools/verify_bands.py --replay 20261218 --at 15:30 [--market NQ]  a saved session pass on today's code
-                                 (--replay newest --at last: the newest saved session's last pass, as tools/check.py)
-    add --dump <folder> to write each pass's inputs and claim as JSON
+                                 (--replay newest --at last: the newest saved session's last pass, as tools/check.py;
+                                 --at open: the day's last saved pass before 9:30 AM ET, this PC's or the cloud capture's;
+                                 --at 02:00: a time outside the session, the first pass from then on)
+    add --draws 40 for a quick look (a quarter of it per single group), --dump <folder> to write each pass's inputs and
+    claim as JSON
 
 Shares only the raw inputs with gexsys/bands.py: the calculation, rebuilt from the saved Tradier answers by the app's
 own provider and pipeline at the row's asof (as tools/replay_recount.py; its key levels must equal the saved
@@ -15,24 +18,30 @@ the last saved answer of its pass. --replay makes the claim with today's gexsys.
 passes (every --every-th) are replayed first into a temporary snapshot folder, which then holds the ETF ratios.
 Tolerance, fixed before running: seed, counts and strike levels exact; ZG and flip relative 1e-6; the held shares
 relative 1e-9.
-Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v2 row (or no saved answers) to recount.
+The bid, the ask and the bid's time of every option, and the lists of expirations, come from the saved answers themselves, not
+from the calculation; of its volatilities the recount takes only each expiry's forward, discount and time, and works out the
+rest (4b; which expirations take part: section 6), which must agree with the calculation's on every contract (relative 1e-6).
+Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v3 row (or no saved answers) to recount.
 """
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gexsys import marketcal  # noqa: E402  (the exchange calendar; the harness below also uses the app to rebuild)
+from gexsys.providers.base import ProviderError  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
+ROOTS = {"NQ": ("NDX", "NDXP", "QQQ"), "ES": ("SPX", "SPXW", "SPY")}
 BASE = r"\\localhost\C$\Users\justf\AppData\Local\gexsys"
+NO_ANSWER = "today's code asks for a chain its saved answers do not hold (made by code with another set of expirations)"
 
 
 # ------------------------------------------------------------------------------- the harness: the app rebuilds inputs
@@ -86,23 +95,34 @@ def _yahoo_close(saved: dict, sym: str):
 
 def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None,
              yahoo=None):
-    """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary).
-    `fwd`: the live pass's saved `forward`, for the futures price it used overnight."""
+    """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary, the
+    time of the last answer it read, the raw answers as _raw reads them).
+    `fwd`: the live pass's saved `forward`, for the futures price it used overnight; without it none is used, and none is
+    ever asked for (the app would ask Yahoo: a pre-open pass rebuilt without it did, 27 Dec 2026)."""
     from unittest import mock
 
     from gexsys import bands, config as gconfig, pipeline
     from gexsys.providers import tradier
     from gexsys.providers.tradier_replay import Opener
     from gexsys.storage import SnapshotStore
+
+    class _Kept(Opener):
+        """Keeps the lists and chains this pass was answered with: what the recount reads itself."""
+        def __call__(self, req, timeout=None):
+            r = super().__call__(req, timeout)
+            if "/options/" in req.full_url:
+                _raw(raw, r.read(), r.headers.get("Date"))
+            return r
+    raw = {"quotes": {}, "listed": {}, "dates": set()}
     i = starts.index(t0)
     t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
     cfg = gconfig.load(ROOT / "configs" / MARKETS[market][1])
-    op = Opener(calls, t0, t1, faithful=True)
+    op = _Kept(calls, t0, t1, faithful=True)
     p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait(), yahoo=yahoo)
     p.sleep = lambda s: None
     with bands._LOCK:
         bands._INPUTS.pop((market, "tradier"), None)
-    with mock.patch("gexsys.basis.futures_implied", lambda *a: _night_move(fwd)) if fwd is not None else contextlib.nullcontext():
+    with mock.patch("gexsys.basis.futures_implied", lambda *a: _night_move(fwd or {})):
         pipeline.run_once(cfg, p, store=SnapshotStore(str(store_dir)), futures_ref=(None, None))
     with bands._LOCK:
         inp = bands._INPUTS.pop((market, "tradier"), None)
@@ -110,11 +130,42 @@ def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: dat
         raise RuntimeError("the replayed pass made no calculation")
     # the last answer this pass itself read (its window also holds answers of other parts, e.g. the tape's timesales)
     last = max((x[0] for k in op.seen for x in calls[k] if t0 <= x[0] < t1), default=t0)
-    return inp["res"], inp["snap"], inp["cfg"], inp["summary"], last
+    return inp["res"], inp["snap"], inp["cfg"], inp["summary"], last, raw
 
 
-def inputs(market: str, res, snap, cfg, summary, folders: dict) -> dict:
-    """The calculation as plain data: what METHODOLOGY 4f names as a pass's inputs, nothing computed by the bands."""
+def _raw(raw: dict, body, answered) -> None:
+    """Adds one saved answer of Tradier's options calls to raw: quotes {option symbol: (bid, ask, the bid's time)}, listed
+    {(root, expiry date): when its chain was answered} and dates, every expiry date it lists. answered: its Date header."""
+    try:
+        got = json.loads(body)
+    except ValueError:
+        return
+    dates = (got.get("expirations") or {}).get("date") or []
+    raw["dates"].update([dates] if isinstance(dates, str) else dates)
+    got = (got.get("options") or {}).get("option") or []
+    when = parsedate_to_datetime(answered).isoformat() if answered else None
+    for o in got if isinstance(got, list) else [got]:
+        stamp = datetime.fromtimestamp(o["bid_date"] / 1000, timezone.utc).isoformat() if o.get("bid_date") else None
+        raw["quotes"][o["symbol"]] = o.get("bid"), o.get("ask"), stamp
+        raw["listed"][(o.get("root_symbol"), o.get("expiration_date"))] = when
+
+
+def chain_quotes(res, snap, quotes: dict) -> list:
+    """Per (root, expiration) of the chain with volatilities: its forward, discount and years left (all that is taken from
+    them) and every listed option of it as quoted: [strike in its own prices, C or P, bid, ask, the bid's time]."""
+    out = {k: {"root": k[0], "expiry": k[1].isoformat(), "forward": v.forward, "df": v.df, "t": v.t, "options": []}
+           for k, v in (res.smiles or {}).items()}
+    for c in snap.contracts:
+        e = out.get((c.root, c.expiration))
+        if e is not None:
+            e["options"].append([c.strike if c.own_strike is None else c.own_strike, c.option_type.value,
+                                 *quotes.get(c.symbol.split("@")[0], (None, None, None))])
+    return list(out.values())
+
+
+def inputs(market: str, res, snap, cfg, summary, folders: dict, raw: dict) -> dict:
+    """The calculation as plain data: what METHODOLOGY 4f names as a pass's inputs, nothing computed by the bands; and the
+    quotes and lists of Tradier's own answers (_raw)."""
     from gexsys.models import OptionType
     ex = summary.get("extras") or {}
     rows = []
@@ -125,15 +176,15 @@ def inputs(market: str, res, snap, cfg, summary, folders: dict) -> dict:
                      "multiplier": c.multiplier, "oi": c.open_interest, "sign": r.sign, "iv": r.iv,
                      "t_years": r.t_years, "dte": r.dte, "exposure": r.exposure,
                      "carry": list(r.carry) if r.carry is not None else None, "iv_source": r.iv_source,
-                     "bid": c.bid, "ask": c.ask, "greeks_time": c.greeks_time.isoformat() if c.greeks_time else None,
-                     "vendor_iv": c.vendor_iv, "contract_iv": c.iv, "div_yield": c.div_yield,
-                     "etf_quote": list(c.etf_quote) if c.etf_quote is not None else None})
-    fits = [{"root": f["root"], "expiry": f["expiry"], "forward": f["forward"], "df": f["df"]}
-            for f in (res.forward or {}).get("fits") or []]
+                     "own_strike": c.own_strike, "div_yield": c.div_yield})
     return {"market": market, "chain": snap.source, "asof": res.asof.isoformat(), "S": res.spot, "unit": cfg.unit,
             "grid_pct": cfg.grid_pct, "grid_steps": cfg.grid_steps, "min_profile_coverage": cfg.min_profile_coverage,
             "rate": snap.rate, "div_yield": snap.div_yield, "futures": snap.source_kind.value == "FUT",
-            "etf_ratio": snap.etf_ratio, "fits": fits, "nearest_expiration": (ex.get("nearest") or {}).get("expiration"),
+            "etf_ratio": snap.etf_ratio, "chain_quotes": chain_quotes(res, snap, raw["quotes"]),
+            "listed": [[r, marketcal.option_expiry_time(datetime.strptime(d, "%Y-%m-%d").date(), r).isoformat(), when]
+                       for (r, d), when in sorted(raw["listed"].items(), key=str) if r in ROOTS[market]],
+            "dates": sorted(raw["dates"]), "max_dte": cfg.max_dte,
+            "nearest_expiration": (ex.get("nearest") or {}).get("expiration"),
             "sigma": (ex.get("expected_move") or {}).get("daily_points"),
             "points": _levels_of(summary), "largest": _levels_of(_largest(summary)), "rows": rows, **folders}
 
@@ -156,7 +207,7 @@ def _saved(snaps: Path, market: str, asof: datetime):
 
 
 def live_rows(root: Path, market: str, n: int) -> list[dict]:
-    """The newest n bands-v2 rows of this market's Tradier chain."""
+    """The newest n bands-v3 rows of this market's Tradier chain."""
     folder = root / "bands" / f"{market}-tradier"
     out = []
     for f in sorted(folder.glob("*.jsonl"), reverse=True) if folder.is_dir() else []:
@@ -165,7 +216,7 @@ def live_rows(root: Path, market: str, n: int) -> list[dict]:
                 r = json.loads(line)
             except ValueError:
                 continue
-            if r.get("version") == "bands-v2" and r.get("status") == "ok":
+            if r.get("version") == "bands-v3" and r.get("status") == "ok":
                 out.append(r)
                 if len(out) >= n:
                     return out
@@ -176,7 +227,7 @@ def live_rows(root: Path, market: str, n: int) -> list[dict]:
 try:                                             # tools/bands_recount.py: 4f alone, never gexsys/bands.py
     from bands_recount import compare, recount  # noqa: E402
 except ImportError:                              # no numpy (GitHub's test runner): the bands are local only
-    def recount(inp: dict) -> dict:
+    def recount(inp: dict, draws: int = 400, per_group: int = 100) -> dict:
         raise RuntimeError("numpy is not installed: the bands recount needs it")
 
     compare = None
@@ -187,7 +238,7 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
     sym = MARKETS[market][0]
     rows = live_rows(root, market, n)
     if not rows:
-        print(f"SKIP {market}: no bands-v2 row on the Tradier chain yet")
+        print(f"SKIP {market}: no bands-v3 row on the Tradier chain yet")
         return 0, 0, 1
     good = bad = 0
     for row in rows:
@@ -202,8 +253,12 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
             print(f"SKIP {market} {row['asof']}: this pass has no saved snapshot to rebuild it from")
             continue
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
-            res, snap, cfg, summary, last = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
-                                                     saved.get("forward") or {}, _yahoo_close(saved, sym))
+            try:
+                res, snap, cfg, summary, last, raw = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
+                                                              saved.get("forward") or {}, _yahoo_close(saved, sym))
+            except ProviderError as e:
+                print(f"SKIP {market} {row['asof']}: {NO_ANSWER} ({e})")
+                continue
         if res.asof != asof or _levels_of(_largest(saved)) != _levels_of(_largest(summary)):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)
@@ -215,12 +270,13 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
         # which the empty folder does not have (23 Dec 2026: every pass after the close differed, by the session's move)
         inp = inputs(market, res, snap, cfg, saved, {"occ_raw": str(root / "occ_cache" / "raw"),
                                                      "price_snapshots": str(root / "snapshots"),
-                                                     "ratio_snapshots": str(root / "snapshots")})
-        problems = compare(row, recount(inp))
+                                                     "ratio_snapshots": str(root / "snapshots")}, raw)
+        mine = recount(inp)
+        problems = compare(row, mine)
         if row.get("inputs_by") is None or datetime.fromisoformat(row["inputs_by"]) < last:
             problems.append(f"inputs_by {row.get('inputs_by')} is before the pass's last saved answer {last.isoformat()}")
         _dump(dump, market, inp, row)
-        _report(market, row, problems)
+        _report(market, row, problems, mine)
         good += not problems
         bad += bool(problems)
     return good, bad, int(not good and not bad)
@@ -236,40 +292,88 @@ def _session_days(raw_root: Path, sym: str, day: str) -> list[str]:
     return [d for d in days if any("093000" <= f.name[:6] <= "160000" for f in (folder / d).glob("*.gz"))]
 
 
-def check_replay(root: Path, market: str, day: str, at: str, every: int, dump) -> tuple[int, int, int]:
+def _pick(root: Path, sym: str, day: str, at: str):
+    """The saved pass to replay: (its folder of answers, calls, starts, its start), or None. In the session the first at or
+    after `at` ET ("last": the session's last); "open": the day's last before the 9:30 open, the later of this PC's and the
+    cloud capture's (gexpro/cloud_capture.py saves the 9:20 AM one there); any other time: the first pass from then on."""
+    raw = root / "tradier_raw"
+    noon = datetime.strptime(day + "12", "%Y%m%d%H").replace(tzinfo=marketcal.NY)
+    if at == "open":
+        opens, best = marketcal.rth_open_dt(noon.date()), None
+        for folder in (raw, root / "tradier_raw_cloud"):
+            t0 = max((t for t in _starts(folder, sym, noon, since=opens)[1] if t < opens), default=None)
+            if t0 is not None and (best is None or t0 > best[1]):
+                best = folder, t0
+        if best is None:
+            return None
+        return best[0], *_starts(best[0], sym, noon, since=best[1]), best[1]
+    calls, starts = _starts(raw, sym, noon)
+    rth = [t for t in starts if marketcal.session_state(t) == "RTH"]
+    if at == "last":
+        t0 = rth[-1] if rth else None
+    else:
+        t = datetime.strptime(day + at.replace(":", ""), "%Y%m%d%H%M%S" if at.count(":") == 2 else "%Y%m%d%H%M")
+        t = t.replace(tzinfo=marketcal.NY)
+        t0 = next((x for x in (rth if marketcal.session_state(t) == "RTH" else starts) if x >= t), None)
+    return None if t0 is None else (raw, calls, starts, t0)
+
+
+def _live_asof(snaps: Path, market: str, t0: datetime):
+    """The start of the live pass whose first answer came at t0: its saved snapshot's time, within 30 s before."""
+    out = []
+    for d in {t.astimezone(timezone.utc).strftime("%Y%m%d") for t in (t0, t0 - timedelta(seconds=30))}:
+        for f in (snaps / f"{market}-TRADIER" / d).glob("*.json"):
+            t = datetime.strptime(d + f.stem, "%Y%m%d%H%M%S_%f").replace(tzinfo=timezone.utc)
+            if t0 - timedelta(seconds=30) <= t <= t0:
+                out.append(t)
+    return max(out, default=None)
+
+
+def check_replay(root: Path, market: str, day: str, at: str, every: int, dump, draws: int = 400) -> tuple[int, int, int]:
     from gexsys import bands
     sym = MARKETS[market][0]
-    t0 = None
+    got = None
     for d in _session_days(root / "tradier_raw", sym, day):
-        noon = datetime.strptime(d + "12", "%Y%m%d%H").replace(tzinfo=marketcal.NY)
-        calls, starts = _starts(root / "tradier_raw", sym, noon)
-        rth = [t for t in starts if marketcal.session_state(t) == "RTH"]
-        if at == "last":
-            t0 = rth[-1] if rth else None
-        else:
-            target = datetime.strptime(d + at.replace(":", ""), "%Y%m%d%H%M%S" if at.count(":") == 2 else "%Y%m%d%H%M")
-            t0 = next((t for t in rth if t >= target.replace(tzinfo=marketcal.NY)), None)
-        if t0 is not None:
+        got = _pick(root, sym, d, at)
+        if got is not None:
             break
-    if t0 is None:
-        print(f"SKIP {market}: no saved session pass at or after {at} ET on {day}")
+    if got is None:
+        print(f"SKIP {market}: no saved pass at {at} ET on {day}")
         return 0, 0, 1
+    _, calls, starts, t0 = got
+    live = root / "snapshots"
     with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
         snaps = Path(tmp) / "snapshots"
-        before = rth[:rth.index(t0)][::max(1, every)]
-        for t in before:                                  # the session's earlier passes: their saved ETF ratios
-            run_pass(market, calls, starts, t, t, snaps)
-        res, snap, cfg, summary, _ = run_pass(market, calls, starts, t0, t0, snaps)
+        before, asof, how, note = [], t0, (), ""
+        if marketcal.session_state(t0) == "RTH":          # the session's earlier passes: their saved ETF ratios
+            rth = [t for t in starts if marketcal.session_state(t) == "RTH"]
+            before = rth[:rth.index(t0)][::max(1, every)]
+            note = f"{len(before)} earlier passes"
+            for t in before:
+                run_pass(market, calls, starts, t, t, snaps)
+        else:                                             # the futures price and Yahoo's close as the live pass had them
+            asof = _live_asof(live, market, t0)
+            if asof is None:
+                print(f"SKIP {market}: the pass at {t0.isoformat()} has no saved snapshot, so not the futures price it used")
+                return 0, 0, 1
+            saved = _saved(live, market, asof)
+            how, note = (saved.get("forward") or {}, _yahoo_close(saved, sym)), "outside the session"
+        try:
+            res, snap, cfg, summary, _, raw = run_pass(market, calls, starts, t0, asof, snaps, *how)
+        except ProviderError as e:
+            print(f"SKIP {market}: the pass at {t0.isoformat()}: {NO_ANSWER} ({e})")
+            return 0, 0, 1
         occ = root / "occ_cache" / "raw"
-        claim = bands.compute(res, snap, cfg, summary, market,
-                              oi_hist=bands.oi_history(occ, root / "snapshots", market, sym, res.asof),
+        claim = bands.compute(res, snap, cfg, summary, market, n_draws=draws, n_group=max(1, draws // 4),
+                              oi_hist=bands.oi_history(occ, live, market, sym, res.asof),
                               ratio_range=bands.ratio_range(snaps, market, "tradier", res.asof, snap.etf_ratio))
         claim.pop("seconds", None)
-        inp = inputs(market, res, snap, cfg, summary, {"occ_raw": str(occ), "price_snapshots": str(root / "snapshots"),
-                                                       "ratio_snapshots": str(snaps)})
+        inp = inputs(market, res, snap, cfg, summary, {"occ_raw": str(occ), "price_snapshots": str(live),
+                                                       "ratio_snapshots": str(snaps)}, raw)
         _dump(dump, market, inp, claim, ratio_snaps=snaps)
-        problems = compare(claim, recount(inp))
-    _report(market, claim, problems, f" (replayed, {len(before)} earlier passes)")
+        mine = recount(inp, draws, max(1, draws // 4))
+        problems = compare(claim, mine)
+    _report(market, claim, problems, mine, f" (replayed, {note}, {draws} draws)")
     return int(not problems), int(bool(problems)), 0
 
 
@@ -289,14 +393,20 @@ def _dump(dump, market: str, inp: dict, claim: dict, ratio_snaps: Path = None) -
     (d / f"{stem}_claim.json").write_text(json.dumps(claim, indent=1), encoding="utf-8")
 
 
-def _report(market: str, row: dict, problems: list, note: str = "") -> None:
+def _report(market: str, row: dict, problems: list, mine: dict, note: str = "") -> None:
     et = datetime.fromisoformat(row["asof"]).astimezone(marketcal.NY).strftime("%d %b %I:%M:%S %p ET")
     if problems:
         print(f"MISMATCH {market} {et}{note}: {len(problems)} difference(s)")
         for p in problems[:40]:
             print("   ", p)
     else:
-        print(f"OK {market} {et}{note}: seed, counts and {len(row.get('levels') or {})} levels match")
+        print(f"OK {market} {et}{note}: seed, counts and {len(row.get('levels') or {})} levels match; "
+              f"every contract's volatility within {mine.get('iv_max_off') or 0:.0e}")
+    if mine.get("lent"):
+        print("    read off its sister (4b): " + ", ".join(f"{r} {e[5:10]} on {s}'s" for r, e, s in mine["lent"]))
+    if mine.get("not_asked"):
+        print(f"    this pass has no chain of {', '.join(mine['not_asked'])}, which its session's set holds (section 6): saved "
+              f"by code that counted the 45 days otherwise, or the answer failed")
 
 
 def main(argv=None) -> int:
@@ -305,8 +415,9 @@ def main(argv=None) -> int:
     ap.add_argument("--n", type=int, default=1, help="live rows per market")
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--replay", help="ET day folder, YYYYMMDD, or newest: a saved session pass on today's code")
-    ap.add_argument("--at", default="15:30", help="with --replay: the first pass at or after this ET time, or last")
+    ap.add_argument("--at", default="15:30", help="with --replay: the first pass at or after this ET time, last, or open")
     ap.add_argument("--every", type=int, default=10, help="with --replay: every n-th earlier pass is replayed first")
+    ap.add_argument("--draws", type=int, default=400, help="with --replay: fewer draws, for a quick look")
     ap.add_argument("--dump", help="write each pass's inputs and claim here")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(errors="replace")
@@ -314,7 +425,7 @@ def main(argv=None) -> int:
     good = bad = skip = 0
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
         try:
-            g, b, s = (check_replay(root, m, a.replay, a.at, a.every, a.dump) if a.replay else
+            g, b, s = (check_replay(root, m, a.replay, a.at, a.every, a.dump, a.draws) if a.replay else
                        check_live(root, m, a.n, a.dump))
         except Exception as e:                    # noqa: BLE001 - a pass that cannot be rebuilt is a failure, shown
             print(f"MISMATCH {m}: could not recount: {type(e).__name__}: {e}")
@@ -324,7 +435,7 @@ def main(argv=None) -> int:
         print(f"{bad} MISMATCH(ES), {good} match")
         return 1
     if not good:
-        print("SKIP no bands-v2 pass to recount yet")
+        print("SKIP no bands-v3 pass to recount yet")
         return 0
     print(f"ALL MATCH ({good} pass{'es' if good != 1 else ''})")
     return 0

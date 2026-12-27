@@ -130,6 +130,11 @@ def rth_open_dt(d: date) -> datetime:
     return datetime.combine(d, RTH_OPEN, NY)
 
 
+def basket_end(t: datetime, max_dte: float) -> date:
+    """The last date an expiry of t's session can have, max_dte days from its opening bell (engine.select_basket): what a provider asks for."""
+    return globex_date(t) + timedelta(days=max_dte)
+
+
 def rth_close_dt(d: date) -> datetime:
     """d's cash close, ET (13:00 on early closes)."""
     return datetime.combine(d, rth_close(d), NY)
@@ -258,6 +263,21 @@ def quarterly_expiry(year: int, month: int) -> date:
     while not is_trading_day(d):      # exchange-holiday adjustment: move to preceding business day
         d -= timedelta(days=1)
     return d
+
+
+def ex_dividend_between(etf: str, after: date, until: date) -> bool:
+    """Whether SPY or QQQ first trades without its quarterly dividend on a trading day later than `after`, up to `until`:
+    SPY on the third Friday of March, June, September and December (the trading day before when it is a holiday), QQQ on
+    the trading day after that Friday."""
+    d = after
+    while d < until:
+        d += timedelta(days=1)
+        if d.month % 3 or not is_trading_day(d):
+            continue
+        q = quarterly_expiry(d.year, d.month)
+        if d == q if etf == "SPY" else previous_trading_day(d) <= third_friday(d.year, d.month) < d:
+            return True
+    return False
 
 
 def roll_date(year: int, month: int) -> date:

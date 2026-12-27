@@ -128,17 +128,24 @@ def snap_to(k, strikes, tol):
     return near if abs(near - k) <= tol else round(k, 2)
 
 
+def session_bell(text, now):
+    """The opening bell of the session under way or next, from the list itself: every trading day has an expiry, so its day is
+    the first one listed from today on, after 5:00 PM ET from tomorrow on."""
+    t = now.astimezone(NY)
+    return datetime.combine(min(d for _, d, *_ in occ_rows(text) if d > t.date() or (d == t.date() and t.hour < 17)), time(9, 30), NY)
+
+
 def legs_of(text, key, now, ivf):
-    today = now.astimezone(NY).date()
+    today, bell = now.astimezone(NY).date(), session_bell(text, now)
     out, strikes = [], set()
     for root, d, k, coi, poi in occ_rows(text):
-        if root not in STANDARD[key] or not 0 <= (d - today).days <= MAX_DTE:
+        if root not in STANDARD[key] or not today <= d <= bell.date() + timedelta(days=MAX_DTE):
             continue
         e = expiry(root, d)
         if e <= now:
             continue
         strikes.add(k)
-        if (e - now).total_seconds() / 86400 > MAX_DTE + 1e-9:     # max_dte from now, to the second (engine rule)
+        if e > bell + timedelta(days=MAX_DTE):                     # max_dte from the session's opening bell (engine rule)
             continue
         v = ivf((e - now).total_seconds() / 86400)
         t = (e - now).total_seconds() / YEAR

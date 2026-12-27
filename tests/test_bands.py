@@ -19,18 +19,24 @@ except ImportError:                    # GitHub's test runner has no numpy: the 
     np = None
 NEEDS_NP = unittest.skipIf(np is None, "numpy is not installed")
 
-from gexsys import bands as B, engine, levels, parity, pricing  # noqa: E402
+from gexsys import bands as B, engine, levels, strike_vol  # noqa: E402
 from gexsys.extras import compute_extras  # noqa: E402
 from gexsys.models import OptionType  # noqa: E402
-from gexsys.providers.common import merge_etf  # noqa: E402
+from gexsys.providers.common import merge_etf, on_own_forwards  # noqa: E402
 from gexsys.providers.synthetic import make_chain  # noqa: E402
 from gexsys.session import key_levels  # noqa: E402
 
 
-def calc(n_strikes=40, dtes=(0, 1, 3, 7, 14, 30), forward=False):
+def calc(n_strikes=40, dtes=(0, 1, 3, 7, 14, 30), forward=False, etf=False):
     snap = make_chain("SPX", dtes=dtes, n_strikes=n_strikes)
     if forward:                                   # IVs from the quotes, on the parity forward: the Tradier path
-        snap = dataclasses.replace(snap, contracts=[dataclasses.replace(c, iv=None) for c in snap.contracts])
+        snap = dataclasses.replace(snap, contracts=[c.but(iv=None, greeks_time=None) for c in snap.contracts])
+    if etf:                                       # SPY's options beside them, on their own forwards, as gexsys/providers/tradier.py
+        now, spy = snap.fetched_at, make_chain("SPY", dtes=dtes, n_strikes=n_strikes)
+        cs, smiles, fits = on_own_forwards([c.but(iv=None, greeks_time=None) for c in spy.contracts], "SPY", spy.spot, now,
+                                           now.astimezone(B.marketcal.NY).date(), snap.rate, 0.0)
+        snap = dataclasses.replace(snap, etf_smiles=smiles, etf_fits=fits, etf_ratio=snap.spot / spy.spot, contracts=snap.contracts
+                                   + merge_etf(snap.contracts, cs, snap.spot / spy.spot, "SPX", 100.0, etf_q=0.013))
     cfg = engine.EngineConfig(recompute_greeks="always", forward_math=forward)
     res = engine.compute(snap, cfg)
     sm = levels.summarize(res)
@@ -98,6 +104,10 @@ class ZeroPerturbation(unittest.TestCase):
         P = self.check(n_strikes=120, forward=True)
         self.assertTrue(P.fwd.all())
 
+    def test_forward_path_with_etf_options(self):
+        P = self.check(n_strikes=60, forward=True, etf=True)
+        self.assertTrue(P.etf.any() and P.fwd.all())
+
     def test_oi_factor_one_is_exact(self):
         snap, cfg, res, sm = calc(n_strikes=120)
         P = B.Prep(res, snap, cfg, sm)
@@ -105,23 +115,120 @@ class ZeroPerturbation(unittest.TestCase):
         self.assertEqual((lv["ZG"], lv["net"]), (res.zero_gamma, res.totals["net"]))
 
 
+def drawing(P, sm, **kw):
+    return B.Draws(P, kw.get("oi"), kw.get("ratio"), None, sm["extras"]["expected_move"]["daily_points"])
+
+
 @NEEDS_NP
-class Solver(unittest.TestCase):
+class Volatility(unittest.TestCase):
+    """bands-v3: one price per quoted strike, and every other volatility from those as the engine has it."""
+    @classmethod
+    def setUpClass(cls):
+        cls.snap, cls.cfg, cls.res, cls.sm = calc(n_strikes=60, forward=True, etf=True)
+        cls.P = B.Prep(cls.res, cls.snap, cls.cfg, cls.sm)
+        cls.D = drawing(cls.P, cls.sm)
+
     def test_matches_the_engines_solver(self):
-        snap, cfg, res, sm = calc(n_strikes=60, forward=True)
-        P = B.Prep(res, snap, cfg, sm)
-        D = B.Draws(P, None, None, None, sm["extras"]["expected_move"]["daily_points"])
+        D = self.D
         u = np.random.Generator(np.random.PCG64(3)).uniform(D.qB, D.qA)
         v, ok = B.solve_iv(u, D.qF, D.qK, D.qT, D.qD, D.qC, D.qV)
-        n = 0
-        for i in range(len(u)):
-            ref, _why = parity.implied_vol(float(u[i]), float(D.qF[i]), float(D.qK[i]), float(D.qT[i]), float(D.qD[i]),
-                                           bool(D.qC[i]))
-            if ok[i]:
-                self.assertIsNotNone(ref, i)              # never answers where the engine refuses
-                self.assertLess(abs(v[i] - ref), 1e-8)
-                n += 1
-        self.assertGreater(n, len(u) * 0.8)
+        self.assertGreater(ok.mean(), 0.99)
+        for i in np.nonzero(ok)[0]:
+            ref = strike_vol.solve(float(u[i]), float(D.qF[i]), float(D.qK[i]), float(D.qT[i]), float(D.qD[i]), bool(D.qC[i]))
+            self.assertIsNotNone(ref, i)
+            self.assertLess(abs(v[i] - ref), 1e-8)
+
+    def test_one_price_per_quoted_strike_by_expiration_root_and_strike(self):
+        want = [(e, r, q[0]) for (r, e), s in sorted(self.res.smiles.items(), key=lambda x: (x[0][1], x[0][0])) for q in s.quotes]
+        self.assertEqual(want, sorted(want))
+        self.assertEqual([k for _, _, k in want], self.D.qK.tolist())
+        iv = self.D.info["iv"]
+        self.assertEqual(iv["quoted"], len(want))
+        self.assertEqual(iv["etf_quoted"], sum(r == "SPY" for _, r, _ in want))
+        self.assertTrue(0 < iv["etf_quoted"] < iv["quoted"])
+        self.assertTrue((self.D.qC == (self.D.qK >= self.D.qF)).all())              # the out-of-the-money option
+
+    def test_the_points_own_volatilities_give_the_point_back(self):
+        """Quoted, between and beyond: the engine's volatility of every contract, from the quoted strikes' alone."""
+        self.assertLess(float(np.abs(self.D.by_strike(self.D.qV) - self.P.vol).max()), 1e-13)
+        kinds = {self.res.rows[i].iv_source for i in self.P.pr}
+        self.assertTrue({"quote", "beyond"} <= kinds, kinds)
+
+    def test_a_drawn_strike_moves_its_call_its_put_and_the_strikes_that_follow_it(self):
+        P, D, k = self.P, self.D, strike_vol
+        v = D.qV.copy()
+        s = next(s for (r, e), s in sorted(self.res.smiles.items(), key=lambda x: (x[0][1], x[0][0])) if r != "SPY" and s.caps)
+        key = next(x for x, y in self.res.smiles.items() if y is s)
+        at = np.nonzero((D.qF == s.forward) & (D.qK == s.quotes[-1][0]))[0][0]
+        v[at] += 0.03                                                     # the last quoted strike of this expiration
+        vol = D.by_strike(v)
+        ks = [q[0] for q in s.quotes]
+        vs = [q[5] for q in s.quotes[:-1]] + [s.quotes[-1][5] + 0.03]
+        seen = set()
+        for j, i in enumerate(P.pr):
+            c = P.rows[i].contract
+            if (c.root, c.expiration) != key:
+                self.assertAlmostEqual(vol[j], P.vol[j], places=13)
+                continue
+            strike = c.strike if c.own_strike is None else c.own_strike
+            if strike in ks:
+                want = vs[ks.index(strike)]
+            else:
+                want = sum(w * vs[n] for n, w in k.weights(ks, strike))
+                if not ks[0] < strike < ks[-1]:
+                    want = k.past_end(want, vs[0] if strike < ks[0] else vs[-1], s.caps.get(strike))
+            self.assertAlmostEqual(vol[j], want, places=12)
+            seen.add((strike == ks[-1], strike > ks[-1]))
+        self.assertIn((True, False), seen)
+
+    def test_an_expiration_read_off_its_sister_has_her_draws(self):
+        """Before the open NDX's nearest expirations take QQQ's volatilities (strike_vol.lent): one market, one draw, never two."""
+        smiles = self.res.smiles
+        key, hers = next((k, ("SPY", k[1])) for k in sorted(smiles, key=lambda x: x[1]) if k[0] != "SPY" and ("SPY", k[1]) in smiles)
+        own, mine = smiles[key], [r for r in self.res.rows if (r.contract.root, r.contract.expiration) == key]
+        lent = strike_vol.lent(own, {r.contract.strike for r in mine}, hers, smiles[hers], own.forward, own.made_at)
+        rows = [dataclasses.replace(r, iv=lent.vols[r.contract.strike][0]) if r in mine else r for r in self.res.rows]
+        P = B.Prep(dataclasses.replace(self.res, smiles={**smiles, key: lent}, rows=rows), self.snap, self.cfg, self.sm)
+        D, was = drawing(P, self.sm), self.D.info["iv"]
+        self.assertEqual((D.info["iv"]["quoted"], D.info["iv"]["etf_quoted"]), (was["quoted"] - len(own.quotes), was["etf_quoted"]))
+        self.assertLess(float(np.abs(D.by_strike(D.qV) - P.vol).max()), 1e-13)
+        v, n = D.qV.copy(), len(lent.quotes) // 2
+        at = np.nonzero((D.qF == smiles[hers].forward) & (D.qK == smiles[hers].quotes[n][0]))[0][0]
+        v[at] += 0.03
+        vol, ks = D.by_strike(v), [q[0] for q in lent.quotes]
+        moved = set()
+        for j, i in enumerate(P.pr):
+            c = P.rows[i].contract
+            if (c.root, c.expiration) != key:
+                if (c.root, c.expiration) != hers:
+                    self.assertAlmostEqual(vol[j], P.vol[j], places=13)
+                continue
+            w = sum(w for m, w in strike_vol.weights(ks, c.strike) if m == n)
+            self.assertAlmostEqual(vol[j] - P.vol[j], 0.03 * w, places=9)
+            moved.add(w > 0)
+        self.assertEqual(moved, {True, False})
+
+    def test_past_an_end_the_ask_the_floor_and_the_most_there_is(self):
+        self.assertEqual(strike_vol.past_end(0.40, 0.20, 0.30), 0.30)     # its own ask allows no more
+        self.assertEqual(strike_vol.past_end(0.40, 0.20, None), 0.40)
+        self.assertEqual(strike_vol.past_end(0.05, 0.20, 0.30), 0.10)     # half of the end's
+        self.assertEqual(strike_vol.past_end(9.0, 0.20, None), 5.0)
+
+    def test_an_expiration_without_a_quote_is_held_and_counted(self):
+        first = min(e for _, e in self.res.smiles)
+        bare = {k: (strike_vol.Smile(s.forward, s.df, s.t, s.made_at, s.made_on) if k[1] == first else s) for k, s in self.res.smiles.items()}
+        P = B.Prep(dataclasses.replace(self.res, smiles=bare), self.snap, self.cfg, self.sm)
+        D = drawing(P, self.sm)
+        gone = np.array([P.rows[i].contract.expiration == first for i in P.pr])
+        self.assertEqual(D.info["iv"]["held"], int(gone.sum()))
+        self.assertTrue((D.held == gone).all())
+        ae = np.abs(P.e0[P.pr])
+        self.assertAlmostEqual(D.info["iv"]["held_share"], ae[gone].sum() / ae.sum(), places=12)
+        self.assertEqual(D.info["iv"]["held_share_nearest"], 1.0)
+        vol = D.draw(np.random.default_rng(1), {"iv"})[2]
+        self.assertTrue((vol[gone] == P.vol[gone]).all())
+        self.assertGreater(float(np.abs(vol - P.vol)[~gone].max()), 1e-4)
+        self.assertEqual(self.D.info["iv"]["held"], 0)
 
 
 @NEEDS_NP
@@ -201,19 +308,47 @@ class OiHistory(unittest.TestCase):
             f = occ_file(Path(td), "occ_SPX-a.txt.gz", date(2026, 12, 15), 5, et(2026, 12, 15, 22))
             self.assertEqual(B.publication_session(f, f.stat()), date(2026, 12, 15))
 
-    def test_one_day_moves_a_bucket_together(self):
+    def test_each_contracts_own_change_and_its_share(self):
+        d, late = date(2026, 12, 10), date(2026, 12, 17)
+        a = {("SPXW", d, 5805.0, True): 50.0, ("SPXW", d, 5800.0, True): 100.0, ("SPX", d, 5800.0, True): 50.0, ("SPXW", late, 5800.0, True): 7.0}
+        b = {("SPXW", d, 5800.0, True): 300.0, ("SPXW", d, 5805.0, True): 60.0, ("SPX", d, 5800.0, True): 5.0,
+             ("SPXW", d, 5810.0, True): 999.0, ("SPXW", d - timedelta(days=1), 5800.0, True): 3.0}
+        ch = B.pair_changes(a, b, d, 5800.0, 58.0)
+        ratio, share = ch[B.oi_key(True, 5800.0, 5800.0, 58.0, 0)]
+        self.assertEqual(ratio.tolist(), [0.1, 3.0, 1.2])                  # by product, expiry and strike
+        self.assertEqual(share.tolist(), [0.25, 0.75, 1.0])                # of the open interest on the first day
+        self.assertEqual(len(ch), 1)                                       # only contracts with open interest on both days
+
+    def test_a_bucket_keeps_its_total_and_each_contract_changes_as_a_real_one(self):
         snap, cfg, res, sm = calc(n_strikes=60)
         sig = sm["extras"]["expected_move"]["daily_points"]
         P = B.Prep(res, snap, cfg, sm)
-        keys = [B.oi_key(r.contract.option_type == OptionType.CALL, r.contract.strike, P.s, sig, r.dte) for r in P.rows]
-        hist = {"pairs": [{"from": "a", "to": "b", "factors": {k: 1.0 + 0.01 * i for i, k in enumerate(sorted(set(keys)))},
-                           "empty": 0}]}
+        keys = np.array([B.oi_key(r.contract.option_type == OptionType.CALL, r.contract.strike, P.s, sig, r.dte) for r in P.rows])
+        known = sorted(set(keys))[:-1]                                     # one bucket without a contract on both days
+        ch = {k: (np.array([0.5, 2.0, 5.0]), np.array([0.3, 0.9, 1.0])) for k in known}
+        hist = {"pairs": [{"from": "a", "to": "b", "factors": {k: 1.0 + 0.01 * i for i, k in enumerate(known)}, "changes": ch, "empty": 1}]}
         D = B.Draws(P, hist, None, None, sig)
-        f = D.oi_f[0]
-        by: dict = {}
-        for k, x in zip(keys, f):
-            by.setdefault(k, set()).add(x)
-        self.assertTrue(all(len(v) == 1 for v in by.values()))
+        f = D.draw(np.random.default_rng(3), {"oi"})[0]
+        for i, k in enumerate(known):
+            m = keys == k
+            self.assertAlmostEqual((f[m] * P.oi0[m]).sum() / P.oi0[m].sum(), 1.0 + 0.01 * i, places=12)     # the bucket's own factor
+            r = f[m] / f[m].min()
+            self.assertTrue(all(min(abs(x - y) for y in (1, 2.5, 4, 10)) < 1e-9 for x in r), r)             # and only real changes in it
+        self.assertTrue((f[~np.isin(keys, known)] == 1.0).all())
+        many = np.array([D.draw(np.random.default_rng(s), {"oi"})[0] for s in range(200)])
+        big = many[:, keys == max(known, key=lambda k: (keys == k).sum())]
+        x = big / big.min(axis=1, keepdims=True)
+        x = x[x.max(axis=1) == 10]                                         # where all three were drawn
+        self.assertAlmostEqual(float((x == 1).mean()), 0.3, delta=0.05)    # as often as their share of the open interest
+
+    def test_the_first_contract_whose_share_is_above_the_number(self):
+        D = B.Draws.__new__(B.Draws)
+        D.P, D.oi_b, D.oi_ix, D.oi_sum = mock.Mock(oi0=np.ones(4)), np.array(["a", "b"]), np.array([0, 0, 1, 1]), np.array([2.0, 2.0])
+        D.oi_pairs = [D._oi_pair({"factors": {"a": 1.0, "b": 1.0}, "changes": {"a": (np.array([1.0, 3.0]), np.array([0.5, 1.0])),
+                                                                           "b": (np.array([2.0, 6.0]), np.array([0.25, 1.0]))}})]
+        rng = mock.Mock(integers=lambda n: 0, random=lambda n: np.array([0.5, 0.49, 0.25, 1 - 2 ** -53]))
+        r = D._oi_draw(rng)
+        self.assertEqual((r[0] / r[1], r[2] / r[3]), (3.0, 1.0))           # 0.5 is past the first one's share; the last stays in its bucket
 
 
 @NEEDS_NP
@@ -330,87 +465,12 @@ class SavedRatios(unittest.TestCase):
             self.assertEqual(max(B.saved_ratios(snaps, "NQ", "tradier", late)), 47.0)
 
 
-def etf_rows(res, snap, every=3, spread=0.04):
-    """res with every n-th row turned into a converted ETF option (carry None, its own yield) that carries the quote
-    its IV solves at the mid, in ETF terms (ratio 10): bid / ask = the BSM price -/+ min(spread, price) / 2."""
-    q, r = 0.013, snap.rate
-    rows = []
-    for i, x in enumerate(res.rows):
-        if i % every == 0 and x.iv:
-            c = x.contract
-            t = max(x.t_years, pricing.MIN_T)
-            s, k = res.spot / 10.0, c.strike / 10.0
-            mid = pricing.bsm_price(s, k, t, r, q, x.iv, c.option_type == OptionType.CALL)
-            half = min(spread / 2, mid / 2)                    # the bid stays above zero and the mid stays the price
-            quote = (mid - half, mid + half, s, k, t, r, q)
-            x = dataclasses.replace(x, carry=None, iv_source="", contract=dataclasses.replace(c, div_yield=q, etf_quote=quote))
-        rows.append(x)
-    return dataclasses.replace(res, rows=rows)
-
-
-@NEEDS_NP
-class EtfQuotes(unittest.TestCase):
-    def test_merge_keeps_the_quote_it_solved(self):
-        snap = make_chain("SPX", dtes=(3,), n_strikes=4)
-        asof = snap.fetched_at
-        c0 = dataclasses.replace(snap.contracts[0], root="SPY", underlying="SPY", strike=580.0, iv=None, bid=2.0, ask=2.2)
-        out = merge_etf([], [c0, dataclasses.replace(c0, bid=0.0), dataclasses.replace(c0, iv=0.2)], 10.0, "SPX", 100.0,
-                        etf_spot=580.0, asof=asof, etf_q=0.013)
-        q = out[0].etf_quote
-        self.assertEqual(q[:4], (2.0, 2.2, 580.0, 580.0))
-        self.assertAlmostEqual(q[4], (c0.expiration - asof).total_seconds() / (365.0 * 86400), places=15)
-        self.assertEqual(q[6], 0.013)
-        self.assertAlmostEqual(pricing.implied_vol(2.1, 580.0, 580.0, q[4], q[5], 0.013, c0.option_type == OptionType.CALL,
-                                                   pricing.QUOTE_TOL, pricing.QUOTE_MAX_VOL_ERR), out[0].iv, places=12)
-        self.assertIsNone(out[1].etf_quote)                     # a 0.00 bid is no market: the IV is not drawn
-        self.assertIsNone(out[2].etf_quote)                     # the vendor's IV: nothing was solved
-
-    def test_etf_quotes_are_drawn_and_solve_as_the_engine(self):
-        snap, cfg, res, sm = calc(n_strikes=60, forward=True)
-        res2 = etf_rows(res, snap)
-        P = B.Prep(res2, snap, cfg, sm)
-        D = B.Draws(P, None, None, None, sm["extras"]["expected_move"]["daily_points"])
-        n_etf = sum(1 for r in res2.rows if r.contract.etf_quote and r.iv)
-        self.assertEqual(D.info["iv"]["etf_quoted"], n_etf)
-        etf = np.array([P.rows[P.pr[j]].contract.etf_quote is not None for j in D.q_idx])
-        u = np.random.Generator(np.random.PCG64(5)).uniform(D.qB, D.qA)
-        v, ok = B.solve_iv(u, D.qF, D.qK, D.qT, D.qD, D.qC, D.qV)
-        n = 0
-        for i in np.nonzero(etf & ok)[0]:
-            bid, ask, s, k, t, r, q = P.rows[P.pr[D.q_idx[i]]].contract.etf_quote
-            ref = pricing.implied_vol(float(u[i]), s, k, max(t, pricing.MIN_T), r, q, bool(D.qC[i]), pricing.QUOTE_TOL,
-                                      pricing.QUOTE_MAX_VOL_ERR)
-            self.assertIsNotNone(ref, i)
-            self.assertLess(abs(v[i] - ref), 1e-8)
-            n += 1
-        self.assertGreater(n, 0.5 * etf.sum())
-        # the mid gives back the point IV: drawing the quote does not move the band's centre
-        mid = 0.5 * (D.qB + D.qA)
-        v0, ok0 = B.solve_iv(mid, D.qF, D.qK, D.qT, D.qD, D.qC, D.qV)
-        self.assertLess(float(np.max(np.abs(v0 - D.qV)[etf & ok0])), 1e-7)
-
-    def test_held_share_counts_what_is_not_drawn(self):
-        snap, cfg, res, sm = calc(n_strikes=60, forward=True)
-        sig = sm["extras"]["expected_move"]["daily_points"]
-        with_q = B.Draws(B.Prep(etf_rows(res, snap), snap, cfg, sm), None, None, None, sig).info["iv"]
-        res_no = etf_rows(res, snap)
-        res_no = dataclasses.replace(res_no, rows=[dataclasses.replace(r, contract=dataclasses.replace(r.contract, etf_quote=None))
-                                                   for r in res_no.rows])
-        P = B.Prep(res_no, snap, cfg, sm)
-        no_q = B.Draws(P, None, None, None, sig).info["iv"]
-        self.assertLess(with_q["held_share"], no_q["held_share"])
-        etf = np.array([P.rows[i].contract.div_yield is not None for i in P.pr])
-        ae = np.abs(P.e0[P.pr])
-        self.assertGreaterEqual(no_q["held_share"], ae[etf].sum() / ae.sum() - 1e-12)   # every ETF IV held without quotes
-        self.assertIsNotNone(no_q["held_share_nearest"])
-
-
 @NEEDS_NP
 class Row(unittest.TestCase):
     def test_a_row_says_its_version_roll_week_and_inputs_time(self):
         snap, cfg, res, sm = calc(n_strikes=40, forward=True)
         out = B.compute(res, snap, cfg, sm, "ES", n_draws=6, n_group=2, inputs_by=res.asof + timedelta(seconds=95))
-        self.assertEqual(out["version"], "bands-v2")
+        self.assertEqual(out["version"], "bands-v3")
         self.assertEqual(out["inputs_by"], (res.asof + timedelta(seconds=95)).isoformat())
         self.assertEqual(out["roll_week"], B.marketcal.roll_week(res.asof.astimezone(NY).date()))
         self.assertEqual(out["numpy"], np.__version__)
@@ -460,9 +520,9 @@ class LogAndStudies(unittest.TestCase):
         import band_studies
         with tempfile.TemporaryDirectory() as td:
             r = B.Runner(Path(td))
-            v2 = {"status": "ok", "version": "bands-v2"}
-            pre = dict(v2, asof="2026-12-14T14:20:00+00:00", inputs_by="2026-12-14T14:22:00+00:00")   # 9:20 AM ET, a Monday
-            late = dict(v2, asof="2026-12-14T15:00:00+00:00", inputs_by="2026-12-14T15:01:00+00:00")  # after the open
+            v3 = {"status": "ok", "version": "bands-v3"}
+            pre = dict(v3, asof="2026-12-14T14:20:00+00:00", inputs_by="2026-12-14T14:22:00+00:00")   # 9:20 AM ET, a Monday
+            late = dict(v3, asof="2026-12-14T15:00:00+00:00", inputs_by="2026-12-14T15:01:00+00:00")  # after the open
             r.append_log("ES", "tradier", pre)
             r.append_log("ES", "tradier", late)
             r.append_log("ES", "tradier", {"status": "unavailable", "asof": pre["asof"]})   # never logged
@@ -470,20 +530,21 @@ class LogAndStudies(unittest.TestCase):
             self.assertEqual(len(lines), 2)
             self.assertEqual(band_studies.band_sessions(Path(td)), {("ES", "tradier"): ["2026-12-14"]})
             r.append_log("NQ", "tradier", late)                                 # only after the open: not a session
-            r.append_log("NQ", "tradier", dict(pre, version="bands-v1"))        # a v1 row belongs to band_width v1
+            r.append_log("NQ", "tradier", dict(pre, version="bands-v1"))        # a v1 or v2 row belongs to its own study
+            r.append_log("NQ", "tradier", dict(pre, version="bands-v2"))
             r.append_log("NQ", "tradier", dict(pre, inputs_by="2026-12-14T14:31:00+00:00"))   # started 9:20, done 9:31
             self.assertNotIn(("NQ", "tradier"), band_studies.band_sessions(Path(td)))
 
     def test_definitions_fix_their_rules_before_any_result(self):
         root = Path(__file__).resolve().parents[1] / "studies"
-        bw = json.loads((root / "band_width" / "v2.json").read_text(encoding="utf-8"))
-        v1 = json.loads((root / "band_width" / "v1.json").read_text(encoding="utf-8"))
+        v1, v2, bw = (json.loads((root / "band_width" / f"v{n}.json").read_text(encoding="utf-8")) for n in (1, 2, 3))
         pf = json.loads((root / "pin_forecast" / "v1.json").read_text(encoding="utf-8"))
         self.assertEqual((bw["statistics"]["min_n"], pf["statistics"]["min_n"]), (40, 40))
         self.assertIn("never from the sample", bw["groups"]["cut_points"])
-        self.assertEqual(bw["groups"]["cut_points"].split(" (as v1)")[0] + bw["groups"]["cut_points"].split(" (as v1)")[1],
-                         v1["groups"]["cut_points"])                   # v2 changes the rows and the pick, not the groups
-        self.assertIn("bands-v2", bw["inputs"]["bands"])
+        self.assertEqual(v2["groups"]["cut_points"].replace(" (as v1)", ""), v1["groups"]["cut_points"])    # v2 changed the rows and the pick
+        self.assertIn("bands-v2", v2["inputs"]["bands"])
+        self.assertIn("bands-v3", bw["inputs"]["bands"])               # v3 the rows and the groups, not how a touch is graded
+        self.assertEqual({k for k in bw["inputs"] if bw["inputs"][k] != v2["inputs"][k]}, {"bands", "rules"})
         self.assertIn("inputs_by", bw["inputs"]["bands"])
         self.assertIn("roll_week", bw["robustness"][0])
         self.assertEqual(set(pf["baselines"]), {"price_at_10", "most_oi", "round_strike"})

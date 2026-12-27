@@ -250,7 +250,7 @@ class OccProvider:
         """The usable series as contracts. `listed`, when given, collects every listed strike in range, open
         interest or not: an ETF strike groups with the nearest listed index strike (docs/DATA_PROVIDERS.md)."""
         roots = STANDARD_ROOTS.get(sym)
-        today = now.astimezone(marketcal.NY).date()
+        today, last = now.astimezone(marketcal.NY).date(), marketcal.basket_end(now, max_dte)
         out = []
         text = self._get(OCC_URL.format(sym=sym), f"occ_{sym}")
         # a whole answer starts with OCC's title and ends with a line break: a cut-off download (feed fuzz E1, 2026-11-28)
@@ -261,7 +261,7 @@ class OccProvider:
             if roots and prod not in roots:
                 continue
             dte = (ed - today).days
-            if dte < 0 or dte > max_dte:
+            if dte < 0 or ed > last:
                 continue
             exp = marketcal.option_expiry_time(ed, prod)
             if exp <= now:

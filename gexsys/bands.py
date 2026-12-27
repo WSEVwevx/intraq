@@ -4,25 +4,28 @@ One pass = N_DRAWS draws of the chain; each draw recomputes zero gamma, the wall
 (C1, C2, P1, P2, Ab1) and its 0DTE flip with the engine's own rules. A level's band is the 10th-90th percentile of its
 draws (numpy's default linear interpolation). What is drawn, and from what data:
 
-* oi    - open interest. One past session pair per draw, a whole session at once: every contract in a bucket
-          (call/put, moneyness ln(K/S) in 0.5 sigma steps, DTE bucket) is scaled by how much the same contracts' open
-          interest changed over that session in the OCC files (pair_factors: the error of using one close's open
-          interest a session later). A bucket with no contract on both days gets factor 1, counted. bands-v2: one
-          OCC publication per session, dated by the earliest expiry it lists; pairs only of consecutive sessions.
-* iv    - implied vol. Tradier, from a quote: a price uniform in [bid, ask], solved on the contract's own Black-76
-          forward and discount (vectorized Newton from the point IV; a solve that does not pin the vol, by the
-          engine's own rule QUOTE_TOL / vega <= QUOTE_MAX_VOL_ERR, keeps the point IV and is counted). The QQQ / SPY
-          options the same way, on their own quote (bands-v2: OptionContract.etf_quote). Tradier, borrowed: one of
-          the fallbacks the engine's IV order allowed, equal weights. OCC path: per expiry, one residual (Tradier IV -
-          OCC-path IV at the money, same DTE bucket) from the saved residuals.
+* oi    - open interest. One past session pair per draw, a whole session at once. Each contract changes as one real
+          contract of its bucket (call/put, moneyness ln(K/S) in 0.5 sigma steps, DTE bucket) did over that session in the
+          OCC files, drawn in proportion to its open interest; then the bucket is scaled so that its total changes as it did
+          (pair_changes, pair_factors: the error of using one close's open interest a session later). A bucket with no
+          contract on both days stays as it is, counted. One OCC publication per session, dated by the earliest expiry
+          it lists; pairs only of consecutive sessions. Until bands-v3 a whole bucket moved by its one factor, so two strikes
+          of it could never change places, and the bands held the level the next file gave less often than they claim.
+* iv    - implied vol. Tradier: at every strike whose out-of-the-money option gave the engine its volatility (gexsys/
+          strike_vol.py; QQQ and SPY in their own prices), a price uniform in [bid, ask], solved on the expiry's own forward and
+          discount (vectorized Newton from the point IV; one that does not converge keeps the point IV and is counted). The
+          strikes between and past them follow from the drawn ones as in the engine, the call and the put at one strike
+          share it, and an expiry read off its sister's quotes (strike_vol.lent) has her draws. An expiry without such a quote is held. OCC path: per expiry, one residual (Tradier IV - OCC-path IV at the
+          money, same DTE bucket) from the saved residuals.
 * ratio - the ETF -> index ratio, uniform in the range of this calculation's ratio and the ratios of the same chain's
           snapshots saved earlier on its ET date (bands-v2: from the saved snapshots, so a restart keeps it): ETF
           strikes x factor, open interest / factor.
 
-Held fixed: the positioning sign, the rates and the price. Draw order (the verifier regenerates it): the combined
-draws use PCG64(seed); the draws that vary one group alone use PCG64([seed, 1 + GROUPS.index(group)]). Within a draw:
-the day pair, then the ratio, then the quote prices (row order), then the borrowed choices (row order), then the
-per-expiry residuals (expiry order). seed = first 8 bytes of sha256(f"{market}|{asof}"), big-endian.
+Held fixed: the positioning sign, the rates, the forwards and the price. Draw order (the verifier regenerates it): the
+combined draws use PCG64(seed); the draws that vary one group alone use PCG64([seed, 1 + GROUPS.index(group)]). Within a
+draw: the day pair, one uniform per contract for its own change (row order), then the ratio, then the quote prices (by
+expiration, root, strike), then the per-expiry residuals (expiry order). seed = first 8 bytes of
+sha256(f"{market}|{asof}"), big-endian.
 
 Exactness: with every factor 1 and no IV change the profile goes through the engine's arithmetic element for element
 (engine.profile_term, the same chunks), so the draw equals the point estimate bit for bit (tests/test_bands.py).
@@ -30,6 +33,7 @@ docs/METHODOLOGY.md 4f.
 """
 from __future__ import annotations
 
+import bisect
 import gzip
 import hashlib
 import json
@@ -47,14 +51,14 @@ try:
 except ImportError:                                    # the bands need numpy; the rest of the app does not
     np = None
 
-from . import engine as eng, marketcal, pricing
+from . import engine as eng, marketcal, pricing, strike_vol
 from .helper import here
 from .levels import RANK0_N, RANK0_WINDOW, ranked_levels
 from .models import OptionType
 
 log = logging.getLogger(__name__)
 
-VERSION = "bands-v2"              # 20 Dec 2026: OCC sessions, saved ETF ratios, QQQ/SPY IVs drawn (docs/METHODOLOGY.md 4f)
+VERSION = "bands-v3"              # 26 Dec 2026: one IV per strike, each contract its own open-interest change (docs/METHODOLOGY.md 4f)
 N_DRAWS = 400
 N_GROUP = 100                     # draws that vary one group alone: its width, for "most"
 GROUPS = ("oi", "iv", "ratio")
@@ -64,7 +68,7 @@ M_STEP, M_CAP = 0.5, 6            # moneyness buckets of 0.5 sigma; beyond 3 sig
 OI_DAYS = 60                      # pairs among the newest OI_DAYS + 1 sessions
 PRICE_KINDS = ("OCCLSE", "TRADIER", "OCC")    # snapshot folders a pair's price and sigma come from, in this order
 CHAIN_FOLDER = {"tradier": "TRADIER", "occ+lse": "OCCLSE", "occ+vix": "OCC"}   # a chain's own snapshot folder
-HELD = "the positioning sign, the rates and the price"
+HELD = "the positioning sign, the rates, the forwards and the price"
 D1_DEAD = 8.0                     # a contract whose d1 stays beyond this on the whole grid keeps its gamma terms
 INTERVAL_S = 300                  # one pass per market every 5 minutes, in the background (owner, 9 Dec 2026)
 
@@ -119,6 +123,21 @@ def pair_factors(a: dict, b: dict, day: date, s: float, sigma_pts: float) -> tup
     return out, len(seen - set(out))
 
 
+def pair_changes(a: dict, b: dict, day: date, s: float, sigma_pts: float) -> dict:
+    """How much each of those contracts changed on its own: {bucket: (OI on b / OI on a, cumulative share of the bucket's OI
+    on a)}, two arrays in the order of product, expiry and strike. A bucket's shares end at 1."""
+    by: dict[str, list] = {}
+    for key in sorted(k for k in b if a.get(k) and k[1] >= day):
+        by.setdefault(oi_key(key[3], key[2], s, sigma_pts, (key[1] - day).days), []).append((a[key], b[key]))
+    out = {}
+    for bk, xs in by.items():
+        oa, ob = np.array(xs, dtype=float).T
+        share = np.cumsum(oa) / oa.sum()
+        share[-1] = 1.0
+        out[bk] = ob / oa, share
+    return out
+
+
 def _stamp(folder: str, stem: str) -> Optional[datetime]:
     """A saved snapshot's asof from its place: <UTC yyyymmdd>/<HHMMSS_ffffff>.json (gexsys/storage.py)."""
     try:
@@ -171,7 +190,7 @@ def session_price(snaps: Path, market: str, day: date) -> Optional[tuple[float, 
 
 
 _SESSION: dict = {}               # OCC file -> (mtime, size, session): a kept file is never rewritten (providers/occ.py)
-_PAIRS: dict = {}                 # (file a, file b, session b, price, sigma) -> (factors, empty buckets)
+_PAIRS: dict = {}                 # (file a, file b, session b, price, sigma) -> (factors, each contract's change, empty buckets)
 
 
 def _series(f: Path) -> list:
@@ -194,7 +213,7 @@ def publication_session(f: Path, st) -> Optional[date]:
 
 
 def oi_history(occ_raw: Path, snaps: Path, market: str, root: str, asof: datetime) -> dict:
-    """The session pairs for the oi draws (bands-v2). Each OCC file for the index root (occ_cache/raw/<UTC capture
+    """The session pairs for the oi draws. Each OCC file for the index root (occ_cache/raw/<UTC capture
     day>/occ_<root>-*.txt.gz) belongs to the session of its earliest listed expiry; a pass at `asof` uses the files
     written at or before asof (file time) whose session is a trading day before asof's ET date. One file per session:
     the newest (file time, then path; copies of one publication hold the same open interest). Pairs: the newest
@@ -234,10 +253,12 @@ def oi_history(occ_raw: Path, snaps: Path, market: str, root: str, asof: datetim
         fa, fb = best[a][1], best[b][1]
         key = (str(fa), str(fb), b, px)
         if key not in _PAIRS:
-            _PAIRS[key] = pair_factors(day_series(_series(fa)), day_series(_series(fb)), b, *px)
-        f, empty = _PAIRS[key]
+            sa, sb = day_series(_series(fa)), day_series(_series(fb))
+            f, empty = pair_factors(sa, sb, b, *px)
+            _PAIRS[key] = f, pair_changes(sa, sb, b, *px), empty
+        f, each, empty = _PAIRS[key]
         pairs.append({"from": a.isoformat(), "to": b.isoformat(), "files": [f"{x.parent.name}/{x.name}" for x in (fa, fb)],
-                      "factors": f, "empty": empty})
+                      "factors": f, "changes": each, "empty": empty})
     return {"pairs": pairs, "sessions": [s.isoformat() for s in sessions], "gaps": gaps, "no_price": no_price,
             "not_session": not_session}
 
@@ -415,7 +436,7 @@ class Draws:
         rows = P.rows
         self.why: dict[str, Optional[str]] = {}
         self.info: dict[str, dict] = {g: {} for g in GROUPS}
-        # oi: one factor array per day pair
+        # oi: every contract's bucket, and per day pair what its bucket and each contract of it did
         pairs = (oi_hist or {}).get("pairs") or []
         if not sigma_pts or sigma_pts <= 0:
             self.why["oi"] = "no sigma for the moneyness buckets"
@@ -423,7 +444,9 @@ class Draws:
             self.why["oi"] = "no OCC open-interest history on this PC"
         else:
             keys = [oi_key(r.contract.option_type == OptionType.CALL, r.contract.strike, P.s, sigma_pts, r.dte) for r in rows]
-            self.oi_f = np.array([[p["factors"].get(k, 1.0) for k in keys] for p in pairs], dtype=float)
+            self.oi_b, self.oi_ix = np.unique(np.array(keys), return_inverse=True)
+            self.oi_sum = np.bincount(self.oi_ix, weights=P.oi0)
+            self.oi_pairs = [self._oi_pair(p) for p in pairs]
             self.info["oi"] = {"pairs": len(pairs), "from": pairs[0]["from"], "to": pairs[-1]["to"],
                                "empty_buckets": sum(p["empty"] for p in pairs)}
         if oi_hist:
@@ -444,72 +467,57 @@ class Draws:
         for g in GROUPS:
             self.why.setdefault(g, None)
 
+    def _oi_pair(self, p: dict) -> tuple:
+        """One day pair for this calculation's buckets: (each bucket's factor; every contract's share of its bucket's open
+        interest, cumulative, plus the bucket's number; every contract's own change; the last contract of each bucket)."""
+        one = np.ones(1), np.ones(1)                             # no contract on both days: no change
+        each = [p["changes"].get(b, one) for b in self.oi_b]
+        return (np.array([p["factors"].get(b, 1.0) for b in self.oi_b]), np.concatenate([n + s for n, (_, s) in enumerate(each)]),
+                np.concatenate([r for r, _ in each]), np.cumsum([len(r) for r, _ in each]) - 1)
+
+    def _oi_draw(self, rng):
+        """The open interest's factor per row: a day pair, each contract as one of its bucket's changed, the bucket's total as
+        its own did."""
+        total, share, change, last = self.oi_pairs[rng.integers(len(self.oi_pairs))]
+        ix = self.oi_ix
+        r = change[np.minimum(np.searchsorted(share, ix + rng.random(len(ix)), side="right"), last[ix])]
+        return r * (total * self.oi_sum / np.bincount(ix, weights=self.P.oi0 * r))[ix]
+
     def _iv_setup(self, rows, resid):
         P = self.P
-        pos = {int(i): j for j, i in enumerate(P.pr)}            # row index -> place among the priceable
-        self.q_idx, self.b_idx, self.b_alts, self.e_groups = [], [], [], []
+        self.e_groups = []
         if P.fwd.any():
-            fits = {(f["root"], f["expiry"]): f for f in (P.res.forward or {}).get("fits") or []}
-            qF, qK, qT, qD, qC, qB, qA, qV = [], [], [], [], [], [], [], []
-            by_side: dict = {}
-            for i, r in enumerate(rows):
-                if i in pos and r.carry is not None:
-                    c = r.contract
-                    by_side.setdefault((c.root, c.expiration, c.option_type), []).append((c.strike, r.iv))
-            for v in by_side.values():
-                v.sort()
-            usable = lambda v: v is not None and 0 < v <= eng.MAX_IV
-            n_etf = 0
-            for i, r in enumerate(rows):
-                if i not in pos:
+            smiles = sorted(((k, s) for k, s in P.res.smiles.items() if s.quotes), key=lambda x: (x[0][1], x[0][0]))
+            at, q = {}, []                                       # (root, expiration) -> its first quote's place; every quote
+            for key, s in smiles:
+                if s.lent_by is None:
+                    at[key] = len(q)
+                    q += [(s.forward, k, tq, s.df ** (tq / s.t), call, bid, ask, v) for k, call, bid, ask, tq, v in s.quotes]
+            at.update((key, at[s.lent_by]) for key, s in smiles if s.lent_by)      # its sister's quotes: her draws
+            self.qF, self.qK, self.qT, self.qD, self.qC, self.qB, self.qA, self.qV = (
+                np.array(x) for x in (zip(*q) if q else [[]] * 8))
+            smiles, ks = dict(smiles), {k: [x[0] for x in s.quotes] for k, s in smiles}
+            # each contract's volatility from the quoted strikes': (contract, quote, weight), and past an end its limits
+            row, col, w, far, end, cap, held = [], [], [], [], [], [], np.ones(len(P.pr), bool)
+            for j, i in enumerate(P.pr):
+                c = rows[i].contract
+                key = (c.root, c.expiration)
+                if key not in at:
                     continue
-                if r.carry is None:
-                    # a QQQ / SPY option whose IV merge_etf solved from its own mid: that quote, in the ETF's terms
-                    # (BSM on the ETF price = Black-76 on F = S e^((r-q)T), DF = e^(-rT))
-                    eq = r.contract.etf_quote if r.contract.div_yield is not None else None
-                    if eq is not None:
-                        bid, ask, spot, k, t, rate, q = eq
-                        if ask >= bid > 0 and spot > 0 and k > 0 and t > 0 and usable(r.iv):
-                            tt = max(t, pricing.MIN_T)
-                            self.q_idx.append(pos[i]); n_etf += 1
-                            qF.append(spot * math.exp((rate - q) * tt)); qK.append(k); qT.append(tt)
-                            qD.append(math.exp(-rate * tt)); qC.append(r.contract.option_type == OptionType.CALL)
-                            qB.append(bid); qA.append(ask); qV.append(r.iv)
-                    continue
-                c, src = r.contract, r.iv_source
-                if src == "quote":
-                    fit = fits.get((c.root, c.expiration.isoformat()))
-                    t = r.t_years
-                    tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / eng.YEAR_SECONDS
-                    tq = tq if tq > 0 else t
-                    if fit and c.bid is not None and c.ask is not None and c.ask >= c.bid and t > 0:
-                        self.q_idx.append(pos[i])
-                        qF.append(fit["forward"]); qK.append(c.strike); qT.append(max(tq, pricing.MIN_T))
-                        qD.append(fit["df"] ** (tq / t)); qC.append(c.option_type == OptionType.CALL)
-                        qB.append(c.bid); qA.append(c.ask); qV.append(r.iv)
-                    continue
-                # borrowed: the IV order's other answers for this contract (docs/METHODOLOGY.md, "IV order")
-                side = by_side.get((c.root, c.expiration, c.option_type)) or []
-                ks = [k for k, _ in side]
-                j = ks.index(c.strike) if c.strike in ks else None
-                nb = [side[x][1] for x in ((j - 1, j + 1) if j is not None else ()) if 0 <= x < len(side)]
-                vendor = c.vendor_iv if c.vendor_iv is not None else c.iv
-                alts = {"parity twin": [r.iv] + ([vendor] if usable(vendor) else []),
-                        "vendor": [r.iv] + nb, "nearest strike": nb or [r.iv]}.get(src, [r.iv])
-                alts = sorted({float(a) for a in alts if usable(a)})
-                if len(alts) > 1:
-                    self.b_idx.append(pos[i]); self.b_alts.append(alts)
-            if self.q_idx:
-                self.qF, self.qK, self.qT, self.qD = (np.array(x, dtype=float) for x in (qF, qK, qT, qD))
-                self.qC, self.qB, self.qA, self.qV = np.array(qC), np.array(qB, float), np.array(qA, float), np.array(qV, float)
-            self.q_idx, self.b_idx = np.array(self.q_idx, int), np.array(self.b_idx, int)
-            self.b_n = np.array([len(a) for a in self.b_alts], int)
-            self.info["iv"] = {"kind": "Tradier quotes (bid/ask; QQQ / SPY on their own) and the IV order's fallbacks",
-                               "quoted": int(len(self.q_idx)), "etf_quoted": n_etf, "borrowed": int(len(self.b_idx)),
-                               "held": int(len(P.pr) - len(self.q_idx) - len(self.b_idx)),
-                               **self._held_share(np.concatenate([self.q_idx, self.b_idx]))}
-            if not len(self.q_idx) and not len(self.b_idx):
-                self.why["iv"] = "no quotes or fallbacks to draw from"
+                k, s, n0 = c.strike if c.own_strike is None else c.own_strike, smiles[key], at[key]
+                src, held[j] = s.vols[k][1], False
+                x = [(bisect.bisect_left(ks[key], k), 1.0)] if src == "quote" else strike_vol.weights(ks[key], k)
+                row += [j] * len(x); col += [n0 + a for a, _ in x]; w += [b for _, b in x]
+                if src == "beyond":
+                    far.append(j); end.append(n0 + x[0][0]); cap.append(s.caps.get(k, math.inf))
+            self.row, self.col, self.w = np.array(row, int), np.array(col, int), np.array(w, float)
+            self.far, self.end, self.cap, self.held = np.array(far, int), np.array(end, int), np.array(cap, float), held
+            self.info["iv"] = {"kind": "Tradier: a price in the bid and ask of each strike's out-of-the-money option; the strikes "
+                                       "between and past them follow", "quoted": len(q),
+                               "etf_quoted": sum(len(s.quotes) for k, s in smiles.items() if k in (P.snap.etf_smiles or {}) and not s.lent_by),
+                               "held": int(held.sum()), **self._held_share(np.nonzero(~held)[0])}
+            if not q:
+                self.why["iv"] = "no quotes to draw from"
             return
         # the OCC path: one residual per expiry from the Tradier comparison
         days = (resid or {}).get("days") or {}
@@ -546,24 +554,25 @@ class Draws:
     def draw(self, rng, groups) -> tuple:
         """(OI factor per row or None, ratio factor or None, IV per priceable contract or None, IVs refused)."""
         P = self.P
-        f = self.oi_f[rng.integers(len(self.oi_f))] if "oi" in groups and self.on("oi") else None
+        f = self._oi_draw(rng) if "oi" in groups and self.on("oi") else None
         kf = rng.uniform(self.rlo, self.rhi) / self.r0 if "ratio" in groups and self.on("ratio") else None
         vol, refused = None, 0
         if "iv" in groups and self.on("iv"):
             vol = P.vol.copy()
             if P.fwd.any():
-                if len(self.q_idx):
-                    u = rng.uniform(self.qB, self.qA)
-                    v, ok = solve_iv(u, self.qF, self.qK, self.qT, self.qD, self.qC, self.qV)
-                    vol[self.q_idx] = np.where(ok, v, self.qV)
-                    refused = int((~ok).sum())
-                if len(self.b_idx):
-                    pick = rng.integers(0, self.b_n)
-                    vol[self.b_idx] = [a[p] for a, p in zip(self.b_alts, pick)]
+                v, ok = solve_iv(rng.uniform(self.qB, self.qA), self.qF, self.qK, self.qT, self.qD, self.qC, self.qV)
+                refused = int((~ok).sum())
+                vol = np.where(self.held, vol, self.by_strike(np.where(ok, v, self.qV)))
             else:
                 for cols, pool in self.e_groups:
                     vol[cols] = np.maximum(vol[cols] + pool[rng.integers(len(pool))], pricing.MIN_VOL)
         return f, kf, vol, refused
+
+    def by_strike(self, v):
+        """Every contract's volatility from the quoted strikes' (strike_vol.weights and past_end, all at once)."""
+        vol = np.bincount(self.row, weights=self.w * v[self.col], minlength=len(self.held))
+        vol[self.far] = np.minimum(np.maximum(np.minimum(vol[self.far], self.cap), strike_vol.FLOOR * v[self.end]), strike_vol.MAX_VOL)
+        return vol
 
 
 _ERFC = None
@@ -585,9 +594,8 @@ def black76(f, k, t, df, vol, is_call):
 
 
 def solve_iv(u, f, k, t, df, is_call, v0, iters: int = 8):
-    """Vectorized Black-76 IV for prices u: Newton from v0 (the point IV, which solves the mid). ok is False where
-    the price does not pin the vol (the engine's rule: QUOTE_TOL / vega > QUOTE_MAX_VOL_ERR) or the solve did not
-    converge (to 1e-9 x the price); those keep v0. Put prices by parity, exact on (F, DF)."""
+    """Vectorized Black-76 IV for prices u: Newton from v0 (the point IV, which solves the mid). ok is False where the solve
+    did not converge (to 1e-9 x the price); those keep v0. Put prices by parity, exact on (F, DF)."""
     v = v0.copy()
     with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
         return _newton(u, f, k, t, df, is_call, v, iters)
@@ -601,9 +609,7 @@ def _newton(u, f, k, t, df, is_call, v, iters):
         v = np.clip(v - step, pricing.MIN_VOL, eng.MAX_IV)
     p, d1 = black76(f, k, t, df, v, is_call)
     vega = df * f * np.exp(-0.5 * d1 * d1) / pricing.SQRT_2PI * np.sqrt(t)
-    ok = (np.abs(p - u) <= 1e-9 * np.maximum(u, 1.0)) & (vega > 0)
-    ok &= pricing.QUOTE_TOL / np.where(vega > 0, vega, 1e-300) <= pricing.QUOTE_MAX_VOL_ERR
-    return v, ok
+    return v, (np.abs(p - u) <= 1e-9 * np.maximum(u, 1.0)) & (vega > 0)
 
 
 def run_draw(P: Prep, f, kf, vol) -> dict:
@@ -742,7 +748,7 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
         if k in ("ZG", "flip"):
             out_lv[k]["no_crossing"] = sum(x is None for x in allv[k]) / n_draws
     if "iv" in groups and groups["iv"]["on"]:
-        groups["iv"]["refused_share"] = refused / max(1, n_draws * max(1, len(getattr(D, "q_idx", []))))
+        groups["iv"]["refused_share"] = refused / max(1, n_draws * groups["iv"].get("quoted", 0))
     return {**base, "status": "ok", "ref_price": P.s, "draws": n_draws, "draws_per_group": n_group, "seed": seed,
             "groups": groups, "levels": out_lv, "seconds": round(time.perf_counter() - t0, 2)}
 
@@ -846,7 +852,8 @@ class Runner:
         write_text(p, json.dumps({"version": VERSION, "days": days}))
 
     def log_path(self, market: str, chain: str, day: date) -> Path:
-        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v2.json; v1 for bands-v1 rows). This PC only."""
+        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v3.json; v1 and v2 for the rows of bands-v1
+        and bands-v2). This PC only."""
         return self.root / "bands" / f"{market}-{chain.replace('+', '')}" / f"{day:%Y%m%d}.jsonl"
 
     def append_log(self, market: str, chain: str, out: dict) -> None:

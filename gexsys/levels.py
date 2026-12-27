@@ -129,10 +129,10 @@ def ranked_levels(bs: dict, spot: float, window: float = RANK_WINDOW, n: Optiona
     """The strongest strikes near price, for the chart's level tags (C1.., P1.., Ab1..).
 
     call: most positive net GEX first; put: most negative net GEX first; abs: most total gamma (calls and
-    puts, sign ignored) first. Banded: strongest first, and a strike within one band width (40 points on
-    NDX, 10 on SPX) of a level already taken adds its gamma to that level instead of taking a rank, so
-    levels sit at real strikes at least a band apart. share = the level's |net| (or total) over the sum
-    across all strikes."""
+    puts, sign ignored) first. Banded: strongest first, and a strike within one band width (ladder.band_width:
+    40 points on NDX, 25 when it is below about 26,370; 10 on SPX) of a level already taken adds its gamma to
+    that level instead of taking a rank, so levels sit at real strikes at least a band apart. share = the
+    level's |net| (or total) over the sum across all strikes."""
     n = n or RANK_N
     near = {k: v for k, v in bs.items() if spot and abs(k - spot) <= window * spot}
     tot_net = sum(abs(v["net"]) for v in bs.values()) or 1.0

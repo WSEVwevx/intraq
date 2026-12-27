@@ -35,7 +35,7 @@ import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 
-from . import marketcal
+from . import marketcal, parity
 from .mapping import FUTURES, SOURCES
 from .models import SourceKind
 
@@ -96,8 +96,7 @@ def settle_carry(source_key: str, a: date, b: date) -> float:
     """What the futures / index ratio is multiplied by from session a to a later session b: a stock is paid for on its
     settlement day (T+1), so the interest runs between the two settlement days; dividends between the two sessions."""
     r = float(os.environ.get("GEX_RISK_FREE_RATE", "0.04"))
-    paid = (marketcal.settlement_date(b) - marketcal.settlement_date(a)).days
-    return math.exp(-(r * paid - DEFAULT_DIV_YIELD.get(source_key, 0.0) * (b - a).days) / 365.0)
+    return parity.settle_carry(r, DEFAULT_DIV_YIELD.get(source_key, 0.0), a, b)
 
 
 def _yahoo_1m(sym: str, asof: datetime) -> dict:

@@ -8,7 +8,7 @@ Metrics are computed over stored summaries in time order:
 Sensitivity analysis re-runs one chain under every positioning model.
 
 Strategy evaluation is deliberately out of scope here: it needs a pre-registered
-methodology, transaction costs, slippage and out-of-sample data (docs/METHODOLOGY.md §9).
+methodology, transaction costs, slippage and out-of-sample data (docs/METHODOLOGY.md §12).
 """
 from __future__ import annotations
 

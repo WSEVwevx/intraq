@@ -154,9 +154,9 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Delta also changes when implied volatility moves (vanna) and as time passes (charm), creating hedging flows without any price move.",
       body: `<ul><li><b>Vanna</b> is the change in delta when <b>implied volatility</b> changes. With the usual positioning (customers long puts, dealers short them), a drop in implied volatility, such as after a Fed decision or CPI, shrinks put deltas and leaves dealers over-hedged; unwinding that hedge means <b>buying</b>. A rise in implied volatility works the other way.</li>
         <li><b>Charm</b> is the change in delta as <b>time passes</b>. Out-of-the-money options lose delta as expiration approaches, so the hedges against them are gradually unwound. The effect is strongest in the last hours of the session and around expirations.</li></ul>
-        <p>The Levels page converts both into futures contracts: <b>Charm flow per day</b> and <b>Vanna: if IV rises 1 pt</b>.</p>`,
+        <p>The Levels page converts both into futures contracts: <b>Charm to the close</b> and <b>Vanna: if IV rises 1 pt</b>.</p>`,
       points: ["Vanna: hedging caused by implied-volatility changes.", "Charm: hedging caused by the passage of time.", "Both can move the market on days when price itself is quiet."],
-      example: `"Charm flow per day: Dealers buy 11,000 NQ" means time decay alone implies dealers buying exposure equivalent to about 11,000 NQ contracts over the session, concentrated into the close.`,
+      example: `"Charm to the close: Dealers buy 2,000 NQ" means that time passing alone, with price and volatility standing still, would have modeled dealers buy about 2,000 NQ contracts by the close.`,
       gex: ["levels", "Charm and vanna are on the Levels stats strip"],
       quiz: {q: "Implied volatility collapses after a Fed decision. Which effect drives the resulting hedging?", choices: ["Charm", "Vanna", "Neither"], answer: 1, why: "Vanna is the change in delta, and therefore in hedging, caused by a change in implied volatility."}}),
     // ---------------------------------------------------------------- 3. gamma exposure

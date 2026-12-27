@@ -5,6 +5,7 @@ import math
 import unittest
 from datetime import timedelta
 
+from gexsys import marketcal
 from gexsys.engine import ConfigError, EngineConfig, classify_regime, compute
 from tests.util import ASOF, chain, contract
 
@@ -23,8 +24,10 @@ class ConfigBounds(unittest.TestCase):
             EngineConfig(max_dte=-0.5).validate()
 
     def test_an_expiry_exactly_max_dte_days_out_is_in_the_basket(self):
-        # engine.py:218: dte <= max_dte (+ 1e-9 for float noise); 45.0 days out is inside a 45-day window
-        cs = [contract(100, "C", gamma=0.01, days=1), contract(100, "C", gamma=0.01, days=45.0)]
+        # engine.select_basket: counted from the session's opening bell, in ET days (this one crosses 1 Nov's clock change)
+        bell = marketcal.rth_open_dt(marketcal.globex_date(ASOF))
+        out = (bell + timedelta(days=45) - ASOF).total_seconds() / 86400
+        cs = [contract(100, "C", gamma=0.01, days=1), contract(100, "C", gamma=0.01, days=out)]
         self.assertEqual(len(run(cs, max_dte=45).basket), 2)
         self.assertEqual(len(run(cs, max_dte=44.9).basket), 1)
 

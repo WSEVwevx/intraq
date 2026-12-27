@@ -4,19 +4,29 @@
 
 For each market: the newest snapshot the app saved in the regular session ({M}-TRADIER, made by Tradier, not the
 fallback), the raw responses of that pass (the /markets/quotes call within 5 s of the snapshot's as-of, and every chain
-call after it and before the next quotes call), and a recount with this file's own code: European BSM, IVs solved from
-each two-sided mid (refused when half a cent cannot pin them to 2 vol points), ORATS' mid_iv without a two-sided quote,
-else the borrowed IV of docs/METHODOLOGY.md ("IV order"). Nothing from gexsys's engine, pricing or parity is imported:
-only marketcal (expiry times, the session) and the raw-store reader.
-A snapshot made on the forward path (it carries "forward": engine forward_math) is recounted by recount_forward:
-put-call parity forwards and discounts per (root, expiry), ETF options on the reference's basis (docs/METHODOLOGY.md 4a).
-Each chain is the pass's own call, else the newest earlier one, as the app prices its far tier from its last batch.
+call after it and before the next quotes call), and a recount with this file's own code, written from docs/METHODOLOGY.md
+alone. Nothing from gexsys's engine, pricing, parity or strike_vol is imported: only marketcal (expiry times, the session)
+and the raw-store reader.
+A snapshot made on the forward path (it carries "forward": engine forward_math) is recounted by recount_forward, on the rule
+of 26 Dec 2026 (sections 4a to 4b): every index and ETF expiry on its own put-call parity forward and the price its quotes
+were made at, one volatility per strike from the out-of-the-money option (its quote, between two quotes, or beyond the last
+one), the ETF's options in index terms. An expiry over 7 days out that the app held from an earlier pass goes with the price
+of the pass that asked for it: each chain is the pass's own call, else the newest earlier one. Of 27 Dec 2026: an expiry of the
+next 7 days with an earlier session's quotes takes its sister's volatilities (4b), the 45 days count from the session's opening
+bell (6), the move left runs to the nearest expiry whose options still trade (8), and the dealers' trades on a 1% fall, on a 1%
+rise and to the close are whole trades from the delta itself (Second-order exposures).
+An older snapshot without "forward" is recounted by recount: European BSM, IVs solved from each two-sided mid (refused when
+half a cent cannot pin them to 2 vol points), ORATS' mid_iv without a two-sided quote, else the borrowed IV.
 
 Tolerances, fixed before any run: reference price exact (0.01), walls exact, net within 0.5%, zero gamma within 0.05%
 of price, one step of the 201-point grid (notes/prompts/verify-all.md, 13 Dec 2026; were 2% and 0.3%, about 79 NQ
-points, from go.md section 3.4), the heatmap's rows and strikes within 0.5% of the largest one (26 Dec 2026). Prints one
-line per check and "ALL MATCH" when every market matches; a market with no
-saved session pass is a SKIP. Exit 1 on a mismatch.
+points, from go.md section 3.4), the heatmap's rows and strikes within 0.5% of the largest one (26 Dec 2026), each forward
+and the price its quotes were made at within 0.01 index points or 0.001 ETF dollars, and the contracts priced from a quote,
+between two and beyond the last one counted exactly (26 Dec 2026); the expirations in the basket and those read off their
+sister exact, the move left within 0.5%, its strike exact and its straddle within 0.01 points, each dealer trade within 0.5%
+of the same trades added up without their signs (their sum can be next to nothing) and the time it runs to exact (27 Dec
+2026). Prints one line per check and "ALL MATCH" when every market matches; a market with no saved session pass is a SKIP.
+Exit 1 on a mismatch.
 """
 from __future__ import annotations
 
@@ -24,13 +34,14 @@ import argparse
 import bisect
 import email.utils
 import ast
+import gzip
 import hashlib
 import json
 import math
 import os
 import statistics
 import sys
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -43,6 +54,7 @@ Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.005, 0.0005
 HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.05    # studies/wall_hold/v2.json
+TOL_FORWARD, TOL_ETF_FORWARD = 0.01, 0.001            # index points, ETF dollars: a forward and the price its quotes were made at
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
@@ -56,15 +68,16 @@ TOL_STRENGTH = 0.01                                  # the regime vote's strengt
 # NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
 # parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change. (24 Dec 2026: the
 # reference price's rules of 23 Dec 10:00 PM UTC, then the night levels' scale; then the morning's QQQ and SPY quotes, ES's price from 6 to 8:15 PM ET
-# and on a monthly expiry morning: 18, 22, 23 and 24 Dec's saved passes match this file on the new code.)
-RULES_SINCE = datetime(2026, 12, 24, 22, 30, 0, tzinfo=timezone.utc)
+# and on a monthly expiry morning: 18, 22, 23 and 24 Dec's saved passes match this file on the new code.) (27 Dec 2026: one volatility
+# per strike, a forward per expiry, an expiry read off its sister before the open, one set of expirations per session.)
+RULES_SINCE = datetime(2026, 12, 27, 14, 30, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
 # RULES_HASH, and tests/test_verify_tradier.py fails when it changes, so a rule change is never left unseen (verify-all
 # 1.4, 13 Dec 2026). On a change: python tools/replay_recount.py (the newest saved session on the new code); if it still
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
-RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
-              "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "24470aca591ab6fbe5d319d466a5c3591b53c4df8173d56a10d6cce26e25ea28"
+RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/strike_vol.py", "gexsys/normalize.py",
+              "gexsys/levels.py", "gexsys/providers/tradier.py", "gexsys/providers/common.py")
+RULES_HASH = "3d02b023fcbd0861c11a718fb322372fffd6e52e6e158ffd45a05b2b8f284973"
 YEAR = 365.0 * 86400.0
 
 
@@ -156,16 +169,23 @@ def _num(x):
         return None
 
 
-def pass_files(folder: Path, asof: datetime):
-    """(quotes file, {(symbol, expiration): chain file}) of the pass whose quotes call is within 5 s of asof. Only
-    answers with HTTP 200 are data: a call of the pass with none (Tradier's gateway answered 504 on 7 Dec 2026) maps to
-    None, and the recount then does what the app does (see failed_legs)."""
+def calls_of(folder: Path) -> list:
+    """[(when, path, parameters, file, answered 200)] of the day's saved calls."""
     heads = []
     for name in sorted(os.listdir(folder)):
         if name.endswith(".gz"):
-            h, _ = tradier_raw.read(folder / name)
+            with gzip.open(folder / name) as f:              # the first line only: a day's answers are up to 3 GB
+                h = json.loads(f.readline())
             heads.append((datetime.fromisoformat(h["fetched_at"]), h["path"], h.get("params") or {}, name,
                           h.get("status", 200) == 200))
+    return heads
+
+
+def pass_files(folder: Path, asof: datetime, heads: list | None = None):
+    """(quotes file, {(symbol, expiration): chain file}) of the pass whose quotes call is within 5 s of asof. Only
+    answers with HTTP 200 are data: a call of the pass with none (Tradier's gateway answered 504 on 7 Dec 2026) maps to
+    None, and the recount then does what the app does (see failed_legs). heads: calls_of(folder), when it was read before."""
+    heads = calls_of(folder) if heads is None else heads
     quotes = [x for x in heads if x[1].endswith("/markets/quotes") and x[4]]
     q0 = min(quotes, key=lambda x: abs((x[0] - asof).total_seconds()), default=None)
     if q0 is None or abs((q0[0] - asof).total_seconds()) > 5:
@@ -359,266 +379,350 @@ def v5(root: str, bid, ask) -> bool:
 
 
 def wmedian(xs, ws):
+    """The value with half the weight on either side; the middle of the two when the weights split exactly between them."""
     pairs, half, acc = sorted(zip(xs, ws)), 0.5 * sum(ws), 0.0
-    for x, w in pairs:
+    for i, (x, w) in enumerate(pairs):
         acc += w
+        if math.isclose(acc, half, rel_tol=1e-12) and i + 1 < len(pairs):
+            return (x + pairs[i + 1][0]) / 2
         if acc >= half:
             return x
 
 
-def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, float, dict]:
-    """{(root, expiry): (F, DF)} from put-call parity, and the short-expiry rate. Expiries 30 days or more out: weighted
-    least squares of C - P = DF (F - K) over strikes within 2% of F (weights 1 / (spread_C^2 + spread_P^2), at
-    least 5 strikes, DF in [0.80, 1.02]), kept when the implied rate is within 1.5 points of r0 (V7) and the residual
-    RMS is at most half the median C - P spread (V6). The rate for the rest is the median of the kept ones (r0 without
-    any); their F is the weighted median of K + (C - P) / DF, kept when it passes V6 too. Third: {key: F} of the short
-    ones V6 refused whose residual RMS over the root of their strikes stays within 0.01% of F."""
-    def pts(key, f):
-        return [(k, d["C"][0] - d["P"][0], 1.0 / (d["C"][1] ** 2 + d["P"][1] ** 2))
-                for k, d in legs[key].items() if "C" in d and "P" in d and abs(k - f) / f <= 0.02]
+def one_fit(two: dict, start: float, df: float | None) -> dict | None:
+    """The forward one expiry's own quotes give. two: {strike: (call mid, put mid, call spread, put spread)}, both
+    passing V5. df: the discount, or None to read it off the weighted line through C - P over K. The strikes are those
+    within 2% of F, so the fit is done again from its own answer until they stay the same: 3 fits at most, the first
+    from start, the quoted price. None under 5 strikes or for a line whose DF is outside 0.80 to 1.02."""
+    used, out = None, None
+    for _ in range(3):
+        ks = [k for k in sorted(two) if abs(k - start) <= 0.02 * start]
+        if ks == used:
+            break
+        if len(ks) < 5:
+            return None
+        used = ks
+        y = [two[k][0] - two[k][1] for k in ks]
+        w = [1.0 / (two[k][2] ** 2 + two[k][3] ** 2) for k in ks]
+        d = df
+        if d is None:
+            sw = sum(w)
+            mk, my = sum(a * b for a, b in zip(w, ks)) / sw, sum(a * b for a, b in zip(w, y)) / sw
+            d = -sum(a * (k - mk) * (v - my) for a, k, v in zip(w, ks, y)) / sum(a * (k - mk) ** 2 for a, k in zip(w, ks))
+            if not 0.80 <= d <= 1.02:
+                return None
+            start = mk + my / d                            # C - P = DF (F - K) at the weighted means
+        else:
+            start = wmedian([k + v / d for k, v in zip(ks, y)], w)
+        rms = math.sqrt(sum((v - d * (start - k)) ** 2 for k, v in zip(ks, y)) / len(ks))
+        out = {"f": start, "df": d, "rms": rms, "n": len(ks),
+               "v6": rms <= 0.5 * statistics.median(two[k][2] + two[k][3] for k in ks) + 1e-12}
+    return out
 
-    def v6(key, f, df):
-        """V6: the residual RMS of C - P about DF (F - K) at most half the median C - P spread (summed spreads)."""
-        p = pts(key, f)
-        if not p:
-            return False
-        res = math.sqrt(sum((legs[key][k]["C"][0] - legs[key][k]["P"][0] - df * (f - k)) ** 2 for k, *_ in p) / len(p))
-        return res <= 0.5 * statistics.median(legs[key][k]["C"][1] + legs[key][k]["P"][1] for k, *_ in p) + 1e-12
-    fits, uneven = {}, {}
-    for key in legs:
-        if tof[key] * 365 < 30:
+
+def forward_fits(legs: dict, tof: dict, start: float, r0: float, lines: bool = True) -> tuple[dict, float, bool]:
+    """({expiry: {f, df, ...}} of the usable forwards, the short expiries' rate, whether one was fitted with it).
+    legs: {expiry: one_fit's two}, tof: {expiry: years left now}. 30 days or more (lines: the index's options only): the
+    weighted line, kept when it passes V6 and its rate is within 1.5 points of r0 (V7). The rate of all the others is the
+    median rate of the kept lines, r0 without one. A forward is usable when V6 passes or its own error, RMS / sqrt(strikes),
+    is at most 0.01% of it."""
+    fits = {}
+    for key, two in legs.items():
+        if lines and tof[key] * 365 >= 30:
+            x = one_fit(two, start, None)
+            if x and x["v6"] and abs(-math.log(x["df"]) / tof[key] - r0) <= 0.015:
+                fits[key] = x
+    rr = statistics.median(-math.log(x["df"]) / tof[k] for k, x in fits.items()) if fits else r0
+    short = False
+    for key, two in legs.items():
+        if key not in fits:
+            x = one_fit(two, start, math.exp(-rr * tof[key]))
+            if x and (x["v6"] or x["rms"] / math.sqrt(x["n"]) <= 1e-4 * x["f"]):
+                fits[key], short = x, True
+    return fits, rr, short
+
+
+def carry(d: date, e: date, t: float, r: float, q: float) -> float:
+    """What a price of session d grows to by the expiry of date e, t years away: the interest between the days the two trades
+    are paid for, less the dividends (docs/METHODOLOGY.md 4a)."""
+    return math.exp(r * max(0, (paid_on(e) - paid_on(d)).days) / 365 - q * t)
+
+
+def option_rows(folder: Path, chains: dict, sym: str, roots: set, asof: datetime) -> tuple[list, set]:
+    """(the basket's contracts of one symbol in a pass's chains, as dicts; every strike those chains list, also of an expiry
+    out of the basket: today's stays in the answers after its close)."""
+    rows, strikes = [], set()
+    # the basket: what settles by the opening bell of the date 45 days after the session's, from 5:00 PM ET the next trading day's:
+    # one set of expirations per session (docs/METHODOLOGY.md 6; until 27 Dec 2026 45 x 24 h from the pass)
+    end = marketcal.rth_open_dt(session_of(asof) + timedelta(days=MAX_DTE))
+    for (s, _), name in sorted(chains.items()):
+        if name is None or s != sym:
             continue
-        f, df = s, None
-        for _ in range(50):
-            p = pts(key, f)
-            if len(p) < 5:
-                df = None
-                break
-            w = sum(x[2] for x in p)
-            kx, yy = sum(x[2] * x[0] for x in p) / w, sum(x[2] * x[1] for x in p) / w
-            b = sum(x[2] * (x[0] - kx) * (x[1] - yy) for x in p) / sum(x[2] * (x[0] - kx) ** 2 for x in p)
-            df = -b
-            if not 0.80 <= df <= 1.02:
-                df = None
-                break
-            fn = (yy - b * kx) / df
-            if abs(fn - f) < 1e-9:
-                break
-            f = fn
-        if df is None or abs(-math.log(df) / tof[key] - r0) > 0.015:
+        # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 6)
+        late = answered(folder, name)
+        opts = (json.loads(body(folder, name)).get("options") or {}).get("option") or []
+        for o in [opts] if isinstance(opts, dict) else opts:
+            root = (o.get("root_symbol") or sym).upper()
+            if root not in roots:
+                continue
+            ed = date.fromisoformat(o["expiration_date"])
+            exp = marketcal.option_expiry_time(ed, root)
+            if asof < exp <= late:
+                continue
+            strikes.add(float(o["strike"]))
+            if exp <= asof or exp > end:
+                continue
+            g = o.get("greeks") or {}
+            ven = next((v for v in (_num(g.get("mid_iv")), _num(g.get("smv_vol"))) if v and 0 < v <= 5.0), None)
+            rows.append({"sym": sym, "root": root, "call": o["option_type"] == "call", "k0": float(o["strike"]),
+                         "ed": ed, "exp": exp, "t": max((exp - asof).total_seconds(), 60.0) / YEAR, "file": name,
+                         "bid": _num(o.get("bid")), "ask": _num(o.get("ask")), "ven": ven,
+                         "oi": _num(o.get("open_interest")) or 0.0, "m": float(o.get("contract_size") or 100),
+                         "bid_ms": _num(o.get("bid_date"))})
+    return rows, strikes
+
+
+def by_expiry(rows: list) -> dict:
+    out: dict = {}
+    for x in rows:
+        out.setdefault((x["root"], x["exp"]), []).append(x)
+    return out
+
+
+def legs_of(groups: dict) -> dict:
+    """{expiry: {strike: (call mid, put mid, call spread, put spread)}} of the strikes whose two quotes pass V5."""
+    out = {}
+    for key, rows in groups.items():
+        side = {(x["k0"], x["call"]): (0.5 * (x["bid"] + x["ask"]), x["ask"] - x["bid"])
+                for x in rows if v5(x["root"], x["bid"], x["ask"])}
+        out[key] = {k: (side[k, True][0], side[k, False][0], side[k, True][1], side[k, False][1])
+                    for k, call in side if call and (k, False) in side}
+    return out
+
+
+def asked_price(folder: Path, heads: list, name: str, this: str, sym: str, roots: set, seen: dict) -> float | None:
+    """The underlying's price when a later expiry held from an earlier pass was asked for: the forward of the options expiring
+    that day in the pass that asked (the newest /markets/quotes call before the chain's answer), on the set rate. None when
+    this pass (its quotes file) asked for it itself, when that was outside the session, or when that pass had no usable one."""
+    t = next(x[0] for x in heads if x[3] == name)
+    asked, _, _, qf, _ = max((x for x in heads if x[1].endswith("/markets/quotes") and x[4] and x[0] <= t),
+                             key=lambda x: x[0], default=(None, "", {}, this, True))
+    if qf == this or marketcal.session_state(asked) != "RTH":
+        return None
+    if (sym, asked) not in seen:
+        seen[sym, asked] = None
+        _, chains = pass_files(folder, asked, heads)
+        day = asked.astimezone(marketcal.NY).date()
+        groups = by_expiry(option_rows(folder, {k: v for k, v in chains.items() if k == (sym, day.isoformat())}, sym, roots, asked)[0])
+        last = next(float(q["last"]) for q in json.loads(body(folder, qf))["quotes"]["quote"] if q["symbol"] == sym)
+        tof = {k: v[0]["t"] for k, v in groups.items()}
+        fits, *_ = forward_fits(legs_of(groups), tof, last, rate(), False)
+        if fits:
+            seen[sym, asked] = fits[min(fits, key=lambda k: k[1])]["f"]
+    return seen[sym, asked]
+
+
+def strike_vols(rows: list, f: float, df: float) -> dict:
+    """{strike: (vol, "quote" | "between" | "beyond")} of one root and expiry on its forward f and discount df: one volatility
+    per strike, that of its out-of-the-money option's quote (docs/METHODOLOGY.md 4b). Empty when no quote says enough.
+    rows carry "tq", the years their quote had left when it was made, and "t", the years left now."""
+    own = {(x["k0"], x["call"]): x for x in rows}
+    ks, said, cap = sorted({x["k0"] for x in rows}), {}, {}
+    for k in ks:
+        x = own.get((k, k >= f))
+        if x is None:
             continue
-        if v6(key, fn, df):
-            fits[key] = (fn, df)
-    rates = [-math.log(df) / tof[k] for k, (_, df) in fits.items()]
-    # the median, not the mean: gexsys/parity.py rate_curve (on 7 Dec at 3:59:57 PM ET the mean of 4.22%, 4.03% and
-    # 3.45% put the carried-back reference 0.09 NDX points off)
-    rr = statistics.median(rates) if rates else r0
-    for key in legs:
-        if key in fits:
+        t, bid, ask = x["tq"], x["bid"], x["ask"]
+        d = df ** (t / x["t"])
+        worth = lambda v: black(k >= f, f, k, t, d, v)
+        if bid and ask and ask > bid > 0:
+            v = solve_on(worth, 0.5 * (bid + ask))
+            if v is not None:
+                d1 = math.log(f / k) / (v * math.sqrt(t)) + 0.5 * v * math.sqrt(t)
+                if 0.5 * (ask - bid) <= 0.05 * d * f * math.exp(-0.5 * d1 * d1) / SQ2PI * math.sqrt(t):
+                    said[k] = v
+                    continue
+        if ask and ask > 0:
+            cap[k] = solve_on(worth, ask)
+    return drawn(ks, said, cap)
+
+
+def drawn(ks, said: dict, cap: dict) -> dict:
+    """{strike: (vol, kind)} for the strikes ks from the ones a quote says (said): the straight line between two of them; past
+    the last its volatility plus the slope of the line through the 6 last, at most cap (the ask's), at least half the last one's."""
+    if not said:
+        return {}
+    out, at = {}, sorted(said)
+    for k in ks:
+        if k in said:
+            out[k] = (said[k], "quote")
             continue
-        df, f = math.exp(-rr * tof[key]), s
-        for _ in range(50):
-            p = pts(key, f)
-            if len(p) < 5:
-                f = None
-                break
-            fn = wmedian([k + y / df for k, y, _ in p], [w for *_, w in p])
-            if fn == f:
-                break
-            f = fn
-        # V6 on every fit, short ones too (gexsys/parity.py fit_expiry): a same-day SPXW fit that failed it left the app
-        # on the next day's forward carried back while this recount took today's, 0.2-0.5 points apart (7 Dec, ES)
-        if f is not None and v6(key, f, df):
-            fits[key] = (f, df)
-        elif f is not None:
-            off = [legs[key][k]["C"][0] - legs[key][k]["P"][0] - df * (f - k) for k, *_ in pts(key, f)]
-            if math.sqrt(sum(x * x for x in off)) / len(off) <= 1e-4 * f:
-                uneven[key] = f
-    return fits, rr, uneven
+        j = bisect.bisect_left(at, k)
+        if 0 < j < len(at):
+            a, b = at[j - 1], at[j]
+            out[k] = (said[a] + (said[b] - said[a]) * (k - a) / (b - a), "between")
+            continue
+        end, last = (at[0], at[:6]) if j == 0 else (at[-1], at[-6:])
+        mk, mv = sum(last) / len(last), sum(said[a] for a in last) / len(last)
+        var = sum((a - mk) ** 2 for a in last)
+        slope = sum((a - mk) * (said[a] - mv) for a in last) / var if var else 0.0
+        v = said[end] + slope * (k - end)
+        if cap.get(k) is not None:
+            v = min(v, cap[k])
+        out[k] = (min(max(v, 0.5 * said[end]), 5.0), "beyond")
+    return out
 
 
 def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None = None) -> dict:
-    """The forward path (engine forward_math, docs/METHODOLOGY.md 4a): each index (root, expiry) priced on its own
-    parity forward and discount; the reference is today's forward (one
-    that only V6 refused too, when close enough; else the nearest, carried back); ETF options in index terms at ratio = reference / ETF price (index close / ETF close outside the cash session), with IVs solved at the ETF's own price; an index contract without
-    a fit, and every ETF option, on the old BSM path at the reference. IV: the quote's (fitted expiries: V5 quotes
-    only), on a fitted expiry else the other type's quote IV at the same strike, else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
-    the old path), else the nearest strike's of the same expiry date.
-    While these options do not trade (NDX all night, SPX 5 to 8:15 PM ET), the IVs are the close's, solved at the close, and gamma
-    is priced where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file."""
+    """The forward path (docs/METHODOLOGY.md 4a to 4b, the rules of 26 and 27 Dec 2026). Every index and ETF expiry is priced with
+    Black-76 on its own forward F, from its own calls and puts; c = F / the price those quotes were made at is what the
+    forward is per point of the index, whatever the price. One volatility per strike and expiry, from its out-of-the-money
+    option. The reference: today's forward, else the nearest one carried back; while these options do not trade, the
+    index's close, or where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file."""
     index, roots, etf = MARKETS[market]
-    qf, chains = pass_files(folder, asof)
+    heads = calls_of(folder)
+    qf, chains = pass_files(folder, asof, heads)
     if qf is None:
         raise LookupError(f"no saved quotes call within 5 s of {asof.isoformat()}")
     qs = {q["symbol"]: q for q in json.loads(body(folder, qf))["quotes"]["quote"]}
     s, e = float(qs[index]["last"]), float(qs[etf]["last"])
     night = (app or {}).get("forward") or {}
-    asleep = night.get("options_live") is False and marketcal.session_state(asof) != "RTH"
-    if asleep:                                # Tradier's own close once it is posted (its last keeps moving), else Yahoo's, as saved
-        s = float(qs[index].get("close") or night["quoted_price"])
-    r, today = rate(), asof.astimezone(marketcal.NY).date()
-    rows = []
+    ny, state, shut = asof.astimezone(marketcal.NY), marketcal.session_state(asof), marketcal.last_close(asof)
+    in_session, today, r0, qi = state == "RTH", ny.date(), rate(), div(index)
+    # SPX options trade at night from 8:15 PM ET on, not from the futures' 6:00; NDX options not at all
+    live = in_session or (index == "SPX" and state == "ETH" and not (18, 0) <= (ny.hour, ny.minute) < (20, 15))
+    if night.get("options_live", live) != live:
+        raise ValueError(f"the app took {index} options for {'live' if night['options_live'] else 'closed'} at {ny:%H:%M} ET, they are not")
+    if not in_session:                        # Tradier's own close once it is posted, else its last for SPX, which stops with the close;
+        s = float(qs[index].get("close") or (None if live else night.get("quoted_price")) or s)      # NDX's keeps moving: Yahoo's, as saved
     no_etf = failed_legs(chains, index, etf)
-    for (sym, exp_s), name in sorted(chains.items()):
-        if name is None or (sym == etf and no_etf) or sym not in (index, etf) \
-                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE + 1:     # by time below
-            continue
-        # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
-        late = answered(folder, name)
-        opts = (json.loads(body(folder, name)).get("options") or {}).get("option") or []
-        for o in [opts] if isinstance(opts, dict) else opts:
-            root = (o.get("root_symbol") or sym).upper()
-            if (sym == index and root not in roots) or (sym == etf and root != etf):
-                continue
-            ed = date.fromisoformat(o["expiration_date"])
-            exp = marketcal.option_expiry_time(ed, root)
-            if exp <= asof or exp <= late:
-                continue
-            # the basket by the time left, as gexsys/engine.py select_basket: at most MAX_DTE days from now to the
-            # contract's own settlement time (18 Dec 2026, 3:59:30 PM ET: SPXW 1 Feb 2027 is 45 calendar days out but
-            # 45 days and 30 s away; counted by date it added a long fit, moved the short rate 4.111% -> 4.159% and the
-            # ES reference 0.03 pt, and flipped an expiring at-the-money call between solved and borrowed)
-            if (exp - asof).total_seconds() > (MAX_DTE + 1e-9) * 86400.0:
-                continue
-            g = o.get("greeks") or {}
-            ven = _num(g.get("mid_iv")) or _num(g.get("smv_vol"))
-            rows.append({"sym": sym, "root": root, "call": o["option_type"] == "call", "k0": float(o["strike"]),
-                         "ed": ed, "exp": exp, "t": max((exp - asof).total_seconds() / YEAR, 60.0 / YEAR),
-                         "bid": _num(o.get("bid")), "ask": _num(o.get("ask")),
-                         "ven": ven if ven and 0 < ven <= 5.0 else None, "oi": _num(o.get("open_interest")) or 0.0,
-                         "m": float(o.get("contract_size") or 100), "bid_ms": _num(o.get("bid_date"))})
-    in_session = marketcal.session_state(asof) == "RTH"
-    ny = asof.astimezone(marketcal.NY)
-    if not in_session and "options_live" in night:
-        # SPX options trade at night from 20:15 ET on, not from the futures' 18:00; NDX options not at all
-        awake = index == "SPX" and marketcal.session_state(asof) == "ETH" and not (18, 0) <= (ny.hour, ny.minute) < (20, 15)
-        if night["options_live"] and not awake:
-            raise ValueError(f"the app took {index} options for live at {ny:%H:%M} ET, when they do not trade")
-    if not in_session:
-        # after hours a quote is the last session's: its IV is solved with the time that was left when it was made, from
-        # the close on (15 more minutes for a root that does not trade at night), docs/METHODOLOGY.md "IV order"
-        shut = marketcal.last_close(asof).timestamp()
+    rows, listed = option_rows(folder, chains, index, roots, asof)
+    if not no_etf:
+        rows += option_rows(folder, chains, etf, {etf}, asof)[0]
+    was, now_day = shut.astimezone(marketcal.NY).date(), session_of(asof)       # the last session, and the one this pass belongs to
+
+    # the ETF's options are quoted anew from 7:30 AM ET: once 5 strikes of the nearest expiry are, the older ones count as not quoted
+    dawn, anew = datetime.combine(today, time(7, 30), marketcal.NY), False
+    if marketcal.is_trading_day(today) and dawn <= ny < datetime.combine(today, time(9, 30), marketcal.NY):
+        first = min((x["exp"] for x in rows if x["sym"] == etf), default=None)
+        fresh = lambda x: bool(x["bid_ms"]) and x["bid_ms"] / 1000 >= dawn.timestamp()
+        both: dict = {}
         for x in rows:
-            made = x["bid_ms"] / 1000 if x["bid_ms"] else shut
-            end = asof.timestamp() if x["root"] in ("SPX", "SPXW") else min(asof.timestamp(), shut + 900)
-            left = (x["exp"].timestamp() - min(max(made, shut), end)) / YEAR
-            x["tq"] = left if left > 0 else x["t"]
-        dawn = datetime.combine(ny.date(), time(7, 30), marketcal.NY)
-        if marketcal.is_trading_day(ny.date()) and dawn <= ny < datetime.combine(ny.date(), time(9, 30), marketcal.NY):
-            # QQQ and SPY options are quoted anew from 7:30 ET, their ETF's "last" is not: those quotes are solved now, at the
-            # price their own calls and puts give (C - P + K on the first expiry with 7 pairs, the middle one of the 7 smallest gaps)
-            new = [x for x in rows if x["sym"] == etf and x["bid_ms"] and x["bid_ms"] / 1000 >= dawn.timestamp()]
-            two: dict = {}
-            for x in new:
-                if x["bid"] and x["bid"] > 0 and x["ask"] and x["ask"] >= x["bid"]:
-                    two.setdefault(x["exp"], {}).setdefault(x["k0"], {})[x["call"]] = 0.5 * (x["bid"] + x["ask"])
-            for ex in sorted(two):
-                gaps = sorted((abs(v[True] - v[False]), k) for k, v in two[ex].items() if len(v) == 2)[:7]
-                if len(gaps) == 7:
-                    years = (ex - asof).total_seconds() / YEAR
-                    said = sorted(two[ex][k][True] - two[ex][k][False] + k / math.exp(r * years) for _, k in gaps)
-                    for x in new:
-                        x["tq"], x["at"] = x["t"], said[3]
-                    break
-    legs, tof = {}, {}
+            if x["sym"] == etf and x["exp"] == first and fresh(x) and v5(x["root"], x["bid"], x["ask"]):
+                both.setdefault(x["k0"], set()).add(x["call"])
+        anew = sum(len(v) == 2 for v in both.values()) >= 5
     for x in rows:
-        tof[(x["root"], x["exp"])] = x["t"]
-        if x["sym"] == index and v5(x["root"], x["bid"], x["ask"]):
-            legs.setdefault((x["root"], x["exp"]), {}).setdefault(x["k0"], {})["C" if x["call"] else "P"] = (
-                0.5 * (x["bid"] + x["ask"]), x["ask"] - x["bid"])
-    fits, _, uneven = forward_fits(legs, tof, s, r)
-    uneven = {k: f for k, f in uneven.items() if k[1].astimezone(marketcal.NY).date() == today}
-    same = sorted((k for k in fits if k[1].astimezone(marketcal.NY).date() == today), key=lambda k: tof[k])
-    # an AM-settled expiry last traded the session before: no reference from it that morning
-    over = {k for k in {**fits, **uneven} if k[0] in ("SPX", "NDX") and asof >= datetime.combine(
-        marketcal.previous_trading_day(k[1].astimezone(marketcal.NY).date()), time(17, 0), marketcal.NY)}
-    same, uneven = [k for k in same if k not in over], {k: f for k, f in uneven.items() if k not in over}
-    if asleep:
-        ref = s
-    elif same:
-        ref = fits[same[0]][0]
-    elif uneven:
-        ref = min((tof[k], f) for k, f in uneven.items())[1]
-    elif fits:
-        # the interest runs between the days the two trades are paid for (T+1), the dividends over the time itself
-        k = min((k for k in fits if k not in over), key=lambda k: tof[k])
-        f, df = fits[k]
-        held = max(0, (paid_on(k[1].astimezone(marketcal.NY).date()) - paid_on(session_of(asof))).days)
-        ref = f * math.exp(math.log(df) / tof[k] * held / 365 + div(index) * tof[k])
-    else:
-        ref = s
+        x["tq"] = x["t"]
+        if anew and x["sym"] == etf:
+            if not fresh(x):
+                x["bid"] = x["ask"] = None
+        elif not in_session:
+            # the quote's time: its bid's, from the last close on, not after now, the option's last trade, or (a root that does not
+            # trade at night) 15 minutes after the close
+            end = min(asof.timestamp(), marketcal.option_trades_until(x["ed"], x["root"]).timestamp())
+            if x["root"] not in ("SPX", "SPXW"):
+                end = min(end, shut.timestamp() + 900)
+            made = min(max(x["bid_ms"] / 1000 if x["bid_ms"] else 0.0, shut.timestamp()), end)
+            left = x["exp"].timestamp() - made
+            x["tq"] = max(left, 60.0) / YEAR if left > 0 else x["t"]
+
+    seen, fitted, usable, rr = {}, {}, {}, {}
+    price = {}
+    for sym in (index, etf):
+        groups = by_expiry([x for x in rows if x["sym"] == sym])
+        tof = {k: v[0]["t"] for k, v in groups.items()}
+        fits, rr[sym], short = forward_fits(legs_of(groups), tof, s if sym == index else e, r0, sym == index)
+        usable[sym] = len(fits)
+        trading = lambda k: marketcal.option_trades_until(k[1].astimezone(marketcal.NY).date(), k[0]) > asof
+        near = min((k for k in fits if trading(k)), key=lambda k: k[1], default=None)
+        day_of = lambda k: k[1].astimezone(marketcal.NY).date()
+        left_at = lambda k, t: (k[1] - t).total_seconds() / YEAR                    # without the Greeks' floor of a minute
+        if sym == index:
+            quoted_on = now_day if live else was
+            back = lambda k: left_at(k, asof if live else shut)
+            if near is None:
+                at = s
+            elif live and day_of(near) == today:
+                at = fits[near]["f"]
+            else:
+                at = fits[near]["f"] / carry(quoted_on, day_of(near), back(near), -math.log(fits[near]["df"]) / tof[near], qi)
+        else:
+            quoted_on = today if in_session or anew else was
+            back = lambda k: left_at(k, asof)
+            at = e
+            if near is not None and not marketcal.ex_dividend_between(etf, quoted_on, day_of(near)):
+                at = fits[near]["f"] / carry(quoted_on, day_of(near), 0.0, r0, 0.0)
+        price[sym] = (at, quoted_on)
+        for k, group in groups.items():
+            held = asked_price(folder, heads, group[0]["file"], qf, sym, roots if sym == index else {etf}, seen)
+            made_at = held if held is not None else at           # held from a pass in the session: its price, after the close too
+            r, q = (rr[sym] if short else r0), div(sym)
+            grown = carry(quoted_on, day_of(k), back(k), r, q)
+            if k in fits:
+                f, df = fits[k]["f"], fits[k]["df"]
+                if sym == index and live and not trading(k):          # its last quotes are older than any price at hand
+                    made_at = f / carry(quoted_on, day_of(k), back(k), -math.log(df) / tof[k], q)
+            else:
+                f, df = made_at * grown, math.exp(-r * tof[k])
+            fitted[k] = {"f": f, "df": df, "made_at": made_at, "sym": sym, "usable": k in fits, "c": f / made_at}
+            vols = strike_vols(group, f, df)
+            fitted[k]["said"] = {z: v for z, (v, kind) in vols.items() if kind == "quote"}
+            for x in group:
+                x["fit"], (x["iv"], x["kind"]) = fitted[k], vols.get(x["k0"], (None, None))
+                if not vols and x["ven"]:
+                    x["iv"], x["kind"] = x["ven"], "vendor"
+
+    # the reference, and the index's session it belongs to
+    ref, ref_day = (price[index][0], now_day) if live else (s, was)
+    money = ref                               # where these quotes are at the money: the close's price while they do not trade
+    if not live and night.get("moved_futures"):
+        ref, ref_day = night["moved_futures"] / night["moved_basis"], now_day
+    # a price of a later session than the quotes holds less interest to the same expiry (4a-2)
+    for k, x in fitted.items():
+        on = price[x["sym"]][1]
+        x["c"] *= interest(index, on, ref_day) if ref_day > on else 1.0
     # outside the cash session the ETF's price is its close's, and so is the index price it is compared with
     ratio = (ref if in_session else s) / e
     for x in rows:
-        fit = fits.get((x["root"], x["exp"])) if x["sym"] == index else None
-        x["fit"], x["iv"], refused = fit, None, False
-        mid = 0.5 * (x["bid"] + x["ask"]) if x["bid"] and x["ask"] and x["bid"] > 0 and x["ask"] >= x["bid"] else None
-        # both solves refuse a mid that half a cent cannot pin to 2 vol points (docs/METHODOLOGY.md "IV order");
-        # Black on (F, DF) is BSM with S = F and r = q = -ln(DF) / T. Without the refusal (before 8 Dec 2026) the
-        # 3:59:57 PM ET NQ pass kept 0DTE QQQ IVs such as 491% from a 4.34/4.50 put 3 s before expiry.
-        if fit:
-            if v5(x["root"], x["bid"], x["ask"]):
-                rf = -math.log(fit[1]) / x["t"]
-                x["iv"] = solve(x["call"], mid, fit[0], x["k0"], x.get("tq", x["t"]), rf, rf)
-        elif mid is not None:
-            under, q = (ref, div(index)) if x["sym"] == index else (x.get("at", e), div(etf))
-            x["iv"] = solve(x["call"], mid, under, x["k0"], x.get("tq", x["t"]), r, q)
-            refused = x["iv"] is None
-        x["refused"] = refused
         x["k"], x["oi"] = (x["k0"], x["oi"]) if x["sym"] == index else (x["k0"] * ratio, x["oi"] / ratio)
-    # a fitted contract without its own quote IV takes the other type's at the same root, expiry and strike, from
-    # that one's own quote, before the vendor's (launch audit P1, 8 Dec 2026: parity gives a put and a call one IV)
-    own_q = {(x["root"], x["exp"], x["k0"], x["call"]): x["iv"] for x in rows if x["fit"] and x["iv"] is not None}
-    twins = 0
-    for x in rows:
-        if x["iv"] is None and x["fit"]:
-            x["iv"] = own_q.get((x["root"], x["exp"], x["k0"], not x["call"]))
-            twins += x["iv"] is not None
-        if x["iv"] is None and x["ven"] and not x["refused"]:
-            x["iv"] = x["ven"]
-    # the borrowed IV (docs/METHODOLOGY.md "IV order"), the same rule as recount: the smile of every contract's own IV
-    # (the vendor's without a two-sided quote, else the BSM solve of its mid; a refused solve gives none), by (root,
-    # exact expiry), linear in strike. Before 8 Dec 2026 this took the nearest strike's final IV by expiry date.
+
+    # no quote and no vendor's volatility: the borrowed IV (4b), from every contract's own, by (root, exact expiry), else over every root
     smile: dict = {}
     for x in rows:
-        two = x["bid"] is not None and x["ask"] is not None and x["bid"] > 0 and x["ask"] >= x["bid"]
-        if not two:
-            own = x["ven"]
-        else:
-            under, q = (ref, div(index)) if x["sym"] == index else (x.get("at", e), div(etf))
-            own = solve(x["call"], 0.5 * (x["bid"] + x["ask"]), under, x["k0"], x.get("tq", x["t"]), r, q)
-        if own is not None:
+        if x["iv"] is not None:
             for key in ((x["root"], x["exp"]), (None, x["exp"])):
-                smile.setdefault(key, {}).setdefault(x["k"], []).append(own)
+                smile.setdefault(key, {}).setdefault(x["k"], []).append(x["iv"])
     curves = {key: sorted((k, sum(v) / len(v)) for k, v in d.items()) for key, d in smile.items()}
-    borrowed = 0
     for x in rows:
         if x["iv"] is None:
-            x["iv"] = borrow(curves, x["root"], x["exp"], x["k"])
-            borrowed += x["iv"] is not None and x["oi"] > 0
+            x["iv"], x["kind"] = borrow(curves, x["root"], x["exp"], x["k"]), "nearest strike"
+        x["own_iv"] = x["iv"]
+
+    # read off its sister (4b): an expiry of the next 7 x 24 hours whose own quotes are an earlier session's takes the volatilities
+    # of the other product's expiry that ends at the same moment and is quoted in this one, at the same share of the forward
+    lent = {}
+    for k, x in fitted.items():
+        by = next((j for j, y in fitted.items() if j[1] == k[1] and y["sym"] != x["sym"]), None)
+        if by and k[1] - asof <= timedelta(days=7) and price[x["sym"]][1] < now_day == price[fitted[by]["sym"]][1] and len(fitted[by]["said"]) >= 6:
+            lent[k] = (by[0], len(fitted[by]["said"]))
+            scale = fitted[by]["f"] / (x["c"] * ref)                 # from this expiry's strikes, in index terms, to the sister's own
+            for o in rows:
+                if (o["root"], o["exp"]) == k:
+                    z = o["k"] * scale
+                    v, kind = drawn([z], fitted[by]["said"], {})[z]
+                    o["iv"], o["kind"] = v, "beyond" if kind == "beyond" else "between"
 
     use = [x for x in rows if x["iv"] is not None and x["oi"] > 0]
-    held = money = ref                          # where these quotes are at the money: the close's price while they do not trade
-    if asleep and night.get("moved_futures"):
-        ref = night["moved_futures"] / night["moved_basis"]
-        # the expiries' forwards move with the futures, that price rises by the interest between the two sessions on top
-        # (a pass saved before 24 Dec 2026 names no interest: its price left it out)
-        a, b = marketcal.last_close(asof).astimezone(marketcal.NY).date(), session_of(asof)
-        if "moved_interest" in night and b > a:
-            held /= interest(index, a, b)
+    kinds = {k: sum(x["kind"] == k for x in use) for k in ("quote", "between", "beyond", "vendor", "nearest strike")}
 
     def expo(x, p):
-        sv = x["iv"] * math.sqrt(x["t"])
-        if x["fit"]:
-            cc = x["fit"][0] / held
-            f = cc * p
-            d1 = (math.log(f / x["k"]) + 0.5 * sv * sv) / sv
-            g = x["fit"][1] * math.exp(-0.5 * d1 * d1) / (SQ2PI * f * sv) * cc * cc
-        else:
-            g = gamma(p, x["k"], x["t"], r, div(x["sym"]), x["iv"])
+        c, sv = x["fit"]["c"], x["iv"] * math.sqrt(x["t"])
+        f = c * p
+        d1 = (math.log(f / x["k"]) + 0.5 * sv * sv) / sv
+        g = x["fit"]["df"] * math.exp(-0.5 * d1 * d1) / (SQ2PI * f * sv) * c * c
         return (1 if x["call"] else -1) * x["oi"] * g * x["m"] * p * p * 0.01
 
-    listed = sorted({x["k0"] for x in rows if x["sym"] == index})
+    listed = sorted(listed)
     gaps = sorted(b - a for a, b in zip(listed, listed[1:]) if b > a)
     tol = 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
 
@@ -640,10 +744,52 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
-    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
-            "contracts": len(use), "quotes_file": qf, "fits": len(fits), "vote": split, "sides": sides, "index": s,
-            "strikes": per_strike(calls, puts),
-            "atm": at_the_money([x for x in use if x["sym"] == index] or use, money)}
+    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": kinds["nearest strike"],
+            "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
+            "forwards": {(k[0], k[1].isoformat()): x for k, x in fitted.items()},
+            "basket": [e.astimezone(marketcal.NY).date().isoformat() for e in sorted({x["exp"] for x in rows})], "move": move_left(use, ref, asof),
+            "trades": hedge_trades(use, ref, asof),
+            "lent": [{"root": k[0], "expiry": k[1].isoformat(), "by": by, "quoted": n} for k, (by, n) in lent.items()],
+            "vote": split, "sides": sides, "index": s, "strikes": per_strike(calls, puts),
+            "atm": at_the_money([{**x, "iv": x["own_iv"]} for x in use if x["sym"] == index] or use, money)}
+
+
+def move_left(use: list, ref: float, asof: datetime) -> dict | None:
+    """The expected move row (docs/METHODOLOGY.md 8): ref x IV x sqrt(T) to the nearest expiry whose options still trade, at the
+    strike closest to the reference that has a call and a put with open interest and an IV, over every root, the ETF's strikes in
+    index terms; the IV is the mean of all of them there. The straddle: the two mids, None at an ETF's strike or without two quotes."""
+    first = min((x["exp"] for x in use if marketcal.option_trades_until(x["ed"], x["root"]) > asof), default=None)
+    at: dict = {}
+    for x in use:
+        if x["exp"] == first and marketcal.option_trades_until(x["ed"], x["root"]) > asof:
+            at.setdefault(round(x["k"], 2), []).append(x)
+    both = [k for k, v in at.items() if len({x["call"] for x in v}) == 2]
+    if not both:
+        return None
+    k = min(both, key=lambda z: abs(z - ref))
+    own = all(x["sym"] in ("NDX", "SPX") for x in at[k])
+    mids = {x["call"]: 0.5 * (x["bid"] + x["ask"]) for x in at[k] if own and x["bid"] is not None and x["ask"]}
+    v = statistics.fmean(x["iv"] for x in at[k])
+    return {"expiration": first.astimezone(marketcal.NY).date().isoformat(), "strike": k,
+            "points": ref * v * math.sqrt((first - asof).total_seconds() / YEAR), "straddle": sum(mids.values()) if len(mids) == 2 else None}
+
+
+def hedge_trades(use: list, ref: float, asof: datetime) -> dict:
+    """What modeled dealers trade on a 1% fall, on a 1% rise and until the next cash close (docs/METHODOLOGY.md, Second-order
+    exposures): -(D(p, h) - D(ref, 0)) x ref, D(p, h) the sum of sign x size x DF x c x N(d1) at the price p with h less time
+    left, at least a minute. In a session's last 15 minutes none until its close. Beside each, the same trades without their signs."""
+    days = (asof.astimezone(marketcal.NY).date() + timedelta(days=i) for i in range(12))
+    end = next(marketcal.rth_close_dt(d) for d in days if marketcal.is_trading_day(d) and marketcal.rth_close_dt(d) > asof)
+    h = (end - asof).total_seconds()
+
+    def delta(x, p, gone):
+        c, sv = x["fit"]["c"], x["iv"] * math.sqrt(max(x["t"] - gone / YEAR, 60.0 / YEAR))
+        return x["fit"]["df"] * c * 0.5 * math.erfc(-(math.log(c * p / x["k"]) / sv + 0.5 * sv) / math.sqrt(2.0))
+    out = {"charm_until": end.astimezone(timezone.utc)}
+    for name, p, gone in (("fall_1pct_usd", 0.99 * ref, 0.0), ("rise_1pct_usd", 1.01 * ref, 0.0), ("charm_to_close_usd", ref, h)):
+        each = [-(1 if x["call"] else -1) * x["oi"] * x["m"] * (delta(x, p, gone) - delta(x, ref, 0.0)) * ref for x in use]
+        out[name] = (math.fsum(each), math.fsum(map(abs, each))) if gone == 0.0 or h > 900 else None
+    return out
 
 
 def latest_session_snapshot(folder: Path, night: bool = False):
@@ -701,6 +847,27 @@ def heat_ok(heat: dict, strikes: dict) -> tuple:
         f"{len(rows)} rows, furthest off {miss:.2%} of the largest; {len(app)} strikes, {each:.2%}; largest left out {left:.2%}"
 
 
+def forwards_ok(app: dict, mine: dict) -> tuple:
+    """Every index and ETF expiry's forward, the price its quotes were made at, and whether its own quotes gave that forward,
+    against the recount's. An index expiry without one may be named without a forward, or not at all: it is priced on the
+    nearest one's price all the same, which the net and every strike show."""
+    seen, worst, off = set(), {"index": 0.0, "ETF": 0.0}, []
+    for part, name, tol in (("fits", "index", TOL_FORWARD), ("etf_fits", "ETF", TOL_ETF_FORWARD)):
+        for x in app.get(part) or []:
+            key = (x["root"], x["expiry"])
+            y = mine.get(key)
+            seen.add(key)
+            d = max(abs(a - b) for a, b in ((x["forward"], y["f"]), (x["made_at"], y["made_at"])) if a is not None) if y else math.inf
+            worst[name] = max(worst[name], d)
+            if d > tol or bool(x["ok"]) != y["usable"]:
+                off.append(f"{x['root']} {x['expiry'][:10]}: app {x['forward']} at {x['made_at']} "
+                           f"({'own' if x['ok'] else 'no own'} quotes), recount "
+                           + (f"{y['f']:.4f} at {y['made_at']:.4f} ({'own' if y['usable'] else 'no own'})" if y else "none"))
+    off += [f"{r} {e[:10]}: not named by the app" for (r, e), y in mine.items() if y["usable"] and (r, e) not in seen]
+    return not off, f"{len(seen)} expiries, " + ", ".join(f"{k} {v:.4f} at most" for k, v in worst.items()) \
+        + (f"; {len(off)} off: " + "; ".join(off[:3]) if off else "")
+
+
 def by_side(calls: dict, puts: dict, s: float) -> tuple:
     """Each level's candidate strikes with their gamma (sign ignored), and the largest call and put strike."""
     both = {k: abs(calls.get(k, 0.0)) + abs(puts.get(k, 0.0)) for k in {*calls, *puts}}
@@ -750,7 +917,7 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
         out.append(("abs_gamma", d.get(top, 0) >= (1 - TOL_NET) * d[b] and held_ok(app, before, "abs_gamma", mine),
                     f"app {_p(app['abs_gamma'])} (largest {top}) recount largest {b}, was {_p((before or {}).get('abs_gamma'))}"))
     a, b = app["net"], mine["net"]
-    out.append(("net", abs(a - b) <= TOL_NET * abs(b), f"app {a / 1e9:.3f}B recount {b / 1e9:.3f}B ({(a - b) / abs(b):+.2%})"))
+    out.append(("net", abs(a - b) <= TOL_NET * abs(b), f"app {a / 1e9:.3f}B recount {b / 1e9:.3f}B" + (f" ({(a - b) / abs(b):+.2%})" if b else "")))
     a, b = _p(app.get("zero_gamma")), mine["zero_gamma"]
     ok = (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= TOL_ZG * mine["ref"])
     out.append(("zero_gamma", ok, f"app {a} recount {b}"))
@@ -761,6 +928,35 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
         may, weak = regime_of(mine)
         out.append(("regime", app["regime"] in may and abs(v["strength"] - weak) <= TOL_STRENGTH,
                     f"app {app['regime']} at {v['strength']:.1%} recount {' or '.join(sorted(may))} at {weak:.1%}"))
+    f = app.get("forward") or {}
+    if f.get("iv_source") and "fits" in f and mine.get("kinds"):          # from 26 Dec 2026: one volatility per strike, a forward per expiry
+        a, b = ({k: v for k, v in d.items() if v} for d in (f["iv_source"], mine["kinds"]))
+        out.append(("volatilities", a == b, "app " + ", ".join(f"{v} {k}" for k, v in sorted(a.items()))
+                    + ("" if a == b else " recount " + ", ".join(f"{v} {k}" for k, v in sorted(b.items())))))
+        out.append(("forwards", *forwards_ok(f, mine["forwards"])))
+        a, b = (sorted((x["expiry"], x["root"], x["by"], x["quoted"]) for x in d.get("lent") or []) for d in (f, mine))
+        if a or b:
+            each = lambda d: ", ".join(f"{root} {e[:10]} on {n} of {by}" for e, root, by, n in d) or "none"
+            out.append(("sister quotes", a == b, f"app {each(a)}" + ("" if a == b else f" recount {each(b)}")))
+    if app.get("basket") and mine.get("basket"):
+        a, b = app["basket"], mine["basket"]
+        out.append(("basket", a == b, f"app {len(a)} expirations to {a[-1]}" + ("" if a == b else f" recount {len(b)} to {b[-1]}, not in both: "
+                                                                                 + ", ".join(sorted(set(a) ^ set(b))[:4]))))
+    a, b = app.get("expected_move"), mine.get("move")
+    if a and "move" in mine:                                    # what is left to the nearest expiry whose options still trade
+        near = lambda x, y, tol: x is y is None or (x is not None and y is not None and abs(x - y) <= tol)
+        ok = b is not None and a["expiration"] == b["expiration"] and near(a["atm_strike"], b["strike"], 0.011) \
+            and near(a["one_sigma_points"], b["points"], TOL_NET * b["points"]) and near(a.get("straddle_mid_points"), b["straddle"], 0.01)
+        out.append(("move left", ok, f"app {a['one_sigma_points']:.2f} to {a['expiration']} at {a['atm_strike']}" + (
+            f" recount {b['points']:.2f} to {b['expiration']} at {b['strike']}" if b else " recount none")))
+    g, m = ((app.get("extras") or {}).get("greeks") or {}), mine.get("trades")
+    if "fall_1pct_usd" in g and m:                              # from 27 Dec 2026: whole trades, not slopes at the price
+        names = ("fall_1pct_usd", "rise_1pct_usd", "charm_to_close_usd")
+        ok = all((g[n] is None) == (m[n] is None) and (m[n] is None or abs(g[n] - m[n][0]) <= TOL_NET * m[n][1]) for n in names)
+        until = datetime.fromisoformat(g["charm_until"]) if g.get("charm_until") else None
+        show = lambda v: "none" if v is None else f"{v / 1e9:.3f}B"
+        out.append(("dealer trades", ok and until == m["charm_until"], f"app 1% down {show(g[names[0]])}, 1% up {show(g[names[1]])}, to the close "
+                    f"{show(g[names[2]])}" + " recount " + ", ".join(show(m[n] and m[n][0]) for n in names)))
     # at night the reference comes from a futures trade: put back on the futures scale it must be that trade, to a tick.
     # (24 Dec 2026: the scale lacked the interest to the next session, 11.8 NQ points, and nothing here compared them)
     trade, m = (app.get("forward") or {}).get("moved_futures"), app.get("futures_map") or {}

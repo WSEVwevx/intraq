@@ -1,16 +1,15 @@
-"""Independent recount of one bands-v2 pass from docs/METHODOLOGY.md section 4f alone (written by the verifier
-subagent, 20 Dec 2026, without reading gexsys/bands.py; its file sha256 70eb231cf442218c, then four changes that move
-no number: the calendar's path, files closed after reading, no overflow warning, an unused name removed;
-and two rules the review of the bands-v2 PR settled in 4f and bands.py alike: an unreadable OCC file is passed
-over, and the ratio snapshots are those saved before the pass). Used by tools/verify_bands.py.
+"""Independent recount of one bands-v3 pass from docs/METHODOLOGY.md section 4f (with 4, 4a and 4b) alone, by the
+verifier: bands-v2 on 20 Dec 2026, bands-v3 on 26 Dec 2026, both without reading gexsys/bands.py or the code that makes the
+volatilities. Used by tools/verify_bands.py.
 
 Only numpy, the standard library and gexsys.marketcal.  No gexsys engine code is used.
 recount(inp) -> row of the claim's shape;  compare(claim, mine) -> list of differences.
-Variant switches (where 4f is ambiguous) are module constants; the defaults are the readings
-that reproduce the claims (see REPORT.md).
+The volatility of every strike is worked out here again from the quotes (4b) and must agree with the calculation's own on
+every contract (inp["rows"][i]["iv"], relative 1e-6) before anything is drawn from it.
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import glob
 import gzip
@@ -35,21 +34,18 @@ except ImportError:  # running outside the repo: load the calendar file alone
 UTC = dt.timezone.utc
 MIN_T = 60.0 / (365.0 * 86400.0)          # one minute in years (365-day year)
 YEAR_S = 365.0 * 86400.0
-QUOTE_TOL, QUOTE_MAX_VOL_ERR = 0.005, 0.02
+QUOTE_VOL = 0.05                            # half a quote's spread is worth at most 5 volatility points
 IV_MAX = 5.0
+MAX_DTE = 45                                # the basket (section 6): days from the session's opening bell
+SISTER = {"NDXP": "QQQ", "QQQ": "NDXP", "SPXW": "SPY", "SPY": "SPXW"}      # the other product's expiry (4b)
+LENT_DAYS, LENT_MIN = 7, 6                  # read off it: an expiry within 7 x 24 hours, from 6 quoted strikes on
+IV_TOL = 1e-6                               # my volatility of a contract against the calculation's own
 N_DRAWS, N_GROUP = 400, 100
 GROUPS = ("oi", "iv", "ratio")
 INDEX_FILE = {"NQ": "NDX", "ES": "SPX"}
 LEVELS = ("ZG", "CW", "PW", "C1", "C2", "P1", "P2", "Ab1", "flip")
+ETFS = ("QQQ", "SPY")
 BAND_WIDTHS = (1, 2, 2.5, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500)
-
-# ---- readings of ambiguous points (see REPORT.md) ----
-NEWTON_FINAL_EVAL = True       # the acceptance test uses p, vega re-evaluated at the final v
-OCC_ALL_PRODUCTS = True        # factor buckets use every product in the OCC file (NDX, NDXP, 2NDX, ...)
-EMPTY_ON_B = "oi>0"            # "contracts on b" = listed on b with OI above 0
-PAIR_ORDER = "ascending"       # integers(n_pairs) indexes the pairs oldest first
-GROUP_SEED_OFFSET = 1          # PCG64([seed, 1 + i]), i = 0, 1, 2
-NEAREST_FILL = False           # "nearest strike": the two neighbours; own IV only when it has neither
 
 
 def _ts(s):
@@ -166,7 +162,7 @@ def occ_pairs(inp, checks):
         if s >= D:
             continue
         by_session.setdefault(s, []).append((mt, f, data))
-    # several copies of one session: newest by file time, then path; check they are identical
+    # several copies of one session: the newest by file time, then path; are they identical?
     chosen = {}
     for s, lst in by_session.items():
         lst.sort(key=lambda x: (x[0], x[1]))
@@ -190,31 +186,42 @@ def occ_pairs(inp, checks):
     out, empty = [], 0
     for a, b, (pt, pf, Sb, sigb) in pairs:
         A, B = chosen[a][2], chosen[b][2]
-        num, den, onb = {}, {}, set()
+        both, onb = {}, set()
         for key, ob in B.items():
             prod, e, k, typ = key
-            if not OCC_ALL_PRODUCTS and prod not in inp["_roots"]:
-                continue
-            if e < b or k <= 0:
+            if e < b or k <= 0 or ob <= 0:
                 continue
             bk = (typ, m_bucket(k, Sb, sigb), dte_bucket((e - b).days))
-            if EMPTY_ON_B == "oi>0":
-                if ob > 0:
-                    onb.add(bk)
-            else:
-                onb.add(bk)
+            onb.add(bk)
             oa = A.get(key, 0)
-            if ob > 0 and oa > 0:
-                num[bk] = num.get(bk, 0) + ob
-                den[bk] = den.get(bk, 0) + oa
-        fac = {bk: num[bk] / den[bk] for bk in num}
-        empty += sum(1 for bk in onb if bk not in fac)
-        out.append(dict(a=a, b=b, S=Sb, sigma=sigb, price_file=pf, price_asof=pt.isoformat(), factor=fac))
+            if oa > 0:
+                both.setdefault(bk, []).append((prod, e, k, oa, ob))
+        # per bucket, in the order of product, expiry and strike: each contract's x, the cumulative share of the OI on a, F
+        change = {}
+        for bk, lst in both.items():
+            lst.sort(key=lambda c: c[:3])
+            oa, ob = np.array([c[3] for c in lst], float), np.array([c[4] for c in lst], float)
+            change[bk] = (ob / oa, np.cumsum(oa) / oa.sum(), ob.sum() / oa.sum())
+        empty += sum(1 for bk in onb if bk not in change)
+        out.append(dict(a=a, b=b, change=change))
         checks.append(f"pair {a}->{b}: price {Sb} sigma {sigb} from {os.path.basename(os.path.dirname(os.path.dirname(pf)))}/"
                       f"{os.path.basename(pf)} asof {pt.isoformat()}")
-    if PAIR_ORDER == "descending":
-        out = out[::-1]
     return out, dict(gaps=gaps, no_price=no_price, not_session=not_session, empty_buckets=empty)
+
+
+def oi_factors(change, buckets, oi, u):
+    """Each contract's OI factor (4f, "Each contract's own change"): its own x by its uniform number, all of a bucket
+    scaled so that the bucket's total changes by F. buckets: {key: the pass's contracts of it}; no factor: 1."""
+    f = np.ones(len(oi))
+    for bk, idx in buckets.items():
+        if bk not in change:
+            continue
+        xs, cum, F = change[bk]
+        x = xs[np.minimum(np.searchsorted(cum, u[idx], side="right"), len(xs) - 1)]     # the first share above u
+        total, moved = oi[idx].sum(), (oi[idx] * x).sum()
+        if moved > 0:
+            f[idx] = x * F * total / moved
+    return f
 
 
 # ------------------------------------------------------------------ ETF ratio
@@ -263,7 +270,7 @@ class Pass:
         self.DF = np.array([r["carry"][1] if r["carry"] else 1.0 for r in R])
         dq = float(inp["div_yield"]) if inp.get("div_yield") is not None else 0.0
         self.q = np.array([float(r["div_yield"]) if r["div_yield"] is not None else dq for r in R])
-        self.etf = np.array([r["root"] in ("QQQ", "SPY") for r in R])
+        self.etf = np.array([r["root"] in ETFS for r in R])
         self.exp_date = [r["expiry"][:10] for r in R]
         self.nearest = np.array([e == inp["nearest_expiration"] for e in self.exp_date])
         self.pr = self.iv > 0
@@ -273,19 +280,14 @@ class Pass:
         self.grid = np.array([lo + (hi - lo) * i / (st - 1) for i in range(st)])
         assert inp["unit"] == "usd_per_1pct"
 
-    def unit_terms(self, idx, vol, K, P):
-        """sign x multiplier x gamma(P) x P^2/100 per unit OI, rows idx, columns P."""
-        t = self.t[idx][:, None]
-        v = vol[:, None]
-        carry = self.carry[idx][:, None]
-        drift = np.where(carry, np.log(self.cT[idx])[:, None] + v * v * t / 2.0,
-                         (self.rate - self.q[idx][:, None] + v * v / 2.0) * t)
-        Dd = np.where(carry, (self.DF[idx] * self.cT[idx])[:, None], np.exp(-self.q[idx][:, None] * t))
-        P = np.asarray(P, float)[None, :]
-        vs = v * np.sqrt(t)
-        d1 = (np.log(P / K[:, None]) + drift) / vs
-        g = Dd * npdf(d1) / (P * vs)
-        return (self.sign[idx] * self.mult[idx])[:, None] * g * (P * P / 100.0)
+    def terms(self, idx, vol, K, P):
+        """gamma(P) x P^2 / 100 x sign x multiplier per unit of OI = head[i] x body[i, j] x P[j], rows idx, prices P."""
+        t, carry = self.t[idx], self.carry[idx]
+        drift = np.where(carry, np.log(self.cT[idx]) + vol * vol * t / 2.0, (self.rate - self.q[idx] + vol * vol / 2.0) * t)
+        D = np.where(carry, self.DF[idx] * self.cT[idx], np.exp(-self.q[idx] * t))
+        vs = vol * np.sqrt(t)
+        d1 = (np.log(P)[None, :] + (drift - np.log(K))[:, None]) / vs[:, None]
+        return self.sign[idx] * self.mult[idx] * D / (vs * 100.0 * math.sqrt(2.0 * math.pi)), np.exp(-0.5 * d1 * d1)
 
 
 # ------------------------------------------------------------------ levels
@@ -351,7 +353,7 @@ def ranked(strikes, nets, abss, S, bw):
     return out
 
 
-# ------------------------------------------------------------------ IV draws
+# ------------------------------------------------------------------ one volatility per strike (4b)
 def b76(F, K, T, DF, v, call):
     sT = np.sqrt(T)
     d1 = (np.log(F / K) + v * v * T / 2.0) / (v * sT)
@@ -360,20 +362,199 @@ def b76(F, K, T, DF, v, call):
     return p, d1
 
 
-def newton(F, K, T, DF, v0, call, u):
-    v = v0.copy()
-    for _ in range(8):
-        p, d1 = b76(F, K, T, DF, v, call)
-        vega = DF * F * npdf(d1) * np.sqrt(T)
+def otm_price(F, K, T, DF, v, call):
+    """Black-76 of an out-of-the-money option, the put by its own formula (no difference of large numbers)."""
+    sT = np.sqrt(T)
+    d1 = (np.log(F / K) + v * v * T / 2.0) / (v * sT)
+    d2 = d1 - v * sT
+    return DF * np.where(call, F * ncdf(d1) - K * ncdf(d2), K * ncdf(-d2) - F * ncdf(-d1))
+
+
+def solve_vol(price, F, K, T, DF, call):
+    """The volatility at which the option costs `price`, by bisection on [1e-4, 500%]; nan when there is none."""
+    price, F, K, T, DF = (np.asarray(x, float) for x in (price, F, K, T, DF))
+    lo, hi = np.full(price.shape, 1e-4), np.full(price.shape, IV_MAX)
+    none = ~(price > 0) | (otm_price(F, K, T, DF, hi, call) < price) | (otm_price(F, K, T, DF, lo, call) > price)
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        up = otm_price(F, K, T, DF, mid, call) < price
+        lo, hi = np.where(up, mid, lo), np.where(up, hi, mid)
+    return np.where(none, np.nan, 0.5 * (lo + hi))
+
+
+def v5(bid, ask):
+    """An ETF option's quote passes V5 (4a): bid above 0, ask above bid, spread at most a tick (0.01) or 25% of the mid."""
+    return bid > 0 and ask > bid and ask - bid <= max(0.01, 0.25 * 0.5 * (bid + ask)) + 1e-9
+
+
+def quote_time(root, exp, stamp, now):
+    """When a quote was made (4b): in the cash session now; outside it the bid's stamp (without one the last close), never
+    before the last close, after now or after the option stopped trading, and but for SPX and SPXW never more than 15
+    minutes after the last close."""
+    if mc.session_state(now) == "RTH":
+        return now
+    close = mc.last_close(now)
+    at = _ts(stamp) if stamp else close
+    if root not in mc.GTH_ROOTS:
+        at = min(at, close + dt.timedelta(minutes=15))
+    return max(close, min(at, now, mc.option_trades_until(exp.astimezone(mc.NY).date(), root)))
+
+
+def basket(listed, asof, max_dte=MAX_DTE):
+    """The (root, expiry) of a calculation at asof (section 6): time left, and settled by 9:30 AM ET of the day max_dte days
+    after the session's, the one under way or next (from 5:00 PM ET the next trading day's). listed: (root, expiry, when its
+    chain was answered); one answered at or after its own expiry holds no live quote and is left out."""
+    end = mc.rth_open_dt(mc.globex_date(asof) + dt.timedelta(days=max_dte))
+    return {(r, e) for r, e, got in listed if asof < _ts(e) <= end and not (got and _ts(got) >= _ts(e))}
+
+
+def not_asked(inp, asof):
+    """The dates of the raw lists that belong to the basket but have no chain among the answers: a pass saved by code that
+    counted the days otherwise, or an answer that failed. A note, not a difference: the bands take the calculation as it is."""
+    end = mc.rth_open_dt(mc.globex_date(asof) + dt.timedelta(days=inp.get("max_dte", MAX_DTE)))
+    have, am, out = {e[:10] for _, e, _ in inp["listed"]}, INDEX_FILE[inp["market"]], []
+    for d in inp.get("dates") or []:
+        day = dt.date.fromisoformat(d)
+        roots = (am, ETFS[0]) if day == mc.quarterly_expiry(day.year, day.month) else ETFS[:1]
+        if d not in have and any(asof < mc.option_expiry_time(day, r) <= end for r in roots):
+            out.append(d)
+    return out
+
+
+def quote_day(at):
+    """The session a quote made at `at` is of (4b, "read off its sister"): its Globex day. One of 5:00:00 PM ET, the bell the
+    evening's SPXW quotes are all stamped with, is still the ending day's: only so does SPY read off SPXW "from 8:15 PM"."""
+    return mc.globex_date(at - dt.timedelta(microseconds=1))
+
+
+class Smiles:
+    """The volatility of every strike of every (root, expiration), from the quotes (4b). at(vols) gives them all from the
+    quoted strikes' volatilities: the point's with v0, a draw's with drawn ones.
+    own: {(root, expiry): its own forward now, in its own prices}, for an expiry read off its sister (self.lent: whose)."""
+
+    def __init__(self, chain, now, own=None):
+        # expiration, root, strike: the order of the draws
+        chain = sorted(chain, key=lambda e: (_ts(e["expiry"]), e["root"]))
+        fresh = {}                                      # ETF root -> its options are quoted anew this morning, since when
+        since = mc.etf_quotes_from(now)
+        for e in chain:
+            if since is not None and e["root"] in ETFS and e["root"] not in fresh:        # its nearest expiry
+                per = {}
+                for K, typ, bid, ask, stamp in e["options"]:
+                    if stamp and _ts(stamp) >= since and v5(bid or 0.0, ask or 0.0):
+                        per.setdefault(K, set()).add(typ)
+                fresh[e["root"]] = sum(1 for t in per.values() if len(t) == 2) >= 5
+        session = mc.globex_date(now)
+        q = []                # per strike: F, K, T_q, DF, call, bid, ask (0 when not quoted), quoted in the session of now
+        self.index, self.span = {}, []                  # (root, expiry iso, strike) -> place; per expiry its first and end
+        for e in chain:
+            F, DF, T = e["forward"], e["df"], e["t"]
+            exp = _ts(e["expiry"])
+            opt = {(K, typ): (bid or 0.0, ask or 0.0, stamp) for K, typ, bid, ask, stamp in e["options"]}
+            a = len(q)
+            for K in sorted({k for k, _ in opt}):
+                call = K >= F
+                bid, ask, stamp = opt.get((K, "C" if call else "P"), (0.0, 0.0, None))
+                if fresh.get(e["root"]):                # this morning's quotes: now; the others count as not quoted
+                    at = now
+                    if not stamp or _ts(stamp) < since:
+                        bid = ask = 0.0
+                else:
+                    at = quote_time(e["root"], exp, stamp, now)
+                tq = T if at == now else (exp - at).total_seconds() / YEAR_S
+                if tq <= 0:
+                    tq = T
+                tq = max(tq, MIN_T)
+                self.index[(e["root"], e["expiry"], K)] = len(q)
+                q.append((F, K, tq, DF ** (tq / T), call, bid, ask,
+                          (bid > 0 or ask > 0) and (at == now or quote_day(at) >= session)))
+            self.span.append((e["root"], a, len(q)))
+        F, K, T, DF = (np.array([x[i] for x in q], float) for i in range(4))
+        call = np.array([x[4] for x in q], bool)
+        bid, ask = np.array([x[5] for x in q], float), np.array([x[6] for x in q], float)
+        this = np.array([x[7] for x in q], bool)
+        two = (bid > 0) & (ask > bid)
+        v = solve_vol(np.where(two, 0.5 * (bid + ask), 0.0), F, K, T, DF, call)
+        with np.errstate(invalid="ignore"):
+            d1 = (np.log(F / K) + v * v * T / 2.0) / (v * np.sqrt(T))
+            quoted = two & np.isfinite(v) & (0.5 * (ask - bid) <= QUOTE_VOL * DF * F * npdf(d1) * np.sqrt(T))
+        ceil = solve_vol(ask, F, K, T, DF, call)        # "beyond": the most, what the strike's own ask is worth
+        ceil = np.where(np.isfinite(ceil), ceil, np.inf)
+        # read off its sister: ends within 7 x 24 hours, none of its own quotes of this session, 6 or more of the sister's
+        place_of = {(e["root"], e["expiry"]): (a, b) for e, (_, a, b) in zip(chain, self.span)}
+        self.lent = {}
+        for e, (root, a, b) in zip(chain, self.span):
+            hers = place_of.get((SISTER.get(root), e["expiry"]))
+            if (hers and _ts(e["expiry"]) - now <= dt.timedelta(days=LENT_DAYS) and not this[a:b].any()
+                    and (quoted & this)[slice(*hers)].sum() >= LENT_MIN):
+                self.lent[(root, e["expiry"])] = SISTER[root]
+        self.n, draws = len(q), quoted.copy()           # what is drawn: a lent expiry has nothing of its own
+        for k in self.lent:
+            draws[slice(*place_of[k])] = False
+        self.q = np.nonzero(draws)[0]
+        self.F, self.K, self.T, self.DF, self.call = F[self.q], K[self.q], T[self.q], DF[self.q], call[self.q]
+        self.bid, self.ask, self.v0 = bid[self.q], ask[self.q], v[self.q]
+        self.etf_quoted = 0
+        self.has = np.zeros(self.n, bool)               # strikes of an expiration with a quoted strike
+        place = np.full(self.n, -1)
+        place[self.q] = np.arange(len(self.q))
+        btw, bey = [], []
+        for e, (root, a, b) in zip(chain, self.span):
+            me = root, e["expiry"]
+            if me in self.lent:                         # her quoted strikes, at the same share of the forward
+                if me not in (own or {}):
+                    continue                            # no contract of it in the calculation: nothing to work out
+                sa, sb = place_of[(self.lent[me], e["expiry"])]
+                iq = np.nonzero(quoted[sa:sb])[0] + sa
+                at_k, most = K[iq] * (own[me] / F[iq]), np.inf
+            else:
+                iq = np.nonzero(quoted[a:b])[0] + a
+                at_k, most = K[iq], None
+                self.etf_quoted += len(iq) if root in ETFS else 0
+            if not len(iq):
+                continue
+            self.has[a:b] = True
+            for i in range(a, b):
+                if draws[i]:
+                    continue
+                j = int(np.searchsorted(at_k, K[i]))
+                if 0 < j < len(iq):
+                    btw.append((i, place[iq[j - 1]], place[iq[j]], (K[i] - at_k[j - 1]) / (at_k[j] - at_k[j - 1])))
+                else:
+                    six, k6 = (iq[:6], at_k[:6]) if j == 0 else (iq[-6:], at_k[-6:])
+                    n = 0 if j == 0 else len(six) - 1
+                    dx = k6 - k6.mean()
+                    c = dx / (dx * dx).sum() if len(six) > 1 else np.zeros(1)       # the least-squares slope's weights
+                    bey.append((i, place[six[n]], K[i] - k6[n], ceil[i] if most is None else most,
+                                np.pad(place[six], (0, 6 - len(six))), np.pad(c, (0, 6 - len(six)))))
+        self.b = [np.array([x[k] for x in btw], t) for k, t in enumerate((int, int, int, float))]
+        self.e = [np.array([x[k] for x in bey], t) for k, t in enumerate((int, int, float, float))]
+        self.six = np.array([x[4] for x in bey], int).reshape(-1, 6)
+        self.w = np.array([x[5] for x in bey], float).reshape(-1, 6)
+
+    def at(self, vols):
+        """Every strike's volatility, the quoted ones' given; nan in an expiration without one."""
+        out = np.full(self.n, np.nan)
+        out[self.q] = vols
+        i, lo, hi, w = self.b
+        out[i] = vols[lo] + (vols[hi] - vols[lo]) * w
+        i, last, dist, ceil = self.e
+        v = np.minimum(vols[last] + (vols[self.six] * self.w).sum(axis=1) * dist, ceil)
+        out[i] = np.minimum(np.maximum(v, 0.5 * vols[last]), IV_MAX)
+        return out
+
+    def draw(self, u):
+        """The quoted strikes' volatilities at the prices u: 8 Newton steps from v0; (volatilities, refused)."""
+        F, K, T, DF, v = self.F, self.K, self.T, self.DF, self.v0
         with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-            step = np.where(vega != 0, (p - u) / np.where(vega != 0, vega, 1.0), 0.0)
-        v = np.where(vega != 0, np.clip(v - step, 1e-4, IV_MAX), v)
-    if NEWTON_FINAL_EVAL:
-        p, d1 = b76(F, K, T, DF, v, call)
-        vega = DF * F * npdf(d1) * np.sqrt(T)
-    with np.errstate(divide="ignore", over="ignore"):              # a vega next to nothing: refused by the limit, as it should be
-        ok = (np.abs(p - u) <= 1e-9 * np.maximum(u, 1.0)) & (vega > 0) & (QUOTE_TOL / np.where(vega > 0, vega, 1) <= QUOTE_MAX_VOL_ERR)
-    return np.where(ok, v, v0), ~ok
+            for _ in range(8):
+                p, d1 = b76(F, K, T, DF, v, self.call)
+                vega = DF * F * npdf(d1) * np.sqrt(T)
+                v = np.where(vega != 0, np.clip(v - (p - u) / np.where(vega != 0, vega, 1.0), 1e-4, IV_MAX), v)
+            p, d1 = b76(F, K, T, DF, v, self.call)
+            vega = DF * F * npdf(d1) * np.sqrt(T)
+            ok = (np.abs(p - u) <= 1e-9 * np.maximum(u, 1.0)) & (vega > 0)
+        return np.where(ok, v, self.v0), ~ok
 
 
 # ------------------------------------------------------------------ the recount
@@ -381,13 +562,11 @@ def seed_of(market, asof_iso):
     return int.from_bytes(hashlib.sha256(f"{market}|{asof_iso}".encode()).digest()[:8], "big")
 
 
-def recount(inp: dict) -> dict:
+def recount(inp: dict, draws: int = N_DRAWS, per_group: int = N_GROUP) -> dict:
     checks = []
     P = Pass(inp)
     R = inp["rows"]
     S = P.S
-    inp = dict(inp)
-    inp["_roots"] = {r["root"] for r in R if not r["root"] in ("QQQ", "SPY")}
     asof = _ts(inp["asof"])
     seed = seed_of(inp["market"], asof.isoformat())
     pr_idx = np.nonzero(P.pr)[0]
@@ -395,12 +574,11 @@ def recount(inp: dict) -> dict:
     # ---- OI
     pairs, oic = occ_pairs(inp, checks)
     sigma = inp.get("sigma")
-    pass_bk = [(r["type"], m_bucket(P.K0[i], S, sigma), dte_bucket(P.dte[i])) if sigma else None
-               for i, r in enumerate(R)]
-    pair_fac = []
-    for pp in pairs:
-        f = pp["factor"]
-        pair_fac.append(np.array([f.get(bk, 1.0) for bk in pass_bk]))
+    buckets = {}
+    if sigma:
+        for i, r in enumerate(R):
+            buckets.setdefault((r["type"], m_bucket(P.K0[i], S, sigma), dte_bucket(P.dte[i])), []).append(i)
+        buckets = {k: np.array(v) for k, v in buckets.items()}
     oi_on = bool(sigma) and len(pairs) > 0
 
     # ---- ETF ratio
@@ -408,116 +586,68 @@ def recount(inp: dict) -> dict:
     now = float(inp["etf_ratio"]) if inp.get("etf_ratio") else None
     ratio_on = bool(P.etf.any()) and now is not None and lo < hi
 
-    # ---- IV: quoted / borrowed / held
-    fits = {(f["root"], f["expiry"][:10]): f for f in inp["fits"]}
-    q_idx, qF, qK, qT, qDF, qv0, qcall, qb, qa = [], [], [], [], [], [], [], [], []
-    n_etf_q = 0
-    b_idx, b_alts = [], []
-    # neighbours: priceable contracts on their forward, by (root, expiry, type)
-    fam = {}
-    for i in pr_idx:
-        if P.carry[i]:
-            fam.setdefault((R[i]["root"], P.exp_date[i], R[i]["type"]), []).append(i)
-    neigh = {}
-    for key, lst in fam.items():
-        lst = sorted(lst, key=lambda i: P.K0[i])
-        for j, i in enumerate(lst):
-            lowv = None
-            for jj in range(j - 1, -1, -1):          # next strictly lower strike
-                if P.K0[lst[jj]] < P.K0[i]:
-                    lowv = P.iv[lst[jj]]; break
-            hiv = None
-            for jj in range(j + 1, len(lst)):
-                if P.K0[lst[jj]] > P.K0[i]:
-                    hiv = P.iv[lst[jj]]; break
-            neigh[i] = (lowv, hiv)
-    for i in pr_idx:
-        r = R[i]
-        if P.carry[i] and r["iv_source"] == "quote":
-            fit = fits.get((r["root"], P.exp_date[i]))
-            if fit and r["bid"] is not None and r["ask"] is not None and r["ask"] >= r["bid"] and P.ty[i] > 0:
-                tq = None
-                if r.get("greeks_time"):
-                    tq = (_ts(r["expiry"]) - _ts(r["greeks_time"])).total_seconds() / YEAR_S
-                if tq is None or tq <= 0:
-                    tq = P.ty[i]
-                q_idx.append(i); qF.append(fit["forward"]); qK.append(P.K0[i]); qT.append(max(tq, MIN_T))
-                qDF.append(fit["df"] ** (tq / P.ty[i])); qv0.append(P.iv[i]); qcall.append(P.call[i])
-                qb.append(r["bid"]); qa.append(r["ask"])
-            continue
-        if P.etf[i] and r.get("etf_quote"):
-            b, a, Se, Ke, Te, rr, qq = r["etf_quote"]
-            if a >= b > 0 and Se > 0 and Ke > 0 and Te > 0 and 0 < P.iv[i] <= IV_MAX:
-                T = max(Te, MIN_T)
-                q_idx.append(i); qF.append(Se * math.exp((rr - qq) * T)); qK.append(Ke); qT.append(T)
-                qDF.append(math.exp(-rr * T)); qv0.append(P.iv[i]); qcall.append(P.call[i])
-                qb.append(b); qa.append(a); n_etf_q += 1
-            continue
-        if P.carry[i] and r["iv_source"] in ("parity twin", "vendor", "nearest strike"):
-            own = P.iv[i]
-            lowv, hiv = neigh.get(i, (None, None))
-            if r["iv_source"] == "parity twin":
-                vv = r["vendor_iv"] if r["vendor_iv"] is not None else r["contract_iv"]
-                alts = [own, vv]
-            elif r["iv_source"] == "vendor":
-                alts = [own, lowv, hiv]
-            else:
-                if NEAREST_FILL:
-                    alts = [x if x is not None else own for x in (lowv, hiv)]
-                else:
-                    alts = [x for x in (lowv, hiv) if x is not None] or [own]
-            alts = sorted({float(x) for x in alts if x is not None and 0 < x <= IV_MAX})
-            if len(alts) >= 2:
-                b_idx.append(i); b_alts.append(alts)
-    q_idx = np.array(q_idx, int); qF, qK, qT, qDF, qv0 = map(np.array, (qF, qK, qT, qDF, qv0))
-    qcall = np.array(qcall, bool); qb = np.array(qb, float); qa = np.array(qa, float)
-    b_idx = np.array(b_idx, int); b_n = np.array([len(a) for a in b_alts], int)
-    drawn = np.zeros(P.n, bool); drawn[q_idx] = True; drawn[b_idx] = True
+    # ---- IV: my own volatilities, checked against the calculation's
+    own = {(r["root"], r["expiry"]): S * r["carry"][0] * (1.0 if r["own_strike"] is None else r["own_strike"] / r["strike"])
+           for r in R if r["carry"]}
+    sm = Smiles(inp["chain_quotes"], asof, own)
+    point = sm.at(sm.v0)
+    at = np.array([sm.index.get((r["root"], r["expiry"], r["strike"] if r["own_strike"] is None else r["own_strike"]), -1)
+                   for r in R])
+    drawn = (at >= 0) & sm.has[at] & P.pr
+    di = np.nonzero(drawn)[0]
+    off = np.abs(point[at[di]] / P.iv[di] - 1.0)
+    bad = di[~(off <= IV_TOL)]
+    iv_off = [f"{len(bad)} of {len(di)} contracts' volatility is not what the quotes give by 4b, largest relative difference "
+              f"{off.max():.2g}, by the engine's own kind {dict(collections.Counter(R[i]['iv_source'] for i in bad))}; e.g. "
+              + "; ".join(f"{R[i]['root']} {R[i]['expiry'][:10]} {R[i]['type']}{R[i]['own_strike'] or P.K0[i]:g}: claim "
+                          f"{P.iv[i]:.7g} mine {point[at[i]]:.7g}" for i in bad[:3])] if len(bad) else []
+    odd = sorted(basket(inp["listed"], asof, inp.get("max_dte", MAX_DTE))
+                 ^ {(e["root"], e["expiry"]) for e in inp["chain_quotes"]}, key=str)
+    if odd:                                             # every one takes part in the draws, with open interest or without
+        iv_off.append(f"expirations with volatilities that are not the basket's, or the other way round: {odd[:6]}")
+    iv_max_off = float(off.max()) if len(di) else None
+    checks.append(f"volatilities: {len(di)} contracts recounted, largest relative difference {iv_max_off}")
+    lent = sorted(sm.lent.items(), key=lambda x: (x[0][1], x[0][0]))
+    checks.append("read off its sister: " + ("; ".join(f"{r} {e[:10]} on {s}'s" for (r, e), s in lent) or "none"))
     held_mask = P.pr & ~drawn
     aex = np.abs(P.expo)
     held_share = float(aex[held_mask].sum() / aex[P.pr].sum())
     held_share_nearest = float(aex[held_mask & P.nearest].sum() / aex[P.pr & P.nearest].sum())
-    iv_on = len(q_idx) + len(b_idx) > 0
+    iv_on = len(sm.q) > 0
 
-    # point-IV self check: the quote solve at mid must give the point IV for ETF options (BSM on the ETF)
     # ---- fixed parts
     cov_all = aex[P.pr].sum() >= inp["min_profile_coverage"] * aex.sum()
     cov_near = aex[P.pr & P.nearest].sum() >= inp["min_profile_coverage"] * aex[P.nearest].sum()
     vol0 = np.maximum(P.iv, 1e-4)
-    U = np.zeros((P.n, len(P.grid)))
-    U[pr_idx] = P.unit_terms(pr_idx, vol0[pr_idx], P.K0[pr_idx], P.grid)
+    near = P.nearest[pr_idx]
+    head0, body0 = P.terms(pr_idx, vol0[pr_idx], P.K0[pr_idx], P.grid)
     ulk, lk_idx = np.unique(P.lk, return_inverse=True)
     nidx = np.nonzero(P.nearest)[0]
     nulk, nlk_idx = np.unique(P.lk[nidx], return_inverse=True)
     bw = band_width(S)
 
-    def levels_of(fac, kf, vq, vb):
-        """fac: OI factor per contract; kf: ratio factor; vq / vb: drawn IVs (None = unchanged)."""
+    def levels_of(fac, kf, vols):
+        """fac: OI factor per contract; kf: ratio factor; vols: every strike's drawn volatility (None = unchanged)."""
         oi_eff = P.oi * fac
-        if kf != 1.0:
-            oi_eff = np.where(P.etf, oi_eff / kf, oi_eff)
-        vol = P.iv.copy()
-        if vq is not None:
-            vol[q_idx] = vq
-        if vb is not None:
-            vol[b_idx] = vb
-        K = np.where(P.etf, P.K0 * kf, P.K0) if kf != 1.0 else P.K0
-        changed = P.pr & ((vol != P.iv) | (K != P.K0))
-        ch = np.nonzero(changed)[0]
         ex = P.expo * fac
+        vol, K = P.iv, P.K0
         if kf != 1.0:
-            ex = np.where(P.etf, ex / kf, ex)
-        prof = oi_eff @ U
-        profn = oi_eff[nidx] @ U[nidx]
-        if len(ch):
-            vch = np.where(vol[ch] == P.iv[ch], np.maximum(P.iv[ch], 1e-4), vol[ch])
-            Uc = P.unit_terms(ch, vch, K[ch], np.append(P.grid, S))
-            dlt = oi_eff[ch][:, None] * (Uc[:, :-1] - U[ch])
-            prof = prof + dlt.sum(axis=0)
-            nn = P.nearest[ch]
-            if nn.any():
-                profn = profn + dlt[nn].sum(axis=0)
-            ex[ch] = oi_eff[ch] * Uc[:, -1]
+            oi_eff, ex = np.where(P.etf, oi_eff / kf, oi_eff), np.where(P.etf, ex / kf, ex)
+            K = np.where(P.etf, P.K0 * kf, P.K0)
+        if vols is not None:
+            vol = P.iv.copy()
+            vol[di] = vols[at[di]]
+        ch = np.nonzero(P.pr & ((vol != P.iv) | (K != P.K0)))[0]
+        head, body = head0, body0
+        if len(ch):                                    # priced again in full: no contract is left at its old terms
+            vv = np.where(vol == P.iv, vol0, vol)
+            head, body = P.terms(pr_idx, vv[pr_idx], K[pr_idx], P.grid)
+            h, b = P.terms(ch, vv[ch], K[ch], np.array([S]))
+            ex = ex.copy()
+            ex[ch] = oi_eff[ch] * h * b[:, 0] * S
+        w = oi_eff[pr_idx] * head
+        prof = (w @ body) * P.grid
+        profn = (w[near] @ body[near]) * P.grid
         out = {}
         out["ZG"] = crossings_nearest(P.grid, prof, S) if cov_all else None
         out["flip"] = crossings_nearest(P.grid, profn, S) if cov_near else None
@@ -532,35 +662,32 @@ def recount(inp: dict) -> dict:
         out["Ab1"] = rk["abs"][0] if len(rk["abs"]) > 0 else None
         return out
 
-    point_check = levels_of(np.ones(P.n), 1.0, None, None)
     ones = np.ones(P.n)
+    point_check = levels_of(ones, 1.0, None)
     refusals = [0]
 
     def one_draw(rng, on, count_refusals):
-        fac, kf, vq, vb = ones, 1.0, None, None
+        fac, kf, vols = ones, 1.0, None
         if "oi" in on:
-            fac = pair_fac[int(rng.integers(len(pair_fac)))]
+            pair = pairs[int(rng.integers(len(pairs)))]
+            fac = oi_factors(pair["change"], buckets, P.oi, rng.random(P.n))
         if "ratio" in on:
             kf = float(rng.uniform(lo, hi)) / now
         if "iv" in on:
-            if len(q_idx):
-                u = rng.uniform(qb, qa)
-                vq, bad = newton(qF, qK, qT, qDF, qv0, qcall, u)
-                if count_refusals:
-                    refusals[0] += int(bad.sum())
-            if len(b_idx):
-                k = rng.integers(0, b_n)
-                vb = np.array([b_alts[j][k[j]] for j in range(len(b_idx))])
-        return levels_of(fac, kf, vq, vb)
+            vq, bad = sm.draw(rng.uniform(sm.bid, sm.ask))
+            if count_refusals:
+                refusals[0] += int(bad.sum())
+            vols = sm.at(vq)
+        return levels_of(fac, kf, vols)
 
     groups_on = [g for g, o in zip(GROUPS, (oi_on, iv_on, ratio_on)) if o]
     rng = np.random.Generator(np.random.PCG64(seed))
-    comb = [one_draw(rng, groups_on, True) for _ in range(N_DRAWS)]
+    comb = [one_draw(rng, groups_on, True) for _ in range(draws)]
     per = {}
     for i, g in enumerate(GROUPS):
         if g in groups_on:
-            r2 = np.random.Generator(np.random.PCG64([seed, GROUP_SEED_OFFSET + i]))
-            per[g] = [one_draw(r2, [g], False) for _ in range(N_GROUP)]
+            r2 = np.random.Generator(np.random.PCG64([seed, 1 + i]))
+            per[g] = [one_draw(r2, [g], False) for _ in range(per_group)]
 
     levels = {}
     for name in LEVELS:
@@ -588,37 +715,36 @@ def recount(inp: dict) -> dict:
                 most, mw = g, wbg[g]
         row["most"] = most
         if name in ("ZG", "flip"):
-            row["no_crossing"] = (N_DRAWS - len(vals)) / N_DRAWS
+            row["no_crossing"] = (draws - len(vals)) / draws
         levels[name] = row
 
     groups = {
         "oi": dict(on=oi_on, why=None if oi_on else "no sigma or no pair", pairs=len(pairs),
                    **{"from": pairs[0]["a"].isoformat() if pairs else None,
                       "to": pairs[-1]["b"].isoformat() if pairs else None}, **oic),
-        "iv": dict(on=iv_on, why=None if iv_on else "nothing to draw", quoted=int(len(q_idx)),
-                   etf_quoted=int(n_etf_q), borrowed=int(len(b_idx)), held=int(held_mask.sum()),
+        "iv": dict(on=iv_on, why=None if iv_on else "nothing to draw", quoted=int(len(sm.q)),
+                   etf_quoted=int(sm.etf_quoted), held=int(held_mask.sum()),
                    held_share=held_share, held_share_nearest=held_share_nearest,
-                   refused_share=refusals[0] / (N_DRAWS * len(q_idx)) if len(q_idx) else None),
+                   refused_share=refusals[0] / (draws * len(sm.q)) if len(sm.q) else None),
         "ratio": dict(on=ratio_on, why=None if ratio_on else "no ETF options or lo = hi",
                       lo=lo, hi=hi, now=now, snapshots=nsnap),
     }
-    if PAIR_ORDER == "descending" and pairs:
-        groups["oi"]["from"], groups["oi"]["to"] = pairs[-1]["a"].isoformat(), pairs[0]["b"].isoformat()
-    return {"seed": seed, "draws": N_DRAWS, "draws_per_group": N_GROUP, "numpy": np.__version__,
+    return {"seed": seed, "ref_price": S, "draws": draws, "draws_per_group": per_group, "numpy": np.__version__,
             "roll_week": mc.roll_week(asof.astimezone(mc.NY).date()),
-            "groups": groups, "levels": levels, "_checks": checks}
+            "groups": groups, "levels": levels, "iv_off": iv_off, "iv_max_off": iv_max_off,
+            "lent": [[r, e, s] for (r, e), s in lent], "not_asked": not_asked(inp, asof), "_checks": checks}
 
 
 # ------------------------------------------------------------------ compare
 EXACT_GROUP = {"oi": ("on", "pairs", "from", "to", "empty_buckets", "gaps", "no_price", "not_session"),
-               "iv": ("on", "quoted", "etf_quoted", "borrowed", "held"),
+               "iv": ("on", "quoted", "etf_quoted", "held"),
                "ratio": ("on", "lo", "hi", "now", "snapshots")}
 REL9_GROUP = {"iv": ("held_share", "held_share_nearest")}
 STRIKE_LEVELS = ("CW", "PW", "C1", "C2", "P1", "P2", "Ab1")
 
 
 def compare(claim: dict, mine: dict) -> list:
-    out = []
+    out = list(mine.get("iv_off") or [])          # a volatility of the calculation that 4b does not give
 
     def ex(path, a, b):
         if a != b:
@@ -632,7 +758,7 @@ def compare(claim: dict, mine: dict) -> list:
         if abs(a - b) > tol * abs(a):
             out.append(f"{path}: claim {a!r} mine {b!r} diff {b - a:.3g} (rel tol {tol:g})")
 
-    for k in ("seed", "draws", "draws_per_group", "numpy", "roll_week"):
+    for k in ("seed", "ref_price", "draws", "draws_per_group", "numpy", "roll_week"):
         ex(k, claim.get(k), mine.get(k))
     # a ratio group that both sides have off drew nothing: the row then gives only the reason, and this recount's lo = hi
     # says no more (the first pass after midnight ET: four false mismatches on 22 Dec 2026)
