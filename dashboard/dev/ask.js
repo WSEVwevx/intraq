@@ -20,8 +20,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-ask]
 const lines = rows => rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
 const askError = r => () => `INTRAQ logged this ${count(r.n, "time")}, first ${r.first}, last ${r.last} (UTC). Find the cause and fix it.\n\n`
   + lines([["Message", r.msg], ["Written by", r.log.replace(/\./g, "/") + ".py"], ["What is known", r.means]]) + (r.trace ? `\n\nTrace:\n${r.trace}` : "");
-const askTroubles = () => `INTRAQ's developer dashboard (${new Date().toLocaleString("en-US", {timeZone: NYT, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET) says these need a look. `
-  + `Find each one's cause. Fix what is INTRAQ's own; where only a source is down or the market is shut, say so and change nothing.\n\n` + troubles().map((x, i) => `${i + 1}. ${x.what}: ${x.why}`).join("\n");
+const askTroubles = (list = troubles()) => `INTRAQ's developer dashboard (${new Date().toLocaleString("en-US", {timeZone: NYT, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET) says these need a look. `
+  + `Find each one's cause. Fix what is INTRAQ's own; where only a source is down or the market is shut, say so and change nothing.\n\n` + list.map((x, i) => `${i + 1}. ${x.what}: ${x.why}`).join("\n");
 const askSlow = () => `These are the slowest answers of my running INTRAQ (typical, slowest, size, how often). Find what takes the time in the first one that people wait for, and make it faster without changing any number. Measure before and after.\n\n`
   + S.run.answers.slice(0, 6).map(a => `${a.path}: ${ms(a.typical)}, ${ms(a.worst)}, ${num(a.kb)} KB, ${a.n} times`).join("\n");
 function ofPlan(x, kind){                           // an idea or a look, with the owner's note
@@ -33,6 +33,14 @@ function ofPlan(x, kind){                           // an idea or a look, with t
 }
 const askDecided = () => "My answers to what you asked me in INTRAQ. Do what the yes ones need, drop the no ones, and take all of them off the list in notes/todo.json (their marks are in notes/ideas/marks.json).\n\n"
   + decided().map((x, i) => `${i + 1}. ${x.what.replace(/^Decide: /, "")} ${S.notes.marks[x.id].mark === "yes" ? "Yes" : "No"}. (${x.how})`).join("\n");
+const due = () => todo().filter(x => x.on && come(x) && !(S.notes.marks[x.id] || {}).mark);
+const askDue = () => "The day of these has come. Do what each says, then take it off the list in notes/todo.json. Where one says to start a Claude session, this is that session.\n\n" + due().map((x, i) => `${i + 1}. ${x.what}. ${x.how}`).join("\n");
+function forClaude(){                               // what waits for Claude, the urgent first: [in words, the prompt]. What only the owner can do (a second drive) is not in it
+  const bad = troubles().filter(x => x.s !== "off"), n = [bad, due(), decided(), toBuild()].map(l => l.length);
+  return [[`${count(n[0], "thing needs", "things need")} a look`, () => askTroubles(bad)], [`${count(n[1], "thing is", "things are")} due`, askDue], [count(n[2], "answer of yours", "answers of yours"), askDecided], [`${count(n[3], "plan")} to build`, askAll]].filter((_, i) => n[i]);
+}
+const askNext = () => `The work for this session on INTRAQ, in this order. My usage is limited: read only what a step needs, run the smallest check that would catch a mistake, finish one step before the next. When the week's limit is near, stop after a finished step and say what is left.\n\n`
+  + forClaude().map(([what, text], i) => `===== ${i + 1}: ${what} =====\n${text()}`).join("\n\n");
 const askAll = () => "Build these for INTRAQ, one after the other in this order, each with its own pull request.\n\n" + toBuild().map(([x, kind], n) => `--- ${n + 1} ---\n${ofPlan(x, kind)}`).join("\n\n");
 
 // ---------- Point at it: a click on a card of the running app says which code draws it

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -528,6 +529,19 @@ class Covered(unittest.TestCase):
         rows = "".join(p.read_text(encoding="utf-8") for d in ("gexpro", "gexsys", "trackrecord") for p in (ROOT / d).rglob("*.py"))
         for n in names:
             self.assertIn(f'"name": "{n}"', rows)
+
+
+class OnePage(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_its_scripts_share_one_page_so_no_name_is_declared_twice(self):      # the second script to declare a name does not run at all
+        page = (ROOT / "dashboard/dev/index.html").read_text(encoding="utf-8")
+        files = re.findall(r'<script src="/dev/([a-z]+\.js)"', page)
+        self.assertGreater(len(files), 5)
+        with tempfile.TemporaryDirectory() as d:
+            one = Path(d) / "all.js"
+            one.write_text("\n".join((ROOT / "dashboard/dev" / f).read_text(encoding="utf-8") for f in files), encoding="utf-8")
+            r = subprocess.run(["node", "--check", str(one)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
 
 
 class OnThisPCOnly(unittest.TestCase):

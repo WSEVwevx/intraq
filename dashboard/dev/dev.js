@@ -171,7 +171,7 @@ function drawNow(){
       : `<div><i class="dot"></i><span>Nothing</span><span></span></div>`}</div>${t.length ? `<p class="d-ask">${asker("troubles", askTroubles)}</p>` : ""}</section>
     <section><h2>Only you can do these</h2>${forYou()}</section></div>
     <div><section><h2>Since you were last here, ${when(stay.since)}</h2>${sinceThen()}</section>
-    <section><h2>Next</h2><div class="rows two need">${[...next, ...dated].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div><p class="d-note" style="margin-top:var(--sp-3)!important">Times are New York time.</p></section></div></div>
+    ${nextWork()}<section><h2>Next</h2><div class="rows two need">${[...next, ...dated].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div><p class="d-note" style="margin-top:var(--sp-3)!important">Times are New York time.</p></section></div></div>
     <div class="d-two"><section><h2>This run</h2><div class="rows two">${[["Version", `${esc(S.about.version)} <small>${esc(S.about.commit)}</small>`], ["Running for", span(up)], ["Memory", r.memory_mb == null ? "unavailable" : num(r.memory_mb) + " MB"],
       ["Processor, on average", `${num(100 * r.cpu_s / up, 1)}% of one core`], ["Free on this drive", `${size(r.disk.free)} of ${size(r.disk.total)}`], ["Python", esc(r.python)]].map(([a, b]) => `<div><span>${a}</span><span class="r">${b}</span></div>`).join("")}</div></section>
     <section><h2>Being built now</h2>${building()}</section></div>
@@ -194,14 +194,21 @@ function covered(){
     <p class="d-note" style="margin-top:var(--sp-3)!important">Only while this PC is on: the live option trades second by second, the live price and the alerts.</p></section>`;
 }
 const todo = () => (S.notes || {}).todo || [];          // notes/todo.json: what waits for the owner, or for a day (`on`)
+const come = x => !!x.how && Date.parse(x.on) <= Date.now();      // its day is here and there is something to do: it stays in sight until it is ticked
 function forYou(){                                  // one that is ticked stays until the day is over, in case it was a slip; a question (`ask`) until Claude has taken it off the list
   if(!S.notes) return missing("notes");
-  const m = x => S.notes.marks[x.id] || {}, list = todo().filter(x => !x.on && (x.ask || !m(x).mark || day(m(x).at) === day(Date.now()))), said = decided();
+  const m = x => S.notes.marks[x.id] || {}, list = todo().filter(x => (!x.on || come(x)) && (x.ask || !m(x).mark || day(m(x).at) === day(Date.now()))), said = decided();
   const answer = x => `<span class="vote">${[["yes", "Yes"], ["no", "No"]].map(([k, t]) => `<button type="button" data-answer="${k}" data-of="${esc(x.id)}" aria-pressed="${m(x).mark === k}">${t}</button>`).join("")}</span>`;
-  const row = x => { const t = `<span>${esc(x.what)}<small>${coded(x.how || "")}</small></span>`; return x.ask ? `<div>${t}${answer(x)}</div>` : `<label><input type="checkbox" data-done="${esc(x.id)}"${m(x).mark ? " checked" : ""}>${t}<span class="r">${esc(x.takes || "")}</span></label>`; };
+  const row = x => { const t = `<span>${esc(x.what)}<small>${coded(x.how || "")}</small></span>`; return x.ask ? `<div>${t}${answer(x)}</div>` : `<label><input type="checkbox" data-done="${esc(x.id)}"${m(x).mark ? " checked" : ""}>${t}<span class="r">${esc(x.takes || (x.on ? `since ${when(x.on)}` : ""))}</span></label>`; };
   return `<div class="rows todo">${list.map(row).join("") || "<div><span>Nothing waits for you.</span></div>"}</div><p class="saved" id="saved" aria-live="polite"></p>${said.length ? `<p class="d-ask">${asker("decided", askDecided, `Tell Claude ${said.length > 1 ? `these ${said.length} answers` : "this answer"}`)}</p>` : ""}`;
 }
 const decided = () => todo().filter(x => x.ask && (S.notes.marks[x.id] || {}).mark);
+function nextWork(){                                // one prompt for a whole session: Claude reads the project once, not once for each button
+  if(!S.notes) return "";
+  const w = forClaude();
+  return `<section id="next"><h2>For your next Claude session</h2><p class="d-note">${w.length ? `${Up(w.map(([what]) => what).join(", "))}.` : "Nothing waits. What you mark “Build it” under Decide comes in here."}</p>${w.length ? `<p class="d-ask">${asker("next", askNext, "Copy all of it as one prompt")}</p>` : ""}</section>`;
+}
+const Up = s => s[0].toUpperCase() + s.slice(1);
 function building(){                                // what other sessions work on: on this PC, not in this version yet
   const w = S.works;
   if(!w) return missing("works");

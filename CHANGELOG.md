@@ -21,6 +21,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Developer dashboard: keys for everything. `g` and a letter opens a tab, `[` and `]` the one beside it, `r` asks again, `?` shows them all. (#422)
 - Developer dashboard, Now: whether the next session is covered, with this PC on and with it off, one line for each thing that does it. Decide: a few
   picks come first, each with its reason. New looks: one that has a small form opens in a small window that stays above TradingView. (#426)
+- Developer dashboard, Now: all that waits for Claude (what is broken, what is due, your answers, your yes) copies as one prompt for one session, and a
+  dated task stays in sight until it is ticked. New looks: point at a picture and it plays the last session in its place. (#427)
 - Developer dashboard, New looks: one click draws every look and every sketch again, dark and light, and names each that no longer draws, shows a broken
   number or has lost the app's colours. (#423)
 
