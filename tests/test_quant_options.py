@@ -171,7 +171,7 @@ class Panel(unittest.TestCase):
         self.assertIn("P.spot_note ? \" (Tradier's derived value: the day's close is not posted yet)", js)
 
     def test_stale_spot_flagged_and_unavailable_cases(self):
-        p = O.panel({EXP: chain()}, EXP, F * 1.0054, None, "SPX", R)    # 12 Dec's NDX: 0.54% from the forward
+        p = O.panel({EXP: chain()}, EXP, F * 1.0054, None, "SPX", R)    # an index price 0.54% from the forward
         self.assertTrue(p["spot_stale"])
         self.assertAlmostEqual(p["forward"], F, places=6)               # the forward does not move with a stale quote
         self.assertEqual(O.panel({EXP: chain()}, EXP, None, None, "SPX", R)["status"], "unavailable")

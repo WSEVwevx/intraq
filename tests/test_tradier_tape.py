@@ -157,7 +157,7 @@ class Fetch(Base):
         self.assertIn("SPXW261207C3", tt.traded(self.tmp / "tradier_raw", date(2026, 12, 7)))
 
     def test_an_sp_contracts_volume_of_the_next_night_is_not_this_days(self):
-        """At 20:15 ET an SPX or SPXW contract's volume starts again: 22 Dec 2026's 74 became 5,501 in the check."""
+        """At 20:15 ET an SPX or SPXW contract's volume starts again: on 22 Dec 2026 the check read the next night's."""
         raw, rec = tradier_raw.RawStore(self.tmp / "tradier_raw"), {}
         chain = lambda sym, root, vol, at: raw.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-08", "n": f"{sym}{vol}"}, 200, {},
                                                     json.dumps({"options": {"option": [opt(sym, root, vol)]}}).encode(), now=at)
@@ -337,7 +337,7 @@ class KeepsTheAppUp(Base):
 
 class TooBig(Base):
     """24 Dec 2026: Tradier refuses an answer over about 88,000 trades, so every night the tape lost the day's most traded
-    contracts (17% of that day's volume, 26% on 21 Dec) and Data health stayed green."""
+    contracts and Data health stayed green."""
     BIG = "NDXP261207C3"
 
     def test_a_contract_too_big_for_one_answer_is_fetched_in_parts(self):

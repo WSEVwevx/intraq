@@ -43,7 +43,7 @@ function ckTouches(bars, open, levels, sigma, closeMin){
 }
 // the open's levels and their first touches, for the ladder of the levels now: a name keeps its touch only while its level is still
 // where it was at the open (within 3% of σ, the basis' drift). A level that moved, or tomorrow's expiry after the close, was
-// never touched at that time: the ladder said "C2 28,155: broke 9:54 AM" of a level first computed that evening (21 Dec 2026)
+// never touched at that time: the ladder said "C2: broke 9:54 AM" of a level first computed that evening (21 Dec 2026)
 function ckKept(touches, open, now, sigma){
   const out = {}, was = Object.fromEntries(open);
   for(const [name, L] of now) if(touches[name] && L != null && was[name] != null && Math.abs(L - was[name]) <= 0.03 * sigma) out[name] = touches[name];
@@ -86,8 +86,8 @@ const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? 
 // the newest of the prices on hand, [{price, t (ms), src}]; at the same time the first one
 const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!a || b.t > a.t) ? b : a, null);
 // the price a calculation was made at, in futures (its index price through the levels' own mapping). In the session it is
-// minutes newer than Yahoo's candle: 23 Dec 2026, 9:40 AM, ES read "positive gamma" and 5 points below zero gamma from a
-// 9:31 candle, with the levels' own price 16 points above it. Only in the cash session: after the bell the index's
+// minutes newer than Yahoo's candle: 23 Dec 2026, 9:40 AM, ES read "positive gamma" and below zero gamma at once, from a
+// 9:31 candle, with the levels' own price above it. Only in the cash session: after the bell the index's
 // time stamp runs on for over an hour while its price stands (gexsys/providers/tradier.py). NDX's price has no stamp of
 // its own: read from live option quotes, it is as old as the calculation
 const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
@@ -145,7 +145,7 @@ function ckQuote(m){
 const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null;
   return c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}; };
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
-// 24 Dec 2026, 1:19 PM ET: the bar on top had ES at 7,496.97, the price of a calculation 16 minutes old, the Cockpit at 7,488.75
+// 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
 const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
@@ -344,8 +344,8 @@ function ckWire(){
   const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
 }
 // what changed since S.since (the futures' 6 PM ET), newest first (the engine's session.changes)
-// A level that goes back to where it was and forth again is one line, at its newest move, with how often and since when: the
-// ES put wall went between the same two strikes 5 times from 10:54 to 11:53 AM ET on 24 Dec 2026, and 69 lines are now 42
+// A level that goes back to where it was and forth again is one line, at its newest move, with how often and since when: a
+// wall can go between the same two strikes several times in an hour (24 Dec 2026)
 function chgFold(ch){
   const back = (a, b) => typeof a === "string" || typeof b === "string" ? a === b : Math.abs(a - b) <= 2e-4 * Math.abs(b);   // the mapping moves a strike's price by less than a point
   const last = {}, out = [];

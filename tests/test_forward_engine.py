@@ -123,8 +123,8 @@ class ForwardEngine(unittest.TestCase):
         self.assertLess(abs(res.spot - S), 0.01)                           # the true spot, not the quoted S + 40
 
     def test_an_expiry_that_stopped_trading_the_evening_before_is_no_reference(self):
-        # 18 Dec 2026, 9:20 AM ET: ES's levels were read at 7,183.3, Thursday 5:00 PM's quotes of the AM-settled SPX; the weekly
-        # of the same day and the future both said 7,193
+        # 18 Dec 2026, 9:20 AM ET: ES's levels were read at Thursday 5:00 PM's quotes of the AM-settled SPX; the weekly
+        # of the same day and the future both said another price
         at, fri = datetime(2026, 12, 18, 9, 20, tzinfo=marketcal.NY), date(2026, 12, 18)
         out = []
         for root, s in (("SPX", 6990.0), ("SPXW", 7000.0)):
@@ -145,7 +145,7 @@ class ForwardEngine(unittest.TestCase):
         self.assertTrue(any(f["root"] == "SPX" for f in res.forward["fits"]))        # its options still count: they settle at the bell
 
     def test_from_6_to_815_pm_et_the_close_stands(self):
-        # until 24 Dec 2026 ES showed the 5:00 PM quotes as the price now for those two hours, up to 20 points off the future
+        # until 24 Dec 2026 ES showed the 5:00 PM quotes as the price now for those two hours, off the future
         for h, m, live in ((18, 30, False), (20, 10, False), (20, 20, True)):
             at, e = datetime(2026, 12, 7, h, m, tzinfo=marketcal.NY), marketcal.option_expiry_time(date(2026, 12, 8), "SPXW")
             t, out = (e - at).total_seconds() / engine.YEAR_SECONDS, []
@@ -163,7 +163,7 @@ class ForwardEngine(unittest.TestCase):
 
     def test_todays_own_forward_stands_when_its_quotes_are_only_uneven(self):
         # 23 Dec 2026, 13 of 259 ES passes: 58 strikes, a residual a few cents over the limit, and the next day's forward
-        # was used instead, 2.9 points high
+        # was used instead, a little high
         few = chain(paid=True, uneven=1.0)
         res = engine.compute(few, CFG, ASOF)
         today = [c for c in few.contracts if c.expiration.date() == ASOF.date()]
@@ -241,8 +241,8 @@ class EtfOnTheReference(unittest.TestCase):
         self.assertEqual([x["price"] for x in ex["nearest"]["ranked_etf"]["call"]], [round(S * res.forward["etf_rebase"], 2)])
 
     def test_off_hours_a_root_that_does_not_trade_keeps_the_close(self):
-        # 7 Dec 2026, 05:00 UTC: NDXP's forward from Friday's last quotes read 26,859.7 against the official close
-        # 26,895.39; the provider's quoted price off hours is that close
+        # 7 Dec 2026, 05:00 UTC: NDXP's forward from Friday's last quotes was not the official
+        # close; the provider's quoted price off hours is that close
         after = datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)                 # Mon 21:00 ET, futures trading
         res = engine.compute(chain(etf=True), CFG, after)
         self.assertEqual(res.spot, S + 40.0)
@@ -262,20 +262,20 @@ class EtfOnTheReference(unittest.TestCase):
         em = extras.compute_extras(snap, CFG, res)["expected_move"]
         self.assertEqual((em["anchor"], em["anchor_label"]), (snap.spot, "last close"))
         # but its options trade now: at the money is the strike at their own price, 21,000, not 21,050 at the close (24 Dec 2026,
-        # 8:00 AM ET, 18 points above the close: the day's move read 26.5 points where the quotes said 24.6)
+        # before the open, above the close: the day's move read larger than the quotes said)
         iv = lambda k: sum(r.iv for r in res.rows if (r.contract.root, r.contract.strike, r.contract.expiration.date().isoformat()) == ("SPXW", k, em["daily_iv_expiry"])) / 2
         self.assertEqual((round(res.spot, -1), snap.spot), (S, S + 40))
         self.assertAlmostEqual(em["daily_iv"], iv(S), 12)
         self.assertGreater(iv(S) - iv(S + 50), 5e-4)
         # the ETF's ratio is close / close: its strikes stand still while the reference moves (22 Dec 2026, ES: SPY
-        # strikes 28 points low before the open)
+        # strikes well too low before the open)
         self.assertEqual(res.forward["etf_rebase"], 1.0)
         row = next(r for r in res.rows if r.contract.root == "QQQ")
         self.assertEqual((row.contract.strike, row.contract.open_interest), (S, 50))
 
     def test_a_quote_is_solved_at_its_own_time(self):
         # outside cash hours the provider stamps each quote with its time (greeks_time); solved at now instead,
-        # Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)
+        # Friday's NDXP quotes squeezed into Monday's hours read a daily IV twice too high (7 Dec 2026 replay, 09:00 UTC)
         import dataclasses
         from datetime import timedelta
         later = ASOF + timedelta(hours=3)

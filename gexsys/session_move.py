@@ -2,7 +2,7 @@
 
 What it replaces (23 Dec 2026): before the open NQ's number covered close to close (its options' quotes stand still
 overnight) while ES's ran from the present minute (SPXW trades overnight), and in the session both showed the NEXT
-session's move: on 23 Dec NQ read 194 points, the half day after it, where the plan had 315.
+session's move: on 23 Dec NQ read the half day after it, far under what the plan had.
 
 The options priced this session's move at the last close, so that is where it is read: the median of the calculations
 saved in the last 15 minutes of the previous session (none there: its last one after 9:45 AM ET). In the session the
@@ -38,8 +38,8 @@ def _next(close: datetime) -> date:
 
 def _raw(s: dict, session: date) -> Optional[dict]:
     """The engine's own move in a saved calculation, when it is the one of `session`. As long as OCC + LSE leaves the same-day
-    options out, its two nearest closes are one session further on: on 23 Dec 2026 it gave the holiday weekend's 416 points for
-    the half day of the 24th, where Tradier had 197. A calculation that shows a held move has the engine's own beside it."""
+    options out, its two nearest closes are one session further on: on 23 Dec 2026 it gave the holiday weekend's for the half
+    day of the 24th. A calculation that shows a held move has the engine's own beside it."""
     em = ((s.get("extras") or {}).get("expected_move")) or {}
     pts = em.get("daily_now", em.get("daily_points"))
     method, expiry = (em.get(k) for k in (("method_now", "expiry_now") if "method_now" in em else ("daily_method", "daily_iv_expiry")))
@@ -104,8 +104,8 @@ def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
         em["anchor"] = (summary.get("forward") or {}).get("quoted_price") or em["anchor"]
         em.update(anchor_kind="last close", anchor_label="last close")
     # The week's and the month's: the held session, then what the quotes hold after its close. Until 26 Dec 2026 they were taken
-    # as quoted outside the session: ES's options trade all night, so its week shrank (66.8 points at the close of 22 Dec, 59.8 at
-    # 9:20 AM ET) around a centre that stood still, and jumped back at the open
+    # as quoted outside the session: ES's options trade all night, so its week shrank through the night around
+    # a centre that stood still, and jumped back at the open
     for k in ("weekly_points", "monthly_points"):
         if em.get(k):
             em[k] = math.sqrt(max(em[k] ** 2 - now ** 2, 0.0) + pts ** 2)

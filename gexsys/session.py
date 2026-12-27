@@ -148,8 +148,8 @@ STEP_PCT, STEP_ETF = 0.001, 0.7
 
 def ratio_step(c: dict) -> bool:
     """This change is the ETF ratio alone, not a move: the same QQQ / SPY contracts counted at the next listed index
-    strike because the ratio's wobble carried them past the midpoint (23 Dec 2026: 24 of the NQ put wall's 26 changes,
-    27,360 and 27,350 in turn). True when the level went at most 0.1% of its price and the split gives the ETF
+    strike because the ratio's wobble carried them past the midpoint (23 Dec 2026: nearly all of the NQ put wall's
+    changes, two strikes in turn). True when the level went at most 0.1% of its price and the split gives the ETF
     conversion at least 70% of the gamma change at both strikes. A change without a split is never called one."""
     w = c.get("why") or {}
     if w.get("kind") != "strike" or abs(c["to"] - c["frm"]) > STEP_PCT * c["to"]:
@@ -230,7 +230,7 @@ def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
     """The day's one plan, from the cash open until the evening session change: the levels of the last calculation before
     the open, the same one the Alpha Ledger freezes and grades, Quant's odds start from and the saved 9:30 paste holds
     (gexpro/context.py pre_open). Until 24 Dec 2026 it was the first calculation after the open: at 9:31 AM ET that day
-    the Cockpit's plan had NQ's put wall at 27,760 (index) where the graded plan had 27,360. A calculation from the
+    the Cockpit's plan had NQ's put wall at another strike than the graded plan. A calculation from the
     folder's own chain comes before a stand-in's (`backup`). None outside those hours, or when none was saved before the
     open. `map` is the futures mapping frozen at the open (open_map)."""
     t = now.astimezone(marketcal.NY)

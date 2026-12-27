@@ -48,7 +48,7 @@ class LiveTablePutCall(unittest.TestCase):
         self.assertEqual((got["pcOI"], got["pcV"]), (None, None))
 
     def test_the_biggest_strike_is_a_strike_not_a_row(self):
-        """26 Dec 2026: "Biggest net GEX strike" gave the middle of a 40-point row, a price with no option on it, 14 points from the
+        """26 Dec 2026: "Biggest net GEX strike" gave the middle of a 40-point row, a price with no option on it, not the
         strike +G1 named beside it. Made-up numbers: the rows hold less than the strike 1,234 has on its own."""
         m = re.search(r"\n(  const big = !all.*?\n  const bigR = .*?;\n)", JS, re.S)
         rows = [{"f": 1220, "v": [3e6]}, {"f": 1260, "v": [-4e6]}]

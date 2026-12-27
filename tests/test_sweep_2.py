@@ -93,7 +93,7 @@ class QuantCells(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_tradier_straddle_iv_is_the_mean_of_its_two_sides(self):
-        # 7 Dec Tradier answer at the 26,340 strike: call mid_iv 0.2226, put 0.2223 -> (22.26 + 22.23) / 2 = 22.245 -> "22.2%"
+        # call mid_iv 0.2226, put 0.2223 -> (22.26 + 22.23) / 2 = 22.245 -> "22.2%"
         line = next(l for l in JS.splitlines() if l.lstrip().startswith("const miv = TR.mid_iv || []"))
         src = ("const num = (x, d=2) => x == null || !isFinite(x) ? \"-\" : Number(x).toLocaleString(\"en-US\",{minimumFractionDigits:d,maximumFractionDigits:d});"
                "const esc = x => String(x), noTr = \"\", TR = {mid_iv: [0.2226, 0.2223]};" + line + "console.log(JSON.stringify(trIv));")

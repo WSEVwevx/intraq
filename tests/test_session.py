@@ -39,8 +39,8 @@ class TestSession(unittest.TestCase):
             self.assertEqual(session.prior_levels(folder, tue.replace(hour=20), n=1), pr[:1])
 
     def test_a_close_priced_on_an_untimed_quote_is_not_the_close(self):
-        # 21 Dec 2026: 14 s after the close Tradier's NDX, which carries no time, was 195 points off, and the brief said
-        # the walls had moved 192 points since. The evening's first reading on the official close is that session's close.
+        # 21 Dec 2026: 14 s after the close Tradier's NDX, which carries no time, was far off, and the brief said
+        # the walls had moved since. The evening's first reading on the official close is that session's close.
         import tempfile
         from pathlib import Path
         from gexsys.storage import SnapshotStore
@@ -112,7 +112,7 @@ class TestSession(unittest.TestCase):
     def test_a_step_by_the_etf_ratio_alone(self):
         part = lambda b, a, etf: {"before": b, "after": a, "etf": etf, "oi": 0.0, "price": 0.0, "chain": 0.0, "iv_time": a - b - etf}
         c = lambda frm, to, new, old: {"what": "PW", "frm": frm, "to": to, "why": {"kind": "strike", "new": new, "old": old}}
-        # 23 Dec 2026, 1:12 PM ET: the put wall's $598M went 27,350 -> 27,360 with the QQQ ratio
+        # the put wall's gamma goes one strike up with the QQQ ratio (seen on 23 Dec 2026)
         self.assertTrue(session.ratio_step(c(27350.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))
         self.assertFalse(session.ratio_step(c(27150.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))   # far
         self.assertFalse(session.ratio_step(c(27350.0, 27360.0, part(-300e6, -594e6, -90e6), part(-598e6, -15e6, 590e6))))    # other gamma
@@ -147,8 +147,8 @@ class TestSession(unittest.TestCase):
         self.assertIsNone(session.open_levels([old], datetime(2026, 10, 27, 11, 0, tzinfo=NY)))  # the session before's, a day old
 
     def test_the_plan_is_the_one_the_alpha_ledger_grades(self):
-        """24 Dec 2026: the Cockpit's plan came from 9:30:40 AM ET, the graded one from 9:20:25, and NQ's put wall stood at 27,760
-        on one and 27,360 on the other. Both now read the same calculation, with the mapping frozen at the open."""
+        """24 Dec 2026: the Cockpit's plan came from 9:30:40 AM ET, the graded one from 9:20:25, and NQ's put wall was another
+        strike in each. Both now read the same calculation, with the mapping frozen at the open."""
         import tempfile
         from types import SimpleNamespace
         from gexpro.context import pre_open

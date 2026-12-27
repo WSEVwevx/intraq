@@ -9,7 +9,7 @@
 
 Snapshot prices are index points. Each column carries the futures mapping saved with its snapshot (f, o): the page
 draws the levels, the heat and the hover's numbers with it, never a later ratio (14 Dec 2026: with the newest factor a
-9:41 AM zero gamma sat 11.25 NQ points from where it was).
+9:41 AM zero gamma sat some points from where it was).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ SETTLE_S = 180         # and only this long after its time: both start together,
                        # ET: the estimate stood in for a Tradier calculation still being saved, with another put wall
 # outside the cash session a hosted column fills in only where this PC saved nothing within 65 minutes: longer than its
 # cadence there (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes the hosted OCC
-# estimate slipped in between two overnight Tradier passes and the chart jumped 290 NQ points and back (14 Dec 2026,
+# estimate slipped in between two overnight Tradier passes and the chart jumped far off and back (NQ, 14 Dec 2026,
 # 2:11 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
 HOSTED_GAP_S = 3900
 HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)

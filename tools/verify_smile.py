@@ -487,8 +487,8 @@ def compare(raw, lse_rows, P, now, saved=None):
 
 def on_tick(price: float, fac: float) -> float:
     """The published mapping rule: the index price to 2 decimals, times the factor, to the nearest 0.25 (a tie goes up).
-    Without the first step a level near the middle of two ticks came out one tick apart (21 Dec 2026: 27033.894 x
-    1.010569..., 27319.5 on the site, 27319.75 here)."""
+    Without the first step a level near the middle of two ticks came out one tick apart on the site and here
+    (21 Dec 2026)."""
     return math.floor(round(price, 2) * fac / 0.25 + 0.5) * 0.25
 
 

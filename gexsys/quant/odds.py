@@ -1,4 +1,4 @@
-"""The Quant tab's Level odds panel (studies/quant/v15.json "odds"), from plain inputs (no I/O here).
+"""The Quant tab's Level odds panel (studies/quant/v16.json "odds"), from plain inputs (no I/O here).
 
 Model: the price is a martingale, ln S a Brownian motion with drift -sigma^2/2 whose total standard deviation over the
 plan's window is s = em / ref (the frozen plan's implied move in decimals; plan_sigma). The chance of reaching a level H before
@@ -146,8 +146,8 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
     """The newest plan's levels as touch chances: before the open and after the close from the plan's price and its
     whole move; during the cash session from the index now and the move today's own options price for the time left
     (`rest`, move_left), or without them the plan's move by the share of the session left (v11, 23 Dec 2026: by the
-    clock NQ's σ at 1:44 PM ET was 171 points where the 0DTE options priced 83, and 8 NQ sessions touched 26% of the
-    levels the clock gave 42%). `seen` = the index's range sampled so far
+    clock NQ's σ in the afternoon was about twice what the 0DTE options priced, and fewer levels were touched than
+    it gave). `seen` = the index's range sampled so far
     in this session {"session", "low", "high", "since"}: a level inside [min(ref, low), max(ref, high)] is touched."""
     plans = [s for s in sessions if (s.get("plan") or {}).get("em") and (s.get("plan") or {}).get("ref")]
     if not plans:

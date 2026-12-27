@@ -1,7 +1,7 @@
 """A wall stays where it was until another strike is clearly bigger, or price crosses it (studies/wall_hold/v2.json).
 
 gexsys/levels.py picks the strike with the most gamma. When two strikes are almost tied, that pick jumps between them on
-nothing: on 23 Dec 2026 the NQ call wall changed 53 times in one session. So the level the last saved calculation
+nothing: on 23 Dec 2026 the NQ call wall changed dozens of times in one session. So the level the last saved calculation
 showed is kept unless the new pick has more than MARGIN more gamma. A pick one step away is usually the same QQQ or SPY
 contracts in the next slot, so it counts once it has lasted SETTLE. Pure functions; gexsys/pipeline.py calls apply()."""
 from __future__ import annotations

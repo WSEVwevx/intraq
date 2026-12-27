@@ -72,7 +72,7 @@ class Math(unittest.TestCase):
         self.assertAlmostEqual(em["days"][0]["points"], 2.0, 4)
 
     def test_the_only_open_interest_far_from_the_price_does_not_set_the_day(self):
-        # 7 Dec 2026: NDX's 15 Dec expiry had open interest on both sides only 4% above the index, and its lower IV went in
+        # 7 Dec 2026: NDX's 15 Dec expiry had open interest on both sides only well above the index, and its lower IV went in
         held = {"2026-10-21": .0004, "2026-10-22": .0008, "2026-10-23": .0012}
         cs = [c for d, v in held.items() for c in straddles(d, v, skew=3.0, oi=0.0)]
         cs = [replace(c, open_interest=10.0, iv=0.1) if c.strike == 104 and "20261022" in c.symbol else c for c in cs]

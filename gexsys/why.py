@@ -17,7 +17,7 @@ The parts add up to the whole change exactly. An ETF option's open interest in i
 / ratio, and its strike its own strike x ratio (gexsys/providers/common.py merge_etf, rebase_etf): so in X2 it takes
 this pass's own open interest in the previous pass's conversion (open interest x strike is the same in every
 conversion), and a moved ratio lands in the ETF part, never in open interest. Tradier's open interest is fixed for
-the session (17 Dec 2026: 0 of 5,278 NDX contracts changed between 2:47 and 3:59 PM ET), so during the session the
+the session (17 Dec 2026: no NDX contract changed between 2:47 and 3:59 PM ET), so during the session the
 open-interest part is zero; it changes at the first pass after the overnight update.
 
 m is the measure that picked the level (gexsys/levels.py, gexsys/extras.py), at the strike itself:

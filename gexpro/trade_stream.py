@@ -1,9 +1,9 @@
 """Every option trade near the money with the bid and ask it met, live from Tradier's stream (the owner, 22 Dec 2026).
 
 INTRAQ assumes dealers own the calls and are short the puts. To measure that, each trade needs the quote of its moment.
-The saved chains are up to 90 s old: on 21 Dec 2026 they could sign 28% (NDX, QQQ) and 38% (SPX, SPY) of the volume. The
-stream's `timesale` event carries bid and ask itself. One minute of 120 contracts, 22 Dec 2026, 3:49 PM ET: 80% (QQQ)
-to 93% (SPXW) of the volume traded off the middle of its own quote, so its side is clear. No level reads it: the
+The saved chains are up to 90 s old and could sign only about a third of the volume. The stream's `timesale` event
+carries bid and ask itself, and most of the volume trades off the middle of its own quote, so its side is clear (both
+checked on 21 and 22 Dec 2026). No level reads it: the
 session's count per contract goes to the flow test and its card (gexpro/flow_study.py).
 
   source    POST /v1/markets/events/session, then wss://ws.tradier.com/v1/markets/events with the session's id (docs.tradier.com
@@ -14,8 +14,8 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             the cash close (marketcal). While this PC sleeps nothing is saved: the gap is recorded, never filled.
   which     PER_MARKET contracts of NDX + QQQ and of SPX + SPY: expiring within 7 days, strike within 5% of the price; the
             most traded so far today first (contracts x price level), then the soonest and nearest. Chosen again every
-            PICK_S from the newest saved chains, so it costs no request. On 21 Dec's volume the 400 most traded held 97%
-            (NDX) and 99% (SPX) of that range's volume. Tradier publishes no limit and asks to take only what is needed.
+            PICK_S from the newest saved chains, so it costs no request. The 400 most traded hold nearly all of
+            that range's volume (21 Dec 2026). Tradier publishes no limit and asks to take only what is needed.
   where     tradier_raw_stream/{NDX,SPX}/{ET date}/, one file a minute, each line as Tradier sent it (tradier_raw.RawStore);
             the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
             the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.

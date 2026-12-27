@@ -150,7 +150,7 @@ class TestPathAndSession(unittest.TestCase):
             self.assertEqual((got["cone_from"], got["cone"]), ("daily", compute(levels(), at)["cone"]))
 
     def test_before_the_open_the_cone_is_the_cockpits_expected_range(self):
-        """24 Dec 2026: Bias said 7,453-7,541 around the price and the Cockpit 7,450-7,538 around the close."""
+        """24 Dec 2026: Bias drew the range around the price, the Cockpit around the close."""
         L = levels()
         L["extras"]["expected_move"] = {"daily_points_fut": 200.0, "anchor_fut": 19990.0, "anchor": 19800.0, "anchor_label": "last close"}
         early = datetime(2026, 10, 20, 9, 0, tzinfo=NY)
@@ -175,7 +175,7 @@ UP, FLAT = levels(charm=0, vanna=0, near="next", ag=20100.0), levels(charm=0, va
 
 
 class TestLean(unittest.TestCase):
-    """In the session a new direction counts once it has lasted 15 minutes (23 Dec 2026: NQ's changed 49 times)."""
+    """In the session a new direction counts once it has lasted 15 minutes (23 Dec 2026: NQ's changed dozens of times)."""
 
     def walk(self, *steps):
         """steps: (minute after 11:00, levels). Returns the direction shown at each, as saved and read back."""

@@ -165,7 +165,7 @@ class TestExpectedMove(unittest.TestCase):
 
     def test_quotes_stamped_overnight_count_from_their_own_time(self):
         """7 Dec 2026: SPXW quotes from Cboe's overnight session carry their own time (greeks_time) while the index's
-        last print is the close; counted from the close, the ES "daily" band read 175-197 points (three days)."""
+        last print is the close; counted from the close, the ES "daily" band was three days wide."""
         snap, basket = self.mk()
         snap = replace(snap, spot_time=TUE_CLOSE)
         stamp = TUE_CLOSE + timedelta(hours=9)                                   # Wed 01:00 ET, overnight session
@@ -177,7 +177,7 @@ class TestExpectedMove(unittest.TestCase):
         em = ex.expected_moves(replace(snap, contracts=cs), basket, stamp, cs)
         self.assertAlmostEqual(em["daily_points"], 100 * math.sqrt(0.2 ** 2 * 24 / 8760))
         # the clock is the at-the-money quotes' own, not the median of a chain with QQQ's earlier stamps in it (23 Dec
-        # 2026: NDX quotes solved at 4:15 PM counted from QQQ's 4:00, a band 0.5% too wide)
+        # 2026: NDX quotes solved at 4:15 PM counted from QQQ's 4:00, a band a little too wide)
         late = TUE_CLOSE + timedelta(minutes=15)
         etf = [replace(c, greeks_time=TUE_CLOSE, group_strike=c.strike) for c in snap.contracts]
         cs = [replace(c, greeks_time=late) for c in snap.contracts] + etf + etf

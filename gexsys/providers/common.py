@@ -129,8 +129,8 @@ def rebase_etf(contracts: list[OptionContract], factor: float) -> list[OptionCon
     ratio x factor, where factor = new index price / the one merge_etf used. Strikes scale by factor and open
     interest and volume by 1 / factor, so every ETF option keeps its own moneyness (K / S) and its dollar gamma;
     grouping is redone against the listed index strikes. Index contracts are returned unchanged. Used by the
-    forward path (gexsys/engine.py): Tradier's derived NDX read 0.16% above the parity forward on 7 Dec 2026, which
-    put every QQQ strike about 40 NDX points high against the reference."""
+    forward path (gexsys/engine.py): Tradier's derived NDX read above the parity forward on 7 Dec 2026, which
+    put every QQQ strike too high against the reference."""
     if factor == 1.0:
         return contracts
     strikes = sorted({c.strike for c in contracts if c.div_yield is None})

@@ -18,8 +18,8 @@ the check compares with grow to their final value. Read only at the close, 7 Dec
 compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
 "no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
 An SPX or SPXW contract's chain volume starts again at 20:15 ET with the next session's trades, so only chains from before
-that are compared with (_read). Until 24 Dec 2026 the later ones counted too: SPXW261224P07035000 had 74 traded on 22 Dec and
-5,501 in the check, most of it the next night's, and a complete day never passed 98.1%.
+that are compared with (_read). Until 24 Dec 2026 the later ones counted too: the check took the next night's
+trades for the day's, and a complete day never passed.
 Tradier stops serving an expired contract: on Monday 14 Dec 2026 every 11 Dec expiry answered HTTP 400 "symbol not
 found" (on 7 Dec, the same evening, they were served). Such a contract is recorded "gone" at once, never as a network
 failure: before, every one of them took three tries and five in a row ended each run, so the 11 Dec tape moved 5
@@ -150,7 +150,7 @@ def traded(raw_root: Path, day: date, seen: Optional[dict] = None) -> dict:
     (the app first saved Tradier chains on Sunday 6 Dec, so Friday 4 Dec's volumes are in Sunday's folder). The
     largest volume seen counts.
     From the next session's overnight open (20:15 ET the evening before it) a chain can already carry that session's
-    volume (SPXW 7390 call of 21 Dec 2026: 2,058 on Friday evening, 333 on Sunday night, 3,745 on Monday at 9:20). The
+    volume (an SPXW call of 21 Dec 2026: Friday's on Friday evening, a few on Sunday night, many on Monday at 9:20). The
     contract list keeps those chains, as it always has; `seen`, when given ({"vol": {}, "at": {}}, for day_volume()), stops
     there: the largest volume of each contract and the newest chain's time by (product, expires that day)."""
     start, end = marketcal.rth_open_dt(day), marketcal.rth_open_dt(next_session(day))
@@ -294,7 +294,7 @@ class TradierTape:
                     if key not in in_window and st.get("status") == "partial":
                         st.update(status="missed", why=f"older than Tradier's {TAPE_DAYS}-day tick window")
                 # first every day's contracts that expire today or earlier (Tradier may soon stop serving them), then
-                # the rest: 11 Dec's 16,700 live-expiry contracts would otherwise hold 14 Dec's own expiries for hours
+                # the rest: 11 Dec's live-expiry contracts would otherwise hold 14 Dec's own expiries for hours
                 for urgent, d in [(u, x) for u in (True, False) for x in self.window(now)]:
                     key = d.isoformat()
                     st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW, "split": True})

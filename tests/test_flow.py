@@ -272,7 +272,7 @@ class LateTape(unittest.TestCase):
             self.assertEqual((got[0], got[-1]), ("20261222", "20261230"))      # 23, 24, 28, 29, 30 Dec: Christmas is closed
 
     def test_lost_contracts_count_as_unclassified(self):
-        """14 Dec 2026: 4,672 contracts had expired before their trades were asked for."""
+        """14 Dec 2026: thousands of contracts had expired before their trades were asked for."""
         res, p = synthetic_pass()
         near = [r.contract.symbol for r in res.rows if r.dte <= 7 and abs(r.contract.level_strike / p["spot"] - 1) <= .05][:2]
         at = lambda h, m: datetime(2026, 12, 14, h, m, tzinfo=marketcal.NY).timestamp()

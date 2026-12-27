@@ -44,7 +44,7 @@ class FillFromBackup(unittest.TestCase):
 
     def test_a_backup_column_waits_for_the_calculation_still_being_saved(self):
         """24 Dec 2026, 1:22 PM ET: both workers calculate at the same second and the estimate is saved first; for up to a
-        minute the page drew it, with a put wall 625 NDX points from the one it then showed."""
+        minute the page drew it, with a put wall far from the one it then showed."""
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             put(root, "NQ-TRADIER", "1500", "TRADIER")

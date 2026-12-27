@@ -40,10 +40,10 @@ def run(expr):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class TouchesAreOfTheOpenLevels(unittest.TestCase):
     def test_a_level_that_moved_keeps_no_touch(self):
-        # 21 Dec 2026, 11:26 PM: "C2 28,155: broke 9:54 AM ET" of a level first computed that evening
+        # 21 Dec 2026, 11:26 PM: "C2: broke 9:54 AM ET" of a level first computed that evening (made-up prices)
         t = {"C1": {"broke": 24}, "C2": {"broke": 40}, "P1": {"broke": 9}}
-        got = run(f"ckKept({json.dumps(t)}, [['C1', 28000], ['C2', 28346.5], ['P1', null]], "
-                  "[['C1', 28006], ['C2', 28155], ['P1', 27500], ['PW', 27000]], 300)")
+        got = run(f"ckKept({json.dumps(t)}, [['C1', 28000], ['C2', 28350], ['P1', null]], "
+                  "[['C1', 28006], ['C2', 28150], ['P1', 27500], ['PW', 27000]], 300)")
         self.assertEqual(got, {"C1": {"broke": 24}})                # 6 points of basis drift: the same level
 
     def test_the_page_tests_the_open_levels(self):
@@ -115,37 +115,37 @@ class LivePrice(unittest.TestCase):
         self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckBar(H, market))", CK)
         self.assertEqual(JS.count("ckNewest(["), 1)                              # one choice, in ckNowPx: 24 Dec 2026, the bar on
         for user in ("const q = ckNowPx(w.market, w.result);", "price: w => ckNowPx(w.market, w.result)", "const q = ckNowPx(m, r)"):
-            self.assertIn(user, JS)                                              # top was 8 ES points from the Cockpit
+            self.assertIn(user, JS)                                              # top was some points from the Cockpit
         self.assertIn('if(page !== "cockpit" || ckReplay != null) return;', CK)
         self.assertIn('${q ? ckPxTxt(w.market, q) : num(ref)}', JS)             # and in the bar on top of every page
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class NewestPrice(unittest.TestCase):
-    # 23 Dec 2026, 9:40 AM ET, ES: the levels' own price, 7,389.86, was above zero gamma 7,373.50 (positive gamma); the
-    # Cockpit measured from the 9:31 candle, 7,368.50, and read 5 points below it
-    R = ('{mapped: {futures_equiv_of_ref: 7389.86}, summary: {ref_time: "2026-12-23T14:40:03+00:00", '
+    # 23 Dec 2026, 9:40 AM ET, ES: the levels' own price was above zero gamma (positive gamma); the Cockpit measured from
+    # the 9:31 candle and read a price below it (made-up prices)
+    R = ('{mapped: {futures_equiv_of_ref: 7400.25}, summary: {ref_time: "2026-12-23T14:40:03+00:00", '
          'options_source: "SPX", market: "ES"}}')
-    CANDLE = '{price: 7368.5, t: Date.parse("2026-12-23T14:31:34Z"), src: "candle"}'
+    CANDLE = '{price: 7380.5, t: Date.parse("2026-12-23T14:31:34Z"), src: "candle"}'
 
     def test_in_the_session_the_levels_own_price_is_the_newest(self):
         got = run(f'ckNewest([{self.CANDLE}, null, ckPassPrice({self.R}, "rth")])')
-        self.assertEqual((got["price"], got["src"], got["pass"]), (7389.86, "SPX in ES prices", True))
+        self.assertEqual((got["price"], got["src"], got["pass"]), (7400.25, "SPX in ES prices", True))
 
     def test_a_newer_candle_or_quote_wins(self):
-        late = '{price: 7391, t: Date.parse("2026-12-23T14:41:00Z"), src: "quote"}'
-        self.assertEqual(run(f'ckNewest([{self.CANDLE}, {late}, ckPassPrice({self.R}, "rth")])')["price"], 7391)
+        late = '{price: 7401, t: Date.parse("2026-12-23T14:41:00Z"), src: "quote"}'
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, {late}, ckPassPrice({self.R}, "rth")])')["price"], 7401)
 
     def test_outside_the_session_the_index_price_is_never_used(self):
         for phase in ("pre", "post", "closed", "unknown"):          # its stamp runs on after the bell, its price does not
-            self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({self.R}, "{phase}")])')["price"], 7368.5)
+            self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({self.R}, "{phase}")])')["price"], 7380.5)
 
     def test_a_price_without_a_stamp_is_as_old_as_its_live_quotes(self):
         # NDX: Tradier derives it and gives no time; the levels read it from NDXP's live quotes
-        r = ('{mapped: {futures_equiv_of_ref: 27898.46}, summary: {ref_time: null, asof: "2026-12-23T14:41:55+00:00", '
+        r = ('{mapped: {futures_equiv_of_ref: 27900.25}, summary: {ref_time: null, asof: "2026-12-23T14:41:55+00:00", '
              'options_source: "NDX", market: "NQ", forward: {options_live: LIVE}}}')
-        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "true")}, "rth")])')["price"], 27898.46)
-        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "false")}, "rth")])')["price"], 7368.5)
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "true")}, "rth")])')["price"], 27900.25)
+        self.assertEqual(run(f'ckNewest([{self.CANDLE}, ckPassPrice({r.replace("LIVE", "false")}, "rth")])')["price"], 7380.5)
 
     def test_mission_control_without_a_dated_price_stays_in_futures_prices(self):
         # the index price measured against levels in futures prices would be off by the whole basis (about 290 NQ points)

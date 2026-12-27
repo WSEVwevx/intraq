@@ -20,7 +20,7 @@ const regInk = r => r === "POSITIVE" ? "var(--pos)" : r === "NEGATIVE" ? "var(--
 // outside the cash session the day's move counts from the quotes' own time: ES options trade overnight, so its move is only
 // what is left of the day while NQ's is the whole day. Says so when the two differ (23 Dec 2026: one tile, two windows)
 // In the session the engine takes one full session between today's and the next session's expirations, so what is priced is
-// the next session: 23 Dec 2026, 1:45 PM ET, NQ read "today ±194" from Thursday's half day, where the 9:30 AM plan had ±315
+// the next session: on the afternoon of 23 Dec 2026 NQ's "today" was Thursday's half day, far under the 9:30 AM plan's
 // From 24 Dec 2026 both markets hold one move, read at the last close, to this session's close (gexsys/session_move.py): it
 // needs a note only when that session is not today
 const emWindow = em => { if(em && em.daily_def === "close_v1"){
@@ -35,7 +35,7 @@ const emWindow = em => { if(em && em.daily_def === "close_v1"){
   return hm >= "13:00" && hm <= "16:20" ? "" : `counts only from ${t.toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"})}`; };
 const bandNote = em => em && em.spot_sigma != null && isFinite(em.spot_sigma) && Math.abs(em.spot_sigma) > 1 ? "price is outside the band" : "";
 // the day and the week an expected move is for, as a reader counts them: after the close it is already the next session's
-// (24 Dec 2026: "Expected move today ±248 · Mon's session")
+// (24 Dec 2026: the tile said today over Monday's session)
 const emDay = em => { const d = em && em.daily_def === "close_v1" && em.daily_iv_expiry;
   return d && d !== new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}) ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short"}) : "today"; };
 const emWeek = em => { const t = new Date(new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}) + "T12:00:00Z");      // a week runs Sunday to Saturday

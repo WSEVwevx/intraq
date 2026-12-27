@@ -36,8 +36,8 @@ STRIKES = 11
 DAY = 1 / 365
 MULT = 100.0
 PM_ROOTS = {"SPX": "SPXW", "NDX": "NDXP"}
-SPOT_TOL = 0.003     # Tradier's index quote this far from the parity forward is flagged (likely stale: on 12 Dec
-                     # its NDX last was 26,484.91 against a forward of 26,343 and NQ at 26,329)
+SPOT_TOL = 0.003     # Tradier's index quote this far from the parity forward is flagged (likely stale: on
+                     # 12 Dec its NDX last was half a percent above the forward and NQ)
 
 
 def ms_time(x) -> Optional[datetime]:

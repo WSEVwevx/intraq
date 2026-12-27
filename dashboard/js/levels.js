@@ -26,7 +26,7 @@ function stateSentence(o){
   return o.past ? `As of ${o.past}, ` + (out[0] === "Z" ? "z" : "") + out.slice(out[0] === "Z" ? 1 : 0).replace(/\b(is|has)\b/g, v => v === "is" ? "was" : "had") : out;
 }
 // the line under the headline: the number actually converted, so the sum adds up (site sweep, 14 Dec 2026: it showed the
-// index's Friday close, 7,066.17, under an overnight parity forward of 7,104.30 × basis)
+// index's Friday close under an overnight parity forward × basis)
 // what the reference price is: the options' parity forward, the index at the live future (moved), or the index itself
 function refName(s, w){
   const f = s.forward || {}, rs = f.reference_source || "";
@@ -71,7 +71,7 @@ function renderHero(w, s, L, X, ref){
     <div class="kv"><span>${fop ? esc(s.underlying || market) + " future" : refName(s, w) === esc(w.source) ? esc(w.source) + " close / last" : refName(s, w)}</span><b>${num(s.ref_price)}</b></div>
     <div class="expl">${fop ? "Levels come from CME options on the " + market + " future itself, so they are already in futures prices; no conversion needed."
       : (s.forward || {}).moved_at ? `The live ${esc(market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols. Your TradingView chart uses the live price.`
-      : w.result.mapped ? market + " equivalent of the index price, from " + (/^measured/.test(w.result.mapped.mapping.futures_ref_mode || "") ? "the measured futures / index basis" : "the carry model") + ". Your TradingView chart uses the live price." : "Options-underlying price (no futures conversion available)."}</div>`;
+      : w.result.mapped ? market + " equivalent of the index price, from " + ({measured: "the measured futures / index basis", kept: "the last measured futures / index basis"}[(w.result.mapped.mapping.futures_ref_mode || "").split(" ")[0]] || "the carry model") + ". Your TradingView chart uses the live price." : "Options-underlying price (no futures conversion available)."}</div>`;
   $("netCard").innerHTML = `<div class="eyebrow">Net gamma exposure</div>
     <div class="big sm" style="color:${s.net>=0?"var(--pos)":"var(--neg)"}">${money(s.net)}<span class="fs-base c-ink3"> per 1% move</span></div>
     <div class="kv"><span>Expirations included</span><b>${s.basket.length}${s.basket.length ? ` (to ${esc(expDay(s.basket.at(-1)))})` : ""}</b></div>
@@ -255,7 +255,7 @@ function planEarnings(k){
 }
 // ---------- level history (Levels page): each past session's levels from the last calculation before its 9:30 AM ET
 // open, frozen by the track record, with how that day traded. Index levels are converted with today's basis (today's own
-// row with the ratio frozen at its open, as the Cockpit and Quant: 24 Dec 2026 its put wall read 7,463 here, 7,464 there), so
+// row with the ratio frozen at its open, as the Cockpit and Quant: on 24 Dec 2026 its put wall read a point apart here and there), so
 // they line up with a back-adjusted continuous chart (NQ1! / ES1!) the same way the indicator's past levels do
 // Each session is the Alpha Ledger's own row (one plan per session, whichever option chain made it), so the two pages
 // never disagree
@@ -482,8 +482,8 @@ function hitText(market, name){
   return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET held` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${((planHit.series || {}).name || "track record")}${thru}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. A count, not a forecast.`};
 }
 // a ranked C / P level with next to nothing behind it: under 5% of the first expiry's strongest one. By early afternoon the
-// other side of a one-sided 0DTE book can be that thin: 23 Dec 2026, 1:47 PM ET, NQ's P1 held 0.5% of C1's gamma and
-// jumped 354 points between passes, drawn like any level. {name: "0.5% of C1"}; a label only, no level changes
+// other side of a one-sided 0DTE book can be that thin: on the afternoon of 23 Dec 2026 NQ's P1 held next to nothing beside C1 and
+// jumped from pass to pass, drawn like any level. {name: "0.5% of C1"}; a label only, no level changes
 const THIN = 0.05;
 function thinLevels(M){
   const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {}, out = {};

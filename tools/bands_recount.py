@@ -336,7 +336,7 @@ def ranked(strikes, nets, abss, S, bw):
         cand.sort(key=lambda x: x[0])
         cand.sort(key=lambda x: -x[1])
         # [strike, summed strength]: every strike takes part before any cap (4f). Until 22 Dec 2026 the cap came first, so
-        # a cluster whose own strike was fourth could never win: ES Ab1 at 4:00 PM ET that day, 7,335 here, 7,300 by 4f
+        # a cluster whose own strike was fourth could never win: ES Ab1 at 4:00 PM ET that day, one strike here, another by 4f
         kept = []
         for k, s in cand:
             hit = None

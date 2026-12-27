@@ -1,13 +1,13 @@
 """The Quant tab's Vol desk and the session's move, from plain inputs (no I/O here: gexpro/quant.py gathers them).
 
-Vol desk (studies/quant/v15.json "vol"):
+Vol desk (studies/quant/v16.json "vol"):
   * implied vs realized over one window: a frozen pre-open plan's expected move `em` prices one whole session, from the
     last cash close (e.g. one session at VIX1D), so the move beside it is realized from the previous session's cash close
     to this one's: ref * sqrt(sum r^2) of 5-minute futures log returns, the overnight halt's and a weekend's jumps
     included, a roll's left out (futures returns stand in for the index: same variance). Until quant-v10 (23 Dec 2026)
     the realized side began at the plan's as-of time, mostly 7 to 9 AM ET, and missed the night: too small.
     Parkinson inside the same bars beside it. A window counts only when its bars cover >= MIN_COVER of the 5-minute
-    steps futures traded. Key number: implied - realized (points) for the newest complete window.
+    steps futures traded, and only when the plan's move covers the session too (whole_session, quant-v16). Key number: implied - realized (points) for the newest complete window.
   * dealer gamma P&L over that window (a model): 50 * net * ((realized/ref)^2 - (em/ref)^2) dollars, net = the plan's
     net gamma exposure in $ per 1% move (so 1/2 Gamma S^2 = 50 * net).
   * GARCH(1,1)-t next-session vol (gexsys/quant/garch.py) on the last GARCH_N daily index returns, in % and points.
@@ -28,6 +28,7 @@ from . import stats
 MIN_COVER = 0.8
 GARCH_N = 1000
 VRP_DAYS = 21
+WHOLE_H = 20                      # a move covers its session from this many hours on: the shortest one, close to close, has 21
 RECENT = 10                       # complete windows listed on the panel
 
 
@@ -73,10 +74,19 @@ def window(plan: dict, bars: Sequence, end_ts: float) -> Optional[dict]:
             "chain": plan.get("chain")}
 
 
+def whole_session(plan: dict) -> bool:
+    """Whether the plan's move is the whole session's, close to close, as the realized one beside it: the held move is
+    (em_def close_v1), any other by the hours in it, (em / (ref * em_iv))^2 years. ES's Tradier plans to 24 Dec 2026 mostly
+    held the 4 to 11 hours left at their own time and read too small beside a whole session."""
+    if plan.get("em_def") == "close_v1":
+        return True
+    return bool(plan.get("em_iv")) and (plan["em"] / (plan["ref"] * plan["em_iv"])) ** 2 * 8760 >= WHOLE_H
+
+
 def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now: Optional[dict],
              fit: Optional[dict], index_close: Optional[float], vix: Sequence, spx: Sequence) -> dict:
     now_ts = now.timestamp()
-    done, live = [], None
+    done, live, left_out = [], None, 0
     for s in sessions:
         p = s.get("plan")
         if not p or not p.get("em") or not p.get("ref") or not p.get("asof"):
@@ -85,14 +95,17 @@ def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now:
         if now_ts >= close:
             w = window(p, bars, close)
             if w and w["status"] == "ok":
-                done.append(w)
-        elif _ts(p["asof"]) < now_ts:
+                if whole_session(p):
+                    done.append(w)
+                else:
+                    left_out += 1
+        elif _ts(p["asof"]) < now_ts and whole_session(p):
             w = window(p, bars, now_ts)
             if w and w["status"] == "ok":
                 w["elapsed"] = w["steps"] / open_steps(int(w["from"]), int(close))
                 live = w
     done.sort(key=lambda x: x["session"])
-    out = {"windows": done[-RECENT:], "n": len(done), "live": live}
+    out = {"windows": done[-RECENT:], "n": len(done), "left_out": left_out, "live": live}
     if done:
         diffs = [w["diff"] for w in done]
         out["mean_diff"] = sum(diffs) / len(diffs)
