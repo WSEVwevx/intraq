@@ -3,8 +3,9 @@
 
 // ---------- ghosts: the numbers. The same few functions for today and for every session before it; tools/verify_ghosts.py runs them in node and
 // counts again from the files. A session: {session, close_min, open, unit: its priced move in points, bars: [[minute, high, low, close]]}
-// fewer sessions than this have no usual path; minutes after the close until its last free bars are in; more minutes in a row without a bar are a hole
-const GHO_FEW = 5, GHO_LATE = 20, GHO_GAP = 10;
+// fewer sessions than this have no usual path; before this minute there is no word for the day yet; minutes after the close until its last free
+// bars are in; more minutes in a row without a bar are a hole
+const GHO_FEW = 5, GHO_SOON = 30, GHO_LATE = 20, GHO_GAP = 10;
 // where it stood after each of its minutes, in priced moves: w, the price from its open; r, its high from its low. Both begin at 0 and
 // stand still where a minute has no bar
 function ghoPath(s){
@@ -28,7 +29,8 @@ function ghoDay(day, cs, est, now){
   return {session: day.date, close_min: n, early: n < 390, open: all.length && mn(all[0]) === 0 ? all[0][1] : null, bars: all.map(c => [mn(c), c[2], c[3], c[4]]), est: more.length};
 }
 // which session it is at `at` (ms), how many of its minutes are gone (k), and where it stands among the sessions before it: its range so far (r), how many
-// had gone further by the same minute (more), and the marks of all of theirs. `no`: why it cannot be compared; the marks are the whole sessions' then.
+// had gone further (more), and the marks of all of theirs. `till`: the minute they are compared at. While it runs that is its own; once it is over they are
+// whole sessions, for a half day too: each is measured by its own priced move, which covers its own hours. `no`: why it cannot be compared.
 // ans: the server's answer, its sessions through ghoPath; unit: the page's own priced move, for a session whose plan is not frozen yet
 function ghoState(ans, at, cal, cs, est, unit){
   const day = sessionOf(at, cal); if(!day) return {no: "session times unavailable", before: []};
@@ -37,13 +39,15 @@ function ghoState(ans, at, cal, cs, est, unit){
   const n = me.close_min, last = me.bars.length ? me.bars[me.bars.length - 1][0] + 1 : 0, gone = Math.floor((at - Date.parse(day.open)) / 60000);
   const k = gone >= n + GHO_LATE && n - last <= GHO_GAP ? n : Math.min(n, gone, last), hole = Math.max(0, ...me.bars.map((b, i) => i ? b[0] - me.bars[i - 1][0] - 1 : 0));
   const no = !k ? "no 1-minute bar yet" : me.open == null ? "no 1-minute bar at its open" : hole > GHO_GAP ? `${hole} minutes in a row without a bar` : !me.unit ? "no priced move yet" : "";
-  const st = {day, before, k, over: k >= n, no}, marks = m => before.length >= GHO_FEW ? ghoMarks(before.map(s => ghoAt(s.r, m))) : null;
-  if(no) return {...st, marks: marks(Infinity)};
+  const over = k >= n, till = no || over ? Infinity : k, st = {day, before, k, over, no, till, marks: before.length >= GHO_FEW ? ghoMarks(before.map(s => ghoAt(s.r, till))) : null};
+  if(no) return st;
   const mine = saved || ghoPath(me), r = ghoAt(mine.r, k);
-  return {...st, me: mine, r, more: before.filter(s => ghoAt(s.r, k) > r).length, marks: marks(k)};
+  return {...st, me: mine, r, more: before.filter(s => ghoAt(s.r, till) > r).length};
 }
-// small, ordinary or big: under, inside or over the middle half of the sessions before at the same minute
-const ghoSize = st => !st.marks || st.r == null ? "" : st.r < st.marks[0] ? "a small" : st.r > st.marks[2] ? "a big" : "an ordinary";
+// the list: every session's range by then (x) and by its close (z), the widest first; those above it are the ones the sentence counts
+const ghoRows = st => [...(st.me ? [st.me] : []), ...st.before].map(s => s === st.me ? {s, x: st.r, z: st.r} : {s, x: ghoAt(s.r, st.till), z: ghoAt(s.r, Infinity)}).sort((a, b) => b.x - a.x);
+// small, ordinary or big: under, inside or over the middle half of the sessions before
+const ghoSize = st => !st.marks || st.r == null || st.k < GHO_SOON ? "" : st.r < st.marks[0] ? "a small" : st.r > st.marks[2] ? "a big" : "an ordinary";
 const ghoTime = (st, m) => etTime(Date.parse(st.day.open) + m * 60000);
 // the card's sentence. today: the session is this day's
 function ghoSays(st, today){
@@ -56,9 +60,9 @@ function ghoSays(st, today){
 // one session in a line: how far it went, where it closed, when its high and its low came, its regime and the points one priced move was
 function ghoNote(s, st, today, names, reg){
   const me = st.me === s, run = me && !st.over, k = me ? st.k : s.close_min, e = ghoEnds(s, k), w = ghoAt(s.w, k), far = num(Math.abs(w), 2);
-  return `<b>${me && today ? "Today" : esc(dayName(s.session))}${s.early ? ", a half day" : ""}:</b> ` + esc((me ? "" : `range ${num(ghoAt(s.r, k), 2)} priced moves${st.no || st.over ? "" : ` (${num(ghoAt(s.r, st.k), 2)} by ${ghoTime(st, st.k)})`}, `)
+  return `<b>${me && today ? "Today" : esc(dayName(s.session))}${s.early ? ", a half day" : ""}:</b> ` + esc((me ? "" : `range ${num(ghoAt(s.r, k), 2)} priced moves${isFinite(st.till) ? ` (${num(ghoAt(s.r, st.till), 2)} by ${ghoTime(st, st.till)})` : ""}, `)
     + (run ? "" : +far ? `closed ${far}${me ? " priced moves" : ""} ${w > 0 ? "above" : "below"} its open, ` : "closed at its open, ") + `high ${ghoTime(st, e.hi[0])}, low ${ghoTime(st, e.lo[0])}${reg && `, ${reg} ${run ? "now" : "at 9:30"} (modeled)`}. One priced move: ${num(s.unit, 0)} points (${
-    s.source ? `${names[s.source] || s.source} at ${etTime(s.asof)}${s.rebuilt ? ", rebuilt" : ""}${s.roll ? "; roll week" : ""}` : "latest calculation, until the 9:30 plan is saved"}).`);
+    s.source ? `${names[s.source] || s.source}${me ? " at " + etTime(s.asof) : ""}${s.rebuilt ? ", rebuilt" : ""}${s.roll ? "; roll week" : ""}` : "latest calculation, until the 9:30 plan is saved"}).`);
 }
 
 // ---------- ghosts: the card
@@ -74,11 +78,11 @@ async function ghoLoad(m){                // again every 5 minutes: a session jo
 }
 // one drawing in its svg, as large as it stands there. key: "w" the way, "r" the range so far; from lo to hi priced moves, 390 minutes across
 function ghoPlot(svg, key, st, lo, hi, tone){
-  const W = svg.clientWidth, H = svg.clientHeight, L = 24, R = 52, T = 8, B = 20, X = m => +(L + m / 390 * (W - L - R)).toFixed(1), Y = v => +(T + (hi - v) / (hi - lo) * (H - T - B)).toFixed(1);
-  const cut = st.no || st.over ? 390 : st.k, n = st.before.length, o = Date.parse(st.day.open) / 1000, age = (i, a, b) => +(a + (b - a) * i / Math.max(1, n - 1)).toFixed(2), ticks = [], id = x => `gho-${x}-${key}`;
+  const W = svg.clientWidth, H = svg.clientHeight, L = 24, R = 58, T = 8, B = 20, X = m => +(L + m / 390 * (W - L - R)).toFixed(1), Y = v => +(T + (hi - v) / (hi - lo) * (H - T - B)).toFixed(1);
+  const cut = Math.min(390, st.till), n = st.before.length, o = Date.parse(st.day.open) / 1000, age = (i, a, b) => +(a + (b - a) * i / Math.max(1, n - 1)).toFixed(2), ticks = [], id = x => `gho-${x}-${key}`;
   const line = (s, a, b, step) => { const ps = []; for(let m = a; m <= b; m++) if(m % step === 0 || m === cut || m === b) ps.push(`${X(m)} ${Y(s[key][m])}`); return "M" + ps.join("L"); };
   for(let v = Math.ceil(lo * 2) / 2; v <= hi; v += .5) if(key === "r" || v % 1 === 0) ticks.push(v);
-  const hours = [30, 90, 150, 210, 270, 330, 390].filter((m, i) => (W > 460 || i % 2 === 0) && (st.no || st.over || Math.abs(X(m) - X(cut)) > 46));
+  const hours = [30, 90, 150, 210, 270, 330, 390].filter((m, i) => (W > 460 || i % 2 === 0) && (cut === 390 || Math.abs(X(m) - X(cut)) > 46));
   // the others: bright up to this minute, faint after it, and a dot where each one stood now
   let g = `<defs><linearGradient id="${id("fill")}" x1="0" x2="0" y1="0" y2="1">${key === "w" ? `<stop class="s1" offset="0"/><stop class="s0" offset=".5"/><stop class="s1" offset="1"/>` : `<stop class="t1 ${tone}" offset="0"/><stop class="t0 ${tone}" offset="1"/>`}</linearGradient>
     <clipPath id="${id("past")}"><rect width="${X(cut)}" height="${H}"/></clipPath><clipPath id="${id("rest")}"><rect x="${X(cut)}" width="${W}" height="${H}"/></clipPath>
@@ -96,7 +100,8 @@ function ghoPlot(svg, key, st, lo, hi, tone){
     if(!st.over) g += `<line class="nw" x1="${x}" x2="${x}" y1="${T}" y2="${H - B + 5}"/><text class="nt" x="${x}" y="${H - 5}" text-anchor="middle">${esc(ghoTime(st, k))}</text>`;
     if(key === "r") g += `<path fill="url(#${id("fill")})" d="${line(s, 0, k, 1)}V${Y(0)}H${L}Z"/>`;
     g += (a ? `<path class="me ${tone}" d="${line(s, 0, a, 1)}"/>` : "") + (a < k ? `<path class="me est ${tone}" d="${line(s, a, k, 1)}"/>` : "") + `<circle class="dot ${tone}" cx="${x}" cy="${y}" r="5"/>`
-      + (key === "w" ? `<path class="br" d="M${b - 4} ${top}h8M${b} ${top}V${low}M${b - 4} ${low}h8"/><text class="v" x="${b + 8}" y="${(top + low) / 2 + 5}">${num(st.r, 2)}</text>` : `<text class="v" x="${x + 11}" y="${y + 5}">${num(st.r, 2)}</text>`);
+      + (key === "w" ? `<path class="br" d="M${b - 4} ${top}h8M${b} ${top}V${low}M${b - 4} ${low}h8"/><text class="v" x="${b + 8}" y="${(top + low) / 2 + 5}">${num(st.r, 2)}</text>`
+        : (cut > k ? `<path class="to ${tone}" d="M${x} ${y}H${X(cut)}"/>` : "") + `<text class="v" x="${X(cut) + 11}" y="${y + 5}">${num(st.r, 2)}</text>`);      // a half day that is over: its number stands among the others' last ones
   }
   svg.innerHTML = g + `<path class="pk" d=""/><g class="pd"></g>`;
   return {key, X, Y, line, minute: x => Math.max(0, Math.min(390, Math.round((x - L) / (W - L - R) * 390)))};
@@ -117,9 +122,9 @@ function ghoDraw(){
   const sig = market + JSON.stringify([wide, st.day && st.day.date, st.k, st.no, st.me && [st.me.unit, st.me.source, st.me.est, st.me.bars.length], reg, today, ckReplay != null, g.bad, st.before.map(s => [s.session, s.source])]);
   if(sig === ghoDrawn) return;
   ghoDrawn = sig;
-  const cut = st.no || st.over ? 390 : st.k, n = st.before.length, all = [...st.before, ...(st.me ? [st.me] : [])], by = st.no || st.over ? "" : ` by ${ghoTime(st, cut)} ET`, name = (s, f) => s === st.me && today ? "Today" : f(s.session);
-  const rows = all.map(s => ({s, x: ghoAt(s.r, s === st.me ? st.k : cut), z: ghoAt(s.r, s === st.me ? st.k : 390)})).sort((a, b) => b.x - a.x), top = Math.max(1.2, ...rows.map(r => r.z)) * 1.04, pc = x => (x / top * 100).toFixed(1) + "%";
-  const ends = all.flatMap(s => s === st.me ? s.w.slice(0, st.k + 1).concat(Object.values(ghoEnds(s, st.k)).map(b => (b[1] - s.open) / s.unit)) : s.w), src = {}, old = st.before.filter(s => s.rebuilt).length;
+  const n = st.before.length, by = isFinite(st.till) ? ` by ${ghoTime(st, st.till)} ET` : "", name = (s, f) => s === st.me && today ? "Today" : f(s.session);
+  const rows = ghoRows(st), top = Math.max(1.2, ...rows.map(r => r.z)) * 1.04, pc = x => (x / top * 100).toFixed(1) + "%";
+  const ends = rows.flatMap(({s}) => s === st.me ? s.w.slice(0, st.k + 1).concat(Object.values(ghoEnds(s, st.k)).map(b => (b[1] - s.open) / s.unit)) : s.w), src = {}, old = st.before.filter(s => s.rebuilt).length;
   st.before.forEach(s => { src[s.source] = (src[s.source] || 0) + 1; });
   const pick = ghoNow && ghoNow.pick, held = box.contains(document.activeElement) && document.activeElement.dataset.d, shut = day && Date.parse(day.close);
   $("ckGhoSub").innerHTML = day ? `${ckReplay != null && runs ? "replay at" : "as of"} ${esc(tmET(st.no ? Math.min(at, shut) : st.over ? shut : Date.parse(day.open) + st.k * 60000))} ET${st.me && st.me.est ? `, the last ${st.me.est} min estimated from ${CK_ETF[market]}` : ""}${g.bad ? " · " + oldCopy(g.bad) : ""}` : "";

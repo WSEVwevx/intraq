@@ -43,7 +43,8 @@ def join(d: date, plans: Plans, rec: Optional[dict]) -> dict:
     out = {"session": d.isoformat(), "close_min": n, "early": n < 390, "roll": marketcal.roll_week(d)}
     got = priced(plans)
     if not got:
-        return dict(out, why="its plan priced only a part of the session" if plans else "no 9:30 plan was saved")
+        return dict(out, why="no 9:30 plan was saved" if not plans else "its plan priced only a part of the session"
+                    if any(s["plan"].get("em") for _, s in plans) else "its plan has no priced move")
     src, s = got
     rec = reactions.at_plan_ratio(reactions.corrected(rec), s["plan"])
     em, ratio = s["plan"]["em"], (rec or s["plan"]).get("ratio")
@@ -68,7 +69,8 @@ class Ghosts:
         self._kept: dict = {}                              # (market, session) -> (its unit's source, the row): a finished session never changes
 
     def _minutes(self, d: date, market: str, first: str) -> Optional[dict]:
-        """The session's saved bars, the unit's own record first: they all save the same futures."""
+        """The session's saved bars, the unit's own record first: they all save the same futures, but two readings of one day can differ by a tick or
+        more in an open or a close, so a recount takes the same file."""
         for src in sorted(self.records, key=lambda s: s != first):
             path = self.records[src]._minutes_path(d, market)
             if path.exists():

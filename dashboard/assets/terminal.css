@@ -1193,10 +1193,10 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .gho-v .ax{stroke:var(--line)}.gho-v .z{stroke:var(--line3)}.gho-v .one{stroke:var(--em);stroke-opacity:.75}.gho-v .hl{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
 .gho-v .s1{stop-color:var(--em);stop-opacity:.18}.gho-v .s0{stop-color:var(--em);stop-opacity:.04}.gho-v .t1,.gho-v .t0{stop-color:var(--ink);stop-opacity:.22}.gho-v .t0{stop-opacity:0}.gho-v stop.pos{stop-color:var(--pos)}.gho-v stop.neg{stop-color:var(--neg)}
 .gho-v .us{fill:color-mix(in srgb,var(--ink) 8%,transparent)}.gho-v .md{stroke:var(--ink3);stroke-width:1.5;stroke-dasharray:5 4}
-.gho-gs{fill:none;stroke:var(--ink3);stroke-linejoin:round}.gho-v .gs circle{fill:var(--ink3)}.gho-v.on .gs{opacity:.4}
+.gho-gs{fill:none;stroke:var(--ink3);stroke-linejoin:round}.gho-v .gs circle{fill:var(--ink3)}.gho-v.on .gs{opacity:.4}.gho-v.on :is(.v,.br){visibility:hidden}
 .gho-v .nw{stroke:var(--line3)}.gho-v .nt{fill:var(--ink);font-weight:600}
 .gho-v .me{stroke:var(--ink);stroke-width:3}.gho-v .dot{fill:var(--ink);stroke:var(--panel);stroke-width:2}.gho-v .me.est{stroke-opacity:.5}
-.gho-v .me.pos{stroke:var(--pos)}.gho-v .dot.pos{fill:var(--pos)}.gho-v .me.neg{stroke:var(--neg)}.gho-v .dot.neg{fill:var(--neg)}
+.gho-v .to{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:1 4}.gho-v .to.pos{stroke:var(--pos)}.gho-v .to.neg{stroke:var(--neg)}.gho-v .me.pos{stroke:var(--pos)}.gho-v .dot.pos{fill:var(--pos)}.gho-v .me.neg{stroke:var(--neg)}.gho-v .dot.neg{fill:var(--neg)}
 /* a soft glow, after dark only and not in the looks that are drawn on paper */
 :root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--ink) 40%,transparent))}
 :root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me.pos{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--pos) 75%,transparent))}
