@@ -59,13 +59,13 @@ function renderLibrary(){
   $("libArticle").innerHTML = `<div class="eyebrow">${esc(ch)} · lesson ${i + 1} of ${n} · ${L.minutes} min</div>
     <h2 class="lib-title">${esc(L.title)}</h2>
     <div class="lib-one">${esc(L.oneLiner)}</div>
-    <div class="lib-body">${body}</div>
+    <div class="lib-body">${hueWord(body)}</div>
     ${LIVE[L.id] ? `<figure class="lib-live" id="libLive" data-l="${esc(L.id)}"></figure>` : ""}
-    ${L.points ? `<div class="lib-key"><div class="eyebrow">Key points</div><ul>${L.points.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+    ${L.points ? `<div class="lib-key"><div class="eyebrow">Key points</div><ul>${L.points.map(x => `<li>${esc(hueWord(x))}</li>`).join("")}</ul></div>` : ""}
     ${L.example ? `<div class="lib-ex"><div class="eyebrow">Example</div><p>${esc(L.example)}</p></div>` : ""}
     ${L.gex ? `<button class="btn ghost lib-try" data-p="${esc(L.gex[0])}">Try it in INTRAQ: ${esc(L.gex[1])} →</button>` : ""}
     ${(K => K.terms.length || K.panels.length || K.method.length ? `<div class="lib-links">${K.terms.length ? `<div><span class="eyebrow">In the glossary</span>${K.terms.map(t => `<button class="linkbtn" data-g="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}${K.panels.length ? `<div><span class="eyebrow">Explained on the site</span>${K.panels.map(([k, t]) => `<button class="linkbtn" data-k="${esc(k)}">${esc(t)} ?</button>`).join("")}</div>` : ""}${K.method.length ? `<div><span class="eyebrow">The exact math</span>${K.method.map(([h, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">METHODOLOGY: ${esc(h.replace(/`/g, ""))} ↗</a>`).join("")}</div>` : ""}</div>` : "")(libLinks(L, LIB, HELP))}
-    ${L.quiz ? `<div class="lib-quiz" id="libQuiz"><div class="eyebrow">Quick check</div><p class="q">${esc(L.quiz.q)}</p>
+    ${L.quiz ? `<div class="lib-quiz" id="libQuiz"><div class="eyebrow">Quick check</div><p class="q">${esc(hueWord(L.quiz.q))}</p>
       <div class="choices">${L.quiz.choices.map((c, k) => `<button data-k="${k}">${esc(c)}</button>`).join("")}</div><p class="why" hidden></p></div>` : ""}
     <div class="lib-nav">${prev ? `<button class="btn ghost" data-l="${esc(prev.id)}">← ${esc(prev.title)}</button>` : "<span></span>"}
       <button class="btn ghost" id="libMark">${libRead.has(L.id) ? "✓ Read" : "Mark as read"}</button>
@@ -82,7 +82,7 @@ function renderLibrary(){
     const right = Number(b.dataset.k) === L.quiz.answer;
     [...qz.querySelectorAll(".choices button")].forEach(x => { x.disabled = true; x.classList.toggle("right", Number(x.dataset.k) === L.quiz.answer); });
     if(!right) b.classList.add("wrong");
-    const why = qz.querySelector(".why"); why.hidden = false; why.innerHTML = `<b>${right ? "Correct." : "Not quite."}</b> ${esc(L.quiz.why)}`;
+    const why = qz.querySelector(".why"); why.hidden = false; why.innerHTML = `<b>${right ? "Correct." : "Not quite."}</b> ${esc(hueWord(L.quiz.why))}`;
     if(right){ libRead.add(L.id); saveRead(); libRight.add(L.id); saveRight(); $("libMark").textContent = "✓ Read"; renderLibHead(); }
   });
 }
@@ -194,7 +194,7 @@ function drawLive(){
   if(!el || !LIVE[el.dataset.l]) return;
   const id = el.dataset.l, key = market + hmTf;
   const f = LIVE[id](data && data.workers.find(w => w.market === market && w.result) || (data ? {market} : null), macro, libHeat && libHeat.key === key && libHeat.data && !libHeat.data.why ? libHeat.data : hm && hm._key === key ? hm : libHeat && libHeat.key === key ? libHeat.data : null);
-  el.innerHTML = `<figcaption><span class="eyebrow">On the site now${id === "term-structure" ? "" : ` · ${esc(market)}`}</span><span>${f.why ? "" : esc(etStamp(f.at)) + (f.src ? ` · ${esc(f.src)}` : "")}</span></figcaption>${f.why ? `<p>Live figure unavailable: ${esc(f.why)}.</p>` : `${f.svg}<p>${esc(f.text)}</p>`}`;
+  el.innerHTML = `<figcaption><span class="eyebrow">On the site now${id === "term-structure" ? "" : ` · ${esc(market)}`}</span><span>${f.why ? "" : esc(etStamp(f.at)) + (f.src ? ` · ${esc(f.src)}` : "")}</span></figcaption>${f.why ? `<p>Live figure unavailable: ${esc(f.why)}.</p>` : `${f.svg}<p>${esc(hueWord(f.text))}</p>`}`;
 }
 $("libSearch").addEventListener("input", renderLibrary);
 
@@ -220,7 +220,7 @@ function renderGlossary(){
     const L = glHead(t), head = L !== last ? `<div class="gl-letter" data-letter="${L}">${L}</div>` : "";
     last = L;
     return head + `<div class="gl-row${t === glFocus ? " focus" : ""}" id="gl-${esc(glKey(t).replace(/[^A-Z0-9]+/g, "-"))}">
-      <b>${esc(t)}</b><div><span>${esc(d)}</span><em>${esc(topic)} · seen in ${esc(where)}</em></div>
+      <b>${esc(t)}</b><div><span>${esc(hueWord(d))}</span><em>${esc(topic)} · seen in ${esc(where)}</em></div>
       ${lesson ? `<button class="linkbtn" data-l="${esc(lesson)}">Lesson →</button>` : "<i></i>"}</div>`;
   }).join("") || `<div class="expl">No term matches "${esc(q)}".</div>`;
   [...$("glList").querySelectorAll("[data-l]")].forEach(b => b.onclick = () => openLesson(b.dataset.l));

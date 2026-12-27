@@ -9,6 +9,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 27 Dec 2026
 
+#### Added
+- Settings, Look: a fifth look, Rose, made in the developer dashboard. Navy and lilac, blue-violet for calls, pink for puts, Trebuchet numbers, small
+  letters set close together. It has a light side too, and the help and the lessons say pink there where the other looks say orange. (#422)
+
 #### Fixed
 - Every page was looked through on a day without a session, and what was wrong or badly put is right again. The Cockpit looks for the next level among all
   of them, C3 to C7 and P3 to P7 too: it said "none" with three in between. Its timeline names its session and no longer says 0 of what nobody counted.

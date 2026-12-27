@@ -7,8 +7,10 @@ from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
-TOKEN_BLOCKS = re.compile(r':root(\[data-theme="light"\])?\{[^}]*\}')
-RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the two token blocks
+TOKEN_BLOCKS = re.compile(r':root(\[data-ui="rose"\])?(\[data-theme="light"\]|:not\(\[data-theme="light"\]\))?\{[^}]*\}')
+RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the token blocks: the site's two and Rose's three
+BLOCK = {m.group(0).split("{")[0]: m.group(0) for m in reversed(list(TOKEN_BLOCKS.finditer(CSS)))}      # by selector; the first of each
+ROSE = ':root[data-ui="rose"]'
 RAW_SPACING_LEFT = 261                                # off-grid px spacing still in RULES: may only go down
 
 
@@ -34,6 +36,25 @@ def colour(v):
     return tuple(min(1.0, max(0.0, enc(max(0.0, x)))) for x in lin) + (float(m.group(4) or 1),)
 
 
+def sheets():
+    """(name, every token as the page has it, the least contrast a level's colour may have) of dark, light, Rose dark and Rose light."""
+    tok = lambda *sel: {k: v for s in sel for k, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", BLOCK[s])}
+    day = ':root[data-theme="light"]'
+    return (("dark", tok(":root"), 3.8), ("light", tok(":root", day), 3.8),
+            ("rose dark", tok(":root", ROSE, ROSE + ':not([data-theme="light"])'), 3.8),
+            ("rose light", tok(":root", day, ROSE, ROSE + '[data-theme="light"]'), 4.5))
+
+
+def lab(c):
+    """OKLab (Ottosson 2020) of an sRGB colour: the plain distance between two is how different they look."""
+    r, g, b = (x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c[:3])
+    l = (.4122214708 * r + .5363325363 * g + .0514459929 * b) ** (1 / 3)
+    m = (.2119034982 * r + .6806995451 * g + .1073969566 * b) ** (1 / 3)
+    s = (.0883024619 * r + .2817188376 * g + .6299787005 * b) ** (1 / 3)
+    return (.2104542553 * l + .7936177850 * m - .0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+            .0259040371 * l + .7827717662 * m - .8086757660 * s)
+
+
 def lum(c):
     lin = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c[:3]]
     return .2126 * lin[0] + .7152 * lin[1] + .0722 * lin[2]
@@ -41,10 +62,17 @@ def lum(c):
 
 class DesignTokens(unittest.TestCase):
     def test_a_4px_spacing_scale(self):
-        got = dict(re.findall(r"--sp-(\d):(\d+)px", CSS))
+        got = dict(re.findall(r"--sp-(\d):(\d+)px", BLOCK[":root"]))
         self.assertEqual(sorted(got), [str(i) for i in range(1, 9)])
         self.assertTrue(all(int(v) % 4 == 0 for v in got.values()), got)
         self.assertEqual([int(got[str(i)]) for i in range(1, 9)], sorted(int(v) for v in got.values()))
+
+    def test_rose_keeps_its_own_letters_and_space(self):
+        # the owner made it small and close on purpose (26 Dec 2026): a new scale for the other looks must not move it
+        steps = lambda s: {k: float(v) for k, v in re.findall(r"--((?:fs|sp)-\w+):([\d.]+)px", BLOCK[s])}
+        own, usual = steps(ROSE), steps(":root")
+        self.assertEqual(set(own), set(usual))
+        self.assertEqual([k for k in own if own[k] >= usual[k]], [])
 
     def test_spacing_comes_from_the_scale(self):
         # on-grid values are tokens (2026-11-29: 187 swapped, same computed values). The off-grid rest (10px, 6px...)
@@ -76,20 +104,28 @@ class DesignTokens(unittest.TestCase):
 
     def test_every_text_tier_reads_on_every_surface(self):
         ratio = lambda a, b: (max(lum(a), lum(b)) + .05) / (min(lum(a), lum(b)) + .05)
-        blocks = [m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)]
-        for block in (blocks[0], next(b for b in blocks if b.startswith(':root[data-theme="light"]'))):
-            tok = {k: colour(v) for k, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", block)}
+        for sheet, tokens, least in sheets():
+            tok = {k: colour(v) for k, v in tokens.items()}
             for ink in ("--ink", "--ink2", "--ink3", "--ink4", "--good", "--warn", "--bad", "--prompt", "--bad-fg", "--high-fg"):
                 for surface in ("--page", "--panel", "--panel2", "--raise"):
                     self.assertIsNotNone(tok[ink], ink)
                     self.assertEqual(tok[ink][3], 1.0, ink)           # text is opaque: translucency would hide a failure
-                    self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 4.5, (ink, surface, block[:30]))
+                    self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 4.5, (ink, surface, sheet))
             # the level colours (call wall, put wall, zero gamma) are drawn as text too. On 2026-11-29 they met AA (4.5)
             # on the page and panel but only the large-text bar (3:1) on panel2 and raise (worst 3.82): a palette
-            # change for the owner. Pinned here so they cannot get worse.
+            # change for the owner. Pinned here so they cannot get worse; Rose's light ones were made to pass 4.5 (27 Dec 2026).
             for ink in ("--pos", "--neg", "--zg"):
                 for surface in ("--page", "--panel", "--panel2", "--raise"):
-                    self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 3.8, (ink, surface, block[:30]))
+                    self.assertGreaterEqual(ratio(tok[ink], tok[surface]), least, (ink, surface, sheet))
+
+    def test_the_colours_that_mean_something_are_told_apart(self):
+        # calls, puts, zero gamma, good, bad and late: no two may look alike in any look or theme. Puts and "bad" in the first dark
+        # sheet are the closest pair there is (7); a new sheet has to do better
+        far = lambda t, a, b: 100 * math.dist(lab(colour(t[a])), lab(colour(t[b])))
+        names = ("--pos", "--neg", "--zg", "--good", "--bad", "--warn")
+        for sheet, tokens, _ in sheets():
+            near = min((far(tokens, a, b), a, b) for i, a in enumerate(names) for b in names[i + 1:])
+            self.assertGreaterEqual(near[0], 10 if sheet.startswith("rose") else 6, (sheet, near))
 
     def test_the_oklch_reader_matches_known_colours(self):
         # white, black, and the published OKLCH of pure red and pure blue (CSS Color 4), each within 1/255 per channel
@@ -100,7 +136,7 @@ class DesignTokens(unittest.TestCase):
 
     def test_every_colour_token_parses(self):
         # a colour token is hex, rgb()/rgba() or oklch(), or built from other tokens: nothing the contrast test can't read
-        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--num", "--top", "--nav", "--mq", "--side", "--tick", "--card-shadow", "--fg-rgb")
+        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--num", "--top", "--nav", "--mq", "--side", "--tick", "--sbx-gap", "--card-shadow", "--fg-rgb")
         for block in (m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)):
             for name, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", block):
                 if not name.startswith(skip):

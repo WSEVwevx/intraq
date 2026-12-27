@@ -99,8 +99,15 @@ face".
 Its key numbers (the regime, the next levels, the readouts) are set in `--num`, a condensed DIN face that reads from across the
 desk, in tabular figures (24 Dec 2026). The gamma field on the price map is the one drawn thing on the page; the timeline, the
 change list and the gauges stay quiet around it.
-Settings (owner, 9 Dec 2026) switches the whole site between three looks on `<html data-ui>`: Holo terminal (the default),
-Gamma field (the plain cards) and σ-space (open panels on σ bands). A look changes only how things are drawn.
+Settings (owner, 9 Dec 2026) switches the whole site between five looks on `<html data-ui>`: Holo terminal (the default),
+Classic (plain cards, the look before Holo), Gamma field (soft raised cards), σ-space (open panels on σ bands) and Rose.
+A look changes only how things are drawn.
+
+Rose is the owner's own (26 Dec 2026, made in the developer dashboard): Classic's cards in its own tokens, with no rules of
+its own. Navy and lilac, `--pos` blue-violet and `--neg` pink instead of blue and orange, Trebuchet numbers, Consolas text,
+letters 10% smaller and the space scale halved on purpose. Its dark tokens are the owner's: change none of them. Its light ones
+are the same by day, each at 4.5:1 or better. A text that names the colour of puts goes through `hueWord` (`dashboard/js/core.js`), so
+it says pink there. The heights of its cards are remembered apart from the other looks'.
 
 ## Fixed palettes
 The quote tape (`--tape-*`) and the indicator source (`--code-*`) stay dark in both themes on purpose.

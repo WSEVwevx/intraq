@@ -1,8 +1,9 @@
 /* INTRAQ, design language "Meridian" (docs/style.md). Surfaces and ink are OKLCH tones of one night-glass (dark) or
    porcelain (light) material; depth is lightness, not borders. Data colours: blue = positive gamma / calls, orange =
    negative gamma / puts, grey = zero gamma, green = volume, gold = max pain, violet = open interest. They stay hex
-   because the TradingView indicator uses the same eight values (tests/test_pine_static.py). */
-:root{
+   because the TradingView indicator uses the same eight values (tests/test_pine_static.py). The looks' previews in Settings (.ui-sw)
+   carry them too: under another look's tokens each still shows its own. */
+.ui-sw,:root{
   --fs-xs:10.5px; --fs-sm:11.5px; --fs-base:12.5px; --fs-md:13.5px; --fs-lg:15px; --fs-xl:17px; --fs-x2:22px; --fs-x3:34px;   /* the type scale: every font size is one of these (old sizes between two steps took the lower one) */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px;   /* spacing: a 4 px grid */
   --r-1:4px; --r-2:7px; --r-3:12px;                     /* radius: small controls and tags / buttons and inputs / cards */
@@ -22,7 +23,7 @@
   --sans:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","JetBrains Mono","SF Mono",ui-monospace,Consolas,monospace;
   --num:"Bahnschrift","DIN Alternate",var(--mono);          /* one big number: Windows' own DIN, the lettering of instrument panels. Its digits are not all one width: never in a column */
-  --top:52px; --nav:42px; --mq:26px; --side:196px; --tick:34px;
+  --top:52px; --nav:42px; --mq:26px; --side:196px; --tick:34px; --sbx-gap:12px;
   /* MOTION: the only durations and curves anything on the site may use (tests/test_site_motion.py).
      fast = hover and press feedback; std = a control or a page changing state; slow = a value or a level that changed.
      ease = movement between two states; ease-out = something arriving. */
@@ -44,7 +45,7 @@ a{color:var(--ink2)}
 
 
 /* light mode: the same tokens, a paper palette (toggle in the top bar; saved per browser) */
-:root[data-theme="light"]{
+:root[data-theme="light"] .ui-sw,:root[data-theme="light"]{
   --holo:color-mix(in srgb,var(--pos) 35%,transparent); --holo-grid:color-mix(in srgb,var(--pos) 6%,transparent); --holo-ink:color-mix(in srgb,var(--pos) 70%,var(--ink));
   --glow-near:color-mix(in srgb,var(--ink3) 60%,transparent);
   --page:oklch(0.972 0.006 85); --panel:oklch(0.995 0.003 85); --panel2:oklch(0.958 0.007 85); --raise:oklch(0.93 0.009 85); --bar:oklch(0.995 0.003 85);
@@ -57,6 +58,23 @@ a{color:var(--ink2)}
   --shadow:oklch(0.22 0.014 260 / 0.18); --shadow2:oklch(0.22 0.014 260 / 0.16); --btn-fg:oklch(0.995 0.003 85); --ag:#1f2937;
   --bad-fg:oklch(0.48 0.17 27); --high-fg:oklch(0.5 0.18 27); color-scheme:light;
   --card-shadow:0 1px 2px oklch(0.22 0.014 260 / 0.05),0 0 0 1px oklch(0.22 0.014 260 / 0.05);
+}
+/* ROSE: the owner's own look, made on the running app in the developer dashboard (26 Dec 2026). Classic's plain cards in these tokens, with no rules of
+   its own: small letters set close together, on purpose tighter than the other looks. Dark is as the owner made it. Light is the same by day: a lilac
+   ground, their navy as the ink, the same violet and pink as deep as 4.5:1 on every surface needs (tests/test_design_tokens.py) */
+.ui-sw.rose,:root[data-ui="rose"]{
+  --fs-xs:9.45px; --fs-sm:10.35px; --fs-base:11.25px; --fs-md:12.15px; --fs-lg:13.5px; --fs-xl:15.3px; --fs-x2:19.8px; --fs-x3:30.6px;
+  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px;
+  --sans:"Consolas",sans-serif; --mono:"Trebuchet MS",monospace; --num:"Trebuchet MS",monospace;
+}
+:root:not([data-theme="light"]) .ui-sw.rose,:root[data-ui="rose"]:not([data-theme="light"]){
+  --page:#000724; --bar:#000724; --sunk:#000721; --sunk2:#00061f; --panel:#00092e; --panel2:#0a1238; --raise:#141b43;
+  --ink:#c4bdff; --ink2:#a5a0dc; --ink3:#8d8ac2; --ink4:#8785bb; --pos:#666bff; --neg:#f4a3ff;
+}
+:root[data-theme="light"] .ui-sw.rose,:root[data-ui="rose"][data-theme="light"]{
+  --page:#f0edff; --bar:#f0edff; --sunk:#ece9fb; --sunk2:#e9e6f7; --panel:#faf9ff; --panel2:#efecfb; --raise:#e4e0f5;
+  --ink:#00092e; --ink2:#262d4f; --ink3:#434969; --ink4:#4a506f; --pos:#504af1; --neg:#b505a9;
+  --zg:#5e6572; --vol:#00725f; --mp:#9b5100; --oi:#74569e; --em:#396b7c; --kpi-bg:rgba(250,249,255,.92); --tip-bg:rgba(250,249,255,.98);
 }
 :root[data-theme="light"] .code{--sunk2:var(--tape-bg2)}           /* the indicator's source keeps its dark editor look */
 :root[data-theme="light"] .regime{text-shadow:none}
@@ -996,7 +1014,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @container nh (max-width:727px){.nh-week.ahead{grid-template-columns:repeat(4,1fr)}}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
 /* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
-   Holo: no rules here), Gamma field and σ-space, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+   Holo: no rules here), Gamma field, σ-space and Rose (tokens only, at the top), on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
@@ -1101,7 +1119,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @media(max-width:1100px){.ck-main{grid-template-columns:1fr}.ck-ev{margin-left:0;text-align:left}}
 @media(max-width:1100px){.ck-room{grid-template-columns:1fr 1fr}.ck-mapw{grid-column:1/-1;grid-row:2}}
 /* SETTINGS: one choice per row, each a radio button with a small swatch of the look */
-.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+.ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .ui-opt:hover{border-color:var(--line3)}.ui-opt[aria-checked="true"]{border-color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos)}
 .ui-sw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);width:100%;height:96px;padding:var(--sp-2);border-radius:var(--r-1);background:var(--page);overflow:hidden}
@@ -1114,7 +1132,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ui-sw.holo .pv-c{border:1px solid var(--holo);border-radius:var(--r-1);font-family:var(--mono)}
 .ui-sw.holo .pv-c::before{content:"";position:absolute;top:-1px;left:-1px;width:var(--sp-2);height:var(--sp-2);border:solid var(--pos);border-width:1px 0 0 1px}
 .ui-sw.holo .pv-h{color:var(--holo-ink);text-transform:uppercase;letter-spacing:.12em}
-.ui-sw.classic .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}
+.ui-sw:is(.classic,.rose) .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}.ui-sw.rose .pv-n{font-family:var(--num)}
 .ui-sw.field .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(180deg,var(--raise),var(--panel))}.ui-sw.field .pv-n{font-weight:600;letter-spacing:-.03em}
 .ui-sw.space .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:color-mix(in srgb,var(--panel) 55%,transparent)}.ui-sw.space .pv-h{font-weight:300;letter-spacing:.06em}.ui-sw.space .pv-n{font-family:var(--mono)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
@@ -1213,8 +1231,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .sbx-menu button{background:none;border:0;text-align:left;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);color:var(--ink2);font-size:var(--fs-base)}
 .sbx-menu button:is(:hover,:focus-visible){background:var(--raise);color:var(--ink);outline:0}
 .sbx-menu hr{border:0;border-top:1px solid var(--line);margin:var(--sp-1) 0}
-.sbx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:32px;grid-auto-flow:row dense;gap:var(--sp-3);border-radius:var(--r-2)}
-.sbx-grid.editing{background:linear-gradient(to right,var(--holo-grid) calc(100% - var(--sp-3)),transparent 0) 0 0/calc((100% + var(--sp-3)) / 12) 100%;outline:1px dashed var(--line2);outline-offset:var(--sp-2)}
+/* rows of 32 px, --sbx-gap apart, in every look: a tile's height is saved in rows, and sandbox.js counts with the same two numbers */
+.sbx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:32px;grid-auto-flow:row dense;gap:var(--sbx-gap);border-radius:var(--r-2)}
+.sbx-grid.editing{background:linear-gradient(to right,var(--holo-grid) calc(100% - var(--sbx-gap)),transparent 0) 0 0/calc((100% + var(--sbx-gap)) / 12) 100%;outline:1px dashed var(--line2);outline-offset:var(--sp-2)}
 .sbx-tile{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow);overflow:hidden;transition:box-shadow var(--t-std) var(--ease)}
 .sbx-tile.moved{animation:fade-in var(--t-slow) var(--ease-out)}
 .sbx-strip{display:flex;align-items:center;gap:var(--sp-2);height:28px;flex:none;padding:0 var(--sp-2) 0 var(--sp-3);border-bottom:1px solid var(--line);font:var(--fs-xs) var(--mono);color:var(--ink3);user-select:none;transition:background var(--t-fast) var(--ease)}
