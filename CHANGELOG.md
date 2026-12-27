@@ -16,6 +16,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   card's corner. (#430)
 - Settings, Look: Salmon, from the developer dashboard. A financial newspaper: pink paper, headlines in a book face, a black rule over each story
   instead of a box; in the dark theme cream on warm black. Puts are red there, and the help and the lessons say so. (#430)
+- Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
+  pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest
   since, no longer the model that sits about 70 NQ points low. Over four sessions such a kept ratio was 5 NQ and 1 ES points off (median). Data health
   says when it is in use. (#424)

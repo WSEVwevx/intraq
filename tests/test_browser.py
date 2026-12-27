@@ -63,6 +63,34 @@ def worker(server, market: str) -> dict:
     return next(w for w in server.get("/api/all")["workers"] if w["market"] == market)
 
 
+class PatchBay(unittest.TestCase):
+    NAMED = {"GitHub": ("github", "git:", "hosted site", "archive branch", "this site's own"), "Tradier": ("tradier",), "Yahoo Finance": ("yahoo",), "London Strategic Edge": ("london strategic",),
+             "Truth Social": ("truth social",), "ForexFactory": ("forexfactory",), "CFTC": ("cftc",)}
+
+    def test_every_wire_is_a_source_the_app_names(self):
+        """Data health's second view, counted again from /api/sources: which provider feeds which page, and what goes dark without one."""
+        b = open_page(MAIN)
+        go(b, "health")
+        self.assertFalse(b.js("document.getElementById('hlList').hidden"))                     # the list comes first, as ever
+        b.js("document.querySelector('#hlWays [data-v=board]').click()")
+        page = lambda p: {"TradingView paste": "Copy for TradingView", "Weekly recap": "Briefings", "Top ticker": "The ticker"}.get(p, p[0].upper() + p[1:])
+        want = {}
+        for r in MAIN.get("/api/sources")["sources"]:
+            for who, words in self.NAMED.items():
+                if any(w in r["provider"].lower() for w in words):
+                    for p in map(page, r["pages"]):
+                        for q in (p, "Cockpit") if p == "Levels" else (p,):
+                            want.setdefault((who, q), set()).add(r["name"])
+        wires = b.js("[...document.querySelectorAll('#hlBoard path')].map(e => [e.dataset.f, e.dataset.p, (e.getAttribute('d') || '').startsWith('M')])")
+        self.assertEqual({(f, p) for f, p, _ in wires if f in self.NAMED}, set(want))
+        self.assertTrue(all(drawn for _, _, drawn in wires))
+        b.js("document.querySelector('#hlBoard [data-n=\"Yahoo Finance\"]').click()")
+        lost = dict(b.js("[...document.querySelectorAll('#hlBoard .lost')].map(e => [e.dataset.n, +e.querySelector('small').textContent.match(/\\d+/)[0]])"))
+        self.assertEqual(lost, {p: len(names) for (who, p), names in want.items() if who == "Yahoo Finance"})
+        b.js("document.querySelector('#hlWays [data-v=list]').click()")
+        self.assertEqual(b.errors, [])
+
+
 class EveryPage(unittest.TestCase):
     def test_every_card_of_every_page_draws_for_both_markets(self):
         b, bad = open_page(MAIN), []

@@ -127,6 +127,7 @@ reserve();
 document.body.classList.add("first");                       // cards fade in once, on the first paint only
 setTimeout(() => document.body.classList.remove("first"), 600);
 let settleT = 0;
+const loosen = c => { c.style.minHeight = ""; };          // a card drawn anew takes the height it needs
 // a page's own loads in flight: its cards keep their reserved heights until the data lands, then are measured (a slow
 // Track record load released them at 0.9 s and the page collapsed and regrew, sweep 7 Dec 2026)
 const loading = {};
@@ -142,7 +143,7 @@ function settle(){                                           // after a page has
     // the page bar is two rows high on Levels once its chips fill in: its height is kept for Levels only
     [...v.querySelectorAll(".card"), ...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent && (e.id !== "pagebar" || page === "levels"))].forEach(c => {
       if([...c.querySelectorAll(".skeleton")].some(k => k.offsetParent)) return;     // still loading: keep the reservation
-      c.style.minHeight = "";
+      loosen(c);
       if(c.matches(".fold:not(.open)")) return;            // closed: only its title shows (terminal.css), nothing to remember
       cardH[cardKey(c)] = Math.round(c.getBoundingClientRect().height);
     });
