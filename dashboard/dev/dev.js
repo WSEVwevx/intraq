@@ -167,7 +167,7 @@ function drawNow(){
     <div class="line"><span></span>${STOPS.map(([n], i) => `<button type="button" class="stop" data-stop="${i}" aria-pressed="${stop === i}">${n}</button>`).join("")}
     ${ws.map(w => `<b class="mk">${w.market}</b>${stopsOf(w).map(([b, s, c], i) => `<div class="at ${c}${i === 6 ? " end" : ""}"><b title="${esc(b)}">${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}`).join("")}</div>
     <p class="d-stop">${stop == null ? "Click a stop to see which file does it." : coded(STOPS[stop][1])}</p></section>
-    <div class="d-two"><div><section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
+    <div class="d-two"><div>${covered()}<section><h2>Needs a look</h2><div class="rows need">${t.length ? t.map(x => `<div><i class="dot ${x.s}"></i><span>${esc(x.what)}<small>${esc(x.why)}</small></span><span class="r">${x.at ? when(x.at) : ""}</span></div>`).join("")
       : `<div><i class="dot"></i><span>Nothing</span><span></span></div>`}</div>${t.length ? `<p class="d-ask">${asker("troubles", askTroubles)}</p>` : ""}</section>
     <section><h2>Only you can do these</h2>${forYou()}</section></div>
     <div><section><h2>Since you were last here, ${when(stay.since)}</h2>${sinceThen()}</section>
@@ -177,6 +177,21 @@ function drawNow(){
     <section><h2>Being built now</h2>${building()}</section></div>
     <section><h2>Was every half-hour saved?</h2><p class="d-note">The last five trading days, 6 PM to 5 PM. Solid: calculated on this PC. Blue: by the cloud while this PC was off. Empty: nobody did.</p><div class="saves">${saves()}</div></section>`;
   ride(ws);
+}
+// is the next session covered, with this PC and without it? From the rows of Data health; the half-hours at the end of this page say it only afterwards
+const COVER = [["Tradier options chain (this PC only)", "This PC reads the options", "every 5 minutes in the session, as long as it is on"],
+  ["Tradier cloud capture (private GitHub repo)", "The cloud does it when this PC is off", "every 15 minutes in the session, and before the open in any case"],
+  ["Tradier record (this PC)", "The 9:30 plan is frozen either way", "from this PC's last levels before the open, else from the cloud's options"],
+  ["Tradier archive (private GitHub repo)", "Everything read gets a second copy", "in the private repository, each night"],
+  ["Math check (independent recounts)", "Other code finds the same numbers", "worked out again from the raw data after each close"]];
+function covered(){
+  const s = S.all.calendar.sessions.find(s => Date.parse(s.close) > Date.now()), of = n => ((S.sources || {}).sources || []).find(r => r.name === n);
+  if(!s) return "";
+  const rows = COVER.map(([n, what, how]) => { const r = of(n), ok = r && ["ok", "waiting"].includes(r.status); return {ok, what, how: ok ? how : r ? r.error || r.note || "no news for longer than usual" : WHY.sources || "Data health has not said yet", at: r && r.last_ok}; });
+  if(S.run.disk.free < 1e10) rows.push({what: "This drive is nearly full", how: `${size(S.run.disk.free)} left`});
+  const bad = rows.filter(r => !r.ok).length, d = day(s.open) === day(Date.now()) ? "Today" : new Date(s.open).toLocaleDateString("en-US", {timeZone: NYT, weekday: "long"});
+  return `<section id="cover"><h2>${d}${bad ? ` is not fully covered: ${count(bad, "thing")} to look at` : " is covered, even with this PC off"}</h2><div class="rows need">${rows.map(r => `<div><i class="dot${r.ok ? "" : " warn"}"></i><span>${r.what}<small>${esc(r.how)}</small></span><span class="r">${r.at ? when(r.at) : ""}</span></div>`).join("")}</div>
+    <p class="d-note" style="margin-top:var(--sp-3)!important">Only while this PC is on: the live option trades second by second, the live price and the alerts.</p></section>`;
 }
 const todo = () => (S.notes || {}).todo || [];          // notes/todo.json: what waits for the owner, or for a day (`on`)
 function forYou(){                                  // one that is ticked stays until the day is over, in case it was a slip; a question (`ask`) until Claude has taken it off the list

@@ -159,6 +159,7 @@
 .decide.bare{grid-template-columns:minmax(0,760px)}
 .decide h2{font-size:var(--fs-x3);line-height:1.15}
 .decide .see{font-size:var(--fs-xl);line-height:1.5;margin-bottom:var(--sp-5)}
+.decide .why{color:var(--ink2);margin:0 0 var(--sp-5)}.decide .why b{color:var(--ink);font-weight:600}
 .decide ul{margin:0 0 var(--sp-5);padding-left:18px;color:var(--ink2)}
 .dev .decide p.vote{margin:var(--sp-3) 0}.decide .keys{margin:0 0 var(--sp-4)!important}
 .dev .decide #skip{padding:9px var(--sp-2);margin-left:auto}

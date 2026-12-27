@@ -520,6 +520,16 @@ class Served(Folder):
         self.assertEqual(json.loads(self.ask("/api/dev/log?days=9999")[2])["days"], 60)
 
 
+class Covered(unittest.TestCase):
+    def test_every_row_that_says_the_next_session_is_saved_is_one_data_health_still_has(self):
+        js = (ROOT / "dashboard/dev/dev.js").read_text(encoding="utf-8")
+        names = re.findall(r'\["([^"]+)", "[^"]+", "[^"]+"\]', js[js.index("const COVER = "):js.index("function covered()")])
+        self.assertEqual(len(names), 5)
+        rows = "".join(p.read_text(encoding="utf-8") for d in ("gexpro", "gexsys", "trackrecord") for p in (ROOT / d).rglob("*.py"))
+        for n in names:
+            self.assertIn(f'"name": "{n}"', rows)
+
+
 class OnThisPCOnly(unittest.TestCase):
     def parts(self, **env):
         from gexsys import config
