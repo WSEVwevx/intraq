@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from gexsys import engine as eng
 from gexsys import extras as ex
+from gexsys import session_move
 from gexsys.export import extras_tokens, parse_payload, pine_payload
 from gexsys.levels import summarize
 from gexsys.mapping import MappingContext, map_extras
@@ -224,7 +225,7 @@ class TestExpectedMove(unittest.TestCase):
         fri = datetime(2026, 10, 23, 20, 15, tzinfo=timezone.utc)                              # Friday 16:15 ET, the quote
         new, old = at(fri + timedelta(hours=5), fri), at(fri + timedelta(hours=5), fri, None)
         self.assertAlmostEqual(new["daily_points"], 100 * 0.50 / math.sqrt(252))               # 3.1497
-        self.assertEqual((new["daily_method"], new["daily_iv"]), ("one session at VIX1D (backup, market closed)", 0.50))
+        self.assertEqual((new["daily_method"], new["daily_iv"]), (session_move.ONE_SESSION, 0.50))
         t = 71.75 / 24                                                                          # Fri 16:15 to Mon 16:00
         self.assertAlmostEqual(old["daily_points"], 100 * curve_iv(pts, (t * 24 - 5) / 24) * math.sqrt(t / 365))   # no curve: as before
         a = 100 * math.sqrt((0.25 + (0.16 * 9 - 0.25) * (t - 1) / 8) / 365)                    # the weekend by the calendar rule
