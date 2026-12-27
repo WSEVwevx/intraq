@@ -182,7 +182,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card ck-chart dr dr-wait" data-help="director" id="ckDir" data-card="cockpit.director"><div class="head"><h2>Director</h2><span class="sub" id="drSub"></span><span class="spacer"></span><button class="btn sm" id="drLive" type="button" hidden>Back to live</button><button class="btn ghost sm" id="drPlay" type="button" title="The session from its start, in 40 seconds">Play</button><button class="btn ghost sm" id="drPop" type="button" title="A small window: one picture and one sentence, to keep beside your chart">Pop out</button></div>
           <div class="dr-set"><canvas id="drFilm" role="img" aria-label="Today's futures candles and the modeled levels, framed on what matters now; the words on it say the same"></canvas>
             <div class="dr-px" id="drPxBox"><b id="drPx"></b><span id="drAt"></span></div>
-            <div class="dr-cap" id="drCap"><h3 id="drH">Loading the day</h3><p id="drS"></p></div></div>
+            <div class="dr-cap" id="drCap"><h3 id="drH"><span class="skeleton sk-line">Loading the day</span></h3><p id="drS"></p></div></div>
           <nav class="dr-strip" id="drStrip" aria-label="The day in pictures"></nav>
           <button class="ck-swap" type="button" title="The price chart instead (V)">Price chart</button></section>
         <section class="card ck-chart" data-help="cockpit" data-card="cockpit.chart"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>

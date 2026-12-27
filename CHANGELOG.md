@@ -16,6 +16,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   card's corner. (#430)
 - Settings, Look: Salmon, from the developer dashboard. A financial newspaper: pink paper, headlines in a book face, a black rule over each story
   instead of a box; in the dark theme cream on warm black. Puts are red there, and the help and the lessons say so. (#430)
+- Cockpit: Director stands in the price chart's place. It films the day by itself: wide while price is between two levels, close when it reaches one, with
+  that level sharp and the others blurred, and a cut when a level moves, with where it stood and what moved it. VWAP is in every picture. The day
+  stays below as a row of pictures (a click, or the arrow keys), Play runs the session in 40 seconds, and Pop out keeps one picture and one sentence
+  above TradingView. The button along the card's edge, or V, puts the price chart back, and this browser remembers it. (#PR)
 - Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
   pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest

@@ -51,7 +51,8 @@ function drVisits(S){
   return out.sort((a, b) => a.t - b.t);
 }
 const drSeen = (S, t) => S.visits.filter(v => v.t < t).map(v => ({...v, at: v.at.filter(x => x < t)}));
-// the shots of one scene (the night or the session), minute by minute. No shot is shorter than four minutes, so the picture never flickers
+// the shots of one scene (the night or the session), minute by minute. A close shot lasts four minutes or more, unless its level moves away, so
+// the picture never flickers
 function drShots(S){
   const shots = [], seen = new Set(), em = S.em; let cur = null;
   const cut = (kind, t, x = {}) => { if(cur) cur.end = t; shots.push(cur = {kind, start: t, end: null, ...x}); };
@@ -64,10 +65,10 @@ function drShots(S){
     const met = S.visits.filter(v => v.t < t && t - v.t <= 5 * DR_MIN && !seen.has(v) && here(v.k) && drAt(S.runs[v.k], t) === v.run).at(-1);
     const moved = S.moves.filter(m => m.known <= t && t - m.known <= 5 * DR_MIN && m.t > S.a + DR_MIN && !seen.has(m) && DR_WATCH.has(m.k) && here(m.k)
       && (Math.abs(m.to - b.c) < em * .6 || Math.abs(m.from - b.c) < em * .3) && Math.abs(m.to - m.from) > em * .04).at(-1);
-    const lost = cur.kind === "level" && drAt(S.runs[cur.k], t) !== cur.run, held = cur.kind !== "wide" && !lost && t - cur.start < 4 * DR_MIN;
+    const lost = cur.kind === "level" && drAt(S.runs[cur.k], t) !== cur.run, held = at => cur.kind !== "wide" && !lost && at - cur.start < 4 * DR_MIN;
     if(met && cur.kind === "level" && cur.run === met.run) seen.add(met);      // the same level again: the shot goes on
-    else if(met && !held){ seen.add(met); cut("level", b.t, {k: met.k, run: met.run}); }
-    else if(moved && !held){ seen.add(moved); goes(moved, t); }
+    else if(met && !held(b.t)){ seen.add(met); cut("level", b.t, {k: met.k, run: met.run}); }
+    else if(moved && !held(t)){ seen.add(moved); goes(moved, t); }
     else if(lost){ const m = S.moves.find(m => m.k === cur.k && m.known > b.t && m.known <= t); m ? goes(m, t) : cut("wide", t); }
     else if(cur.kind === "level" && (quiet() >= 14 * DR_MIN || quiet() >= 5 * DR_MIN && Math.max(drPlace(S, cur.k, t) - b.h, b.l - drPlace(S, cur.k, t)) > em * .13) || cur.kind === "move" && t - cur.start >= 7 * DR_MIN) cut("wide", t);
   }
@@ -76,7 +77,7 @@ function drShots(S){
   for(const s of film){ const e = s.end ? s.end - 1 : S.bars.at(-1).t + DR_MIN; s.still = s.kind === "level" ? Math.min(e, s.start + 8 * DR_MIN) : s.kind === "move" ? Math.min(e, s.start + 2 * DR_MIN) : s.close ? S.z : e; }
   return film;
 }
-const drShotAt = (S, t) => S.shots.findLast(s => s.start < t) || S.shots[0];
+const drShotAt = (S, t) => S.shots.findLast(s => s.kind === "level" ? s.start < t : s.start <= t) || S.shots[0];      // a candle has to begin before it can reach a level; a reading counts from its own minute
 // one scene. o: {id, kind: "night" | "day", a, z (its start and end, ms), done, bars, steps, moves: the app's own list, em}
 function drScene(o){
   const before = o.steps.findLast(s => s.t <= o.a), steps = [...(before ? [{...before, t: o.a}] : []), ...o.steps.filter(s => s.t > o.a && s.t < o.z)];      // at the close the first expiry is gone: that reading is the next session's
@@ -103,16 +104,16 @@ function drCandles(bars, n, t){
   return out;
 }
 // where the camera stands: the time from t0 to t1, the prices from p0 to p1; lo and hi must stay in the picture. free: the share of its width kept
-// clear right of the last candle, for the names
-function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25){
-  const em = S.em, on = free / (1 - free), seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = seen.at(-1).c, L = drLevels(S, t, lv).map(l => l.v); let t0, t1, lo, hi;
+// clear right of the last candle, for the names. px: the price now, which the candles can be ten minutes behind
+function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px){
+  const em = S.em, on = free / (1 - free), seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv).map(l => l.v); let t0, t1, lo, hi;
   if(s.kind === "wide"){
     t0 = S.a - 3 * DR_MIN; t1 = s.ahead ? S.z + (S.z - S.a) * .5 : Math.max(S.a + 30 * DR_MIN, t + (t - t0) * on); if(next && next > t && next < t + 45 * DR_MIN) t1 = Math.max(t1, next + (t1 - t0) * .04);      // a release soon to come is in the picture
-    lo = Math.min(...seen.map(b => b.l)); hi = Math.max(...seen.map(b => b.h));
+    lo = Math.min(c, ...seen.map(b => b.l)); hi = Math.max(c, ...seen.map(b => b.h));
     const up = Math.min(...L.filter(v => v > c)), dn = Math.max(...L.filter(v => v <= c)); if(up - c < em * 1.2) hi = Math.max(hi, up); if(c - dn < em * 1.2) lo = Math.min(lo, dn);
   } else {
     const keep = late(s.kind === "level" ? 14 : 22), at = lv && lv[s.k] != null ? lv[s.k] : drPlace(S, s.k, t), v = (s.kind === "level" ? [at] : [s.move.from, at]).map(p => Math.max(c - em * .6, Math.min(c + em * .6, p)));
-    t0 = Math.max(S.a - 3 * DR_MIN, t - (s.kind === "level" ? 32 : 46) * DR_MIN); t1 = Math.max(t + (t - t0) * on, t0 + 26 * DR_MIN); lo = Math.min(...v, ...keep.map(b => b.l)); hi = Math.max(...v, ...keep.map(b => b.h));
+    t0 = Math.max(S.a - 3 * DR_MIN, t - (s.kind === "level" ? 32 : 46) * DR_MIN); t1 = Math.max(t + (t - t0) * on, t0 + 26 * DR_MIN); lo = Math.min(c, ...v, ...keep.map(b => b.l)); hi = Math.max(c, ...v, ...keep.map(b => b.h));
   }
   const span = Math.max(hi - lo, em * (s.kind === "level" ? .22 : .3)), mid = (hi + lo) / 2; return {t0, t1, p0: mid - span * .56, p1: mid + span * .56, lo, hi};
 }
@@ -146,7 +147,7 @@ function drScenes(k){
   const out = [];
   if(now < D.open && !STATIC){ if(P && P.steps) out.push(make(P, "day")); else drLoad(D.prev); }
   out.push(make(D, "night")); if(now >= D.open) out.push(make(D, "day"));
-  const made = out.filter(S => S.bars.length > 1 && S.steps.length && S.shots.length), last = made.at(-1), nx = ((data.calendar || {}).sessions || []).find(s => Date.parse(s.open) > now);
+  const made = out.filter(S => S.bars.length && S.steps.length && S.shots.length), last = made.at(-1), nx = ((data.calendar || {}).sessions || []).find(s => Date.parse(s.open) > now);
   if(last && last.kind === "day" && now >= last.z && k.s && Date.parse(k.s.asof) > last.z) made.push({...last, id: last.id + "ahead", kind: "ahead", next: nx, shots: [{kind: "wide", ahead: true, start: last.z, end: null, still: Infinity}]});
   return made;
 }
@@ -185,7 +186,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   if(vw.length > 1){ cx.save(); cx.strokeStyle = drInk("vwap"); cx.lineWidth = small ? 1 : 2; cx.globalAlpha = told ? .5 : .85; cx.lineJoin = "round"; cx.beginPath(); vw.forEach((b, i) => cx[i ? "lineTo" : "moveTo"](x(b.t + DR_MIN), y(b.vw))); cx.stroke();
     if(!small){ cx.globalAlpha *= .6; cx.setLineDash([2, 5]); cx.beginPath(); cx.moveTo(x(vw.at(-1).t + DR_MIN), y(vw.at(-1).vw)); cx.lineTo(W, y(vw.at(-1).vw)); cx.stroke(); } cx.restore(); }
   if(s.kind === "move"){                                     // where it stood, until it moved
-    const mv = s.move, when = mv.said ? mv.said.t : mv.t, old = S.runs[s.k].find(r => drSame(r.v, mv.from)), xm = x(when), y0 = Math.max(top * .5, Math.min(top + room, y(mv.from))), y1 = y(tv ?? mv.to), d = Math.sign(y1 - y0), h = 10 * u;
+    const mv = s.move, when = mv.said ? mv.said.t : mv.t, old = S.runs[s.k].find(r => drSame(r.v, mv.from)), xm = x(when), y0 = Math.max(small ? top * .5 : top, Math.min(top + room, y(mv.from))), y1 = y(tv ?? mv.to), d = Math.sign(y1 - y0), h = 10 * u;
     cx.save(); cx.strokeStyle = cx.fillStyle = drTone(s.k); cx.globalAlpha = .75; cx.lineWidth = small ? 1.4 : 3; cx.setLineDash([3 * u, 7 * u]); cx.lineCap = "round"; cx.beginPath(); cx.moveTo(old ? Math.max(-20, x(Math.max(old.t, S.a))) : 0, y0); cx.lineTo(xm, y0); cx.stroke(); cx.setLineDash([]);
     cx.lineWidth = small ? 1.4 : 2.5; cx.beginPath(); cx.moveTo(xm, y0); cx.lineTo(xm, y1 - d * h); cx.stroke(); cx.beginPath(); cx.moveTo(xm - h * .7, y1 - d * h * 1.3); cx.lineTo(xm, y1 - d * 2); cx.lineTo(xm + h * .7, y1 - d * h * 1.3); cx.fill();
     if(!small){ cx.font = `400 ${Math.round(18 * u)}px ${type}`; cx.textBaseline = "middle"; cx.textAlign = "left"; cx.globalAlpha = .9; cx.fillText(`was ${drWhole(mv.said ? mv.said.frm : mv.from)}`, xm + 14 * u, y0); }
@@ -220,7 +221,7 @@ let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = nul
 function drDraw(m){
   const el = $("drFilm"), W = el.clientWidth, mode = document.documentElement.dataset.theme + document.documentElement.dataset.ui + chVw(); if(!W) return;
   if(drInks.key !== mode) drInks = {key: mode};
-  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, aim = drFrame(m.S, m.s, m.t, m.lv, next, m.s.kind === "wide" ? Math.max(.17, Math.min(.4, 190 / W)) : Math.max(.25, Math.min(.42, 225 / W))), id = [m.S.id, m.s.kind, m.s.start].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
+  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, aim = drFrame(m.S, m.s, m.t, m.lv, next, m.s.kind === "wide" ? Math.max(.17, Math.min(.4, 190 / W)) : Math.max(.25, Math.min(.42, 225 / W)), m.live ? m.price : undefined), id = [m.S.id, m.s.kind, m.s.start].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
   drAim = drWas && drWas.id === id && !cut && drHolds(drAim, aim, m.t) ? drAim : aim; if(cut || !drCam){ drCam = {...drAim}; drSharp = {}; }
   const box = $("drPxBox").getBoundingClientRect(), left = el.getBoundingClientRect().left; m.clear = 34 + (box.width && box.right - left); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop); m.size = drSize(drAim, W, 3.4);
   drWas = {S: m.S, t: m.t, id}; drNow = m; if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); }
@@ -284,11 +285,11 @@ function drRender(k, every = true){
   if(drFor !== market){ drFor = market; drFree(); drCam = null; }
   drLoad(); drScenesNow = k.why ? [] : drScenes(k); const m = drMoment(k, drScenesNow), wait = !m, put = (id, x) => { const e = $(id); if(e._x !== x){ e._x = x; e.innerHTML = x; } };
   $("ckDir").classList.toggle("dr-wait", wait);
-  if(wait){ const none = drGot[market] && drGot[market].steps && ckHm && ckHm._key === market; put("drH", k.why || drBad || none || ckHmBad === market ? "No picture yet" : "Loading the day"); put("drS", esc(k.why ? `Unavailable: ${k.why}.` : drBad || (none ? "The levels or the candles of this session have not come in." : ckHmBad === market ? "The futures candles are unavailable." : ""))); return; }
+  if(wait){ const none = drGot[market] && drGot[market].steps && ckHm && ckHm._key === market; put("drH", k.why || drBad || none || ckHmBad === market ? "No picture yet" : `<span class="skeleton sk-line">Loading the day</span>`); put("drS", esc(k.why ? `Unavailable: ${k.why}.` : drBad || (none ? "The levels or the candles of this session have not come in." : ckHmBad === market ? "The futures candles are unavailable." : ""))); return; }
   if(!m.S.vwName) m.S.vwName = hmVwName(ckHm, (i => i == null ? null : ckHm._times[i])((ckHm._starts || []).findLast(i => ckHm._times[i] * 1000 <= m.S.bars.at(-1).t)));
   const when = m.live && k.live ? ckAtTxt({t: m.at, live: true}) : drClock(m.at), old = m.live ? overAge(m.asof, "levels") : "";
   const px = m.live && k.live ? ckPxTxt(market, k) : drWhole(m.price), wd = t => m.live ? "" : new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ", of = `<span class="${old ? "c-warn" : ""}">levels as of ${wd(m.asof)}${drClock(m.asof)} ET${old ? ` (${esc(old)})` : ""}</span>`;
-  put("drSub", `${esc(market)} ${px} at ${wd(m.at)}${esc(when)} ET, ${of}`);
+  put("drSub", `${esc(market)} ${px} at ${wd(m.at)}${esc(when)}, ${of}`);
   put("drPx", px); put("drAt", `${esc(market)}, ${m.live || m.ahead ? esc(k.priceSrc || "last bar") + ", " : ""}${wd(m.at)}${esc(when)} ET<br>${of}`);      // the small window has no title line
   const past = drOwn != null && drOwn !== Infinity || ckReplay != null; $("drLive").hidden = !past || !!drPlaying; $("drPlay").textContent = drPlaying ? "Stop" : "Play";
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);
@@ -317,7 +318,15 @@ function drPlay(on = !drPlaying){
 $("drStrip").addEventListener("click", e => { const b = e.target.closest(".dr-f"); if(b) drGo(drRow[+b.dataset.i]); });
 $("drPlay").onclick = () => { drPlay(); renderCockpit(); };
 $("drLive").onclick = () => { drFree(); ckReplay = null; renderCockpit(); };
-$("drPop").onclick = () => window.open(`./?embed=cockpit.director&m=${market}`, "intraq-director-" + market, "popup,width=660,height=430");
+// a small window that stays above TradingView where the browser can keep one there, else a window of its own
+$("drPop").onclick = async () => {
+  const url = `./?embed=cockpit.director&m=${market}`;
+  try {
+    const w = await window.documentPictureInPicture.requestWindow({width: 660, height: 430}), f = w.document.createElement("iframe"), s = w.document.createElement("style");
+    s.textContent = "html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; overflow: hidden; display: block; background: " + cssVar("--panel") + " }";
+    w.document.title = `INTRAQ Director, ${market}`; f.title = w.document.title; f.src = new URL(url, location.href).href; w.document.head.append(s); w.document.body.append(f);
+  } catch(e){ window.open(url, "intraq-director-" + market, "popup,width=660,height=430"); }
+};
 document.querySelectorAll(".ck-swap").forEach(b => b.onclick = () => ckSetView());
 new ResizeObserver(() => { if(drNow && ckOn()){ drCam = null; drDraw(drNow); drBoard(drNow); } }).observe($("drFilm"));
 document.addEventListener("visibilitychange", () => { if(!document.hidden && page === "cockpit" && ckOn() && data) drRender(ckState()); });

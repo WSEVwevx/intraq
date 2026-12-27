@@ -52,7 +52,7 @@ class Settings(unittest.TestCase):
         # Rose's cards are shorter, Quiet's taller: with one memory for all looks, every switch would leave holes or make the page jump
         code = JS[JS.index("const OWN_H = "):JS.index("\nconst PER_MARKET")] + "\n" + re.search(r"const PUT_HUE = .*", JS).group(0)
         run = """
-            const saved = {"gex.h3.34": '{"a": 100}', "gex.h3.34.rose": '{"a": 80}'}, innerWidth = 1366;
+            const saved = {"gex.h4.34": '{"a": 100}', "gex.h4.34.rose": '{"a": 80}'}, innerWidth = 1366;
             const document = {documentElement: {dataset: {ui: "holo"}}}, store = {get: (k, d) => saved[k] || d};
             %s
             const out = [HKEY, cardH.a, hueWord("blue or orange, Orange")];
@@ -62,7 +62,7 @@ class Settings(unittest.TestCase):
             document.documentElement.dataset.ui = "salmon"; out.push(hueWord("blue or orange, Orange"));
             console.log(JSON.stringify(out));""" % code
         got = subprocess.run(["node", "-e", run], capture_output=True, encoding="utf-8", timeout=30)
-        self.assertEqual(got.stdout.strip(), '["gex.h3.34",100,"blue or orange, Orange",false,"gex.h3.34",true,"gex.h3.34.rose",80,"blue or pink, Pink","oranges",true,"gex.h3.34.quiet","orange","blue or red, Red"]', got.stderr)
+        self.assertEqual(got.stdout.strip(), '["gex.h4.34",100,"blue or orange, Orange",false,"gex.h4.34",true,"gex.h4.34.rose",80,"blue or pink, Pink","oranges",true,"gex.h4.34.quiet","orange","blue or red, Red"]', got.stderr)
 
     def test_radio_state_follows_the_choice(self):
         self.assertIn('b.setAttribute("aria-checked", String(b.dataset.ui === u))', JS)

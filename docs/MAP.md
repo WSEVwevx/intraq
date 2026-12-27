@@ -190,7 +190,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 
 | Page | View id | File | Data |
 |---|---|---|---|
-| Cockpit | `cockpitView` | `dashboard/js/cockpit.js` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only) |
+| Cockpit | `cockpitView` | `dashboard/js/cockpit.js`; `dashboard/js/director.js`: Director, which stands in the price chart's place (`ckSetView`, V): the day cut into shots (`drScene`), what the picture frames (`drFrame`), its painter (`drShoot`) and its words (`drSay`) | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only), `/api/levels-day` (Director) |
 | Sandbox | `sandboxView` | `dashboard/js/sandbox.js` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); every card's name is its `data-card` in index.html |
 | Levels | `levelsView` | `dashboard/js/levels.js` | `/api/all` (gexsys) |
 | Live table | `ladderView` | `dashboard/js/live-table.js` | `/api/all` |

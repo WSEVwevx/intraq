@@ -331,7 +331,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
 }
 let ckRpRaf = 0;
 function ckWire(){
-  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(t * 1000); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(Math.min(Date.now() - 1, t * 1000 + 120e3)); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
