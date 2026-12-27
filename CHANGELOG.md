@@ -44,7 +44,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Fixed
 - INTRAQ's name at the top left is one word again: there was a gap before the Q. (#424)
 - Quant, Vol desk: a session counts only when the plan's expected move covers all of it, from close to close. Most of ES's plans to 24 Dec had priced only
-  the hours left at 9:20 AM ET and looked too small beside a whole session. They are left out, and the card says how many. (definition v16, #424)
+  the hours left at 9:20 AM ET and looked too small beside a whole session. They are left out, and the card's top line says how many. (definition v16, #424, #425)
 - Every page was looked through on a day without a session, and what was wrong or badly put is right again. The Cockpit looks for the next level among all
   of them, C3 to C7 and P3 to P7 too: it said "none" with three in between. Its timeline names its session and no longer says 0 of what nobody counted.
   The Live table names the biggest strike, not the middle of its row. A quote from before the market shut says there is no change to show, not 0.00%. Day
