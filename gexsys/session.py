@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import statistics
+from bisect import bisect_right
 from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
@@ -28,6 +29,8 @@ from . import kept, marketcal
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
 PLAN_BACK = timedelta(hours=30)          # how far before the cash open the day's plan may come from (plan_window)
+AT_BACK = timedelta(hours=30)            # how old the snapshot behind a past time's levels may be (levels_at, day_steps)
+STEP_S = 300                             # seconds between the times of day_steps
 
 
 def _p(v):
@@ -55,6 +58,13 @@ def session_start(now: datetime) -> datetime:
     t = now.astimezone(marketcal.NY)
     start = datetime.combine(t.date(), time(18), marketcal.NY)
     return start if t >= start else start - timedelta(days=1)
+
+
+def futures_day(now: datetime) -> date:
+    """The newest trading date whose futures session (session_start of its cash open) has begun by now: the next day's from
+    6 PM ET on, over a weekend or a holiday the last one's until the evening before the next."""
+    d = marketcal.previous_trading_day(now.astimezone(marketcal.NY).date() + timedelta(days=2))      # tomorrow's at the latest
+    return d if session_start(marketcal.rth_open_dt(d)) <= now else marketcal.previous_trading_day(d)
 
 
 def _light(s: dict) -> dict:
@@ -125,14 +135,16 @@ def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = N
     return out
 
 
-def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) -> Optional[dict]:
+def levels_at(folder: Path, t: datetime, back: timedelta = AT_BACK) -> Optional[dict]:
     """The watched levels as the newest saved snapshot at or before t had them (never one after t), in futures prices
     with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
     None when no usable snapshot was saved in the `back` window before t."""
     snaps = summaries_since(folder, t - back, t)
-    if not snaps:
-        return None
-    s = snaps[-1]
+    return _as_answered(snaps[-1]) if snaps else None
+
+
+def _as_answered(s: dict) -> dict:
+    """One saved snapshot as levels_at answers it."""
     fm = s.get("futures_map") or {}
     f, o = (fm["factor"], fm.get("offset") or 0.0) if isinstance(fm.get("factor"), (int, float)) else (None, None)
     fut = (lambda p: round((p * f + o) * 4) / 4) if f is not None else (lambda p: p)
@@ -141,6 +153,24 @@ def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) 
     return {"asof": s["asof"], "regime": lv.pop("regime", None), "space": "futures" if f is not None else "index",
             "levels": {k: fut(v) for k, v in lv.items() if isinstance(v, (int, float))},
             "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
+
+
+def day_steps(snaps: list, start: datetime, close: datetime, now: datetime) -> list:
+    """What levels_at answers every 5 minutes on the clock from start to close, and at the close itself, as far as now has
+    come: [{"t" (unix s), "asof", "regime", "levels", "sigma"}]. `snaps` are the saved ones from AT_BACK before start on
+    (summaries_since), read once for all of them. A time is left out when no usable snapshot was saved in the AT_BACK before
+    it, or the newest of them has no futures mapping."""
+    at = [datetime.fromisoformat(s["asof"]) for s in snaps]
+    first, last = int(start.timestamp()), int(min(now, close).timestamp())
+    out = []
+    for t in sorted({*range(first, last + 1, STEP_S), *([last] if close <= now else [])}):
+        when = datetime.fromtimestamp(t, timezone.utc)
+        i = bisect_right(at, when)                              # how many were saved at or before it
+        if i and when - at[i - 1] <= AT_BACK:
+            a = _as_answered(snaps[i - 1])
+            if a.pop("space") == "futures":
+                out.append({"t": t, **a})
+    return out
 
 
 STEP_PCT, STEP_ETF = 0.001, 0.7

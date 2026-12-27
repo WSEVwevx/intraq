@@ -173,14 +173,21 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     </div>
 
     <!-- COCKPIT: the session on one screen -->
-    <div id="cockpitView" class="ck">
+    <div id="cockpitView" class="ck ck-film">
       <div class="ck-badge" id="ckBadge" role="status" hidden></div>
       <section class="card ck-ban" data-help="cockpit" id="ckBan" data-card="cockpit.banner" data-card-title="Regime, next levels and today's price map"><div class="skeleton">Loading</div></section>
       <section class="card ck-mcw" data-help="cockpit" id="ckMc" data-card="cockpit.both" data-card-title="NQ and ES side by side"><div class="skeleton">Loading</div></section>
       <div class="ck-main">
         <section class="card ck-lad" data-help="cockpit" data-card="cockpit.field-ladder"><div class="head"><h2>Field ladder</h2><span class="sub" id="ckLadSub"></span></div><div id="ckLad"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-chart dr dr-wait" data-help="director" id="ckDir" data-card="cockpit.director"><div class="head"><h2>Director</h2><span class="sub" id="drSub"></span><span class="spacer"></span><button class="btn sm" id="drLive" type="button" hidden>Back to live</button><button class="btn ghost sm" id="drPlay" type="button" title="The session from its start, in 40 seconds">Play</button><button class="btn ghost sm" id="drPop" type="button" title="A small window: one picture and one sentence, to keep beside your chart">Pop out</button></div>
+          <div class="dr-set"><canvas id="drFilm" role="img" aria-label="Today's futures candles and the modeled levels, framed on what matters now; the words on it say the same"></canvas>
+            <div class="dr-px" id="drPxBox"><b id="drPx"></b><span id="drAt"></span></div>
+            <div class="dr-cap" id="drCap"><h3 id="drH"><span class="skeleton sk-line">Loading the day</span></h3><p id="drS"></p></div></div>
+          <nav class="dr-strip" id="drStrip" aria-label="The day in pictures"></nav>
+          <button class="ck-swap" type="button" title="The price chart instead (V)">Price chart</button></section>
         <section class="card ck-chart" data-help="cockpit" data-card="cockpit.chart"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>
-          <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
+          <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div>
+          <button class="ck-swap" type="button" title="Director instead (V)">Director</button></section>
         <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2><span class="sub">newest first</span></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
       </div>
       <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session timeline</h2><span class="sub" title="Click a mark to see it on the chart">drag to replay the day</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
@@ -672,6 +679,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <script src="js/live-table.js"></script>
 <script src="js/heatmap.js"></script>
 <script src="js/cockpit.js"></script>
+<script src="js/director.js"></script>
 <script src="js/screener.js"></script>
 <script src="js/news.js"></script>
 <script src="js/briefings.js"></script>

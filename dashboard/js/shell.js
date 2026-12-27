@@ -207,6 +207,8 @@ const COMMANDS = [
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
+  {code: "DIRECTOR", desc: "Cockpit: Director in the chart's place, the day filmed close on what matters now (V)", run: () => ckSetView("director")},
+  {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
   {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
   {code: "MC", desc: "Cockpit mission control: NQ and ES side by side (M)", run: () => ckSetMode("mc")},
   {code: "GLANCE", desc: "Levels at a glance: price, key levels, plan, map", run: () => { setDensity("glance"); setPage("levels"); }},
@@ -264,7 +266,7 @@ $("cmd").addEventListener("keydown", e => {
 
 // ---------- keyboard
 const KEYS = [["/  or  Ctrl+K", "Search pages, levels, terms and commands"], ["1 - 9, 0", "Pages (Levels, Live table, Heatmap, Screener, Bias, Alpha Ledger, Briefings, News, Indicator, Library); GLOS opens the Glossary"],
-  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
+  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["V", "Cockpit: Director or the price chart"], ["←  →", "Director: the picture before, the one after"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
 // a dialog takes the focus when it opens (its close button) and gives it back to what opened it when it closes
 var dlgFrom = null;
 function dlgShow(id, on){
@@ -303,6 +305,8 @@ function onKeys(e){
   else if(e.key === "c" || e.key === "C") $("copyAll").click();
   else if((e.key === "f" || e.key === "F") && page === "cockpit") ckSetMode("focus");
   else if((e.key === "m" || e.key === "M") && page === "cockpit") ckSetMode("mc");
+  else if((e.key === "v" || e.key === "V") && page === "cockpit") ckSetView();
+  else if((e.key === "ArrowLeft" || e.key === "ArrowRight") && page === "cockpit" && ckOn() && !e.defaultPrevented){ e.preventDefault(); drStep(e.key === "ArrowLeft" ? -1 : 1); }
   else if(e.key === "?") showKeys(true);
 }
 document.addEventListener("keydown", e => {

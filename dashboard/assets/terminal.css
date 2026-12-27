@@ -246,7 +246,7 @@ a{color:var(--ink2)}
 /* the patch bay: providers on the left, pages on the right, a wire for each pair */
 .hb-say b{display:block;font:400 var(--fs-x2)/1.25 var(--num);color:var(--ink)}.hb-say p{margin:var(--sp-1) 0 var(--sp-3);min-height:3em;line-height:1.5;color:var(--ink2);font-size:var(--fs-base);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hb{position:relative;display:grid;grid-template-columns:minmax(200px,330px) minmax(170px,250px);justify-content:space-between;height:clamp(560px,calc(100vh - 365px),820px)}
-.hb svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}      /* the lowest cable hangs below its last hole */
 .hb path{fill:none;stroke:var(--ink4);stroke-width:2;opacity:.42}.hb path.wait{stroke-dasharray:2 6}.hb path.late{stroke:var(--warn);opacity:.9}.hb path.bad{stroke:var(--bad);opacity:1}
 .hb path.on{stroke:var(--ink);stroke-width:3;opacity:1}.hb path.off{opacity:.07}.hb path.cut{stroke:var(--bad);stroke-width:3;opacity:1;stroke-dasharray:3 9;stroke-linecap:round}
 .hb-c{display:grid;grid-auto-rows:minmax(0,1fr);min-height:0;z-index:1}
@@ -635,7 +635,7 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .lvh-sub{font-size:var(--fs-sm);color:var(--ink2);margin-top:2px}
 .lvh-say{flex:0 0 100%;margin:0;padding-right:max(0px,calc(100% - 78ch));font-size:var(--fs-base);line-height:1.5;color:var(--ink2);text-wrap:pretty}
 /* doubled class: beats a container's "X b{color}" (e.g. .tk b), still loses to the stale-data quieting */
-.c-pos.c-pos{color:var(--pos)}.c-neg.c-neg{color:var(--neg)}.c-ink3.c-ink3{color:var(--ink3)}.c-good.c-good{color:var(--good)}.c-bad.c-bad{color:var(--bad)}
+.c-pos.c-pos{color:var(--pos)}.c-neg.c-neg{color:var(--neg)}.c-zg.c-zg{color:var(--zg)}.c-ink3.c-ink3{color:var(--ink3)}.c-good.c-good{color:var(--good)}.c-bad.c-bad{color:var(--bad)}
 body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin-left:var(--sp-2);font:600 var(--fs-xs) var(--mono);text-transform:none;color:var(--warn)}
 .stats.keys{background:transparent;box-shadow:none;border-radius:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .stats.keys .stat{background:transparent;padding:var(--sp-3) var(--sp-4) var(--sp-3) 0}
@@ -1189,6 +1189,28 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-mcw{display:none}
 .ck.ck-mc .ck-mcw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
 .ck.ck-mc>:not(.ck-mcw):not(.ck-badge){display:none}
+/* Director (js/director.js) stands where the price chart does: one of the two shows, and the button along the card's right edge changes them. The film ends
+   the first screen as the chart does; the day's pictures are under it, in the height the ladder beside it needs anyway */
+.ck.ck-film .ck-chart:not(.dr),.ck:not(.ck-film) .dr{display:none}
+.ck-chart{padding-right:calc(24px + var(--sp-2))!important}
+.ck-swap{position:absolute;inset:0 0 0 auto;width:24px;padding:0;writing-mode:vertical-rl;border:0;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}
+.ck-swap:hover{background:var(--raise);color:var(--ink)}
+.dr{display:flex;flex-direction:column}.dr>.head{flex-wrap:nowrap}.dr>.head .btn{flex:none}.dr .head .sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-set{position:relative;flex:none;height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);overflow:hidden;border-radius:var(--r-2)}.ck.ck-focus .dr-set{height:640px}
+#drFilm{position:absolute;inset:0;width:100%;height:100%}
+.dr-px{display:none;position:absolute;left:0;top:0;padding:var(--sp-2) var(--sp-7) var(--sp-3) var(--sp-3);pointer-events:none;background:radial-gradient(120% 130% at 0 0,var(--panel) 52%,transparent 100%)}
+.dr-px b{display:block;font:400 var(--fs-x2)/1.15 var(--num)}.dr-px span{color:var(--ink3);font-size:var(--fs-sm);line-height:1.45}
+.dr-cap{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-7) var(--sp-3) var(--sp-2);pointer-events:none;background:linear-gradient(to top,var(--panel) 62%,transparent)}
+.dr-cap h3{margin:0;font:400 var(--fs-x3)/1.06 var(--num);letter-spacing:0;text-transform:none;text-wrap:balance;color:var(--ink)}.dr-cap h3 b{font-weight:400}
+.dr-cap p{margin:var(--sp-1) 0 0;min-height:2.9em;max-width:104ch;font-size:var(--fs-md);line-height:1.45;color:var(--ink2)}
+.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;margin-top:auto;padding-top:var(--sp-2);overflow:hidden}
+.dr-f{display:block;min-width:0;padding:0;border:0;background:none;text-align:left;font:inherit;color:var(--ink3);cursor:pointer}
+.dr-f canvas{display:block;box-sizing:border-box;width:100%;height:76px;border:1px solid var(--line);border-radius:var(--r-1);opacity:.75}.dr-f:hover canvas,.dr-f[aria-current="true"] canvas{opacity:1}
+.dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}
+.dr-f span{display:block;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr-f b{font:400 var(--fs-md)/1.2 var(--num);color:var(--ink)}
+.dr-wait .dr-px{visibility:hidden}
+html.embed .ck-swap{display:none}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
+@media(max-height:560px){html.embed .dr>:is(.head,.dr-strip){display:none}html.embed .dr-px{display:block}}
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
 .ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low{display:none}
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}

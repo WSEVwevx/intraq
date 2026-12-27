@@ -125,8 +125,7 @@ function hmHoleTxt(h){
   return `, no candles ${wd(a)} ${hmFmt.hm12.format(a)} to ${wd(a) === wd(b) ? "" : wd(b) + " "}${hmFmt.hm12.format(b)}`;
 }
 // the VWAP's name on the price axis: with its start when it begins after such a stretch, since it is not the session's then
-function hmVwName(h){
-  const t = h._starts && h._starts.length ? h._times[h._starts[h._starts.length - 1]] : null;
+function hmVwName(h, t = h._starts && h._starts.length ? h._times[h._starts[h._starts.length - 1]] : null){
   return "VWAP" + ((h.missing || []).some(x => x[1] === t) ? ` from ${hmFmt.hm12.format(new Date(t * 1000))}` : "");
 }
 // one column per candle: snapshots that fall in the same bar are averaged band by band (several 2 px

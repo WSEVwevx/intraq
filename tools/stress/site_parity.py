@@ -74,7 +74,7 @@ def main() -> int:
              ("pastes.json", "/api/pastes", {}), ("alpha-ledger.json", "/api/alpha-ledger", {}),
              ("alpha-pastes.json", "/api/alpha-pastes", {}), ("screener.json", "/api/screener", {})]
     pairs += [(f"heatmap-{m}-{tf}.json", "/api/heatmap", {"market": m, "tf": tf}) for m in ("NQ", "ES") for tf in RANGE]
-    pairs += [(f"bias-history-{m}.json", "/api/bias-history", {"market": m}) for m in ("NQ", "ES")]
+    pairs += [(f"{name}-{m}.json", f"/api/{name}", {"market": m}) for name in ("bias-history", "levels-day") for m in ("NQ", "ES")]
     texts = [("pine-published.txt", "/api/pine/all", {"which": "published"}), ("pine-latest.txt", "/api/pine/all", {})]
     texts += [(f"pine-{w}-{m}.txt", "/api/pine/all", dict({"market": m}, **({"which": w} if w == "published" else {})))
               for w in ("published", "latest") for m in ("NQ", "ES")]

@@ -14,11 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ROOT / "tests" / "fixtures" / "replay" / "parts.json"
-PAGES = ("cockpit", "sandbox", "levels", "ladder", "heatmap", "screener", "bias", "track", "backtest", "quant", "briefings", "news",
+PAGES = ("cockpit", "the price chart", "sandbox", "levels", "ladder", "heatmap", "screener", "bias", "track", "backtest", "quant", "briefings", "news",
          "indicator", "library", "glossary", "health", "settings",
          "past levels", "a lesson", "a stock's chart")
 # what a click further in opens, by the page's own functions
-OPEN = {"past levels": "showPastes()", "a lesson": "openLesson('walls')", "a stock's chart": "setPage('screener'), openStockChart('NVDA')"}
+OPEN = {"cockpit": "ckSetView('director')", "the price chart": "ckSetView('chart')", "past levels": "showPastes()", "a lesson": "openLesson('walls')", "a stock's chart": "setPage('screener'), openStockChart('NVDA')"}
 
 LOOK = """(() => {
   const v = document.querySelector("#scChart:not([hidden])") || document.querySelector("[id$=View]:not([hidden])"), seen = e => !!e.getClientRects().length;

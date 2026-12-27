@@ -878,6 +878,25 @@ the whole change exactly:
   first-expiry sub-compute must be at a strike those rows hold). Tested in `tests/test_why.py` and
   `tests/test_why_page.py`.
 
+### Director (`dashboard/js/director.js`, 27 Dec 2026)
+
+The film in the Cockpit adds no number of its own. It cuts the futures day into shots from the one-minute futures candles and
+from `/api/levels-day`: what `/api/levels-at` answers every 5 minutes from 6 PM ET to the cash close, each reading with its own
+futures mapping, and the day's moves as "What changed" lists them. *em* is the day's expected move.
+
+- **Where a level stood:** its price in the reading of that minute. It counts as moved once two readings in a row agree on the
+  new price; a step under 0.022% is the futures ratio's. The move then has the minute, prices and reason of "What changed".
+- **A visit:** candles whose low to high holds the level as it stood in that minute. Candles up to 10 minutes apart are one visit.
+- **The shots:** close at a level from the candle that reached it until 14 minutes without a touch, or 5 when price is more than
+  0.13 *em* away; 7 minutes for a move of the call wall, put wall, C1, P1 or zero gamma, when it is over 0.04 *em* and the new
+  price is within 0.6 *em* of price (or the old one within 0.3); else wide. A close shot lasts 4 minutes or more, unless its
+  level moves away.
+- **VWAP:** the heatmap's, from the candles that have closed. "Above since 10:12 AM" counts from the first close across it that
+  no close has undone.
+
+The limits (0.13 *em*, 14 minutes and the others) were picked by eye on two days in December: they choose pictures, not levels.
+`tests/test_browser.py` counts the pictures and the sentence again from the app's own answers.
+
 ## 11. Mapping to futures
 
 See `gexsys/mapping.py`. Methods:

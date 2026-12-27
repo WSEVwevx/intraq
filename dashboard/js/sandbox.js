@@ -377,7 +377,7 @@ if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport, shown: (
 // ---------- Sandbox: inside a tile (?embed=): the card alone
 let emCard = null, emQuiet = null;
 const EM_CALC = ["levels", "ladder", "cockpit", "bias"];        // pages drawn from the market's calculation: their tiles name its time
-const EM_FILL = ["heatmap.heatmap"];       // cards whose chart height follows the window: in a tile it follows the tile
+const EM_FILL = ["heatmap.heatmap", "cockpit.director"];       // cards whose chart height follows the window: in a tile it follows the tile
 function emCalc(){
   const w = EM_CALC.includes(EMBED.page) && data && (data.workers || []).find(x => x.market === market && x.result);
   return w ? w.result.summary.asof : null;

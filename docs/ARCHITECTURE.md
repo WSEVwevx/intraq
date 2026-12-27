@@ -45,7 +45,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 
 | Component | Addresses | Runs |
 |---|---|---|
-| `gexsys.component.GexComponent` | `/health`, `/api/all`, `/api/markets`, `/api/levels`, `/api/levels-at`, `/api/pine`, `/api/pine/all`, `/api/indicator`, `/api/heatmap`, `/api/bias-history`, `/api/hedging` | everywhere |
+| `gexsys.component.GexComponent` | `/health`, `/api/all`, `/api/markets`, `/api/levels`, `/api/levels-at`, `/api/levels-day`, `/api/pine`, `/api/pine/all`, `/api/indicator`, `/api/heatmap`, `/api/bias-history`, `/api/hedging` | everywhere |
 | `feeds.component.FeedsComponent` | `/api/news`, `/api/posts`, `/api/quotes`, `/api/macro`, `/api/screener`, `/api/screener/chart` | everywhere |
 | `gexpro.catchup.CatchUpComponent` | none: rebuilds a morning this PC missed from what was saved before it | this PC |
 | `trackrecord.component.TrackRecordComponent` | `/api/trackrecord`, `/api/pastes` | everywhere; on GitHub it writes the `track-record` branch |
