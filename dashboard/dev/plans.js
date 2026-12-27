@@ -113,7 +113,7 @@ function drawWall(all){                             // by what the owner said to
   looksWire();
   if(!matchMedia("(prefers-reduced-motion: reduce)").matches) for(const x of shown) if(x.session && !x.popup && x.shot) alive(document.querySelector(`.wall [data-pick="${x.id}"]`), x);
 }
-function bright(img){                               // a picture on a light page: what plays in its place is light too
+function lightPicture(img){                         // a picture on a light page: what plays in its place is light too
   const c = Object.assign(document.createElement("canvas"), {width: 1, height: 1}).getContext("2d"); c.drawImage(img, 0, 0, 1, 1); return c.getImageData(0, 0, 1, 1).data[1] > 127;
 }
 function alive(b, x){                               // the look itself in the place of its picture, playing the session, as long as the pointer rests on it: one at a time
@@ -122,7 +122,7 @@ function alive(b, x){                               // the look itself in the pl
   const off = () => { clearTimeout(wait); removeEventListener("message", hear); if(f) f.remove(); f = null; };
   b.onpointerenter = () => { off(); wait = setTimeout(() => {
     if(!b.isConnected) return;
-    f = Object.assign(document.createElement("iframe"), {src: `/dev/looks/${x.file}?m=${mkt}&theme=${bright(b.querySelector("img")) ? "light" : "dark"}`, tabIndex: -1, title: ""}); f.setAttribute("aria-hidden", "true");
+    f = Object.assign(document.createElement("iframe"), {src: `/dev/looks/${x.file}?m=${mkt}&theme=${lightPicture(b.querySelector("img")) ? "light" : "dark"}`, tabIndex: -1, title: ""}); f.setAttribute("aria-hidden", "true");
     f.style.transform = `scale(${b.querySelector(".pic").clientWidth / 1366})`; addEventListener("message", hear); b.append(f); }, 300); };
   b.onpointerleave = off;
 }
