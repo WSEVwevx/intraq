@@ -6,13 +6,14 @@ Same shape as every INTRAQ component (see gexpro/components.py):
   start() / stop()            one background refresh thread per market
                               /api/heatmap?market=NQ&tf=5m (candles + GEX history for the heatmap page)
                               /api/bias-history?market=NQ (the session's levels minute by minute, for the Bias replay)
-  build_static(data, state)   all.json, pine-*.txt, indicator.json, heatmap-{NQ,ES}-{1m,5m,15m}.json and
-                              bias-history-{NQ,ES}.json for the hosted site
+  build_static(data, state)   all.json, pine-*.txt, indicator.json, heatmap-{NQ,ES}-{1m,5m,15m}.json,
+                              bias-history-{NQ,ES}.json and levels-day-{NQ,ES}.json for the hosted site
 
 Endpoints, by example:
   /api/levels?key=NQ-OCC                     one worker's latest result (market=NQ picks the first NQ worker)
   /api/pine?key=NQ-OCC[&which=published]     one worker's Pine payload (text)
   /api/pine/all[?which=published&market=NQ]  payloads joined with "|": one paste for every chart
+  /api/levels-day?market=NQ[&day=2026-12-24] a futures day's levels every 5 minutes to its cash close, and its moves
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ import shutil
 import threading
 import time
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
@@ -35,7 +36,7 @@ from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
 from .indicator import info as indicator_info
 from .models import to_jsonable
-from .service import MarketWorker, NotifyGate, primary
+from .service import MarketWorker, NotifyGate, moves, primary
 
 log = logging.getLogger("gexsys.component")
 
@@ -45,6 +46,24 @@ def hedging(now: Optional[datetime] = None) -> dict:
     now = now or datetime.now(marketcal.NY)
     return {"as_of": now.isoformat(), "source": "exchange rules (gexsys/marketcal.py)",
             "dates": marketcal.hedging_dates(now.astimezone(marketcal.NY).date())}
+
+
+def levels_day(w: MarketWorker, d: Optional[date] = None, now: Optional[datetime] = None) -> dict:
+    """The futures day of trading date d (without it, the newest that has begun) in one answer: from 6 PM ET the evening before
+    to the cash close what levels_at answers every 5 minutes, and the day's moves as /api/all lists them, each with the futures
+    mapping saved with its own snapshot. A move saved without one is left out; a regime has no price and stays."""
+    now = now or datetime.now(timezone.utc)
+    d = d or session.futures_day(now)
+    opens, closes = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+    start = session.session_start(opens).astimezone(timezone.utc)       # UTC: 30 hours before it are 30, over a change of the clocks too
+    snaps = session.summaries_since(w.store.root / w.key, start - session.AT_BACK, min(now, start + timedelta(days=1)))
+    own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if fm and fm.get("factor") else None
+    # the moves run on after the cash close, to the evening the next session begins, as /api/all's do
+    steady = session.changes(s for s in snaps if session.session_start(datetime.fromisoformat(s["asof"])) == start)
+    return {"market": w.cfg.market, "day": d.isoformat(), "from": _utc(start), "open": _utc(opens), "close": _utc(closes),
+            "early": d in marketcal.early_closes(d.year), "prev": marketcal.previous_trading_day(d).isoformat(),
+            "steps": session.day_steps(snaps, start, closes, now),
+            "changes": moves([c for c in steady if c["what"] == "regime" or own(c["map"])], own)}
 
 
 def _write(path: Path, text: str) -> None:
@@ -259,7 +278,7 @@ class GexComponent:
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
                 "/api/hedging": lambda q: (200, hedging()),
-                "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at}
+                "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at, "/api/levels-day": self._levels_day}
 
     def _levels_at(self, q):
         """The Cockpit's replay: the levels of the newest snapshot saved at or before t (unix s), local only."""
@@ -274,6 +293,19 @@ class GexComponent:
         if got is None:
             return 200, {"t": t.timestamp(), "unavailable": "no snapshot was saved in the 30 hours before this time"}
         return 200, dict(got, t=t.timestamp())
+
+    def _levels_day(self, q):
+        """A whole futures day's levels and moves in one answer (levels_day): the newest day's, or `day`'s."""
+        w, day = self._worker(q), (q.get("day") or [""])[0]
+        if not w:
+            return 404, {"error": "unknown market"}
+        try:
+            d = date.fromisoformat(day) if day else None
+        except ValueError:
+            return 400, {"error": "day must be a date, YYYY-MM-DD"}
+        if d and not marketcal.is_trading_day(d):
+            return 400, {"error": f"{d} is not a trading day"}
+        return 200, levels_day(w, d)
 
     def _bias_history(self, q):
         w = self._worker(q)
@@ -509,6 +541,10 @@ class GexComponent:
                 _write(data / f"heatmap-{w.cfg.market}-{tf}.json", json.dumps(hm, separators=(",", ":")))
             tl = timeline.build(w.store.root / w.key, w.cfg.market, w.cfg.method, bars)
             _write(data / f"bias-history-{w.cfg.market}.json", json.dumps(tl, separators=(",", ":")))
+            try:
+                _write(data / f"levels-day-{w.cfg.market}.json", json.dumps(levels_day(w), separators=(",", ":")))
+            except Exception as e:                            # the rest of the site is built without it
+                log.warning("levels day %s: %s: %s", w.key, type(e).__name__, e)
         for which, pick in (("latest", lambda w: w.result and w.result.get("pine")),
                             ("published", lambda w: w.published and w.published.get("payload"))):
             _write(data / f"pine-{which}.txt", combine([p for p in map(pick, workers) if p]))
