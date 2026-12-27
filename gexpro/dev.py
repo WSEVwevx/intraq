@@ -5,8 +5,8 @@ log, and the owner's ideas and new looks. This PC only: the hosted build has nei
   GET  /api/dev/log     gexpro.log of the last days, the same message counted once, with what it means where that is known
   GET  /api/dev/files   the code (each file's tests and newest changes, the map, the changelog), then the data folders: counted in a
                         process of its own; the last count while a new one is made
-  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json, the owner's own (mine.json beside each), notes/todo.json
-                        (what waits for the owner or for a day) and the marks
+  GET  /api/dev/notes   notes/ideas/ideas.json, notes/looks/looks.json, the owner's own (mine.json beside each), notes/built.json
+                        (which of them are in INTRAQ now), notes/todo.json (what waits for the owner or for a day) and the marks
   GET  /api/dev/since   what reached this PC's copy of the code since a time (t, unix seconds)
   GET  /api/dev/works   what is being built on this PC and is not in the version here yet: its branches and work copies
   GET  /api/dev/replay  the saved days that can be played, and the one that plays
@@ -383,7 +383,8 @@ class TestRuns:
         late = threading.Timer(self.LONGEST_S, p.kill)
         late.daemon = True
         late.start()
-        said = "".join(p.stdout)                             # to its end: a full pipe would stop it
+        with p.stdout:
+            said = "".join(p.stdout)                         # to its end: a full pipe would stop it
         code = p.wait()
         late.cancel()
         mine.update(said=said[-12000:], ok=code == 0, took=time.time() - mine["at"])
@@ -624,7 +625,9 @@ class DevComponent:
             return empty
 
     def notes_answer(self) -> dict:
-        both = lambda at: self._read(f"{at}/{at}.json", []) + [dict(x, mine=True, file=f"{x['id']}.css") for x in self._read(f"{at}/mine.json", [])]
+        built = self._read("built.json", {})                 # by id, what of them is in INTRAQ now: the owner's own stay as they wrote them
+        both = lambda at: [dict(x, built=built[x["id"]]) if x["id"] in built else x for x in
+                           self._read(f"{at}/{at}.json", []) + [dict(x, mine=True, file=f"{x['id']}.css") for x in self._read(f"{at}/mine.json", [])]]
         return {"ideas": both("ideas"), "looks": both("looks"), "todo": self._read("todo.json", []), "marks": self._read("ideas/marks.json", {}),
                 "folder": str(self.notes)}
 

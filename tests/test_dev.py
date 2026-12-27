@@ -166,6 +166,18 @@ class Marks(Folder):
         self.assertEqual(self.mark(id="sounds", mark="yes")[0], 200)                               # what waits for the owner is ticked the same way
         self.assertEqual(self.dev.notes_answer()["todo"], [{"id": "sounds", "what": "Hear them"}])
 
+    def test_what_is_built_is_said_beside_the_plans_and_the_owners_files_stay_as_they_are(self):
+        # 27 Dec 2026: Rose, the owner's own look, was in Settings and still stood under "To build"
+        own = '[{"id": "mine-1", "name": "Rose", "tokens": {}}]'
+        (self.dir / "notes/looks").mkdir(parents=True, exist_ok=True)
+        (self.dir / "notes/looks/mine.json").write_text(own, encoding="utf-8")
+        self.assertNotIn("built", self.dev.notes_answer()["looks"][-1])
+        (self.dir / "notes/built.json").write_text('{"mine-1": "Built on 27 Dec."}', encoding="utf-8")
+        got = self.dev.notes_answer()
+        self.assertEqual([(x["id"], x["built"]) for x in got["looks"] + got["ideas"] if "built" in x], [("mine-1", "Built on 27 Dec.")])
+        self.assertTrue(got["looks"][-1]["mine"])
+        self.assertEqual((self.dir / "notes/looks/mine.json").read_text(encoding="utf-8"), own)
+
     def test_an_unknown_idea_or_mark_is_refused(self):
         self.assertEqual((self.mark(id="other", mark="yes")[0], self.mark(id="steady", mark="maybe")[0], self.mark()[0]), (400, 400, 400))
         self.assertFalse(self.marks.exists())

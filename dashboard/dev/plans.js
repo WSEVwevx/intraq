@@ -36,7 +36,7 @@ const told = rows => `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}<
 
 // ---------- Decide: what has no answer yet, one after the other and as large as it goes, with one key for each answer
 let turn = 0, before = null;                        // how many were passed over, and the one answered last
-const undecided = () => [...[...S.notes.looks].sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
+const undecided = () => [...S.notes.looks.filter(stillOpen).sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id));
 const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => stillOpen(x) && markOf(x.id) === "yes").map(x => [x, k]));
 function drawDecide(){
   if(document.activeElement && document.activeElement.id === "note") return;
@@ -102,7 +102,8 @@ function drawWall(all){                             // by what the owner said to
   const own = x => { const t = (x.tokens || {})[tone] || {}; return `<span class="pic own" style="background:${esc(t["--page"] || "var(--page)")};color:${esc(t["--ink"] || "var(--ink)")}">28,000</span>`; };
   const tile = x => `<button type="button" data-pick="${x.id}">${x.shot ? `<img class="pic" src="/dev/looks/${esc(x.shot)}" alt="" loading="lazy">` : x.mine ? own(x) : `<span class="pic"></span>`}
     <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : (/^.+?[.?!](?=\s|$)/.exec(x.for) || [x.for])[0])}</small></button>`;
-  const by = Object.entries(GROUP).map(([k, t]) => [t, shown.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
+  const by = [...Object.entries(GROUP).map(([k, t]) => [t, x => stillOpen(x) && markOf(x.id) === k]), ["Built", x => x.built]]
+    .map(([t, of]) => [t, shown.filter(of).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
   $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>
     <div class="ctl"><button type="button" id="redraw">Check that each still draws</button><span class="saved" id="redrawing" aria-live="polite"></span></div><div id="redrawn">${redrawn}</div>
     <div class="turns" role="group" aria-label="Looks for">${kinds.map(([id, name, l]) => `<button type="button" data-only="${id}" aria-current="${l === shown}">${name}<sup>${l.length}</sup></button>`).join("")}</div>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
@@ -156,7 +157,7 @@ function drawLooks(){
       <div class="stage" id="stage"></div>
       ${l.session && side === "new" ? `<div class="ctl play"><button type="button" id="play" disabled>Play the session</button><input type="range" id="part" disabled min="0" max="1" step="0.002" value="1" aria-label="Time of the session"><span class="saved" id="state">reading the session</span></div>` : ""}</div>
     <aside><h2>${esc(l.name)}</h2>${l.mine ? `<p>You made this one ${when(l.made)}. It lies over the app as it is.</p>`
-      : `<p>${esc(l.for)}</p><h3>Better than today</h3><ul>${l.better.map(b => `<li>${esc(b)}</li>`).join("")}</ul><p>${esc(l.takes)}</p>`}${votes(l, "looks")}</aside></div></div>`;
+      : `<p>${esc(l.for)}</p><h3>Better than today</h3><ul>${l.better.map(b => `<li>${esc(b)}</li>`).join("")}</ul><p>${esc(l.takes)}</p>`}${stillOpen(l) ? votes(l, "looks") : `<p class="saved">${esc(l.built)}</p>`}</aside></div></div>`;
   looksWire();
   if($("full")) $("full").onclick = () => window.open(address(l), l.popup ? "intraq-" + l.id : "_blank", l.popup ? `popup,width=${l.width},height=${l.height}` : "");
   if($("play")){
@@ -164,8 +165,7 @@ function drawLooks(){
     $("play").onclick = () => tell({look: "play", on: $("play").textContent !== "Stop"});
     $("part").oninput = e => tell({look: "to", part: +e.target.value});
   }
-  voting(l.id, drawLooks);
-  goneWire(l, "/api/dev/skin", drawLooks);
+  if(stillOpen(l)){ voting(l.id, drawLooks); goneWire(l, "/api/dev/skin", drawLooks); }
   showLook(l, side === "today");
 }
 const showLook = (l, now) => framed({w: now ? 1920 : l.width || 1920, h: now ? 1080 : l.height || 1080, popup: l.popup && !now, title: now ? "INTRAQ as it is today" : l.name, src: now || l.skin ? "/" : address(l)},

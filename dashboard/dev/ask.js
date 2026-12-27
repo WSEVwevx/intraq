@@ -29,7 +29,7 @@ function ofPlan(x, kind){                           // an idea or a look, with t
   return (kind === "ideas" ? `Build this into INTRAQ: ${x.title}\n\n` + lines([["What I want to see", x.see], ["Where", x.where], ["What I do differently", x.change], ["How we know it works", x.proof],
     ["What it takes", x.takes], ["Careful", x.careful], ["Tried so far", x.tried], ["How it could look", l && `notes/looks/${l.file}`]]) + (x.code ? "\n" + x.code : "")
     : `Give INTRAQ this look: ${x.name}\n\n` + lines([["The design", `notes/looks/${x.file}${x.skin ? " (CSS laid over the app as it is)" : " (runs on live numbers at /dev/looks/)"}`], ["What it is", x.for], ["Better than today", (x.better || []).join(". ")], ["What it takes", x.takes]]))
-    + (m.note ? `\nMy note: ${m.note}` : "") + `\nIt is "${x.id}" in ${at}. When it is live, add "built": "Built on <day>." to it there.`;
+    + (m.note ? `\nMy note: ${m.note}` : "") + `\nIt is "${x.id}" in ${at}. When it is live, add "${x.id}": "Built on <day>." to notes/built.json.`;
 }
 const askDecided = () => "My answers to what you asked me in INTRAQ. Do what the yes ones need, drop the no ones, and take all of them off the list in notes/todo.json (their marks are in notes/ideas/marks.json).\n\n"
   + decided().map((x, i) => `${i + 1}. ${x.what.replace(/^Decide: /, "")} ${S.notes.marks[x.id].mark === "yes" ? "Yes" : "No"}. (${x.how})`).join("\n");

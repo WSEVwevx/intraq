@@ -674,6 +674,10 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertNotIn("not opened yet", b.js("document.querySelector('.wall [data-pick=plain]').innerText"))
         b.js("mark('plain', {mark: '', note: ''})")
         b.wait("!(S.notes.marks.plain || {}).mark", 10, "the answer taken back")
+        self.assertEqual(json.loads(b.js("""(() => { const l = S.notes.looks.find(x => x.id === 'skin'), n = undecided().length; l.built = 'Built on 22 Dec.'; drawLooks();
+          const groups = [...document.querySelectorAll('.looks h2')].map(x => x.textContent); document.querySelector('.wall [data-pick=skin]').click(); const side = document.querySelector('.look aside');
+          return JSON.stringify([groups, n - undecided().length, side.innerText.includes('Built on 22 Dec.'), side.querySelectorAll('[data-mark], textarea').length]); })()""")),
+                         [["To decide, 1", "Built, 1"], 1, True, 0])
         self.assertEqual(b.errors, [])
 
     def test_every_drawing_is_drawn_again_and_one_without_the_apps_colours_is_named(self):
