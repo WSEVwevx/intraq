@@ -178,6 +178,7 @@
 .wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--sp-6) var(--sp-5);margin-bottom:var(--sp-6)}
 .dev .wall button{display:grid;align-content:start;gap:var(--sp-1);padding:0;background:none;text-align:left;white-space:normal}
 .wall .pic{display:grid;place-items:center;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--sunk2);border-radius:var(--r-2);box-shadow:0 0 0 1px var(--line2);margin-bottom:var(--sp-1)}
+.wall button{position:relative}.wall iframe{position:absolute;left:0;top:0;width:1366px;height:768px;border:0;border-radius:var(--r-2);transform-origin:0 0;pointer-events:none;opacity:0;transition:opacity .25s}.wall iframe.on{opacity:1}
 .wall .own{font:400 var(--fs-x3) var(--num)}
 .wall button:hover .pic{box-shadow:0 0 0 2px var(--ink3)}
 .wall b{font:400 var(--fs-xl)/1.3 var(--num)}

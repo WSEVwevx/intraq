@@ -105,12 +105,26 @@ function drawWall(all){                             // by what the owner said to
     <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : (/^.+?[.?!](?=\s|$)/.exec(x.for) || [x.for])[0])}</small></button>`;
   const by = [...Object.entries(GROUP).map(([k, t]) => [t, x => stillOpen(x) && markOf(x.id) === k]), ["Built", x => x.built]]
     .map(([t, of]) => [t, shown.filter(of).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
-  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>
+  $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Point at a picture and it plays the last session. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>
     <div class="ctl"><button type="button" id="redraw">Check that each still draws</button><span class="saved" id="redrawing" aria-live="polite"></span></div><div id="redrawn">${redrawn}</div>
     <div class="turns" role="group" aria-label="Looks for">${kinds.map(([id, name, l]) => `<button type="button" data-only="${id}" aria-current="${l === shown}">${name}<sup>${l.length}</sup></button>`).join("")}</div>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
   document.querySelectorAll("[data-only]").forEach(b => b.onclick = () => { only = b.dataset.only; drawWall(all); });
   $("redraw").onclick = redrawAll;
   looksWire();
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches) for(const x of shown) if(x.session && !x.popup && x.shot) alive(document.querySelector(`.wall [data-pick="${x.id}"]`), x);
+}
+function bright(img){                               // a picture on a light page: what plays in its place is light too
+  const c = Object.assign(document.createElement("canvas"), {width: 1, height: 1}).getContext("2d"); c.drawImage(img, 0, 0, 1, 1); return c.getImageData(0, 0, 1, 1).data[1] > 127;
+}
+function alive(b, x){                               // the look itself in the place of its picture, playing the session, as long as the pointer rests on it: one at a time
+  let f = null, wait = 0;
+  const hear = e => { if(f && e.source === f.contentWindow && e.data && e.data.look === "at"){ removeEventListener("message", hear); f.classList.add("on"); f.contentWindow.postMessage({look: "play", on: true}, location.origin); } };
+  const off = () => { clearTimeout(wait); removeEventListener("message", hear); if(f) f.remove(); f = null; };
+  b.onpointerenter = () => { off(); wait = setTimeout(() => {
+    if(!b.isConnected) return;
+    f = Object.assign(document.createElement("iframe"), {src: `/dev/looks/${x.file}?m=${mkt}&theme=${bright(b.querySelector("img")) ? "light" : "dark"}`, tabIndex: -1, title: ""}); f.setAttribute("aria-hidden", "true");
+    f.style.transform = `scale(${b.querySelector(".pic").clientWidth / 1366})`; addEventListener("message", hear); b.append(f); }, 300); };
+  b.onpointerleave = off;
 }
 let redrawn = "";                                   // what the last check of the drawings found
 async function redrawAll(){                         // a change to the app's colours or answers can break a drawing nobody opens. Each out of sight, three at a time: it says data-ready once it stands, data-wrong when its code broke
