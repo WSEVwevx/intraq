@@ -128,7 +128,7 @@ async function loadCockpit(){
   try { await ckFetch(); } finally { if(ckAsked === market) ckAsked = null; }
 }
 async function ckFetch(){
-  if(!(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
+  if(!ckOn() && !(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
   const want = market;
   if(ckHm && ckHm._key !== want) CKC.hold();
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
@@ -265,6 +265,17 @@ function ckVixGauge(){                                   // the hosted site only
 }
 // the session ribbon: events, first touches and zero-gamma crossings from the session start to now; drag to replay
 let ckReplay = null, ckMode = "", ckRpEnd = null;
+// the chart's place: Director (director.js) or the price chart (the button along the card's edge, V). This browser remembers it
+let ckScreen = EMBED ? (EMBED.card === "cockpit.director" ? "director" : "chart") : store.get("gex.ck.screen", "director");
+const ckOn = () => ckScreen === "director";
+const ckMark = () => $("cockpitView").classList.toggle("ck-film", ckOn());
+ckMark();
+function ckSetView(v = ckOn() ? "chart" : "director"){
+  const held = document.activeElement && document.activeElement.classList.contains("ck-swap");
+  store.set("gex.ck.screen", ckScreen = v); ckMark(); if(page !== "cockpit") return setPage("cockpit");
+  drFree(); CKC.reset(); if(data) renderCockpit(); if(!ckOn()) loadCockpit(); settle();      // the chart's library loads now, on the first time
+  if(held) document.querySelector(ckOn() ? ".dr .ck-swap" : ".ck-chart:not(.dr) .ck-swap").focus();
+}
 // where the ribbon and the replay slider end (unix s): now while the futures trade; while they are shut (CLOSED or
 // HOLIDAY, marketcal's states) the newest 1-minute bar's end, so the range stops growing after the halt. Over a weekend
 // it grew to "now", and the thumb of a replay crept left (owner, 19 Dec 2026)
@@ -320,7 +331,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
 }
 let ckRpRaf = 0;
 function ckWire(){
-  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(t * 1000); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
@@ -328,7 +339,7 @@ function ckWire(){
     // the drag stays smooth (a whole Cockpit render per step made it stutter: owner, 11 Dec 2026)
     // each frame of a drag re-renders the cards and moves the chart's curtain (no chart rebuild, no zoom change)
     const full = () => { cancelAnimationFrame(ckRpRaf); ckRpRaf = 0; ckDrag = false; if(ckReplay == null) CKC.reset(); renderCockpit(); };
-    rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
+    rp.oninput = () => { drFree(); ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
       // the button keeps its space: showing or hiding it resized the slider under the pointer at the live end
       const lv = $("ckLive"); if(lv) lv.classList.toggle("ck-off", ckReplay == null);
       const tl = $("ckRpT"); if(tl) tl.textContent = ckReplay == null ? "" : tmET(ckReplay * 1000) + " ET";
@@ -341,7 +352,7 @@ function ckWire(){
     rp.onkeydown = e => { if(!e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
       e.preventDefault(); rp.value = Math.max(+rp.min, Math.min(+rp.max, +rp.value + (e.key === "ArrowRight" ? 900 : -900))); rp.oninput(); full(); };
   }
-  const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
+  const lv = $("ckLive"); if(lv) lv.onclick = () => { drFree(); ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
 }
 // what changed since S.since (the futures' 6 PM ET), newest first (the engine's session.changes)
 // A level that goes back to where it was and forth again is one line, at its newest move, with how often and since when: a
@@ -543,7 +554,7 @@ function ckFreeze(on){
 function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
-  ckRender();
+  ckRender(); if(ckOn()) drRender(ckState());
   // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
   // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
   const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";
@@ -581,7 +592,7 @@ function ckTick(){
   const k = ckState(); if(!k.live || k.why) return;
   CKC.grow();
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
-  show("cockpitView", market, {price: k.price, t: k.priceT, live: true});
+  show("cockpitView", market, {price: k.price, t: k.priceT, live: true}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
 }
 function ckRender(){
@@ -694,7 +705,7 @@ function ckRender(){
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
   $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null, ckEst(ckHm).length ? `, then estimated from ${CK_ETF[market]} (faded)` : "") : "";
-  if(ckHm && ckHm._key === market && window.LightweightCharts){
+  if(ckHm && ckHm._key === market && window.LightweightCharts && !ckOn()){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
     // dragging the ribbon redraws nothing heavy (owner, 11 Dec 2026: the chart lagged and jumped while dragging)
