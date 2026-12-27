@@ -103,7 +103,7 @@ class TestNormalize(unittest.TestCase):
 
 class ExpiredContracts(unittest.TestCase):
     def test_bad_ivs_of_expired_options_do_not_make_the_feed_look_corrupt(self):
-        # 7 Dec 2026, 4:15 PM ET: the evening chain still held the day's 0DTE with IVs above 500%; 284 of them pushed
+        # 7 Dec 2026, 4:15 PM ET: the evening chain still held the day's 0DTE with IVs above 500%, which pushed
         # NQ past the 2% corrupt share and the result read DEGRADED every evening
         live = [contract(100 + i, iv=0.2) for i in range(90)]
         expired = [contract(100 + i, iv=9.0, exp=ASOF - timedelta(minutes=15)) for i in range(10)]
@@ -119,8 +119,8 @@ class ExpiredContracts(unittest.TestCase):
         self.assertIn("normalize: 10 bad iv", n.warnings)
 
     def test_placeholder_ivs_on_options_with_no_bid_are_not_damage(self):
-        # 13 Dec 2026: 333 of NQ's 11,374 contracts, every one far out of the money with no bid and an ORATS IV of
-        # 553%-1000%, made each weekend calculation DEGRADED ("the feed may be corrupt")
+        # 13 Dec 2026: a few hundred of NQ's contracts, every one far out of the money with no bid and an ORATS IV
+        # above 500%, made each weekend calculation DEGRADED ("the feed may be corrupt")
         live = [contract(100 + i, iv=0.2, bid=1.0, ask=1.2) for i in range(90)]
         no_bid = [contract(300 + i, iv=10.0, bid=0.0, ask=0.05) for i in range(10)]
         n = normalize(chain(live + no_bid))

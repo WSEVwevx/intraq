@@ -292,6 +292,31 @@ class YahooDoesNotAnswer(unittest.TestCase):
                 self.assertIn("its last good bars stand", log.output[0])
                 self.assertIsNone(basis.observed_basis("SPX", at(2026, 12, 23, 10, 20)))  # too old by then: as before
 
+    def test_a_start_without_yahoo_keeps_the_last_calculations_ratio(self):
+        from types import SimpleNamespace
+        cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source="SPX", market="ES")
+        then, now = at(2026, 12, 23, 15, 50), at(2026, 12, 28, 9, 20)
+        own = {"factor": 1.0091, "method": "ratio", "futures_ref_mode": "measured ESH27.CME / ^GSPC basis (15-minute median to Dec 23, 3:49 PM ET)"}
+        saved = lambda t=then, **k: {"asof": t.isoformat(), "futures_map": dict(own, **k)}
+        def ref(prev, t=now):
+            return pipeline._futures_ref(cfg, SimpleNamespace(spot=7400.0, spot_time=t, fetched_at=t), None, None, prev)
+        with mock.patch.object(basis, "observed_basis", return_value=None):
+            price, _, words, *_ = ref(saved())
+            # paid for on 24 Dec, then on 29 Dec: 5 days of 4% interest; 5 days of dividends
+            self.assertAlmostEqual(price / 7400.0, 1.0091 * basis.settle_carry("SPX", date(2026, 12, 23), date(2026, 12, 28)), places=12)
+            self.assertLess(price / 7400.0, 1.0091)
+            self.assertEqual(words, "kept from an earlier calculation, no usable minute bars now: " + own["futures_ref_mode"])
+            # Yahoo stays down: the kept one is kept on, once, with the first one's time
+            later = now + timedelta(minutes=1)
+            self.assertEqual(ref(saved(now, factor=price / 7400.0, futures_ref_mode=words), later)[::2], (price, words, later))
+            for none in (None, {"asof": then.isoformat()}, saved(factor=None), saved(method="offset"), saved(futures_ref_mode="carry-model fair value for ESH7"),
+                         saved(futures_ref_mode="measured ES=F / ^GSPC basis"), saved(futures_ref_mode="measured ESZ26.CME / ^GSPC basis"),     # another contract's
+                         saved(now + timedelta(minutes=1)), saved(now - timedelta(days=5, minutes=1))):                                        # later than now; too old
+                got = ref(none)
+                self.assertTrue(got[2].startswith("carry-model fair value for ESH7"), (none, got))
+        with mock.patch.object(basis, "observed_basis", return_value=(1.0089, now, "measured", "ESH27.CME")):
+            self.assertAlmostEqual(ref(saved())[0] / 7400.0, 1.0089, places=12)                                   # a measured one always goes first
+
 
 if __name__ == "__main__":
     unittest.main()

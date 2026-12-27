@@ -218,8 +218,8 @@ def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof
     """Where expiry e's implied variance is counted from: the time its IVs were solved at. A provider that stamps
     quotes off hours (Tradier: greeks_time, the quote's own time, later than the close only for Cboe GTH roots) gives
     the stamp of the at-the-money contracts whose IV is used; otherwise t0 (until 23 Dec 2026 the median of all the
-    expiry's: QQQ's 4:00 PM stamps then set the clock of NDX quotes solved at 4:15, a band 0.5% too wide). 7 Dec 2026 overnight: SPXW quotes from the overnight
-    session counted from Friday's close made a 175-197 point ES "daily" band, three calendar days of variance."""
+    expiry's: QQQ's 4:00 PM stamps then set the clock of NDX quotes solved at 4:15, a band a little too wide). 7 Dec 2026 overnight: SPXW quotes from the overnight
+    session counted from Friday's close made an ES "daily" band of three calendar days of variance."""
     atm = atm_pair([c for c in contracts if c.expiration == e], e.date().isoformat(), spot)
     ts = sorted(c.greeks_time for c in atm if c.greeks_time is not None)
     if not ts:
@@ -246,8 +246,8 @@ def straddle_variance(contracts: list[OptionContract], e: datetime, rate: float,
     sides. Quotes alone: no index price, no clock, any open interest. The forward is where the call and the put cost the
     same (the median of the 15 strikes where they are closest); then each of the 9 strikes nearest it gives the volatility
     of its straddle's mid, the lowest and highest two are dropped and the rest averaged. Not atm_pair: that needs open
-    interest on both sides, and on 7 Dec 2026 it read NDX's 15 Dec expiry at 27,500 with the index at 26,430 (the skew made
-    15 Dec no number and 16 Dec 826 points, where the quotes at the money say about 470)."""
+    interest on both sides, and on 7 Dec 2026 it read NDX's 15 Dec expiry some 4% above the index (the skew left 15 Dec
+    without a number and made 16 Dec's far larger than the quotes at the money say)."""
     by: dict = {}
     for c in contracts:
         if c.bid and c.ask and c.ask >= c.bid > 0:
@@ -498,7 +498,7 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     basket_cs = _basket_contracts(snap, res.basket)
     # outside the cash session the bands stay centred on the index's last close, as expected_moves labels them, not
     # on the forward path's reference. Options that trade then (SPXW at night) are at the money at their own price, though:
-    # until 26 Dec 2026 their IV was read at the close's strike (24 Dec, 8:00 AM ET, 18 points above the close: 0.150 for 0.140)
+    # until 26 Dec 2026 their IV was read at the close's strike (24 Dec, before the open, with the price above the close: too high)
     shut = quoted is not None and marketcal.session_state(res.asof) != "RTH"
     em_snap = dataclasses.replace(snap, spot=quoted) if shut else snap
     money = res.spot if shut and res.forward.get("options_live") else None

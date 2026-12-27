@@ -103,7 +103,7 @@ class Agree(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class QuantPrices(unittest.TestCase):
-    """24 Dec 2026: Quant said CW 7,500 (SPX) under a header that said CW 7,493 (ES)."""
+    """24 Dec 2026: Quant gave the call wall in SPX prices under a header that gave it in ES prices."""
     def run_js(self, asof, op, mode="live"):
         fn = re.search(r"^const openMap = .*?; \};$", JS, re.S | re.M).group(0) + re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
         js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), quant = {{market: "ES"}};
@@ -121,7 +121,7 @@ class QuantPrices(unittest.TestCase):
         self.assertIsNone(self.run_js("2026-12-24T23:30:00+00:00", None, "final"))                      # the evening after: index prices, named so
 
     def test_level_history_prints_todays_row_at_the_same_ratio(self):
-        """24 Dec 2026: the put wall of the 9:30 plan was 7,463.00 on Levels, 7,463.50 on the Cockpit and Quant."""
+        """24 Dec 2026: the put wall of the 9:30 plan was two ticks apart on Levels and on the Cockpit and Quant."""
         fut = re.search(r"  const fut = \(p, s\) => .*", JS).group(0)
         op = {"factor": 1.008567222, "offset": 0.0, "asof": "2026-12-24T14:20:25+00:00"}
         js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), mp = {{factor: 1.008505456, offset: 0}};

@@ -141,8 +141,8 @@ class Held(unittest.TestCase):
             self.assertEqual((got["daily_points"], got["daily_def"], got["daily_iv_expiry"]), (41.0, "close_v1", "2026-12-24"), old)
 
     def test_the_move_of_a_later_session_is_not_this_one_s(self):
-        """OCC + LSE has no same-day options: on 23 Dec 2026 its number was the move of Monday the 28th, 416 points against 197."""
-        self.save(datetime(2026, 12, 23, 15, 55, tzinfo=NY), 416.0, daily_iv_expiry="2026-12-28")
+        """OCC + LSE has no same-day options: on 23 Dec 2026 its number was the move of Monday the 28th."""
+        self.save(datetime(2026, 12, 23, 15, 55, tzinfo=NY), 400.0, daily_iv_expiry="2026-12-28")
         em = self.em(datetime(2026, 12, 24, 9, 0, tzinfo=NY), 290.0)
         self.assertEqual((em["daily_points"], em["daily_def"]), (290.0, "now"))
 
@@ -156,19 +156,19 @@ class Plan(unittest.TestCase):
             save = lambda at, s: ((f := Path(tmp) / "ES-TRADIER" / f"{at.astimezone(timezone.utc):%Y%m%d}").mkdir(parents=True, exist_ok=True),
                                   (f / f"{at.astimezone(timezone.utc):%H%M%S}_000001.json").write_text(json.dumps(s), encoding="utf-8"))
             close, seal = datetime(2026, 12, 23, 15, 58, tzinfo=NY), datetime(2026, 12, 24, 9, 20, tzinfo=NY)
-            save(close, summary(close, 38.0))
-            save(seal, dict(summary(seal, 24.0, NIGHT, daily_now=24.0, daily_def="now"), capture="cloud"))
+            save(close, summary(close, 40.0))
+            save(seal, dict(summary(seal, 25.0, NIGHT, daily_now=25.0, daily_def="now"), capture="cloud"))
             w = SimpleNamespace(cfg=SimpleNamespace(market="ES"), key="ES-TRADIER", store=SimpleNamespace(root=Path(tmp)))
             with mock.patch("gexpro.context.open_paste", return_value=None), mock.patch("gexpro.context.bias.compute", return_value=None):
                 got = pre_open(SimpleNamespace(workers={w.key: w}), seal.date(), chain="tradier")["ES"]
-        self.assertEqual((got["em"], got["em_def"], got["frozen_from"]), (38.0, session_move.DEF, "cloud"))
+        self.assertEqual((got["em"], got["em_def"], got["frozen_from"]), (40.0, session_move.DEF, "cloud"))
 
     def test_the_plan_keeps_the_close_its_move_counts_from(self):
         from gexpro.context import plan_input
         from trackrecord.score import make_plan
-        em = {"daily_points": 197.0, "daily_def": session_move.DEF, "anchor": 27865.0, "anchor_kind": "last close"}
-        plan = lambda e: make_plan(plan_input("NQ", {"asof": "x", "ref_price": 27485.3, "extras": {"expected_move": e}}, None), "2026-12-24", "x")
-        self.assertEqual((plan(em)["em_anchor"], plan(em)["ref"]), (27865.0, 27485.3))
+        em = {"daily_points": 200.0, "daily_def": session_move.DEF, "anchor": 27865.0, "anchor_kind": "last close"}
+        plan = lambda e: make_plan(plan_input("NQ", {"asof": "x", "ref_price": 27500.0, "extras": {"expected_move": e}}, None), "2026-12-24", "x")
+        self.assertEqual((plan(em)["em_anchor"], plan(em)["ref"]), (27865.0, 27500.0))
         self.assertNotIn("em_anchor", plan(dict(em, anchor_kind="price")))
 
 

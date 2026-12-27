@@ -42,7 +42,7 @@ class TestGrade(unittest.TestCase):
         self.assertEqual(g["zg"], {"open_side": "above", "crossed": False})
 
     def test_the_band_graded_is_the_band_shown_around_the_last_close(self):
-        """24 Dec 2026: the page's band for NQ ended at 28,055 and the high was 28,118, yet the record said the session stayed inside:
+        """24 Dec 2026: NQ's high was above the page's band, yet the record said the session stayed inside:
         it had put the same move around the 9:20 price. The walls and the bias are still judged from the plan's price."""
         p = plan(em_anchor=96.0)
         g = grade(p, bar(100, 107.0, 99, 105.9))

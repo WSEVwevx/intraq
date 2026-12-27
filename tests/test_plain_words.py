@@ -72,7 +72,7 @@ class DataHealthFolds(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class TheDayOfTheMove(unittest.TestCase):
-    """24 Dec 2026, after the early close: "Expected move today ±248 · last close · Mon's session"."""
+    """24 Dec 2026, after the early close: the tile said today over Monday's session."""
 
     def words(self, now, day, week, kind="close_v1"):
         src = "const emDay = " + JS.split("const emDay = ", 1)[1].split('"next week" : "this week"; };', 1)[0] + '"next week" : "this week"; };'

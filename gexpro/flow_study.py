@@ -308,7 +308,7 @@ def is_near(row: list, s: float) -> bool:
 
 def tape_share(p: dict, tape: dict) -> float:
     """The share of the near-term contracts' volume that day whose trades are on this PC. A tape fetched days late has
-    lost the contracts that expired meanwhile (4,672 of 14 Dec 2026's): unread volume is unclassified volume, so the
+    lost the contracts that expired meanwhile (thousands of 14 Dec 2026's): unread volume is unclassified volume, so the
     session's coverage is multiplied by this. 1 when the tape names no volume for them."""
     want, done = tape.get("want") or {}, tape.get("done") or {}
     vol = {k: want[k][1] or 0 for k in (traded(r[0]) for r in p["rows"] if is_near(r, p["spot"])) if k in want}

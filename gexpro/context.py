@@ -339,7 +339,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
             t, s = best
             if chain == "tradier" and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_def") != session_move.DEF:
                 # the sealed 9:20 capture is made in the cloud, which has no calculation of the last close; this PC has. On 24 Dec
-                # 2026 ES's plan said ±24, what was left from 9:20 AM ET, where the Cockpit said ±38
+                # 2026 ES's plan had only what was left from 9:20 AM ET, the Cockpit the whole session's
                 session_move.apply(s, w.store.root / w.key, t)
             inp = dict(plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1))), ratio=plan_ratio(w, s, open_))
             if chain == "occ+vix":

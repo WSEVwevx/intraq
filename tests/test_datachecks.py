@@ -50,7 +50,7 @@ class V1(unittest.TestCase):
         self.assertEqual(D.v1_open_interest(oi, oi, MON_1100, before_6)["status"], D.NC)
 
     def test_occs_evening_file_may_be_the_next_days(self):
-        # 21 Dec 2026: restarted at 10:45 PM ET, OCC's new OI against Tradier's morning one "failed" at 89.7% equal
+        # 21 Dec 2026: restarted at 10:45 PM ET, OCC's new OI against Tradier's morning one "failed"
         oi, night = {K(0): 1.0}, datetime(2026, 12, 8, 3, 45, tzinfo=timezone.utc)
         for at, want in (("00:59", "pass"), ("01:00", D.NC), ("03:39", D.NC)):          # UTC: 7:59, 8:00, 10:39 PM ET
             occ_at = datetime.fromisoformat(f"2026-12-08T{at}:00+00:00")
@@ -159,7 +159,7 @@ class InTheProvider(unittest.TestCase):
             self.assertEqual(sum(kept["by_expiry"].values()), kept["contracts"])
 
     def test_an_etf_chain_cut_short_is_seen_too(self):
-        """24 Dec 2026, by replay: SPY's chain cut in half moved ES's zero gamma 11 points, the status stayed OK and nothing said so."""
+        """24 Dec 2026, by replay: SPY's chain cut in half moved ES's zero gamma, the status stayed OK and nothing said so."""
         import json
         import os
         from unittest import mock

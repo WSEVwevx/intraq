@@ -468,8 +468,8 @@ class TradierProvider:
     @property
     def oi_coming(self) -> bool:
         """Whether the last pass saw open interest change outside the session. The new day's arrives at about 6:30 AM ET, one
-        expiry after another: the 6:30:01 pass of 24 Dec 2026 took 22 of NDX's and QQQ's 39 expiries new and 8 old (zero gamma
-        27,456, a minute later 27,496) and would have stood until 7:00. So a whole pass follows until one sees no change."""
+        expiry after another: the 6:30:01 pass of 24 Dec 2026 took most of NDX's and QQQ's expiries new and some old (another
+        zero gamma than a minute later) and would have stood until 7:00. So a whole pass follows until one sees no change."""
         return self._oi_at is not None and self._oi_at == self._pass_at
 
     def _oi_seen(self, sym: str, d: str, rows: list, now: datetime) -> None:
@@ -563,10 +563,10 @@ class TradierProvider:
         if not in_rth:
             # outside cash hours the quotes are the last session's: solve each IV at its own quote time (the bid's, at least
             # the last close), then price gamma now (engine: greeks_time). Solved at now, Sunday 6 Dec 2026 read an
-            # NDX daily IV of 58.6% and a +/-633 point NQ day: Friday's prices squeezed into Monday's few hours.
+            # NDX daily IV and an NQ day more than twice too large: Friday's prices squeezed into Monday's few hours.
             # Only SPX/SPXW trade overnight (Cboe GTH): any other root's quote time is capped at its last trading minute
             # (the close + the 15-minute index/ETF curb). Mon 7 Dec 2026 08:00 UTC Tradier restamped Friday's NDXP
-            # quotes (183.9/197.6, unchanged) to 03:00 ET, and the NQ daily IV went 21.8% -> 51.3%.
+            # quotes (unchanged) to 03:00 ET, and the NQ daily IV more than doubled.
             contracts = [own_time(c, r) for c, r in zip(contracts, rows)]
         of = datachecks.oi_close(now)
         warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is from the "
@@ -654,7 +654,7 @@ class TradierProvider:
 
     def _v2_check(self, sym: str, contracts: list, now: datetime) -> dict:
         """V2 for an index's chain, or its ETF's: an answer cut short moves the levels as much from either. 24 Dec 2026, by replay:
-        SPY's chain cut in half moved ES's zero gamma 11 points and no check said a word."""
+        SPY's chain cut in half moved ES's zero gamma and no check said a word."""
         today = now.astimezone(marketcal.NY).date()
         exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
         prev = self._sessions(sym, today, len(contracts), len(set(exps)),
@@ -798,8 +798,8 @@ def index_reference(symbol: str, spot_q: dict, now: datetime,
     panel use the same rule. yahoo(symbol) -> (price, time) is asked only between the close and Tradier posting it."""
     spot, spot_t, note = spot_q.get("price"), spot_q.get("time"), None
     if spot and spot_t is None and marketcal.session_state(now) != "RTH":
-        # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
-        # closed at 26895.39 and NQ futures implied about 26710). The levels say "reference is the last close", so
+        # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: far from Friday's
+        # close and from what NQ futures implied). The levels say "reference is the last close", so
         # use it: today's close when Tradier has one, else the previous close before today's session.
         closed_today = marketcal.last_close(now).astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
         ref = spot_q.get("close") if closed_today else (spot_q.get("close") or spot_q.get("prev"))
@@ -807,8 +807,8 @@ def index_reference(symbol: str, spot_q: dict, now: datetime,
             note = f"{symbol} outside cash hours: the last close {ref:,.2f} (Tradier's derived value {spot:,.2f} not used)"
             spot, spot_t = ref, marketcal.last_close(now)
         elif closed_today:
-            # Tradier posts NDX's close between 5 and 6 PM ET. Its derived value until then was up to 214 points off the
-            # close (21 Dec 2026: 27,684.06 at 5:01 PM, close 27,897.92; 17 Dec 193, 14 Dec 179), and every NQ level with
+            # Tradier posts NDX's close between 5 and 6 PM ET. Its derived value until then could be well off the
+            # close (14, 17 and 21 Dec 2026), and every NQ level with
             # it. Yahoo's ^NDX reading is live (within 2-3 points of the same minute's bar, 398 readings of 17-21 Dec).
             # Its stamp runs on past the bell (5:15:59 PM ET on 21 Dec) while the price stands, so any of that day's will do.
             bell = marketcal.last_close(now)

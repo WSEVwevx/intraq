@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from . import clock as clk
@@ -36,7 +36,27 @@ def _carry(cfg: MarketConfig, s, st, at, note: str = "") -> Optional[tuple]:
     return fp, st, f"carry-model fair value for {code} (r {r:.2%}, dividend {q:.2%}){note}; market price differs by a few points", s, st
 
 
-def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=None) -> tuple:
+KEPT_FOR = timedelta(days=5)
+
+
+def _kept_ratio(cfg: MarketConfig, snap, at: datetime, prev: Optional[dict]) -> Optional[tuple]:
+    """(futures / index ratio, its words) of the last saved calculation, when none can be measured (a start while Yahoo is
+    down: the bars of its last answer are gone with the old process). Only one measured on the bars of the contract the levels
+    are in now, moved by the interest from its session to this one like any earlier session's (basis.settle_carry)."""
+    from .basis import settle_carry, yahoo_contract
+    m = (prev or {}).get("futures_map") or {}
+    words = m.get("futures_ref_mode") or ""
+    if m.get("method") != "ratio" or not m.get("factor") or f"measured {yahoo_contract(cfg.market, at)} / " not in words:
+        return None
+    was = datetime.fromisoformat(prev["asof"])
+    if not timedelta(0) <= snap.fetched_at - was <= KEPT_FOR:
+        return None
+    a, b = marketcal.globex_date(was), marketcal.globex_date(at)
+    return (m["factor"] * (settle_carry(cfg.source, a, b) if b > a else 1.0),
+            words if words.startswith("kept") else f"kept from an earlier calculation, no usable minute bars now: {words}")
+
+
+def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=None, prev: Optional[dict] = None) -> tuple:
     """(futures price, futures time, mode, source price, source time) used for the basis."""
     s, st = snap.spot, snap.spot_time
     if override:
@@ -61,6 +81,9 @@ def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=No
         ob = observed_basis(cfg.source, at)
         if ob:
             return s * ob[0], st, ob[2], s, st
+        kept = _kept_ratio(cfg, snap, at, prev)
+        if kept:
+            return s * kept[0], st, kept[1], s, st
         c = _carry(cfg, s, st, at, " - measured basis unavailable")
         if c:
             return c
@@ -177,7 +200,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
 
     summary["etf"] = next((c.root for c in snap.contracts if c.group_strike is not None), None)
     mapped, map_note = None, ""
-    fprice, ftime, fmode, sprice, stime = _futures_ref(cfg, snap, futures_ref, provider)
+    fprice, ftime, fmode, sprice, stime = _futures_ref(cfg, snap, futures_ref, provider, prev)
     method = cfg.method
     try:
         ctx = MappingContext(cfg.market, cfg.source, method, fprice, ftime, sprice, stime,

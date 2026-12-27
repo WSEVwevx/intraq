@@ -36,11 +36,11 @@ class ReferenceFormula(unittest.TestCase):
         return node(src)
 
     def test_the_forward_line_adds_up_to_the_headline(self):
-        # 14 Dec 2026, 1:31 AM ET, ES: forward 7,104.29994792364 x factor 1.000574921 -> 7,108.38 (the headline)
-        s = {"ref_price": 7104.29994792364, "forward": {"reference_source": "SPXW 2026-12-14 parity forward"}}
+        # made up: forward 7,100.29994792364 x factor 1.000574921 -> 7,104.38 (the headline)
+        s = {"ref_price": 7100.29994792364, "forward": {"reference_source": "SPXW 2026-12-14 parity forward"}}
         got = self.sub(s, {"method": "ratio", "factor": 1.000574921, "source_ref": 7066.17})
-        self.assertEqual(got, "SPXW options' forward 7,104.30 × basis 1.00057, not the live futures price")
-        self.assertAlmostEqual(7104.29994792364 * 1.000574921, 7108.38, delta=0.005)
+        self.assertEqual(got, "SPXW options' forward 7,100.30 × basis 1.00057, not the live futures price")
+        self.assertAlmostEqual(7100.29994792364 * 1.000574921, 7104.38, delta=0.005)
 
     def test_a_carried_back_forward_says_so(self):
         s = {"ref_price": 7100.0, "forward": {"reference_source": "SPXW 2026-12-18 parity forward carried back 4.3 days (r 4.50%, q 0.00%)"}}

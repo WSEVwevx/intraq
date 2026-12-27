@@ -181,6 +181,31 @@ def main() -> int:
             fit.update(symbol=sym, asof=use[-1][0], close=use[-1][1])
         v = desk.vol_desk(sessions, bars, now, None, fit, fit.get("close") if fit else None,
                           hist.get("VIX", []), hist.get("SPX", []))
+        # which sessions count: the plan's move and the bars both cover them whole (the hours read out of the move by this file)
+        whole, short = [], 0
+        for s in sessions:
+            p = s["plan"]
+            if not (p.get("em") and p.get("ref")) or now.timestamp() < close_of(p["session"]):
+                continue
+            before = date.fromisoformat(p["session"]) - timedelta(days=1)
+            while not marketcal.is_trading_day(before):
+                before -= timedelta(days=1)
+            start, end = close_of(before.isoformat()), close_of(p["session"])
+            r = my_returns(bars, start, end)[1]
+            traded = sum(marketcal.session_state(datetime.fromtimestamp(t, NY)) in ("RTH", "ETH") for t in range(int(start), int(end), 300))
+            if len(r) < 0.8 * traded:
+                continue
+            hours = 365 * 24 * (p["em"] / p["ref"] / p["em_iv"]) ** 2 if p.get("em_iv") else 0
+            if p.get("em_def") == "close_v1" or hours >= 20:
+                whole.append((p["session"], p["em"] - p["ref"] * math.sqrt(sum(x * x for x in r))))
+            else:
+                short += 1
+        check(f"{m} sessions counted", len(whole), v["n"])
+        check(f"{m} plans left out", short, v["left_out"])
+        check(f"{m} the listed sessions are the last ten", 1, int([w["session"] for w in v["windows"]] == sorted(d for d, _ in whole)[-10:]))
+        if whole:
+            check(f"{m} mean implied - realized", sum(d for _, d in whole) / len(whole), v["mean_diff"])
+            check(f"{m} priced wider", sum(d > 0 for _, d in whole), v["implied_wider"])
         # windows
         for w in v["windows"]:
             p = next(s["plan"] for s in sessions if s["plan"]["session"] == w["session"])

@@ -45,15 +45,15 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 | ID | Check | 7 Dec 2026, first session |
 |---|---|---|
 | V1 | Tradier open interest = OCC's, same contracts, same as-of date (OCC's file from before 8 PM ET: it posts the next day's that evening) | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
-| V2 | every expiry the previous session listed that has not expired is still there, none over 10% smaller | rule of 21 Dec 2026: comparing totals failed whole chains after a big expiry; 12 saved session pairs, lowest ratio 1.000. Since 24 Dec 2026 for the SPY and QQQ chains too (16 saved session pairs, all whole): SPY's cut in half moved ES's zero gamma 11 points without a word |
+| V2 | every expiry the previous session listed that has not expired is still there, none over 10% smaller | rule of 21 Dec 2026: comparing totals failed whole chains after a big expiry; 12 saved session pairs, lowest ratio 1.000. Since 24 Dec 2026 for the SPY and QQQ chains too (16 saved session pairs, all whole): SPY's cut in half moved ES's zero gamma without a word |
 | V3 | near-the-money quote age by the server's clock ≤ 120 s | pass: median 1 s (NDX and SPX); the PC clock offset allows for the header's whole seconds (21 Dec) |
-| V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time (median +43 pts, +28.5 to +63.9; +0.16%), while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar (median +0.55). So the forward path uses F0 (PR 192) |
+| V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time, while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar. So the forward path uses F0 (PR 192) |
 | V17-V20 | every response kept byte for byte; uploaded nightly, downloaded back and rebuilt | pass (Data health, "Tradier archive"); an answer this PC could not save is counted in amber on the chain's own row |
 
 **What we learned the hard way.**
-- 6 Dec: off hours, Tradier's derived NDX kept moving (26,602.68 against the 26,895.39 close).
-- 14-21 Dec, 4 PM to about 6 PM ET: with no close posted, the derived NDX was up to 214 points off it (21 Dec: 27,684.06 against 27,897.92), and the NQ levels with it. Yahoo's close now fills that gap.
-- 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read 51.3% instead of 21.8% (PR 186).
+- 6 Dec: off hours, Tradier's derived NDX kept moving, far from Friday's close.
+- 14-21 Dec, 4 PM to about 6 PM ET: with no close posted, the derived NDX could be well off it, and the NQ levels with it. Yahoo's close now fills that gap.
+- 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read more than twice too high (PR 186).
 - Measured 7 Dec in the session: Tradier calls per minute median 44, the highest 82 over 2 minutes, never fewer than 109 of 120 left.
 
 **Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; no level uses it).** One `POST /v1/markets/events/session` call (a market-data

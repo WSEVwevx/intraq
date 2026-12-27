@@ -245,7 +245,7 @@ class TestBiasPage(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_next_call_level_is_beyond_the_price(self):
-        """26 Dec 2026: "Above C1 ... next call level 28,239 (C2), price is here" with the price above C2 already. Made-up prices."""
+        """26 Dec 2026: "Above C1 ... next call level (C2), price is here" with the price above C2 already. Made-up prices."""
         cut = lambda a, b: a + JS.split(a, 1)[1].split(b, 1)[0] + b
         r = lambda *xs: [{"price": p} for p in xs]
         M = {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150), "put": r(900, 860, 820), "abs": []}}}}

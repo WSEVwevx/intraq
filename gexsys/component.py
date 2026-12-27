@@ -376,7 +376,7 @@ class GexComponent:
             mapping = ((getattr(w, "result", None) or {}).get("mapped") or {}).get("mapping") or {}
             mode = mapping.get("futures_ref_mode") or ""
             if mode:
-                measured = mode.startswith("measured")
+                measured, kept = mode.startswith("measured"), mode.startswith("kept")
                 # worked = when the futures price behind it was read (a fresh process has no last_success: the row
                 # read "not checked yet" beside a measured time in its own detail, 27 Nov 2026)
                 rows.append({"name": f"{w.cfg.market} futures basis", "provider": "Yahoo Finance 1-minute bars (the levels' contract)",
@@ -384,6 +384,8 @@ class GexComponent:
                              "note": None if measured and "was not usable" not in mode
                              else "the contract's own bars were not usable: Yahoo's continuous series stood in, checked against "
                              "the contract's carry model" if measured
+                             else "Yahoo gave no usable minute bars: the last measured ratio stands, with the interest since; website levels may "
+                             "sit a few points off (the TradingView chart maps live and is unaffected)" if kept
                              else "fell back to the carry model: website levels may sit about 20-70 NQ / 6-18 ES points off "
                              "(the TradingView chart maps live and is unaffected)"})
         for m in dict.fromkeys(w.cfg.market for w in self.workers.values()):

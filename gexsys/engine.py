@@ -210,8 +210,8 @@ def _contract_gamma_at(c: OptionContract, s: float, t: float, iv: float, snap: C
 
 def _solve_iv(c: OptionContract, s: float, t: float, snap: ChainSnapshot) -> Optional[float]:
     """The IV of a two-sided quote's mid (bid above zero, as the Tradier provider's "two-sided"). A 0.00 bid is no
-    market: a far call quoted 0.00 / 4.00 has a 2.00 mid worth nothing, and its solve put 50-90% IVs into the smile
-    beside strikes where the vendor gave 25% (NQ 14 Dec 2026 9:30:40 AM ET: net GEX 1.09% off the recount)."""
+    market: a far call quoted 0.00 / 4.00 has a 2.00 mid worth nothing, and its solve put IVs far too high into the
+    smile beside strikes the vendor had right (NQ, 14 Dec 2026, just after the open: net GEX about 1% off the recount)."""
     mid = c.mid
     if mid is None or not (c.bid or 0) > 0:
         return None
@@ -283,7 +283,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         smiles.update((k, v) for k, v in (snap.etf_smiles or {}).items() if k[1] in basket_set)
         # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price). In
         # the cash session only: outside it both prices of the ratio are the last close's, and only the reference has
-        # moved since. Rebased then, SPY's 735 strike sat 29 SPX points low before the 22 Dec 2026 open
+        # moved since. Rebased then, every SPY strike sat well too low before the 22 Dec 2026 open
         basis = s / quoted if marketcal.session_state(asof) == "RTH" else 1.0
         snap = replace(snap, contracts=rebase_etf(snap.contracts, basis))
         fwd_info["etf_rebase"] = basis
@@ -489,10 +489,10 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     usable = {k: f for k, f in fits.items() if parity.close_enough(f)}
     today = asof.astimezone(marketcal.NY).date()
     # both prices come from an expiry that still trades. On a monthly expiry morning the AM-settled SPX is over since the
-    # evening before: 18 Dec 2026, 9:20 ET, its quotes were Thursday 5:00 PM's and said 7,183.3; SPXW and the future said 7,193
+    # evening before: 18 Dec 2026, 9:20 ET, its quotes were Thursday 5:00 PM's and said another price than SPXW and the future
     nearest = min((f for k, f in usable.items() if _trades(k, asof)), key=lambda f: f.t, default=None)
     # live quotes: the cash session, or Cboe's overnight hours for its roots (from 20:15 ET: until then ES showed the 17:00
-    # quotes as "now", up to 20 points off; 24 Dec 2026)
+    # quotes as "now", off the future; 24 Dec 2026)
     live = marketcal.session_state(asof) == "RTH" or bool(nearest and nearest.root in marketcal.GTH_ROOTS and marketcal.gth_quotes(asof))
     ref, ref_src = s, "quoted price (no parity forward fitted)"
     made, day = s, marketcal.globex_date(asof) if live else marketcal.last_close(asof).astimezone(marketcal.NY).date()

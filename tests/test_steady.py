@@ -31,7 +31,7 @@ def one(by, spot=27690.0, prev=None, at=AT, underlying="NDX"):
 
 class Hold(unittest.TestCase):
     def test_two_strikes_that_are_almost_tied_do_not_take_turns(self):
-        # 23 Dec 2026, NQ: the call wall went back and forth between 27,770 and 27,970 all session
+        # 23 Dec 2026, NQ: the call wall went back and forth between two strikes all session
         prev, seen = None, []
         for i in range(20):
             a, b = (1.10, 1.14) if i % 2 else (1.14, 1.10)

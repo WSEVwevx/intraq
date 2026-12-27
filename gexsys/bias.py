@@ -19,7 +19,7 @@ Factors (score > 0 leans up, < 0 leans down)
   0DTE max pain  late-day pull toward today's max pain when within one expected move      weight up to 0.5
 Bias: score >= +0.75 bullish, <= -0.75 bearish, else neutral. Confidence from |score|; a pivot day is
 always low confidence. In the session a new direction counts once it has lasted 15 minutes (lean, below): the score crosses
-those lines on a few points of price, and on 23 Dec 2026 NQ's direction changed 49 times, 40 of them undone in 10 minutes.
+those lines on a few points of price, and on 23 Dec 2026 NQ's direction changed dozens of times, most of them undone in 10 minutes.
 The 9:30 plan, the one that is graded, takes the score's own direction.
 
 Path: from "now" (or the 09:30 open before the session) to a base-case close target, eased per day type,
@@ -206,7 +206,7 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     rest = rest_of_day(L, c.date()) if live else None
     if rest:                                       # the base case never lies beyond what is priced for the time left
         target = min(max(target, ref - rest), ref + rest)
-    # one expected range on every page: around the price it read 7,453-7,541 here and 7,450-7,538 on the Cockpit (24 Dec 2026)
+    # one expected range on every page: around the price it stood a few points off the Cockpit's here (24 Dec 2026)
     close = em.get("anchor_fut") if em.get("daily_points_fut") else em.get("anchor")
     mid = close if close and not live and em.get("anchor_label") == "last close" else ref
     path, cone = [], []

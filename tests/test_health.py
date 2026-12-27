@@ -171,7 +171,8 @@ class TestBasisRow(unittest.TestCase):
         from gexsys.component import GexComponent
         g = GexComponent([])
         for mode, want in (("measured NQ=F / ^NDX basis (15-minute median to 11-17 16:00 ET)", "ok"),
-                           ("carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%) - measured basis unavailable", "partial")):
+                           ("carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%) - measured basis unavailable", "partial"),
+                           ("kept from an earlier calculation, no usable minute bars now: measured NQH27.CME / ^NDX basis (15-minute median to Dec 24, 1:00 PM ET)", "partial")):
             w = SimpleNamespace(cfg=SimpleNamespace(market="NQ", source="NDX"), label="OCC", last_success=time.time(), failures=0,
                                 last_error=None, health=lambda: {"status": "ok", "calc_status": "OK"}, published=None,
                                 result={"mapped": {"mapping": {"futures_ref_mode": mode}}})

@@ -130,11 +130,11 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(at(mon_eve).spot, 26000.0)                           # no close yet: never Friday's
 
     def test_until_tradier_posts_the_close_the_index_is_yahoos(self):
-        # 21 Dec 2026: Tradier's derived NDX read 27,684.06 at 5:01 PM ET, the close was 27,897.92, and the NQ levels
+        # 21 Dec 2026: Tradier's derived NDX was well off the close at 5:01 PM ET (made-up price here), and the NQ levels
         # and the evening brief's "since the close" were off by the difference
         bell = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)
         eve = bell + timedelta(hours=1, minutes=1)
-        q = {"price": 27684.06, "prev": 27700.0, "close": None, "time": None}
+        q = {"price": 27600.06, "prev": 27700.0, "close": None, "time": None}
         asked = []
         def ref(y, now=eve, q=q):
             return tradier.index_reference("NDX", q, now, lambda s: asked.append(s) or y)
@@ -146,16 +146,16 @@ class Snapshot(unittest.TestCase):
                   (27897.92, bell - timedelta(days=1)), (30000.0, bell),       # yesterday's; a bad print;
                   (27897.92, bell + timedelta(days=1))):                       # another day's
             spot, at, note = ref(y)
-            self.assertEqual((spot, at), (27684.06, None), y)
+            self.assertEqual((spot, at), (27600.06, None), y)
             self.assertIn("not posted yet", note)
         self.assertEqual(ref((27897.92, eve + timedelta(minutes=15)))[0], 27897.92)     # the Quant tab reads a 5:01 pass at 5:20
         def cut(sym):
             raise http.client.IncompleteRead(b"{")
-        self.assertEqual(tradier.index_reference("NDX", q, eve, cut)[:2], (27684.06, None))  # a cut-off reply: no answer
-        self.assertEqual(tradier.index_reference("NDX", q, eve)[0], 27684.06)  # a replay has no Yahoo
+        self.assertEqual(tradier.index_reference("NDX", q, eve, cut)[:2], (27600.06, None))  # a cut-off reply: no answer
+        self.assertEqual(tradier.index_reference("NDX", q, eve)[0], 27600.06)  # a replay has no Yahoo
         asked.clear()
         self.assertEqual(ref((1.0, bell), q=dict(q, close=27897.9163))[0], 27897.9163)      # posted: Tradier's own
-        self.assertEqual(ref((1.0, bell), now=bell - timedelta(hours=1))[0], 27684.06)      # in the session: live
+        self.assertEqual(ref((1.0, bell), now=bell - timedelta(hours=1))[0], 27600.06)      # in the session: live
         self.assertEqual(ref((1.0, bell), now=bell + timedelta(hours=10))[0], 27700.0)      # after midnight: the close before
         self.assertEqual(asked, [])
 
@@ -224,7 +224,7 @@ class Snapshot(unittest.TestCase):
 
     def test_a_quote_restamped_overnight_counts_only_where_the_root_trades_then(self):
         # Mon 7 Dec 2026 08:00 UTC: Tradier restamped Friday's NDXP quotes (unchanged) to 03:00 ET; solved there, the
-        # NQ daily IV read 51.3% instead of 21.8%. NDX/NDXP/QQQ/SPY trade until the close + 15 min; SPX/SPXW also in GTH.
+        # NQ daily IV more than doubled. NDX/NDXP/QQQ/SPY trade until the close + 15 min; SPX/SPXW also in GTH.
         fri_close = datetime(2026, 12, 4, 21, 0, tzinfo=timezone.utc)
         mon_3am = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
         now = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)

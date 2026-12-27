@@ -22,7 +22,7 @@ Contents
 10. [What changed](#10-snapshot-changes), and [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026)
 11. [Index prices turned into futures prices](#11-mapping-to-futures): [the basis](#the-contract-and-its-basis-gexsysbasispy-roll-week-fix-of-20-dec-2026), [the live price](#the-live-futures-price-gexprolive_pricepy-24-dec-2026-this-pc-only)
 12. [How the levels are judged](#12-calibration-and-evaluation): [the Alpha Ledger](#the-alpha-ledger-one-plan-per-session-trackrecordjoinedpy-21-dec-2026), [walls](#walls-held-with-a-small-slip-trackrecordwall_slippy-studieswall_slipv1json-23-dec-2026), [the Edge tests](#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy)
-13. [The Quant tab](#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv15json)
+13. [The Quant tab](#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv16json)
 14. [The News backdrop](#14-the-news-backdrop-feedsmacropy-21-dec-2026), [reach odds](#reach-odds-in-the-ny-am-brief-trackrecordreachpy-v2-21-dec-2026), [the briefs](#in-the-session-briefs-briefingsbackdroppy)
 
 ## 1. Notation
@@ -173,13 +173,13 @@ With the forward path on (`EngineConfig.forward_math`) the reference price is th
 forward F0, not the quoted index price the ratio was taken against. The converted ETF options are moved onto
 F0 (`rebase_etf`): r becomes r·F0/S_quoted, so K and OI scale by F0/S_quoted and its inverse and each ETF option keeps
 its own moneyness K/S and, by the identity above, its dollar gamma. Without this, a quoted index off the forward
-shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read 0.16% (about 43 points)
-above both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ strike about 40 NDX points high.
+shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read above
+both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ strike too high.
 
 Outside the cash session r stays index close / ETF close (factor 1). Both prices of the ratio are then the last
 close's, while SPXW trades and F0 moves: rebased, r became F0 / SPY's close, so every SPY strike followed the overnight
-move instead of standing still. Before the 22 Dec 2026 open the engine used 10.005 where the index was worth 10.047 SPY at
-the close before and 10.044 through the session: SPY strikes sat about 28 SPX points low, in the 9:30 plan too. Fixed
+move instead of standing still. Before the 22 Dec 2026 open the engine's ratio was well below the one of
+the close before and of the session: SPY strikes sat too low, in the 9:30 plan too. Fixed
 23 Dec 2026 (#341); ES plans and levels frozen outside the session before it keep the old conversion.
 
 ### 4a-2. Overnight: the close's options at the futures' price (`basis.futures_implied`, since 8 Dec 2026)
@@ -213,7 +213,7 @@ The levels stay held at the close in these cases:
 
 SPXW trades overnight (Cboe GTH, from 8:15 PM ET), so ES keeps its own live parity forward then and in the curb after the
 close (to 5 PM ET). From the futures' reopen at 6 PM until 8:15 PM ET its quotes are still the 5 PM ones: since 24 Dec 2026 ES
-takes this path too in those two hours (before, the evening's levels stood up to 20 points off the future). The reference
+takes this path too in those two hours (before, the evening's levels stood off the future). The reference
 text names the futures price and its time; the heatmap marks these stretches "options closed: the close's chain at
 the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma with its own Black-76.
 
@@ -385,8 +385,8 @@ as often. v2 rows are kept as they were.
 **bands-v2 (20 Dec 2026), after an independent check of the bands-v1 rows (11 Dec 2026).** OCC files are dated by the session they
 report and paired only across consecutive sessions (v1 paired capture-day folders: two of 14 pairs were weekend
 copies of one file, factor 1 everywhere); the ETF-ratio range comes from the saved snapshots (v1 kept it in memory:
-lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held them: 80% of NQ's nearest-expiry gamma
-on 18 Dec, 27% of ES's); each row says its roll week, when its inputs were all in and the numpy that drew it. The rows of a
+lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held them, at times most of NQ's nearest-expiry
+gamma); each row says its roll week, when its inputs were all in and the numpy that drew it. The rows of a
 version are never changed and belong to that version's study: `studies/band_width/v1.json`, `v2.json`, `v3.json`.
 
 **A level outside its own band.** The draws also move open interest near the price by what past sessions did, and it mostly
@@ -615,7 +615,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 
 **A wall is held until another strike is clearly bigger** (`gexsys/steady.py`, `studies/wall_hold/v2.json`, sessions from
 24 Dec 2026; the call wall, put wall and absolute gamma strike, NDX and SPX). Two strikes with almost the same gamma traded
-places on nothing: on 23 Dec 2026 the NQ call wall changed 53 times between strikes 200 points apart. The level of the last
+places on nothing: on 23 Dec 2026 the NQ call wall went back and forth between two strikes dozens of times. The level of the last
 saved calculation of the same source now stays, unless:
 - price has crossed it (the two walls only: the absolute gamma strike has no side), or that calculation is more than 2
   hours old: the largest strike is taken;
@@ -643,9 +643,9 @@ says nothing about whether price reacts at a wall.
 | Volume walls | The strike with the most call **volume** from S up to 5% above it, and the one with the most put volume from S down to 5% below it, over the basket. Today's volume, live from Tradier (expirations more than 7 days out up to 5 minutes old), so it moves intraday; outside RTH it is the last session's. None on the OCC chains, which have no volume. |
 | OI walls | The same with raw open interest. |
 | Max pain (per expiration) | argmin over that expiration's strikes K* of Σ calls OI·max(0, K*−K) + Σ puts OI·max(0, K−K*). Per expiration date: index and ETF options, AM and PM settled, together. A tie takes the lower strike. A popular statistic, not a price target. |
-| Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). At the money: the strike nearest the price the options are quoted at, which is the reference price (section 4a), and with the market closed the last close, except for SPX options while they trade at night: their live forward (until 26 Dec 2026 the last close for them too: 24 Dec, 8:00 AM ET, 26.5 points where the quotes said 24.6). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: one full session of forward variance, (w(e₂) − w(e₁)) ÷ n, with e₁ < e₂ the first two session closes that have an expiration with an IV (normally today's and the next session's, n = 1) and n the sessions after e₁ through e₂ (until 13 Dec 2026, with no next-session expiration or no IV for today's, the variance from now was divided by the sessions left, which counted today's remaining hours as a whole session). Only one expiration, a second one with no more variance than the first, or nothing settling at the next close: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
-| Session's expected move, as shown and saved with the plan (`gexsys/session_move.py`, from 24 Dec 2026) | One number per session, NQ and ES alike: the move from the previous cash close to this session's close. It is the median of the daily expected moves (row above, market open: forward variance from that close to the next) saved in the last 15 minutes before the previous close; none there, the last one after 9:45 AM ET; none at all, the row above as it is, marked `daily_def: now`. Only calculations whose number is that session's count: OCC + LSE, as long as it leaves today's options out, gives the one after it (23 Dec 2026: 416 points for the holiday weekend, 197 for the half day). A plan taken from the sealed 9:20 AM cloud capture gets this PC's held move. Held until this session's close, centred on the previous close. A median because NQ's quotes widen around the close (21 Dec 2026: 264 points at 3:59:54 PM ET, 290 at 4:00:14). Before this, ES counted from the present minute overnight and both showed the *next* session's move in the session: 23 Dec, NQ read 186 at 2:15 PM ET with 313 priced for the day. Weekly and monthly: the day's variance inside them is replaced by the held one, so a week that ends with this session is this session's move (until 26 Dec 2026 only while the market was open: outside it ES's week lost the hours that ran off, ±66.8 index points at the close of 22 Dec and ±59.8 at 9:20 AM ET, and jumped back at the open). ATM IV: the index's own options, an ETF's only without them. Recount, the week and the month too: `tools/verify_em.py`. |
-| Each coming session's own move (`gexsys/extras.py` `priced_days`, from 25 Dec 2026, Tradier's chain only) | S·√(w(B) − w(A)) for two sessions in a row, A then B: the move from A's cash close to B's, 1σ. w is the total variance the index's own straddles hold at the money, from two-sided quotes alone (any open interest, no index price, no clock). Forward: the median of K + (call − put) ÷ DF over the 15 strikes where the call and the put cost most nearly the same, DF at the assumed rate. Each of the 9 strikes nearest it gives the σ√T of its straddle's mid (Black-76); the lowest two and the highest two are dropped, the rest averaged, squared (of 9 ways tried on 6 saved days, among the least noisy: read again 2 minutes later a day's price moves under 1.5% in 9 of 10 cases, at most 7%; one or two bad quotes cannot move it). S: the reference price (section 4a) in the session, the index's last close outside it. Not the IV of the row above: that takes the strike nearest the index with open interest on both sides, which on NDX's newest expiries can lie 1 to 4% away (7 Dec 2026). Today's own expiry, taken off in the session, needs one such strike, the others five. The session of the expected move itself shows that very number. At most 8 sessions, ending at the first without an expiration; no number where w(B) is not above w(A), or where the two days' quotes are more than 30 minutes apart. After the close it is held like the session's move: by date, the median of the calculations of the last 15 minutes. A session after a weekend or holiday carries the closed days too. What options charge, not a forecast. Shown on News. Recount: `tools/verify_em.py` (tolerance 0.5%). |
+| Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). At the money: the strike nearest the price the options are quoted at, which is the reference price (section 4a), and with the market closed the last close, except for SPX options while they trade at night: their live forward (until 26 Dec 2026 the last close for them too, which read their move too large). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: one full session of forward variance, (w(e₂) − w(e₁)) ÷ n, with e₁ < e₂ the first two session closes that have an expiration with an IV (normally today's and the next session's, n = 1) and n the sessions after e₁ through e₂ (until 13 Dec 2026, with no next-session expiration or no IV for today's, the variance from now was divided by the sessions left, which counted today's remaining hours as a whole session). Only one expiration, a second one with no more variance than the first, or nothing settling at the next close: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
+| Session's expected move, as shown and saved with the plan (`gexsys/session_move.py`, from 24 Dec 2026) | One number per session, NQ and ES alike: the move from the previous cash close to this session's close. It is the median of the daily expected moves (row above, market open: forward variance from that close to the next) saved in the last 15 minutes before the previous close; none there, the last one after 9:45 AM ET; none at all, the row above as it is, marked `daily_def: now`. Only calculations whose number is that session's count: OCC + LSE, as long as it leaves today's options out, gives the one after it (23 Dec 2026: the holiday weekend's for the half day). A plan taken from the sealed 9:20 AM cloud capture gets this PC's held move. Held until this session's close, centred on the previous close. A median because NQ's quotes widen around the close. Before this, ES counted from the present minute overnight and both showed the *next* session's move in the session (23 Dec 2026). Weekly and monthly: the day's variance inside them is replaced by the held one, so a week that ends with this session is this session's move (until 26 Dec 2026 only while the market was open: outside it ES's week lost the hours that ran off and jumped back at the open). ATM IV: the index's own options, an ETF's only without them. Recount, the week and the month too: `tools/verify_em.py`. |
+| Each coming session's own move (`gexsys/extras.py` `priced_days`, from 25 Dec 2026, Tradier's chain only) | S·√(w(B) − w(A)) for two sessions in a row, A then B: the move from A's cash close to B's, 1σ. w is the total variance the index's own straddles hold at the money, from two-sided quotes alone (any open interest, no index price, no clock). Forward: the median of K + (call − put) ÷ DF over the 15 strikes where the call and the put cost most nearly the same, DF at the assumed rate. Each of the 9 strikes nearest it gives the σ√T of its straddle's mid (Black-76); the lowest two and the highest two are dropped, the rest averaged, squared (of 9 ways tried on 6 saved days, among the least noisy: read again 2 minutes later a day's price moves under 1.5% in 9 of 10 cases, at most 7%; one or two bad quotes cannot move it). S: the reference price (section 4a) in the session, the index's last close outside it. Not the IV of the row above: that takes the strike nearest the index with open interest on both sides, which on NDX's newest expiries can lie a few percent away (7 Dec 2026). Today's own expiry, taken off in the session, needs one such strike, the others five. The session of the expected move itself shows that very number. At most 8 sessions, ending at the first without an expiration; no number where w(B) is not above w(A), or where the two days' quotes are more than 30 minutes apart. After the close it is held like the session's move: by date, the median of the calculations of the last 15 minutes. A session after a weekend or holiday carries the closed days too. What options charge, not a forecast. Shown on News. Recount: `tools/verify_em.py` (tolerance 0.5%). |
 | Weekly expected move | anchor ± S·√V, V = w(this week's last expiration), never less than the daily V; during RTH today's full-session variance + w(week) − w(today). |
 | Monthly expected move | As the weekly, through the next third Friday (the trading day before it when that is a holiday). |
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
@@ -733,8 +733,8 @@ reason is shown.
   low.
 - In the cash session a new direction counts once it has lasted 15 minutes (`bias.lean`, the walls' SETTLE; 24 Dec 2026). The
   score is live and the page says what it points to meanwhile, with low confidence. Before this, NQ's direction (this PC's
-  own calculations) changed 109 times in the five sessions of 18 to 24 Dec (to 11:54 AM ET), 49 of them on 23 Dec, most of
-  them undone within minutes; with it 4 times (ES 55, now 6). A last calculation over 2 hours old holds nothing. The state
+  own calculations) changed many times a session from 18 to 24 Dec, most of them undone within minutes; with it, about
+  once a session in both markets. A last calculation over 2 hours old holds nothing. The state
   is saved with each calculation (`lean`), so a restart keeps it. The plan taken before the open is the score's own
   direction, as always: no graded call changes.
 
@@ -797,8 +797,8 @@ dealers own every call (C) and are short every put (P). A side is named only whe
 guess with nothing left in it (no ETF options, or only same-day ones) has no vote.
 The first two are one number, strength = 1 − min(C, P) / max(C, P): how much less the bigger side would have to count for
 the sign to turn. A side needs 25% to be named and, once named, stays down to 15% (the previous reading at most 2 hours
-old), although one of the first two guesses then already says the other side: with one line the label changed 12 to 13
-times in the session of 21 Dec 2026. In \|net\| / gross, 25% is 14.3% and 15% is 8.1%, so these lines decide, not the 5%
+old), although one of the first two guesses then already says the other side: with one line the label went back and forth
+through the session of 21 Dec 2026. In \|net\| / gross, 25% is 14.3% and 15% is 8.1%, so these lines decide, not the 5%
 above. Otherwise the regime is `INDETERMINATE` and the reason is shown. Over 63 rebuilt readings of nine sessions the old
 rule named a side in 57; in 13 of those the five guesses split. The engine's own side stays beside it
 (`regime_vote.engine`; `regime_standard` in the plans), so the two can be compared later. Recount:
@@ -855,12 +855,12 @@ the whole change exactly:
   of the price part across the open).
 - For zero gamma and the 0DTE flip the price part is near zero by construction: the crossing comes from a profile over a
   range of prices, which the reference price only re-centres.
-- Tradier's open interest is fixed for the session (17 Dec 2026: 0 of 5,278 NDX contracts changed between 2:47 and
+- Tradier's open interest is fixed for the session (17 Dec 2026: no NDX contract changed between 2:47 and
   3:59 PM ET), so during the session the open-interest part is zero; the page then says "open interest unchanged".
 - First run, 18 Dec 2026 replayed from the saved Tradier responses (11 pairs of passes about 10 minutes apart each):
   NDX 64 level changes, 63 split (parts adding up within 7e-15 of the whole) and one "split unavailable": a P2 at
-  28,334.84, a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
-  split (within 2e-14). The call wall moving between 27,920 and 27,925 came from the ETF conversion: QQQ options grouped onto the
+  a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
+  split (within 2e-14). The call wall moving one step and back came from the ETF conversion: QQQ options grouped onto the
   other strike as the ratio moved.
 - **Ratio steps** (`gexsys/session.py` `ratio_step`, 23 Dec 2026): an ETF strike in index terms is its own strike × ratio,
   grouped at the nearest index strike, so a ratio that moves a hair can put the same contracts at the next strike. When a
@@ -924,6 +924,12 @@ ES, 7 of 10, that is not proven. No 4-day gap and no bank holiday fell in these 
 
 When Yahoo does not answer, the bars of its last answer stand, with their own times, and the checks below decide whether
 they are recent enough. (On 21 Dec 2026 one time-out put a whole ES pass on the carry model, 19 points low.)
+
+When nothing can be measured at all (a start while Yahoo is down), the ratio of the last saved calculation stands, if it was
+measured on the same contract's own bars at most 5 days before, moved by the same interest (`pipeline._kept_ratio`, 27 Dec
+2026). Data health says so in amber. Only without one does the carry model stand in. Over four sessions to
+24 Dec 2026 (134 readings of each market) the ratio kept from the session before missed the one measured later by 5 NQ / 1 ES
+points in the median and 13 / 3 at most, the carry model by 71 / 19 in the median.
 
 It is accepted when:
 - its newest minute is no more than an hour before the last close;
@@ -1137,7 +1143,7 @@ roll-week sessions are counted on the card.
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v15.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v16.json`)
 
 "Session move" is measured against the one expected move the Cockpit shows (`gexsys/session_move.py`), from the Tradier plan of
 the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds read the Alpha Ledger's plans
@@ -1155,8 +1161,9 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   as-of time (mostly 7 to 9 AM ET) and left the night out, so it read too small. The bars are the levels' contract's own,
   as the newest fetch has them, never Yahoo's continuous series (it changes contract inside a session). The engine's IVs are annualized on calendar time, so
   annualized vols on a 252-session clock would differ by up to sqrt(8760 / 5796) = 1.23x, so both sides must cover the
-  same hours. They do, except for ES's Tradier plans before 28 Dec 2026: most of those price only 9:20 AM ET to the close,
-  while the realized side starts at the previous close, so their difference reads too low. Parkinson inside the same bars
+  same hours. Since v16 (27 Dec 2026) a plan counts only when they do: the held move does, any other from 20 hours on
+  (`(em / (ref em_iv))^2` years; the shortest session, close to close, has 21). Most of ES's Tradier plans to 24 Dec 2026 priced
+  only about 9:20 AM ET to the close: they are left out, and the card says how many. Parkinson inside the same bars
   (not the jumps between them): `sum (ln H/L)^2 / (4 ln 2)`.
 * **Dealer gamma P&L (a model).** The engine's net exposure is `G = sum s * OI * M * Gamma * S^2 * 0.01`, so
   `1/2 Gamma S^2 = 50 G` and the P&L over the window is `50 G ((realized/ref)^2 - (em/ref)^2)`. It assumes one vol for

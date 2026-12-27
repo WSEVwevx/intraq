@@ -10,6 +10,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 27 Dec 2026
 
 #### Added
+- A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest
+  since, no longer the model that sits about 70 NQ points low. Over four sessions such a kept ratio was 5 NQ and 1 ES points off (median). Data health
+  says when it is in use. (#424)
 - Settings, Look: a fifth look, Rose, made in the developer dashboard. Navy and lilac, blue-violet for calls, pink for puts, Trebuchet numbers, small
   letters set close together. It has a light side too, and the help and the lessons say pink there where the other looks say orange. (#422)
 - Developer dashboard, Answers: every address of the app with its time, its size and the file that answers it. Pick one and its answer opens as a tree;
@@ -39,6 +42,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   still ends with its chart, and a low window keeps the closer room it had there. (#422)
 
 #### Fixed
+- INTRAQ's name at the top left is one word again: there was a gap before the Q. (#424)
+- Quant, Vol desk: a session counts only when the plan's expected move covers all of it, from close to close. Most of ES's plans to 24 Dec had priced only
+  the hours left at 9:20 AM ET and looked too small beside a whole session. They are left out, and the card says how many. (definition v16, #424)
 - Every page was looked through on a day without a session, and what was wrong or badly put is right again. The Cockpit looks for the next level among all
   of them, C3 to C7 and P3 to P7 too: it said "none" with three in between. Its timeline names its session and no longer says 0 of what nobody counted.
   The Live table names the biggest strike, not the middle of its row. A quote from before the market shut says there is no change to show, not 0.00%. Day
@@ -115,7 +121,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   minutes instead of an hour. (#418)
 - INTRAQ no longer closes itself in the first seconds after the developer dashboard is opened. The dashboard now says at once that it is there, not
   only after 15 seconds. (#418)
-- Expected high and low this week: on ES the range shrank through the night while its centre stood still (±67 to ±60 points in the night to 23 Dec) and
+- Expected high and low this week: on ES the range shrank through the night while its centre stood still and
   jumped back at the open. It now holds, like the session's own range, and a week that ends with this session shows the same number for both. At night,
   when S&P options trade, their price at the money is read at the price now, no longer at the close. A second count by separate code covers the week
   and the month too. (#416)
@@ -214,33 +220,33 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   found" from 11 days. (#404)
 - GitHub's tests run with numpy too, as this PC does: 36 of the level bands' and the profile's 45 tests only skipped there. (#404)
 - NQ's levels between 7:30 and 9:30 AM ET, and the plan made from them, read this morning's QQQ options at this morning's QQQ price. Tradier's own QQQ price
-  is still the evening's then, so the options' volatility came out wrong or not at all: on 24 Dec the 9:20 AM ET put wall was 27,360 where it is 27,770 (27,760
-  after the open), and the 0DTE flip 27,750 instead of 27,696 (27,703 after the open). ES uses SPY the same way and gains the same. (#403)
+  is still the evening's then, so the options' volatility came out wrong or not at all: on 24 Dec the 9:20 AM ET put wall and 0DTE flip
+  were not the ones the same options gave right after the open. ES uses SPY the same way and gains the same. (#403)
 - ES between 6:00 and 8:15 PM ET follows the future. SPX options are not quoted anew until 8:15, and until now the 5:00 PM quotes were shown as the price now,
-  up to 20 points off. On a monthly expiry morning ES's price no longer comes from the SPX options that stopped trading the evening before (10 points low on
+  well off. On a monthly expiry morning ES's price no longer comes from the SPX options that stopped trading the evening before (too low on
   18 Dec, 9:20 AM ET). (#403)
 - Alpha Ledger: from Monday 28 Dec a session's levels are read on the future at the ratio frozen with its 9:30 plan, the one the Cockpit and the paste use. The
   grading took a later ratio, up to a few NQ points off. Days already graded and the registered studies stay as they are. (#403)
 - Alpha Ledger: from 28 Dec the expected range is graded around the last cash close, where the Cockpit, the paste and Quant draw it, no longer around the
-  9:20 AM ET price. On 24 Dec NQ's high passed the range shown (28,055) and the record said the day stayed inside. (#403)
-- A morning this PC is off counts in the three registered studies again. The cloud's grade of such a day has another expected move (190 NQ points for 246), and
+  9:20 AM ET price. On 24 Dec NQ's high passed the range shown and the record said the day stayed inside. (#403)
+- A morning this PC is off counts in the three registered studies again. The cloud's grade of such a day has another expected move, and
   once filed here the day was left out for good. This PC now makes the plan itself from the same sealed 9:20 AM capture. (#403)
 - Quant: the Level odds from a plan use the part of its move that is still ahead. The expected move now runs from close to close, and with all of it a level one
   move away read 32% where 2,006 sessions since 2019 touched it 18 to 20% of the time. Levels through the day had the same error (model 41%, touched 26%). (#403)
 - The hosted copy is built hourly, not every 3 minutes, while the market is shut on a holiday or after an early close. Its timer went by weekday and hour, so
   it rebuilt all afternoon on 24 Dec and would have all Christmas Day, some 45 requests to Yahoo each time. (#403)
-- Data health says when a QQQ or SPY answer from Tradier arrives cut short (by replay, half of SPY's chain moved ES's zero gamma 11 points without a word), and
+- Data health says when a QQQ or SPY answer from Tradier arrives cut short (by replay, half of SPY's chain moved ES's zero gamma without a word), and
   when an answer could not be saved on this PC. (#403)
 - The nightly trade record keeps the day's most traded contracts. Tradier refuses an answer of more than about 88,000 trades, so every night the app gave
-  up on exactly those (4 contracts and 17% of the volume on 24 Dec, 26% on 21 Dec) while Data health said all was well. They are now fetched in parts, and
+  up on exactly those (a handful of contracts with a good part of the day's volume) while Data health said all was well. They are now fetched in parts, and
   lost trades show in Data health with their share of the day's volume. 18 to 23 Dec cannot be repaired: Tradier drops a contract the day after it expires. (#402)
 - Quant: the Level odds and the Vol desk read the Alpha Ledger's plan of the session, the levels every other page shows, not the
-  OCC + LSE comparison's (24 Dec, ES: a call wall of 7,400 there, 7,450 to 7,500 on the Cockpit and in the plan). The odds'
+  OCC + LSE comparison's (24 Dec, ES: another call wall there than on the Cockpit and in the plan). The odds'
   own record goes from 15 to 32 sessions. No formula changed; the Edge lab's bias test keeps the record it was registered on. (#389)
 - The session's one expected move works on every day, not only the first. A calculation that shows the held move no longer said how its own was made, so the
   next session found none: Monday 28 Dec's levels and plan would have had the moving number again. (#389)
-- The plan graded for the day has the Cockpit's expected move also when it comes from the sealed 9:20 AM cloud capture (24 Dec: ES ±24 in the plan, ±38 on the
-  Cockpit). And the OCC + LSE comparison no longer takes a later session's move for this one's (24 Dec: ±416 on NQ, Tradier ±197). (#389)
+- The plan graded for the day has the Cockpit's expected move also when it comes from the sealed 9:20 AM cloud capture (on 24 Dec ES had one in the plan, another on the
+  Cockpit). And the OCC + LSE comparison no longer takes a later session's move for this one's (24 Dec, NQ: the holiday weekend's). (#389)
 - The OCC + LSE calculation kept beside Tradier's for comparison runs 2.5 minutes after the open. On its 30-minute overnight pace it slept until 9:54 AM ET
   on 24 Dec, so its record had no 9:45 levels. (#389)
 - Alerts: INTRAQ behind another window checked the price once a minute, and with one up to two minutes old, because browsers slow a hidden page's
@@ -252,7 +258,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The morning and evening briefs wait up to five minutes for the calculation of their own time. On 23 Dec the 9:00 AM ET brief had the levels of
   8:31, from before the 8:30 news was traded: the new calculation was still running. (#387)
 - The 6:30 AM ET levels and paste: the new day's open interest arrives at Tradier just then, one expiry after another, and the calculation of
-  6:30:01 took part of it (24 Dec: NQ zero gamma 27,456, complete a minute later 27,496 in index points). A complete calculation now follows
+  6:30:01 took part of it (24 Dec: NQ's zero gamma was another one a minute later, when all was in). A complete calculation now follows
   within a minute and replaces the paste; before, the mix would have stood until 7:00. (#386)
 - Charts: a dropped connection to Yahoo is asked again before the continuous futures series stands in, which can be the other contract in a roll
   week (5 times from 19 to 24 Dec). (#385)
@@ -270,7 +276,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   later expiries are asked for a few at a time: all at once they made every fifth calculation 30 to 50 seconds late. The opening
   calculation still waits 40 seconds, for NDX options to open. (#375)
 - ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (about 1 ES calculation in 20) or, on NQ, in the
-  last half hour, the price came from the next expiry and could be 3 ES or 11 NQ points off. (#373)
+  last half hour, the price came from the next expiry and could be some points off. (#373)
 - One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)
 - Cockpit chart: your zoom and position stay when the page refreshes. They were lost about once a minute. Zooming into the morning no
   longer jumps back to now. A double click returns to the whole session. The same on the Heatmap. (#377)
@@ -294,24 +300,24 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for a minute. (#390)
 - One plan for the open on every page: the Cockpit's "frozen at the open" levels, first touches, alerts and the paste's open levels now
   come from the last calculation before 9:30 AM ET, the plan the Alpha Ledger grades and Quant's odds use. They came from the first
-  one after the open: on 24 Dec NQ's put wall was 400 index points from the graded plan's. The PC also fetches the 9:20 AM ET
+  one after the open: on 24 Dec NQ's put wall was far from the graded plan's. The PC also fetches the 9:20 AM ET
   capture before the bell, so the plan is settled when the session starts. (#391)
 - Quant: the plan's levels and the session's move are in futures prices, as everywhere else, with where each level is now beside
-  it. It printed index prices (CW 7,500) under a header in futures prices (CW 7,493). The largest-gamma strike of every
+  it. It printed index prices under a header in futures prices. The largest-gamma strike of every
   expiry is AG on every page; Quant and the saved pastes called it Ab1, the first expiry's name on the Cockpit. (#391)
 - Bias: before the open its expected range is the Cockpit's, either side of the last close; it was centred on the price (24 Dec,
-  ES: 7,453-7,541 against 7,450-7,538). In the session it says "now to the close". (#392)
+  ES: a few points apart). In the session it says "now to the close". (#392)
 - Alpha Ledger: its first answer after a start took 35 s, because three records looked for the morning calculation of 8 past days
   again. Days on file are skipped, and the search reads the newest file first: the same plans, 87 s of work now 17. (#392)
 - The check that every page agrees compares the Bias replay at the session's close, where it ends. (#392)
 - One price per market everywhere: the bar on top showed the price of the last calculation when there was no live one (24 Dec,
-  1:19 PM ET, ES 7,496.97, with the Cockpit and the tape at 7,489). It now takes the Cockpit's: the newest on hand. (#393)
+  1:19 PM ET, ES: another than the Cockpit and the tape). It now takes the Cockpit's: the newest on hand. (#393)
 - Levels come out sooner: each market asks Tradier for three expiries at a time instead of one after another (14 to 18 of the 22 s
   between a price and its levels were that wait). The rows, their order and their times are the same, and the quotes of one
   calculation lie closer together. At most 115 calls in any minute; the key allows 120. (#393)
 - Heatmap: at the start of a calculation the backup estimate stood in for up to a minute, with its own walls. It waits 3 minutes. (#393)
 - Level history (Levels page): today's row uses the futures ratio frozen at the open, as the Cockpit and Quant do. The same put wall
-  read 7,463 there and 7,464 on Quant. (#393)
+  read a point apart there and on Quant. (#393)
 - Checks: the Alpha Ledger's recount still called the every-expiry strike by its old name and reported 72 differences with every price
   equal; the live price's recount took a trade from after the calculation's moment; a result on Data health is the check's own
   last word, not a warning printed after it. (#394)
@@ -353,10 +359,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 #### Changed
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
-  crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed 53
-  times, 200 points apart. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
+  crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed dozens
+  of times. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
   sessions are never rewritten. (`studies/wall_hold/v2.json`, #360)
-- Indicator: an alert names the one level and what happened: "crossed above the call wall 28,266 (price 28,270)". It said
+- Indicator: an alert names the one level and what happened: "crossed above the call wall 28,000 (price 28,004)". It said
   "crossed a GEX wall" and listed both. Paste the script again to get it. (#357)
 - Cockpit: the gauges are one slim strip under the chart, so the chart is about a quarter wider at 1920 px. The ladder's
   prices are larger and its calls and puts keep their colours. Level history: the wall prices line up. Quant: the large
@@ -440,11 +446,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   time now and reads "failing" until the next try, 10 minutes later. (#352)
 - Bias: in the session the base case can no longer lie beyond the range today's options price for the time left. (#352)
 - Bias: in the session "Expected range by the close" and the cone are now what today's own options price for the time left.
-  They were a clock share of the next session's move: on 23 Dec at 1:41 PM ET NDX read ±113 where the 0DTE options priced
-  ±73 (straddle 58.50), SPX ±21 against ±14. The graded 9:30 AM plan is untouched, and the record beside the range now
+  They were a clock share of the next session's move: on the afternoon of 23 Dec far more than the 0DTE options
+  priced. The graded 9:30 AM plan is untouched, and the record beside the range now
   says it is that plan's. (#350)
-- Quant, Level odds (definition v11): the live chances use the same move. At 1:44 PM ET NQ's 27,975 read 21% to be touched
-  by the close; today's options gave 1%. The odds at the plan and the record are unchanged; "Levels through the day" still
+- Quant, Level odds (definition v11): the live chances use the same move. In the afternoon of 23 Dec a far NQ level read a fair
+  chance to be touched by the close; today's options gave next to none. The odds at the plan and the record are unchanged; "Levels through the day" still
   tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
 - Library and Glossary: they said stacked levels and overlapping bands are "stronger" (nothing shows it), that futures options
   feed the levels (they do not), that skew is why put walls are heavy (open interest is), and gave the wrong zone colours.
@@ -453,11 +459,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   the data was free-only, pastes came hourly, VXN began in 2009 and no trades were streamed, and left out four pages. (#352)
 - Live table, light theme: the largest net-gamma number and the level chips read below 4.5:1 on tinted rows. (#351)
 - Expected move: in the session the tile says which session it is priced from ("priced from Thu's half session"). The
-  engine takes one full session between today's and the next session's expirations, so on 23 Dec "today ±194" came from
-  Christmas Eve's half day, while the 9:30 AM plan had ±315. The calculation is unchanged. (#349)
+  engine takes one full session between today's and the next session's expirations, so on 23 Dec "today" came from
+  Christmas Eve's half day, far under the 9:30 AM plan's. The calculation is unchanged. (#349)
 - Bias: the big-trader card no longer says "Tuesday's positions" beside a Wednesday date. (#349)
 - Levels near price and the Cockpit's ladder mark a C or P level as "thin" when it holds under 5% of the first expiry's
-  strongest one. On 23 Dec at 1:44 PM ET NQ's P1 held 0.5% of C1's gamma and jumped hundreds of points between readings,
+  strongest one. On the afternoon of 23 Dec NQ's P1 held next to nothing beside C1 and jumped hundreds of points between readings,
   drawn like any other level. No level changed. (#349)
 - Cockpit: a band that lies wholly above or below its level now says so (↑ or ↓) and why: open interest near the price
   grows during a session and today's shows only tomorrow, so the level may lag. It looked like a mistake. (#349)
@@ -472,8 +478,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level had changed in index prices. The last session's ratio now stands until today's has its 15 minutes. The
   indicator needs a fresh copy of the script. (#345)
 - Cockpit, in the session: the distance to zero gamma and to every level was measured from Yahoo's futures candle, about
-  10 minutes old, while the levels were current. On 23 Dec at 9:40 AM ET ES read "positive gamma" and 5 points below zero
-  gamma at once; the levels' own price was 16 points above it. The Cockpit now takes the newest price on hand, with its
+  10 minutes old, while the levels were current. On 23 Dec at 9:40 AM ET ES read "positive gamma" and below zero
+  gamma at once; the levels' own price was above it. The Cockpit now takes the newest price on hand, with its
   source and time. (#344)
 - Data health, "Live option vol (LSE stream)": NQ and ES could each open the stream at start-up. LSE allows one, so the
   refused one marked the working one as down for the whole day (23 Dec), and the OCC estimate went back to the evening
@@ -481,8 +487,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Levels, "Levels near price": "held 1 of 3" beside C1-P3 and Ab1 was the record of other strikes (the study ranks every
   expiry, this list the first one), so it is gone there. Zero gamma and the walls keep theirs. (#342)
 - ES levels outside the session: SPY's strikes were turned into ES prices at the overnight price over SPY's last close, so
-  they slid with the night's move: about 28 points too low before the 22 Dec open. At 8:00 AM ET that day the first call
-  level read 7,305 in SPX terms instead of 7,380 and net gamma +$10.7B instead of about zero. They now stay where they
+  they slid with the night's move: well too low before the 22 Dec open, with another first call
+  level and a large net gamma where there was about none. They now stay where they
   belong until the bell. Levels during the session were right and do not change. (#341)
 - NQ and ES outside the session: volatility from QQQ and SPY option quotes was worked out as if they were made at
   8:00 PM ET, but they stop at 4:15 PM, so the next day's read about 12% too high. The independent recount now also
@@ -551,8 +557,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Levels test "who bought, who sold": a day whose trades were downloaded more than three days later was counted as having
   none (14 Dec, "0% classified"). It now reads the whole time Tradier serves them, and works that day out again. (#327)
 - The brief's "since the close" and the paste's past levels: NQ's closing levels came from a reading 14 seconds after the
-  close, priced on Tradier's NDX, which carries no time and was 0.16% to 0.70% off on 14-21 Dec (a false +192 points on
-  both walls on 21 Dec). They now come from that evening's first reading on the official close. (#324)
+  close, priced on Tradier's NDX, which carries no time and was off on 14-21 Dec (on 21 Dec both walls seemed to
+  have moved). They now come from that evening's first reading on the official close. (#324)
 - Cockpit: the ladder's "broke 9:54 AM" is said only of a level that stood there at 9:30, not of a later one. (#324)
 - The local server answers only requests addressed to this PC (127.0.0.1 or localhost). (#324)
 - Wording that said more than the record shows: the indicator's hold rate called a level "reliable" from 3 touches (now
@@ -625,7 +631,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   from it; without a fresh one it says the price is the last close, and why. The same for an NQ brief written here when
   no futures price could be read. (#319, #320)
 - NQ levels between the 4 PM ET close and about 6 PM ET: until Tradier posts the Nasdaq-100's close, the price is now
-  Yahoo's close instead of Tradier's own estimate, which was up to 214 points off it (14 to 21 Dec). The evening brief's
+  Yahoo's close instead of Tradier's own estimate, which could be well off it (14 to 21 Dec). The evening brief's
   "since the close" no longer shows a move that did not happen. ES and the 9:30 plans were never affected. (#318)
 
 ### 20 Dec 2026
@@ -644,7 +650,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   at one for its rule. (#307)
 - Levels: why each level moved. Under every change in "What changed today" (and on the Cockpit, when you point at a
   change) a muted line splits it against the pass before into open interest, price, the ETF conversion, contracts
-  in or out, and IV and time, largest first: "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B ...". The parts add up to the whole
+  in or out, and IV and time, largest first: "28,000 call gamma $0M → $2B: ETF conversion +$2B ...". The parts add up to the whole
   change; the order is fixed and stated in the help. (#306)
 - Levels: each level's own record beside it in "Levels near price": "held 1 of 2" is how many of that level's first
   touches after 9:30 AM ET held, from the same study as Backtesting's Levels vs random (this PC: the Tradier record;

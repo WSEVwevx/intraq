@@ -316,7 +316,7 @@ class TestAlertFixes(unittest.TestCase):
         self.assertIn("if so.opn != \"\" and soFirst and not soEtf", PINE)
 
     def test_one_far_strike_never_blanks_the_chart(self):
-        """22 Dec 2026, NQ: a -GEX strike 9.3% away, hidden by default, turned a good paste into BLOCKED."""
+        """22 Dec 2026, NQ: a far -GEX strike, hidden by default, turned a good paste into BLOCKED."""
         body = CODE[CODE.index("slotOK("):CODE.index("okA = slotOK")]
         self.assertEqual(body.count("sane("), 1)
         self.assertIn("sane(mapP(na(s.ref) ? s.zg : s.ref, f, o))", body)

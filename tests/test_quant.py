@@ -171,7 +171,7 @@ class Desk(unittest.TestCase):
 
     def test_window_realized_and_gamma_pnl(self):
         """em prices the session from the last cash close, so the realized side covers the night too (until quant-v10
-        it began at the plan's time: NQ 22 Dec 2026 read 248 realized against 291 implied; the whole session was 312)."""
+        it began at the plan's time and missed the night)."""
         d = date(2026, 12, 11)
         close = marketcal.rth_close_dt(d)
         b = self.session_bars(d)
@@ -191,6 +191,22 @@ class Desk(unittest.TestCase):
         w = desk.window(self.plan("2026-12-11", start.isoformat()), b, close.timestamp())
         self.assertEqual(w["status"], "unavailable")
         self.assertIn("4 of 276", w["why"])
+
+    def test_the_vol_desk_counts_only_moves_that_cover_the_session(self):
+        """ES's plans to 24 Dec 2026 mostly held the move left at 9:20 AM ET, beside a whole session's realized one."""
+        year = lambda hours: 100 * 0.3 * math.sqrt(hours / 8760)
+        days = [date(2026, 12, d) for d in (8, 9, 10, 11)]
+        bars = sorted({b[0]: b for d in days for b in self.session_bars(d)}.values())
+        plan = lambda d, hours, **k: {"plan": dict(self.plan(d.isoformat(), f"{d}T14:20:00+00:00", em=year(hours)), **k)}
+        ss = [plan(days[0], 6.7), plan(days[1], 23.7), plan(days[2], 34.8), plan(days[3], 6.7, em_def="close_v1")]
+        v = desk.vol_desk(ss, bars, datetime(2026, 12, 12, tzinfo=UTC), None, None, None, [], [])
+        self.assertEqual(([w["session"] for w in v["windows"]], v["n"], v["left_out"], v["live"]), (["2026-12-09", "2026-12-10", "2026-12-11"], 3, 1, None))
+        self.assertAlmostEqual(v["mean_diff"], sum(w["implied"] - w["realized"] for w in v["windows"]) / 3, places=12)
+        self.assertEqual([desk.whole_session({"em": year(h), "ref": 100.0, "em_iv": 0.3}) for h in (3.6, 19.75, 20.6)], [False, False, True])   # a half day: 21
+        self.assertFalse(desk.whole_session({"em": 2.0, "ref": 100.0}))                                       # says nothing: not counted
+        at = datetime(2026, 12, 11, 17, tzinfo=UTC)                                                             # in the session: no "now" row either
+        live = lambda *a, **k: desk.vol_desk([plan(days[3], *a, **k)], bars, at, None, None, None, [], [])["live"]
+        self.assertEqual((live(4.0), live(23.7)["session"]), (None, "2026-12-11"))
 
     def test_vrp_uses_only_completed_windows(self):
         days = [f"2026-01-{i:02d}" for i in range(1, 31)]
@@ -399,7 +415,7 @@ class Component(unittest.TestCase):
             rec = Path(tmp) / "rec" / "sessions"
             rec.mkdir(parents=True)
             rec.joinpath("2026-12-11_NQ.json").write_text(json.dumps({"session": "2026-12-11", "plan": {
-                "session": "2026-12-11", "asof": start.isoformat(), "ref": 20000.0, "em": 300.0, "net": -1e9}}))
+                "session": "2026-12-11", "asof": start.isoformat(), "ref": 20000.0, "em": 300.0, "em_iv": 0.28, "net": -1e9}}))
 
             class W:
                 cfg = type("c", (), {"market": "NQ"})()
@@ -661,7 +677,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v15.json", "quant-v15"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v16.json", "quant-v16"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -698,11 +714,17 @@ class Page(unittest.TestCase):
         self.assertIn("times %.2f for a plan whose em counts from the last cash close" % odds.SESSION_PART, v14["odds"]["model"])
         self.assertIn("s = %.2f (em.daily_points / ref)" % odds.SESSION_PART, v14["day"]["model"])
         # v15 only points the band-width row at band_width v3 (bands-v3 rows)
-        v15 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v15 = json.loads((ROOT / "studies" / "quant" / "v15.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v15 if v15[k] != v14.get(k)}, {"version", "written", "changes", "edge"})
         self.assertEqual({k for k in v15["edge"] if v15["edge"][k] != v14["edge"].get(k)}, {"band_width"})
         self.assertEqual(v15["edge"]["band_width"], {"file": "studies/band_width/v3.json", "min_n": 40})
         self.assertEqual(json.loads((ROOT / "studies" / "band_width" / "v3.json").read_text(encoding="utf-8"))["statistics"]["min_n"], 40)
+        # v16 only says which moves the Vol desk counts
+        v16 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({k for k in v16 if v16[k] != v15.get(k)}, {"version", "written", "changes", "vol", "options"})
+        self.assertEqual({k for k in v16["options"] if v16["options"][k] != v15["options"].get(k)}, {"spot_check"})       # an example's words
+        self.assertEqual({k for k in v16["vol"] if v16["vol"][k] != v15["vol"].get(k)}, {"implied"})
+        self.assertIn("one with %d hours or more in it" % desk.WHOLE_H, v16["vol"]["implied"])
 
 
 class RecountsOneMoment(unittest.TestCase):
