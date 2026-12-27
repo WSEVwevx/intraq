@@ -48,6 +48,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Developer dashboard: a look is always laid over INTRAQ's usual one. With Rose chosen in Settings it showed half of each. The search finds the app's
   addresses too, by their name, the page that shows them or the file that makes them. (#423)
 - Developer dashboard: a look that is in INTRAQ stands under "Built". Rose was in Settings and still under "To build". (#423)
+- News, Fed: when only the Fed's meeting page cannot be read, the kept date says so too ("last try failed"). (#423)
 - Data health, Math check: the expected move is held from one close to the next, so after a change of the rules it is still the old rules' number for a
   session. It is held against its own median then, not called a mismatch. (#423)
 
