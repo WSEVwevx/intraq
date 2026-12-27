@@ -99,7 +99,7 @@ let data = null, market = (EMBED && EMBED.m) || store.get("gex.market", "NQ");
 // ---------- loading without jumps: each card keeps the height it had last time on this screen width, so the data
 // arriving moves nothing below it. Heights are remembered per card (and per market on the market pages).
 // a look with letters or spacing of its own keeps its own heights: about this much of the others' until it has drawn once
-const OWN_H = {rose: .85, quiet: 1}, wornH = () => { const u = document.documentElement.dataset.ui; return OWN_H[u] ? u : ""; }, HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
+const OWN_H = {rose: .85, quiet: 1, blueprint: 1}, wornH = () => { const u = document.documentElement.dataset.ui; return OWN_H[u] ? u : ""; }, HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
 let HKEY = "", cardH = {};
 function heights(){                                          // those of the look that is worn; true when it needs others than before
   const k = HWIDTH + (wornH() && "." + wornH()); if(k === HKEY) return false;

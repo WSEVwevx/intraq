@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
-LOOKS = ["holo", "classic", "field", "space", "rose", "quiet"]
+LOOKS = ["holo", "classic", "field", "space", "rose", "quiet", "blueprint"]
 
 
 class Settings(unittest.TestCase):
@@ -30,7 +30,7 @@ class Settings(unittest.TestCase):
         self.assertIn(f'/^({"|".join(LOOKS)})$/.test(u || "") ? u : "holo"', HTML)
 
     def test_each_drawn_look_has_rules(self):
-        for u in ("holo", "field", "space", "quiet"):
+        for u in ("holo", "field", "space", "quiet", "blueprint"):
             self.assertIn(f':root[data-ui="{u}"] main :is(.card,.sbx-tile){{', CSS)   # a Sandbox tile wears the look's frame
         self.assertNotIn('data-ui="classic"]', CSS)                  # Classic is the look before Holo: no rules
         for sel in re.findall(r'(?m)^[^{\n]*data-ui="rose"[^{\n]*\{', CSS):      # Rose is Classic in its own tokens: no rules either
@@ -39,7 +39,7 @@ class Settings(unittest.TestCase):
     def test_each_preview_keeps_its_own_look(self):
         # under Rose the four others' previews would show Rose's colours and letters, and Rose's own needs hers under any look
         for sel in ('.ui-sw,:root{', ':root[data-theme="light"] .ui-sw,:root[data-theme="light"]{',
-                    '.ui-sw.rose,:root[data-ui="rose"]{', '.ui-sw.quiet,:root[data-ui="quiet"]{',
+                    '.ui-sw.rose,:root[data-ui="rose"]{', '.ui-sw.quiet,:root[data-ui="quiet"]{', '.ui-sw.blueprint,:root[data-ui="blueprint"]{',
                     ':root:not([data-theme="light"]) .ui-sw.rose,:root[data-ui="rose"]:not([data-theme="light"]){',
                     ':root[data-theme="light"] .ui-sw.rose,:root[data-ui="rose"][data-theme="light"]{'):
             self.assertIn("\n" + sel, CSS)

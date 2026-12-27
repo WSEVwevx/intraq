@@ -37,12 +37,12 @@ def colour(v):
 
 
 def sheets():
-    """(name, every token as the page has it, the least contrast a level's colour may have) of dark, light, Rose dark and Rose light."""
+    """(name, every token as the page has it, the least contrast a level's colour may have) of dark, light and each look with colours of its own."""
     tok = lambda *sel: {k: v for s in sel for k, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", BLOCK[s])}
     day = ':root[data-theme="light"]'
-    return (("dark", tok(":root"), 3.8), ("light", tok(":root", day), 3.8),
-            ("rose dark", tok(":root", ROSE, ROSE + ':not([data-theme="light"])'), 3.8),
-            ("rose light", tok(":root", day, ROSE, ROSE + '[data-theme="light"]'), 4.5))
+    own = lambda ui, least: ((ui + " dark", tok(":root", f':root[data-ui="{ui}"]', f':root[data-ui="{ui}"]:not([data-theme="light"])'), least),
+                             (ui + " light", tok(":root", day, f':root[data-ui="{ui}"]', f':root[data-ui="{ui}"][data-theme="light"]'), 4.5))
+    return (("dark", tok(":root"), 3.8), ("light", tok(":root", day), 3.8), *own("rose", 3.8), *own("blueprint", 4.5))
 
 
 def lab(c):
@@ -125,7 +125,7 @@ class DesignTokens(unittest.TestCase):
         names = ("--pos", "--neg", "--zg", "--good", "--bad", "--warn")
         for sheet, tokens, _ in sheets():
             near = min((far(tokens, a, b), a, b) for i, a in enumerate(names) for b in names[i + 1:])
-            self.assertGreaterEqual(near[0], 10 if sheet.startswith("rose") else 6, (sheet, near))
+            self.assertGreaterEqual(near[0], 6 if sheet in ("dark", "light") else 10, (sheet, near))
 
     def test_the_oklch_reader_matches_known_colours(self):
         # white, black, and the published OKLCH of pure red and pure blue (CSS Color 4), each within 1/255 per channel

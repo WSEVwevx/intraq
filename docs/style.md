@@ -99,8 +99,8 @@ face".
 Its key numbers (the regime, the next levels, the readouts) are set in `--num`, a condensed DIN face that reads from across the
 desk, in tabular figures (24 Dec 2026). The gamma field on the price map is the one drawn thing on the page; the timeline, the
 change list and the gauges stay quiet around it.
-Settings (owner, 9 Dec 2026) switches the whole site between six looks on `<html data-ui>`: Holo terminal (the default),
-Classic (plain cards, the look before Holo), Gamma field (soft raised cards), σ-space (open panels on σ bands), Rose and Quiet.
+Settings (owner, 9 Dec 2026) switches the whole site between seven looks on `<html data-ui>`: Holo terminal (the default),
+Classic (plain cards, the look before Holo), Gamma field (soft raised cards), σ-space (open panels on σ bands), Rose, Quiet and Blueprint.
 A look changes only how things are drawn.
 
 Rose is the owner's own (26 Dec 2026, made in the developer dashboard): Classic's cards in its own tokens, with no rules of
@@ -111,6 +111,9 @@ it says pink there.
 
 Quiet (27 Dec 2026, from the developer dashboard) moves nothing and takes away: no frames, no grid, no running tape, no capitals.
 One face for words, Bahnschrift for headings and big numbers, the five smaller sizes a step larger.
+
+Blueprint (27 Dec 2026, from there too) is a sheet on the drafting table: white ink on blue squared paper, by day blue ink on film, each
+title boxed at its card's corner in Bahnschrift. Its colours are its own, each at 4.5:1 or better.
 
 A look with letters or spacing of its own has its cards' heights remembered apart (`OWN_H`, `dashboard/js/core.js`).
 

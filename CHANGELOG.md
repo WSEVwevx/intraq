@@ -12,6 +12,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Added
 - Settings, Look: Quiet, from the developer dashboard. Nothing has moved, but the frames, the grid, the running tape and the capitals are gone, one
   face serves for words and one for headings and big numbers, and small letters are a step larger. (#428)
+- Settings, Look: Blueprint, from the developer dashboard. White ink on blue squared paper, by day blue ink on film; each title stands in a box at its
+  card's corner. (#429)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest
   since, no longer the model that sits about 70 NQ points low. Over four sessions such a kept ratio was 5 NQ and 1 ES points off (median). Data health
   says when it is in use. (#424)
