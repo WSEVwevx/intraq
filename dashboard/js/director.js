@@ -141,12 +141,13 @@ function drScenes(k){
   const D = drGot[market], H = ckHm && ckHm._key === market ? ckHm : null; if(!D || !D.steps || !H || !H._times) return [];
   const now = Date.now(), P = drGot[market + D.prev], vw = H._vw || (H._vw = new Map(hmVwap(H.candles, H._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value])));
   const bars = (a, z) => [...H.candles, ...ckEst(H)].filter(c => c[0] * 1000 >= a && c[0] * 1000 < z).map(c => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
-  const make = (d, kind) => { const day = kind === "day", a = day ? d.open : d.a, z = day ? d.z : d.open, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, key = [d.at, b.length, e.h, e.l, now >= z].join();
+  const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, key = [d.at, b.length, e.h, e.l, z, now >= z].join();
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
     return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, steps: d.steps, moves: d.moves, em: k.sigma}), key}; };
   const out = [];
   if(now < D.open && !STATIC){ if(P && P.steps) out.push(make(P, "day")); else drLoad(D.prev); }
-  out.push(make(D, "night")); if(now >= D.open) out.push(make(D, "day"));
+  const rung = now >= D.open && bars(D.open, D.z).length;      // until the session's first candle is in, the night goes on: at the bell the free ones are ten minutes behind
+  out.push(make(D, "night", rung ? D.open : D.z)); if(rung) out.push(make(D, "day"));
   const made = out.filter(S => S.bars.length && S.steps.length && S.shots.length), last = made.at(-1), nx = ((data.calendar || {}).sessions || []).find(s => Date.parse(s.open) > now);
   if(last && last.kind === "day" && now >= last.z && k.s && Date.parse(k.s.asof) > last.z) made.push({...last, id: last.id + "ahead", kind: "ahead", next: nx, shots: [{kind: "wide", ahead: true, start: last.z, end: null, still: Infinity}]});
   return made;
@@ -266,7 +267,7 @@ const drTale = (S, s) => { if(s.kind === "wide") return s.ahead ? `${S.next ? dr
 let drMade = "", drKept = new Map(), drRow = [];
 function drBoard(m){
   const box = $("drStrip"), W = box.clientWidth; if(!W) return;
-  const main = drScenesNow.filter(S => S.kind !== "ahead").at(-1), all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s, id: [S.id, s.start, s.kind].join()}))), now = all.find(x => x.S.id === m.S.id && x.s.start === m.s.start && (x.s.kind === m.s.kind || m.s.kind === "wide")) || all.at(-1), N = Math.max(3, Math.floor((W + 8) / 136));
+  const main = drScenesNow.filter(S => S.kind !== "ahead").at(-1), all = drScenesNow.flatMap(S => S.shots.filter(s => s.start <= Date.now()).map(s => ({S, s, id: [S.id, s.start, s.kind].join()}))), now = all.find(x => x.S.id === m.S.id && x.s.start === m.s.start && (x.s.kind === m.s.kind || m.s.kind === "wide")) || all.at(-1), N = Math.max(3, Math.floor((W + 8) / 136));
   const len = x => Math.min(x.S.z, x.s.end || Date.now()) - x.s.start, worth = x => x === now ? 1e13 : x.s.ahead ? 9e12 : (x.s.close || x.s.open && len(x) >= 3 * DR_MIN ? 9e9 : x.s.open ? 0 : x.s.kind === "level" ? 5e9 : x.s.kind === "move" ? 1e9 : 0) * (x.S === main ? 1 : .15) + len(x);
   drRow = [...all].sort((a, b) => worth(b) - worth(a)).slice(0, N).sort((a, b) => a.s.start - b.s.start);
   const at = x => x.s.ahead ? x.S.z : Math.min(x.s.still, x.s === m.s && m.live ? m.t - m.t % DR_MIN : x.s.still), key = [drInks.key, N, ...drRow.map(x => x.id)].join("|");
