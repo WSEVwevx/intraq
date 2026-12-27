@@ -72,7 +72,7 @@ class PatchBay(unittest.TestCase):
         b = open_page(MAIN)
         go(b, "health")
         self.assertFalse(b.js("document.getElementById('hlList').hidden"))                     # the list comes first, as ever
-        b.js("document.querySelector('#hlView [data-v=board]').click()")
+        b.js("document.querySelector('#hlWays [data-v=board]').click()")
         page = lambda p: {"TradingView paste": "Copy for TradingView", "Weekly recap": "Briefings", "Top ticker": "The ticker"}.get(p, p[0].upper() + p[1:])
         want = {}
         for r in MAIN.get("/api/sources")["sources"]:
@@ -87,7 +87,7 @@ class PatchBay(unittest.TestCase):
         b.js("document.querySelector('#hlBoard [data-n=\"Yahoo Finance\"]').click()")
         lost = dict(b.js("[...document.querySelectorAll('#hlBoard .lost')].map(e => [e.dataset.n, +e.querySelector('small').textContent.match(/\\d+/)[0]])"))
         self.assertEqual(lost, {p: len(names) for (who, p), names in want.items() if who == "Yahoo Finance"})
-        b.js("document.querySelector('#hlView [data-v=list]').click()")
+        b.js("document.querySelector('#hlWays [data-v=list]').click()")
         self.assertEqual(b.errors, [])
 
 

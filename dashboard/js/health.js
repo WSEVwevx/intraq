@@ -40,28 +40,29 @@ function renderSources(){
   const good = rows.filter(r => r.status === "ok"), rest = rows.filter(r => r.status !== "ok");
   const board = store.get("gex.health.view", "list") === "board";
   $("hlList").hidden = board; $("hlBoard").hidden = !board;
-  document.querySelectorAll("#hlView button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "board") === board)));
+  document.querySelectorAll("#hlWays button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "board") === board)));
   if(board) return drawBoard(rows);
   $("hlList").innerHTML = rest.map(say).join("") + (good.length ? `<div class="hl-grid">${good.map(say).join("")}</div>` : "");
   hlWire($("hlList"));
 }
 function hlShow(v){
-  store.set("gex.health.view", v); $("hlList").closest(".card").style.minHeight = ""; renderSources(); settle();
+  store.set("gex.health.view", v); loosen($("hlList").closest(".card")); renderSources(); settle();
 }
-$("hlView").addEventListener("click", e => { const b = e.target.closest("button"); if(b) hlShow(b.dataset.v); });
+$("hlWays").addEventListener("click", e => { const b = e.target.closest("button"); if(b) hlShow(b.dataset.v); });
 
 // ---------- the patch bay, the second view (the owner's pick from the developer dashboard, 27 Dec 2026): every provider, every page and the wires
 // between. A click on a provider pulls its plug and shows which pages would miss something; a click on a page shows all it needs. It only shows
-const HL_WHO = [[/github|^git:|hosted site|archive branch|this site's own/i, "GitHub"], [/tradier/i, "Tradier"], [/yahoo/i, "Yahoo Finance"], [/london strategic/i, "London Strategic Edge"],
+const HL_WHO = [[/github|^git:|hosted site|archive branch|this site's own/i, "GitHub"], [/tradier/i, "Tradier"], [/yahoo/i, "Yahoo Finance"],
   [/robinhood/i, "Robinhood"], [/nasdaq/i, "Nasdaq.com"], [/\bOCC\b/, "OCC"], [/slickcharts/i, "slickcharts.com"], [/forexfactory/i, "ForexFactory"], [/truth social/i, "Truth Social"], [/cftc/i, "CFTC"],
   [/treasurydirect/i, "TreasuryDirect"], [/fiscal data/i, "Treasury"], [/ny fed/i, "New York Fed"], [/\bfred\b/i, "FRED"], [/federalreserve/i, "Federal Reserve"]];
 const HL_PAGE = {"TradingView paste": "Copy for TradingView", "Weekly recap": "Briefings", "Top ticker": "The ticker"};
+const hlWho = p => new Set([...HL_WHO.filter(([re]) => re.test(p)).map(x => x[1]), ...[...p.matchAll(/Data: ([^)]+)|^(.+) \(local only\)$/g)].map(m => m[1] || m[2])]);      // a source this PC keeps to itself says its own name
 const hlBad = q => Math.max(0, ...q.map(r => ({ok: 0, waiting: 1, partial: 2, late: 2}[r.status] ?? 3))), HL_WIRE = ["", "wait", "late", "bad"];
 const hlN = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 let hlPick = null;
 function wiring(rows){                                       // a source that names two providers hangs on both; INTRAQ's own calculations have no plug
   const from = new Map(), needs = new Map();
-  for(const r of rows) for(const [, who] of HL_WHO.filter(([re]) => re.test(r.provider || ""))){
+  for(const r of rows) for(const who of hlWho(r.provider || "")){
     const f = from.get(who) || from.set(who, {name: who, rows: [], pages: new Map()}).get(who); f.rows.push(r);
     for(const p of new Set((r.pages || []).map(p => HL_PAGE[p] || p[0].toUpperCase() + p.slice(1)).flatMap(p => p === "Levels" ? [p, "Cockpit"] : [p]))){      // the Cockpit shows the same levels
       f.pages.set(p, [...(f.pages.get(p) || []), r]); needs.set(p, (needs.get(p) || new Set()).add(who)); }
