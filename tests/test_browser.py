@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 from tests import replay_fixture
@@ -484,9 +485,51 @@ class DeveloperDashboard(unittest.TestCase):
         alone = b.js("(() => { for(const c of S.files.code) c.changed = 0; drawCode(); return document.getElementById('tab').innerText; })()")
         self.assertEqual(("NaN" in alone, "What costs the most" in alone, "lines" in alone), (False, False, True))
         for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "was": "The same twice", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
-                            "checks": "not part of a replay", "data": "on this PC", "code": "gexsys/"}.items():
+                            "checks": "not part of a replay", "data": "on this PC", "answers": "addresses", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
         self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
+
+    def test_an_answer_opens_as_a_tree_and_says_what_changed(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev#answers=" + urllib.parse.quote("/api/about", safe=""))
+        b.wait("document.querySelectorAll('#ansTree > div').length > 3", 20, "the answer of /api/about")
+        self.assertIn("gexpro/", b.js("document.getElementById('ansSays').textContent"))                       # the file that answers it
+        b.js("ANS.flat.set('version', 'old'), askAt(ANS.at, true)")                                            # as if it had said something else before
+        b.wait("document.getElementById('ansNews').innerText.includes('1 value changed')", 20, "what changed")
+        self.assertRegex(b.js("document.getElementById('ansNews').innerText"), r"version\s+old\s+\S+")
+        b.js("(async () => { for(let i = 0; i < 2; i++){ ANS.flat.set('version', 'old'); await askAt(ANS.at, true); } })()")     # a value that is new every time is a clock
+        self.assertRegex(b.js("document.getElementById('ansNews').innerText"), r"Nothing changed[\s\S]*One value is different every time: version")
+        b.js("document.getElementById('ansSift').value = 'VERSION', document.getElementById('ansSift').dispatchEvent(new Event('input'))")
+        self.assertIn("1 value of", b.js("document.getElementById('ansTree').innerText"))
+        b.js("location.hash = 'answers=' + encodeURIComponent('https://example.com/')")                        # nothing but the app's own
+        b.wait("document.getElementById('ansSays').innerText.includes('begins with /api/')")
+        b.js("location.hash = 'answers=' + encodeURIComponent('/api/all')")
+        b.wait("!!document.querySelector('#ansTree summary')", 20, "a longer answer")
+        b.js("[...document.querySelectorAll('#ansTree summary')].find(s => /^workers/.test(s.innerText)).click()")
+        b.wait("/NQ/.test(document.querySelector('#ansTree details[open]').innerText)", 10, "the branch, drawn when it was opened")
+        self.assertEqual(b.errors, [])
+
+    def test_the_keys_and_the_tests_of_a_file(self):
+        b, key = BROWSER, lambda k: f"document.dispatchEvent(new KeyboardEvent('keydown', {{key: '{k}'}}))"
+        b.open(MAIN.url + "/dev?keys#now")
+        self.tab("now")
+        self.assertEqual(len(set(b.js("Object.values(TABS).map(t => t.key)"))), len(b.js("Object.keys(TABS)")))      # no letter twice
+        b.js(key("g"))
+        self.assertTrue(b.js("getComputedStyle(document.querySelector('#tabs kbd')).display !== 'none'"))        # the letters stand on the tabs
+        b.js(key("s"))
+        b.wait("tab === 'speed'", 10, "g then s")
+        b.js(key("]"))
+        b.wait("tab === 'answers'", 10, "the tab beside it")
+        b.js(key("?"))
+        self.assertIn("Before and after", b.js("document.querySelector('#keys[open]').innerText"))
+        b.js("document.querySelector('#keys button').click()")
+        self.tab("code")
+        # the run itself is tests/test_dev.py's; here what the page makes of its answer
+        b.js("act = async (path, f) => ({on: false, ok: false, names: f.names.split(' '), at: Date.now() / 1000 - 3, took: 3, said: 'AssertionError: 2 != 3\\n4 tests in 1 files, 3 s\\nFAILED: test_levels'}), "
+             "file = 'gexsys/levels.py', drawCode(), document.querySelector('[data-run]').click()")
+        b.wait("document.getElementById('ran').innerText.includes('Failed: test_levels')", 10, "a failed run")
+        self.assertIn("2 != 3", b.js("document.querySelector('#ran pre').innerText"))
+        self.assertEqual(b.errors, [])
 
     def test_a_mark_saved_while_the_page_refreshes_stays_on_the_screen(self):
         """26 Dec 2026: the click went into the notes the page held when it was sent; a refresh answered in between showed it undone."""

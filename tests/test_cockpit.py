@@ -342,13 +342,15 @@ class RoomToTheNextLevel(unittest.TestCase):
 const from = Date.parse("2026-12-24T14:30:00Z") / 1000, to = from + 12600, bars = [...Array(210).keys()].map(i => [from + i * 60, 100, 101 + i % 7, 99, 100]);
 const day = {bars, open: [["C1", 100]], close: "2026-12-24T18:00:00Z", moves: [], name: "Thu, Dec 24"}, line = [[from + 60, 0.5], [from + 120, 0.6]];
 const say = d => ckRibbon(from, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, {...day, ...d});
-console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger, Past levels"}), say({})]));"""])
-        over, live = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger, Past levels"}), say({}),
+  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day)]));"""])
+        over, live, some = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertRegex(some, "1 high-impact release · 2 zero-gamma crossings · no first touch or level move<")
         self.assertIn("<b>Thu, Dec 24</b>", over)
         self.assertIn("listed for the current session only", over)
         self.assertIn("first touches: Alpha Ledger, Past levels", over)
-        self.assertNotRegex(over, "0 first touches|0 level moves")
-        self.assertRegex(live, "0 first touches.*0 level moves")                                  # counted, and none
+        self.assertNotRegex(over, "no [^<]*(first touch|level move)")
+        self.assertIn("no high-impact release, first touch, zero-gamma crossing or level move<", live)                # counted, and none
         self.assertNotIn("current session only", live)
 
     def test_wired_in(self):

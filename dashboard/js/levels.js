@@ -505,6 +505,8 @@ const nextRanked = (M, code, from) => rankedLevels(M).filter(([n, v]) => n[0] ==
   .reduce((a, x) => !a || (code === "C" ? x[1] < a[1] : x[1] > a[1]) ? x : a, null);
 // whose gamma the plan's zones hold, by the flip's name (flipName): on a weekend, a holiday or an evening nothing expires that day
 const zoneGamma = flip => flip === "0DTE flip" ? "0DTE " : "first-expiry ";
+// what an outer zone is: its gamma, and the level it lies past where its edge is another one ("Above C1 ... past C1" said it twice)
+const outerZone = (gamma, code, level, edge, F) => [F != null && gamma, (F == null || edge !== level) && `past ${code}`].filter(Boolean).join(", ");
 function nearLevels(w, ref){
   const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {});
   const all = [["ZG", lvPrice(M.zero_gamma)], ["CW", lvPrice(M.call_wall)], ["PW", lvPrice(M.put_wall)], [flipName(Date.now(), n), lvPrice(n.zero_gamma)], ...rankedLevels(M)];
@@ -541,10 +543,10 @@ function renderPlan(w){
   const fl = lv.flip != null ? "the flip" : "zero gamma", g0 = lv.flip != null ? zoneGamma(flipName(Date.now(), X.nearest)) : "";
   const [hi, lo] = planEdges(C1, P1, F), top = hi === C1 ? `C1 ${p(C1)}` : `${fl} ${p(F)}`, bot = lo === P1 ? `P1 ${p(P1)}` : `${fl} ${p(F)}`;
   const rows = [
-    C1 != null && [`Above ${top}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1` + (nC ? `; next call level ${nC}` : ""), here === "above"],
+    C1 != null && [`Above ${top}`, outerZone(`positive ${g0}gamma`, "C1", C1, hi, F) + (nC ? `; next call level ${nC}` : ""), here === "above"],
     C1 != null && F != null && C1 > F && [`Between ${fl} ${p(F)} and C1 ${p(C1)}`, `positive ${g0}gamma: modeled hedging leans against moves`, here === "upper"],
     P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: modeled hedging follows moves` + (nP1 ? `; next below P1 ${nP1}` : ""), here === "lower"],
-    P1 != null && [`Below ${bot}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1` + (nP ? `; next put level ${nP}` : ""), here === "below"],
+    P1 != null && [`Below ${bot}`, outerZone(`negative ${g0}gamma`, "P1", P1, lo, F) + (nP ? `; next put level ${nP}` : ""), here === "below"],
   ].filter(Boolean);
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
   // a reading made after its session's close prices the next session's expirations: that session's plan, in preview

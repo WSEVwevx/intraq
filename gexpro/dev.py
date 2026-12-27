@@ -339,6 +339,66 @@ def count_code(root: str) -> dict:
     return {"code": files, "commits": [merged[i] for i in used], "map": rows, "built": changelog(text("CHANGELOG.md")), "repo": _home(here_)}
 
 
+def in_session(now: datetime) -> Optional[str]:
+    """Why nothing heavy starts now: from an hour before the open to a quarter past the close the live levels need this PC."""
+    d = now.astimezone(marketcal.NY).date()
+    end = marketcal.rth_close_dt(d) + timedelta(minutes=15)
+    if marketcal.is_trading_day(d) and marketcal.rth_open_dt(d) - timedelta(hours=1) <= now < end:
+        return f"Not in the session: the live levels need this PC until {marketcal.clock(end)} ET"
+    return None
+
+
+QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)      # what they start is as quiet
+
+
+class TestRuns:
+    """The tests of a file, or all of them, run by a click on the Code tab: tools/run_tests.py on the code in this folder, in a process
+    of its own at low priority. One run at a time, and none around a session."""
+    LONGEST_S = 900                                          # one that hangs is ended: nobody could start another
+
+    def __init__(self, root: Path = ROOT, clock: Callable = lambda: datetime.now(timezone.utc), run: Optional[Callable] = None):
+        self.root, self.clock, self._run = root, clock, run  # no `run`: subprocess.Popen when it is asked for, which a replay has shut
+        self._p: Optional[subprocess.Popen] = None
+        self._lock = threading.Lock()
+        self.last: dict = {}                                 # the newest run: its names, when, how long, whether it passed, what it said
+
+    def start(self, names: list[str]) -> Optional[str]:
+        """None when they run, else why not. No names: all of them."""
+        known = {p.stem[5:] for p in (self.root / "tests").glob("test_*.py")}
+        with self._lock:
+            why = in_session(self.clock()) or ("Tests are running already" if self._p else None) or (None if set(names) <= known else "There is no such test")
+            if why:
+                return why
+            try:
+                self._p = (self._run or subprocess.Popen)(
+                    [sys.executable, "tools/run_tests.py", *names], cwd=self.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=QUIET)
+            except OSError as e:
+                return f"They could not be started: {e}"
+            self.last = {"names": names, "at": time.time(), "took": None, "ok": None, "said": ""}
+            threading.Thread(target=self._listen, args=(self._p, self.last), daemon=True, name="dev-tests").start()
+        return None
+
+    def _listen(self, p, mine: dict) -> None:
+        late = threading.Timer(self.LONGEST_S, p.kill)
+        late.daemon = True
+        late.start()
+        said = "".join(p.stdout)                             # to its end: a full pipe would stop it
+        code = p.wait()
+        late.cancel()
+        mine.update(said=said[-12000:], ok=code == 0, took=time.time() - mine["at"])
+        with self._lock:
+            self._p = None if self._p is p else self._p
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._p:
+                self._p.kill()
+
+    def state(self) -> dict:
+        return {"on": self._p is not None, "not_now": in_session(self.clock()), **self.last}
+
+
 class Replays:
     """A saved day played beside the app, to see the pages move while the market is shut (gexpro/day_replay.py): a process of its own
     at low priority, with its own clock, folder and address. It ends with the app, because its input closes."""
@@ -361,12 +421,7 @@ class Replays:
         return [d.isoformat() for d in sorted(days, reverse=True) if marketcal.is_trading_day(d) and marketcal.rth_close_dt(d) < self.clock()][:self.DAYS]
 
     def not_now(self) -> Optional[str]:
-        now = self.clock()
-        d = now.astimezone(marketcal.NY).date()
-        end = marketcal.rth_close_dt(d) + timedelta(minutes=15)
-        if marketcal.is_trading_day(d) and marketcal.rth_open_dt(d) - timedelta(hours=1) <= now < end:
-            return f"Not in the session: the live levels need this PC until {marketcal.clock(end)} ET"
-        return None
+        return in_session(self.clock())
 
     def play(self, day: str, start: str) -> Optional[str]:
         """None when it was started, else why not."""
@@ -375,10 +430,9 @@ class Replays:
             return why
         with self._lock:
             self._end()
-            quiet = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
             self._p = self._run([sys.executable, "-m", "gexpro.day_replay", "--day", day, "--start", start, "--every", "5", "--while-asked"], cwd=ROOT,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                errors="replace", creationflags=quiet)
+                                errors="replace", creationflags=QUIET)
             self.day, self.url, self.why = day, None, None
             threading.Thread(target=self._listen, args=(self._p,), daemon=True, name="dev-replay").start()
         return None
@@ -502,8 +556,10 @@ class DevComponent:
         self.workers, self.data, self.page, self.notes, self.call = workers, data, page, notes, call
         self.replays = Replays(lambda: self.data() / "tradier_raw")
         self.versions = Versions()
+        self.test_runs = TestRuns()
         self.answers = Answers()
         self.parts: list = []                                # each component's start: (name, when, seconds)
+        self.made: dict = {}                                 # which file answers an address
         self._counted: Optional[dict] = None
         self._counted_at = 0.0
         self._works: Optional[dict] = None
@@ -519,6 +575,13 @@ class DevComponent:
     def started(self, name: str, at: float, seconds: float) -> None:
         self.parts.append((name, at, seconds))
 
+    def owned(self, components) -> None:
+        # a replay's stand-ins answer for the real parts: no name here, and the page takes the one docs/MAP.md gives
+        for c in components:
+            module = type(c).__module__
+            for path in c.routes():
+                self.made[path] = "" if module in ("__main__", "gexpro.day_replay") else module.replace(".", "/") + ".py"
+
     def files(self) -> dict:
         return {"dev": self.page, "dev/looks": self.notes / "looks"}
 
@@ -531,7 +594,7 @@ class DevComponent:
                 "cores": os.cpu_count(), "memory_mb": p["memory_mb"], "threads": p["threads"],
                 "disk": {"free": disk.free, "total": disk.total},
                 "start": [{"name": n, "from_ms": round((at - t0) * 1000), "took_ms": round(s * 1000)} for n, at, s in self.parts],
-                "answers": self.answers.rows(),
+                "answers": self.answers.rows(), "made": self.made,
                 "calculations": {k: list(getattr(w, "took", ())) for k, w in dict(self.workers()).items()}}
 
     def logged(self, q: dict) -> dict:
@@ -641,20 +704,27 @@ class DevComponent:
             atomic.write_text(self.notes / "ideas/marks.json", json.dumps(marks, indent=1, ensure_ascii=False))
         return 200, {"marks": marks}
 
+    def tests(self, q: dict) -> tuple[int, dict]:
+        why = self.test_runs.start((q.get("names") or [""])[0].split())
+        return (409, {"error": why}) if why else (200, self.test_runs.state())
+
     def routes(self) -> dict:
         return {"/api/dev/run": lambda q: (200, self.run()), "/api/dev/log": lambda q: (200, self.logged(q)),
                 "/api/dev/files": lambda q: (200, self.counts()), "/api/dev/notes": lambda q: (200, self.notes_answer()),
                 "/api/dev/since": lambda q: (200, self.since(q)), "/api/dev/works": lambda q: (200, self.works()),
-                "/api/dev/replay": lambda q: (200, self.replays.state()), "/api/dev/versions": lambda q: (200, self.versions.rows())}
+                "/api/dev/replay": lambda q: (200, self.replays.state()), "/api/dev/versions": lambda q: (200, self.versions.rows()),
+                "/api/dev/tests": lambda q: (200, self.test_runs.state())}
 
     def actions(self) -> dict:
-        return {"/api/dev/mark": self.mark, "/api/dev/idea": self.idea, "/api/dev/skin": self.skin, "/api/dev/replay": self.replay}
+        return {"/api/dev/mark": self.mark, "/api/dev/idea": self.idea, "/api/dev/skin": self.skin, "/api/dev/replay": self.replay,
+                "/api/dev/tests": self.tests}
 
     def start(self) -> None:
         pass
 
     def stop(self) -> None:
         self.replays.stop()
+        self.test_runs.stop()
 
     def build_static(self, data: Path, state: Path) -> dict:
         return {}

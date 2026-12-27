@@ -172,7 +172,8 @@ class TestBiasPage(unittest.TestCase):
             self.skipTest("node is not installed")
         src = ("function planHere(" + JS.split("function planHere(", 1)[1].split("\n}", 1)[0] + "\n}\n"
                + "const planEdges" + JS.split("const planEdges", 1)[1].split("\n", 1)[0]
-               + "\nconst zoneGamma" + JS.split("const zoneGamma", 1)[1].split("\n", 1)[0])
+               + "\nconst zoneGamma" + JS.split("const zoneGamma", 1)[1].split("\n", 1)[0]
+               + "\nconst outerZone" + JS.split("const outerZone", 1)[1].split("\n", 1)[0])
         self.assertIn("const [hi, lo] = planEdges(C1, P1, F)", JS)
         # the Cockpit's plan uses the same edges (sweep, 14 Dec 2026: its "Below P1" overlapped when P1 sat above the flip)
         self.assertIn("const [hiE, loE] = planEdges(P.C1, P.P1, F)", JS)
@@ -202,8 +203,11 @@ class TestBiasPage(unittest.TestCase):
         run0 = (src + "\nconst p0 = x => String(x);\nconst P = {C1: 110, P1: 101, flip: null, ZG: 100}, F = P.flip ?? P.ZG;\n"
                 + ck + "\nconsole.log(JSON.stringify(zones.map(z => [z[2], z[3]])))")
         self.assertEqual(json.loads(subprocess.run(["node", "-e", run0], capture_output=True, encoding="utf-8", check=True).stdout),
-                         [["Above C1 110", "positive gamma, past C1"],
+                         [["Above C1 110", "positive gamma"],
                           ["ZG 100 – C1 110", "positive gamma: modeled hedging leans against moves"], ["Below ZG 100", "negative gamma, past P1"]])
+        # neither a flip nor a zero gamma: no gamma is named, only the level
+        self.assertEqual(json.loads(subprocess.run(["node", "-e", run0.replace("P1: 101, flip: null, ZG: 100", "P1: 90, flip: null, ZG: null")], capture_output=True, encoding="utf-8", check=True).stdout),
+                         [["Above C1 110", "past C1"], ["Below P1 90", "past P1"]])
 
     def test_the_reference_price_says_when_it_is_from(self):
         """The reference price shows its own time (ref_time), so the 16:00 print never reads as a live quote."""

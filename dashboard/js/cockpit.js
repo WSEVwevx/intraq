@@ -301,6 +301,9 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
     if(e <= x[0] || e - x[0] > 3600) return; if(l && l[2] === s && l[1] === x[0]) l[1] = e; else seg.push([x[0], e, s]); });
   const hrs = []; for(let t = Math.ceil(from / 3600) * 3600; t < to; t += 3600) hrs.push(t);
   const every = Math.max(1, Math.ceil(hrs.length / 12));
+  // what was counted: each kind there is with its number, the kinds there are none of in one breath
+  const kinds = [!day.noEv && [ev.length, "high-impact release", "s"], !day.noTc && [tc.length, "first touch", "es", " (delayed 1-minute bars)"], line.length > 1 && [fl.length, "zero-gamma crossing", "s"], !day.over && [moves.length, "level move", "s"]].filter(Boolean);
+  const none = new Intl.ListFormat("en-GB", {type: "disjunction"}).format(kinds.filter(x => !x[0]).map(x => x[1]));
   return `<div class="ck-tl" role="group" aria-label="Session timeline"><div class="ck-tn"><span>Price</span><span>Levels moved</span><span>Side of zero gamma</span></div>
     <div class="ck-tb" data-a="${from}" data-b="${to}"><div class="ck-t1">${o != null && o < to ? `<i class="cash" style="left:${X(Math.max(from, o))};width:calc(${X(Math.min(to, c1 || to))} - ${X(Math.max(from, o))})"></i>` : ""}
         ${S ? `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${S.d}"/></svg>` : ""}
@@ -312,10 +315,8 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
       <input type="range" id="ckRp" style="width:calc(${X(Math.min(now, to))} + 14px)" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time; arrow keys step a minute, Shift 15 minutes">
       <div class="ck-hrs" aria-hidden="true">${hrs.filter((t, i) => i % every === 0 && (o == null || Math.abs(t - o) > (to - from) * 0.035)).map(t => `<span style="left:${X(t)}">${esc(ckHr(t))}</span>`).join("")}${o != null && o > from && o < to ? `<span class="o" style="left:min(${X(o)},calc(100% - 3.6em))">${esc(tmET(o * 1000).replace(/^[A-Z][a-z]+ (\d+ )?/, ""))} open</span>` : ""}</div></div></div>
     <div class="ck-rib-ctl"><span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost${ckReplay == null ? " ck-off" : ""}" id="ckLive">Back to live</button>
-      <span class="ck-tag">${[day.name ? `<b>${esc(day.name)}</b>` : "", day.noEv ? esc(day.noEv) : `${ev.length} high-impact release${ev.length === 1 ? "" : "s"}`,
-        day.noTc ? esc(day.noTc) : `${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars)`,
-        line.length < 2 ? "zero-gamma crossings unavailable: fewer than two readings" : `${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}`,
-        day.over ? "" : `${moves.length} level move${moves.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</span></div>`;
+      <span class="ck-tag">${[day.name ? `<b>${esc(day.name)}</b>` : "", esc(day.noEv || ""), esc(day.noTc || ""), line.length < 2 ? "zero-gamma crossings unavailable: fewer than two readings" : "",
+        ...kinds.filter(x => x[0]).map(([n, what, s, how = ""]) => `${n} ${what}${n === 1 ? "" : s}${how}`), none && `no ${none}`].filter(Boolean).join(" · ")}</span></div>`;
 }
 let ckRpRaf = 0;
 function ckWire(){
@@ -660,10 +661,10 @@ function ckRender(){
   // the outer zones' edges are C1 and P1, or the flip when C1 sits below it (P1 above it), as the Levels plan has them:
   // "Below P1" with P1 above the flip overlapped the flip-C1 zone (sweep, 14 Dec 2026); zero gamma is named as itself
   const [hiE, loE] = planEdges(P.C1, P.P1, F), fl = P.flip != null ? "Flip" : "ZG", g0 = P.flip != null ? zoneGamma(fr ? "0DTE flip" : k.flip) : "";
-  const zones = [[P.C1 != null, "above", `Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`, `${F != null ? `positive ${g0}gamma, ` : ""}past C1`],
+  const zones = [[P.C1 != null, "above", `Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`, outerZone(`positive ${g0}gamma`, "C1", P.C1, hiE, F)],
     [P.C1 != null && F != null && P.C1 > F, "upper", `${fl} ${p0(F)} – C1 ${p0(P.C1)}`, `positive ${g0}gamma: modeled hedging leans against moves`],
     [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: modeled hedging follows moves`],
-    [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, `${F != null ? `negative ${g0}gamma, ` : ""}past P1`]].filter(z => z[0]);
+    [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, outerZone(`negative ${g0}gamma`, "P1", P.P1, loE, F)]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
       <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, the levels the Alpha Ledger grades` : `latest reading, ${asof} ET`}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;

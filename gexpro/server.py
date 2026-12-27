@@ -154,6 +154,8 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
     actions = collect_actions(components)
     beats = beats or Beats()
     dev = watcher(components)
+    if dev:
+        dev.owned(components)
     own = dev.files() if dev else {}                                      # the folders of its pages, by address
     answered = dev.answered if dev else lambda path, seconds, size: None
 
