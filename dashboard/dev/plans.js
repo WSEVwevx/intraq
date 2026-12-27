@@ -161,11 +161,12 @@ function framed({w, h, src, title, popup}, then){   // a page at its real size i
   if(then) f.onload = () => then(f);
   return f;
 }
+const usualLook = d => { d.documentElement.dataset.ui = "holo"; };       // a look lies over INTRAQ's usual one: with Rose chosen in Settings it was half of each
 function dress(f, l, page, then, m = mkt, t = tone){        // the app itself in a frame: it keeps nothing it is told here, and never sounds
   const w = f.contentWindow, d = f.contentDocument;
   w.eval(`store.set = () => {}; if(typeof alSet !== "undefined") alSet.on = {};`);         // the first versions had no alerts
   d.documentElement.dataset.theme = t;
-  if(l) d.head.append(Object.assign(d.createElement("link"), {rel: "stylesheet", href: `/dev/looks/${l.file}`}));
+  if(l){ usualLook(d); d.head.append(Object.assign(d.createElement("link"), {rel: "stylesheet", href: `/dev/looks/${l.file}`})); }
   const ready = setInterval(() => { if(!f.isConnected) return clearInterval(ready); if(!w.eval("typeof data !== 'undefined' && !!data")) return;
     clearInterval(ready); w.eval(`setTheme(${JSON.stringify(t)}); if(market !== ${JSON.stringify(m)}) setMarket(${JSON.stringify(m)}); setPage(${JSON.stringify(page)})`); f.dataset.shows = page; if(then) then(); }, 100);
 }

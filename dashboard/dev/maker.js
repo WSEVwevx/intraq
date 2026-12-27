@@ -50,6 +50,7 @@ function drawMaker(){
     <input type="text" id="lookName" maxlength="40" placeholder="Name of the look" aria-label="Name of the look"><div class="vote"><button type="button" id="keepLook">Save it as a look</button><button type="button" id="blank">Start over</button><span class="saved" id="saved" aria-live="polite"></span></div></aside></div></div>`;
   looksWire();
   const f = framed({w: 1920, h: 1080, src: "/", title: "INTRAQ in your colours"}, f => dress(f, null, "cockpit", () => {
+    usualLook(f.contentDocument);
     plain = own(f);
     document.querySelectorAll("[data-colour]").forEach(i => { i.disabled = false; i.value = draft[tone][i.dataset.colour] || plain[i.dataset.colour]; });
     wear();

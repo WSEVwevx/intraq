@@ -43,6 +43,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   marks on the charts stand at midnight New York time. "0DTE" and "today" are gone on a day without an expiry or a session. A new level that holds less
   gamma than the old one says why it leads. Walls outside the heatmap's prices are named at its edge. Dates read "Mon Dec 28", and names, headlines and the
   chart's hover box are no longer cut off or covered. (#422)
+- Developer dashboard: a look is always laid over INTRAQ's usual one. With Rose chosen in Settings it showed half of each. The search finds the app's
+  addresses too, by their name, the page that shows them or the file that makes them. (#423)
 
 ### 26 Dec 2026
 

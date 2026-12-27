@@ -562,7 +562,7 @@ class DeveloperDashboard(unittest.TestCase):
         b = BROWSER
         b.open(MAIN.url + "/dev?find#now")
         self.tab("code")                                      # the files are counted
-        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py"), ("second idea", "Something else."), ("make the heatmap calmer", "open it here and click a card")):
+        for words, first in (("wall call", "gexsys/levels.py"), ("levels normalize", "tests/test_levels_normalize.py"), ("api hedging", "/api/hedging"), ("second idea", "Something else."), ("make the heatmap calmer", "open it here and click a card")):
             self.find(b, words, first)
         request = b.js("ASKS.words()")                         # the words as a request, with the file they are about
         self.assertRegex(request, r"^Make the heatmap calmer\.\n\nWhere it probably is, by docs/MAP\.md:\n- `dashboard/js/heatmap\.js`")
@@ -677,7 +677,9 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertEqual(b.errors, [])
 
     def test_a_skin_dresses_the_app_and_changes_nothing_the_owner_chose(self):
-        b, memory = open_page(MAIN), "JSON.stringify({...localStorage, 'intraq.dev.opened': 0})"        # all but which looks were opened
+        b, memory = open_page(MAIN), "JSON.stringify({...localStorage, 'intraq.dev.opened': 0, 'intraq.dev.here': 0})"        # all but the dashboard's own two: looks opened, last visit
+        b.js("localStorage.setItem('gex.ui', 'rose')")         # a look lies over the usual one, whatever the owner uses
+        self.addCleanup(b.js, "localStorage.removeItem('gex.ui')")
         kept = b.js(memory)
         b.open(MAIN.url + "/dev#looks")
         self.tab("looks")
@@ -686,6 +688,7 @@ class DeveloperDashboard(unittest.TestCase):
         b.wait(f"{inside}.eval('page') === 'levels' && {inside}.getComputedStyle({inside}.document.body).letterSpacing === '7px'", 20, "the app in the skin")
         b.js("document.querySelector('[data-mkt=ES]').click()")
         b.wait(f"{inside}.eval(\"typeof market !== 'undefined' && market\") === 'ES' && {inside}.eval('page') === 'levels'", 20, "the other market")
+        self.assertEqual(b.js(f"{inside}.document.documentElement.dataset.ui"), "holo")
         self.assertEqual(json.loads(b.js(memory)), json.loads(kept))
         self.assertEqual(b.errors, [])
 
