@@ -38,9 +38,65 @@ function renderSources(){
       <div class="hl-msg">${esc(msg)}${used}</div></div>`;
   };
   const good = rows.filter(r => r.status === "ok"), rest = rows.filter(r => r.status !== "ok");
+  const board = store.get("gex.health.view", "list") === "board";
+  $("hlList").hidden = board; $("hlBoard").hidden = !board;
+  document.querySelectorAll("#hlView button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "board") === board)));
+  if(board) return drawBoard(rows);
   $("hlList").innerHTML = rest.map(say).join("") + (good.length ? `<div class="hl-grid">${good.map(say).join("")}</div>` : "");
   hlWire($("hlList"));
 }
+function hlShow(v){
+  store.set("gex.health.view", v); $("hlList").closest(".card").style.minHeight = ""; renderSources(); settle();
+}
+$("hlView").addEventListener("click", e => { const b = e.target.closest("button"); if(b) hlShow(b.dataset.v); });
+
+// ---------- the patch bay, the second view (the owner's pick from the developer dashboard, 27 Dec 2026): every provider, every page and the wires
+// between. A click on a provider pulls its plug and shows which pages would miss something; a click on a page shows all it needs. It only shows
+const HL_WHO = [[/github|^git:|hosted site|archive branch|this site's own/i, "GitHub"], [/tradier/i, "Tradier"], [/yahoo/i, "Yahoo Finance"], [/london strategic/i, "London Strategic Edge"],
+  [/robinhood/i, "Robinhood"], [/nasdaq/i, "Nasdaq.com"], [/\bOCC\b/, "OCC"], [/slickcharts/i, "slickcharts.com"], [/forexfactory/i, "ForexFactory"], [/truth social/i, "Truth Social"], [/cftc/i, "CFTC"],
+  [/treasurydirect/i, "TreasuryDirect"], [/fiscal data/i, "Treasury"], [/ny fed/i, "New York Fed"], [/\bfred\b/i, "FRED"], [/federalreserve/i, "Federal Reserve"]];
+const HL_PAGE = {"TradingView paste": "Copy for TradingView", "Weekly recap": "Briefings", "Top ticker": "The ticker"};
+const hlBad = q => Math.max(0, ...q.map(r => ({ok: 0, waiting: 1, partial: 2, late: 2}[r.status] ?? 3))), HL_WIRE = ["", "wait", "late", "bad"];
+const hlN = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+let hlPick = null;
+function wiring(rows){                                       // a source that names two providers hangs on both; INTRAQ's own calculations have no plug
+  const from = new Map(), needs = new Map();
+  for(const r of rows) for(const [, who] of HL_WHO.filter(([re]) => re.test(r.provider || ""))){
+    const f = from.get(who) || from.set(who, {name: who, rows: [], pages: new Map()}).get(who); f.rows.push(r);
+    for(const p of new Set((r.pages || []).map(p => HL_PAGE[p] || p[0].toUpperCase() + p.slice(1)).flatMap(p => p === "Levels" ? [p, "Cockpit"] : [p]))){      // the Cockpit shows the same levels
+      f.pages.set(p, [...(f.pages.get(p) || []), r]); needs.set(p, (needs.get(p) || new Set()).add(who)); }
+  }
+  // the order that keeps the wires short: providers with the most pages first, each page beside the providers it hangs on
+  const a = [...from.values()].filter(f => f.pages.size).sort((x, y) => y.pages.size - x.pages.size || y.rows.length - x.rows.length);
+  const at = p => { const q = [...needs.get(p)].map(w => a.findIndex(f => f.name === w)); return q.reduce((s, x) => s + x, 0) / q.length; };
+  return {a, b: [...needs.keys()].sort((p, q) => at(p) - at(q))};
+}
+function drawBoard(rows){
+  const {a, b} = wiring(rows), src = hlPick && hlPick.k === "from" && a.find(f => f.name === hlPick.n), pg = hlPick && hlPick.k === "to" && b.includes(hlPick.n) ? hlPick.n : null;
+  const feeds = pg ? a.filter(f => f.pages.has(pg)) : [], off = rows.filter(r => !["ok", "waiting"].includes(r.status)), wait = rows.filter(r => r.status === "waiting").length;
+  const age = q => { const t = Math.max(...q.map(r => Date.parse(r.last_ok) || 0)); return t ? (Date.now() - t < 60000 ? "just now" : dur(Date.now() - t) + " ago") : "no good copy yet"; };
+  const say = src ? `Without ${src.name}, ${hlN(src.pages.size, "page")} would miss something` : pg ? `${pg} needs ${hlN(feeds.length, "provider")}`
+    : off.length ? `${off.length} of ${rows.length} sources need${off.length === 1 ? "s" : ""} attention` : wait ? `Nothing is wrong: ${rows.length - wait} work, ${wait} not checked yet` : `All ${rows.length} sources work`;
+  const more = src ? src.rows.map(r => r.name).join(", ") : pg ? [...new Map(feeds.flatMap(f => f.pages.get(pg)).map(r => [r.name, `${r.name} (${age([r])})`])).values()].join(", ")
+    : `${off.length ? off.map(r => `${r.name}: ${(HL[r.status] || ["", r.status])[1].toLowerCase()}`).join(", ") + ". " : ""}Click a provider to pull its plug, or a page to see what it needs.`;
+  const plug = f => `<button type="button" data-k="from" data-n="${esc(f.name)}" aria-pressed="${f === src}" class="${f === src ? "out" : HL_WIRE[hlBad(f.rows)]}${pg && !f.pages.has(pg) ? " dim" : ""}"><span><b>${esc(f.name)}</b><small>${hlN(f.rows.length, "source")}, ${age(f.rows)}</small></span><i></i></button>`;
+  const hole = p => { const lost = src && src.pages.has(p), n = a.filter(f => f.pages.has(p));
+    return `<button type="button" data-k="to" data-n="${esc(p)}" aria-pressed="${p === pg}" class="${lost ? "lost" : ""}${src && !lost || pg && p !== pg ? " dim" : ""}"><i></i><span><b>${esc(p)}</b><small>${lost ? `loses ${hlN(src.pages.get(p).length, "source")}` : n.length === 1 ? `needs ${esc(n[0].name)}` : `needs ${n.length} providers`}</small></span></button>`; };
+  const wires = a.flatMap(f => [...f.pages].map(([p, q]) => ({f: f.name, p, c: src ? (f === src ? "cut" : "off") : pg ? (p === pg ? "on" : "off") : HL_WIRE[hlBad(q)]}))).sort((x, y) => (x.c && x.c !== "off") - (y.c && y.c !== "off"));
+  const had = document.activeElement && document.activeElement.closest("#hlBoard") ? document.activeElement.dataset.n : null;
+  $("hlBoard").innerHTML = `<div class="hb-say"><b>${esc(say)}</b><p title="${esc(more)}">${esc(more)}</p></div><div class="hb"><svg aria-hidden="true">${wires.map(w => `<path class="${w.c}" data-f="${esc(w.f)}" data-p="${esc(w.p)}"/>`).join("")}</svg>
+    <div class="hb-c">${a.map(plug).join("")}</div><div class="hb-c r">${b.map(hole).join("")}</div></div>`;
+  if(had){ const x = document.querySelector(`#hlBoard [data-n="${CSS.escape(had)}"]`); if(x) x.focus({preventScroll: true}); }
+  layWires();
+}
+function layWires(){                                         // from plug to hole, hanging a little, as a cable does
+  const hb = document.querySelector("#hlBoard .hb"); if(!hb) return;
+  const box = hb.getBoundingClientRect(), mid = (k, n) => { const r = hb.querySelector(`button[data-k="${k}"][data-n="${CSS.escape(n)}"] i`).getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top]; };
+  hb.querySelectorAll("path").forEach(e => { const [x, y] = mid("from", e.dataset.f), [u, v] = mid("to", e.dataset.p), sag = 16 + Math.abs(u - x) * .022;
+    e.setAttribute("d", `M${x} ${y}C${x + (u - x) * .38} ${y + sag} ${x + (u - x) * .62} ${v + sag} ${u} ${v}`); });
+}
+new ResizeObserver(layWires).observe($("hlBoard"));
+$("hlBoard").addEventListener("click", e => { const b = e.target.closest("button"); if(!b && !hlPick) return; hlPick = b && !(hlPick && hlPick.n === b.dataset.n && hlPick.k === b.dataset.k) ? {k: b.dataset.k, n: b.dataset.n} : null; renderSources(); });
 
 // ---------- about (gexpro/about.py): the version, this PC's data folder, and the disclaimer
 var about = null;                                   // var: render() may read it before this line has run

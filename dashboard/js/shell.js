@@ -202,6 +202,7 @@ const COMMANDS = [
   {code: "TRK", desc: "Alpha Ledger, Live record: each session's levels graded after the close (was Track record)", run: () => setPage("track")},
   {code: "BT", desc: "Alpha Ledger, Edge tests: do the levels beat random ones (was Backtesting)", run: () => setPage("backtest")},
   {code: "PASTES", desc: "Alpha Ledger, Past levels: any day's 9:30 AM New York levels, ready to paste", run: () => showPastes()},
+  {code: "WIRES", desc: "Data health, Patch bay: every provider, every page and the wires between", run: () => { setPage("health"); hlShow("board"); }},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose, Quiet, Blueprint, Salmon) and the theme", run: () => setPage("settings")},
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},

@@ -503,9 +503,10 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <!-- DATA HEALTH: every outside source, when it last worked, whether its last try failed -->
     <div id="healthView" hidden>
       <section class="card" data-help="health" data-card="health.sources">
-        <div class="head"><h2>Data health</h2><span class="sub" id="hlSub"></span></div>
+        <div class="head"><h2>Data health</h2><span class="sub" id="hlSub"></span><span class="spacer"></span><div class="seg dens" id="hlView" role="group" aria-label="View"><button type="button" data-v="list" aria-pressed="true">List</button><button type="button" data-v="board" aria-pressed="false">Patch bay</button></div></div>
         <div class="expl note">Every outside source the site uses. A source that fails keeps showing its last good copy, so check here when a number looks old.</div>
         <div class="hl-list" id="hlList"></div>
+        <div id="hlBoard" hidden></div>
       </section>
       <section class="card" data-help="mathcheck" id="mcCard" hidden data-card="health.math-check" data-card-site="local">
         <div class="head"><h2>Math check</h2><span class="sub" id="mcSub"></span><span class="spacer"></span><button class="btn ghost sm ml-2" id="mcRun" type="button">Run</button></div>
