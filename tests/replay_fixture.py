@@ -125,8 +125,9 @@ def write_notes(root: Path) -> None:
         {"id": "todo-sounds", "what": "Hear each sound", "how": "In `Settings`.", "takes": "1 min"},
         {"id": "todo-old", "what": "Delete the old branches?", "how": "Nothing is lost.", "ask": True},
         {"id": "on-later", "what": "The first answers", "on": "2099-01-05T09:30:00-05:00"}]), encoding="utf-8")
-    (root / "looks" / "idea.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>sketch</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
-    (root / "looks" / "plain.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>plain</title><p id=p></p><script>p.textContent = location.search</script>", encoding="utf-8")
+    stands = "<p id=p></p><script>p.textContent = location.search; document.documentElement.dataset.ready = 1</script>"      # as notes/looks/look.js says it; only the sketch has the app's colours
+    (root / "looks" / "idea.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>sketch</title><style>:root{--page:#111}</style>" + stands, encoding="utf-8")
+    (root / "looks" / "plain.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>plain</title>" + stands, encoding="utf-8")
     (root / "looks" / "plain.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(len(d).to_bytes(4, "big") + k + d + zlib.crc32(k + d).to_bytes(4, "big") for k, d in (
         (b"IHDR", (1).to_bytes(4, "big") * 2 + b"\x08\0\0\0\0"), (b"IDAT", zlib.compress(b"\0\x80")), (b"IEND", b""))))                    # one grey dot
     (root / "looks" / "skin.css").write_text("body{letter-spacing:7px}", encoding="utf-8")

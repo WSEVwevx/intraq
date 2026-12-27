@@ -676,6 +676,19 @@ class DeveloperDashboard(unittest.TestCase):
         b.wait("!(S.notes.marks.plain || {}).mark", 10, "the answer taken back")
         self.assertEqual(b.errors, [])
 
+    def test_every_drawing_is_drawn_again_and_one_without_the_apps_colours_is_named(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?redraw#looks")                 # 27 Dec 2026: one changed line in terminal.css took the colours of every look, and nothing said so
+        self.tab("looks")
+        b.js("document.getElementById('redraw').click()")
+        b.wait("/ in \\d+ drawings/.test(document.getElementById('redrawn').innerText)", 30, "the end of the check")
+        self.assertIn("2 faults in 4 drawings", b.js("document.querySelector('#redrawn h2').textContent"))
+        self.assertEqual(sorted(json.loads(b.js("JSON.stringify([...document.querySelectorAll('#redrawn .rows > div')].map(r => [...r.children].map(x => x.textContent)))"))),
+                         [["Plain", t, "it has none of the app's colours"] for t in ("dark", "light")])
+        self.assertIn("Plain: dark: it has none of the app's colours", b.js("ASKS.redraw()"))
+        self.assertFalse(b.js("!!document.querySelector('.walker')"))
+        self.assertEqual(b.errors, [])
+
     def test_a_skin_dresses_the_app_and_changes_nothing_the_owner_chose(self):
         b, memory = open_page(MAIN), "JSON.stringify({...localStorage, 'intraq.dev.opened': 0, 'intraq.dev.here': 0})"        # all but the dashboard's own two: looks opened, last visit
         b.js("localStorage.setItem('gex.ui', 'rose')")         # a look lies over the usual one, whatever the owner uses

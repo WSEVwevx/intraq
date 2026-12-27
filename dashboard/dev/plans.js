@@ -101,12 +101,41 @@ function drawWall(all){                             // by what the owner said to
   const kinds = KINDS.map(([id, name, of]) => [id, name, all.filter(of)]).filter(([, , l]) => l.length), shown = (kinds.find(([id]) => id === only) || kinds[0])[2];
   const own = x => { const t = (x.tokens || {})[tone] || {}; return `<span class="pic own" style="background:${esc(t["--page"] || "var(--page)")};color:${esc(t["--ink"] || "var(--ink)")}">28,000</span>`; };
   const tile = x => `<button type="button" data-pick="${x.id}">${x.shot ? `<img class="pic" src="/dev/looks/${esc(x.shot)}" alt="" loading="lazy">` : x.mine ? own(x) : `<span class="pic"></span>`}
-    <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : x.for.split(". ")[0].replace(/\.$/, "") + ".")}</small></button>`;
+    <b>${esc(x.name)}${opened.has(x.id) ? "" : " <i>not opened yet</i>"}</b><small>${esc(x.mine ? `You made this one ${when(x.made)}` : (/^.+?[.?!](?=\s|$)/.exec(x.for) || [x.for])[0])}</small></button>`;
   const by = Object.entries(GROUP).map(([k, t]) => [t, shown.filter(x => markOf(x.id) === k).sort((a, b) => (b.added || b.made || "").localeCompare(a.added || a.made || ""))]).filter(([, l]) => l.length);
   $("tab").innerHTML = `<div class="looks">${looksNav([])}<p class="d-note">Each picture was taken when the look was drawn. Open one to see it on the numbers of now, then say Build it, Not now or No. <a href="#decide">Or go through them one by one.</a></p>
+    <div class="ctl"><button type="button" id="redraw">Check that each still draws</button><span class="saved" id="redrawing" aria-live="polite"></span></div><div id="redrawn">${redrawn}</div>
     <div class="turns" role="group" aria-label="Looks for">${kinds.map(([id, name, l]) => `<button type="button" data-only="${id}" aria-current="${l === shown}">${name}<sup>${l.length}</sup></button>`).join("")}</div>${by.map(([t, l]) => `<h2>${t}, ${l.length}</h2><div class="wall">${l.map(tile).join("")}</div>`).join("")}</div>`;
   document.querySelectorAll("[data-only]").forEach(b => b.onclick = () => { only = b.dataset.only; drawWall(all); });
+  $("redraw").onclick = redrawAll;
   looksWire();
+}
+let redrawn = "";                                   // what the last check of the drawings found
+async function redrawAll(){                         // a change to the app's colours or answers can break a drawing nobody opens. Each out of sight, three at a time: it says data-ready once it stands, data-wrong when its code broke
+  const run = ++walk, go = () => run === walk && tab === "looks" && look === "all", rest = ms => new Promise(ok => setTimeout(ok, ms)), bad = [], both = f => ["dark", "light"].map(f);
+  const jobs = [...S.notes.looks.filter(l => !l.skin && !l.mine).flatMap(l => both(t => [l.name, t, l.width || 1920, l.height || 1080, `/dev/looks/${l.file}?m=${mkt}&theme=${t}`])),
+    ...S.notes.ideas.filter(i => i.sketch).flatMap(i => both(t => [`Sketch: ${i.title}`, t, ...i.sketch, `/dev/looks/idea.html?id=${i.id}&m=${mkt}&theme=${t}`]))];
+  let next = 0, done = 0;
+  const lane = async () => { for(let job; go() && (job = jobs[next++]);){
+    const [name, t, w, h, src] = job, f = Object.assign(document.createElement("iframe"), {className: "walker", title: name, tabIndex: -1, src}), end = performance.now() + 1e4;
+    Object.assign(f.style, {width: w + "px", height: h + "px"});
+    document.body.append(f);
+    const root = () => f.contentDocument.documentElement || f, stands = () => root().dataset.ready === "1";
+    while(go() && !stands() && performance.now() < end) await rest(40);
+    await rest(40);                                 // an error in the drawing itself is told just after it says that it stands
+    f.wrong = root().dataset.wrong ? [root().dataset.wrong] : [];
+    const said = stands() ? [...getComputedStyle(root()).getPropertyValue("--page").trim() ? [] : ["it has none of the app's colours"], ...faults(f)] : ["not drawn after ten seconds"];
+    f.remove();
+    if(!go()) return;
+    done++; said.forEach(s => bad.push([name, t, s]));
+    $("redrawing").textContent = `${done} of ${jobs.length} drawn, ${count(bad.length, "fault")} so far.`;
+  } };
+  await Promise.all([lane(), lane(), lane()]);
+  if(!go()) return;
+  redrawn = `<section><h2>${bad.length ? count(bad.length, "fault") : "No fault"} in ${count(done, "drawing")}</h2><p class="d-note">Every look and every sketch of an idea, dark and light, on ${mkt}'s numbers of now. Checked ${when(Date.now())}: not drawn, an error in its code, a broken number, wider than its window, no colours. The looks for the whole app are checked under <a href="#pages">All pages</a>.</p>
+    <div class="rows three">${bad.map(([a, b, c]) => `<div><span>${esc(a)}</span><span class="quiet">${b}</span><span>${esc(c)}</span></div>`).join("")}</div>${bad.length ? `<p class="d-ask">${asker("redraw", () => "Fix these drawings of the developer dashboard (notes/looks/).\n\n" + bad.map(b => b.join(": ")).join("\n"))}</p>` : ""}</section>`;
+  $("redrawn").innerHTML = redrawn;
+  $("redrawing").textContent = "";
 }
 function looksWire(){                               // what a drawn look and the maker have in common
   document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { look = b.dataset.pick; side = "new"; drawLooks(); });

@@ -16,6 +16,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   sift it by any words, ask again or watch it, and every value that changed stands there, old beside new. (#422)
 - Developer dashboard, Code: a file's tests, or all of them, run with a click and say how they went. Never around a session, one run at a time. (#422)
 - Developer dashboard: keys for everything. `g` and a letter opens a tab, `[` and `]` the one beside it, `r` asks again, `?` shows them all. (#422)
+- Developer dashboard, New looks: one click draws every look and every sketch again, dark and light, and names each that no longer draws, shows a broken
+  number or has lost the app's colours. (#423)
 
 #### Changed
 - The levels read each option quote more exactly (on this PC, where the quotes are). Every strike has one volatility for its call and its put, from the
