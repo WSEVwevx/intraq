@@ -408,10 +408,12 @@ class TheWholeTool(unittest.TestCase):
             OSError("no network here")))
         refuse.start()
         cls.addClassCleanup(refuse.stop)
-        here = mock.patch.dict(os.environ)                              # the provider refuses to run on GitHub's servers; this day is made up
+        here = mock.patch.dict(os.environ)                              # the provider refuses on GitHub's servers and in a hosted build (a mark other tests of
+                                                                        # one process leave behind); this day is made up
         here.start()
         cls.addClassCleanup(here.stop)
         os.environ.pop("GITHUB_ACTIONS", None)
+        os.environ.pop("GEX_NO_LSE", None)
         cls.tmp = tempfile.TemporaryDirectory()
         cls.root = root = Path(cls.tmp.name)
         past_sessions(root)

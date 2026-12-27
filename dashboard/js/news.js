@@ -155,7 +155,7 @@ function fedTile(f, now){
     bar = span > 0 ? `<div class="mc-bar" aria-hidden="true"><i style="left:${pc(D(m.blackout_start))}%;right:0"></i><b style="left:${pc(D(m.start))}%;right:${(100 - pc(D(m.end) + 1)).toFixed(1)}%"></b></div>` : "";
     bar += `<div class="mc-ln">${m.in_blackout ? `<span class="c-warn">Silent through ${esc(dayN(m.blackout_until))}</span>` : `<span>Blackout from <b>${esc(dayN(m.blackout_start))}</b></span>`}</div>`;
   } else bar = `<div class="mc-ln"><i>Next FOMC unavailable${f.meeting_error ? ": " + esc(f.meeting_error) : ""}</i></div>`;
-  return tile("fed", "Fed", tip, word, big || "-", bar + sp + item("Release", f.press) + item("Speech", f.speech), "federalreserve.gov", f.error);
+  return tile("fed", "Fed", tip, word, big || "-", bar + sp + item("Release", f.press) + item("Speech", f.speech), "federalreserve.gov", f.error || (m && f.meeting_error));   // without a meeting the body says why
 }
 function auctionTile(a){
   if(!a.ready && !(a.last || []).length) return null;

@@ -131,7 +131,7 @@
 .place{padding:var(--sp-3) 0;box-shadow:0 1px 0 var(--line)}
 .place>div:first-child{display:flex;gap:var(--sp-3);align-items:baseline}
 .place>div:first-child small{flex:1}
-.day{margin:var(--sp-3) 0 2px;color:var(--ink3);font-size:var(--fs-sm)}
+.dev .day{margin:var(--sp-4) 0 2px;color:var(--ink3);font-size:var(--fs-sm)}
 .d-tip{position:fixed;z-index:20;pointer-events:none;background:var(--tip-bg);padding:5px 9px;border-radius:var(--r-1);box-shadow:0 6px 20px var(--shadow2);font-size:var(--fs-sm)}
 
 /* ideas: the list, then the one you read */

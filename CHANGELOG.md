@@ -16,6 +16,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   sift it by any words, ask again or watch it, and every value that changed stands there, old beside new. (#422)
 - Developer dashboard, Code: a file's tests, or all of them, run with a click and say how they went. Never around a session, one run at a time. (#422)
 - Developer dashboard: keys for everything. `g` and a letter opens a tab, `[` and `]` the one beside it, `r` asks again, `?` shows them all. (#422)
+- Developer dashboard, New looks: one click draws every look and every sketch again, dark and light, and names each that no longer draws, shows a broken
+  number or has lost the app's colours. (#423)
 
 #### Changed
 - The levels read each option quote more exactly (on this PC, where the quotes are). Every strike has one volatility for its call and its put, from the
@@ -43,6 +45,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   marks on the charts stand at midnight New York time. "0DTE" and "today" are gone on a day without an expiry or a session. A new level that holds less
   gamma than the old one says why it leads. Walls outside the heatmap's prices are named at its edge. Dates read "Mon Dec 28", and names, headlines and the
   chart's hover box are no longer cut off or covered. (#422)
+- Developer dashboard: a look is always laid over INTRAQ's usual one. With Rose chosen in Settings it showed half of each. The search finds the app's
+  addresses too, by their name, the page that shows them or the file that makes them. (#423)
+- Developer dashboard: a look that is in INTRAQ stands under "Built". Rose was in Settings and still under "To build". (#423)
+- News, Fed: when only the Fed's meeting page cannot be read, the kept date says so too ("last try failed"). (#423)
+- Data health, Math check: the expected move is held from one close to the next, so after a change of the rules it is still the old rules' number for a
+  session. It is held against its own median then, not called a mismatch. (#423)
 
 ### 26 Dec 2026
 

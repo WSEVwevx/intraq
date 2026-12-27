@@ -9,7 +9,8 @@ And the week's and the month's move in the newest pass since that close: the hel
 this session's close to the last expiry (from 26 Dec 2026, when they were found to shrink overnight on ES).
 
 Tolerance: 0.1% of the move for a pass priced again (six sessions of 18 to 22 Dec 2026 matched to 0.01%), 0.5% for a coming
-session, the difference of two such prices (fixed before the first run); the medians exact.
+session, the difference of two such prices (fixed before the first run); the medians exact. A middle pass from before
+verify_tradier's RULES_SINCE was made by earlier rules and is never rewritten, so it is held against its median only.
 
   python tools/verify_em.py [--market NQ|ES]"""
 from __future__ import annotations
@@ -158,9 +159,12 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     got = vt.recount_forward(raw, m, at)
     mine = move(got["atm"], got["ref"], at, close)
     ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], coming(raw, m, at, got["ref"]) if mid[1][2] else {})
-    return abs(mine / app - 1) <= TOL and ok is not False and ok2 is not False, (
+    old = at < vt.RULES_SINCE
+    every = {None if old else abs(mine / app - 1) <= TOL, ok, ok2}
+    return False if False in every else True if True in every else None, (
         f"{m}: {len(held)} passes hold ±{held[-1][1]:.2f} index points, the median of {len(src)}; the "
-        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, recount ±{mine:.2f} ({app / mine - 1:+.2%}); {days}{longer}")
+        f"{at.astimezone(NY):%a %H:%M} ET one ±{app:.2f}, " + (f"made by the rules before {vt.RULES_SINCE.astimezone(NY):%d %b %Y %H:%M} ET, not priced again"
+        if old else f"recount ±{mine:.2f} ({app / mine - 1:+.2%})") + f"; {days}{longer}")
 
 
 def check_spans(raw: Path, m: str, at: datetime, s: dict) -> tuple[bool | None, str]:
