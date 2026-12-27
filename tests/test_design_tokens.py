@@ -7,8 +7,8 @@ from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
-TOKEN_BLOCKS = re.compile(r':root(\[data-ui="rose"\])?(\[data-theme="light"\]|:not\(\[data-theme="light"\]\))?\{[^}]*\}')
-RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the token blocks: the site's two and Rose's three
+TOKEN_BLOCKS = re.compile(r':root(\[data-ui="\w+"\])?(\[data-theme="light"\]|:not\(\[data-theme="light"\]\))?\{[^}]*\}')
+RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the token blocks: the site's two and those of the looks
 BLOCK = {m.group(0).split("{")[0]: m.group(0) for m in reversed(list(TOKEN_BLOCKS.finditer(CSS)))}      # by selector; the first of each
 ROSE = ':root[data-ui="rose"]'
 RAW_SPACING_LEFT = 261                                # off-grid px spacing still in RULES: may only go down

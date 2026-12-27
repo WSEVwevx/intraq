@@ -78,6 +78,12 @@ a{color:var(--ink2)}
   --ink:#00092e; --ink2:#262d4f; --ink3:#434969; --ink4:#4a506f; --pos:#504af1; --neg:#b505a9;
   --zg:#5e6572; --vol:#00725f; --mp:#9b5100; --oi:#74569e; --em:#396b7c; --kpi-bg:rgba(250,249,255,.92); --tip-bg:rgba(250,249,255,.98);
 }
+/* QUIET (owner, 27 Dec 2026): the site with nothing moved, only calmer. One face for words and one for big numbers, a little larger, no frames,
+   no grid, no running tape; its few rules stand with the other looks' (LOOKS) */
+.ui-sw.quiet,:root[data-ui="quiet"]{
+  --fs-xs:11.5px; --fs-sm:12.5px; --fs-base:13.5px; --fs-md:14px; --fs-lg:16px;
+  --mono:var(--sans); --mq:0px; --holo:rgba(var(--fg-rgb),0); --holo-grid:rgba(var(--fg-rgb),0); --holo-ink:var(--ink); --ck-top:606px;
+}
 :root[data-theme="light"] .code{--sunk2:var(--tape-bg2)}           /* the indicator's source keeps its dark editor look */
 :root[data-theme="light"] .regime{text-shadow:none}
 .theme-btn{display:inline-grid;place-items:center;width:32px;height:30px;border:1px solid var(--line2);border-radius:var(--r-2);background:var(--panel2);color:var(--ink2);flex:none}
@@ -1017,7 +1023,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @container nh (max-width:727px){.nh-week.ahead{grid-template-columns:repeat(4,1fr)}}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
 /* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
-   Holo: no rules here), Gamma field, σ-space and Rose (tokens only, at the top), on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+   Holo: no rules here), Gamma field, σ-space, Rose (tokens only, at the top) and Quiet, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
@@ -1030,6 +1036,12 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 :root[data-ui="space"] main :is(.card,.sbx-tile){background:color-mix(in srgb,var(--panel) 55%,transparent);box-shadow:none;border:1px solid var(--line);border-radius:var(--r-3)}
 :root[data-ui="space"] main .card .head h2{font-weight:300;letter-spacing:.06em}
 :root[data-ui="space"] main .num,:root[data-ui="space"] main td{font-family:var(--mono)}
+:root[data-ui="quiet"] :not(.ui-sw *){letter-spacing:0!important;text-transform:none!important}      /* no capitals anywhere but in the other looks' previews */
+:root[data-ui="quiet"] .mq{display:none}:root[data-ui="quiet"] .side button{column-gap:var(--sp-2)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile){background:transparent;border:0;box-shadow:none;border-radius:0;padding-top:var(--sp-5)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile)::before{display:none}:root[data-ui="quiet"] main :where(.card) .head{border:0;margin-bottom:var(--sp-2)}
+:root[data-ui="quiet"] main .card :is(.head,.codehead) h2{font:400 var(--fs-xl)/1.3 var(--num);color:var(--ink)}
+:root[data-ui="quiet"] main .eyebrow{font:400 var(--fs-sm)/1.3 var(--sans)}
 /* COCKPIT: the session on one screen; it takes the chosen look like every page. */
 .ck{border-radius:var(--r-1)}
 .ck-ban{container:ban/inline-size}
@@ -1140,6 +1152,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ui-sw:is(.classic,.rose) .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}.ui-sw.rose .pv-n{font-family:var(--num)}
 .ui-sw.field .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(180deg,var(--raise),var(--panel))}.ui-sw.field .pv-n{font-weight:600;letter-spacing:-.03em}
 .ui-sw.space .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:color-mix(in srgb,var(--panel) 55%,transparent)}.ui-sw.space .pv-h{font-weight:300;letter-spacing:.06em}.ui-sw.space .pv-n{font-family:var(--mono)}
+.ui-sw.quiet .pv-c{padding-left:0}.ui-sw.quiet .pv-n{font-family:var(--num)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
 /* a band with its arrow is wider than its column (NQ at 1366 px: "wide 27,648-27,88..."): it may use the room left of the level's price */
 .ck-bd{display:block;margin-right:-24px;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck.ck-focus .ck-bd{margin-right:0}

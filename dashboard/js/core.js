@@ -98,11 +98,11 @@ let data = null, market = (EMBED && EMBED.m) || store.get("gex.market", "NQ");
 
 // ---------- loading without jumps: each card keeps the height it had last time on this screen width, so the data
 // arriving moves nothing below it. Heights are remembered per card (and per market on the market pages).
-// Rose keeps its own: its letters and spacing are smaller, so its cards are shorter
-const inRose = () => document.documentElement.dataset.ui === "rose", HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
+// a look with letters or spacing of its own keeps its own heights: about this much of the others' until it has drawn once
+const OWN_H = {rose: .85, quiet: 1}, wornH = () => { const u = document.documentElement.dataset.ui; return OWN_H[u] ? u : ""; }, HWIDTH = "gex.h3." + Math.round(innerWidth / 40);
 let HKEY = "", cardH = {};
 function heights(){                                          // those of the look that is worn; true when it needs others than before
-  const k = HWIDTH + (inRose() ? ".rose" : ""); if(k === HKEY) return false;
+  const k = HWIDTH + (wornH() && "." + wornH()); if(k === HKEY) return false;
   HKEY = k; cardH = {}; try { cardH = JSON.parse(store.get(HKEY, "{}")) || {}; } catch(e) {}
   return true;
 }
@@ -117,7 +117,7 @@ if(STATIC) DEFAULT_H.wide.backtestView[1] = 262;           // Sample needed: the
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
   if(EMBED) return;
-  const usual = DEFAULT_H[innerWidth < 700 ? "narrow" : "wide"], part = inRose() ? .85 : 1;      // Rose: about that much of the others, 27 Dec 2026
+  const usual = DEFAULT_H[innerWidth < 700 ? "narrow" : "wide"], part = OWN_H[wornH()] || 1;
   document.querySelectorAll("[id$=View] .card, [data-reserve]").forEach(c => {      // [data-reserve]: the banner keeps its last height
     const v = c.closest("[id$=View]"), h = cardH[cardKey(c)] || (v ? Math.round(((usual[v.id] || [])[c.dataset.ci] || 0) * part) : 0);
     c.style.minHeight = h ? h + "px" : "";

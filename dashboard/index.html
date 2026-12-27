@@ -7,7 +7,7 @@
 <meta name="description" content="INTRAQ: options gamma-exposure terminal for NQ and ES futures">
 <meta name="color-scheme" content="dark light">
 <script>/* theme before first paint: saved choice, else the system setting */
-try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|classic|field|space|rose)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
+try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|classic|field|space|rose|quiet)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
 document.documentElement.classList.add("booting");   /* the area shows once the page's code has laid it out: no jump at load */
 if(/[?&]embed=/.test(location.search)) document.documentElement.classList.add("embed");   /* a Sandbox tile: the card alone */
 setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 1500);   /* even if the page's code fails */
@@ -476,6 +476,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <button class="ui-opt" role="radio" data-ui="field"><span class="ui-sw field" aria-hidden="true"></span><b>Gamma field</b><span class="sub">soft raised cards, rounder corners, larger numbers</span></button>
           <button class="ui-opt" role="radio" data-ui="space"><span class="ui-sw space" aria-hidden="true"></span><b>σ-space</b><span class="sub">open panels on σ bands, light type, mono numbers</span></button>
           <button class="ui-opt" role="radio" data-ui="rose"><span class="ui-sw rose" aria-hidden="true"></span><b>Rose</b><span class="sub">navy and lilac, violet calls, pink puts, small type set close</span></button>
+          <button class="ui-opt" role="radio" data-ui="quiet"><span class="ui-sw quiet" aria-hidden="true"></span><b>Quiet</b><span class="sub">no frames, no grid, no running tape, no capitals, a little larger</span></button>
         </div>
       </section>
       <section class="card" data-help="settings" data-card="settings.theme">

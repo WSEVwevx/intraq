@@ -119,17 +119,17 @@ function setMarket(m){
   if(page === "quant") loadQuant();
 }
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
-// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field, σ-space or Rose, on <html data-ui>
+// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field, σ-space, Rose or Quiet, on <html data-ui>
 // the chart's own settings (Settings > Chart, owner 11 Dec 2026): empty means the look's colour; saved in this browser
 const CHART_DEF = {up: "", down: "", bg: "", vwap: "", grid: "faint"};
 let chartSet = (() => { try { return Object.assign({}, CHART_DEF, JSON.parse(store.get("gex.chart", "{}"))); } catch(e){ return {...CHART_DEF}; } })();
 const chUp = () => chartSet.up || lcVar("--good"), chDn = () => chartSet.down || lcVar("--bad");
 const chBg = () => chartSet.bg || lcVar("--panel"), chVw = () => chartSet.vwap || lcVar("--warn");
-const UI_LOOKS = ["holo", "classic", "field", "space", "rose"];
+const UI_LOOKS = ["holo", "classic", "field", "space", "rose", "quiet"];
 function setUi(u){
   if(!UI_LOOKS.includes(u)) u = "holo";
   document.documentElement.dataset.ui = u; store.set("gex.ui", u); uiMark(); repaint();
-  if(heights()){ reserve(); settle(); }            // Rose's cards are shorter: their heights are remembered apart
+  if(heights()){ reserve(); settle(); }            // some looks have heights of their own (OWN_H)
   if(page === "library") renderLibrary();          // a lesson in a Sandbox tile names the colour of puts (hueWord)
 }
 // what does not take a changed look or theme by itself: the charts are painted, the Chart settings and the title bar hold a copy of a colour
@@ -202,7 +202,7 @@ const COMMANDS = [
   {code: "TRK", desc: "Alpha Ledger, Live record: each session's levels graded after the close (was Track record)", run: () => setPage("track")},
   {code: "BT", desc: "Alpha Ledger, Edge tests: do the levels beat random ones (was Backtesting)", run: () => setPage("backtest")},
   {code: "PASTES", desc: "Alpha Ledger, Past levels: any day's 9:30 AM New York levels, ready to paste", run: () => showPastes()},
-  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose) and the theme", run: () => setPage("settings")},
+  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose, Quiet) and the theme", run: () => setPage("settings")},
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
