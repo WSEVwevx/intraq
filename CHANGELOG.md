@@ -32,6 +32,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - When the live price ends, the pages say so at once: the last one stood on in the bar on top, the tape and mission control for up to half a minute. (#459)
 - The first calculation of a session waits until 40 seconds after the bell again, whatever ran before it. With this PC on through the night it came one second after the
   bell, on option quotes from before it: on 28 Dec NQ's levels stood 175 points off for a minute, and three alerts told of moves that were none. (#459)
+- Heatmap: the names beside the gamma bars stand over the price's dotted line, each on a plate of the chart's colour. With price at a level the line ran through its name.
+  (#461)
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
   in the December contract's prices, and the candles are March's. They stand in March's prices now. (#451)
 - Director: a level just under the picture's lowest price was a line without a name along the top of the headline. What would run there is left out now. (#452)

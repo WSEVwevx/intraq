@@ -288,13 +288,24 @@ function hmAtlas(hm, pos, neg, maxA){
 // bar time at or before t (columns snap to the candle they fall in)
 function hmSnap(times, t){ let lo = 0, hi = times.length - 1; if(hi < 0 || t < times[0]) return null; while(lo < hi){ const m = (lo + hi + 1) >> 1; times[m] <= t ? lo = m : hi = m - 1; } return times[lo]; }
 class HeatPrimitive {
-  constructor(cfg){ this.cfg = cfg; this._view = {zOrder: () => "bottom", renderer: () => ({draw: target => this.draw(target)})}; }
+  constructor(cfg){ this.cfg = cfg; this.says = []; const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); this._views = [view("bottom", t => this.draw(t)), view("top", t => this.names(t))]; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
   detached(){ this.chart = null; }
   updateAllViews(){}
-  paneViews(){ return [this._view]; }
+  paneViews(){ return this._views; }
+  // the names beside the bars, over the price's dotted line and on a plate of the chart's colour: with price at a level the line ran through that level's name
+  names(target){
+    if(this.says.length) target.useBitmapCoordinateSpace(({context: ctx}) => {
+      ctx.save();
+      for(const q of this.says){
+        ctx.font = q.font; ctx.globalAlpha = 1; ctx.fillStyle = chBg(); ctx.fillRect(q.x - q.fs * .3, q.y - q.fs * .9, ctx.measureText(q.label).width + q.fs * .6, q.fs * 1.2);
+        ctx.globalAlpha = q.weak ? .7 : 1; ctx.fillStyle = q.col; ctx.fillText(q.label, q.x, q.y);
+      }
+      ctx.restore();
+    });
+  }
   draw(target){
-    const hm = this.cfg.data();
+    const hm = this.cfg.data(); this.says = [];
     if(!this.chart || !hm || !hm._cols || !hm._cols.length) return;
     const ts = this.chart.timeScale(), times = hm._times, fac = hm.factor, off = hm.offset;
     const pos = rgbOf(cssVar("--pos")), neg = rgbOf(cssVar("--neg")), maxA = hmOpacity / 100;
@@ -385,7 +396,7 @@ class HeatPrimitive {
           const Y = Math.round(m.own) + .5;
           ctx.globalAlpha = m.weak ? .7 : 1; ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round((m.weak ? 1 : 1.5) * vr));
           ctx.beginPath(); ctx.moveTo(Math.round(px0 * hr), Y); ctx.lineTo(Math.round((px0 + pw * .54) * hr), Y); ctx.stroke();
-          ctx.fillText(m.label, Math.round((px0 + pw * .56) * hr), m.y + fs * .35);
+          this.says.push({label: m.label, col: m.col, weak: m.weak, font: ctx.font, fs, x: Math.round((px0 + pw * .56) * hr), y: m.y + fs * .35});
         }
         ctx.globalAlpha = 1;
       }
