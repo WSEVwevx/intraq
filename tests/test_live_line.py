@@ -132,6 +132,57 @@ class TheServersHalf(Served):
         marks, new = self.c.ticks(datetime.fromtimestamp(self.now[0], timezone.utc))
         self.assertEqual([len(new[m]["candles"]) for m in ("NQ", "ES")], [1, 1])
 
+    def test_many_windows_read_a_trade_once(self):
+        """28 Dec 2026: each open line had a thread that worked the price out for itself at every trade. With eight windows open while the levels were
+        calculated, the feed's own thread waited for theirs, and trades came in up to six seconds late."""
+        lines = [self.open() for _ in range(8)]
+        for ws in lines:
+            self.read(ws)
+        made, own = [], self.c.ticks
+        self.c.ticks = lambda now: (made.append(1), own(now))[1]
+        t = time.monotonic()
+        for i in range(1, 11):
+            self.trade("NQ", 28000 + i, i / 100)
+            got = [self.read(ws) for ws in lines]
+            while any("ticks" not in x for x in got):                                                        # a quiet second came between
+                got = [x if "ticks" in x else self.read(ws) for x, ws in zip(got, lines)]
+            self.assertEqual([x["ticks"]["NQ"]["price"] for x in got], [28000 + i] * 8)
+        self.assertLessEqual(len(made), 2 * 10 + (time.monotonic() - t) / live_price.LOOK_S + 1)               # a trade that came in while it was read is looked at again
+        self.assertEqual(sum(t.name == "live-line" for t in threading.enumerate()), 1)
+
+    def test_a_window_that_takes_nothing_does_not_hold_up_the_others(self):
+        class Page:
+            def __init__(self, stuck):
+                self.stuck, self.got, self.slow = stuck, [], False
+
+            def send(self, msg):
+                if self.slow and self.stuck:
+                    raise self.stuck
+                self.got.append(msg)
+
+            def hurry(self):
+                self.slow = True
+
+            def gone(self):
+                return False
+        pages = [Page(BlockingIOError()), Page(None), Page(ValueError("a mistake of ours"))]
+        at = [threading.Thread(target=self.c.line, args=(p,), daemon=True) for p in pages]
+        with self.assertLogs("gexpro.live_price", "ERROR"):
+            for x in at:
+                x.start()
+            end = time.time() + 5
+            while (at[0].is_alive() or at[2].is_alive()) and time.time() < end:
+                self.now[0] += .01
+                self.trade("NQ", 28000 + len(pages[1].got) % 9, self.now[0] - T0.timestamp())
+                time.sleep(.02)
+        self.assertEqual([x.is_alive() for x in at], [False, True, False])                                    # theirs are over, the good one goes on
+        n = len(pages[1].got)
+        self.trade("NQ", 28111, self.now[0] - T0.timestamp())
+        end = time.time() + 5
+        while not any(x.get("ticks", {}).get("NQ", {}).get("price") == 28111 for x in pages[1].got[n:]) and time.time() < end:
+            time.sleep(.01)
+        self.assertTrue(any(x.get("ticks", {}).get("NQ", {}).get("price") == 28111 for x in pages[1].got[n:]))
+
     def test_only_a_page_of_this_server_gets_it(self):
         for h in ({"Origin": "https://example.com"}, {"Origin": None}, {"Origin": "null"}, {"Origin": f"http://localhost:{self.port}"},
                   {"Host": "evil.example", "Origin": "http://evil.example"}, {"Upgrade": None}, {"Sec_WebSocket_Key": None}, {"Sec_WebSocket_Version": "8"}):
@@ -235,6 +286,21 @@ class ThePagesHalf(unittest.TestCase):
         self.assertEqual(got["first"], [60, 100, 108, 98, 107, 1])                                   # nothing drawn before: there at once
         self.assertAlmostEqual(got["by"][0], 1 - math.exp(-16 / 50), 6)
         self.assertEqual(got["by"][2], 0)
+
+    def test_a_new_minute_is_on_the_chart_with_its_first_trade(self):
+        """It waited for the next frame, and what stands beside the last candle was placed by a candle that was not there yet. And the data of another
+        market or size, not drawn yet, moves nothing on the chart that shows."""
+        got = node("""const set = [], frames = [], hmCandles = {update: b => set.push(b), coordinateToPrice: y => -y / 4}, estBar = c => c.slice(0, 5);
+          const requestAnimationFrame = f => frames.push(f), REDUCED = false; let est = [];
+          let hm = {_end: 60, _est: 60, _own: new Map([[60, 1]])}; const cfg = {data: () => hm, est: () => est}, hmDrawnT = [0, 60];
+          let hmOf = hm, hmLast = null, hmAt = [60, 10, 11, 9, 10, 1], hmTo = null, hmGo = 0, hmThen = 0;
+          """ + piece("function onWay(") + "\n" + next(x for x in JS.splitlines() if x.startswith("const GLIDE_MS")) + "\n"
+          + piece("  function grow(){", "\n  }") + piece("  function glideTo(", "\n") + piece("  function glide(now){", "\n  }") + """
+          est = [[60, 10, 11, 9, 10.5, 1], [120, 20, 22, 19, 21, 1]]; grow(); const first = JSON.parse(JSON.stringify(set));
+          let t = performance.now(); while(frames.length) frames.shift()(t += 16);
+          const last = set.at(-1), n = set.length; hm = {_end: 60}; est = [[60, 1, 1, 1, 1, 1]]; grow();
+          console.log(JSON.stringify({first, last, more: hmOf._more, end: hmOf._end, times: hmDrawnT, still: set.length === n && !frames.length}));""")
+        self.assertEqual(got, {"first": [[60, 10, 11, 9, 10.5], [120, 20, 20, 20, 20]], "last": [120, 20, 22, 19, 21], "more": True, "end": 120, "times": [0, 60, 120], "still": True})
 
     def test_the_line_is_tried_again_and_a_silent_one_given_up(self):
         lines = "\n".join(x for x in JS.splitlines() if x.startswith(("let lineWs", "const lineEars")))

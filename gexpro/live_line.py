@@ -24,7 +24,7 @@ import struct
 import threading
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-SEND_S = 10.0                            # a page that takes nothing for this long is gone (a browser that hangs)
+SEND_S = 10.0                            # a page that does not take its first answer for this long is gone (a browser that hangs)
 MOST = 24                                # lines at once: windows and tabs; Sandbox tiles share their page's
 
 
@@ -69,6 +69,10 @@ class Line:
 
     def send(self, msg: dict) -> None:
         self.sock.sendall(frame(json.dumps(msg, separators=(",", ":"), default=str).encode()))
+
+    def hurry(self) -> None:
+        """After the first answer nothing waits for this page: one thread speaks to all of them. A page that takes nothing more is gone."""
+        self.sock.settimeout(0)
 
     def gone(self) -> bool:
         """Whether the page closed the line or went away. All a browser sends by itself is that it closes."""

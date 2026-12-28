@@ -184,10 +184,10 @@ class InThePage(unittest.TestCase):
         got = json.loads(subprocess.run(["node"], input=fn + f"console.log(JSON.stringify({json.dumps(cases)}.map(c => drSpot(...c))));", capture_output=True, encoding="utf-8", check=True).stdout)
         held = lambda v, lo, hi: max(lo, min(hi, v))
         clear = 0
-        for (w, h, spots, full, W, H), (x, y) in zip(cases, got):
+        for (w, h, spots, full, W, H), (x, y, i) in zip(cases, got):
             over = lambda X, Y: sum(max(0, min(X + w, a + c) - max(X, a)) * max(0, min(Y + h, b + d) - max(Y, b)) for a, b, c, d in full)
             places = [(held(a, 4, W - w - 4), held(b, 2, H - h)) for a, b in spots]
-            self.assertTrue(any(abs(x - a) + abs(y - b) < 1e-9 for a, b in places))      # one of those asked for, whole in the picture
+            self.assertAlmostEqual(abs(x - places[i][0]) + abs(y - places[i][1]), 0)      # one of those asked for, whole in the picture, and which
             free = [p for p in places if over(*p) == 0]
             if free:
                 clear += 1
@@ -195,6 +195,21 @@ class InThePage(unittest.TestCase):
             else:
                 self.assertAlmostEqual(over(x, y), min(over(*p) for p in places))
         self.assertGreater(clear, 100)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_live_price_keeps_its_place_beside_the_moving_dot(self):
+        """28 Dec 2026: drawn at every trade, its words hopped from the right of the dot to above or below it and back, each time a level's name was near."""
+        piece = lambda a, b: a + DR.split(a, 1)[1].split(b, 1)[0] + b
+        got = json.loads(subprocess.run(["node"], input=piece("function drSpot(", "\n}\n") + piece("let drSeat = ", "\n") + piece("const drSeats = ", "\n") + """
+          const five = Y => [[400, Y - 11], [400, Y + 9], [400, Y - 47], [320, Y - 47], [320, Y + 9]], name = [[400, 120, 60, 14]];      // a level's name, right where price goes to and fro
+          const walk = Array.from({length: 200}, (_, i) => 96 + 6 * Math.sin(i / 3)), took = [], first = [];
+          for(const [i, Y] of walk.entries()){ const t = i < 150 ? 1 : 2, seats = drSeats(t), at = drSpot(60, 38, seats.map(j => five(Y)[j]), name, 640, 330); drSeat = [seats[at[2]], t]; took.push([t, drSeat[0]]);
+            first.push(drSpot(60, 38, five(Y), name, 640, 330)[2]); }
+          const hops = a => a.filter((x, i) => i && x !== a[i - 1]).length;
+          console.log(JSON.stringify({before: hops(first), now: hops(took.filter(x => x[0] === 1).map(x => x[1])), again: drSeats(3)}));""", capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertGreater(got["before"], 10)
+        self.assertLessEqual(got["now"], 1)
+        self.assertEqual(got["again"], [0, 1, 2, 3, 4])                                                           # a new candle: beside the dot again, if that is free
 
     def painted(self, js):
         """What `js` prints of the calls the painter made on a canvas that only writes them down."""

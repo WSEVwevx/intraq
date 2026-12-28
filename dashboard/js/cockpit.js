@@ -697,6 +697,7 @@ function ckSoon(){
   const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && !ckOn() ? CKC : null; if(chart) chart.grow();
   if(!ckTickT) ckTickT = setTimeout(ckTick, Math.max(0, ckTickAt + 100 - performance.now()));
 }
+document.addEventListener("visibilitychange", ckSoon);      // a window that comes back shows the price of now at once, not with the next trade
 function ckTick(){
   clearTimeout(ckTickT); ckTickT = 0; ckTickAt = performance.now();
   if(document.hidden || !data) return;

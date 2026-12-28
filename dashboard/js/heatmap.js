@@ -599,7 +599,7 @@ function onWay(was, to, k, least){
 const GLIDE_MS = 50, glideBy = ms => REDUCED ? 1 : 1 - Math.exp(-Math.max(0, Math.min(64, ms)) / GLIDE_MS), atRest = (a, b) => !!a && b.every((x, i) => x === a[i]);      // two thirds of the way in 50 ms, there in about 200
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmTags = null, hmLast = null, hmVwNow = null, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null, hmWords = null;
-  let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
+  let hmOf = null, hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart and its key, its bars' times, and whether the reader zoomed or moved it
   let hmSpanAt = null, hmAgain = 0, hmRaf = 0, hmRoom = 0;      // the chart's own view {from, n} in bars, how often it was set again since the last draw, and the timer below
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
     addEventListener("pointerup", () => setTimeout(() => { const t1 = hmChart.timeScale().getVisibleLogicalRange();
@@ -624,10 +624,11 @@ function heatChart(el, tip, msg, cfg){
   }
   // the candles after the last one drawn, each as it is; the running one glides
   function grow(){
-    const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
+    const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm !== hmOf) return;
     const from = hm._end, more = cfg.est(hm).filter(c => c[0] >= from), run = more.at(-1); if(!run) return;
     for(const c of more){ if(c !== run) hmCandles.update(estBar(c)); if(hm._est == null){ hm._est = c[0]; hm._first = true; } hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
-    hmLast = run; hm._end = run[0]; if(run[0] !== from) hm._more = true;
+    if(run[0] !== from){ hm._more = true; hmAt = [run[0], run[1], run[1], run[1], run[1], ...run.slice(5)]; hmCandles.update(estBar(hmAt)); }      // a new candle is on the chart at once, at its open: what stands beside the last one finds its place by it
+    hmLast = run; hm._end = run[0];
     glideTo(run);
   }
   let hmAt = null, hmTo = null, hmGo = 0, hmThen = 0;       // the running candle as drawn and as it is, the frame asked for, and when the last one was
@@ -706,7 +707,7 @@ function heatChart(el, tip, msg, cfg){
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     const rose = chUp(), fell = chDn(); hmCandles.setData([...real.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(c => estBar(c === run ? hmAt : c, rose, fell))]);
     if(run) glideTo(run); else hmTo = null;
-    hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
+    hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmOf = hm; hmDrawn = hm._key; hmDrawnT = times;
     hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
     const vw = hmVwapOf(hm); hmVw.setData(vw); hmVwNow = vw.at(-1) || null;
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
@@ -736,7 +737,10 @@ function heatChart(el, tip, msg, cfg){
   // beside the pointer, never over it, and all of it inside the chart: near the bottom its last lines were cut off (26 Dec 2026)
   const hmTipAt = p => { tipAt(tip, 8, 8); const w = tip.offsetWidth, h = tip.offsetHeight;      // shown first: only then has it a size
     tipAt(tip, p.x + w + 24 <= el.clientWidth ? p.x + 16 : Math.max(8, p.x - 16 - w), Math.max(8, Math.min(p.y - 60, el.clientHeight - h - 8))); };
+  let hmTold = 0;
   function hmHover(p){
+    const ms = performance.now(); if(p && p.point && !p.sourceEvent && ms - hmTold < 1000) return;      // the pointer rests and only the candle moves: once a second
+    hmTold = ms;
     const hm = cfg.data(), until = cfg.until && cfg.until(), lv = hmWords && hm && p && p.point && hmWords.at(p.point);
     if(lv && cfg.tell(lv)){ tip.innerHTML = cfg.tell(lv); hmTipAt(p.point); return; }
     // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
@@ -794,7 +798,7 @@ function renderHeatmap(){
 // both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque
 // replay curtain (the new theme's background) then stood out as a block
 window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); if(CKC.chart && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };
-window.__hmOpen = () => { HMC.reset(); if(data) loadHeatmap(); };
+window.__hmOpen = () => { HMC.grow(); HMC.reset(); if(data) loadHeatmap(); };      // the chart from before at the price of now, until its new data is here
 $("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); HMC.update(); });
 $("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); HMC.vwap(hmShowVw); });
 $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; store.set("gex.hmlv", hmShowLv ? "1" : "0"); renderHeatmap(); });

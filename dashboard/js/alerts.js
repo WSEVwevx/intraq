@@ -54,8 +54,10 @@ function alertsRun(){
 }
 // two windows hear a trade in the same millisecond, and what one has written down reaches the other a moment later: so one window looks at a
 // time and keeps its turn for a quarter of a second (a hidden one's timers make that a second). The other looks again at its next message, and
-// finds the alert reported. A hidden window looks only while none is on the screen: the pop-up belongs where it is seen
+// finds the alert reported. A hidden window looks only while none is on the screen: the pop-up belongs where it is seen. A Sandbox tile or a card in
+// a window of its own tells nothing and takes no turn: eleven tiles that hear the line left the page none
 function alertsTurn(){
+  if(TILE || EMBED) return;
   const locks = navigator.locks, turn = () => locks.request("intraq.alerts", {ifAvailable: true}, async mine => { if(mine){ alertsRun(); await new Promise(done => setTimeout(done, 250)); } });
   if(!locks) return alertsRun();
   document.hidden ? locks.request("intraq.seen", {ifAvailable: true}, none => { if(none) turn(); }) : turn();

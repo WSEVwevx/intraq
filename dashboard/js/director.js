@@ -183,11 +183,14 @@ function drMoment(k, scenes){
     regime: same ? (live || ahead) && k.M ? k.lv.regime || k.M.regime : k.lv.regime : step.regime, sigma: same && k.sigma || step.sigma || S.em};
 }
 const drEvents = () => ((news && news.events) || []).filter(e => e.country === "USD" && e.impact === "High").map(e => ({t: Date.parse(e.time), title: e.title}));
-// of the places a text w by h could stand, [left, top] each, the first that covers nothing in `full` and lies in the picture, else the one that covers least
+// of the places a text w by h could stand, [left, top] each, the first that covers nothing in `full` and lies in the picture, else the one that covers least: [left, top, which]
 function drSpot(w, h, spots, full, W, H){
-  const over = ([x, y]) => full.reduce((a, [l, t, ww, hh]) => a + Math.max(0, Math.min(x + w, l + ww) - Math.max(x, l)) * Math.max(0, Math.min(y + h, t + hh) - Math.max(y, t)), 0), at = spots.map(([x, y]) => [Math.max(4, Math.min(W - w - 4, x)), Math.max(2, Math.min(H - h, y))]);
+  const over = ([x, y]) => full.reduce((a, [l, t, ww, hh]) => a + Math.max(0, Math.min(x + w, l + ww) - Math.max(x, l)) * Math.max(0, Math.min(y + h, t + hh) - Math.max(y, t)), 0), at = spots.map(([x, y], i) => [Math.max(4, Math.min(W - w - 4, x)), Math.max(2, Math.min(H - h, y)), i]);
   return at.find(p => !over(p)) || at.reduce((a, b) => over(b) < over(a) ? b : a);
 }
+// which place the live price's words took last, and in which candle. Beside the moving dot they keep it while it is free (they hopped from one to another); a new candle starts from the first again
+let drSeat = [0, 0];
+const drSeats = t => [...new Set([drSeat[1] === t ? drSeat[0] : 0, 0, 1, 2, 3, 4])];
 // the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the first that has one
 const drShare = (m, l) => { const own = m.shares || {}, k = [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] : null; };
 // a level's name as the picture writes it, and the size of its words: they grow with the picture
@@ -254,9 +257,9 @@ function drShoot(cx, W, H, c, m, eye, small){
     cx.font = l.k === "VWAP" || l.more ? `400 ${size}px ${type}` : drFont(l.big, u); const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); full.push([W - 16 - w, ys[i] - size * .64, w, size * 1.28]); cx.globalAlpha = told ? .7 + .3 * q : 1; cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
   // words among the candles: each where it covers none of them, nor a name, on a ground of the picture's own colour. The live price has the time left in the candle under it
   const write = (rows, spots) => { let w = 0, h = 0; for(const r of rows){ cx.font = r.font; w = Math.max(w, cx.measureText(r.txt).width); h += r.h; }
-    const [X, Y] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
-    for(const r of rows){ cx.font = r.font; cx.fillStyle = r.css; cx.fillText(r.txt, X + 4, Q + r.h / 2); Q += r.h; } };
-  if(m.live && m.left){ const Y = y(m.dot ?? m.price), X = R1 + 11 * u; write([{txt: num(m.price, 2), font: `400 ${Math.round(17 * u)}px ${type}`, h: 21 * u, css: I}, {txt: m.left, font: soft, h: 17 * u, css: I3}], (w, h) => [[X, Y - 11 * u], [X, Y + 9 * u], [X, Y - h - 9 * u], [R1 - w - 14 * u, Y - h - 9 * u], [R1 - w - 14 * u, Y + 9 * u]]); }
+    const [X, Y, which] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
+    for(const r of rows){ cx.font = r.font; cx.fillStyle = r.css; cx.fillText(r.txt, X + 4, Q + r.h / 2); Q += r.h; } return which; };
+  if(m.live && m.left){ const Y = y(m.dot ?? m.price), X = R1 + 11 * u, T = m.now ? m.now[0] : 0, seats = drSeats(T); drSeat = [seats[write([{txt: num(m.price, 2), font: `400 ${Math.round(17 * u)}px ${type}`, h: 21 * u, css: I}, {txt: m.left, font: soft, h: 17 * u, css: I3}], (w, h) => { const five = [[X, Y - 11 * u], [X, Y + 9 * u], [X, Y - h - 9 * u], [R1 - w - 14 * u, Y - h - 9 * u], [R1 - w - 14 * u, Y + 9 * u]]; return seats.map(i => five[i]); })], T]; }
   if(was) write([{txt: was.txt, font: `400 ${Math.round(18 * u)}px ${type}`, h: 23 * u, css: drTone(s.k)}], (w, h) => { const g = 10 * u, near = was.d > 0 ? was.y0 + g : was.y0 - g - h, past = was.d > 0 ? was.y0 - g - h : was.y0 + g, mid = (was.y0 + was.y1) / 2 - h / 2;
     return [[was.x + g, near], [was.x - w - g, near], [was.x + g, mid], [was.x - w - g, mid], [was.x - w - g, past], [was.x + g, past], [was.from + g, past], [was.from + g, near]]; });
   cx.beginPath(); cx.arc(R1, y(m.live ? m.dot ?? m.price : last.c), 6 * u, 0, 7); cx.fillStyle = I; if(dark){ cx.shadowColor = I; cx.shadowBlur = 14; } cx.fill(); cx.shadowBlur = 0;

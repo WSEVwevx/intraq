@@ -42,11 +42,12 @@ class TwoWindows(unittest.TestCase):
     def test_an_alert_comes_once_though_both_hear_the_trade_at_once(self):
         """28 Dec 2026: the open line wakes every window at the same trade, and what one writes to the browser's store reaches the other a moment
         later, so 9 of 11 alerts came twice. Two windows here, each with its own copy of the store, 60 ms behind the other's, and one set of locks.
-        A window behind another one leaves the alert, and its pop-up, to one that is on the screen, whichever of them hears the trade first."""
+        A window behind another one leaves the alert, and its pop-up, to one that is on the screen, whichever of them hears the trade first. A Sandbox
+        tile and a card in a window of its own tell nothing and leave the page its turn."""
         fn = lambda name: f"function {name}(" + BLOCK.split(f"function {name}(", 1)[1].split("\n}", 1)[0] + "\n}"
         shown = "let alGone" + BLOCK.split("let alGone", 1)[1].split("alertsShown();\n", 1)[0] + "alertsShown();"
         got = subprocess.run(["node", "-e", """
-          const vm = require("vm"), told = [], held = {}, stores = [{}, {}];
+          const vm = require("vm"), told = [], held = {}, stores = [{}, {}], tiles = [];
           const locks = {async request(name, how, job){                                    // the browser's rules: one holder, or any number that share
             const kind = how.mode || "exclusive", all = held[name] ||= [], free = () => !all.length || kind === "shared" && all.every(x => x === kind); await 0;
             if(!free() && how.ifAvailable) return job(null); while(!free()) await new Promise(done => setTimeout(done, 1));
@@ -56,17 +57,19 @@ class TwoWindows(unittest.TestCase):
             alertEvents: () => ({out: now ? [{key: "level|" + now, kind: "level"}] : [], next: {}}), alRead: (k, d) => JSON.parse(mine[k] || JSON.stringify(d)), ckNowPx: () => null,
             store: {set(k, v){ mine[k] = v; setTimeout(() => { stores[1 - i][k] = v; }, 60); }}, alertTell: e => told.push([i, e.key])}));
           let now = 0; for(const w of windows) vm.runInContext(CODE, w);
-          const trade = async (i, first) => { now = i; for(let k = 0; k < 2; k++){ for(const w of first ? [...windows].reverse() : windows) vm.runInContext("alertsTurn()", w); await new Promise(done => setTimeout(done, 300)); } };
+          const trade = async (i, first) => { now = i; for(let k = 0; k < 2; k++){ for(const w of [...tiles, ...first ? [...windows].reverse() : windows]) vm.runInContext("alertsTurn()", w); await new Promise(done => setTimeout(done, 300)); } };
           (async () => {
             await trade(1); await trade(2, true);                                          // both on the screen
             hide(0, true); await trade(3); await trade(4, true);                           // the first behind another window
             hide(1, true); hide(1, false); hide(1, true); await trade(5); await trade(6, true);      // both; the second went and came quicker than a lock is given
             hide(0, false); await trade(7); await trade(8, true);
+            tiles.push(...[{TILE: {}, EMBED: true}, {TILE: null, EMBED: true}].map(x => { const c = vm.createContext({navigator: {locks}, document: {hidden: false, addEventListener(){}}, setTimeout, Promise, console, data: {workers: []}, ...x}); vm.runInContext(CODE, c); return c; }));
+            await trade(9); await trade(10, true);                                         // with a Sandbox tile and a card in its own window, which hear the trade first
             console.log(JSON.stringify(told)); })();
         """.replace("CODE", json.dumps(fn("alertsRun") + "\n" + fn("alertsTurn") + "\n" + shown)) % "{locks}"], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         told = json.loads(got.stdout)
-        self.assertEqual([key for _, key in told], [f"level|{i}" for i in range(1, 9)])
+        self.assertEqual([key for _, key in told], [f"level|{i}" for i in range(1, 11)])
         self.assertEqual([i for i, key in told if key in ("level|3", "level|4", "level|7", "level|8")], [1, 1, 0, 0])
 
     def test_every_look_takes_a_turn(self):

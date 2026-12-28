@@ -246,6 +246,11 @@ class LiveStream:
             return {"bars": [[*b[:5], b[0] not in self._cut] for b in bars[-newest:]], "last": (bars[-1][6], bars[-1][4]) if bars else None,
                     "trades": bars[-2][7] if len(bars) > 1 else None, "since": self.futures_since, "why": self.futures_why}
 
+    @property
+    def count(self) -> int:
+        """The number of futures trades so far."""
+        return self._count
+
     def wait(self, seen: int, timeout: float) -> int:
         """The number of futures trades so far, as soon as it is not `seen`, at the latest after `timeout` seconds."""
         with self._news:

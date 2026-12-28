@@ -87,6 +87,7 @@ SAME = 3e-4                              # LSE's series is the levels' contract 
 MIN_ROWS = 30                            # minutes needed before a day's miss is stated
 PACE_S, QUIET_S = 0.016, 1.0             # an open line: a message at most as often as a screen draws, and one a second when nothing trades
 AGAIN_S = 1200                           # ... and how far back its candles go when they are sent again (the free ones end about 11 minutes ago)
+LOOK_S = 0.25                            # ... and how often it looks when nothing trades: whether a price still counts depends on the clock too, and a page can have left
 
 
 def mid(e: dict) -> Optional[float]:
@@ -274,6 +275,7 @@ class LivePrice:
         self.why: dict = {}
         self._grade: tuple = (None, None)
         self._stop = threading.Event()
+        self._one, self._ears, self._speaks = threading.Lock(), [], False      # the open lines: (page, its `_talk`, set when it is over), and whether `_speak` runs
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), timezone.utc)
@@ -333,26 +335,74 @@ class LivePrice:
           {"at", "ticks"}            the markets that traded, as they trade
           {"at"}                     nothing traded for a second, and the price before still counts
         """
-        said, known, sent, whole, every = -QUIET_S, {}, {}, 0.0, 0.0
+        talk, over = self._talk(), threading.Event()
+        next(talk)
+        page.send(talk.send(self._reading()))
+        page.hurry()
+        with self._one:
+            self._ears.append((page, talk, over))
+            if not self._speaks:
+                self._speaks = True
+                threading.Thread(target=self._speak, daemon=True, name="live-line").start()
+        over.wait()
+
+    def _reading(self) -> tuple:
+        now = self._now()
+        return now, *self.ticks(now)
+
+    def _talk(self):
+        """One page's part of it: given each reading, its next message, or None."""
+        said, known, sent, whole, every, msg = 0.0, {}, {}, 0.0, 0.0, None
         clock = time.monotonic
-        while not self._stop.is_set() and not page.gone():
-            seen, now = self.lse.wait(-1, 0), self._now()          # the count first: a trade that comes in meanwhile is the next message's
-            marks, new = self.ticks(now)
+        while True:
+            now, marks, new = yield msg
+            msg = None
             if marks != known or clock() - whole >= every:
                 same = known and {m: k for m, (k, _) in marks.items()} == {m: k for m, (k, _) in known.items()}
                 since = now.timestamp() - AGAIN_S if same else 0.0
                 got = self.page({"since": [since]})[1]
-                page.send(dict(got, **{"from": int(since // 60 + 1) * 60}))
+                msg = dict(got, **{"from": int(since // 60 + 1) * 60})
                 said = whole = clock()
                 known, every = marks, 60.0 if all(new.values()) else 1.0 if any(x["price"] for x in got["markets"].values()) else 10.0
             else:
                 fresh = {m: x for m, x in new.items() if x and x != sent.get(m)}
                 if fresh or clock() - said >= QUIET_S:
-                    page.send({"at": now.timestamp()} | ({"ticks": fresh} if fresh else {}))
+                    msg = {"at": now.timestamp()} | ({"ticks": fresh} if fresh else {})
                     said = clock()
             sent = new
-            self._stop.wait(max(0.0, said + PACE_S - clock()))
-            self.lse.wait(seen, max(0.0, said + QUIET_S - clock()))
+
+    def _speak(self) -> None:
+        """One thread tells every open line, for as long as there is one. Until 28 Dec 2026 each line had its own: with eight windows open while the
+        levels were calculated, the feed's thread waited for theirs, and trades came in seconds late."""
+        look = 0.0
+        while True:
+            with self._one:
+                for _, _, over in self._ears if self._stop.is_set() else ():
+                    over.set()
+                if self._stop.is_set() or not self._ears:
+                    self._ears, self._speaks = [], False
+                    return
+                ears = list(self._ears)
+            began, seen, got = time.monotonic(), self.lse.count, self._reading()      # the count first: a trade that comes in meanwhile is the next message's
+            for ear in ears:
+                page, talk, over = ear
+                try:
+                    msg = talk.send(got)
+                    if msg:
+                        page.send(msg)
+                    left = began >= look and page.gone()
+                except OSError:                       # it left, or takes nothing any more: a page that lives opens another
+                    left = True
+                except Exception:
+                    log.exception("an open line failed")
+                    left = True
+                if left:
+                    with self._one:
+                        self._ears.remove(ear)
+                    over.set()
+            look = began + LOOK_S if began >= look else look
+            self._stop.wait(max(0.0, began + PACE_S - time.monotonic()))
+            self.lse.wait(seen, LOOK_S)
 
     def read_futures(self) -> None:
         """Each market's scale from the futures' newest minutes. What earlier answers named is kept: with the bars stopped an
