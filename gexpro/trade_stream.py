@@ -48,6 +48,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
 from gexsys.providers import tradier, tradier_raw
+from gexsys.providers.base import RateLimitError
 from gexsys.providers.lse_stream import WebSocket
 
 from . import live_price
@@ -65,7 +66,7 @@ PAST_S = 120                             # a hole in them longer than this is fi
 LATE_S = 15                              # an ETF trade that took longer to come is no price of now (normally under 3 s)
 LOOK_S = 0.9                             # outside the session their bid and ask are read at most this often (look())
 LOOK_FREE, LOOK_LEFT = 20, 40            # never with a call the levels could need: this many must be free at once, and left of the key's 120 a minute
-LOOK_REST_S = 60                         # after a look that failed
+LOOK_WAIT_S = 5                          # an answer takes 0.1 s: one that hangs is given up
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
 BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
@@ -77,7 +78,7 @@ LOOK_RTH, LOOK = timedelta(minutes=8), timedelta(minutes=75)     # how old a sav
 QUIET_S, QUIET_NIGHT_S = 90, 900          # no message this long means the stream is dead: in the session, outside it
 ASLEEP_S = 60                            # a read returns within 10 s: a gap this long means the PC slept, and the connection with it
 GOOD_S = 60                              # a connection that lasted this long worked: the waits start over
-WAITS = (2.0, 5.0, 15.0, 60.0)           # between tries to connect
+WAITS = (2.0, 5.0, 15.0, 60.0)           # between tries to connect, and between looks that fail in a row
 REFUSED_S = 900.0
 KEEP_DAYS = 60                           # days of counts in the state file (the trades themselves are kept for good)
 CUT = dtime(11, 0)                       # the flow test's cutoff (studies/positioning_v2.json)
@@ -198,7 +199,8 @@ class TradeStream:
         self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
         self.quotes: dict = {m: [] for m in MARKETS}  # the looks at the ETFs' bid and ask, not yet on disk
         self.asker = None                            # a TradierProvider for look(), made at start
-        self.looks, self.look_why = 0, None          # looks since the start, and why the last one failed
+        self.looks, self.missed, self.missing = 0, 0, 0      # looks since the start, those that failed, and those in a row now
+        self.look_why = None                         # when and why the last of them failed
         self._asked, self._lock = threading.Event(), threading.Lock()      # a page shows the live price; recent and quotes have two writers
         self.provider = None                         # a TradierProvider for past(), made at start
         self.symbols: dict = {m: [] for m in MARKETS}
@@ -378,15 +380,18 @@ class TradeStream:
         return True
 
     def look_turn(self) -> float:
-        """One look, if it is time for one; the seconds until the next may go."""
+        """One look, if it is time for one; the seconds until the next may go. One dropped call costs 2 seconds, not the minute it
+        did in the first hour (27 Dec 2026, 11:20 PM CT), nor does a refusal of a key that was good a second ago (tradier.py,
+        ACCEPTED_S); only a used-up quota waits the minute at once."""
         try:
             if self.look(self._now()):
-                self.look_why = None
+                self.missing = 0
             return LOOK_S
         except Exception as e:                             # noqa: BLE001 - the trades still come
-            self.look_why = f"{type(e).__name__}: {e}"[:160]
+            self.missed, self.missing = self.missed + 1, self.missing + 1
+            self.look_why = f"{self._now().astimezone(marketcal.NY):%I:%M:%S %p} ET, {type(e).__name__}: {e}"[:160].lstrip("0")
             log.info("trade stream: the ETFs' bid and ask: %s", self.look_why)
-            return LOOK_REST_S
+            return WAITS[-1] if isinstance(e, RateLimitError) else WAITS[min(self.missing, len(WAITS)) - 1]
 
     def recent_mids(self, symbol: str) -> list:
         """[(epoch s, middle of the bid and ask, epoch s)] of an ETF's trades and look()s, one a second, oldest first, the newest RECENT_S
@@ -510,6 +515,7 @@ class TradeStream:
         self.started = True
         self.provider, self.asker = tradier.TradierProvider(raw=self.raw), tradier.TradierProvider()
         self.asker.retry_wait_s = ()                       # a look that fails is not tried again: the next one is as good
+        self.asker.opener = lambda req, timeout: urllib.request.urlopen(req, timeout=LOOK_WAIT_S)
 
         def loop():
             fails, wait = 0, 5.0
@@ -584,9 +590,9 @@ class TradeStream:
         if days and (n := self.state["days"][days[-1]].get("shares")):
             detail.append("and the last SPY and QQQ trade of each second, for the live futures price: "
                           + ", ".join(f"{k} {v:,}" for k, v in sorted(dict(n).items())))
-        if self.looks or self.look_why:
+        if self.looks or self.missed:
             detail.append(f"outside the session their bid and ask too, once a second while a page shows that price: {self.looks:,} times since the start"
-                          + (f", the last one failed ({self.look_why})" if self.look_why else ""))
+                          + (f", {self.missed:,} more without an answer, the last at {self.look_why}" if self.missed else ""))
         detail.append("saved for later study; no level uses them")
         return {"name": "Tradier live option trades", "provider": "Tradier market stream (your key, this PC only)",
                 "pages": [], "last_ok": self.state["days"][days[-1]]["last"] if days else None, "error": error, "fresh_h": 96,

@@ -11,6 +11,7 @@ from unittest import mock
 from gexpro import trade_stream as ts, tradier_archive
 from gexsys import marketcal
 from gexsys.providers import tradier_raw
+from gexsys.providers.base import AuthError, RateLimitError
 
 ET = marketcal.NY
 DAY = date(2026, 12, 22)                                            # a Tuesday, a full session
@@ -450,14 +451,20 @@ class Look(Base):
         self.assertEqual((saved["NDX"][0]["event"]["bid"], saved["NDX"][0]["received"]), (675.0, int(self.clock.t * 1000)))
         self.assertEqual(self.lines("NDX"), [])
 
-    def test_one_that_fails_rests_a_minute_and_says_so(self):
+    def test_one_that_fails_waits_as_little_as_it_can_and_says_so(self):
+        # 27 Dec 2026, the first hour: one dropped call cost the price a whole minute of standing still
         s = self.night()
-        s.asker.fail = OSError("no answer")
-        self.assertEqual(s.look_turn(), 60)
-        self.assertIn("the last one failed (OSError: no answer)", s.row(s._now())["detail"])
-        s.asker.fail = None
-        self.assertEqual(s.look_turn(), .9)
-        self.assertNotIn("failed", s.row(s._now())["detail"])
+
+        def turn(fail=None):
+            self.clock.t += 1
+            s.asker.fail = fail
+            return s.look_turn()
+        self.assertEqual([turn(OSError("no answer")) for _ in range(5)], [2, 5, 15, 60, 60])
+        self.assertEqual(turn(), .9)
+        self.assertIn("1 times since the start, 5 more without an answer, the last at 11:45:05 PM ET, OSError: no answer", s.row(s._now())["detail"])
+        self.assertEqual(turn(OSError("no answer")), 2)                                    # in a row, not since the start
+        self.assertEqual((turn(), turn(AuthError("HTTP 401"))), (.9, 2))                    # a good key is refused now and then (12 Dec 2026)
+        self.assertEqual((turn(), turn(RateLimitError("quota"))), (.9, 60))
 
 
 class Health(Base):
