@@ -87,10 +87,10 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
 // the live price (gexpro/live_price.py, this PC only, whenever the futures trade): NQ's and ES's own feed (way "feed", since 28 Dec 2026);
-// without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Asked every second;
-// no answer: again after 30 s; no price in either market: after 10
+// without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Sent at each trade on an open
+// line (lineOpen); without one asked every second; no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
-let liveOff = null;                                          // how far this PC's clock runs ahead of the feed's, ms: the smallest age a live price came in with
+let liveOff = null, liveOffT = 0;                            // how far this PC's clock runs ahead of the feed's, ms: the smallest age a live price came in with
 const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
 // how far the free prices reach (epoch s): the last bar's end or, while it is open, the end of the minute their last trade was in (h.last); 0 without a bar
 function hmReach(h){
@@ -101,19 +101,50 @@ function hmReach(h){
 // minutes before: the other market's free prices can end earlier, and after a switch to it one minute was missing (28 Dec 2026)
 const liveSince = () => { const h = page === "heatmap" ? hm && hm._key === market + hmTf && hm : ckHm && ckHm._key === market && ckHm; return "?since=" + ((h && hmReach(h) || Math.floor(Date.now() / 1000) - 899) - 301); };
 async function loadLivePx(){
-  const now = Date.now();
+  const now = Date.now(); lineOpen(); if(lineOn()) return;
   if(STATIC || !data || now < livePxNext || now - livePxBusy < 10000) return;      // one question at a time
-  livePxBusy = now;
-  try { livePx = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; livePxT = Date.now(); if(!Object.values(livePx).some(x => x.price != null)) livePxNext = livePxT + 10000; liveClock(); }
-  catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
-  livePxBusy = 0;
+  let got = null; livePxBusy = now;
+  try { got = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; } catch(e){}
+  livePxBusy = 0; if(lineOn()) return;                       // the line spoke meanwhile, and knows better
+  livePx = got || {}; if(!got) livePxNext = Date.now() + 30000;
+  else { livePxT = Date.now(); if(!Object.values(got).some(x => x.price != null)) livePxNext = livePxT + 10000; liveClock(); }
   if(calcNew()) load();
 }
-// a candle ends by the feed's clock, and this PC's can be up to 3 s ahead of it. The lead falls at once and rises by 20 ms an answer, so that a
+// the open line (gexpro/live_line.py; the owner, 28 Dec 2026: "smoother, faster, more low latency"): the app sends the price at each trade, and nothing
+// is asked while it speaks. Asked once a second, a trade was up to a second late here and three of four were never drawn. An app without the line, or
+// a line that broke: the question goes on, and the line is tried again. A Sandbox tile hears its page's line
+let lineWs = null, lineAt = 0, lineTry = 0, lineSaid = 0, lineLook = 0;      // its socket, when that last spoke or was opened, when to try again; when a message was last read, and the alerts
+const lineEars = new Map(), lineOn = () => Date.now() - lineSaid < 3000;      // the tiles: {window: what hears a message}
+function lineOpen(){
+  const now = Date.now(); if(STATIC || TILE && TILE.live) return;
+  if(lineWs && now - lineAt > 10000){ lineWs.close(); lineWs = null; }        // open and silent: the app hangs, or the PC slept
+  if(lineWs || now < lineTry) return;
+  const ws = lineWs = new WebSocket(`ws://${location.host}/api/live`); lineAt = now; lineTry = now + 10000;
+  ws.onmessage = e => { if(lineWs === ws){ lineAt = Date.now(); lineTry = 0; lineTake(e.data); } };
+  ws.onclose = () => { if(lineWs === ws){ lineWs = null; lineSaid = 0; } };      // the app ended: the question is asked again at once, and a price it can't give is not live
+}
+function lineTake(text){
+  const msg = JSON.parse(text), now = Date.now(); if(!msg.markets && TILE && TILE.live && !Object.keys(livePx).length) return TILE.live(window, lineTake);      // a tile that opened while the line was silent: all prices first
+  lineSaid = livePxT = now; livePxNext = 0;
+  for(const [w, hear] of lineEars) try { if(w.closed) lineEars.delete(w); else hear(text); } catch(e){ lineEars.delete(w); }
+  livePx = lineJoin(livePx, msg); liveClock();
+  if(msg.markets && data && !(TILE && TILE.shown && !TILE.shown()) && calcNew()) load();      // a tile nobody sees reads it when it is seen again
+  if(now - lineLook >= 1000){ lineLook = now; alertsTurn(); }                  // a window behind another one hears the line too: the alert comes with the trade
+  if(msg.markets || msg.ticks) ckSoon();
+}
+// the prices on hand and one message: all of a market, with its candles from the minute `from` on; or what its last trade changed, the newest two
+// (minutes without a trade can lie between those: their estimated candles stay)
+function lineJoin(have, msg){
+  const from = (cs, t, more) => [...(cs || []).filter(c => c[0] < t), ...more];
+  if(msg.markets) return Object.fromEntries(Object.entries(msg.markets).map(([m, x]) => [m, x.candles ? {...x, candles: from((have[m] || {}).candles, msg.from, x.candles).slice(-240)} : x]));
+  for(const [m, {price, t, candles}] of Object.entries(msg.ticks || {})) if(have[m]) Object.assign(have[m], {price, t}, candles.length ? {candles: [...(have[m].candles || []).filter(c => !candles.some(x => x[0] === c[0])), ...candles].sort((a, b) => a[0] - b[0])} : {});
+  return have;
+}
+// a candle ends by the feed's clock, and this PC's can be up to 3 s ahead of it. The lead falls at once and rises by 20 ms a second, so that a
 // quiet second, whose price is only old, moves nothing
 function liveClock(){
   const ages = Object.values(livePx).filter(x => x.way === "feed" && x.price != null).map(x => livePxT - x.t * 1000);
-  if(ages.length) liveOff = Math.min(...ages, liveOff == null ? 3000 : liveOff + 20);
+  if(ages.length){ liveOff = Math.min(...ages, liveOff == null ? 3000 : liveOff + .02 * Math.min(1000, livePxT - liveOffT)); liveOffT = livePxT; }
 }
 // the time left until a candle of `min` minutes closes, "00:42"; "" without a live price, and once the futures have shut: their last price stays
 // live for two minutes, but no candle follows
@@ -656,25 +687,34 @@ function ckLiveTip(m){
     : `Live estimate: a futures feed that still has the ${m} contract expiring next, converted to the new one by the newest free minutes of both.`) + (x.credit ? ` ${x.credit}, this PC only.` : "");
   return `Live estimate: ${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${m === "NQ" ? "NDX" : "SPX"} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`;
 }
-// between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
+// between two drawings only the price's own texts, its mark on the map and the last candle change: nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, a level turned near, or the price comes from elsewhere (ckSide):
 // on 28 Dec 2026 a live price stood over "Yahoo 1-min bar, delayed" until the next minute's drawing
 const ckSide = k => { const rows = ckRows(k), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join() + k.priceSrc; };
-let ckSideWas = null;
+let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0, ckLiveWas = [];      // ckLiveWas: the markets with a live price at the last look
+// a new price: the candle sets out for it at once, the words change at most ten times a second, always to the newest
+function ckSoon(){
+  if(document.hidden || TILE && TILE.shown && !TILE.shown()) return;
+  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && !ckOn() ? CKC : null; if(chart) chart.grow();
+  if(!ckTickT) ckTickT = setTimeout(ckTick, Math.max(0, ckTickAt + 100 - performance.now()));
+}
+document.addEventListener("visibilitychange", ckSoon);      // a window that comes back shows the price of now at once, not with the next trade
 function ckTick(){
+  clearTimeout(ckTickT); ckTickT = 0; ckTickAt = performance.now();
   if(document.hidden || !data) return;
   const put = (id, sel, x) => $(id).querySelectorAll(sel).forEach(e => { if(e.textContent !== x) e.textContent = x; });
   const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); if(q.src) put(id, `[data-pxs="${m}"]`, q.src); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
+  const on = ["NQ", "ES"].filter(ckLive), lost = ckLiveWas.some(m => !on.includes(m)); ckLiveWas = on; if(lost){ renderTicker(); renderTape(); }      // live no more: the last live price stood on there, up to half a minute
   both("ticker"); tapeTick();                                 // on every page
-  if(page === "heatmap"){ const was = hm && hm._end; HMC.grow(); if(hm && hm._end !== was) renderHeatmap(); return; }      // a new candle: the ground behind it too
+  if(page === "heatmap"){ HMC.grow(); if(hm && hm._more){ hm._more = false; renderHeatmap(); } return; }      // a new candle: the ground behind it too
   if(page !== "cockpit" || ckReplay != null) return;
-  if(ckMode === "mc") return both("cockpitView");
+  if(ckMode === "mc") return lost ? renderCockpit() : both("cockpitView");
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
-  const h = ckShown(), was = h && h._est; CKC.grow(); if(h && h._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
-  const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
+  const h = ckShown(); if(!ckOn()) CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
+  const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (!k.live || ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
-  if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
+  if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900) ckRoomFill(); else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }
 // the minutes' bar times and session starts, all that the page itself reads of them; what the chart draws is prepared as it is drawn
 const ckPrep = h => { h._times = h.candles.map(c => c[0]); const s = hmSessions(h._times); h._starts = s.starts; h._days = s.days; };
@@ -703,7 +743,7 @@ function ckRender(){
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
   const every = ckRows(k, kept); let rows = every;            // the next level each way: of every level drawn, not of focus's three
-  ckSideWas = k.price != null ? ckSide(k) : null;
+  ckSideWas = k.price != null ? ckSide(k) : null; ckSideAt = performance.now();
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
@@ -897,6 +937,15 @@ function ckRoomHtml(rows, k, line, from, loading){
   const tell = r => r ? `${r.name} ${num(r.p, 0)}` : "none";
   return `<div class="ck-wide ck-room">${side(m.dn, "below")}<div class="ck-mapw"><div class="ck-map" id="ckMap" role="img" aria-label="${esc(`${market} ${num(k.price, 0)}. Next level above: ${tell(m.up[0])}. Next level below: ${tell(m.dn[0])}.`)}"></div><div class="ck-tag ck-say">${say.join("")}</div></div>${side(m.up, "above")}</div>`;
 }
+// where the price stands on the map, px, what is said of it and where, never cut at an edge
+function ckRoomPx(m){
+  const txt = `${market} ${num(m.price, 0)}${m.t ? ` · ${tmET(m.t)}` : ""}${m.at.length ? ` · at ${m.at.map(r => r.name).join(" · ")}` : ""}`, half = txt.length * m.fs * 0.33 + 4, x = (m.price - m.lo) / (m.hi - m.lo) * m.W;
+  return {txt, x, at: Math.min(m.W - half, Math.max(half, x))};
+}
+function ckRoomMove(){
+  const el = $("ckMap"), m = ckRoomNow, line = el && el.querySelector(".px"), name = el && el.querySelector(".pn"); if(!m || !m.W || !line || !name) return;
+  const q = ckRoomPx(m); line.style.left = q.x.toFixed(1) + "px"; name.style.left = q.at.toFixed(1) + "px"; if(name.textContent !== q.txt) name.textContent = q.txt;
+}
 // the map is drawn at its real width, so its names never overlap
 function ckRoomFill(){
   const el = $("ckMap"), m = ckRoomNow;
@@ -904,13 +953,12 @@ function ckRoomFill(){
   const W = el.clientWidth || 800, X = p => ((p - m.lo) / (m.hi - m.lo) * 100).toFixed(2) + "%", w = (a, b) => ((b - a) / (m.hi - m.lo) * 100).toFixed(2) + "%";
   const fs = parseFloat(getComputedStyle(el).fontSize) || 11, wide = r => Math.max(r.name.length, num(r.p, 0).length) * fs * 0.66 + 10;
   const tone = r => r.names.some(n => /^C/.test(n)) ? "pos" : r.names.some(n => /^P/.test(n)) ? "neg" : "zg";
-  const px = `${market} ${num(m.price, 0)}${m.t ? ` · ${tmET(m.t)}` : ""}${m.at.length ? ` · at ${m.at.map(r => r.name).join(" · ")}` : ""}`, half = px.length * fs * 0.33 + 4;
-  const pxX = Math.min(W - half, Math.max(half, (m.price - m.lo) / (m.hi - m.lo) * W));
+  Object.assign(m, {W, fs}); ckRoomAt = performance.now(); const {txt: px, x: at, at: pxX} = ckRoomPx(m);
   // the ground: blue where the price would be above zero gamma, orange below it
   const z = m.zg == null ? null : Math.min(m.hi, Math.max(m.lo, m.zg));
   el.innerHTML = `${z == null ? `<i class="bed"></i>` : `<i class="bed neg" style="width:${w(m.lo, z)}"></i><i class="bed pos" style="left:${X(z)};width:${w(z, m.hi)}"></i>`}${m.range ? `<i class="em" style="left:${X(m.range[0])};width:${w(...m.range)}"></i>` : ""}${m.traded ? `<i class="tr" style="left:${X(m.traded[0])};width:${w(...m.traded)}"></i>` : ""}`
     + m.marks.map(r => `<i class="lv ${tone(r)}" style="left:${X(r.p)}"></i>`).join("")
-    + ckPlace(m.marks, m.lo, m.hi, W, wide, (m.price - m.lo) / (m.hi - m.lo) * W).map(o => { const a = o.rows[0], b = o.rows[o.rows.length - 1];
+    + ckPlace(m.marks, m.lo, m.hi, W, wide, at).map(o => { const a = o.rows[0], b = o.rows[o.rows.length - 1];
       return `<span class="nm r${o.row}" style="left:${o.x.toFixed(1)}px">${o.rows.map(ckNames).join(" · ")}<br>${num(a.p, 0)}${b !== a ? "–" + num(b.p, 0) : ""}</span>`; }).join("")
     + `<i class="px" style="left:${X(m.price)}"></i><span class="pn" style="left:${pxX.toFixed(1)}px">${esc(px)}</span><i class="cur" hidden></i><span class="rd" hidden></span>`;
   if(m.field.max > 0) ckFieldDraw(el, m);

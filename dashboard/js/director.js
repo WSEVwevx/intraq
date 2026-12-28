@@ -183,11 +183,14 @@ function drMoment(k, scenes){
     regime: same ? (live || ahead) && k.M ? k.lv.regime || k.M.regime : k.lv.regime : step.regime, sigma: same && k.sigma || step.sigma || S.em};
 }
 const drEvents = () => ((news && news.events) || []).filter(e => e.country === "USD" && e.impact === "High").map(e => ({t: Date.parse(e.time), title: e.title}));
-// of the places a text w by h could stand, [left, top] each, the first that covers nothing in `full` and lies in the picture, else the one that covers least
+// of the places a text w by h could stand, [left, top] each, the first that covers nothing in `full` and lies in the picture, else the one that covers least: [left, top, which]
 function drSpot(w, h, spots, full, W, H){
-  const over = ([x, y]) => full.reduce((a, [l, t, ww, hh]) => a + Math.max(0, Math.min(x + w, l + ww) - Math.max(x, l)) * Math.max(0, Math.min(y + h, t + hh) - Math.max(y, t)), 0), at = spots.map(([x, y]) => [Math.max(4, Math.min(W - w - 4, x)), Math.max(2, Math.min(H - h, y))]);
+  const over = ([x, y]) => full.reduce((a, [l, t, ww, hh]) => a + Math.max(0, Math.min(x + w, l + ww) - Math.max(x, l)) * Math.max(0, Math.min(y + h, t + hh) - Math.max(y, t)), 0), at = spots.map(([x, y], i) => [Math.max(4, Math.min(W - w - 4, x)), Math.max(2, Math.min(H - h, y)), i]);
   return at.find(p => !over(p)) || at.reduce((a, b) => over(b) < over(a) ? b : a);
 }
+// which place the live price's words took last, and in which candle. Beside the moving dot they keep it while it is free (they hopped from one to another); a new candle starts from the first again
+let drSeat = [0, 0];
+const drSeats = t => [...new Set([drSeat[1] === t ? drSeat[0] : 0, 0, 1, 2, 3, 4])];
 // the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the first that has one
 const drShare = (m, l) => { const own = m.shares || {}, k = [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] : null; };
 // a level's name as the picture writes it, and the size of its words: they grow with the picture
@@ -233,7 +236,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   if(told && tv != null) line({k: told, v: tv}, eye[told] ?? 1);
   // candles without a colour of their own: hollow rose, solid fell. m.size: the minutes in one, chosen for the film, as many as can be seen in a small picture
   const n = m.size, bw = Math.max(1, pm * n * .62); cx.lineWidth = Math.max(1, Math.min(2.4, pm * n * .13)); cx.strokeStyle = I;
-  for(const b of drCandles(S.bars, n, t)){ const X = x(b.t + n * DR_MIN / 2); if(X < -bw) continue; const a = y(Math.max(b.o, b.c)), h = Math.max(1, y(Math.min(b.o, b.c)) - a), up = b.c >= b.o; full.push([X - bw / 2, y(b.h), bw, y(b.l) - y(b.h)]);
+  for(const b0 of drCandles(S.bars, n, t)){ const on = m.now && m.now[0] === b0.t, b = on ? {...b0, h: m.now[2], l: m.now[3], c: m.now[4]} : b0, X = x(b.t + n * DR_MIN / 2); if(X < -bw) continue; const a = y(Math.max(b.o, b.c)), h = Math.max(1, y(Math.min(b.o, b.c)) - a), up = b.c >= b.o; full.push([X - bw / 2, y(b.h), bw, y(b.l) - y(b.h)]);
     cx.globalAlpha = (up ? .97 : .82) * (m.ahead ? .5 : .4 + .6 * Math.max(0, Math.min(1, X / x(tip))) ** 1.5) * (b.est ? .7 : 1); cx.beginPath(); cx.moveTo(X, y(b.h)); cx.lineTo(X, a); cx.moveTo(X, a + h); cx.lineTo(X, y(b.l)); cx.stroke();
     if(up && bw > 3) cx.strokeRect(X - bw / 2, a, bw, h); else { cx.fillStyle = up ? I : I3; cx.fillRect(X - bw / 2, a, bw, h); } }
   cx.globalAlpha = 1;
@@ -254,16 +257,16 @@ function drShoot(cx, W, H, c, m, eye, small){
     cx.font = l.k === "VWAP" || l.more ? `400 ${size}px ${type}` : drFont(l.big, u); const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); full.push([W - 16 - w, ys[i] - size * .64, w, size * 1.28]); cx.globalAlpha = told ? .7 + .3 * q : 1; cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
   // words among the candles: each where it covers none of them, nor a name, on a ground of the picture's own colour. The live price has the time left in the candle under it
   const write = (rows, spots) => { let w = 0, h = 0; for(const r of rows){ cx.font = r.font; w = Math.max(w, cx.measureText(r.txt).width); h += r.h; }
-    const [X, Y] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
-    for(const r of rows){ cx.font = r.font; cx.fillStyle = r.css; cx.fillText(r.txt, X + 4, Q + r.h / 2); Q += r.h; } };
-  if(m.live && m.left){ const Y = y(m.price), X = R1 + 11 * u; write([{txt: num(m.price, 2), font: `400 ${Math.round(17 * u)}px ${type}`, h: 21 * u, css: I}, {txt: m.left, font: soft, h: 17 * u, css: I3}], (w, h) => [[X, Y - 11 * u], [X, Y + 9 * u], [X, Y - h - 9 * u], [R1 - w - 14 * u, Y - h - 9 * u], [R1 - w - 14 * u, Y + 9 * u]]); }
+    const [X, Y, which] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
+    for(const r of rows){ cx.font = r.font; cx.fillStyle = r.css; cx.fillText(r.txt, X + 4, Q + r.h / 2); Q += r.h; } return which; };
+  if(m.live && m.left){ const Y = y(m.dot ?? m.price), X = R1 + 11 * u, T = m.now ? m.now[0] : 0, seats = drSeats(T); drSeat = [seats[write([{txt: num(m.price, 2), font: `400 ${Math.round(17 * u)}px ${type}`, h: 21 * u, css: I}, {txt: m.left, font: soft, h: 17 * u, css: I3}], (w, h) => { const five = [[X, Y - 11 * u], [X, Y + 9 * u], [X, Y - h - 9 * u], [R1 - w - 14 * u, Y - h - 9 * u], [R1 - w - 14 * u, Y + 9 * u]]; return seats.map(i => five[i]); })], T]; }
   if(was) write([{txt: was.txt, font: `400 ${Math.round(18 * u)}px ${type}`, h: 23 * u, css: drTone(s.k)}], (w, h) => { const g = 10 * u, near = was.d > 0 ? was.y0 + g : was.y0 - g - h, past = was.d > 0 ? was.y0 - g - h : was.y0 + g, mid = (was.y0 + was.y1) / 2 - h / 2;
     return [[was.x + g, near], [was.x - w - g, near], [was.x + g, mid], [was.x - w - g, mid], [was.x - w - g, past], [was.x + g, past], [was.from + g, past], [was.from + g, near]]; });
-  cx.beginPath(); cx.arc(R1, y(m.live ? m.price : last.c), 6 * u, 0, 7); cx.fillStyle = I; if(dark){ cx.shadowColor = I; cx.shadowBlur = 14; } cx.fill(); cx.shadowBlur = 0;
+  cx.beginPath(); cx.arc(R1, y(m.live ? m.dot ?? m.price : last.c), 6 * u, 0, 7); cx.fillStyle = I; if(dark){ cx.shadowColor = I; cx.shadowBlur = 14; } cx.fill(); cx.shadowBlur = 0;
 }
 const drPx = n => parseFloat(cssVar(n)), drSize = (c, W, least) => [1, 2, 5, 10, 15, 30].find(n => n * DR_MIN / (c.t1 - c.t0) * W >= least) || 60;      // minutes in a candle, so that each is at least that many pixels
 // the camera: a jump in time is a cut, time running on is a movement
-let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = null;
+let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = null, drRun = null;      // drRun: the running candle as drawn, on its way as in the price chart (onWay)
 function drDraw(m){
   const el = $("drFilm"), W = el.clientWidth, mode = document.documentElement.dataset.theme + document.documentElement.dataset.ui + chVw(); if(!W) return;
   if(drInks.key !== mode) drInks = {key: mode};
@@ -273,18 +276,21 @@ function drDraw(m){
   const box = $("drPxBox").getBoundingClientRect(), at = el.getBoundingClientRect(); m.clear = 34 + (box.width && box.right - at.left); m.head = box.width && box.bottom - at.top; m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
   drWas = {S: m.S, t: m.t, id}; drNow = m; drSoon();
 }
-const drSoon = () => { if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); } };
+const drSoon = () => { if(!drRaf){ drThen = performance.now() - 16; drRaf = requestAnimationFrame(drTurn); } };
 // the time left until the candle closes, under the price (a live one only)
 const drLeft = m => m.live ? ckLeft(m.size) : "";
 function drCount(){ const m = drNow; if(m && drLeft(m) !== m.left){ m.left = drLeft(m); drSoon(); } }
 function drTurn(now){
   drRaf = 0; const m = drNow, el = $("drFilm"), W = el.clientWidth, H = el.clientHeight; if(!m || !W || !drCam) return;      // no camera: the other market was chosen while it still moved
-  const ease = drSmooth() ? 1 - Math.exp(-Math.min(64, now - drThen) / 260) : 1; drThen = now; let rest = 0;
+  const ms = now - drThen; if(ms < 11 && drSmooth()){ drRaf = requestAnimationFrame(drTurn); return; }      // sixty pictures a second are enough, on a faster screen too
+  const ease = drSmooth() ? 1 - Math.exp(-Math.min(64, ms) / 260) : 1; drThen = now; let rest = 0;
   for(const q of ["t0", "t1", "p0", "p1"]){ const d = drAim[q] - drCam[q]; drCam[q] += d * ease; rest = Math.max(rest, Math.abs(d) / (q[0] === "t" ? drAim.t1 - drAim.t0 : drAim.p1 - drAim.p0)); }
   for(const k of Object.keys(DR_KEYS)){ const to = m.s.kind !== "wide" && k === m.s.k ? 1 : 0, was = drSharp[k] ?? to; drSharp[k] = was + (to - was) * ease; rest = Math.max(rest, Math.abs(to - was) * .02); }
+  const b = m.live && drCandles(m.S.bars.slice(-m.size - 2), m.size, m.t).at(-1), run = b && [b.t, b.o, b.h, b.l, b.c, m.S.id + m.size];
+  m.now = drRun = run ? onWay(drRun && drRun[5] === run[5] ? drRun : null, run, glideBy(ms), (drCam.p1 - drCam.p0) / H * .3) : null; m.dot = run ? m.price - (run[4] - drRun[4]) : null;
   const d = Math.min(2, devicePixelRatio || 1), cx = el.getContext("2d"); if(el.width !== Math.round(W * d) || el.height !== Math.round(H * d)){ el.width = Math.round(W * d); el.height = Math.round(H * d); }
   cx.setTransform(d, 0, 0, d, 0, 0); drShoot(cx, W, H, drCam, m, drSharp, false);
-  if(rest > .0008) drRaf = requestAnimationFrame(drTurn);
+  if(rest > .0008 || run && !atRest(drRun, run)) drRaf = requestAnimationFrame(drTurn);
 }
 const drTh = n => ["", "first", "second", "third", "fourth", "fifth", "sixth"][n] || n + "th", drTimes = n => n === 1 ? "once" : n === 2 ? "twice" : n + " times", drList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
 const drMeans = r => r === "POSITIVE" ? "modeled hedging leans against moves" : r === "NEGATIVE" ? "modeled hedging pushes moves further" : "the two readings disagree";

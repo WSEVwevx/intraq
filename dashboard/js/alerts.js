@@ -8,7 +8,7 @@ const AL_KINDS = [["regime", "Regime changes", "after two calculations agree"],
   ["data", "Levels stop updating", "10 minutes without a new calculation; 35 overnight"]];
 const AL_DEF = {on: {}, vol: 50, size: "m", desk: false}, AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
 const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
-let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alCtx = null;
+let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alAt = 0, alCtx = null;      // alPrev: the prices at this window's last look, at alAt
 // the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
 function alertEvents(x, prev){
   const out = [], next = {};
@@ -40,8 +40,8 @@ function alertEvents(x, prev){
 function alertsRun(){
   if(TILE || EMBED || !data) return;
   const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar, freshness: data.freshness,
-    price: w => ckNowPx(w.market, w.result)}, alPrev);
-  alPrev = got.next;
+    price: w => ckNowPx(w.market, w.result)}, Date.now() - alAt > 15000 ? {} : alPrev);      // another window had the turn, or the PC slept: a level can have come between a price that old and this one
+  alPrev = got.next; alAt = Date.now();
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
   const fresh = got.out.filter(e => !seen[e.key]);
   if(fresh.length){
@@ -52,6 +52,22 @@ function alertsRun(){
   }
   alPrimed = true;
 }
+// two windows hear a trade in the same millisecond, and what one has written down reaches the other a moment later: so one window looks at a
+// time and keeps its turn for a quarter of a second (a hidden one's timers make that a second). The other looks again at its next message, and
+// finds the alert reported. A hidden window looks only while none is on the screen: the pop-up belongs where it is seen. A Sandbox tile or a card in
+// a window of its own tells nothing and takes no turn: eleven tiles that hear the line left the page none
+function alertsTurn(){
+  if(TILE || EMBED) return;
+  const locks = navigator.locks, turn = () => locks.request("intraq.alerts", {ifAvailable: true}, async mine => { if(mine){ alertsRun(); await new Promise(done => setTimeout(done, 250)); } });
+  if(!locks) return alertsRun();
+  document.hidden ? locks.request("intraq.seen", {ifAvailable: true}, none => { if(none) turn(); }) : turn();
+}
+let alGone = () => {};                                       // ends this window's stay on the screen, and its hold on "intraq.seen" with it
+function alertsShown(){
+  alGone(); if(document.hidden || !navigator.locks || TILE || EMBED) return;
+  const over = new Promise(done => { alGone = done; }); navigator.locks.request("intraq.seen", {mode: "shared"}, () => over);
+}
+document.addEventListener("visibilitychange", alertsShown); alertsShown();
 function alertTell(e, i = 0){
   const on = alSet.on[e.kind] || {};
   if(on.sound) alertSound(e.kind, i * 0.9);

@@ -167,7 +167,7 @@ if(TILE) window.tileWake = () => { tickClock(); if(Date.now() - lastPull > 30000
 setInterval(loadQuotes, STATIC ? 5 * 60 * 1000 : 60 * 1000);   // the hosted copy refreshes with each site build
 setInterval(load, STATIC ? 60000 : 20000);
 { const draw = render; render = function(){ if(!data) return; draw(); showChanges(); settle(); }; }      // every render: what changed, then the heights
-setInterval(alertsRun, 10000);                              // reads only what is already loaded
+setInterval(alertsTurn, 10000);                              // reads only what is already loaded
 setInterval(loadPosts, 2 * 60 * 1000);                     // the service itself re-fetches at most every 5 min
 setInterval(loadNews, 10 * 60 * 1000);                      // the service itself re-fetches at most every 30 min
 loadSources(); setInterval(loadSources, 5 * 60 * 1000);   // keeps the red dot on Data health current
@@ -183,11 +183,12 @@ setInterval(() => { if(page === "cockpit") loadCockpit(); }, STATIC ? 5 * 60 * 1
 setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => data && renderCockpit()); }, 15 * 1000);
 let hiddenTick = null;
 if(!STATIC){
+  if(TILE && TILE.live) TILE.live(window, lineTake); else lineOpen();
   setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);
   setInterval(() => { if(!document.hidden && data) ckClocks(); }, 250);          // the time left in the candle: four looks a second, so that none is skipped
   // a window behind another one (INTRAQ under TradingView) gets its timers once a minute after five; a worker's keep their pace,
   // so an alert has a price at most 10 seconds old there too
-  const look = () => { if(document.hidden) loadLivePx().then(alertsRun); };
+  const look = () => { if(document.hidden) loadLivePx().then(alertsTurn); };
   try { hiddenTick = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 10000)"], {type: "text/javascript"}))); hiddenTick.onmessage = look; }
   catch(e){ setInterval(look, 10000); }
 }

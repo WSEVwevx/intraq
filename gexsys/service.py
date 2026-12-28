@@ -76,6 +76,15 @@ SILENT_START_S = 10.0     # and after a start of the app: when the first screen 
 RETIRED_LABELS = ("CBOE",)
 
 
+def past_bell(now: datetime, s: float, wait: float) -> float:
+    """Seconds from `now` to the next calculation, wanted in `s` seconds. The first one of a session comes `wait` seconds after its
+    bell: not sooner, on quotes from before it, and not later. On 28 Dec 2026 the night's pace of 30 minutes brought the one of
+    9:00:01 back at 9:30:01: NQ stood 175 points off for a minute, and three alerts told of moves that were none."""
+    opens = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date())
+    bell = (opens - now).total_seconds()
+    return bell + wait if marketcal.is_trading_day(opens.date()) and bell + wait > 0 and s >= bell else s
+
+
 def primary(workers) -> list:
     """The workers that show levels, send alerts and publish: every worker but the silent ones (the OCC + LSE worker
     that runs beside Tradier, notes/prompts/tradier.md step 1). Pages, briefs, the paste and alerts read these."""
@@ -350,18 +359,15 @@ class MarketWorker(threading.Thread):
         # a refresh every `interval` is counted from the start of this one, a wait after a failure from its end. Counted from
         # the end, "every minute" came 85 s apart (23 Dec 2026) and the half-hour paste began as late as the pass before was long
         base = time.time() if self.failures else started
+        due = lambda wait: started + past_bell(now, max(time.time() + 1.0, base + interval) - started, wait)
         if self.silent:                 # its overnight pace is 30 minutes: on 24 Dec 2026 a pass at 9:24 slept until 9:54
-            opens = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date()) + timedelta(seconds=SILENT_OPEN_S)
-            if now < opens and marketcal.is_trading_day(opens.date()):
-                interval = min(interval, (opens - now).total_seconds())
-            self.next_run = max(time.time() + 1.0, base + interval)
+            self.next_run = due(SILENT_OPEN_S)
             return
         self.alerts.stale_check(self.key, self.last_success)
         nxt = publish.next_slot(now, self.cfg.publish)
         if nxt is not None:     # wake up for the next publish time even if the cadence is slower
-            opens = nxt == marketcal.rth_open_dt(nxt.astimezone(marketcal.NY).date())
-            interval = min(interval, max(5.0, (nxt - now).total_seconds() + (OPEN_WAIT_S if opens else 1.0)))
-        self.next_run = max(time.time() + 1.0, base + interval)
+            interval = min(interval, max(5.0, (nxt - now).total_seconds() + 1.0))
+        self.next_run = due(OPEN_WAIT_S)
 
     def health(self) -> dict:
         age = None if self.last_success is None else time.time() - self.last_success

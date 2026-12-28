@@ -64,7 +64,7 @@ class ChartColours(unittest.TestCase):
         self.assertIn('hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad")', JS)
 
     def test_rgb_comes_from_a_painted_pixel(self):
-        self.assertIn("RGB_PX.fillRect(0, 0, 1, 1); return [...RGB_PX.getImageData(0, 0, 1, 1).data.slice(0, 3)];", JS)
+        self.assertIn("RGB_PX.fillRect(0, 0, 1, 1); RGB_OF.set(c, [...RGB_PX.getImageData(0, 0, 1, 1).data.slice(0, 3)]);", JS)
         self.assertIn('const lcVar = n => `rgb(${rgbOf(cssVar(n)).join(",")})`;', JS)
 
 

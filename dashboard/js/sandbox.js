@@ -359,7 +359,7 @@ new ResizeObserver(() => {
   sbxGW = w;
 }).observe($("sbxGrid"));
 // the page that holds the tiles: one request answers every tile that asks for the same address within 10 s, so eight
-// tiles cost about what one page costs (the live price, small and asked every second: within one); a tile's "?", links and keys
+// tiles cost about what one page costs (the live price, small and asked every second when the open line is away: within one); a tile's "?", links and keys
 // act in this window
 const sbxShare = new Map();
 function sbxFetch(url, fresh){
@@ -372,6 +372,7 @@ function sbxFetch(url, fresh){
   return p;
 }
 if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport, shown: () => page === "sandbox",
+  live: (w, hear) => { lineEars.set(w, hear); if(lineOn()) hear(JSON.stringify({from: 0, markets: livePx})); },      // the open line's messages, all there is first
   explain: (k, m, p) => exKey === k && exTile === (m || "") + "|" + (p || "") ? closeExplain() : openExplain(k, m, p),
   open: (p, m) => { if(m && m !== market) setMarket(m); setPage(p); },
   lesson: id => openLesson(id), glossary: t => openGlossary(t), key: k => onKeys(Object.assign({preventDefault(){}}, k))};

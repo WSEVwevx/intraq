@@ -14,6 +14,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   only the owner can answer under it. (#450)
 
 #### Changed
+- Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
+  and three of four were never drawn. On the Cockpit's chart, the Heatmap and in Director the running candle glides to the new price instead of jumping, never past a
+  price that traded, and the numbers change with it, up to ten times a second; in Director they keep their place beside the dot. A price alert comes with the trade, also in
+  a window behind another one; with two INTRAQ windows open it comes once, in the one on the screen. (#459)
 - Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
   a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under
   each level are gone; point at a level for its share, since when it has stood there and its band. The ladder is the same list, with the same shares. (#449)
@@ -25,6 +29,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- When the live price ends, the pages say so at once: the last one stood on in the bar on top, the tape and mission control for up to half a minute. (#459)
+- The first calculation of a session waits until 40 seconds after the bell again, whatever ran before it. With this PC on through the night it came one second after the
+  bell, on option quotes from before it: on 28 Dec NQ's levels stood 175 points off for a minute, and three alerts told of moves that were none. (#459)
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
   in the December contract's prices, and the candles are March's. They stand in March's prices now. (#451)
 - Director: a level just under the picture's lowest price was a line without a name along the top of the headline. What would run there is left out now. (#452)

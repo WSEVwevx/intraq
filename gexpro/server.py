@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from . import live_line
+
 log = logging.getLogger("gexpro.server")
 DASHBOARD = Path(__file__).resolve().parent.parent / "dashboard"
 ASSET_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
@@ -62,6 +64,11 @@ def collect_routes(components) -> dict:
                 raise ValueError(f"two components claim {path}")
             routes[path] = fn
     return routes
+
+
+def collect_lines(components) -> dict:
+    """Addresses a page keeps open (gexpro/live_line.py): {address: what runs while the page is on it}."""
+    return {path: fn for c in components if hasattr(c, "lines") for path, fn in c.lines().items()}
 
 
 ACTION_HEADER = "X-GEX-Action"
@@ -154,6 +161,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
     """`ready(path)`: the component behind an address has started (`serve`); an address asked before that waits for it."""
     routes = collect_routes(components)
     actions = collect_actions(components)
+    lines = collect_lines(components)
     beats = beats or Beats()
     dev = watcher(components)
     if dev:
@@ -183,10 +191,29 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             self.end_headers()
             self.wfile.write(body)
 
+        def _line(self, path: str):
+            """The page's own thread stays in here for as long as the page keeps the line."""
+            why = live_line.refused(self.headers)
+            if why:
+                return self._send(403, json.dumps({"error": why}).encode(), "application/json")
+            if not ready(path) or not live_line.Line.room():
+                return self._send(503, NOT_YET, "application/json")
+            line = live_line.Line(self.connection)
+            try:
+                lines[path](line.open(self.headers["Sec-WebSocket-Key"]))
+            except OSError:                             # the page went away
+                log.debug("line %s ended by its page", path)
+            except Exception:
+                log.exception("line %s failed", path)
+            finally:
+                line.close()
+
         def do_GET(self):
             if not self._local():
                 return None
             u = urlparse(self.path)
+            if u.path in lines:
+                return self._line(u.path)
             if u.path in ("/", "/index.html"):
                 if (DASHBOARD / "index.html").exists():         # read on every request: edits show up on reload
                     return self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
@@ -340,7 +367,7 @@ def serve(components, httpd: ExclusiveHTTPServer, window: bool = False) -> None:
     hostswitch.install()                            # GEX_OFF_HOSTS covers every fetch, not only the ones that check
     short_turns()
     up = {id(c): threading.Event() for c in components}
-    of = {path: up[id(c)] for c in components for path in (*c.routes(), *(c.actions() if hasattr(c, "actions") else ()))}
+    of = {path: up[id(c)] for c in components for kind in ("routes", "actions", "lines") if hasattr(c, kind) for path in getattr(c, kind)()}
     httpd.RequestHandlerClass = make_handler(components, beats, lambda path: path not in of or of[path].wait(READY_WAIT_S))
 
     dev = watcher(components)
