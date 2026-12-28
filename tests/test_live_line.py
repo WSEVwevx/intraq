@@ -41,6 +41,9 @@ def ask(port, path="/api/live", **headers):
 class Served(unittest.TestCase):
     """A stream that was fed by hand, the component on it, and the app's server around both."""
     def setUp(self):
+        end = time.time() + 5
+        while live_line.Line._open._value < live_line.Line._open._initial_value and time.time() < end:       # the test before may still be closing its lines
+            time.sleep(.01)
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.now = [T0.timestamp()]
@@ -183,6 +186,28 @@ class TheServersHalf(Served):
         while not any(x.get("ticks", {}).get("NQ", {}).get("price") == 28111 for x in pages[1].got[n:]) and time.time() < end:
             time.sleep(.01)
         self.assertTrue(any(x.get("ticks", {}).get("NQ", {}).get("price") == 28111 for x in pages[1].got[n:]))
+
+    def test_a_mistake_in_the_reading_ends_the_lines_and_the_next_one_works(self):
+        """One thread reads the price for every page. An error there must not leave the pages with open lines that nobody speaks to."""
+        lines, own = [self.open() for _ in range(3)], self.c.ticks
+        for ws in lines:
+            self.read(ws)
+        self.c.ticks = lambda now: 1 / 0
+        with self.assertLogs("gexpro.live_price", "ERROR") as said:
+            self.trade("NQ", 28001, .1)
+            for ws in lines:                                                                                 # each page hears that its line is over, and opens another
+                with self.assertRaises(Closed):
+                    for _ in range(5):
+                        ws.recv()
+        self.assertEqual(sum("could not read the price" in x for x in said.output), 1)
+        self.c.ticks = own
+        ws = self.open()
+        self.read(ws)
+        self.trade("NQ", 28002, .2)
+        got = self.read(ws)
+        while "ticks" not in got:
+            got = self.read(ws)
+        self.assertEqual(got["ticks"]["NQ"]["price"], 28002)
 
     def test_only_a_page_of_this_server_gets_it(self):
         for h in ({"Origin": "https://example.com"}, {"Origin": None}, {"Origin": "null"}, {"Origin": f"http://localhost:{self.port}"},
