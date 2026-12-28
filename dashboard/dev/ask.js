@@ -31,8 +31,8 @@ function ofPlan(x, kind){                           // an idea or a look, with t
     : `Give INTRAQ this look: ${x.name}\n\n` + lines([["The design", `notes/looks/${x.file}${x.skin ? " (CSS laid over the app as it is)" : " (runs on live numbers at /dev/looks/)"}`], ["What it is", x.for], ["Better than today", (x.better || []).join(". ")], ["What it takes", x.takes]]))
     + (m.note ? `\nMy note: ${m.note}` : "") + `\nIt is "${x.id}" in ${at}. When it is live, add "${x.id}": "Built on <day>." to notes/built.json.`;
 }
-const askDecided = () => "My answers to what you asked me in INTRAQ. Do what the yes ones need, drop the no ones, and take all of them off the list in notes/todo.json (their marks are in notes/ideas/marks.json).\n\n"
-  + decided().map((x, i) => `${i + 1}. ${x.what.replace(/^Decide: /, "")} ${S.notes.marks[x.id].mark === "yes" ? "Yes" : "No"}. (${x.how})`).join("\n");
+const askDecided = (list = decided()) => "My answers to what you asked me in INTRAQ. Do what the yes ones need, drop the no ones, and take all of them off the list in notes/todo.json (their marks are in notes/ideas/marks.json).\n\n"
+  + list.map((x, i) => { const l = x.of && S.notes.looks.find(y => y.id === x.of); return `${i + 1}. ${x.what.replace(/^Decide: /, "")} ${S.notes.marks[x.id].mark === "yes" ? "Yes" : "No"}. (${x.how}${l ? ` The plan with its developer's part: notes/looks/${l.file}, /dev#strategies=${l.id}` : ""})`; }).join("\n");
 const due = () => todo().filter(x => x.on && come(x) && !(S.notes.marks[x.id] || {}).mark);
 const askDue = () => "The day of these has come. Do what each says, then take it off the list in notes/todo.json. Where one says to start a Claude session, this is that session.\n\n" + due().map((x, i) => `${i + 1}. ${x.what}. ${x.how}`).join("\n");
 function forClaude(){                               // what waits for Claude, the urgent first: [in words, the prompt]. What only the owner can do (a second drive) is not in it

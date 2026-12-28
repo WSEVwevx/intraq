@@ -151,8 +151,22 @@ class Story(unittest.TestCase):
 
     def test_the_camera_stands_still_while_its_picture_works(self):
         got = self.run_js("""const f = {t0: 0, t1: 100, p0: 0, p1: 100, lo: 20, hi: 80}, now = 80;
-            return [{}, {hi: 99}, {hi: 101}, {t0: 15}, {p0: 30, p1: 100}, {t1: 130}].map(x => !!drHolds(f, {...f, ...x}, now))""")
-        self.assertEqual(got, [True, True, False, False, False, False])
+            return [{}, {hi: 99}, {hi: 101}, {t0: 15}, {p0: 30, p1: 100}, {t1: 130}, {need: .2}, {need: .21}].map(x => !!drHolds(f, {...f, ...x}, now))""")
+        self.assertEqual(got, [True, True, False, False, False, False, True, False])      # the last: price would run into the names
+
+    def test_the_names_have_the_room_they_need(self):
+        """28 Dec 2026: with price on the flip, its dot stood on the first letter of the big name at the right."""
+        code = "// a level's name as" + DR.split("// a level's name as", 1)[1].split("// one picture:", 1)[0]
+        js = STORY + HELP + code + """
+        const drName = k => ({CW: "Call wall", flip: "First-expiry flip"})[k] || k, drWhole = v => v.toLocaleString("en-US"), drInk = () => "x";
+        const cx = {measureText(s){ return {width: s.length * parseInt(this.font.split(" ")[1], 10) * .5}; }}, S = scene({bars: flat(60, 27990), steps: [0, 5].map(i => step(i, {CW: 28010, C1: 28010, flip: 27990, PW: 26000}))});
+        const of = (kind, k, W, u = 1) => drNeed(cx, {S, s: {kind, k}, t: 30 * M, lv: null}, {p0: 27900, p1: 28100}, W, u) * W;
+        console.log(JSON.stringify([of("wide", null, 700), of("wide", null, 1400), of("level", "flip", 700), of("level", "CW", 700), of("level", "flip", 700, .8)]));"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        wide, big = lambda text, size: len(text) * size * .5, "First-expiry flip  27,990"
+        self.assertEqual([round(x, 6) for x in got], [round(x, 6) for x in (
+            wide(big, 18) + 58, wide(big, 18) + 58,               # the put wall is not in the picture: its name takes no room
+            wide(big, 34) + 58, wide("Call wall  28,010", 34) + 58, wide(big, 27) + 56.8)])
 
 
 class InThePage(unittest.TestCase):

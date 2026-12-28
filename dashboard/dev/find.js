@@ -23,7 +23,8 @@ function byWords(words){                            // [heading, [[where it lead
   return [
     ["Pages", viewsOf().filter(v => named(v, words) || all(nameOf(v), v.id)).map(v => [`point=${v.id}`, nameOf(v), "open it here and click a card"])],
     ["Ideas", n.ideas.filter(i => all(i.title, i.see, i.where, i.change || "")).map(i => [`ideas=${i.id}`, i.title, i.see])],
-    ["New looks", n.looks.filter(l => all(l.name, l.for || "")).map(l => [`looks=${l.id}`, l.name, l.for || "You made this one."])],
+    ["Strategies", strategies().filter(l => all(l.name, l.for)).map(l => [`strategies=${l.id}`, l.name, l.for])],
+    ["New looks", looksOnly().filter(l => all(l.name, l.for || "")).map(l => [`looks=${l.id}`, l.name, l.for || "You made this one."])],
     ["Answers", (S.run ? addresses() : []).filter(a => all(a.path, madeBy(a.path), shownOn(a.path))).map(a => [`answers=${encodeURIComponent(inFull(a.path))}`, "`" + a.path + "`", [madeBy(a.path) && `made by ${madeBy(a.path)}`, shownOn(a.path) && `shown on ${shownOn(a.path)}`].filter(Boolean).join(", ")])],
     ["Before and after", [...n.pairs.filter(p => all(p.title, p.what)).map(p => [`was=${p.id}`, p.day, p.title]), ...(S.versions ? wasAll() : []).filter(v => all(v.title, wasParts(v))).map(v => [`was=${v.commit}`, when(v.at * 1000), v.title])]],
     [most < words.length ? "Which file does it: no line of the project map has all of these words, the closest" : "Which file does it", [

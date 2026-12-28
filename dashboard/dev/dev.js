@@ -55,12 +55,13 @@ async function act(path, form){
 }
 
 // the tabs: what each reads, what it cannot be drawn without (`needs`; else all of it), how often, the function that draws it, and what
-// an address opens in it (`pick`: #ideas=steady). plans.js has the ideas and the looks, pages.js, ask.js and answers.js their own
+// an address opens in it (`pick`: #ideas=steady). plans.js has the ideas and the looks, strategy.js, pages.js, ask.js and answers.js their own
 const TABS = {
   now: {name: "Now", key: "n", reads: ["run", "all", "about", "sources", "pass", "log", "nq", "es", "since", "works", "notes"], needs: ["run", "all", "about"], every: 10, draw: () => drawNow()},
   decide: {name: "Decide", key: "d", reads: ["notes"], draw: () => drawDecide()},
   ideas: {name: "Ideas", key: "i", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
   looks: {name: "New looks", key: "l", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
+  strategies: {name: "Strategies", key: "r", reads: ["notes"], draw: () => drawStrategies(), pick: id => { strategy = id; }},
   pages: {name: "All pages", key: "p", reads: ["notes"], draw: () => drawPages()},
   was: {name: "Before and after", key: "b", reads: ["versions", "notes"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
   point: {name: "Point at it", key: "o", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
@@ -94,7 +95,7 @@ function draw(t){
   try{ t.draw(); }catch(e){ $("tab").innerHTML = `<p>This tab could not be drawn: ${esc(e.message)}</p><pre>${esc(e.stack)}</pre>`; }
 }
 function tabsBar(){
-  const n = {decide: S.notes && undecided().length, errors: S.log && S.log.rows.filter(recent).length};
+  const n = {decide: S.notes && undecided().length, strategies: S.notes && strategies().reduce((a, l) => a + unsaid(l), 0), errors: S.log && S.log.rows.filter(recent).length};
   $("tabs").innerHTML = Object.entries(TABS).map(([k, t]) => (k === "speed" ? "<i></i>" : "") + `<button type="button" role="tab" aria-selected="${k === tab}" data-k="${k}"><kbd>${t.key}</kbd>${t.name}`
     + (n[k] ? `<sup${k === "errors" ? ' class="bad"' : ""}>${n[k]}</sup>` : "") + "</button>").join("");
 }
@@ -197,11 +198,12 @@ const todo = () => (S.notes || {}).todo || [];          // notes/todo.json: what
 const come = x => !!x.how && Date.parse(x.on) <= Date.now();      // its day is here and there is something to do: it stays in sight until it is ticked
 function forYou(){                                  // one that is ticked stays until the day is over, in case it was a slip; a question (`ask`) until Claude has taken it off the list
   if(!S.notes) return missing("notes");
-  const m = x => S.notes.marks[x.id] || {}, list = todo().filter(x => (!x.on || come(x)) && (x.ask || !m(x).mark || day(m(x).at) === day(Date.now()))), said = decided();
-  const answer = x => `<span class="vote">${[["yes", "Yes"], ["no", "No"]].map(([k, t]) => `<button type="button" data-answer="${k}" data-of="${esc(x.id)}" aria-pressed="${m(x).mark === k}">${t}</button>`).join("")}</span>`;
-  const row = x => { const t = `<span>${esc(x.what)}<small>${coded(x.how || "")}</small></span>`; return x.ask ? `<div>${t}${answer(x)}</div>` : `<label><input type="checkbox" data-done="${esc(x.id)}"${m(x).mark ? " checked" : ""}>${t}<span class="r">${esc(x.takes || (x.on ? `since ${when(x.on)}` : ""))}</span></label>`; };
-  return `<div class="rows todo">${list.map(row).join("") || "<div><span>Nothing waits for you.</span></div>"}</div><p class="saved" id="saved" aria-live="polite"></p>${said.length ? `<p class="d-ask">${asker("decided", askDecided, `Tell Claude ${said.length > 1 ? `these ${said.length} answers` : "this answer"}`)}</p>` : ""}`;
+  const m = x => S.notes.marks[x.id] || {}, list = todo().filter(x => !x.of && (!x.on || come(x)) && (x.ask || !m(x).mark || day(m(x).at) === day(Date.now()))), said = decided();
+  const row = x => { const t = `<span>${esc(x.what)}<small>${coded(x.how || "")}</small></span>`; return x.ask ? askRow(x) : `<label><input type="checkbox" data-done="${esc(x.id)}"${m(x).mark ? " checked" : ""}>${t}<span class="r">${esc(x.takes || (x.on ? `since ${when(x.on)}` : ""))}</span></label>`; };
+  const plans = strategies().filter(unsaid).map(l => `<div><span><a href="#strategies=${l.id}">Strategy: ${esc(l.name)}</a><small>Ready to review, with ${count(unsaid(l), "question")} for you.</small></span></div>`);
+  return `<div class="rows todo">${[...plans, ...list.map(row)].join("") || "<div><span>Nothing waits for you.</span></div>"}</div><p class="saved" id="saved" aria-live="polite"></p>${said.length ? `<p class="d-ask">${asker("decided", askDecided, `Tell Claude ${said.length > 1 ? `these ${said.length} answers` : "this answer"}`)}</p>` : ""}`;
 }
+const askRow = x => `<div><span>${esc(x.what)}<small>${coded(x.how || "")}</small></span><span class="vote">${[["yes", "Yes"], ["no", "No"]].map(([k, t]) => `<button type="button" data-answer="${k}" data-of="${esc(x.id)}" aria-pressed="${markOf(x.id) === k}">${t}</button>`).join("")}</span></div>`;      // a question, and its two answers
 const decided = () => todo().filter(x => x.ask && (S.notes.marks[x.id] || {}).mark);
 function nextWork(){                                // one prompt for a whole session: Claude reads the project once, not once for each button
   if(!S.notes) return "";
@@ -382,7 +384,7 @@ document.addEventListener("click", e => {
   if(e.target.closest("[data-play]")) play(e.target.dataset.play === "go");
   if(e.target.closest("[data-run]")) runTests(e.target.dataset.run);
   const y = e.target.closest("[data-answer]");      // Yes or No to a question; the same one again takes it back
-  if(y) mark(y.dataset.of, {mark: markOf(y.dataset.of) === y.dataset.answer ? "" : y.dataset.answer}).then(ok => ok && drawNow());
+  if(y) mark(y.dataset.of, {mark: markOf(y.dataset.of) === y.dataset.answer ? "" : y.dataset.answer}).then(ok => ok && TABS[tab].draw());
   const f = e.target.closest("[data-file]");
   if(f){ file = f.dataset.file; drawCode(); if(file) scrollTo(0, 0); }
   const s = e.target.closest("[data-stop]");
