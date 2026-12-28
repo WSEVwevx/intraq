@@ -49,6 +49,12 @@ class V1(unittest.TestCase):
         before_6 = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)        # 05:00 ET: OI not updated yet
         self.assertEqual(D.v1_open_interest(oi, oi, MON_1100, before_6)["status"], D.NC)
 
+    def test_tradiers_open_interest_is_waited_for(self):
+        # 28 Dec 2026: started at 6:18 AM ET, OCC's new OI against Tradier's, which had yet to come, "failed"
+        old, new, occ_at = {K(0): 1.0}, {K(0): 2.0}, datetime(2026, 12, 7, 11, 5, tzinfo=timezone.utc)
+        for at, want in (("11:06", D.NC), ("11:30", D.NC), ("11:31", "fail"), ("16:00", "fail")):       # UTC: 6:06, 6:30, 6:31, 11:00 AM ET
+            self.assertEqual(D.v1_open_interest(old, new, datetime.fromisoformat(f"2026-12-07T{at}:00+00:00"), occ_at)["status"], want, at)
+
     def test_occs_evening_file_may_be_the_next_days(self):
         # 21 Dec 2026: restarted at 10:45 PM ET, OCC's new OI against Tradier's morning one "failed"
         oi, night = {K(0): 1.0}, datetime(2026, 12, 8, 3, 45, tzinfo=timezone.utc)
