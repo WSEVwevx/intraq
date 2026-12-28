@@ -32,6 +32,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   under View, and take a new paste for the earlier sessions. Every setting that does nothing in the chosen view is now
   greyed out; line style, where the lines start and short names work in By weight too. (#436)
 - Developer dashboard, Before and after: the TradingView indicator has its two pictures there as well, at the same moments, with what the comparison found. (#436)
+- Indicator page: how to give the new view's words their room on the chart, and what to do when an update still shows the old look. (#437)
 - Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
   pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest
