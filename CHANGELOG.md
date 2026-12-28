@@ -12,6 +12,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Added
 - Developer dashboard: the tab Strategies. A way to trade the levels stands there as one page with all it takes to judge it before anyone builds it, and the questions
   only the owner can answer under it. (#450)
+- Cockpit, beside the regime: a small curve for "if price goes there". It shows at which prices the modeled hedging leans against moves and at which it follows them, with
+  the price of now on it. Point at a price, or type IF and use the arrow keys, for its number and the levels on the way. (#464)
 
 #### Changed
 - Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
