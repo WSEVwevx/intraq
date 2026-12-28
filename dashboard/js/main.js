@@ -184,6 +184,7 @@ setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => da
 let hiddenTick = null;
 if(!STATIC){
   setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);
+  setInterval(() => { if(!document.hidden && data) ckClocks(); }, 250);          // the time left in the candle: four looks a second, so that none is skipped
   // a window behind another one (INTRAQ under TradingView) gets its timers once a minute after five; a worker's keep their pace,
   // so an alert has a price at most 10 seconds old there too
   const look = () => { if(document.hidden) loadLivePx().then(alertsRun); };

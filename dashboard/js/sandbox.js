@@ -411,10 +411,11 @@ function embedStart(){
   card.insertAdjacentHTML("afterend", `<div class="em-quiet">${stateHtml("empty", "Nothing to show yet", "Its page shows this card only when it has something to show. The tile fills in by itself when it does.")}</div>`);
   emQuiet = card.nextElementSibling;
   if(TILE){ const ro = new ResizeObserver(() => tileTell({})); ro.observe(card); ro.observe(emQuiet); }
-  addEventListener("storage", e => {            // the main window's theme, look, notes and chart colours follow into the tile
+  addEventListener("storage", e => {            // the main window's theme, look, notes, candle size and chart colours follow into the tile
     if(e.key === "gex.theme" && e.newValue) setTheme(e.newValue);
     else if(e.key === "gex.ui" && e.newValue) setUi(e.newValue);
     else if(e.key === "gex.notes") setNotes(e.newValue === "1");
+    else if(e.key === "gex.cktf" || e.key === "gex.drtf"){ ckTfRead(); CKC.reset(); if(data) renderCockpit(); }
     else if(e.key === "gex.chart"){ try { chartSet = Object.assign({}, CHART_DEF, JSON.parse(e.newValue || "{}")); } catch(err){} chartSetApply(); }
   });
 }

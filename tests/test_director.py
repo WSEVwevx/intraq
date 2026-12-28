@@ -111,6 +111,13 @@ class Story(unittest.TestCase):
             self.assertTrue(inside)
             self.assertGreaterEqual(round(free, 3), .17 if kind == "wide" else .25)
 
+    def test_bigger_candles_are_seen_from_further_back(self):
+        # the owner, 28 Dec 2026: 1 or 5 minutes. fit: the most minutes a wide shot has room for; the spike at minute 50 counts only where it is in view
+        got = self.run_js("""const at = {50: 1100, 500: 1001}, bars = flat(600, 990).map((b, i) => at[i] ? bar(i, 990, at[i], 989, 990) : b), S = scene({z: 1200 * M, bars, steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]});
+            const see = (m, n, fit) => { const s = drShotAt(S, m * M), f = drFrame(S, s, m * M, null, null, undefined, undefined, n, fit); return [s.kind, m - f.t0 / M, f.p0 < 989 && f.p1 > 1000, f.p1 > 1100]; };
+            return [see(506, 1, 400), see(506, 5, 2000), see(490, 1, 300), see(490, 5, 1500), see(490)];""")
+        self.assertEqual(got, [["level", 32, True, False], ["level", 128, True, False], ["wide", 300, True, False], ["wide", 493, True, True], ["wide", 493, True, True]])
+
     def test_the_camera_stands_still_while_its_picture_works(self):
         got = self.run_js("""const f = {t0: 0, t1: 100, p0: 0, p1: 100, lo: 20, hi: 80}, now = 80;
             return [{}, {hi: 99}, {hi: 101}, {t0: 15}, {p0: 30, p1: 100}, {t1: 130}].map(x => !!drHolds(f, {...f, ...x}, now))""")

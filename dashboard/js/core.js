@@ -1,6 +1,8 @@
 // What every page uses: text and numbers made safe for the page, where the data comes from (this PC's service or the hosted
 // copy), the last good copy of each answer, card heights that never jump, motion, toasts and copying.
 const $ = id => document.getElementById(id);
+// a line that may wrap keeps each time in one piece: never "2:46:25" with its "AM ET" on the next line
+const timesWhole = s => String(s).replace(/ (?=(AM|PM|ET)\b)/g, "\u00a0");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 // links from outside feeds: web addresses only (a "javascript:" address would run as code when clicked)
 const link = u => /^https?:[/][/]/i.test(String(u ?? "").trim()) ? esc(String(u).trim()) : "#";

@@ -891,6 +891,8 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
   0.13 *em* away; 7 minutes for a move of the call wall, put wall, C1, P1 or zero gamma, when it is over 0.04 *em* and the new
   price is within 0.6 *em* of price (or the old one within 0.3); else wide. A close shot lasts 4 minutes or more, unless its
   level moves away.
+- **The picture:** candles of 1 or 5 minutes, as the reader chose (the small pictures: as many minutes as can be seen). It spans the last 32 minutes
+  at a level and 46 at a move, with 5-minute candles four times that; between levels the whole scene, or as much of it as fits with 2.4 px for a candle.
 - **VWAP:** the heatmap's, from the candles that have closed. "Above since 10:12 AM" counts from the first close across it that
   no close has undone.
 
@@ -1010,6 +1012,13 @@ it the new contract's own thin trading (on 10 Dec one lot in twenty), whose last
 
 Every price anywhere follows the levels' contract: the candles bar by bar (`heatmap.fetch_candles`), and since 28 Dec 2026 the running tape and the
 Screener too, with that contract's own previous close (`feeds/quotes.py`; Yahoo's NQ=F and ES=F changed on 14 Dec at 11:30 and 5:30 AM ET).
+
+*Candle sizes and the time left (28 Dec 2026).* The Cockpit's chart draws 1, 2, 3, 5 or 15 minutes, made on the page from the same 1-minute candles
+(`hmGroup`, `estBars`): on the clock's marks, the first open, highest high, lowest low and last close; the live minutes go on in the candle still open.
+Beside Yahoo's own 5- and 15-minute candles of 22 to 28 Dec 2026, for NQ and ES alike 693 of 695 and 230 of 232 are the same; the others lack the last
+trades in the 1-minute data (24 Dec's early close; 27 Dec, 11:40 PM ET). VWAP is the minutes' own as it stood at each candle's end: one line at every
+size. The time left runs to the candle's end by the feed's clock, which is this PC's less its lead: the smallest age a live price came in with (3 s at
+most to begin with), allowed to rise by 20 ms an answer.
 
 **Without the feed**, the estimate below stands in, drawn faded and named "live estimate"; it is kept beside the feed in the record. Free futures
 prices are about 10 minutes old; QQQ and SPY trade live on this PC:

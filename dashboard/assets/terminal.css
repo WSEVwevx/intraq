@@ -1229,7 +1229,9 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-chart{padding-right:calc(24px + var(--sp-2))!important}
 .ck-swap{position:absolute;inset:0 0 0 auto;width:24px;padding:0;writing-mode:vertical-rl;border:0;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}
 .ck-swap:hover{background:var(--raise);color:var(--ink)}
-.dr{display:flex;flex-direction:column}.dr>.head{flex-wrap:nowrap}.dr>.head .btn{flex:none}.dr .head .sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */
+.ck-chart>.head{flex-wrap:nowrap}.ck-chart>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}.ck-chart>.head .filters{flex:none;flex-wrap:nowrap}
+.dr{display:flex;flex-direction:column}.dr>.head .btn{flex:none}
 .dr-set{position:relative;flex:none;height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);overflow:hidden;border-radius:var(--r-2)}.ck.ck-focus .dr-set{height:640px}
 #drFilm{position:absolute;inset:0;width:100%;height:100%}
 .dr-px{display:none;position:absolute;left:0;top:0;padding:var(--sp-2) var(--sp-7) var(--sp-3) var(--sp-3);pointer-events:none;background:radial-gradient(120% 130% at 0 0,var(--panel) 52%,transparent 100%)}
@@ -1243,8 +1245,12 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}
 .dr-f span{display:block;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr-f b{font:400 var(--fs-md)/1.2 var(--num);color:var(--ink)}
 .dr-wait .dr-px{visibility:hidden}
-html.embed .ck-swap{display:none}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
-@media(max-height:560px){html.embed .dr>:is(.head,.dr-strip){display:none}html.embed .dr-px{display:block}}
+html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
+/* a narrow tile: the line gets a row of its own under the title and the buttons */
+@media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
+/* a small window has the picture alone, with the price and the candle size on it */
+@media(max-height:560px){html.embed .dr>.dr-strip,html.embed .dr>.head>:not(.filters){display:none!important}html.embed .dr-px{display:block}
+ html.embed .dr>.head{position:absolute;z-index:1;top:calc(var(--sp-4) + var(--sp-1));right:calc(var(--sp-5) + var(--sp-1));margin:0;padding:0;border:0}}
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
 .ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low,.ck.ck-focus .ck-gho{display:none}
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
