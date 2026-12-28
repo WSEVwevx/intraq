@@ -273,12 +273,12 @@ class InThePage(unittest.TestCase):
 
     def test_the_chart_loads_only_when_it_is_asked_for(self):
         ck = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
-        self.assertIn("if(!ckOn() && !(await needCharts()))", ck)
-        self.assertIn("window.LightweightCharts && !ckOn()){", ck)
+        self.assertIn('if(ckScreen === "chart" && !(await needCharts()))', ck)
+        self.assertIn('window.LightweightCharts && ckScreen === "chart"){', ck)
 
-    def test_the_command_bar_and_a_key_open_both(self):
+    def test_the_command_bar_and_a_key_open_all_three(self):
         sh = (ROOT / "dashboard" / "js" / "shell.js").read_text(encoding="utf-8")
-        for code, view in (("DIRECTOR", "director"), ("PRICE", "chart")):
+        for code, view in (("DIRECTOR", "director"), ("PRICE", "chart"), ("TELESCOPE", "telescope")):
             self.assertRegex(sh, rf'code: "{code}", desc: "[^"]+", run: \(\) => ckSetView\("{view}"\)')
         self.assertIn('e.key === "V") && page === "cockpit") ckSetView();', sh)
 

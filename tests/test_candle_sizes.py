@@ -24,9 +24,9 @@ def line(start):
     return next(l for l in JS.splitlines() if l.startswith(start))
 
 
-PAGE = """let market = "NQ", page = "cockpit", data = {}, ckReplay = null, ckHm = null, film = false, state = "GLOBEX";
+PAGE = """let market = "NQ", page = "cockpit", data = {}, ckReplay = null, ckHm = null, ckScreen = "chart", state = "GLOBEX";
 const said = [], kept = {}, store = {get: k => kept[k], set: (k, v) => said.push(k + "=" + v)}, CKC = {chart: null, reset: () => said.push("anew")};
-const ckOn = () => film, tfMark = () => 0, renderCockpit = () => said.push("draw"), ckSetView = v => said.push(v), stateAt = () => state;"""
+const ckOn = () => ckScreen === "director", tfMark = () => 0, renderCockpit = () => said.push("draw"), ckSetView = v => said.push(v), stateAt = () => state;"""
 SRC = "\n".join([PAGE,
                  *[line(x) for x in ("let livePx", "let liveOff", "const hmTickPx", "const CK_LIVE_MS", "const ckLive ", "const CK_TF", "const tfKept", "const ckStep")],
                  "let ckTf = '1m', drTf = '1m', ckBars = null;",
@@ -119,8 +119,8 @@ class Sizes(unittest.TestCase):
                 self.assertEqual(got, {"minValue": min(m[3] for m in seen), "maxValue": max(m[2] for m in seen)}, (size, t))
 
     def test_a_change_of_size_and_the_view_it_opens(self):
-        def ask(size, film, where="cockpit"):
-            return run("film = on; page = where; ckSetTf(size); return [said, ckTf, drTf];", size=size, on=film, where=where)
+        def ask(size, film, where="cockpit", view=None):
+            return run("ckScreen = view; page = where; ckSetTf(size); return [said, ckTf, drTf];", size=size, view=view or ("director" if film else "chart"), where=where)
         self.assertEqual(ask("5m", False), [["gex.cktf=5m", "anew", "draw"], "5m", "1m"])
         self.assertEqual(ask("5m", True), [["gex.drtf=5m", "anew", "draw"], "1m", "5m"])                      # Director's own
         self.assertEqual(ask("15m", True), [["gex.cktf=15m", "anew", "chart"], "15m", "1m"])                  # one it does not have: the price chart

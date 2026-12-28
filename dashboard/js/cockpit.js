@@ -197,10 +197,10 @@ function ckShown(){
 }
 // of the view that shows; a size Director does not have opens the price chart
 function ckSetTf(t){
-  const film = ckOn() && DR_TF.includes(t);
+  const film = ckOn() && DR_TF.includes(t), view = film ? "director" : "chart";
   if(film) store.set("gex.drtf", drTf = t); else store.set("gex.cktf", ckTf = t);
   tfMark("ckTfs", ckTf); tfMark("drTfs", drTf); CKC.reset();
-  if(page !== "cockpit" || ckOn() !== film) ckSetView(film ? "director" : "chart"); else if(data) renderCockpit();
+  if(page !== "cockpit" || ckScreen !== view) ckSetView(view); else if(data) renderCockpit();
 }
 for(const id of ["ckTfs", "drTfs"]) $(id).onclick = e => { const b = e.target.closest("button"); if(b) ckSetTf(b.dataset.k); };
 // as stored: at the start, and in a window of its own (Director popped out, a Sandbox tile) when the page's choice changes
@@ -210,17 +210,17 @@ function ckTfRead(){
 }
 ckTfRead();
 // the countdowns, on the page that shows
-const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && (ckOn() ? drCount() : CKC.clock());
+const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && ({director: drCount, telescope: teClock}[ckScreen] || CKC.clock)();
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
-  weight: () => ckWeights, tell: q => ckTell(q), redraw: () => renderCockpit(), until: () => ckReplay, est: ckEst, key: () => market});
+  weight: () => ckWeights, tell: q => ckTell(q), now: (px, end) => ckTagPx(px, end), redraw: () => renderCockpit(), until: () => ckReplay, est: ckEst, key: () => market});
 let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
   ckAsked = market;
   try { await ckFetch(); } finally { if(ckAsked === market) ckAsked = null; }
 }
 async function ckFetch(){
-  if(!ckOn() && !(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
+  if(ckScreen === "chart" && !(await needCharts())){ ckHmBad = market; $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; if(data) renderCockpit(); return; }
   const want = market;
   if(ckHm && ckHm._key !== want) CKC.hold();
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
@@ -239,6 +239,8 @@ const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.ca
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
 // 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
 const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
+// what a chart's tag says while its candles are delayed: the last one's close px, or the market's price now if that is newer than the candle's end (s)
+const ckTagPx = (px, end) => { const w = curW(), q = ckNowPx(market, w && w.result); return q && q.price != null && q.t / 1000 > end ? q.price : px; };
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
@@ -381,16 +383,20 @@ function ckVixGauge(){                                   // the hosted site only
 }
 // the session ribbon: events, first touches and zero-gamma crossings from the session start to now; drag to replay
 let ckReplay = null, ckMode = "", ckRpEnd = null;
-// the chart's place: Director (director.js) or the price chart (the button along the card's edge, V). This browser remembers it
-let ckScreen = EMBED ? (EMBED.card === "cockpit.director" ? "director" : "chart") : store.get("gex.ck.screen", "director");
+// the chart's place: Director (director.js), the price chart or Telescope (telescope.js), by the three buttons along the card's edge or V, one after the other.
+// This browser remembers it
+const CK_VIEWS = [["director", "Director"], ["chart", "Price chart"], ["telescope", "Telescope"]], ckViewOf = v => CK_VIEWS.some(x => x[0] === v) ? v : "director";
+let ckScreen = EMBED ? {"cockpit.director": "director", "cockpit.telescope": "telescope"}[EMBED.card] || "chart" : ckViewOf(store.get("gex.ck.screen", "director"));
 const ckOn = () => ckScreen === "director";
-const ckMark = () => $("cockpitView").classList.toggle("ck-film", ckOn());
+const ckMark = () => { $("cockpitView").classList.toggle("ck-film", ckOn()); $("cockpitView").classList.toggle("ck-tele", ckScreen === "telescope"); };
 ckMark();
-function ckSetView(v = ckOn() ? "chart" : "director"){
-  const held = document.activeElement && document.activeElement.classList.contains("ck-swap");
+document.querySelectorAll(".ck-chart").forEach(c => { c.insertAdjacentHTML("beforeend", `<div class="ck-swap" role="tablist" aria-orientation="vertical" aria-label="The chart's place">${CK_VIEWS.map(([v, name]) => `<button type="button" role="tab" data-v="${v}" aria-selected="${v === c.dataset.v}" title="${name} (V: the next view)">${name}</button>`).join("")}</div>`);
+  c.querySelectorAll(".ck-swap button").forEach(b => b.onclick = () => { if(b.dataset.v !== ckScreen) ckSetView(b.dataset.v); }); });
+function ckSetView(v = CK_VIEWS[(CK_VIEWS.findIndex(x => x[0] === ckScreen) + 1) % CK_VIEWS.length][0]){
+  const held = document.activeElement && !!document.activeElement.closest(".ck-swap");
   store.set("gex.ck.screen", ckScreen = v); ckMark(); if(page !== "cockpit") return setPage("cockpit");
-  drFree(); CKC.reset(); if(data) renderCockpit(); if(!ckOn()) loadCockpit(); settle();      // the chart's library loads now, on the first time
-  if(held) document.querySelector(ckOn() ? ".dr .ck-swap" : ".ck-chart:not(.dr) .ck-swap").focus();
+  drFree(); CKC.reset(); if(data) renderCockpit(); if(v === "chart") loadCockpit(); settle();      // the chart's library loads now, on the first time
+  if(held) document.querySelector(`.ck-chart[data-v="${v}"] .ck-swap [data-v="${v}"]`).focus();
 }
 // where the ribbon and the replay slider end (unix s): now while the futures trade; while they are shut (CLOSED or
 // HOLIDAY, marketcal's states) the newest 1-minute bar's end, so the range stops growing after the halt. Over a weekend
@@ -447,7 +453,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
 }
 let ckRpRaf = 0;
 function ckWire(){
-  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(Math.min(Date.now() - 1, t * 1000 + 120e3)); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 60 * ckStep(), to: t + 60 * ckStep()}); });
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckScreen !== "chart") drTo(Math.min(Date.now() - 1, t * 1000 + 120e3)); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 60 * ckStep(), to: t + 60 * ckStep()}); });
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
@@ -658,7 +664,7 @@ function ckFreeze(on){
 function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
-  ckRender(); if(ckOn()) drRender(ckState());
+  ckRender(); if(ckOn()) drRender(ckState()); teRender(ckState());
   ghoDraw();                                                  // today against the sessions before (ghosts.js)
   // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
   // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
@@ -752,7 +758,7 @@ let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0, ckL
 // a new price: the candle sets out for it at once, the words change at most ten times a second, always to the newest
 function ckSoon(){
   if(document.hidden || TILE && TILE.shown && !TILE.shown()) return;
-  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && !ckOn() ? CKC : null; if(chart) chart.grow();
+  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && ckScreen === "chart" ? CKC : null; if(chart) chart.grow(); else teGrow();
   if(!ckTickT) ckTickT = setTimeout(ckTick, Math.max(0, ckTickAt + 100 - performance.now()));
 }
 document.addEventListener("visibilitychange", ckSoon);      // a window that comes back shows the price of now at once, not with the next trade
@@ -768,13 +774,13 @@ function ckTick(){
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return lost ? renderCockpit() : both("cockpitView");
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
-  const h = ckShown(); if(!ckOn()) CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
+  const h = ckShown(); if(ckScreen === "chart") CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (!k.live || ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
-  show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
+  show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false); teRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900){ ckRoomFill(); ckGoMove(k.price); } else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }
 // the minutes' bar times and session starts, all that the page itself reads of them; what the chart draws is prepared as it is drawn
-const ckPrep = h => { h._times = h.candles.map(c => c[0]); const s = hmSessions(h._times); h._starts = s.starts; h._days = s.days; };
+const ckPrep = h => { h._times = h.candles.map(c => c[0]); const s = hmSessions(h._times); h._starts = s.starts; h._days = s.days; h._opens = s.opens; };
 function ckRender(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   ckRpWant(ckReplay);
@@ -885,8 +891,9 @@ function ckRender(){
   // the chart. Its line says what the candles are and whose levels these are; holes in the candles and the snapshots behind the hover stand in its own hover
   const est = ckEst(ckShown()), drawn = ckView && ckView._key === market && ckView.candles.length;
   $("ckChSub").textContent = drawn ? timesWhole(ckChartSays(k, asof, est)) : "";
-  $("ckChSub").title = drawn ? timesWhole(`${hmAsOf(ckView, "1m", ckReplay == null, liveTail(est), ckTf)}. A level's line starts when it came to stand at that price; its width, the percentage and the bar are its share of the first expiry's modeled net gamma.`) : "";
-  if(ckHm && ckHm._key === market && window.LightweightCharts && !ckOn()){
+  $("ckChSub").title = drawn ? ckChartTitle(est, ckTf) : "";
+  if(!ckOn()) ckWeights = rows.map(r => ({...r, css: lcVar(r.css), tone: lcVar(r.tone), since: ckSince(r.p, k)}));      // the ladder's own rows: in focus its three
+  if(ckHm && ckHm._key === market && window.LightweightCharts && ckScreen === "chart"){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
     // dragging the ribbon redraws nothing heavy (owner, 11 Dec 2026: the chart lagged and jumped while dragging)
@@ -895,20 +902,19 @@ function ckRender(){
     CKC.clock();
     const se = CKC.series;
     ckCurtainAt(ckReplay);
-    // the live price is not shown on a past time, nor does a later bar set the price axis (the provider reads the replay
+    // on a past time no later bar sets the price axis (the provider reads the replay
     // time when the chart asks; the library ignores an undefined option, so it is never unset, it returns its own range live)
-    se.applyOptions({priceLineVisible: ckReplay == null,
-      autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)});
+    se.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)});
     if(CKC.vwSeries) CKC.vwSeries.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : null});
-    ckWeights = rows.map(r => ({...r, css: lcVar(r.css), tone: lcVar(r.tone), since: ckSince(r.p, k)}));      // the ladder's own rows: in focus its three
     drLoad(); CKC.update();                                  // the day's readings: since when each level has stood there
   }
 }
 // the chart's line: how live its candles are, and the time of the levels. "delayed" and an old time are said where they are so
-function ckChartSays(k, asof, est){
+const ckChartTitle = (est, size) => timesWhole(`${hmAsOf(ckView, "1m", ckReplay == null, liveTail(est), size)}. A level's line starts when it came to stand at that price; its width, the percentage and the bar are its share of the first expiry's modeled net gamma.`);
+function ckChartSays(k, asof, est, size = ckTf){
   const c = ckView.candles.at(-1), at = tmET(Math.max(c[0], ckView.last ? ckView.last[0] : 0) * 1000), n = est.filter(x => !x[5]).length, old = ckReplay == null ? overAge(Date.parse(k.s.asof), "levels") : k.rpOld;
   const cs = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : !est.length ? `delayed, last ${at} ET${(x => x ? ` (${x})` : "")(overAge((c[0] + 60) * 1000, "candles"))}` : n ? "live, partly estimated (faded)" : "live";
-  return `${ckTf} candles, ${cs} · levels of ${asof} ET${old ? ` (${old})` : ""}`;
+  return `${size} candles, ${cs} · levels of ${asof} ET${old ? ` (${old})` : ""}`;
 }
 // the next level each way by price, and a price map of today. A price within the first-touch
 // distance of a level is at it, so the next one each way counts. The map spans today's expected range (one move each way

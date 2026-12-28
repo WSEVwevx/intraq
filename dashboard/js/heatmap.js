@@ -7,6 +7,11 @@ let hmTf = store.get("gex.hmtf", "5m"), hmOpacity = Number(store.get("gex.hmop",
 const hmUrl = () => STATIC ? `data/heatmap-${market}-${hmTf}.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=${hmTf}`;
 // a chart tooltip: shown (class "on") at x, y inside its chart; hidden by removing "on"
 const tipAt = (el, x, y) => { el.classList.add("on"); Object.assign(el.style, {left: x + "px", top: y + "px"}); };
+// beside the pointer, never over it, and all of it inside the picture: near the bottom its last lines were cut off (26 Dec 2026)
+function tipBeside(tip, el, p, right = el.clientWidth){
+  tipAt(tip, 8, 8); const w = tip.offsetWidth, h = tip.offsetHeight;      // shown first: only then has it a size
+  tipAt(tip, p.x + w + 24 <= right ? p.x + 16 : Math.max(8, p.x - 16 - w), Math.max(8, Math.min(p.y - 60, el.clientHeight - h - 8)));
+}
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // any CSS colour (hex, rgb() or the OKLCH tokens) as [r, g, b]: painted on a 1-pixel canvas and read back, because
 // getComputedStyle returns OKLCH as OKLCH and the chart library (lightweight-charts 4.2) cannot parse it
@@ -511,7 +516,7 @@ function tagLayout(tags, h, H){
   return [...put(on.filter(q => q !== pin && q.at < pin.at), h / 2, P - h), {...pin, y: P}, ...put(on.filter(q => q !== pin && q.at >= pin.at), P + h + under, H - h / 2)];
 }
 // names and prices at the chart's right edge. The library's own labels make way from the middle of the axis outward: with a few levels about it the live
-// price stood 24 px off its line (28 Dec 2026). Here it stands on its line and the others make way, each with a short line from its own place. The time
+// price stood 24 px off its line (28 Dec 2026). Here it stands on its line (`line`: that one's colour) and the others make way, each with a short line from its own place. The time
 // left in the candle stands under the price in the same label, as on TradingView (owner, 28 Dec 2026)
 class AxisTags {
   constructor(tags){ const view = draw => ({zOrder: () => "top", renderer: () => ({draw})}); this.tags = tags; this._pane = [view(x => this.draw(x, true))]; this._axis = [view(x => this.draw(x, false))]; }
@@ -525,6 +530,7 @@ class AxisTags {
     if(this.series) target.useMediaCoordinateSpace(({context: cx, mediaSize: {width: W, height: H}}) => {
       const {fontSize, fontFamily} = this.chart.options().layout, bg = chBg(); cx.save(); cx.font = `${fontSize}px ${fontFamily}`; cx.textBaseline = "middle"; cx.lineWidth = 1;
       for(const q of this.layout(H)){
+        if(names && q.line){ const y = Math.round(q.at) + .5; cx.strokeStyle = q.line; cx.setLineDash([1, 1]); cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); cx.setLineDash([]); }
         const w = names ? q.name ? Math.ceil(cx.measureText(q.name).width) + 10 : 0 : W, x = W - w; if(!w) continue;
         if(names && Math.abs(q.y - q.at) > 1.5){ cx.strokeStyle = q.css; cx.beginPath(); cx.moveTo(x - 12, q.at); cx.lineTo(x, q.y); cx.stroke(); }
         const [r, g, b] = rgbOf(q.css); cx.fillStyle = q.weak ? bg : q.css; cx.fillRect(x, Math.round(q.y - q.h / 2), w, q.h + (names ? 0 : q.under));
@@ -562,15 +568,15 @@ function wtPlaces(rows, H, fs){
   const y = tagPlaces(on.map(q => Math.max(0, Math.min(H, q.at))), on.map(q => q.h), on[0].h / 2, H - on.at(-1).h / 2); return on.map((q, i) => ({...q, y: y[i]}));
 }
 class WeightRows {
-  // rows(): the levels; edge(t): where the candle of time t begins in the picture, or the last one ends; until(): the replay's time (s), or null
-  constructor(rows, edge, until){ const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); Object.assign(this, {levels: rows, edge, until}); this._views = [view("bottom", x => this.draw(x, this.lines)), view("top", x => this.draw(x, this.words))]; }
+  // rows(): the levels; edge(t): where the candle of time t begins in the picture, or the last one ends; until(): the replay's time (s), or null; room: the column's width
+  constructor(rows, edge, until, room = wtRoom){ const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); Object.assign(this, {levels: rows, edge, until, room}); this._views = [view("bottom", x => this.draw(x, this.lines)), view("top", x => this.draw(x, this.words))]; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
   detached(){ this.series = null; }
   updateAllViews(){}
   paneViews(){ return this._views; }
   // x0: where the column begins, x1: where the lines end. On a past time the column follows the curtain while there is room for it
   layout(W, H){
-    const fs = this.chart.options().layout.fontSize, t = this.until(), end = this.edge(t ?? Infinity), room = wtRoom(W, fs), x0 = t != null && end != null ? Math.max(0, Math.min(W - room, end + 26)) : W - room;
+    const fs = this.chart.options().layout.fontSize, t = this.until(), end = this.edge(t ?? Infinity), room = this.room(W, fs), x0 = t != null && end != null ? Math.max(0, Math.min(W - room, end + 26)) : W - room;
     return {fs, room, x0, x1: Math.min((end ?? W) + 4, x0 - 20), rows: wtPlaces(this.levels().map(q => ({...q, at: this.series.priceToCoordinate(q.p)})).filter(q => q.at != null).sort((a, b) => b.p - a.p), H, fs)};
   }
   draw(target, paint){ if(this.series) target.useMediaCoordinateSpace(({context: cx, mediaSize: {width: W, height: H}}) => { cx.save(); paint.call(this, cx, this.layout(W, H), W); cx.restore(); }); }
@@ -663,8 +669,11 @@ function heatChart(el, tip, msg, cfg){
   // what stands on the axis: the live price, and where no By weight column names them the last snapshot's levels and VWAP. Nothing on a past time
   function tags(){
     const hm = cfg.data(); if(!hm || hm._key !== hmDrawn || cfg.until && cfg.until() != null) return [];
+    // the last price in words, at the height the candle has reached: cream, up or down (owner, 28 Dec 2026). Without a live candle it is the page's own price where that
+    // one is newer: after the 5 PM break the tag said the 4:58 candle's close and the Cockpit beside it the last trade of 4:59 (28 Dec 2026)
+    const c = hmLast, px = c && hm._est == null && cfg.now ? cfg.now(c[4], hm._end + (parseInt(hm.tf, 10) || 1) * 60) : c && c[4];
     const lv = cfg.weight || !cfg.showLv() ? [] : hm._tags.map(t => ({p: t.p, name: t.k, css: t.col}));
-    return [...lv, ...(hmVwNow && cfg.showVw() && !cfg.weight ? [{p: hmVwNow.value, name: hmVwName(hm._of || hm), css: chVw()}] : []), ...(hmLast ? [{p: hmLast[4], on: hmAt && hmAt[0] === hmLast[0] ? hmAt[4] : hmLast[4], left: hmLeft, css: cssVar("--tag"), ink: cssVar("--tag-ink"), pin: true}] : [])];      // the last price in words, at the height the candle has reached: cream, up or down (owner, 28 Dec 2026)
+    return [...lv, ...(hmVwNow && cfg.showVw() && !cfg.weight ? [{p: hmVwNow.value, name: hmVwName(hm._of || hm), css: chVw()}] : []), ...(c ? [{p: px, on: px === c[4] && hmAt && hmAt[0] === c[0] ? hmAt[4] : px, left: hmLeft, css: cssVar("--tag"), ink: cssVar("--tag-ink"), line: c[4] >= c[1] ? chUp() : chDn(), pin: true}] : [])];
   }
   // the By weight column's rows: the levels, and VWAP at the end of its own line
   function weights(){
@@ -687,7 +696,7 @@ function heatChart(el, tip, msg, cfg){
       new ResizeObserver(() => { const w = el.clientWidth;
         if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; cfg.redraw(); }, 200); } }).observe(el);
       hmCandles = hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad"), borderVisible: false, wickUpColor: lcVar("--good"), wickDownColor: lcVar("--bad"),
-        priceLineVisible: true, lastValueVisible: false, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
+        priceLineVisible: false, lastValueVisible: false});      // its line is drawn with its tag
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
       hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
       hmCandles.attachPrimitive(hmTags = new AxisTags(tags));
@@ -747,9 +756,7 @@ function heatChart(el, tip, msg, cfg){
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
   }
-  // beside the pointer, never over it, and all of it inside the chart: near the bottom its last lines were cut off (26 Dec 2026)
-  const hmTipAt = p => { tipAt(tip, 8, 8); const w = tip.offsetWidth, h = tip.offsetHeight;      // shown first: only then has it a size
-    tipAt(tip, p.x + w + 24 <= el.clientWidth ? p.x + 16 : Math.max(8, p.x - 16 - w), Math.max(8, Math.min(p.y - 60, el.clientHeight - h - 8))); };
+  const hmTipAt = p => tipBeside(tip, el, p);
   let hmTold = 0;
   function hmHover(p){
     const ms = performance.now(); if(p && p.point && !p.sourceEvent && ms - hmTold < 1000) return;      // the pointer rests and only the candle moves: once a second
@@ -789,7 +796,7 @@ function heatChart(el, tip, msg, cfg){
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
 const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap(),
-  est: h => h._key === market + hmTf ? estBars(h) : []});
+  est: h => h._key === market + hmTf ? estBars(h) : [], now: (px, end) => ckTagPx(px, end)});
 function renderHeatmap(){
   $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); HMC.reset(); renderHeatmap(); });
@@ -810,7 +817,7 @@ function renderHeatmap(){
 }
 // both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque
 // replay curtain (the new theme's background) then stood out as a block
-window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); if(CKC.chart && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };
+window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); if(data && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };
 window.__hmOpen = () => { HMC.grow(); HMC.reset(); if(data) loadHeatmap(); };      // the chart from before at the price of now, until its new data is here
 $("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); HMC.update(); });
 $("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); HMC.vwap(hmShowVw); });

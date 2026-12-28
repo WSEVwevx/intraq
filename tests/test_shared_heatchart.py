@@ -17,7 +17,7 @@ class SharedHeatChart(unittest.TestCase):
 
     def test_the_heatmap_tab_keeps_its_settings(self):
         self.assertIn('const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, '
-                      'showVw: () => hmShowVw, redraw: () => renderHeatmap(),\n  est: h => h._key === market + hmTf ? estBars(h) : []});', JS)
+                      'showVw: () => hmShowVw, redraw: () => renderHeatmap(),\n  est: h => h._key === market + hmTf ? estBars(h) : [], now: (px, end) => ckTagPx(px, end)});', JS)
 
     def test_no_chart_state_outside_the_function(self):
         body = JS.split("function heatChart(", 1)[1].split("\n}\n", 1)[0]
