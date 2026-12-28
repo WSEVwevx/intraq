@@ -121,13 +121,14 @@ function lineOpen(){
   if(lineWs || now < lineTry) return;
   const ws = lineWs = new WebSocket(`ws://${location.host}/api/live`); lineAt = now; lineTry = now + 10000;
   ws.onmessage = e => { if(lineWs === ws){ lineAt = Date.now(); lineTry = 0; lineTake(e.data); } };
-  ws.onclose = () => { if(lineWs === ws) lineWs = null; };
+  ws.onclose = () => { if(lineWs === ws){ lineWs = null; lineSaid = 0; } };      // the app ended: the question is asked again at once, and a price it can't give is not live
 }
 function lineTake(text){
-  const msg = JSON.parse(text), now = Date.now(); lineSaid = livePxT = now; livePxNext = 0;
+  const msg = JSON.parse(text), now = Date.now(); if(!msg.markets && TILE && TILE.live && !Object.keys(livePx).length) return TILE.live(window, lineTake);      // a tile that opened while the line was silent: all prices first
+  lineSaid = livePxT = now; livePxNext = 0;
   for(const [w, hear] of lineEars) try { if(w.closed) lineEars.delete(w); else hear(text); } catch(e){ lineEars.delete(w); }
   livePx = lineJoin(livePx, msg); liveClock();
-  if(msg.markets && data && calcNew()) load();
+  if(msg.markets && data && !(TILE && TILE.shown && !TILE.shown()) && calcNew()) load();      // a tile nobody sees reads it when it is seen again
   if(now - lineLook >= 1000){ lineLook = now; alertsTurn(); }                  // a window behind another one hears the line too: the alert comes with the trade
   if(msg.markets || msg.ticks) ckSoon();
 }
@@ -690,7 +691,7 @@ function ckLiveTip(m){
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, a level turned near, or the price comes from elsewhere (ckSide):
 // on 28 Dec 2026 a live price stood over "Yahoo 1-min bar, delayed" until the next minute's drawing
 const ckSide = k => { const rows = ckRows(k), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join() + k.priceSrc; };
-let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0;
+let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0, ckLiveWas = [];      // ckLiveWas: the markets with a live price at the last look
 // a new price: the candle sets out for it at once, the words change at most ten times a second, always to the newest
 function ckSoon(){
   if(document.hidden || TILE && TILE.shown && !TILE.shown()) return;
@@ -704,13 +705,14 @@ function ckTick(){
   const put = (id, sel, x) => $(id).querySelectorAll(sel).forEach(e => { if(e.textContent !== x) e.textContent = x; });
   const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); if(q.src) put(id, `[data-pxs="${m}"]`, q.src); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
+  const on = ["NQ", "ES"].filter(ckLive), lost = ckLiveWas.some(m => !on.includes(m)); ckLiveWas = on; if(lost){ renderTicker(); renderTape(); }      // live no more: the last live price stood on there, up to half a minute
   both("ticker"); tapeTick();                                 // on every page
   if(page === "heatmap"){ HMC.grow(); if(hm && hm._more){ hm._more = false; renderHeatmap(); } return; }      // a new candle: the ground behind it too
   if(page !== "cockpit" || ckReplay != null) return;
-  if(ckMode === "mc") return both("cockpitView");
+  if(ckMode === "mc") return lost ? renderCockpit() : both("cockpitView");
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
   const h = ckShown(); if(!ckOn()) CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
-  const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
+  const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (!k.live || ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900) ckRoomFill(); else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }

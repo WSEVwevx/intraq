@@ -53,7 +53,7 @@ class TwoWindows(unittest.TestCase):
             if(!free() && how.ifAvailable) return job(null); while(!free()) await new Promise(done => setTimeout(done, 1));
             all.push(kind); try { return await job({name}); } finally { all.splice(all.indexOf(kind), 1); } }};
           const pages = stores.map(() => ({hidden: false, addEventListener(what, f){ this.turned = f; }})), hide = (i, yes) => { pages[i].hidden = yes; pages[i].turned(); };
-          const windows = stores.map((mine, i) => vm.createContext({navigator: %s, document: pages[i], setTimeout, Promise, console, TILE: null, EMBED: false, data: {workers: []}, news: null, alPrimed: true, alPrev: {},
+          const windows = stores.map((mine, i) => vm.createContext({navigator: %s, document: pages[i], setTimeout, Promise, console, TILE: null, EMBED: false, data: {workers: []}, news: null, alPrimed: true, alPrev: {}, alAt: 0,
             alertEvents: () => ({out: now ? [{key: "level|" + now, kind: "level"}] : [], next: {}}), alRead: (k, d) => JSON.parse(mine[k] || JSON.stringify(d)), ckNowPx: () => null,
             store: {set(k, v){ mine[k] = v; setTimeout(() => { stores[1 - i][k] = v; }, 60); }}, alertTell: e => told.push([i, e.key])}));
           let now = 0; for(const w of windows) vm.runInContext(CODE, w);
@@ -71,6 +71,16 @@ class TwoWindows(unittest.TestCase):
         told = json.loads(got.stdout)
         self.assertEqual([key for _, key in told], [f"level|{i}" for i in range(1, 11)])
         self.assertEqual([i for i, key in told if key in ("level|3", "level|4", "level|7", "level|8")], [1, 1, 0, 0])
+
+    def test_a_window_that_takes_over_compares_with_no_old_price(self):
+        """28 Dec 2026: a window behind another one does not look. When the front one closed, it compared the price of its last look with levels that had
+        come meanwhile, and told of a wall the price had never reached."""
+        run = "function alertsRun(" + BLOCK.split("function alertsRun(", 1)[1].split("\n}", 1)[0] + "\n}"
+        got = subprocess.run(["node", "-e", "let now = 1e12; Date.now = () => now; const TILE = null, EMBED = false, data = {workers: []}, news = null, was = [], store = {set(){}}, alRead = () => ({}), alertTell = () => {};\n"
+          "let alPrimed = true, alPrev = {}, alAt = 0; const alertEvents = (x, prev) => { was.push(prev.NQ ?? null); return {out: [], next: {NQ: x.now - 1e12}}; };\n" + run +
+          "\nfor(const s of [0, 1, 11, 40, 41]){ now = 1e12 + s * 1000; alertsRun(); } console.log(JSON.stringify(was));"], capture_output=True, encoding="utf-8")
+        self.assertEqual(got.returncode, 0, got.stderr[-800:])
+        self.assertEqual(json.loads(got.stdout), [None, 0, 1000, None, 40000])                                   # a look every ten seconds (a lone window behind TradingView) still sees a level jumped over
 
     def test_every_look_takes_a_turn(self):
         self.assertEqual(len(re.findall(r"\balertsRun\b(?!\)|\()", JS)), 0)                          # never handed to a timer by itself

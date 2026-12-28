@@ -287,6 +287,15 @@ class ThePagesHalf(unittest.TestCase):
         self.assertAlmostEqual(got["by"][0], 1 - math.exp(-16 / 50), 6)
         self.assertEqual(got["by"][2], 0)
 
+    def test_a_tile_nobody_sees_reads_no_calculation_and_an_empty_one_asks_its_page_for_all_prices(self):
+        got = node("""let lineSaid = 0, livePxT = 0, livePxNext = 0, lineLook = 1e15, livePx = {}, seen = true, loads = 0, asked = 0; const lineEars = new Map(), window = {}, data = {}, alertsTurn = () => {}, ckSoon = () => {}, liveClock = () => {};
+          const TILE = {shown: () => seen, live: (w, hear) => { asked++; hear(JSON.stringify({from: 0, markets: {NQ: {price: 5}}})); }}, calcNew = () => true, load = () => loads++;
+          const lineJoin = (have, msg) => msg.markets || Object.assign({}, have, {NQ: {price: msg.ticks.NQ.price}}), out = [];
+          """ + piece("function lineTake(") + """
+          lineTake('{"ticks": {"NQ": {"price": 6}}}'); out.push([livePx.NQ.price, asked, loads]); lineTake('{"ticks": {"NQ": {"price": 7}}}'); out.push([livePx.NQ.price, asked, loads]);
+          seen = false; lineTake('{"markets": {"NQ": {"price": 8}}}'); out.push([livePx.NQ.price, asked, loads]); console.log(JSON.stringify(out));""")
+        self.assertEqual(got, [[5, 1, 1], [7, 1, 1], [8, 1, 1]])                                               # its page's prices first, then each trade; hidden: the price, no new reading of the levels
+
     def test_a_new_minute_is_on_the_chart_with_its_first_trade(self):
         """It waited for the next frame, and what stands beside the last candle was placed by a candle that was not there yet. And the data of another
         market or size, not drawn yet, moves nothing on the chart that shows."""
@@ -313,9 +322,10 @@ class ThePagesHalf(unittest.TestCase):
           made[1].onmessage({data: "{}"}); look(11); look(12.5); look(13.5);        // open, then quiet: after 3 s the question is asked again
           made[1].onclose(); look(14);                                             // it had spoken: tried again at once
           made[2].onmessage({data: "{}"}); look(20); look(25);                     // silent for ten seconds: a new one
+          now = 1e12 + 26000; made[3].onmessage({data: "{}"}); const spoke = lineOn(); made[3].onclose(); out.push([spoke, lineOn()]);      // the app ended: nothing counts as said a moment ago
           console.log(JSON.stringify({out, u: made[0].u, shut: made.map(w => !!w.shut)}));""")
         self.assertEqual(got["u"], "ws://h/api/live")
-        self.assertEqual(got["out"], [[1, False], [1, False], [1, False], [1, False], [2, False], [2, True], [2, True], [2, False], [3, False], [3, False], [4, False]])
+        self.assertEqual(got["out"], [[1, False], [1, False], [1, False], [1, False], [2, False], [2, True], [2, True], [2, False], [3, False], [3, False], [4, False], [True, False]])
         self.assertEqual(got["shut"], [False, False, True, False])
 
 

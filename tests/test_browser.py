@@ -484,10 +484,11 @@ class CandleSizes(unittest.TestCase):
             b.wait("ckHm && ckHm._key === market && !!document.querySelector('#ckBan [data-pxt]')", 8, "the price")
             if mode == "mc": b.js("ckSetMode('mc')")
             got = b.js("""(() => { const say = () => %s.textContent.split(" · ")[0], x = livePx[market], out = [say()], q = ckNowPx(market, curW().result);
-              livePx[market] = {price: q.price, t: Date.now() / 1000, way: "feed", k: 1, candles: []}; livePxT = Date.now(); ckTick(); out.push(say());
-              livePx[market] = x; ckTick(); out.push(say()); return out; })()""" % tag)
+              livePx[market] = {price: q.price, t: Date.now() / 1000, way: "feed", k: 1, candles: []}; livePxT = Date.now(); renderTicker(); ckTick(); out.push(say()); const top = () => /^Live/.test($("ticker").querySelector('[data-px="NQ"]').title), lit = top();
+              livePx[market] = x; ckTick(); out.push(say(), lit, top()); return out; })()""" % tag)
             self.assertNotEqual(got[0], "live"); self.assertEqual(got[1], "live", mode)
-            if mode == "m": self.assertEqual(got[2], got[0])      # the feed stopped: the older price says so at once
+            self.assertEqual(got[2], got[0])                     # the feed stopped: the older price says so at once
+            self.assertEqual(got[3:], [True, False], mode)       # and on top of every page
         self.assertEqual(b.errors, [])
 
     def test_directors_two_sizes_and_the_command_bar(self):

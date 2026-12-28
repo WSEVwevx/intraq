@@ -29,6 +29,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- When the live price ends, the pages say so at once: the last one stood on in the bar on top, the tape and mission control for up to half a minute. (#459)
 - The first calculation of a session waits until 40 seconds after the bell again, whatever ran before it. With this PC on through the night it came one second after the
   bell, on option quotes from before it: on 28 Dec NQ's levels stood 175 points off for a minute, and three alerts told of moves that were none. (#459)
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved

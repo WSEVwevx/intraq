@@ -8,7 +8,7 @@ const AL_KINDS = [["regime", "Regime changes", "after two calculations agree"],
   ["data", "Levels stop updating", "10 minutes without a new calculation; 35 overnight"]];
 const AL_DEF = {on: {}, vol: 50, size: "m", desk: false}, AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
 const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
-let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alCtx = null;
+let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alAt = 0, alCtx = null;      // alPrev: the prices at this window's last look, at alAt
 // the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
 function alertEvents(x, prev){
   const out = [], next = {};
@@ -40,8 +40,8 @@ function alertEvents(x, prev){
 function alertsRun(){
   if(TILE || EMBED || !data) return;
   const got = alertEvents({now: Date.now(), workers: ["NQ", "ES"].map(m => data.workers.find(w => w.market === m && w.result)).filter(Boolean), news: news && news.events, calendar: data.calendar, freshness: data.freshness,
-    price: w => ckNowPx(w.market, w.result)}, alPrev);
-  alPrev = got.next;
+    price: w => ckNowPx(w.market, w.result)}, Date.now() - alAt > 15000 ? {} : alPrev);      // another window had the turn, or the PC slept: a level can have come between a price that old and this one
+  alPrev = got.next; alAt = Date.now();
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
   const fresh = got.out.filter(e => !seen[e.key]);
   if(fresh.length){
