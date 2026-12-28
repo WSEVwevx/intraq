@@ -383,14 +383,18 @@ class LivePrice:
                     self._ears, self._speaks = [], False
                     return
                 ears = list(self._ears)
-            began, seen, got = time.monotonic(), self.lse.count, self._reading()      # the count first: a trade that comes in meanwhile is the next message's
+            began, seen, got = time.monotonic(), self.lse.count, None      # the count first: a trade that comes in meanwhile is the next message's
+            try:
+                got = self._reading()
+            except Exception:                         # every page asks once a second again, and opens another line
+                log.exception("the open lines could not read the price")
             for ear in ears:
                 page, talk, over = ear
                 try:
-                    msg = talk.send(got)
+                    msg = got and talk.send(got)
                     if msg:
                         page.send(msg)
-                    left = began >= look and page.gone()
+                    left = not got or began >= look and page.gone()
                 except OSError:                       # it left, or takes nothing any more: a page that lives opens another
                     left = True
                 except Exception:
