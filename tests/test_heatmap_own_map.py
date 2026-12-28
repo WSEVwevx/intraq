@@ -57,7 +57,7 @@ class InTheData(unittest.TestCase):
     def test_before_the_roll_the_expiring_contract_is_the_charts(self):
         mode = {"futures_ref_mode": "carry-model fair value for ESZ6 (r 4.00%)"}
         at = lambda *x: heatmap._elsewhere(mode, datetime(2026, 12, *x, tzinfo=timezone.utc))
-        self.assertEqual([at(9, 22, 59), at(9, 23, 0), at(18, 14, 0)], [False, True, True])            # 6 PM ET on the 9th
+        self.assertEqual([at(9, 21, 59), at(9, 22, 0), at(18, 14, 0)], [False, True, True])            # the 5 PM ET halt on the 9th
         self.assertFalse(heatmap._elsewhere({}, datetime(2026, 12, 17, tzinfo=timezone.utc)))
 
 

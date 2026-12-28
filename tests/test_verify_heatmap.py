@@ -85,7 +85,7 @@ class Columns(unittest.TestCase):
         s["futures_map"].update(futures_ref_mode="carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%)")
         self.assertEqual(V.diff(col(f=1.0096 * 1.001267), s, True, now), [])                # 14 days of 3.3%
         self.assertIn("saved in the expiring contract's prices", V.diff(col(), s, True, now)[0])
-        self.assertEqual([V.expiring(dict(s, asof=f"2026-12-{x}+00:00")) for x in ("09T22:59:00", "09T23:00:00")], [False, True])
+        self.assertEqual([V.expiring(dict(s, asof=f"2026-12-{x}+00:00")) for x in ("09T21:59:00", "09T22:00:00")], [False, True])
         s["futures_map"].update(futures_ref_mode="carry-model fair value for NQH7 (r 4.00%, dividend 0.70%)")
         self.assertEqual(V.diff(col(), s, True, now), [])
 

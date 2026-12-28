@@ -72,14 +72,14 @@ def snapshots(root: Path, market: str) -> dict:
 
 
 def expiring(s: dict) -> bool:
-    """Its mapping names a contract the chart had left by then: at 6 PM ET on the Wednesday before the Thursday 8 days before the third Friday."""
+    """Its mapping names a contract the chart had left by then: at the 5 PM ET halt on the Wednesday before the Thursday 8 days before the third Friday."""
     hit = re.search(r"fair value for (?:NQ|ES)([HMUZ])(\d)\b", (s.get("futures_map") or {}).get("futures_ref_mode") or "")
     if not hit:
         return False
     at = datetime.fromisoformat(s["asof"]).astimezone(ZoneInfo("America/New_York"))
     first = date(at.year - at.year % 10 + int(hit[2]), 3 * ("HMUZ".index(hit[1]) + 1), 1)
     left = first + timedelta(days=(4 - first.weekday()) % 7 + 14 - 9)
-    return (at.date(), at.hour) >= (left, 18)
+    return (at.date(), at.hour) >= (left, 17)
 
 
 def expected(s: dict) -> dict:
