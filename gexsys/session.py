@@ -32,7 +32,8 @@ from . import kept, marketcal
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
 CROSSINGS = ("flip", "ZG")               # they stand a little elsewhere at every calculation, so a change of theirs is one of
-DRIFT, HELD = 0.25, timedelta(minutes=5)  # a quarter of the day's expected move or more that has held this long
+DRIFT = 0.25                             # a quarter of the day's expected move or more that has held for 5 minutes. Five seconds
+HELD = timedelta(minutes=5, seconds=-5)  # less, or a calculation a few milliseconds early would leave it to the one after
 PLAN_BACK = timedelta(hours=30)          # how far before the cash open the day's plan may come from (plan_window)
 AT_BACK = timedelta(hours=30)            # how old the snapshot behind a past time's levels may be (levels_at, day_steps)
 STEP_S = 300                             # seconds between the times of day_steps

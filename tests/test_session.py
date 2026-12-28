@@ -149,6 +149,9 @@ class TestSession(unittest.TestCase):
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3, 98.2), [(95.1, 98.2, "02")])      # 5: listed at the minute it moved
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 97.0, 98.3, 98.2, 98.4), [])    # nearly back in between
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 95.2, 95.0, 95.1, 95.0, 95.1, 95.0, 95.1), [])
+        early = self.crossing([95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3, 98.2], every=1)
+        early[7]["asof"] = (T0 + timedelta(minutes=7, milliseconds=-40)).isoformat()       # a calculation a little early counts as five minutes too
+        self.assertEqual([c["frm"] for c in session.changes(early) if c["what"] == "ZG"], [95.1])
         n = [snap(T0 + timedelta(minutes=m), zg=v) for m, v in ((0, 95.0), (30, 98.5), (60, 98.4))]      # every half hour at night: the next one
         self.assertEqual([(c["frm"], c["to"], c["t"][14:16]) for c in session.changes(n) if c["what"] == "ZG"], [(95.0, 98.5, "30")])
 
