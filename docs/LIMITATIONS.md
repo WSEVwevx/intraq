@@ -58,10 +58,12 @@ level as a *modeled concentration of option gamma*.
     forward. Levels group each ETF strike with the nearest listed index strike. On the morning SPY or QQQ first trades without
     its quarterly dividend, their strikes are converted with the evening's price until 9:30 AM ET and sit that dividend (about 0.3%
     for SPY, 0.15% for QQQ) off; next on 19 and 22 March 2027.
-12. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC, while the futures
-    and QQQ or SPY trade, the price and the newest candles are an estimate from live QQQ and SPY prices, and say so (METHODOLOGY section 11):
-    a few NQ points off, their highs and lows not the futures' own prints. For about 13 minutes after the 6 PM ET reopen, and on a Sunday
-    until 8 PM ET, there is none.
+12. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC the price and the newest candles come from a
+    live feed of NQ and ES that stands a tick high or low at random and leaves out some of the trades: 95% of its one-minute highs and lows
+    were within 0.75 NQ and 0.25 ES points of the exchange's, until the official candle takes their place (METHODOLOGY section 11). When the feed is
+    away they are an estimate from QQQ and SPY, a few NQ points off, faded, and named so. For three sessions a quarter, from the evening
+    before the roll date, the feed still has the old contract: its price is converted and counts as an estimate, and on those two evenings
+    there is none for about 13 minutes.
 13. **Set rates.** Interest of 4% and dividend yields of 0.7% (NDX), 0.6% (QQQ) and 1.3% (SPX, SPY) are fixed numbers. The OCC
     estimate prices everything with them. Quoted options need them only where the quotes give no forward, to discount an ETF's
     options and for the interest between two sessions; the futures ratio only when it cannot be measured.

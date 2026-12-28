@@ -35,21 +35,21 @@ class Guards(unittest.TestCase):
     def test_the_stream_keeps_running_after_a_raise(self):
         with tempfile.TemporaryDirectory() as tmp:
             waits = []
-            s = LS.LiveStream(key=lambda: KEY, cache=Path(tmp), connect=lambda: self.fail("connected"), clock=Clock(IN),
+            s = LS.LiveStream(key=lambda: KEY, cache=Path(tmp), connect=lambda: (s.stop(), self.fail("connected")), clock=Clock(IN),
                               sleep=waits.append)
             n = [0]
 
-            def window(now):
+            def until(now):
                 n[0] += 1
                 if n[0] == 1:
                     raise RuntimeError("boom")
                 s.stop()
                 return None
-            s.window = window
+            s.until = until                              # what each pass of the loop asks first
             with self.assertLogs("gexsys.providers.lse_stream", "ERROR"):
                 s.run()
-            self.assertEqual(n[0], 2)
-            self.assertEqual(waits[0], 60)
+            self.assertGreater(n[0], 1)
+            self.assertEqual(waits, [60, 60])               # after the raise, and while the futures are closed: it never connected
 
     def test_keep_awake_keeps_checking_after_a_raise(self):
         k = awake.KeepAwake(setter=lambda on: True, clock=lambda: datetime(2026, 12, 2, 15, tzinfo=timezone.utc),

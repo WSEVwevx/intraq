@@ -93,8 +93,8 @@ const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!
 const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
-// the price between two calculations, seconds old (gexpro/live_price.py, this PC only, whenever the futures and QQQ or SPY trade):
-// QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print (28 Dec 2026). Asked every second;
+// the live price (gexpro/live_price.py, this PC only, whenever the futures trade): NQ's and ES's own feed (way "feed", since 28 Dec 2026);
+// without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Asked every second;
 // no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
 const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
@@ -125,22 +125,25 @@ function calcNew(){
   return found;
 }
 const CK_LIVE_MS = 20000;                                    // no answer for this long: the newest of the others is shown again
-const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: hmTickPx(x.price), t: x.t * 1000, pass: true, live: true, src: "live estimate"} : null; };
-// the minutes the free candles do not reach yet, estimated the same way (the ETF's prices on the futures' scale), in the bars of the chart's own
-// timeframe: a free bar that is still open goes on in the first of them. [] without
+// own: the feed as it is; in a roll week it can be the contract before's, converted, and is then an estimate too
+const ckLive = m => { const x = livePx[m], own = !!x && x.way === "feed" && x.k === 1; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: hmTickPx(x.price), t: x.t * 1000, pass: true, live: true, own, src: own ? "live" : "live estimate"} : null; };
+// the minutes the free candles do not reach yet, in the bars of the chart's own timeframe: a free bar that is still open goes on in the first of them.
+// [] without. The sixth value: 1 when all of it is the futures' own, 0 when some of it is estimated the way the price is
 function estBars(h){
   const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, end = hmReach(h), out = [];
   const more = !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end);
   if(!more.length) return [];
   const from = Math.floor(end / step) * step;
-  for(const c of [...h.candles.slice(-1).filter(c => c[0] >= from), ...more]){
-    const t = Math.floor(c[0] / step) * step, b = out[out.length - 1], [o, hi, lo, cl] = c.slice(1, 5).map(hmTickPx);
-    if(b && b[0] === t){ b[2] = Math.max(b[2], hi); b[3] = Math.min(b[3], lo); b[4] = cl; } else out.push([t, o, hi, lo, cl]);
+  for(const c of [...h.candles.slice(-1).filter(c => c[0] >= from).map(c => [...c.slice(0, 5), 1]), ...more]){
+    const t = Math.floor(c[0] / step) * step, b = out[out.length - 1], [o, hi, lo, cl] = c.slice(1, 5).map(hmTickPx), own = c[5] ? 1 : 0;
+    if(b && b[0] === t){ b[2] = Math.max(b[2], hi); b[3] = Math.min(b[3], lo); b[4] = cl; b[5] &= own; } else out.push([t, o, hi, lo, cl, own]);
   }
   return out;
 }
+// ... and how they came about, for the line over a chart
+const liveTail = cs => { const n = cs.filter(c => !c[5]).length, etf = CK_ETF[market]; return !cs.length ? "" : !n ? ", then live" : n === cs.length ? `, then estimated from ${etf} (faded)` : `, then live, ${n} of ${cs.length} candles estimated from ${etf} (faded)`; };
 const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
-const ckPxTxt = (m, q) => num(q.price, q.live && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
+const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
@@ -162,7 +165,7 @@ async function ckFetch(){
 }
 // the quote tape's futures last, or null
 function ckQuote(m){
-  const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null);
+  const q = quotes && (quotes.quotes || []).find(x => x.label === m && x.kind === "future" && !x.stale && x.price != null);
   return q ? {price: q.price, t: Date.parse(q.time), src: "Yahoo quote, delayed"} : null;
 }
 // the newest 1-minute close on hand for the market, or null
@@ -601,7 +604,12 @@ function ckRangeHtml(k){
     z != null && Math.abs(z) > 1 ? ` · <b class="c-warn">price is outside it</b>` : ""}</span></div>`;
 }
 const CK_ETF = {NQ: "QQQ", ES: "SPY"};
-const CK_LIVE_TIP = Object.fromEntries([["NQ", "NDX"], ["ES", "SPX"]].map(([m, i]) => [m, `${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${i} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`]));
+function ckLiveTip(m){
+  const x = livePx[m] || {};
+  if(x.way === "feed") return (x.k === 1 ? `Live: ${m} from a futures feed, to the second, a tick or two from the exchange's own print (95 of 100 closing prices within ${m === "ES" ? "0.5" : "1.25"} points).`
+    : `Live estimate: a futures feed that still has the ${m} contract expiring next, converted to the new one by the newest free minutes of both.`) + (x.credit ? ` ${x.credit}, this PC only.` : "");
+  return `Live estimate: ${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${m === "NQ" ? "NDX" : "SPX"} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`;
+}
 // between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
 const ckSide = k => { const rows = ckLadder(ckEvery(k), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
@@ -618,7 +626,7 @@ function ckTick(){
   const k = ckState(); if(!k.live || k.why) return;
   const was = ckHm && ckHm._est; CKC.grow(); if(ckHm && ckHm._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
-  show("cockpitView", market, {price: k.price, t: k.priceT, live: true}); if(ckOn()) drRender(k, false);
+  show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
 }
 function ckRender(){
@@ -663,7 +671,7 @@ function ckRender(){
   $("ckBan").innerHTML = `<div class="ck-nums"><div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">${ckReplay == null && regWhy(k.s.regime_vote, k.s.etf) ? esc(regWhy(k.s.regime_vote, k.s.etf)) + " · " : ""}as of ${esc(asof)} ET${dayOld}</span></div>
     <div class="ck-ro"><span class="eyebrow">Zero gamma</span><b class="ck-big">${zgNow[0]}</b><span class="ck-tag">${zgNow[1]}</span></div>
     ${ckRangeHtml(k)}
-    <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big" data-px="${market}">${k.price != null ? ckPxTxt(market, k) : "-"}</b><span class="ck-tag"${k.live ? ` title="${esc(CK_LIVE_TIP[market])}"` : ""}>${k.priceT ? `${esc(k.priceSrc)} · <span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span> ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
+    <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big" data-px="${market}">${k.price != null ? ckPxTxt(market, k) : "-"}</b><span class="ck-tag"${k.live ? ` title="${esc(ckLiveTip(market))}"` : ""}>${k.priceT ? `${esc(k.priceSrc)} · <span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span> ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro ck-ses"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.early && ph.key !== "post" ? `<span class="ck-tag c-warn">Early close today, ${esc(ph.early)} ET</span>` : ""}${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
     <div class="ck-ro ck-ev"><span class="eyebrow" title="High-impact US releases">Next big US news</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div></div>
     ${ckRoomHtml(every, k, line, from, wait)}`;
@@ -730,7 +738,7 @@ function ckRender(){
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null, ckEst(ckHm).length ? `, then estimated from ${CK_ETF[market]} (faded)` : "") : "";
+  $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null, liveTail(ckEst(ckHm))) : "";
   if(ckHm && ckHm._key === market && window.LightweightCharts && !ckOn()){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so

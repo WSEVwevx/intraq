@@ -975,7 +975,44 @@ Recount: `tools/verify_basis.py` (check.py step basis). Look-ahead: audit L19.
 
 ### The live futures price (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
 
-Free futures prices are about 10 minutes old; QQQ and SPY trade live on this PC. The price shown while the futures trade:
+**The futures' own feed (since 28 Dec 2026).** London Strategic Edge streams a price of NQ and ES at each trade, within half a second, to this PC's
+free key, whenever the futures trade (`gexsys/providers/lse_stream.py`). Where it comes, the price is the feed's last, at most 10 s old in the
+session and 2 minutes outside it, and each live candle is its minute's first, highest, lowest and last:
+
+    price(t) = P(t) x k,  k = 1 while the feed and the levels are in the same contract
+
+P is not the exchange's own print. Its price field is always the bid, and the whole quote stands exact, a tick high or a tick low, at random and
+another way every minute or two (ES in the session: 40, 26 and 25% of the closes; the same way again a minute later in 73% of the minutes, after 5
+minutes in 37%, which is about chance), without a lean over a day (at most 0.05 ticks in the mean of a full day's ES closes). Nothing free is quick enough to measure that tick, so it is left in. LSE's
+1-minute candles against the contract's own (Yahoo's NQH27 and ESH27), 15 Dec, 6 PM ET, to 24 Dec 2026, size at the median / 95%:
+
+| | n | high | low | close |
+|---|---|---|---|---|
+| NQ, in the session | 2,551 | 0.25 / 0.50 points | 0.25 / 0.50 | 0.25 / 1.25 |
+| NQ, outside it | 6,237 | 0.25 / 1.00 points | 0.25 / 0.75 | 0.25 / 1.50 |
+| ES, in the session | 2,551 | 0.25 / 0.25 points | 0.25 / 0.25 | 0.25 / 0.50 |
+| ES, outside it | 6,238 | 0.25 / 0.25 points | 0.25 / 0.25 | 0.25 / 0.25 |
+
+The feed carries about 70% of the volume in the session and 40 to 47% outside it, so a wick can be missing until the official candle takes the
+minute's place about 10 minutes later.
+
+*Contract.* The levels change contract at the evening open before the roll date (Wednesday 9 Dec 2026, 6 PM ET), the feed on the Monday evening
+of the expiry week (14 Dec; the same in all four rolls of 2026), so for three sessions a quarter it is the old contract's, about 1% lower. Nothing is
+taken from a calendar here, it is measured each minute:
+
+    k = median of F(s) / P(s) over the minutes s of the last 2 hours, since this evening's open, that both have (at least 3)
+
+F the free 1-minute closes of the levels' contract. Within 0.03% of 1 it is the same contract and k = 1; else the price and candles are P x k and
+marked an estimate. A contract changes only at an evening's open, so nothing from before it counts. Until 3 minutes have come (about 13 minutes)
+k is 1 outside a roll week, and in one there is no price from the feed, unless both were in the same contract before the open. 9 Dec, 9 PM, to
+14 Dec 2026, the closes converted this way, median / 95%: ES 0.25 / 0.85 points in the session, 0.30 / 1.16 outside it; NQ 1.8 / 10.3 and 2.1 / 12.6, most of
+it the new contract's own thin trading (on 10 Dec one lot in twenty), whose last trade was old.
+
+Every price anywhere follows the levels' contract: the candles bar by bar (`heatmap.fetch_candles`), and since 28 Dec 2026 the running tape and the
+Screener too, with that contract's own previous close (`feeds/quotes.py`; Yahoo's NQ=F and ES=F changed on 14 Dec at 11:30 and 5:30 AM ET).
+
+**Without the feed**, the estimate below stands in, drawn faded and named "live estimate"; it is kept beside the feed in the record. Free futures
+prices are about 10 minutes old; QQQ and SPY trade live on this PC:
 
     price(t) = E(t) x median of F(s) / E(s) over the 10 newest futures minutes s there are, none older than 40 minutes
 
@@ -1089,11 +1126,16 @@ would have gone without a price); and, for the first minutes after the 6 PM ET r
 at the median, 45 and 43 minutes; at most 2.0 and 0.3 were allowed). So on a weekday the live price is back about 13 minutes after the reopen,
 when three free futures minutes have come.
 
+After a start the last two hours are read back from what this PC saved: the feed's trades (`lse/futures/`), the ETFs' trades and quotes. Tradier's
+1-minute bars stand in only for minutes nothing was saved of; at night they leave trades out (28 Dec 2026, midnight to 1:08 AM ET: SPY in 46 of 68
+minutes, the stream 67). Tried on that night's restart, 10 minutes: highs and lows off by 0.6 NQ and 0.2 ES points at the median, 3.9 and 1.4 from the bars alone,
+which left 4 of the 10 ES minutes out. Up to two minutes in which the ETF did not trade stand at its last price; a longer hole stays a hole.
+
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell, in the session and in the evening apart, from 30 on.
 
-The Cockpit's two charts and the Heatmap page use the same estimate: after the last free candle they draw E's own minutes on that scale, faded,
-up to now, and the page asks for the newest every second, so the last candle moves with E. Its high and
+The Cockpit's two charts and the Heatmap page draw the same: after the last free candle the feed's minutes, in full colour, or the estimate's, faded,
+up to now, and the page asks for the newest every second. An estimated candle's high and
 low are E's, not the futures' own prints. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
 
 ## 12. Calibration and evaluation

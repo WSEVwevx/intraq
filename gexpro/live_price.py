@@ -1,6 +1,22 @@
-"""A futures price that is seconds old, for this PC's pages (24 Dec 2026; the owner's complaint: the price is never live).
+"""A futures price that is live, for this PC's pages (24 Dec 2026; the owner's complaint: the price is never live).
 
-Free futures prices are about 10 minutes old, the ETF on the same index trades live on this PC:
+First a feed of the futures themselves ("feed", since 28 Dec 2026; the owner: "as accurate as possible to real live nq futures
+chart"): London Strategic Edge streams NQ's and ES's price at each trade, within half a second, to this PC's free key, at every hour
+the futures trade (gexsys/providers/lse_stream.py). It is not the exchange's own print: LSE's stands a tick high or low at random.
+
+  contract  the levels, and so every price here, are in the contract TradingView shows (marketcal.chart_contract). LSE changes
+            contract three sessions later. Each minute its closes of the last two hours are set beside the free minutes of the
+            levels' contract (`fit`): equal (the median within SAME) and its prices are shown as they are, else times the
+            median of theirs / its own. Only minutes since the last evening's open count: a contract changes only there. With
+            none yet, they are shown as they are outside a roll week and not at all in one.
+  measured  LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 against the contract's own (Yahoo; NQ 8,788 minutes, ES
+            8,789): 95% of the highs and lows within 0.75 NQ and 0.25 ES points, of the closes within 1.25 and 0.5; the estimate
+            below had NQ's highs and lows within 2.6. In the roll days before, 9 Dec, 9 PM, to 14 Dec, converted: the closes
+            of ES within 1.2 points in 95% (n = 4,029), those of NQ within 12 (3,588), most of it the new contract's own
+            last trade being old: it still traded one lot in twenty.
+
+Without them (no key, a break in the stream) an estimate stands in. Free futures prices are about 10 minutes old, the ETF on the
+same index trades live on this PC:
 
     price = ETF now x the median of futures / ETF over the 10 newest futures minutes there are ("bars")
 
@@ -36,8 +52,9 @@ Free futures prices are about 10 minutes old, the ETF on the same index trades l
             against the futures' bar that ended then (trackrecord-tradier/minutes/, saved by the Tradier record): the
             day's own miss, on Data health. Not in a roll week, when the bars can be another contract's. And as each
             futures minute arrives, 10 minutes late, what this said at that minute is set against it (`judge`): today's
-            miss so far, before the bell, in the session and in the evening apart, kept in memory.
-An estimate, and it says so wherever it is shown. Local only, with Tradier on: Tradier's data never leaves this PC.
+            miss so far, before the bell, in the session and in the evening apart, kept in memory. While the feed is
+            shown, a row holds the estimate too (est, est_t; est_k and est_to of the first way).
+The estimate says so wherever it is shown. Local only, with Tradier on: Tradier's and LSE's data never leave this PC.
 """
 from __future__ import annotations
 
@@ -52,7 +69,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import basis, marketcal
-from gexsys.providers import tradier
+from gexsys.providers import lse as lse_, tradier
 
 log = logging.getLogger("gexpro.live_price")
 
@@ -65,6 +82,8 @@ ETF_OFF_S = 120                          # outside the session every few seconds
 ETF_PRE_S = 60                           # there, how old its trade may be at a futures minute the scale is taken from
 PAIRS, PAIRS_MIN, PAIRS_S = 10, 3, 2400  # the futures minutes a scale is taken from, the fewest, and their greatest age
 WIDE = 0.001                             # an ETF market wider than 0.1% is not a price
+FEED_S, FEED_OFF_S = 10, 120             # how old the feed's last trade may be, in the session and outside it
+SAME = 3e-4                              # LSE's series is the levels' contract (another quarter's was 0.9 to 1.1% away in Dec 2026)
 MIN_ROWS = 30                            # minutes needed before a day's miss is stated
 
 
@@ -83,6 +102,12 @@ def before_bell(now: datetime) -> bool:
     """On a session's own day, before its open, while the futures trade."""
     d = now.astimezone(marketcal.NY).date()
     return marketcal.is_trading_day(d) and now < marketcal.rth_open_dt(d) and marketcal.session_state(now) == "ETH"
+
+
+def part_of(t: float, m: str) -> tuple:
+    """(the ET day of t, m, "pre" before the bell, "rth" in the session, else "night")."""
+    w = datetime.fromtimestamp(t, timezone.utc)
+    return w.astimezone(marketcal.NY).date(), m, "rth" if marketcal.session_state(w) == "RTH" else "pre" if before_bell(w) else "night"
 
 
 def own(recent: list) -> list:
@@ -108,13 +133,17 @@ def scale(points: list, recent: list, t: float, near: float = ETF_S) -> Optional
 
 def candles(recent: list, k: float, since: float = 0.0) -> list:
     """[[minute, open, high, low, close]] of the ETF's prices x k: an estimate of the futures' own. The page draws those after
-    its last real candle: only the minutes after the one `since` is in. None for a minute the futures do not trade in,
-    though the ETF does (5 to 6 PM ET)."""
-    out: list = []
+    its last real candle: only the minutes after the one `since` is in. Up to two minutes without an ETF trade stand at the last
+    price, as the price itself does (ETF_OFF_S); after more there is none. None either for a minute the futures do not trade
+    in, though the ETF does (5 to 6 PM ET)."""
+    first, out, had = int(since // 60 + 1) * 60, [], None      # had: the minute and price before
     for _, p, t, high, low in recent:
-        if t < (since // 60 + 1) * 60:
-            continue
         m = int(t // 60) * 60
+        was, had = had, (m, p)
+        if m < first:
+            continue
+        if was and 60 < m - was[0] <= 60 + ETF_OFF_S:
+            out += [[x, *[was[1]] * 4] for x in range(max(first, was[0] + 60), m, 60)]
         if out and out[-1][0] == m:
             b = out[-1]
             b[2], b[3], b[4] = max(b[2], high), min(b[3], low), p
@@ -122,6 +151,50 @@ def candles(recent: list, k: float, since: float = 0.0) -> list:
             out.append([m, p, high, low, p])
     trades = lambda m: marketcal.session_state(datetime.fromtimestamp(m, timezone.utc)) in ("RTH", "ETH")
     return [[m] + [round(v * k, 2) for v in (o, max(h, o, c), min(lo, o, c), c)] for m, o, h, lo, c in out if trades(m)]
+
+
+def opened(now: datetime) -> float:
+    """When the futures day that holds `now` opened (6 PM ET the evening before), epoch s."""
+    return marketcal.globex_day(marketcal.globex_date(now))[0].timestamp()
+
+
+def fit(points: list, bars: list, now: datetime) -> Optional[dict]:
+    """LSE's trades in the levels' contract: {"k": 1.0 where they are in it, else what they are multiplied by, "n", "to"}. points: that
+    contract's free minutes, [(a minute's end, its close)]; bars: LSE's [[minute, open, high, low, close, whole]]. None: not known yet."""
+    since, close = opened(now), {b[0] + 60: b[4] for b in bars}
+    pairs = [(a, p / close[a]) for a, p in points if a in close]
+    got = [x for x in pairs if x[0] > since]
+    if len(got) >= PAIRS_MIN:
+        k = statistics.median(r for _, r in got)
+        return {"k": 1.0 if abs(k - 1) <= SAME else k, "n": len(got), "to": got[-1][0]}
+    both = len(pairs) >= PAIRS_MIN and abs(statistics.median(r for _, r in pairs) - 1) <= SAME      # in a roll week too: both have changed
+    return {"k": 1.0, "n": len(got), "to": None} if both or not marketcal.roll_week(marketcal.globex_date(now)) else None
+
+
+def fed(feed: Optional[dict], f: Optional[dict], now: datetime) -> Optional[dict]:
+    """The feed's last price, {"price", "t", "way": "feed", "k", "k_to"}; None without one of the last seconds. feed: LSE's
+    futures(market); f: `fit`."""
+    state, last = marketcal.session_state(now), (feed or {}).get("last")
+    if not f or not last or state not in ("RTH", "ETH") or last[0] < opened(now) or now.timestamp() - last[0] > (FEED_S if state == "RTH" else FEED_OFF_S):
+        return None
+    return {"price": round(last[1] * f["k"], 2), "t": last[0], "way": "feed", "k": f["k"], "k_to": f["to"], "credit": lse_.CREDIT}
+
+
+def joined(est: list, bars: list, k: float, since: float) -> list:
+    """[[minute, open, high, low, close, live]] after the minute `since` is in: the feed's of every minute the stream stood all
+    through, live when it is in the levels' contract; of a minute it heard only in part, what it and the estimate saw; the
+    estimate (est) of one it did not hear."""
+    out = {c[0]: [*c, False] for c in est}
+    for m, *p, whole in bars:
+        if m >= int(since // 60 + 1) * 60:
+            o, h, lo, c = (round(v * k, 2) for v in p)
+            e = out.get(m)
+            if whole or not e:
+                out[m] = [m, o, h, lo, c, whole and k == 1]
+            else:
+                e[2], e[3] = max(e[2], h), min(e[3], lo)
+                e[4] = c if m == bars[-1][0] else e[4]                  # the running minute ends at the price itself
+    return [out[m] for m in sorted(out)]
 
 
 def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict] = None) -> dict:
@@ -182,14 +255,17 @@ class LivePrice:
     name = "live_price"
 
     def __init__(self, base: Path, workers: Callable[[], dict], recent: Callable[[str], list],
-                 clock: Callable[[], float] = time.time, futures: Callable = basis.futures_points, asked: Callable = lambda: None):
+                 clock: Callable[[], float] = time.time, futures: Callable = basis.futures_points, asked: Callable = lambda: None, lse=None):
         """workers: the levels' workers by key; recent(symbol): the ETF's trades (TradeStream.recent_mids); futures(index,
-        now): the futures' delayed prices; asked(): called when a page asks for the price (TradeStream.asked)."""
-        self.futures, self.asked = futures, asked
+        now): the futures' delayed prices; asked(): called when a page asks for the price and the ETF gives it
+        (TradeStream.asked); lse: the futures' feed (lse_stream.LiveStream), or None without a key."""
+        self.futures, self.asked, self.lse = futures, asked, lse
+        self.fits: dict = {}                      # market: fit() of the feed, read once a minute
         self.scales: dict = {}                    # market: scale() of its newest futures minutes, read once a minute
         self.points: dict = {m: {} for m in ETF}  # market: {minute: (epoch s, price)} those were taken from
+        self.contract: dict = {}                  # market: the contract these prices are in
         self.said: dict = {m: [] for m in ETF}    # market: [(epoch s, its scale from then on)], to be judged
-        self.judged: dict = {}                    # (day, market, "pre", "rth" or "night"): the misses so far
+        self.judged: dict = {}                    # (day, market, "pre", "rth" or "night", way): the misses so far
         self.base, self.workers, self.recent, self.clock = Path(base), workers, recent, clock
         self.started = False
         self.last: dict = {}                      # market: epoch s of its newest price
@@ -211,11 +287,18 @@ class LivePrice:
         for k, w in dict(self.workers()).items():
             m = w.cfg.market
             if k == f"{m}-TRADIER" and m in ETF:
-                recent, sc = self.recent(ETF[m]), self.scales.get(m)
+                recent, sc, feed = self.recent(ETF[m]), self.scales.get(m), self.lse.futures(m) if self.lse else None
                 got = price(w.result, recent, now, sc)
+                cs = candles(recent, sc["k"], since) if got.get("way") == "bars" else []
+                f = self.fits.get(m)
+                f = f if f and f["day"] == opened(now) else fit([], [], now)
+                real = fed(feed, f, now)
+                if real:
+                    est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
+                    got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
                 out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
-                if got.get("way") == "bars":
-                    out[m]["candles"] = candles(recent, sc["k"], since)
+                if real or cs:
+                    out[m]["candles"] = joined(cs, [b for b in feed["bars"] if b[0] >= opened(now)] if real else [], f["k"] if real else 1.0, since)
                 self.why[m] = got.get("why")
                 if got["price"]:
                     self.last[m] = got["t"]
@@ -229,12 +312,26 @@ class LivePrice:
         t, near = now.timestamp(), ETF_S if marketcal.session_state(now) == "RTH" else ETF_PRE_S
         for m, ix in INDEX.items():
             last = at(self.recent(ETF[m]), t)
-            if last is None or t - last[0] > PAIRS_S:
-                continue                          # the ETF does not trade now (a Sunday before 8 PM ET): nothing to scale
+            etf = last is not None and t - last[0] <= PAIRS_S      # else it does not trade now (a Sunday before 8 PM ET): nothing to scale
+            if not etf and not self.lse:
+                continue
+            code = marketcal.chart_contract(m, now)
+            if self.contract.setdefault(m, code) != code:      # the levels changed contract at this evening's open: nothing of the old one counts
+                self.contract[m], self.points[m], self.said[m] = code, {}, []
+                self.scales.pop(m, None)
             try:
-                new = {-int(-a // 60): (a, p) for a, p in self.futures(ix, now)}
-                self.judge(m, sorted(x for k, x in new.items() if k not in self.points[m]), near)
-                self.points[m] = {k: x for k, x in (self.points[m] | new).items() if t - x[0] <= PAIRS_S}
+                points = self.futures(ix, now)
+                new = {-int(-a // 60): (a, p) for a, p in points}
+                fresh = sorted(x for k, x in new.items() if k not in self.points[m])
+                if self.lse:
+                    bars = self.lse.futures(m)["bars"]
+                    f = fit(points, bars, now)
+                    self.fits[m] = f and dict(f, day=opened(now))
+                    self.judge_feed(m, fresh, bars, now)
+                self.points[m] = {k: x for k, x in (self.points[m] | new).items() if t - x[0] <= (7200 if self.lse else PAIRS_S)}
+                if not etf:
+                    continue
+                self.judge(m, fresh, near)
                 self.scales[m] = scale(sorted(self.points[m].values()), self.recent(ETF[m]), t, near) or self.scales.get(m)
                 if self.scales[m]:
                     self.said[m] = [x for x in self.said[m] if t - x[0] <= PAIRS_S] + [(t, self.scales[m]["k"])]
@@ -247,15 +344,20 @@ class LivePrice:
         for a, p in new:
             k, e = at(self.said[m], a), at(own(self.recent(ETF[m])), a)
             if k and e and a - e[0] <= near:
-                w = datetime.fromtimestamp(a, timezone.utc)
-                part = "rth" if marketcal.session_state(w) == "RTH" else "pre" if before_bell(w) else "night"
-                self.judged.setdefault((w.astimezone(marketcal.NY).date(), m, part), []).append(k[1] * e[1] - p)
+                self.judged.setdefault((*part_of(a, m), "bars"), []).append(k[1] * e[1] - p)
+
+    def judge_feed(self, m: str, new: list, bars: list, now: datetime) -> None:
+        """Set each newly arrived futures minute against LSE's close of the same minute, in the levels' contract."""
+        f, close = self.fits.get(m), {b[0] + 60: b[4] for b in bars if b[5]}
+        for a, p in new:
+            if f and a in close and a > opened(now):
+                self.judged.setdefault((*part_of(a, m), "feed"), []).append(close[a] * f["k"] - p)
 
     # ------------------------------------------------------------------------------------------- the record
     def record(self, minute: datetime) -> int:
         """One row a market for this minute, into the session's file. Returns the rows written."""
         d = minute.astimezone(marketcal.NY).date()
-        rows = [{"at": int(minute.timestamp()), "market": m} | {k: g.get(k) for k in ("price", "t", "way", "base", "base_t", "calc", "k", "k_to")}
+        rows = [{"at": int(minute.timestamp()), "market": m} | {k: g.get(k) for k in ("price", "t", "way", "base", "base_t", "calc", "k", "k_to")} | {k: g[k] for k in ("est", "est_t", "est_k", "est_to") if k in g}
                 for m, g in self.payload()["markets"].items() if g["price"]]
         if rows:
             p = self.base / FOLDER / f"{d.isoformat()}.jsonl"
@@ -309,8 +411,10 @@ class LivePrice:
 
     # ------------------------------------------------------------------------------------------- app component
     def page(self, q: Optional[dict] = None) -> tuple[int, dict]:
-        self.asked()
-        return 200, self.payload(q)
+        got = self.payload(q)
+        if any(x.get("way") != "feed" for x in got["markets"].values()):
+            self.asked()                          # the ETF's bid and ask once a second: only while it gives the price
+        return 200, got
 
     def routes(self) -> dict:
         return {"/api/live-price": self.page}
@@ -319,6 +423,9 @@ class LivePrice:
         if tradier.why_not_here() or not tradier.enabled():
             return
         self.started = True
+
+        if self.lse:
+            self.lse.start()
 
         def loop():
             began = self.clock()
@@ -367,18 +474,29 @@ class LivePrice:
                 f"{m} within {s['median']:.1f} points half the time and {s['p95']:.1f} in 95% (n = {s['n']} minutes)" for m, s in sorted(g.items(), reverse=True)))
         else:
             detail.append("no session measured yet")
-        ways = {m: g.get("way") for m, g in got.items() if g["price"]}
-        detail.append("an estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes"
-                      + "".join(f"; {m}: no such minutes now, the levels' own price moved by {ETF[m]}" for m in sorted(ways) if ways[m] == "calculation"))
-        for (day, m, part), xs in sorted(self.judged.items()):
+        ways, note = {m: g.get("way") for m, g in got.items() if g["price"]}, None
+        if self.lse:
+            theirs = {m: self.lse.futures(m) for m in ETF}
+            since, why = theirs["NQ"]["since"], theirs["NQ"]["why"]
+            detail.append(f"NQ's and ES's price at each trade, connected since {marketcal.clock(since)} ET" + "".join(
+                f"; {m}: {x['trades']} in the last minute" for m, x in theirs.items() if x["trades"]) if since else f"the futures' feed is not coming in now: {why}")
+            detail += [f"{m}: the feed still has the contract before, converted by {g['k']:.5f}" for m, g in got.items() if g.get("way") == "feed" and g["k"] != 1]
+            est = [m for m in ("NQ", "ES") if ways.get(m, "feed") != "feed"]
+            if est:
+                note = f"{' and '.join(est)} estimated from {' and '.join(ETF[m] for m in est)} for now"
+        if not self.lse or note:
+            detail.append("an estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes"
+                          + "".join(f"; {m}: no such minutes now, the levels' own price moved by {ETF[m]}" for m in sorted(ways) if ways[m] == "calculation"))
+        for (day, m, part, way), xs in sorted(self.judged.items()):
             s = spread(xs)
-            if day == now.astimezone(marketcal.NY).date() and s["n"] >= MIN_ROWS:
+            if day == now.astimezone(marketcal.NY).date() and s["n"] >= MIN_ROWS and (way == "feed") == bool(self.lse and not note):
                 detail.append(f"{dict(pre='today before the bell', rth='today in the session', night='this evening')[part]}, against the {m} prices that came 10 minutes "
                               f"later: within {s['median']:.1f} points half the time and {s['p95']:.1f} in 95% (n = {s['n']})")
         if missing and not rth:
             detail.append(f"no live price now: {text}")
         last = max(self.last.values(), default=None)
-        return {"name": "Live futures price (estimate)", "provider": "Tradier options and stream (your key, this PC only)",
+        return {"name": "Live futures price" + ("" if self.lse else " (estimate)"),
+                "provider": ("London Strategic Edge's futures stream; " if self.lse else "") + "Tradier options and stream (your key" + ("s" if self.lse else "") + ", this PC only)",
                 "pages": ["cockpit", "heatmap"], "last_ok": datetime.fromtimestamp(last, timezone.utc).isoformat() if last else None,
                 "error": f"no live price now: {text}" if settled and missing else None, "fresh_h": 96,
-                "note": None if last else "starts with the first QQQ and SPY trades", "detail": "; ".join(detail)}
+                "note": note if last else "starts with the first trades", "detail": "; ".join(detail)}

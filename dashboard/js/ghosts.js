@@ -22,11 +22,11 @@ const ghoMarks = xs => { const s = [...xs].sort((a, b) => a - b); return [.25, .
 // the first minute of its high and of its low among its first k: {hi: [minute, price], lo: [minute, price]}
 function ghoEnds(s, k){ let hi = null, lo = null; for(const b of s.bars){ if(b[0] >= k) break; if(!hi || b[1] > hi[1]) hi = [b[0], b[1]]; if(!lo || b[2] < lo[1]) lo = [b[0], b[2]]; } return {hi, lo}; }
 // a session's bars from the page's own 1-minute candles [unix s, open, high, low, close]: the minutes that are over by `now` (unix s).
-// est: the estimated ones after the last free one; in the answer, how many of its bars they are
+// est: the live ones after the last free one; in the answer, how many of its bars there are from the first estimated one on
 function ghoDay(day, cs, est, now){
   const o = Date.parse(day.open) / 1000, n = Math.round((Date.parse(day.close) / 1000 - o) / 60), mn = c => Math.floor((c[0] - o) / 60);
-  const own = xs => xs.filter(c => mn(c) >= 0 && mn(c) < n && o + 60 * (mn(c) + 1) <= now), more = own(est), all = [...own(cs), ...more];
-  return {session: day.date, close_min: n, early: n < 390, open: all.length && mn(all[0]) === 0 ? all[0][1] : null, bars: all.map(c => [mn(c), c[2], c[3], c[4]]), est: more.length};
+  const own = xs => xs.filter(c => mn(c) >= 0 && mn(c) < n && o + 60 * (mn(c) + 1) <= now), more = own(est), all = [...own(cs), ...more], first = more.findIndex(c => !c[5]);
+  return {session: day.date, close_min: n, early: n < 390, open: all.length && mn(all[0]) === 0 ? all[0][1] : null, bars: all.map(c => [mn(c), c[2], c[3], c[4]]), est: first < 0 ? 0 : more.length - first};
 }
 // which session it is at `at` (ms), how many of its minutes are gone (k), and where it stands among the sessions before it: its range so far (r), how many
 // had gone further (more), and the marks of all of theirs. `till`: the minute they are compared at. While it runs that is its own; once it is over they are

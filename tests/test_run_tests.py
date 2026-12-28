@@ -39,6 +39,14 @@ class Runner(unittest.TestCase):
             self.assertEqual(code, 1, body)
             self.assertIn("FAILED: test_bad\n", out)
 
+    def test_a_file_that_hangs_is_stopped_and_named(self):
+        # 28 Dec 2026: one hung on GitHub until its 15 minutes were over, and nothing said which
+        with mock.patch.object(R, "LIMIT_S", 3):
+            code, out = self.go({"good": HEAD + "pass\n", "stuck": "import time\n" + HEAD + "time.sleep(60)\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("still running after 3 s: stopped", out)
+        self.assertIn("FAILED: test_stuck\n", out)
+
     def test_names_pick_files_and_an_unknown_name_fails(self):
         two = {"a": HEAD + "pass\n", "b": HEAD + "self.fail('no')\n"}
         self.assertEqual(self.go(two, "a")[0], 0)

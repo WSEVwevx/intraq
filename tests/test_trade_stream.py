@@ -261,7 +261,7 @@ class Stream(Base):
         self.assertEqual([(round(t - a, 1), p, round(h, 2), round(lo, 2)) for _, p, t, h, lo in s.recent_mids("SPY")][:4],
                          [(1.0, 730.0, 730.0, 730.0), (59.5, 730.5, 730.7, 729.8),              # the bar's high and low at its close: the candle's wicks
                           (61.0, 731.0, 731.0, 731.0), (119.5, 731.5, 731.7, 722.0)])            # 200 away: a trade reported late, cut at ten typical bars
-        self.assertEqual(len(s.recent_mids("SPY")), 8)                                   # 9:55 to 9:58: the 9:59 bar may not be over yet
+        self.assertEqual(len(s.recent_mids("SPY")), 10)                                  # 9:55 to 9:59: the 10:00 bar has only just begun
         self.assertEqual(asked[0], ("/markets/timesales", "SPX", {"symbol": "SPY", "interval": "1min", "session_filter": "all", "start": "2026-12-22 08:00"}))
         self.assertEqual(s.recent_mids("QQQ"), [])                                       # one that fails holds nothing up
         s.past(at("10:00:30"))
@@ -448,6 +448,48 @@ class Look(Base):
         self.clock.t += 1
         self.assertTrue(s.look(s._now()))
         self.assertEqual({x: len(s.recent_mids(x)) - n[x] for x in n}, {"QQQ": 1, "SPY": 0})
+
+    def test_a_restart_has_the_prices_this_pc_had(self):
+        # 28 Dec 2026, 1:22 AM ET, the owner: "why does it look like that?" After a restart the candles were dashes with minutes missing, made
+        # from Tradier's bars. A few trades a minute and their bid and ask between them, over midnight; then a new start
+        s = self.night("23:58:00")
+        for i in range(240):
+            self.clock.t += 1
+            for x in ("QQQ", "SPY") if i % 20 == 0 or i == 239 else ():
+                self.trade(s, x, "675.0", f"{675.02 + i / 1000:.3f}", .2)
+            s.asker.rows["QQQ"] = (675 + i % 7 / 10, 675.1 + i % 7 / 10, .3)
+            s.look(s._now())
+            if i == 238:                                                                 # a second is saved once the next trade has come
+                had = {x: s.recent_mids(x) for x in ("QQQ", "SPY")}
+            if i % 60 == 59:
+                s.flush(ts.trade_day(s._now()), s._now())
+        self.saved_chain(when=s._now())                                                  # an option file between them: not a price
+        (self.base / ts.FOLDER / "NDX" / "20261223" / "000130_000000_9.gz").write_bytes(b"cut off")
+        self.clock.t += 20
+        new, looks = self.make([]), []
+        new.provider = mock.Mock(_get=lambda path, **kw: self.fail("Tradier's bars asked for minutes this PC had"))
+        new.asker, new.limiter = Asker(self.clock), mock.Mock(free=lambda: 35)
+        note = new.note
+        new.note = lambda *a: (looks.append(new.look(new._now())), note(*a))[1]           # a page asks meanwhile: a look now would hide what is still to come
+        new.heard(new._now())
+        new.note = note
+        new.past(new._now())
+        self.assertEqual(set(looks), {False})
+        for x in had:
+            self.assertEqual([[round(v, 6) for v in r[1:]] for r in new.recent_mids(x)][:len(had[x])], [[round(v, 6) for v in r[1:]] for r in had[x]], x)
+        self.assertTrue(new.look(new._now()))
+        n = len(new.recent_mids("QQQ"))
+        new.heard(new._now())                                                            # a connection made anew reads nothing twice
+        self.assertEqual(len(new.recent_mids("QQQ")), n)
+
+    def test_the_bar_still_open_fills_the_running_minute(self):
+        s = self.night()
+        s.recent["QQQ"].clear(), s.recent["SPY"].clear(), s.newest.clear()
+        m = int(self.clock.t) // 60 * 60
+        self.clock.t = m + 40.0
+        s.provider = mock.Mock(_get=lambda path, **kw: {"series": {"data": [{"timestamp": m - 60, "open": 675.0, "close": 675.1}, {"timestamp": m, "open": 675.2, "close": 675.3}]}})
+        s.past(s._now())
+        self.assertEqual([(round(x[2] - m, 1), x[1]) for x in s.recent_mids("QQQ")], [(-59.0, 675.0), (-.5, 675.1), (1.0, 675.2), (39.0, 675.3)])
 
     def test_what_is_no_market_of_now_is_left_out(self):
         s = self.night()

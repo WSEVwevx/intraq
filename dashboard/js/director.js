@@ -140,7 +140,7 @@ async function drLoad(day){
 function drScenes(k){
   const D = drGot[market], H = ckHm && ckHm._key === market ? ckHm : null; if(!D || !D.steps || !H || !H._times) return [];
   const now = Date.now(), P = drGot[market + D.prev], vw = H._vw || (H._vw = new Map(hmVwap(H.candles, H._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value])));
-  const bars = (a, z) => [...H.candles, ...ckEst(H)].filter(c => c[0] * 1000 >= a && c[0] * 1000 < z).map(c => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
+  const bars = (a, z) => [...H.candles.map(c => [c, 1]), ...ckEst(H).map(c => [c, c[5]])].filter(([c]) => c[0] * 1000 >= a && c[0] * 1000 < z).map(([c, own]) => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !own && !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
   const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, key = [d.at, b.length, e.h, e.l, z, now >= z].join();
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
     return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, steps: d.steps, moves: d.moves, em: k.sigma}), key}; };
@@ -290,7 +290,7 @@ function drRender(k, every = true){
   if(!m.S.vwName) m.S.vwName = hmVwName(ckHm, (i => i == null ? null : ckHm._times[i])((ckHm._starts || []).findLast(i => ckHm._times[i] * 1000 <= m.S.bars.at(-1).t)));
   const when = m.live && k.live ? ckAtTxt({t: m.at, live: true}) : drClock(m.at), old = m.live ? overAge(m.asof, "levels") : "";
   const px = m.live && k.live ? ckPxTxt(market, k) : drWhole(m.price), wd = t => m.live ? "" : new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ", of = `<span class="${old ? "c-warn" : ""}">levels as of ${wd(m.asof)}${drClock(m.asof)} ET${old ? ` (${esc(old)})` : ""}</span>`;
-  put("drSub", `${esc(market)} ${px}${m.live && k.live ? " (live estimate)" : ""} at ${wd(m.at)}${esc(when)}, ${of}`);
+  put("drSub", `${esc(market)} ${px}${m.live && k.live ? ` (${esc(k.priceSrc)})` : ""} at ${wd(m.at)}${esc(when)}, ${of}`);
   put("drPx", px); put("drAt", `${esc(market)}, ${m.live || m.ahead ? esc(k.priceSrc || "last bar") + ", " : ""}${wd(m.at)}${esc(when)} ET<br>${of}`);      // the small window has no title line
   const past = drOwn != null && drOwn !== Infinity || ckReplay != null; $("drLive").hidden = !past || !!drPlaying; $("drPlay").textContent = drPlaying ? "Stop" : "Play";
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);

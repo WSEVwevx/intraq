@@ -64,6 +64,20 @@ class LivePrice(unittest.TestCase):
         self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
         self.assertIsNone(run('ckLive("NQ")'))
 
+    def test_the_feed_is_live_an_estimate_says_so(self):
+        # 28 Dec 2026: NQ and ES from a futures feed; in a roll week it can be the old contract's, converted
+        src = 'let market = "NQ";' + "\n".join([next(l for l in JS.splitlines() if l.startswith("const num = ")), next(l for l in CK.splitlines() if l.startswith("const liveTail = ")), piece("function ckLiveTip(")])
+        go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"""const say = (way, k) => {{ livePx = {{NQ: {{price: 28143.25, t: 1, way, k, credit: way === "feed" ? "Data: X" : undefined}}}}; livePxT = Date.now();
+            const q = ckLive("NQ"); return [q.src, ckPxTxt("NQ", q), ckLiveTip("NQ")]; }}; console.log(JSON.stringify({x}));""", capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(go('say("feed", 1)'), ["live", "28,143.25", "Live: NQ from a futures feed, to the second, a tick or two from the exchange's own print (95 of 100 closing prices within 1.25 points). Data: X, this PC only."])
+        got = go('say("feed", 1.0101)')
+        self.assertEqual(got[:2], ["live estimate", "28,143"])
+        self.assertIn("Live estimate: a futures feed that still has the NQ contract expiring next, converted to the new one", got[2])
+        got = go('say("bars", 40.1)')
+        self.assertEqual((got[:2], got[2].startswith("Live estimate: QQQ's live price")), (["live estimate", "28,143"], True))
+        self.assertEqual(go("[[], [[0, 0, 0, 0, 0, 1]], [[0, 0, 0, 0, 0, 1], [60, 0, 0, 0, 0, 0]], [[0, 0, 0, 0, 0, 0]]].map(liveTail)"),
+                         ["", ", then live", ", then live, 1 of 2 candles estimated from QQQ (faded)", ", then estimated from QQQ (faded)"])
+
     def test_it_is_asked_every_second_one_question_at_a_time(self):
         # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
         js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
@@ -117,7 +131,7 @@ class LivePrice(unittest.TestCase):
             const h = {_key: "NQ", tf: "1m", candles: [[0, 1, 2, 0, 1], [60, 1, 2, 0, 1]], last: [102, 1]}, est = [60, 120, 180].map(t => [t, 5.1, 6.2, 3.9, 5.13]);"""
         have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(go(f"{have}, ckEst(h)"), [[120, 5, 6.25, 4, 5.25], [180, 5, 6.25, 4, 5.25]])     # on whole ticks; the minute of the last free trade is there
+        self.assertEqual(go(f"{have}, ckEst(h)"), [[120, 5, 6.25, 4, 5.25, 0], [180, 5, 6.25, 4, 5.25, 0]])     # on whole ticks; the minute of the last free trade is there
         self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: null}})")], [120, 180])
         self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: [130, 1]}})")], [120, 180])       # its bar has not come yet: that minute is estimated
         self.assertEqual(go(f"{have}, ckEst({{...h, candles: []}})"), [])
@@ -133,12 +147,13 @@ class LivePrice(unittest.TestCase):
     def test_the_heatmaps_open_bar_goes_on_in_the_estimated_minutes(self):
         src = piece("function hmReach(") + piece("function estBars(") + """
             let market = "NQ";      // free 5-minute bars, the last from 600 with the prices to 840, where the last trade says; estimated minutes from there on
-            const h = {tf: "5m", candles: [[300, 1, 2, 0, 1], [600, 10, 14, 9, 11]], last: [790, 12]}, est = [[780, 0, 99, 0, 0], [840, 12, 15, 11, 13], [900, 13, 16, 13, 14], [960, 14, 14, 8, 9]];"""
+            const h = {tf: "5m", candles: [[300, 1, 2, 0, 1], [600, 10, 14, 9, 11]], last: [790, 12]}, est = [[780, 0, 99, 0, 0], [840, 12, 15, 11, 13], [900, 13, 16, 13, 14], [960, 14, 14, 8, 9]], own = est.map((c, i) => [...c, i !== 3]);"""
         have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(go(f"{have}, estBars(h)"), [[600, 10, 15, 9, 13], [900, 13, 16, 8, 9]])
-        self.assertEqual(go(f"{have}, estBars({{...h, last: null}})"), [[900, 13, 16, 8, 9]])               # a free bar that is over stays as it is
-        self.assertEqual(go(f"{have}, estBars({{tf: '15m', candles: [[0, 1, 14, 0, 11]], last: [790, 12]}})"), [[0, 1, 15, 0, 13], [900, 13, 16, 8, 9]])
+        self.assertEqual(go(f"{have}, estBars(h)"), [[600, 10, 15, 9, 13, 0], [900, 13, 16, 8, 9, 0]])
+        self.assertEqual(go(f"{have}, estBars({{...h, last: null}})"), [[900, 13, 16, 8, 9, 0]])               # a free bar that is over stays as it is
+        self.assertEqual(go(f"{have}, estBars({{tf: '15m', candles: [[0, 1, 14, 0, 11]], last: [790, 12]}})"), [[0, 1, 15, 0, 13, 0], [900, 13, 16, 8, 9, 0]])
+        self.assertEqual([c[5] for c in go(f"{have.replace('candles: est', 'candles: own')}, estBars(h)")], [1, 0])          # real only when every minute of it is: 960 is estimated
         self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h)"), [])
         self.assertEqual(go("estBars(h)"), [])
         self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h)"), [])
