@@ -476,6 +476,20 @@ class CandleSizes(unittest.TestCase):
             self.assertEqual(got, [left, "", "", left, "", ""], size)      # live; a replay; no live price; live again; its candle long over; the app stopped answering
         self.assertEqual(b.errors, [])
 
+    def test_where_the_price_comes_from_follows_the_price(self):
+        """28 Dec 2026: a live price, with its seconds, stood over "Yahoo 1-min bar, delayed" until the next minute's drawing."""
+        b = open_page(MAIN)
+        for mode, tag in (("m", "document.querySelector('#ckBan [data-pxt]').closest('.ck-tag')"), ("mc", "document.querySelector('#ckMc [data-pxt=\"NQ\"]').closest('.ck-tag')")):
+            go(b, "cockpit")
+            b.wait("ckHm && ckHm._key === market && !!document.querySelector('#ckBan [data-pxt]')", 8, "the price")
+            if mode == "mc": b.js("ckSetMode('mc')")
+            got = b.js("""(() => { const say = () => %s.textContent.split(" · ")[0], x = livePx[market], out = [say()], q = ckNowPx(market, curW().result);
+              livePx[market] = {price: q.price, t: Date.now() / 1000, way: "feed", k: 1, candles: []}; livePxT = Date.now(); ckTick(); out.push(say());
+              livePx[market] = x; ckTick(); out.push(say()); return out; })()""" % tag)
+            self.assertNotEqual(got[0], "live"); self.assertEqual(got[1], "live", mode)
+            if mode == "m": self.assertEqual(got[2], got[0])      # the feed stopped: the older price says so at once
+        self.assertEqual(b.errors, [])
+
     def test_directors_two_sizes_and_the_command_bar(self):
         b = open_page(MAIN)
         go(b, "cockpit")

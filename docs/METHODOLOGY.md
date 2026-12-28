@@ -672,7 +672,8 @@ strengthₖ(t) = 0                               where shareₖ ≤ 0.12
 - netₖ(t) is the mean of the snapshots inside one candle, then of that candle and its nearest neighbours that have a
   snapshot (3 on each side at 1 minute, 2 at 5, 1 at 15): a few minutes each way in the session, up to an hour and a half
   overnight, when a snapshot comes every half hour. A strike that one of them left out counts as zero there.
-- A strike is a line 10 (NQ) or 2.5 (ES) points high at K · factor + offset, with the mapping saved with its snapshot.
+- A strike is a line 10 (NQ) or 2.5 (ES) points high at K · factor + offset, with the mapping saved with its snapshot. One saved in
+  the expiring contract's prices beside candles of the next (11 to 18 Dec 2026) has now's ratio, moved back by the interest.
   Where two lines meet the stronger one shows, never their sum.
 - The hover and the bars on the right show the snapshot's own numbers, not the mean.
 

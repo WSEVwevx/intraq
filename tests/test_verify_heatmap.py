@@ -70,6 +70,25 @@ class Columns(unittest.TestCase):
         out = V.holes([col(), col(t=T + 2100, backup=True), col(t=T + 3600)], snaps)
         self.assertEqual((len(out), "Tradier's was saved within 10 minutes" in out[0]), (1, True))
 
+    def test_a_backup_left_out_at_night_is_none_and_one_left_out_in_the_session_is(self):
+        """28 Dec 2026: at night a backup stands in only where nothing was saved within 65 minutes."""
+        own, other = dict(snap(), provider="TRADIER"), dict(snap(), provider="OCC")
+        cols = lambda t: [col(t=t), col(t=t + 4 * 1800)]
+        for t, n in ((T, 0), (T + 10 * 3600, 1)):                                       # 12:21 AM and 10:21 AM ET on a Monday
+            out = V.holes(cols(t), {t: [own], t + 1800: [other], t + 4 * 1800: [own]})
+            self.assertEqual(len(out), n, out)
+        self.assertEqual(len(V.holes(cols(T), {T: [own], T + 1800: [own], T + 4 * 1800: [own]})), 1)      # Tradier's own, never
+
+    def test_one_saved_in_the_expiring_contracts_prices_stands_in_the_charts(self):
+        """11 to 18 Dec 2026, December's prices beside March's candles: the page's ratio grown back is right, the saved one is not."""
+        s, now = snap(), (1.0096, T + 14 * 86400, .007)
+        s["futures_map"].update(futures_ref_mode="carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%)")
+        self.assertEqual(V.diff(col(f=1.0096 * 1.001267), s, True, now), [])                # 14 days of 3.3%
+        self.assertIn("saved in the expiring contract's prices", V.diff(col(), s, True, now)[0])
+        self.assertEqual([V.expiring(dict(s, asof=f"2026-12-{x}+00:00")) for x in ("09T21:59:00", "09T22:00:00")], [False, True])
+        s["futures_map"].update(futures_ref_mode="carry-model fair value for NQH7 (r 4.00%, dividend 0.70%)")
+        self.assertEqual(V.diff(col(), s, True, now), [])
+
     def test_hosted_columns_are_counted_apart_and_an_app_without_mappings_is_said(self):
         old = {k: v for k, v in col().items() if k not in ("f", "o")}
         problems, n = V.check({"columns": [old, col(t=T + 60, src=V.HOSTED, f=1.1)]}, self.snaps)
