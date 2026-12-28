@@ -8,28 +8,38 @@ saved at the column's second and checks, with its own reading of the file:
   bands    base, width and values: the snapshot's "heat" profile, else its relative profile (the column says "rel")
   strikes  k and g: the "heat" profile's own, as many of one as of the other, lowest strike first
   levels   zero gamma, the call wall and the put wall: the snapshot's own (index points)
-  mapping  f / o: the futures factor and offset saved with that snapshot (never a later ratio)
+  mapping  f / o: the futures factor and offset saved with that snapshot (never a later ratio); for one saved in the expiring
+           contract's prices after the chart had gone to the next (11 to 18 Dec 2026): the page's ratio, grown back by 4% interest
+           less dividends for the days between, within 0.03%
   flags    "held" when the snapshot's options were not trading (forward.options_live false); a capture the private
            repo made is named as one in the column's source
 and that the columns are in time order with no two at one second. Tolerance, fixed before running: exact (a column
 copies its snapshot; it computes nothing). And nothing saved is left out: between the first and the last column every
-usable snapshot has a column within HOLE_S, and no column says "Tradier had nothing then" within 10 minutes of a saved
+usable snapshot has a column within HOLE_S (one the backup saved outside the cash session: within NIGHT_S, where Tradier's stand
+alone: 28 Dec 2026), and no column says "Tradier had nothing then" within 10 minutes of a saved
 Tradier calculation (24 Dec 2026: both happened, and copying was all this checked). Prints ALL MATCH, or each mismatch; SKIP when the app is not running.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 from bisect import bisect_left
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gexsys import marketcal  # noqa: E402
 
 HOSTED = "hosted build"                   # the hosted build's columns' source (gexsys/heatmap.py): not this PC's files
 HOLE_S = 900                              # a long history is thinned to one column in up to 10 minutes
+NIGHT_S = 3900 + 900                      # a backup's stands in only where nothing was saved within 65 minutes
 CLOUD = "GitHub: Tradier cloud capture"   # a capture the private repo made: the column says so in its source
 
 
@@ -61,6 +71,17 @@ def snapshots(root: Path, market: str) -> dict:
     return out
 
 
+def expiring(s: dict) -> bool:
+    """Its mapping names a contract the chart had left by then: at 6 PM ET on the Wednesday before the Thursday 8 days before the third Friday."""
+    hit = re.search(r"fair value for (?:NQ|ES)([HMUZ])(\d)\b", (s.get("futures_map") or {}).get("futures_ref_mode") or "")
+    if not hit:
+        return False
+    at = datetime.fromisoformat(s["asof"]).astimezone(ZoneInfo("America/New_York"))
+    first = date(at.year - at.year % 10 + int(hit[2]), 3 * ("HMUZ".index(hit[1]) + 1), 1)
+    left = first + timedelta(days=(4 - first.weekday()) % 7 + 14 - 9)
+    return (at.date(), at.hour) >= (left, 18)
+
+
 def expected(s: dict) -> dict:
     """The column this file reading says the snapshot makes."""
     heat = s.get("heat") or {}
@@ -80,7 +101,7 @@ def expected(s: dict) -> dict:
     return col
 
 
-def diff(col: dict, s: dict, mapping: bool = True) -> list:
+def diff(col: dict, s: dict, mapping: bool = True, now: tuple = ()) -> list:
     e, out = expected(s), []
     many = ("v", "k", "g")
     for k in ("base", "w", "v", "k", "g", "zg", "cw", "pw"):
@@ -93,7 +114,11 @@ def diff(col: dict, s: dict, mapping: bool = True) -> list:
     if bool(col.get("rel")) != bool(e.get("rel")):
         out.append(f"rel {bool(col.get('rel'))} != {bool(e.get('rel'))}")
     if mapping:                                     # an app older than 14 Dec 2026 sends no mapping at all
-        if (col.get("f"), col.get("o")) != (e.get("f"), e.get("o")):
+        if now and expiring(s):
+            f = now[0] * math.exp((0.04 - now[2]) * (now[1] - col["t"]) / 86400 / 365)
+            if abs((col.get("f") or 0) / f - 1) > 0.0003:
+                out.append(f"mapping {col.get('f')}, saved in the expiring contract's prices: {f:.6f} expected")
+        elif (col.get("f"), col.get("o")) != (e.get("f"), e.get("o")):
             out.append(f"mapping {col.get('f')}/{col.get('o')} != {e.get('f')}/{e.get('o')}")
     if bool(col.get("held")) != e["held"]:
         out.append(f"held {bool(col.get('held'))} != {e['held']}")
@@ -107,6 +132,7 @@ def check(page: dict, snaps: dict) -> tuple[list, dict]:
     cols = page.get("columns") or []
     mapping = any("f" in c for c in cols if c.get("src") != HOSTED)
     problems, n = [], {"columns": len(cols), "checked": 0, "hosted": 0, "mapping": mapping}
+    now = (page["factor"], datetime.fromisoformat(page["built"]).timestamp(), {"NQ": 0.007, "ES": 0.013}[page["market"]]) if page.get("built") else ()
     ts = [c["t"] for c in cols]
     if ts != sorted(ts) or len(set(ts)) != len(ts):
         problems.append("columns are not in time order, or two share a second")
@@ -119,7 +145,7 @@ def check(page: dict, snaps: dict) -> tuple[list, dict]:
             problems.append(f"{c['t']}: no snapshot saved at that second")
             continue
         # two sources can save in one second (Tradier and the OCC + LSE comparison): the closest is the column's
-        best = min((diff(c, s, mapping) for s in cands), key=len)
+        best = min((diff(c, s, mapping, now) for s in cands), key=len)
         if best:
             problems.append(f"{datetime.fromtimestamp(c['t'], timezone.utc).isoformat()} UTC ({c.get('src')}): " + "; ".join(best))
         n["checked"] += 1
@@ -132,7 +158,10 @@ def holes(cols: list, snaps: dict) -> list:
     usable = lambda s: s.get("status") != "UNAVAILABLE" and expected(s)["v"]
     for t in sorted(snaps):
         if ts and ts[0] <= t <= ts[-1] and not near(ts, t, HOLE_S) and any(map(usable, snaps[t])):
-            out.append(f"{datetime.fromtimestamp(t, timezone.utc).isoformat()} UTC: saved, but no column within {HOLE_S // 60} minutes")
+            at = datetime.fromtimestamp(t, timezone.utc)
+            night = marketcal.session_state(at) != "RTH" and not any(s.get("provider") == "TRADIER" and usable(s) for s in snaps[t])
+            if not night or not near(ts, t, NIGHT_S):
+                out.append(f"{at.isoformat()} UTC: saved, but no column within {(NIGHT_S if night else HOLE_S) // 60} minutes")
     own = sorted(t for t, ss in snaps.items() if any(s.get("provider") == "TRADIER" and usable(s) for s in ss))
     return out + [f"{datetime.fromtimestamp(c['t'], timezone.utc).isoformat()} UTC ({c.get('src')}): Tradier's was saved within 10 minutes"
                   for c in cols if c.get("backup") and near(own, c["t"], 600)]

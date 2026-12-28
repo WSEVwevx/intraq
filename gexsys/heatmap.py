@@ -9,13 +9,15 @@
 
 Snapshot prices are index points. Each column carries the futures mapping saved with its snapshot (f, o): the page
 draws the levels, the heat and the hover's numbers with it, never a later ratio (14 Dec 2026: with the newest factor a
-9:41 AM zero gamma sat some points from where it was).
+9:41 AM zero gamma sat some points from where it was). A snapshot without one, or with one in another contract's prices than the
+candles beside it (_elsewhere), gets now's, moved by the interest between the two sessions (_with_map).
 """
 from __future__ import annotations
 
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -224,6 +226,28 @@ def held(s: dict) -> bool:
     return str(fwd.get("reference_source", "")).startswith("quoted price (the market is closed")
 
 
+def _elsewhere(fm: dict, t: datetime) -> bool:
+    """This mapping names another contract than the chart's at that time: until 20 Dec 2026 the levels stayed in the expiring
+    contract's prices to its last morning, so from 11 to 18 Dec they lay 1% under March's candles."""
+    named = re.search(r"\b(NQ|ES)([HMUZ]\d)\b", fm.get("futures_ref_mode") or "")
+    return bool(named) and named[0] != marketcal.chart_contract(named[1], t)
+
+
+def _with_map(cols: list, m: dict, source: str, at: datetime) -> list:
+    """The columns, those without a mapping of their own with now's (m, of the calculation at `at`), moved by the interest between
+    the two sessions (basis.settle_carry)."""
+    from .basis import settle_carry
+    if not m.get("factor"):
+        return cols
+    b, own = marketcal.globex_date(at), {}
+    def ratio(t: float) -> float:
+        a = marketcal.globex_date(datetime.fromtimestamp(t, timezone.utc))
+        if a not in own:
+            own[a] = m["factor"] / settle_carry(source, a, b) if a < b else m["factor"]
+        return own[a]
+    return [c if "f" in c else dict(c, f=ratio(c["t"]), o=m.get("offset") or 0.0) for c in cols]
+
+
 def _column(f: Path) -> Optional[list]:
     """[time, provider, column] of one saved snapshot; None when it has nothing to draw. Raises when it cannot be read."""
     s = json.loads(f.read_text(encoding="utf-8"))
@@ -242,7 +266,7 @@ def _column(f: Path) -> Optional[list]:
         col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
     col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
     fm = s.get("futures_map") or {}
-    if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0:
+    if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0 and not _elsewhere(fm, t):
         col.update(f=fm["factor"], o=fm.get("offset") or 0.0)      # this snapshot's own mapping
     if s.get("capture") == "cloud":
         col["cloud"] = True
@@ -398,6 +422,8 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
     else:
         cols = columns_from(worker.store.root / worker.key, since)
+    if cols and m:
+        cols = _with_map(cols, m, worker.cfg.source, datetime.fromisoformat(r["summary"]["asof"]))
     if cols and candles:
         # candles from before the saved GEX history would sit on an empty background: start an hour before the
         # first snapshot, but always keep at least the last two days of price action

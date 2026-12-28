@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from gexsys import heatmap
 from gexpro.site import page_js
@@ -34,6 +35,30 @@ class InTheData(unittest.TestCase):
             (day / "201000_0.json").write_text(json.dumps(snap("2026-12-14T20:10:00+00:00", {"factor": None})))
             cols = heatmap.columns_from(Path(d), datetime(2026, 12, 14, tzinfo=timezone.utc))
         self.assertEqual([(c.get("f"), c.get("o")) for c in cols], [(1.000755, 0.0), (1.000337, 0.0), (None, None), (None, None)])
+
+
+    def test_a_column_in_the_expiring_contracts_prices_gets_the_charts_contracts(self):
+        """11 to 18 Dec 2026: the levels stayed in December's prices while the candles beside them were March's, 1% higher."""
+        words = "carry-model fair value for %s (r 4.00%%, dividend 0.70%%) - measured basis unavailable; market price differs by a few points"
+        with tempfile.TemporaryDirectory() as d:
+            day = Path(d) / "NQ-T" / "20261217"; day.mkdir(parents=True)
+            save = lambda name, asof, f, m: (day / f"{name}_0.json").write_text(json.dumps(snap(asof, {"factor": f, "offset": 0.0, "futures_ref_mode": m})))
+            save("154500", "2026-12-17T15:45:00+00:00", 1.0002, words % "NQZ6")
+            save("154900", "2026-12-17T15:49:00+00:00", 1.0111, words % "NQH7")                       # the chart's contract, by the model: its own
+            save("155500", "2026-12-17T15:55:00+00:00", 1.0107, "measured NQH27.CME / ^NDX basis (15-minute median to Dec 17, 10:45 AM ET)")
+            t = datetime(2026, 12, 17, 15, 50, tzinfo=timezone.utc).timestamp()
+            w = SimpleNamespace(cfg=SimpleNamespace(market="NQ", source="NDX"), key="NQ-T", store=SimpleNamespace(root=Path(d)),
+                                result={"summary": {"asof": "2026-12-28T10:00:00+00:00"}, "mapped": {"mapping": {"factor": 1.0096, "offset": 0.0}}})
+            cols = heatmap.build(w, "15m", candles=[[t - 900, 1, 1, 1, 1], [t, 1, 1, 1, 1]])["columns"]
+        # by hand: paid for on 18 and on 29 Dec, 11 days of 4%, less 11 days of 0.7% dividends: 1.0096 x e^(0.033 x 11 / 365) = 1.010605
+        self.assertAlmostEqual(cols[0]["f"], 1.010605, places=5)
+        self.assertEqual([c["f"] for c in cols[1:]], [1.0111, 1.0107])
+
+    def test_before_the_roll_the_expiring_contract_is_the_charts(self):
+        mode = {"futures_ref_mode": "carry-model fair value for ESZ6 (r 4.00%)"}
+        at = lambda *x: heatmap._elsewhere(mode, datetime(2026, 12, *x, tzinfo=timezone.utc))
+        self.assertEqual([at(9, 22, 59), at(9, 23, 0), at(18, 14, 0)], [False, True, True])            # 6 PM ET on the 9th
+        self.assertFalse(heatmap._elsewhere({}, datetime(2026, 12, 17, tzinfo=timezone.utc)))
 
 
 def piece(start, end="\n}"):

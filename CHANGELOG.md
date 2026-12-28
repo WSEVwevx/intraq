@@ -25,6 +25,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
+  in the December contract's prices, and the candles are March's. They stand in March's prices now. (#451)
+- Cockpit: a live price could stand over "Yahoo 1-min bar, delayed" until the next minute. The words under a price change with it. (#451)
 - Director: with the price at a level, its dot stood on the first letter of that level's large name in a narrow window. The picture keeps clear what the name needs. (#450)
 - Director: "was 27,000" lay across the candles, and the names of the levels a picture is not about were blurred. No text covers a candle or a name now, and none is blurred. (#449)
 - Director: a level that moves a little at every calculation, as zero gamma and the 0DTE flip do, was drawn where it had stood hours before in half of a day's readings: it
