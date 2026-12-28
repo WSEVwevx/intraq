@@ -60,7 +60,7 @@ const openMap = (r, session) => { const op = r && r.session && r.session.open;
 function qtFut(O){
   const w = data && data.workers.find(w => w.market === (quant && quant.market) && w.result), r = w && w.result, op = r && r.session && r.session.open;
   const m = op && op.factor ? openMap(r, O.session) : O.mode === "final" ? null : r && r.mapped && r.mapped.mapping;
-  return m && m.factor ? {p: x => Math.round((x * m.factor + (m.offset || 0)) * 4) / 4, d: x => x * m.factor, now: r.mapped || {}} : null;
+  return m && m.factor ? {p: x => futPx(x, m.factor, m.offset), d: x => x * m.factor, now: r.mapped || {}} : null;
 }
 const QT_NOW = {ZG: "zero_gamma", CW: "call_wall", PW: "put_wall", Ab1: "abs_gamma"}, qtKey = k => k === "Ab1" ? "AG" : k;       // the definition's key for the every-expiry strike the other pages call AG
 const QT_SRC = {tradier: "Tradier chain", occ: "OCC estimate"};      // the plan's source, as the Alpha Ledger names it

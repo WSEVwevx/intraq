@@ -62,7 +62,7 @@ function colFut(c, k, factor, offset){
   const v = c && c[k];
   if(v == null) return null;
   const [f, o] = colMap(c, factor, offset);
-  return Math.round((v * f + o) * 4) / 4;
+  return futPx(v, f, o);
 }
 // a wall's path, one [from bar, to bar, futures price, strike] per column: steadied in index points, so one strike stays
 // one run while the basis drifts, and each column sits at its own map's price
@@ -454,7 +454,7 @@ function hmPrep(hm, est = []){
   // today's key levels from the latest calculation: the first expiry's C / P / Ab (index + ETF, as the indicator ranks them) and its flip
   const wk = data && data.workers.find(x => x.market === market && x.result), nr = wk && ((wk.result.summary.extras || {}).nearest || {});
   const rk = nr && (nr.ranked || nr.ranked_etf);
-  const fut = p => Math.round((p * hm.factor + hm.offset) * 4) / 4, thin = rk ? thinLevels(wk.result.summary) : {};
+  const fut = p => futPx(p, hm.factor, hm.offset), thin = rk ? thinLevels(wk.result.summary) : {};
   const side = (l, c, col) => (l || []).map((x, i) => ({p: fut(x.price), label: c + (i + 1), col: cssVar(col), weak: i > 1})).filter(m => !m.weak || !thin[m.label]);
   hm._marks = !rk ? [] : [
     ...side(rk.call, "C", "--pos"), ...side(rk.put, "P", "--neg"),

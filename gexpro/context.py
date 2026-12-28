@@ -14,7 +14,7 @@ from typing import Optional
 
 from feeds import hostswitch, weekinfo
 from gexsys import bias, datachecks, export, heatmap, marketcal, session, session_move
-from gexsys.mapping import FUTURES, round_to_tick
+from gexsys.mapping import FUTURES, futures_price
 from trackrecord import prices
 
 log = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
                 if not s:
                     return None
                 tick = FUTURES[w.cfg.market].tick_size
-                fut = lambda v: None if _p(v) is None else round_to_tick(_p(v) * factor + offset, tick)
+                fut = lambda v: None if _p(v) is None else futures_price(_p(v), factor, offset, tick)
                 em = ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
                 return {"day": d.isoformat(), "zero_gamma": fut(s.get("zero_gamma")), "call_wall": fut(s.get("call_wall")),
                         "put_wall": fut(s.get("put_wall")), "regime": s.get("regime"), "em": em * factor if em else None}
@@ -130,7 +130,7 @@ def saved_market(w, s: dict) -> dict:
     fm = s.get("futures_map") or {}
     factor, offset = fm.get("factor") or 1.0, fm.get("offset") or 0.0
     tick = FUTURES[w.cfg.market].tick_size
-    fut = lambda v: None if _p(v) is None else round_to_tick(_p(v) * factor + offset, tick)
+    fut = lambda v: None if _p(v) is None else futures_price(_p(v), factor, offset, tick)
     em = (s.get("extras") or {}).get("expected_move") or s.get("expected_move") or {}
     near = (s.get("extras") or {}).get("nearest") or {}
     scale = lambda x: None if x is None else x * factor
@@ -145,7 +145,7 @@ def saved_market(w, s: dict) -> dict:
         "put_wall": fut(s.get("put_wall")), "abs_gamma": fut(s.get("abs_gamma")),
         "nearest": {"label": near.get("label"), "zero_gamma": fut(near.get("zero_gamma")),
                     "call_wall": fut(near.get("call_wall")), "put_wall": fut(near.get("put_wall"))},
-        "em": {"anchor": None if em.get("anchor") is None else em["anchor"] * factor + offset,
+        "em": {"anchor": fut(em.get("anchor")),
                "daily": scale(em.get("daily_points")), "weekly": scale(em.get("weekly_points")),
                "weekly_expiry": em.get("weekly_expiry")},
         "bias": None, "delta": None,

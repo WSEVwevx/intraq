@@ -145,6 +145,13 @@ def round_to_tick(p: float, tick: float) -> float:
     return round(math.floor(p / tick + 0.5) * tick, 10)
 
 
+def futures_price(p: float, factor: float, offset: float = 0.0, tick: float = 0.25) -> float:
+    """An index level in futures, the same on every page, in the paste and on TradingView: the index price to the paste's decimals, at
+    this mapping, on the tick (`map_price` with a saved mapping; the pages' own copy is `futPx` in dashboard/js/core.js). Mapped from
+    the unrounded price, zero gamma or the flip stood a tick beside the header's in 59 of 5,646 readings (16 to 28 Dec 2026)."""
+    return round_to_tick(round(p, MappingContext.PRICE_DP) * factor + offset, tick)
+
+
 def distance(price: float, level: float, tick: float) -> dict:
     pts = level - price
     return {"points": pts, "ticks": pts / tick, "pct": pts / price * 100.0 if price else None}

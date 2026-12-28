@@ -27,7 +27,7 @@ def piece(start, end="\n}"):
 SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
                 + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), next(l for l in JS.splitlines() if l.startswith("const wtLine")),
+                + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), next(l for l in JS.splitlines() if l.startswith("const wtLine")),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
                    *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
@@ -455,7 +455,7 @@ console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger,
 def run2(expr):
     # the PR 2 helpers need num / money; plain stand-ins (their formatting is tested elsewhere)
     head = "const num=(x,d)=>Number(x).toFixed(d);const money=x=>String(x);"
-    js = chr(10).join([head, piece("function ckAt("), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckSavedLevels("), piece("function ckGauges("),
+    js = chr(10).join([head, piece("function ckAt("), piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckSavedLevels("), piece("function ckGauges("),
                      "console.log(JSON.stringify(" + expr + "));"])
     return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
 

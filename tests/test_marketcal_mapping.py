@@ -1,9 +1,14 @@
 """The market calendar (gexsys/marketcal.py) on known dates, and index prices turned into futures prices (gexsys/mapping.py)."""
+import json
+import random
+import shutil
+import subprocess
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
-from gexsys import marketcal as mc
-from gexsys.mapping import MappingContext, MappingError, distance, map_summary, round_to_tick
+from gexsys import marketcal as mc, service, session
+from gexsys.mapping import MappingContext, MappingError, distance, futures_price, map_summary, round_to_tick
 
 U = timezone.utc
 
@@ -142,6 +147,27 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(cal.map_price(5850), 5902.5)
         with self.assertRaises(MappingError):
             MappingContext("ES", "ES_FOP", "calendar_offset", None, None, None, None).validate()
+
+    def test_one_futures_price_on_every_page(self):
+        """28 Dec 2026: the header took zero gamma from two decimals, as the paste holds it, the Cockpit from all of them: a tick apart in 1% of the readings."""
+        now = datetime(2026, 10, 27, 14, tzinfo=timezone.utc)
+        rnd = random.Random(20261228)
+        cases = [(27468.9355, 1.01, 0.0)]                                             # 27,743.62 by itself, 27,743.63 from 27,468.94: on either side of a tick's middle
+        for _ in range(3000):
+            c = MappingContext("NQ", "NDX", "ratio", futures_price=rnd.uniform(18000, 30000), source_price=20000.0, futures_time=now, source_time=now)
+            p = rnd.uniform(15000, 30000)
+            self.assertEqual(futures_price(p, c.factor, c.offset), round_to_tick(c.map_price(p), 0.25))      # the header, the paste and TradingView
+            cases.append((p, c.factor, rnd.choice((0.0, 0.0, 12.25))))
+        self.assertEqual(futures_price(*cases[0]), 27743.75)
+        self.assertGreater(sum(futures_price(p, f, o) != round_to_tick(p * f + o, 0.25) for p, f, o in cases), 10)      # what the old way got wrong
+        same = [futures_price(*x) for x in cases]
+        self.assertEqual([service._fut(p, (f, o)) for p, f, o in cases], same)
+        saved = lambda p, f, o: {"asof": "2026-10-27T14:00:00+00:00", "zero_gamma": {"price": p}, "futures_map": {"factor": f, "offset": o}}
+        self.assertEqual([session._as_answered(saved(*x))["levels"]["ZG"] for x in cases], same)
+        if shutil.which("node"):
+            js = (Path(__file__).resolve().parents[1] / "dashboard" / "js" / "core.js").read_text(encoding="utf-8")
+            src = next(x for x in js.splitlines() if x.startswith("const futPx = ")) + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(x => futPx(...x))));"
+            self.assertEqual(json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout), same)
 
     def test_tick_and_distance(self):
         self.assertEqual(round_to_tick(20123.37, 0.25), 20123.25)

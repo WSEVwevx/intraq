@@ -139,7 +139,7 @@ const KEY_WHY = "Zero gamma is shown only when the model finds a crossing near p
 const nowRow = ref => `<div class="now"><span>PRICE ${num(ref)}</span></div>`;
 
 function renderChart(w, s, L, ref){
-  const m = w.result.mapped, f = m ? (p => p*m.mapping.factor + m.mapping.offset) : (p => p);
+  const m = w.result.mapped, f = m ? (p => futPx(p, m.mapping.factor, m.mapping.offset)) : (p => p);
   // window: +/-3% of price, widened to include zero gamma and both walls (up to +/-8%)
   const keys = [pickP(L.zero_gamma), pickP(L.call_wall), pickP(L.put_wall)].filter(p => p != null && Math.abs(p / ref - 1) <= 0.08);
   const win = ref * 0.03, pad = ref * 0.004;
@@ -272,7 +272,7 @@ function renderLevelHistory(){
   if(page !== "levels") return;
   const w = curW(), r = w && w.result, mp = r && r.mapped && r.mapped.mapping;
   if(!trk || !trk.sessions){ $("lhTable").innerHTML = `<div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div>`; return; }
-  const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : Math.round((p * (m.factor || 1) + (m.offset || 0)) * 4) / 4; };
+  const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : futPx(p, m.factor || 1, m.offset); };
   const {rows: ss, gaps} = lhRows(trk, market);
   const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
   // the days no record saved a plan for: counted here, the dates on hover, the why in the "?" help

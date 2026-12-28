@@ -7,6 +7,8 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 // links from outside feeds: web addresses only (a "javascript:" address would run as code when clicked)
 const link = u => /^https?:[/][/]/i.test(String(u ?? "").trim()) ? esc(String(u).trim()) : "#";
 const num = (x, d=2) => x == null || !isFinite(x) ? "-" : (num[d] || (num[d] = new Intl.NumberFormat("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}))).format(x);   // one kept formatter per count of decimals: toLocaleString builds a new one each call (24 Dec 2026)
+// an index level in futures, on the tick, the same on every page and on TradingView: from the index price as the paste holds it, to two decimals (gexsys/mapping.py futures_price)
+const futPx = (p, f, o) => Math.round((Math.round(p * 100) / 100 * f + (o || 0)) * 4) / 4;
 const money = x => x == null || !isFinite(x) ? "-" : (x<0?"-":"+") + "$" + (Math.abs(x)>=1e9 ? num(Math.abs(x)/1e9,2)+"B" : num(Math.abs(x)/1e6,0)+"M");
 const signed = (x, d=2) => x == null || !isFinite(x) ? "" : (Math.abs(x) < 0.5 * 10 ** -d ? "" : x > 0 ? "+" : "-") + num(Math.abs(x), d);   // no "-0.00"
 // price outside the prior-close band, in band widths (engine spot_sigma, decision 001 C1); "" while inside or unknown
