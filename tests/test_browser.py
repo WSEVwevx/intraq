@@ -822,6 +822,7 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertIn("/api/heartbeat", b.js("asked"))        # at once: 26 Dec 2026 INTRAQ closed itself seconds after this page was opened
         b.call("Page.removeScriptToEvaluateOnNewDocument", identifier=listen["identifier"])
         b.js(self.SAME)
+        b.js("document.documentElement.style.setProperty('--num', 'Verdana')")      # a PC without Bahnschrift: GitHub's wider letters pushed the tabs out of a 1366 px window on 28 Dec 2026
         for w in (1920, 1366, 900):
             b.size(w)
             for name in b.js("Object.keys(TABS)"):

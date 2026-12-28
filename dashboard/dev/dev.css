@@ -253,7 +253,7 @@
 .make input[type=checkbox]{width:18px;height:18px}
 .make .faint{color:var(--warn)!important;min-height:42px;margin:var(--sp-3) 0!important}
 .make input[type=text]{margin-bottom:var(--sp-3)}
-@media(max-width:1380px){.d-cols,.d-two,.saves{grid-template-columns:1fr}.decide:not(.bare){grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:var(--sp-6)}.look:not(.work){grid-template-columns:1fr}.ideas{grid-template-columns:320px minmax(0,1fr);gap:var(--sp-6)}
+@media(max-width:1380px){.d-tabs{gap:var(--sp-4);overflow-x:auto}.d-cols,.d-two,.saves{grid-template-columns:1fr}.decide:not(.bare){grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:var(--sp-6)}.look:not(.work){grid-template-columns:1fr}.ideas{grid-template-columns:320px minmax(0,1fr);gap:var(--sp-6)}
   .ans>div{grid-template-columns:200px minmax(0,1fr) 74px 74px 64px 50px}}
 @media(max-width:1000px){.look.work,.decide:not(.bare){grid-template-columns:1fr}.decide>:nth-child(2){order:-1}.d-tabs{gap:var(--sp-4);overflow-x:auto}.d-head{flex-wrap:wrap}.d-head input{flex:1}.d-head p{order:9;flex:0 0 100%}.ideas{grid-template-columns:1fr}.ideas nav{position:static;max-height:300px}
   .line{grid-template-columns:44px repeat(7,minmax(104px,1fr));overflow-x:auto}.fold>div{grid-template-columns:150px minmax(0,1fr) 80px}.fold>div>:nth-child(3),.fold>div>:nth-child(5){display:none}}
