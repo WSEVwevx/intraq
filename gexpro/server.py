@@ -226,7 +226,16 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             self._send(code, body, kind)
             answered(u.path, time.perf_counter() - asked, len(body))
 
+        def _sent(self) -> bytes:
+            """What came with a request, nothing if it is too long. It is read before any answer, also one that refuses:
+            Windows now and then drops an answer while something that was sent is still unread."""
+            n = self.headers.get("Content-Length") or ""
+            n = int(n) if n.isdecimal() else 0
+            got = self.rfile.read(min(n, 10 * FORM_MOST))
+            return got if n <= FORM_MOST else b""
+
         def do_POST(self):
+            sent = self._sent()
             if not self._local():
                 return None
             u = urlparse(self.path)
@@ -238,9 +247,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             if not ready(u.path):
                 return self._send(503, NOT_YET, "application/json")
             try:
-                n = int(self.headers.get("Content-Length") or 0)      # a longer text (a note) comes as a small form
-                form = parse_qs(self.rfile.read(n).decode("utf-8")) if 0 < n <= FORM_MOST else {}
-                code, body = fn({**parse_qs(u.query), **form})
+                code, body = fn({**parse_qs(u.query), **parse_qs(sent.decode("utf-8"))})      # a longer text (a note) comes as a small form
             except Exception as e:
                 log.exception("action %s failed", u.path)
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}

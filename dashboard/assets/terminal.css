@@ -921,6 +921,8 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 
 /* ---------------------------------------------------------------- GEX heatmap */
 .hm-card .head{flex-wrap:wrap;gap:10px}
+/* as on the Cockpit's chart: the words wrap in their own box, so that a longer line never sends the last control to a row of its own */
+@media(min-width:1200px){.hm-card>.head{flex-wrap:nowrap}.hm-card>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}.hm-card>.head :is(.filters,.hm-ctl){flex:none;flex-wrap:nowrap}.hm-card>.head .spacer{display:none}}
 .hm-ctl{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--ink3)}
 .hm-ctl input[type=range]{width:90px;accent-color:var(--pos)}
 .hm-ctl input[type=checkbox]{accent-color:var(--pos)}

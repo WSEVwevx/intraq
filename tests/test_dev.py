@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -504,8 +505,20 @@ class Served(Folder):
         self.assertFalse(self.marks.exists())
         code, _, body = self.ask("/api/dev/mark", {"id": "steady", "mark": "later", "note": "after the roll & more"})
         self.assertEqual((code, json.loads(body)["marks"]["steady"]["note"]), (200, "after the roll & more"))
-        self.assertEqual(self.ask("/api/dev/mark", {"id": "steady", "note": "x" * server.FORM_MOST})[0], 400)        # too long: not read at all
+        self.assertEqual(self.ask("/api/dev/mark", {"id": "steady", "note": "x" * server.FORM_MOST})[0], 400)        # too long: left out
         self.assertEqual(json.loads(self.ask("/api/dev/notes")[2])["marks"]["steady"]["mark"], "later")
+
+    def test_a_refusal_reaches_who_sent_a_form(self):
+        """28 Dec 2026: the app answered before it had read what was sent, and now and then Windows then dropped the answer."""
+        for head, code, note in (("", b"403", b"x"), ("X-GEX-Action: 1\r\n", b"400", b"x" * server.FORM_MOST)):
+            form = b"id=steady&note=" + note
+            with socket.create_connection(("127.0.0.1", self.httpd.server_port), timeout=.3) as s:
+                s.sendall(b"POST /api/dev/mark HTTP/1.0\r\nHost: 127.0.0.1\r\n%sContent-Length: %d\r\n\r\n" % (head.encode(), len(form)))
+                with self.assertRaises(TimeoutError):            # nothing is said before the form is in
+                    s.recv(99)
+                s.settimeout(10)
+                s.sendall(form)
+                self.assertIn(code, s.recv(99))
 
     def test_the_answers_of_the_pages_are_timed_and_its_own_are_not(self):
         for path in ("/api/other", "/api/other", "/api/dev/notes", "/api/none"):
