@@ -856,7 +856,7 @@ function ckRender(){
     [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: modeled hedging follows moves`],
     [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, outerZone(`negative ${g0}gamma`, "P1", P.P1, loE, F)]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
-      <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, the levels the Alpha Ledger grades` : `latest reading, ${asof} ET`}</span></div>
+      <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, graded in the Alpha Ledger` : `latest reading, ${asof} ET`}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
   // replay badge, gauges, the ribbon, what changed, mission control
   $("ckBadge").hidden = ckReplay == null; if(ckReplay != null) $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`;
