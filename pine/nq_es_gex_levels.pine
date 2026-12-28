@@ -16,8 +16,9 @@ indicator("INTRAQ - NQ / ES", shorttitle = "INTRAQ", overlay = true,
 //           (at least one), a larger price from 10% and from 25%, and beside it the percentage and a bar, a block for every
 //           2%. Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
 //           no gamma of their own: dashed, no bar. A ranked level with under a twentieth of the strongest's share is no
-//           line: a tick beside the last bar and its name at the foot. A level off the screen is named in the corner, above
-//           or below. Each earlier session's 9:30 levels are faint dots across its own bars, named on hover.
+//           line of its own: it is named on the line at its price, or else a tick beside the last bar and a name at the
+//           foot. A level off the screen is named in the corner, above or below. Each earlier session's 9:30 levels are
+//           faint dots across its own bars, named on hover.
 //           Minimal: the regime and the three gamma levels nearest price.  Standard: every level switched on;
 //           anything further than 1.5 expected moves from price is listed in an edge marker.  Full: every level at
 //           any distance, plus the longer IV bands and more past sessions.
@@ -53,25 +54,31 @@ pxOf(string pick) =>
 G2 = "2 - Key levels"
 view     = input.string("By weight", "View", options = ["By weight", "Minimal", "Standard", "Full"], group = G1, display = display.none,
      tooltip = "By weight: each level as heavy as its share of the modeled gamma, in its line, the size of its price and a bar with the percentage. Levels that hold next to nothing are a small tick and are named once at the foot; a level off the screen is named in the corner, above or below. From the groups below it takes the colours, which levels are on, the label size and offset and the price rounding; line styles, line widths and what says 'not in By weight' belong to the other three.\nMinimal: the regime and the three gamma levels nearest price, nothing else.\nStandard: every level switched on below (zero gamma, the walls, absolute gamma, all ranked C / P / Ab levels, the first expiry's levels) with today's ±1σ IV band and the last session's closing levels. A level further than 1.5 expected moves from price is listed in a small marker at the edge instead of drawn, and comes back as a line when price approaches.\nFull: the same at any distance, plus the weekly / monthly and ±2σ IV bands and every past session set below.")
+// the view: Standard and Minimal cap what is drawn; Full draws everything that is switched on; By weight has its own drawing.
+// A setting that does nothing in the chosen view is greyed out (active); one the alerts still read never is
+isWt   = view == "By weight"
+isMin  = view == "Minimal"
+isStd  = view == "Standard"
+isFull = view == "Full"
 showZG   = input.bool(true, "Zero gamma", inline = "zg", group = G2, display = display.none)
 cZGin    = input.color(#b9bec7, "", inline = "zg", group = G2, tooltip = "Estimated price where modeled dealer gamma flips sign. Line style and width next to the colour. On a light chart a colour left at its default switches to its light-chart shade.", display = display.none)
 styZG = input.string("╌╌╌╌", "", options = ["────", "╌╌╌╌", "┈┈┈┈"], inline = "zg", group = G2, display = display.none)
-wZGPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "zg", group = G2, display = display.none)
+wZGPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "zg", group = G2, display = display.none, active = not isWt)
 wZG = pxOf(wZGPick)
 showCW   = input.bool(true, "Call wall", inline = "cw", group = G2, display = display.none)
 cPosIn   = input.color(#3987e5, "", inline = "cw", group = G2, tooltip = "Strike above price with the most call gamma. Also the colour of positive-gamma levels and profile bars.", display = display.none)
 styCW = input.string("────", "", options = ["────", "╌╌╌╌", "┈┈┈┈"], inline = "cw", group = G2, display = display.none)
-wCWPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "cw", group = G2, display = display.none)
+wCWPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "cw", group = G2, display = display.none, active = not isWt)
 wCW = pxOf(wCWPick)
 showPW   = input.bool(true, "Put wall", inline = "pw", group = G2, display = display.none)
 cNegIn   = input.color(#d95926, "", inline = "pw", group = G2, tooltip = "Strike below price with the most put gamma. Also the colour of negative-gamma levels and profile bars.", display = display.none)
 styPW = input.string("────", "", options = ["────", "╌╌╌╌", "┈┈┈┈"], inline = "pw", group = G2, display = display.none)
-wPWPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "pw", group = G2, display = display.none)
+wPWPick = input.string("━━━", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "pw", group = G2, display = display.none, active = not isWt)
 wPW = pxOf(wPWPick)
 showAG   = input.bool(true, "Absolute gamma", inline = "ag", group = G2, display = display.none)
 cAGin    = input.color(#e6e6e6, "", inline = "ag", group = G2, tooltip = "Strike with the most TOTAL gamma (calls + puts). Doesn't depend on any dealer-positioning assumption.", display = display.none)
 styAG = input.string("────", "", options = ["────", "╌╌╌╌", "┈┈┈┈"], inline = "ag", group = G2, display = display.none)
-wAGPick = input.string("───", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "ag", group = G2, display = display.none)
+wAGPick = input.string("───", "", options = ["───", "━━━", "▬▬▬", "███"], inline = "ag", group = G2, display = display.none, active = not isWt)
 wAG = pxOf(wAGPick)
 showRank = input.bool(true, "Ranked levels (C1-C7, P1-P7, Ab1-Ab3)", inline = "rk", group = G2,
      tooltip = "The strongest price bands near price: C = most positive net GEX, P = most negative net GEX, Ab = most total gamma (call / put / absolute-gamma colours). 1 = strongest. The bar beside each tag shows its share: of net gamma for C and P, of total gamma for Ab, strikes nearby included; the two strongest of each kind are drawn at full strength, the rest a little fainter.", display = display.none)
@@ -82,7 +89,7 @@ rankSrc = input.string("First expiry: index + ETF", "Ranked from", options = ["F
      tooltip = "First expiry = today's expiring options (or the next expiry when none expire today): their gamma sits close to price, so many nearby levels for intraday trading.\nindex + ETF (recommended): NDX and QQQ (or SPX and SPY) together on the index's strike grid, so no chain's gamma is left out.\nETF only: QQQ / SPY strikes alone (QQQ's $1 strikes are about 41 NQ points apart).\nAll expirations: every expiry out to 45 days; fewer, bigger levels further out.", display = display.none)
 rankC = input.int(7, "Call and put levels", minval = 0, maxval = 7, group = G2, display = display.none)
 rankP = rankC
-rankA = input.int(3, "Absolute-gamma levels", minval = 0, maxval = 3, group = G2, tooltip = "How many call, put and absolute-gamma levels to draw (strongest first). Absolute gamma: not in By weight.", display = display.none)
+rankA = input.int(3, "Absolute-gamma levels", minval = 0, maxval = 3, group = G2, tooltip = "How many call, put and absolute-gamma levels to draw (strongest first). By weight draws no Ab levels; the touch alert for Ab1 still uses them.", display = display.none)
 showMax  = input.bool(false, "Largest +/- GEX strikes", inline = "mx", group = G2, tooltip = "Strikes with the most positive / negative gamma, in the call / put colours.", display = display.none)
 styMax = "────"
 wMaxPick = "───"
@@ -110,7 +117,7 @@ cMPin   = input.color(#c98500, "", inline = "mp", group = G3, tooltip = "Price w
 styMP = "────"
 wMPPick = "───"
 wMP = pxOf(wMPPick)
-mpCount = input.string("Nearest", "Max pain expirations", options = ["Nearest", "Nearest + next"], group = G3, display = display.none)
+mpCount = input.string("Nearest", "Max pain expirations", options = ["Nearest", "Nearest + next"], group = G3, display = display.none, active = showMP)
 showEM  = input.bool(true, "IV range bands", inline = "em", group = G3, display = display.none)
 cEMin   = input.color(#8b95a5, "", inline = "em", group = G3, tooltip = "Price levels set by implied volatility: the range the options market prices in, from the previous close (the last close outside cash hours). Options price about a 68% chance of ending inside +/-1σ and 95% inside +/-2σ. Each horizon uses its own expiry's at-the-money IV. The Standard view draws today's ±1σ; Full adds the week, the month and ±2σ as set here, each a little fainter. By weight draws today's ±1σ when 'Extra levels' is on.", display = display.none)
 styEM = "╌╌╌╌"
@@ -120,27 +127,27 @@ ivSet = input.string("Day + week", "IV bands", options = ["Day", "Day + week", "
 ivD = true
 ivW = ivSet != "Day"
 ivM = ivSet == "Day + week + month"
-iv2 = input.bool(true, "IV bands: ±2σ too", group = G3, tooltip = "Day: today's session. Week: through this week's last expiry. Month: through the monthly expiry (third Friday). ±2σ adds the outer bands.", display = display.none)
+iv2 = input.bool(true, "IV bands: ±2σ too", group = G3, tooltip = "Day: today's session. Week: through this week's last expiry. Month: through the monthly expiry (third Friday). ±2σ adds the outer bands.\nFull draws them all, Standard the day's ±1σ, By weight the same with Extra levels on. The IV band alert follows both settings in every view.", display = display.none)
 
 // ---------- 4 - Lines & labels (shared by every level)
 G4 = "4 - Lines & labels"
-extent   = input.string("Across the chart, end at price", "Lines", options = ["Across the chart, end at price", "From session open", "Full chart", "Right of price"], group = G4,
-     tooltip = "Across the chart, end at price: each level runs across the chart's history and stops at the current bar, so nothing is drawn over the space right of price except the tags.\nNot in By weight: its lines start at today's 9:30 AM ET open (or 60 bars back) and end at price.", display = display.none)
+extent   = input.string("Set by the view", "Lines", options = ["Set by the view", "Across the chart, end at price", "From session open", "Full chart", "Right of price"], group = G4,
+     tooltip = "Set by the view: By weight starts its lines at today's 9:30 AM ET open (at least 60 bars back), the other views run them across the chart's history; both end at price.\nAcross the chart, end at price: the whole history up to the current bar.\nFrom session open: from the futures session's first bar.\nIn By weight a line always ends before its words.", display = display.none)
 lblMode  = input.string("Tags + hover info", "Labels", options = ["Tags + hover info", "Short", "Full", "Off"], inline = "lb", group = G4,
-     tooltip = "Tags + hover info: a short tag right of price (C1, P1, Ab1, ZG...) with a strength bar; hover the tag for that level's analysis.\nShort: ZG, CW, PW, +GEX, -GEX, 0D ZG, VOL C, MP 10-21, EM+...\nFull: Zero gamma, Call wall, ...\nBy weight has words of its own; Off hides them.", display = display.none)
+     tooltip = "Tags + hover info: a short tag right of price (C1, P1, Ab1, ZG...) with a strength bar; hover the tag for that level's analysis.\nShort: ZG, CW, PW, +GEX, -GEX, 0D ZG, VOL C, MP 10-21, EM+...\nFull: Zero gamma, Call wall, ...\nBy weight: Short writes CW, PW, ZG for the names, Off hides the words.", display = display.none)
 lblSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "lb", group = G4, display = display.none)
 lblBg    = input.bool(true, "Label background", group = G4, display = display.none,
-     tooltip = "A plate behind every label (dark, or white on a light chart), so the level colours read the same on any chart background. Off: text straight on the chart. Not in By weight.")
+     tooltip = "A plate behind every label (dark, or white on a light chart), so the level colours read the same on any chart background. Off: text straight on the chart. In By weight only a backtest week's labels have one.")
 lblOff   = input.int(16, "Label offset (bars)", minval = 0, maxval = 200, group = G4, tooltip = "Used when the GEX profile is off; with the profile on, labels sit just right of it.", display = display.none)
 roundTo  = input.string("Whole points", "Level prices", options = ["Whole points", "5 points", "Exact (tick)"], group = G4,
      tooltip = "Options levels aren't precise to a tick, so each level is drawn and labelled at a round price: whole points (29885), the nearest 5 points (29885, 29890...) or the exact converted price (29884.75).", display = display.none)
 mergePct = 0.03
 confPct = 0.10
 zoneShade = input.bool(true, "Shade gamma zones next to price", group = G4,
-     tooltip = "A narrow column right of the last bar: blue = positive gamma zone (gamma flip to C1) and its extension (C1 to the next call level up), orange = negative gamma zone (P1 to the gamma flip) and its extension (P1 to the next put level down). Hover a tag for the zone it sits in. Not in By weight.", display = display.none)
-showOpen = input.bool(true, "Levels at the 9:30 open", group = G4, display = display.none,
+     tooltip = "A narrow column right of the last bar: blue = positive gamma zone (gamma flip to C1) and its extension (C1 to the next call level up), orange = negative gamma zone (P1 to the gamma flip) and its extension (P1 to the next put level down). Hover a tag for the zone it sits in. In Standard and Full.", display = display.none, active = isStd or isFull)
+showOpen = input.bool(true, "Levels at the 9:30 open", group = G4, display = display.none, active = isStd or isFull,
      tooltip = "When C1, P1, Ab1 or the gamma flip has moved since the 9:30 ET cash open, a faint dotted line marks where it stood at the open, so you can see how the map has shifted. By weight has 'Earlier 9:30 levels' for this.")
-prevDays = input.int(3, "Past sessions' levels (days)", minval = 0, maxval = 5, group = G4, display = display.none,
+prevDays = input.int(3, "Past sessions' levels (days)", minval = 0, maxval = 5, group = G4, display = display.none, active = isStd or isFull,
      tooltip = "Where zero gamma and the call and put walls stood at the close of each of the last few sessions: a faint dotted line across that day's 9:30-16:00 ET session. They were known only at that close, not during the day. 0 = off. The Standard view shows the last session only; Full shows as many as set. By weight has 'Earlier 9:30 levels' instead.")
 
 // ---------- 5 - GEX profile
@@ -148,15 +155,15 @@ G5 = "5 - GEX profile"
 showProf   = input.bool(false, "Show profile", inline = "pf", group = G5,
      tooltip = "Gamma exposure by price, drawn right of the last bar. Blue extends right (positive), orange extends left (negative).", display = display.none)
 profSrc = "First source"
-profWidth  = input.int(40, "Profile width", minval = 10, maxval = 200, group = G5, display = display.none)
-profOffset = input.int(13, "Profile gap", minval = 1, maxval = 100, group = G5, display = display.none)
-profOpac   = input.int(65, "Opacity %", minval = 10, maxval = 100, group = G5, display = display.none)
+profWidth  = input.int(40, "Profile width", minval = 10, maxval = 200, group = G5, display = display.none, active = showProf)
+profOffset = input.int(13, "Profile gap", minval = 1, maxval = 100, group = G5, display = display.none, active = showProf)
+profOpac   = input.int(65, "Opacity %", minval = 10, maxval = 100, group = G5, display = display.none, active = showProf)
 
 // ---------- 6 - Info panel
 G6 = "6 - Info panel"
 showTab   = input.bool(true, "Show panel", inline = "t1", group = G6, tooltip = "Off hides the panel completely; levels stay on the chart. By weight's panel is two lines: the regime, then which levels these are and whether newer ones are ready.", display = display.none)
 tabDetail = input.string("Compact", "", options = ["Minimal", "Compact", "Full"], inline = "t1", group = G6,
-     tooltip = "Minimal: regime, gamma pressure, zero gamma, data age.\nCompact: + call and put walls.\nFull: + net GEX, +/- GEX strikes, 0DTE levels, volume walls, max pain, expected move, mapping.\nThe Minimal view always uses the Minimal panel. Not in By weight.", display = display.none)
+     tooltip = "Minimal: regime, gamma pressure, zero gamma, data age.\nCompact: + call and put walls.\nFull: + net GEX, +/- GEX strikes, 0DTE levels, volume walls, max pain, expected move, mapping.\nThe Minimal view always uses the Minimal panel. By weight: hover its two lines for the net gamma, the source and how prices are converted.", display = display.none, active = isStd or isFull)
 tabPos    = input.string("Top right", "Position", options = ["Top right", "Top left", "Bottom right", "Bottom left"], inline = "t2", group = G6, display = display.none)
 tabSize   = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "t2", group = G6, display = display.none)
 
@@ -183,12 +190,12 @@ maxDistPct = 8.0
 manualTxt   = input.string("", "Manual levels", group = G8, tooltip = "Your own chart prices: price:name, comma separated. Example: 29900:Weekly high, 29500:Gap", display = display.none)
 
 // ---------- the rest of group 1, all three for By weight
-early  = input.bool(true, "Earlier 9:30 levels", inline = "e9", group = G1, display = display.none,
+early  = input.bool(true, "Earlier 9:30 levels", inline = "e9", group = G1, display = display.none, active = isWt,
      tooltip = "By weight only. How many earlier sessions show where C1, P1, the two walls and the 0DTE flip stood at their 9:30 AM ET open: faint dotted lines across that session's own bars, at the futures price they had then. Hover a line's middle or right end for its day, name and price. Where today's C1, P1 or flip has moved since 9:30, a line of the same kind marks where it was. 0 = today's only.")
-earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9", group = G1, display = display.none)
-extras = input.bool(false, "Extra levels", group = G1, display = display.none,
+earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9", group = G1, display = display.none, active = isWt and early)
+extras = input.bool(false, "Extra levels", group = G1, display = display.none, active = isWt,
      tooltip = "By weight only. Also today's ±1σ IV range, absolute gamma and the first expiry's own walls: light lines without a bar, because none of them has a share of its own. The volume and OI walls, max pain, the largest GEX strikes, the GEX profile and your own levels have their switches in the groups below.")
-onScreen = input.int(150, "Bars on your screen", minval = 50, maxval = 2000, group = G1, display = display.none,
+onScreen = input.int(150, "Bars on your screen", minval = 50, maxval = 2000, group = G1, display = display.none, active = isWt,
      tooltip = "By weight only: about how many bars your chart shows; the script cannot see that itself. A level outside the price range of that many bars is named in the corner of the screen, above or below. Set too high, a level just off the screen is not named there; too low, one on the screen is named twice.")
 
 // ---------- Visual system in code (the table at the top of this file)
@@ -218,11 +225,6 @@ T_EARLIER = 50                                           // where a level stood 
 THIN = 0.05                                              // By weight: a ranked level under this part of the strongest's share is no line (the website's rule)
 tr2(int a, int b) =>
     math.min(a + b, 80)
-// the view: Standard and Minimal cap what is drawn; Full draws everything that is switched on; By weight has its own drawing
-isWt   = view == "By weight"
-isMin  = view == "Minimal"
-isStd  = view == "Standard"
-isFull = view == "Full"
 T_WEAK = 20                                              // ranked levels from the third down, behind the two strongest
 pastN = isFull ? prevDays : isMin or isWt ? 0 : math.min(prevDays, 1)
 FAR_EM = 1.5                                             // Standard: further than this many daily expected moves = an edge marker
@@ -642,12 +644,13 @@ type Row
     color  col                                           // of the line and the price
     float  share = na                                    // % of the modeled gamma; na: a crossing, or a wall where no ranked level stands
     color  side = na                                     // the bar: whose gamma that share is
-    bool   dash = false
+    string st = ""                                       // the line's style
     int    tr = 20                                       // the line's transparency without a share
     string tip = ""
     int    out = 0                                       // 1 above the screen, -1 below it
     float  h = na                                        // the height its words take, and where they stand
     float  y = na
+    bool   words = false                                 // has words at its line
 var array<Row>    rows  = array.new<Row>()
 var array<float>  rowP  = array.new<float>()
 var array<string> thinN = array.new<string>()
@@ -680,6 +683,7 @@ float wideHi = nz(ta.highest(high, 2 * onScreen), seenHi) // the bars of a chart
 float wideLo = nz(ta.lowest(low, 2 * onScreen), seenLo)
 int back60 = nz(time[60], firstTime)
 
+toPrice = extent == "Set by the view" or extent == "Across the chart, end at price"   // where the lines of the other views end
 lnStyle(string s) =>
     s == "╌╌╌╌" or s == "Dashed" ? line.style_dashed : s == "┈┈┈┈" or s == "Dotted" ? line.style_dotted : line.style_solid
 lSz = lblSize == "Tiny" ? size.tiny : lblSize == "Small" ? size.small : size.normal
@@ -789,7 +793,6 @@ drawLevel(float p, string name, string tag, color col, int width, string style, 
                     if not na(strength)
                         array.set(tgStr, idx, math.max(nz(array.get(tgStr, idx)), strength))
         else if keep
-            bool toPrice = extent == "Across the chart, end at price"
             int t1 = extent == "Right of price" ? time : extent == "Full chart" or toPrice ? math.min(firstTime, time - 1) : math.min(sessStartTime, time - 1)
             int t2 = extent == "Right of price" ? time + 1 : toPrice ? lineEndT : time      // t2 > t1 gives the line a direction to extend
             array.push(gPrices, p)
@@ -1102,7 +1105,7 @@ renderTags() =>
         // two tags closer together than a label is tall would print over each other: the upper one starts to the
         // right of the lower one's text (same height as its own line, its price written beside it, no strength bar)
         bool stag = not na(prevP) and math.abs(p - prevP) < tagGap
-        if extent == "Across the chart, end at price" and not stag
+        if toPrice and not stag
             // the price sits ON TOP of the line where it ends (anchored by its bottom-right corner), plain digits like a
             // price-scale mark: 29885, 29914.75
             array.push(gLabels, label.new(bar_index + zoneX, p, str.tostring(p, "#.##"), style = label.style_label_lower_right, color = cClear,
@@ -1208,7 +1211,7 @@ cap(string t) =>
 
 // a level on its row. The first one at a price gives the price, the colour and the capital letter, the others join its name;
 // the first that has a share gives the bar
-joinRow(float p, string name, color col, float share, color side, bool dash, int tr, string tip) =>
+joinRow(float p, string name, color col, float share, color side, string st, int tr, string tip) =>
     int i = nearIdx(rowP, p)
     if i >= 0
         Row r = array.get(rows, i)
@@ -1219,13 +1222,17 @@ joinRow(float p, string name, color col, float share, color side, bool dash, int
             r.side := side
     else if not na(p)
         array.push(rowP, p)
-        array.push(rows, Row.new(p, cap(name), col, share, side, dash, tr, tip))
+        array.push(rows, Row.new(p, cap(name), col, share, side, st, tr, tip))
     true
 
 // what a row's hover text says of one name, with its record from the paste's S field
 withStat(Snap s, string kind, string txt) =>
     string st = statTxt(s, kind)
     txt + (st == "" ? "" : "\n" + st)
+
+// a name on a row: in words, or in the tags' letters when "Labels" is Short
+says(string short, string full) =>
+    lblMode == "Short" ? short : full
 
 fillRows(Snap s, float f, float o) =>
     [rks, scope, first, etfOnly] = rankedOf(s)
@@ -1258,44 +1265,50 @@ fillRows(Snap s, float f, float o) =>
             float sh = array.get(kS, j)
             color c = str.startswith(k, "C") ? cPos : cNeg
             if sh >= top * THIN
-                joinRow(array.get(kP, j), k, c, sh, c, false, 20, withStat(s, k, k + ": " + str.tostring(sh, "0.0") + ofAll))
+                joinRow(array.get(kP, j), k, c, sh, c, line.style_solid, 20, withStat(s, k, k + ": " + str.tostring(sh, "0.0") + ofAll))
         else if k == "CW" and showCW
-            joinRow(mapP(s.cw, f, o), "call wall", cPos, na, na, false, 20, withStat(s, k, "Call wall: the strike above price with the most call gamma, all expiries"))
+            joinRow(mapP(s.cw, f, o), says("CW", "call wall"), cPos, na, na, lnStyle(styCW), 20, withStat(s, k, "Call wall: the strike above price with the most call gamma, all expiries"))
         else if k == "PW" and showPW
-            joinRow(mapP(s.pw, f, o), "put wall", cNeg, na, na, false, 20, withStat(s, k, "Put wall: the strike below price with the most put gamma, all expiries"))
+            joinRow(mapP(s.pw, f, o), says("PW", "put wall"), cNeg, na, na, lnStyle(styPW), 20, withStat(s, k, "Put wall: the strike below price with the most put gamma, all expiries"))
         else if k == "ZG" and showZG
-            joinRow(mapP(s.zg, f, o), "zero gamma", cZG, na, na, true, 20, withStat(s, k, "Zero gamma: where the modeled gamma of all expiries changes sign (estimate). A crossing holds no gamma of its own"))
+            joinRow(mapP(s.zg, f, o), says("ZG", "zero gamma"), cZG, na, na, lnStyle(styZG), 20, withStat(s, k, "Zero gamma: where the modeled gamma of all expiries changes sign (estimate). A crossing holds no gamma of its own"))
         else if k == "flip" and show0
-            joinRow(mapP(s.z0, f, o), d0 ? "0DTE flip" : "flip", cZG, na, na, true, 20, withStat(s, k, (d0 ? "0DTE flip" : "Flip") + ": where the first expiry's modeled gamma changes sign (estimate). A crossing holds no gamma of its own"))
-    // a level with next to nothing: no line, a tick and its name at the foot
-    for [j, k] in kN
-        if array.get(kS, j) < top * THIN and not na(array.get(kP, j))
-            array.push(thinN, k)
-            array.push(thinP, array.get(kP, j))
-            array.push(thinS, array.get(kS, j))
+            joinRow(mapP(s.z0, f, o), d0 ? says("0D ZG", "0DTE flip") : "flip", cZG, na, na, lnStyle(styZG), 20, withStat(s, k, (d0 ? "0DTE flip" : "Flip") + ": where the first expiry's modeled gamma changes sign (estimate). A crossing holds no gamma of its own"))
     if extras and showAG
-        joinRow(mapP(s.ag, f, o), "absolute gamma", cAG, na, na, false, T_LIGHT, "Absolute gamma: the strike with the most total gamma (calls and puts), all expiries")
+        joinRow(mapP(s.ag, f, o), says("AG", "absolute gamma"), cAG, na, na, lnStyle(styAG), T_LIGHT, "Absolute gamma: the strike with the most total gamma (calls and puts), all expiries")
     if extras and show0 and s.x0 != ""
-        joinRow(mapP(s.c0, f, o), (d0 ? "0DTE" : "first-expiry") + " call wall", cPos, na, na, false, T_LIGHT, (d0 ? "0DTE" : "First-expiry") + " call wall: the strike above price with the most call gamma in this expiry")
-        joinRow(mapP(s.p0, f, o), (d0 ? "0DTE" : "first-expiry") + " put wall", cNeg, na, na, false, T_LIGHT, (d0 ? "0DTE" : "First-expiry") + " put wall: the strike below price with the most put gamma in this expiry")
+        string x0 = d0 ? "0D" : s.x0
+        joinRow(mapP(s.c0, f, o), says(x0 + " CW", (d0 ? "0DTE" : "first-expiry") + " call wall"), cPos, na, na, line.style_solid, T_LIGHT, (d0 ? "0DTE" : "First-expiry") + " call wall: the strike above price with the most call gamma in this expiry")
+        joinRow(mapP(s.p0, f, o), says(x0 + " PW", (d0 ? "0DTE" : "first-expiry") + " put wall"), cNeg, na, na, line.style_solid, T_LIGHT, (d0 ? "0DTE" : "First-expiry") + " put wall: the strike below price with the most put gamma in this expiry")
     if extras and showEM and not na(s.ema) and not na(s.emd)
         string iv = "IV range: options price about a 68% chance that today's session ends between -1σ and +1σ"
-        joinRow(mapP(s.ema + s.emd, f, o), "IV range +1σ", cEM, na, na, true, T_LIGHT, iv)
-        joinRow(mapP(s.ema - s.emd, f, o), "IV range -1σ", cEM, na, na, true, T_LIGHT, iv)
+        joinRow(mapP(s.ema + s.emd, f, o), says("D+1σ", "IV range +1σ"), cEM, na, na, line.style_dashed, T_LIGHT, iv)
+        joinRow(mapP(s.ema - s.emd, f, o), says("D-1σ", "IV range -1σ"), cEM, na, na, line.style_dashed, T_LIGHT, iv)
     if showVol
-        joinRow(mapP(s.vc, f, o), "volume call wall", cVol, na, na, false, T_LIGHT, "Volume call wall: the strike above price with the most calls traded, latest session")
-        joinRow(mapP(s.vp, f, o), "volume put wall", cVol, na, na, false, T_LIGHT, "Volume put wall: the strike below price with the most puts traded, latest session")
+        joinRow(mapP(s.vc, f, o), says("VOL C", "volume call wall"), cVol, na, na, line.style_solid, T_LIGHT, "Volume call wall: the strike above price with the most calls traded, latest session")
+        joinRow(mapP(s.vp, f, o), says("VOL P", "volume put wall"), cVol, na, na, line.style_solid, T_LIGHT, "Volume put wall: the strike below price with the most puts traded, latest session")
     if showOI
-        joinRow(mapP(s.oc, f, o), "OI call wall", cOI, na, na, false, T_LIGHT, "OI call wall: the strike above price with the most open calls, as of the previous close")
-        joinRow(mapP(s.op, f, o), "OI put wall", cOI, na, na, false, T_LIGHT, "OI put wall: the strike below price with the most open puts, as of the previous close")
+        joinRow(mapP(s.oc, f, o), says("OI C", "OI call wall"), cOI, na, na, line.style_solid, T_LIGHT, "OI call wall: the strike above price with the most open calls, as of the previous close")
+        joinRow(mapP(s.op, f, o), says("OI P", "OI put wall"), cOI, na, na, line.style_solid, T_LIGHT, "OI put wall: the strike below price with the most open puts, as of the previous close")
     if showMP
         for [i, item] in str.split(s.xp, ",")
             array<string> pr = str.split(item, ":")
             if array.size(pr) == 2 and (i == 0 or mpCount == "Nearest + next")
-                joinRow(mapP(str.tonumber(array.get(pr, 1)), f, o), "max pain " + str.substring(array.get(pr, 0), 5), cMP, na, na, false, T_LIGHT, "Max pain: where option holders lose the most at that expiration")
+                joinRow(mapP(str.tonumber(array.get(pr, 1)), f, o), says("MP ", "max pain ") + str.substring(array.get(pr, 0), 5), cMP, na, na, line.style_solid, T_LIGHT, "Max pain: where option holders lose the most at that expiration")
     if showMax
-        joinRow(mapP(s.mp, f, o), "largest +GEX", cPos, na, na, false, T_LIGHT, "Largest +GEX: the strike with the most positive gamma, all expiries")
-        joinRow(mapP(s.mn, f, o), "largest -GEX", cNeg, na, na, false, T_LIGHT, "Largest -GEX: the strike with the most negative gamma, all expiries")
+        joinRow(mapP(s.mp, f, o), says("+GEX", "largest +GEX"), cPos, na, na, line.style_solid, T_LIGHT, "Largest +GEX: the strike with the most positive gamma, all expiries")
+        joinRow(mapP(s.mn, f, o), says("-GEX", "largest -GEX"), cNeg, na, na, line.style_solid, T_LIGHT, "Largest -GEX: the strike with the most negative gamma, all expiries")
+    // a ranked level with next to nothing: where another line stands at its price it joins that one, else a tick and its name at the foot
+    for [j, k] in kN
+        float sh = array.get(kS, j)
+        float p = array.get(kP, j)
+        if sh < top * THIN and not na(p)
+            if nearIdx(rowP, p) >= 0
+                joinRow(p, k, cZG, sh, str.startswith(k, "C") ? cPos : cNeg, line.style_solid, 20, withStat(s, k, k + ": " + str.tostring(sh, "0.0") + ofAll))
+            else
+                array.push(thinN, k)
+                array.push(thinP, p)
+                array.push(thinS, sh)
     true
 
 // the share in the line (one pixel per 6.5%, never under one), in the size of the price, and in the bar: a block for every 2%,
@@ -1368,7 +1381,6 @@ drawRows(int t0, string mark, string foot) =>
     array<int> up = array.new<int>()
     array<int> down = array.new<int>()
     float need = 0.0
-    int col = 0                                          // the column the percentages share
     for i in array.sort_indices(rowP)
         Row r = array.get(rows, i)
         string big = sizeOf(r.share)
@@ -1381,11 +1393,9 @@ drawRows(int t0, string mark, string foot) =>
         else
             array.push(mid, i)
             need += r.h
-        if not na(r.share)
-            col := math.max(col, math.ceil((gapOf(fmtPx(r.p), big) + str.length(r.name + mark)) * ptOf(nameSz(big)) / ptOf(lSz)) + 4)
     // the words on the screen keep clear of the corners, whose rows name the levels off it and take these parts of its height
-    float upTo = 0.08 + 0.025 * math.min(array.size(up), 10)
-    float downTo = 0.05 + 0.025 * math.min(array.size(down), 10)
+    float upTo = (showTab and tabPos == "Top right" ? 0.08 : 0.02) + 0.025 * math.min(array.size(up), 10)
+    float downTo = (showTab and tabPos == "Bottom right" ? 0.11 : 0.05) + 0.025 * math.min(array.size(down), 10)
     float lo = viewLo + downTo * all
     float hi = viewHi - upTo * all
     float wide = wideHi - wideLo
@@ -1395,25 +1405,33 @@ drawRows(int t0, string mark, string foot) =>
     spread(mid, lo, hi)
     spread(up, viewHi, viewHi + 99 * all)
     spread(down, viewLo - 99 * all, viewLo)
+    int col = 0                                          // the column the percentages share, past the longest name
+    for r in rows
+        r.name := r.name + mark
+        // a level off the screen has words at its line too, for a chart that shows more bars than set, but none under a corner's rows
+        r.words := r.out == 0 or (r.out > 0 ? r.p < wideHi + (0.12 - 1.22 * upTo) * wide : r.p > wideLo - (0.10 - 1.22 * downTo) * wide)
+        if r.words and not na(r.share)
+            string big = sizeOf(r.share)
+            col := math.max(col, math.ceil((gapOf(fmtPx(r.p), big) + str.length(r.name)) * ptOf(nameSz(big)) / ptOf(lSz)) + 4)
     int x = bar_index + math.max(lblX, 7)
+    // "Right of price": a line only from the last bar on, up to 11 bars. The thin leader takes it from its end to the words
+    bool stub = extent == "Right of price"
+    int  xEnd = bar_index + (stub ? math.min(math.max(lblX, 7) - 5, 11) : 2)
     for r in rows
         bool drawn = sane(r.p) and (r.out == 0 or math.abs(r.p - close) <= farDist)
-        // a level off the screen has words at its line too, for a chart that shows more bars than set, but none under a corner's rows
-        bool words = r.out == 0 or (r.out > 0 ? r.p < wideHi + (0.12 - 1.22 * upTo) * wide : r.p > wideLo - (0.10 - 1.22 * downTo) * wide)
         bool moved = math.abs(r.y - r.p) > 0.002 * all
         float y = moved ? r.y : r.p
         string px = fmtPx(r.p)
         string big = sizeOf(r.share)
-        r.name := r.name + mark
         r.tip := px + "  " + r.name + "\n" + r.tip + (drawn ? "" : "\nFar from price: named without a line") + foot
         if drawn
-            array.push(gLines, line.new(t0, r.p, time + 2 * barMs, r.p, xloc = xloc.bar_time, color = color.new(r.col, na(r.share) ? r.tr : r.share >= 10 ? 25 : 40),
-                 width = widthOf(r.share), style = r.dash ? line.style_dashed : line.style_solid))
-        if drawn and words and lblMode != "Off"
+            array.push(gLines, line.new(stub ? bar_index : t0, r.p, stub ? xEnd : time + 2 * barMs, r.p, xloc = stub ? xloc.bar_index : xloc.bar_time, color = color.new(r.col, na(r.share) ? r.tr : r.share >= 10 ? 25 : 40),
+                 width = widthOf(r.share), style = r.st))
+        if drawn and r.words and lblMode != "Off"
             // the leader, from the line's end to the words
             if moved
-                array.push(gLines, line.new(bar_index + 2, r.p, x - 4, y, color = color.new(r.col, 40), width = 1))
-            array.push(gLines, line.new(moved ? x - 4 : bar_index + 2, y, x - 1, y, color = color.new(r.col, 40), width = 1))
+                array.push(gLines, line.new(xEnd, r.p, x - 4, y, color = color.new(r.col, 40), width = 1))
+            array.push(gLines, line.new(moved ? x - 4 : xEnd, y, x - 1, y, color = color.new(r.col, 40), width = 1))
             word(x, y, px, r.col, big, r.tip)
             word(x, y, str.repeat(" ", gapOf(px, big)) + r.name, cInk, nameSz(big), r.tip)
             if not na(r.share)
@@ -1540,7 +1558,7 @@ if barstate.islast
             string mname = array.size(parts) >= 2 ? str.trim(array.get(parts, 1)) : "Manual"
             drawLevel(mpx, mname, " (MAN)", cSub, 1, line.style_solid, na, "", "•", false)
             if isWt and mname != ""
-                joinRow(mpx, mname, cInk, na, na, false, T_LIGHT, "Your own level")
+                joinRow(mpx, mname, cInk, na, na, line.style_solid, T_LIGHT, "Your own level")
     // the gamma flip the zones are measured from: the first expiry's when its levels are ranked, else all expiries'
     if okA or okB
         Snap sz = okA ? sA : sB
@@ -1624,14 +1642,15 @@ if barstate.islast
                                      color = lblBgCol, textcolor = wc, size = size.tiny))
     if isWt
         // today's lines start at 9:30 AM ET when this futures session has reached it, and at least 60 bars back; a backtest day's
-        // at its own 9:30
         int t930 = nyTime(str.format_time(time, "yyyyMMdd", TZ), 9, 30)
-        int t0 = t930 >= sessStartTime and t930 <= time ? math.min(t930, back60) : back60
+        // at its own 9:30. The "Lines" setting can choose another start
+        bool own = extent == "Set by the view"
+        int t0 = extent == "Right of price" ? time : extent == "From session open" ? sessStartTime : not own ? firstTime : t930 >= sessStartTime and t930 <= time ? math.min(t930, back60) : back60
         string mark = ""
         string foot = ""
         if okA or okB
             Snap sr = okA ? sA : sB
-            if sr.bt != "" and sr.wk == ""
+            if own and sr.bt != "" and sr.wk == ""
                 t0 := math.max(firstTime, math.min(time, nyTime(sr.bt, 9, 30)))
             // old levels say so beside every name, and a backtest its day: neither ever reads as now
             mark := staleOf(sr) and not na(sr.ts) ? " (old)" : sr.bt != "" ? " (" + btDay(sr) + ")" : ""

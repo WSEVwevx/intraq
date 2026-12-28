@@ -18,7 +18,8 @@
 5. In the indicator settings, paste the whole `GEX1;...` text into **Levels payload**.
 6. Give the words room: the default view writes right of the last bar, about 450 pixels wide. In the chart's settings
    (Canvas, Margins) set the right margin to about 75 bars, or drag the chart to the left.
-7. An indicator already on your chart keeps the view it had when you paste newer code: choose **By weight** under **View**.
+7. After pasting newer code over an older version: if the chart still shows the old look, open the settings, choose
+   **Defaults → Reset settings**, and paste the levels again.
 
 ## Mapping modes
 
@@ -40,8 +41,9 @@ need TradingView exchange add-ons. Without them, quotes are delayed.
 Everything is on the **Inputs** tab, in eight numbered groups. The first is all a new chart needs: the paste, the view, how
 many earlier sessions show their 9:30 levels. The others have one row per level type: an on/off switch and a
 colour swatch, plus line style and thickness for the four key levels (zero gamma, call wall, put wall, absolute
-gamma), used by the Minimal, Standard and Full views. The other level types use fixed styles: IV bands and the 0DTE zero
-gamma dashed, the rest solid. The dialog's separate Style tab has nothing to change.
+gamma). The style works in every view; By weight takes the thickness from the level's share. The other level types use fixed
+styles: IV bands dashed, the rest solid (the 0DTE flip is dashed; By weight gives it zero gamma's style). A setting that does
+nothing in the chosen view is greyed out. The dialog's separate Style tab has nothing to change.
 
 Fixed, no longer settings (2026-11-10): levels within 0.03% of each other merge; confluence dots count levels
 within 0.10%; the weakest ranked line is 85% opaque; an update is STALE after 90 minutes; a level more than 8%
@@ -53,7 +55,7 @@ first source).
 | 1 - Levels | Levels payload, price mapping, View (By weight / Minimal / Standard / Full); for By weight: earlier 9:30 levels (on/off, 0 to 5 sessions), extra levels (off), bars on your screen |
 | 2 - Key levels | Zero gamma, call wall, put wall, absolute gamma (on/off, colour, style, width each); ranked levels (on/off, ranked from, call and put levels, absolute-gamma levels); largest ±GEX strikes (on/off) |
 | 3 - More levels | 0DTE levels, volume walls, OI walls, max pain, IV range bands (on/off + colour each), max-pain expirations, IV bands (day / day + week / day + week + month), ±2σ |
-| 4 - Lines & labels | Where lines start (session open / full chart / right of price), labels (short / full / off), label size, label background (the plate behind each label), label offset, gamma-zone column, levels at the open, past sessions |
+| 4 - Lines & labels | Where lines start (set by the view / across the chart / session open / full chart / right of price), labels (short / full / off), label size, label background (the plate behind each label), label offset, gamma-zone column, levels at the open, past sessions |
 | 5 - GEX profile | On/off, width, gap, opacity |
 | 6 - Info panel | On/off, detail, position, text size |
 | 7 - Alerts | Approach (ticks), wall cross, zero-gamma cross, stale update, cooldown, touch of C1 / P1 / Ab1, gamma zone change, IV band touch |
@@ -73,7 +75,8 @@ first source).
   own. A wall where no ranked level stands is a thin solid line without a bar.
 * **Levels with next to nothing** (under a twentieth of the strongest one's share) are no line. Each is a small tick beside the
   last bar, and one line at the foot of the screen names them: `C6, C7, P1 to P7: under 3% each, not drawn`. Hover it for
-  their prices and shares. The foot also says when there is no zero gamma or flip near price.
+  their prices and shares. Where one stands on another level's line it is named there: `29,500 Put wall, P1 <1%`. The foot
+  also says when there is no zero gamma or flip near price.
 * **Levels off the screen** are named in the corners: `↑ 30,000 C4 8%` top right, `↓` bottom right. A script cannot see
   the screen, so it takes the price range of the last 150 bars. Set **Bars on your screen** to about what your chart shows: set
   too high, a level just off the screen is not named there; too low, one on the screen is named twice.
@@ -89,6 +92,10 @@ first source).
 * **Extra levels** (off) adds today's ±1σ IV range, absolute gamma and the first expiry's own walls as light lines without a
   bar. Volume walls, OI walls, max pain, the largest ±GEX strikes, the GEX profile and your own levels work here too, each
   with its own switch.
+* **Its settings**: every level's switch and colour, line style, where lines start (**Right of price** keeps the candles free),
+  label size, offset and rounding work as in the other views. **Labels: Short** writes `CW, C2` for `Call wall, C2`, which
+  needs less room; **Off** leaves only the lines. With the panel in another corner than the top right, the words near the top
+  stay at their lines.
 * Not in this view: tags, gamma zones, the pressure meter, Ab1 to Ab3, the closing levels of past sessions. The alerts are the
   same in every view.
 

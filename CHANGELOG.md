@@ -29,7 +29,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   and a bar with the percentage: you see which one holds something before you read a number. Levels with next to nothing are a tick and one line of words
   at the foot, one off the screen is named in the corner, zero gamma and the 0DTE flip are dashed. Faint dots across each of the last three sessions show
   where its C1, P1, walls and flip stood at 9:30 AM ET. Minimal, Standard and Full are as they were. Copy the script again to get it, choose By weight
-  under View, and take a new paste for the earlier sessions. (#PR)
+  under View, and take a new paste for the earlier sessions. Every setting that does nothing in the chosen view is now
+  greyed out; line style, where the lines start and short names work in By weight too. (#436)
 - Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
   pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest

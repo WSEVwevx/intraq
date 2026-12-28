@@ -76,7 +76,7 @@ class TestPineStatic(unittest.TestCase):
     def test_only_reviewed_builtins_and_arguments(self):
         # every built-in call and named argument here has been checked against the Pine v6 reference; a new one
         # (or a typo, or a v5 leftover like transp / when) must be checked there too before it joins the list
-        inp = {"display", "group", "inline", "tooltip"}
+        inp = {"active", "display", "group", "inline", "tooltip"}
         known = {
             "array.clear": set(), "array.from": set(), "array.get": set(), "array.includes": set(), "array.indexof": set(), "array.median": set(), "array.min": set(),
             "array.pop": set(), "array.push": set(), "array.set": set(), "array.shift": set(), "array.size": set(), "array.sort": set(), "array.sort_indices": set(), "box.delete": set(), "label.delete": set(), "line.delete": set(),
@@ -230,9 +230,10 @@ class TestPineStatic(unittest.TestCase):
     def test_line_styles_mean_one_thing(self):
         # dotted = where a level stood earlier; dashed = an estimate (the flips and the IV bands); everything else solid
         dashed = [l for l in CODE.splitlines() if "line.style_dashed" in l and "lnStyle(string" not in l and "s ==" not in l]
-        self.assertEqual(len(dashed), 2, dashed)
+        self.assertEqual(len(dashed), 3, dashed)
         self.assertIn("zero gamma", dashed[0])                                      # the first expiry's flip
-        self.assertIn("r.dash ? line.style_dashed : line.style_solid", dashed[1])    # By weight's crossings
+        self.assertTrue(all("IV range" in l for l in dashed[1:]), dashed)            # By weight's IV range; its other lines take the style set for them
+        self.assertIn("width = widthOf(r.share), style = r.st))", CODE)
         self.assertEqual(CODE.count("style = line.style_dotted"), 4)                # 9:30 open marks, past sessions, backtest days, earlier 9:30 levels
         for name in ("styMax", "styVol", "styOI", "styMP", "styRank", "sty0"):
             self.assertRegex(PINE, rf'{name} = "────"', f"{name} should be solid")
@@ -425,6 +426,35 @@ class TestByWeight(unittest.TestCase):
         for off in ("showProf", "showVol", "showOI", "showMP", "showMax", "extras"):
             self.assertRegex(PINE, rf"{off}\s*= input\.bool\(false")
 
+    def test_a_setting_that_does_nothing_is_greyed_out(self):
+        rows = re.findall(r"^(\w+)\s*= (input\..*(?:\n {5}.*)*)", PINE, re.M)
+        act = {n: m.group(1) for n, l in rows if (m := re.search(r"active = ([\w ]+)[,)]", re.sub(r'"(?:[^"\\]|\\.)*"', '""', l)))}
+        tags = "isStd or isFull"
+        self.assertEqual(act, {"wZGPick": "not isWt", "wCWPick": "not isWt", "wPWPick": "not isWt", "wAGPick": "not isWt",               # the share is the width
+                               "zoneShade": tags, "showOpen": tags, "prevDays": tags, "tabDetail": tags,
+                               "early": "isWt", "earlyN": "isWt and early", "extras": "isWt", "onScreen": "isWt",
+                               "mpCount": "showMP", "profWidth": "showProf", "profOffset": "showProf", "profOpac": "showProf"})
+        # where each of the four is used, the other views are out. What the alerts read in every view is never greyed out: Ab1, the IV bands
+        for use in ("if zoneShade and not isMin", "if showOpen and not isMin and not isWt", "pastN = isFull ? prevDays : isMin or isWt ? 0 : ", 'var rowKeys = isMin or tabDetail == "Minimal"'):
+            self.assertIn(use, CODE)
+        self.assertIn("    if isWt\n", CODE)
+        self.assertIn("    else if tagMode\n        renderTags()", CODE)                              # the zones are drawn with the tags, never in By weight
+
+    def test_the_lines_setting_works_here_too(self):
+        self.assertIn('extent   = input.string("Set by the view", "Lines", options = ["Set by the view", "Across the chart, end at price", "From session open", "Full chart", "Right of price"]', PINE)
+        self.assertIn('int t0 = extent == "Right of price" ? time : extent == "From session open" ? sessStartTime : not own ? firstTime : t930 ', CODE)
+        self.assertIn("line.new(stub ? bar_index : t0, r.p, stub ? xEnd : time + 2 * barMs, r.p, xloc = stub ? xloc.bar_index : xloc.bar_time", self.DRAW)
+        # the other views draw their default as they did before it had this name
+        self.assertIn('toPrice = extent == "Set by the view" or extent == "Across the chart, end at price"', CODE)
+
+    def test_short_names(self):
+        names = re.findall(r'says\((?:x0 \+ )?"([^"]+)", (?:\(d0 \? "0DTE" : "first-expiry"\) \+ )?"([^"]+)"\)', self.FILL)
+        self.assertEqual(len(names), 16, names)
+        self.assertEqual(dict((b.strip(), a.strip()) for a, b in names)["zero gamma"], "ZG")
+        self.assertTrue(all(len(a) < len(b) for a, b in names), names)
+        self.assertEqual(pine_fn("says", lblMode="Short")("CW", "call wall"), "CW")
+        self.assertEqual(pine_fn("says", lblMode="Tags + hover info")("CW", "call wall"), "call wall")
+
     def test_the_share_is_in_the_line(self):
         width = pine_fn("widthOf")
         for share, px in ((100, 15), (50, 8), (40, 6), (30, 5), (25, 4), (20, 3), (16, 2), (12, 2), (10, 2), (9.7, 1), (7, 1), (4, 1), (1, 1), (0, 1), (None, 1)):
@@ -455,7 +485,10 @@ class TestByWeight(unittest.TestCase):
     def test_a_level_with_next_to_nothing_is_named_not_drawn(self):
         self.assertIn("THIN = 0.05", CODE)                                                         # the website's rule
         self.assertIn("if sh >= top * THIN\n                joinRow(", self.FILL)                   # a line only from there on
-        self.assertIn("if array.get(kS, j) < top * THIN and not na(array.get(kP, j))\n            array.push(thinN, k)", self.FILL)     # every other one in the list
+        # every other one joins the line that stands at its price, so a wall says how little it holds, or else goes in the list
+        self.assertIn("if sh < top * THIN and not na(p)\n            if nearIdx(rowP, p) >= 0\n                joinRow(p, k, cZG, sh, ", self.FILL)
+        self.assertIn("else\n                array.push(thinN, k)", self.FILL)
+        self.assertGreater(self.FILL.index("if sh < top * THIN and not na(p)"), self.FILL.index('"largest -GEX"'))                       # so after all the others
         self.assertIn('(n == 1 ? "%, not drawn" : "% each, not drawn")', self.PART)
         self.assertIn("foot := thinTxt()", self.CORNERS)
         self.assertIn("said(tFoot, 0, b, foot", self.CORNERS)
@@ -463,11 +496,12 @@ class TestByWeight(unittest.TestCase):
 
     def test_crossings_are_dashed_without_a_bar(self):
         calls = [l for l in self.FILL.splitlines() if "joinRow(mapP(" in l]
-        for name, dash in (("zero gamma", "true"), ("0DTE flip", "true"), ("call wall", "false"), ("put wall", "false")):
+        for name, style, glyph in (("zero gamma", "styZG", "╌╌╌╌"), ("0DTE flip", "styZG", "╌╌╌╌"), ("call wall", "styCW", "────"), ("put wall", "styPW", "────"), ("absolute gamma", "styAG", "────")):
             l = next(x for x in calls if f'"{name}"' in x)
-            self.assertRegex(l, rf"c(?:ZG|Pos|Neg), na, na, {dash}, ", name)                       # no share: no bar, no percentage
-        self.assertIn("joinRow(array.get(kP, j), k, c, sh, c, false, 20", self.FILL)
-        self.assertEqual(self.DRAW.count("if not na(r.share)"), 2)
+            self.assertRegex(l, rf"c(?:ZG|Pos|Neg|AG), na, na, lnStyle\({style}\), ", name)          # no share: no bar, no percentage; and the style set for it
+            self.assertIn(f'{style} = input.string("{glyph}"', PINE)
+        self.assertIn("joinRow(array.get(kP, j), k, c, sh, c, line.style_solid, 20", self.FILL)
+        self.assertEqual(self.DRAW.count("if not na(r.share)"), 1)                                 # the percentage and the bar
 
     def test_no_level_is_hidden_silently(self):
         # on the screen: its line and its words. Off it: named in a corner, drawn or not. A crossing that does not exist: said
@@ -477,8 +511,8 @@ class TestByWeight(unittest.TestCase):
         # only a level the corner names goes without words at its line: where a chart that shows twice the bars has the corner's rows
         above, below = (re.search(rf"^view{s} = seen{s} [+-] (0\.\d+) \* seenR", CODE, re.M).group(1) for s in ("Hi", "Lo"))
         tall = f"{1 + float(above) + float(below):.2f}"
-        self.assertIn(f"bool words = r.out == 0 or (r.out > 0 ? r.p < wideHi + ({above} - {tall} * upTo) * wide : r.p > wideLo - ({below} - {tall} * downTo) * wide)", self.DRAW)
-        self.assertIn('if drawn and words and lblMode != "Off"', self.DRAW)
+        self.assertIn(f"r.words := r.out == 0 or (r.out > 0 ? r.p < wideHi + ({above} - {tall} * upTo) * wide : r.p > wideLo - ({below} - {tall} * downTo) * wide)", self.DRAW)
+        self.assertIn('if drawn and r.words and lblMode != "Off"', self.DRAW)
         self.assertIn("table t = r.out > 0 ? tTop : tFoot", self.CORNERS)
         self.assertIn('"no " + none + " near price"', self.CORNERS)
         self.assertIn("named without a line", self.DRAW)
