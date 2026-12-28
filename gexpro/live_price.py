@@ -11,7 +11,9 @@ Free futures prices are about 10 minutes old, the ETF on the same index trades l
 
   candles   the same estimate for every minute the free bars do not reach yet, for the Cockpit's chart.
   ETF       QQQ for NQ, SPY for ES: the middle of the bid and ask each of its trades met, from the one Tradier stream
-            this PC already holds (gexpro/trade_stream.py). A trade reported late at an old price does not move it.
+            this PC already holds (gexpro/trade_stream.py). A trade reported late at an old price does not move it. Outside the
+            session, where they trade every 4 to 7 seconds only, also the middle of the bid and ask as it stands, once a second
+            while a page asks for the price (TradeStream.look; the owner, 27 Dec 2026: "by the second").
   measured  18, 21, 22 and 23 Dec 2026, before it was built, against the futures' own 1-minute bars; the size of the
             miss at 20, 40, 60 and 80 s after a calculation, median / 95%: NQ 2.9 / 10.6 points (2,554 moments; the
             calculation's price left standing 4.1 / 17.7), ES 0.5 / 2.0 (2,485; 0.7 / 3.3). Yahoo's candle missed NQ by
@@ -179,10 +181,10 @@ class LivePrice:
     name = "live_price"
 
     def __init__(self, base: Path, workers: Callable[[], dict], recent: Callable[[str], list],
-                 clock: Callable[[], float] = time.time, futures: Callable = basis.futures_points):
+                 clock: Callable[[], float] = time.time, futures: Callable = basis.futures_points, asked: Callable = lambda: None):
         """workers: the levels' workers by key; recent(symbol): the ETF's trades (TradeStream.recent_mids); futures(index,
-        now): the futures' delayed prices."""
-        self.futures = futures
+        now): the futures' delayed prices; asked(): called when a page asks for the price (TradeStream.asked)."""
+        self.futures, self.asked = futures, asked
         self.scales: dict = {}                    # market: scale() of its newest futures minutes, read once a minute
         self.points: dict = {m: {} for m in ETF}  # market: {minute: (epoch s, price)} those were taken from
         self.said: dict = {m: [] for m in ETF}    # market: [(epoch s, its scale from then on)], to be judged
@@ -305,8 +307,12 @@ class LivePrice:
         return None, {}
 
     # ------------------------------------------------------------------------------------------- app component
+    def page(self, q: Optional[dict] = None) -> tuple[int, dict]:
+        self.asked()
+        return 200, self.payload(q)
+
     def routes(self) -> dict:
-        return {"/api/live-price": lambda q: (200, self.payload(q))}
+        return {"/api/live-price": self.page}
 
     def start(self) -> None:
         if tradier.why_not_here() or not tradier.enabled():

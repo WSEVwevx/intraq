@@ -137,7 +137,7 @@ def default_components(gex_configs) -> list:
     if tradier_series_on():
         far.append(TradeStream(tradier_root(gex.configs)))
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
-        far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids))
+        far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark

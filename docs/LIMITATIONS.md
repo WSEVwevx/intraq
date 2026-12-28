@@ -59,7 +59,7 @@ level as a *modeled concentration of option gamma*.
     its quarterly dividend, their strikes are converted with the evening's price until 9:30 AM ET and sit that dividend (about 0.3%
     for SPY, 0.15% for QQQ) off; next on 19 and 22 March 2027.
 12. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC, while the futures
-    and QQQ or SPY trade, the price and the newest candles are an estimate from live QQQ and SPY trades, and say so (METHODOLOGY section 11):
+    and QQQ or SPY trade, the price and the newest candles are an estimate from live QQQ and SPY prices, and say so (METHODOLOGY section 11):
     a few NQ points off, their highs and lows not the futures' own prints.
 13. **Set rates.** Interest of 4% and dividend yields of 0.7% (NDX), 0.6% (QQQ) and 1.3% (SPX, SPY) are fixed numbers. The OCC
     estimate prices everything with them. Quoted options need them only where the quotes give no forward, to discount an ETF's

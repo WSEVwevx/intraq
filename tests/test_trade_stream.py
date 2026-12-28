@@ -338,6 +338,128 @@ class Stream(Base):
         self.assertEqual([s.turn(n)[1] for n in (1, 2, 3, 9)], [5.0, 15.0, 60.0, 60.0])
 
 
+class Asker:
+    """Tradier's /markets/quotes: `rows` as symbol: (bid, ask, seconds since it moved)."""
+    def __init__(self, clock):
+        self.clock, self.asked, self.fail, self.ratelimit = clock, [], None, None
+        self.rows = {"QQQ": (675.0, 675.1, .3), "SPY": (737.0, 737.04, .3)}
+
+    def _get(self, path, **kw):
+        self.asked.append((path, kw["symbols"]))
+        if self.fail:
+            raise self.fail
+        ms = lambda old: int(self.clock.t - old) * 1000                                  # whole seconds, as all 1,412 seen that night
+        return {"quotes": {"quote": [{"symbol": s, "bid": b, "ask": a, "bid_date": ms(old + .1), "ask_date": ms(old), "last": 1.0} for s, (b, a, old) in self.rows.items()]}}
+
+
+class Look(Base):
+    """27 Dec 2026, the owner: "live candlestick data by the second". At 11:45 PM ET QQQ traded every 4 seconds and SPY every 7,
+    while QQQ's bid and ask moved in every second and SPY's in two of three."""
+    def night(self, when="23:45:00"):
+        self.clock.t = at(when).timestamp()
+        s = self.make([])
+        s.asker, s.limiter = Asker(self.clock), mock.Mock(free=lambda: self.free)
+        self.free = 35
+        for sym, bid, ask in (("QQQ", "674.9", "675.0"), ("SPY", "737.0", "737.02")):
+            self.trade(s, sym, bid, ask, 5)
+        return s
+
+    def trade(self, s, sym, bid, ask, old, took=.1):
+        """One of `old` seconds ago that took `took` seconds to come."""
+        s.handle(trade(sym, bid=bid, ask=ask, last=ask, date=str(int((self.clock.t - old) * 1000))), DAY,
+                 datetime.fromtimestamp(self.clock.t - old + took, timezone.utc))
+
+    def test_their_bid_and_ask_move_the_price_between_trades(self):
+        s, mids = self.night(), lambda: [round(x[1], 3) for x in s.recent_mids("QQQ")]
+        t = self.clock.t
+        self.assertTrue(s.look(s._now()))
+        self.assertEqual(s.asker.asked, [("/markets/quotes", "SPY,QQQ")])
+        self.assertEqual(mids(), [674.95, 675.05])
+        self.assertEqual(s.recent_mids("QQQ")[1][::2], (t, t - 1))                         # seen now, as of its own time
+        self.clock.t += 1
+        self.trade(s, "QQQ", "675.2", "675.3", .5)                                         # a trade, and a quote of the same second
+        s.asker.rows["QQQ"] = (675.1, 675.2, .3)
+        s.look(s._now())
+        self.assertEqual(mids(), [674.95, 675.05, 675.15])                               # the quote stands now: in that second it takes the trade's place
+        self.clock.t += 2
+        s.look(s._now())
+        self.trade(s, "QQQ", "1", "1.0001", 1.5, took=1.5)
+        self.assertEqual(mids(), [674.95, 675.05, 675.15, 675.15])                       # a trade from before a look comes after it: no step back
+        self.assertIn("their bid and ask too, once a second while a page shows that price: 3 times", s.row(s._now())["detail"])
+
+    def test_after_a_start_or_a_sleep_the_minutes_before_it_come_first(self):
+        # past() fills from the newest price on: a look before it would hide the hole, and the live price its scale for 13 minutes
+        s = self.night()
+        bars = lambda path, **kw: {"series": {"data": [{"timestamp": int(self.clock.t) - 60 * k, "open": 675.0, "close": 675.1} for k in range(9, 1, -1)]}}
+        for hole in ("a start", "a sleep"):
+            if hole == "a start":
+                s.recent["QQQ"].clear(), s.recent["SPY"].clear(), s.newest.clear()
+            else:
+                self.clock.t += 600
+            had, asked = len(s.recent_mids("QQQ")), len(s.asker.asked)
+            self.assertFalse(s.look(s._now()), hole)
+            self.assertEqual((len(s.recent_mids("QQQ")), len(s.asker.asked)), (had, asked), hole)
+            s.provider = mock.Mock(_get=bars)
+            s.past(s._now())
+            self.assertEqual(len(s.recent_mids("QQQ")), had + 16, hole)
+            self.assertTrue(s.look(s._now()), hole)
+            own = [x[2] for x in s.recent_mids("QQQ")]
+            self.assertEqual((len(own), own), (had + 17, sorted(own)), hole)
+        self.clock.t += 130                                                              # nobody traded SPY for two minutes, QQQ did
+        self.trade(s, "QQQ", "675.0", "675.1", 1)
+        n = {x: len(s.recent_mids(x)) for x in ("QQQ", "SPY")}
+        self.clock.t += 1
+        self.assertTrue(s.look(s._now()))
+        self.assertEqual({x: len(s.recent_mids(x)) - n[x] for x in n}, {"QQQ": 1, "SPY": 0})
+
+    def test_what_is_no_market_of_now_is_left_out(self):
+        s = self.night()
+        for bad in ((675.0, 675.1, 16), (675.0, 676.0, .3), (676.0, 675.0, .3), (None, 675.0, .3)):         # old (Friday's, on a Sunday evening), too wide, crossed, one side
+            s.asker.rows["QQQ"] = bad
+            self.assertTrue(s.look(s._now()))
+        self.assertEqual((len(s.recent_mids("QQQ")), len(s.recent_mids("SPY"))), (1, 2))       # QQQ: the trade before them alone
+
+    def test_never_in_the_session_nor_with_a_call_the_levels_could_need(self):
+        for when in ("09:30:00", "12:00:00", "17:30:00"):                                    # they trade every second; the futures' daily halt
+            s = self.night(when)
+            self.assertFalse(s.look(s._now()), when)
+        s = self.night("08:00:00")
+        for sym in ("QQQ", "SPY"):
+            self.trade(s, sym, "700", "700.1", .2)
+        self.assertFalse(s.look(s._now()))                                         # both traded this very second
+        s, now = self.night(), self.clock.t
+        self.free = 20
+        self.assertFalse(s.look(s._now()))                                         # a pass of the levels is under way
+        self.free = 21
+        for left, until, asks in (("39", now + 5, False), ("0", now + 5, False), ("40", now + 5, True), ("0", now - 1, True), (None, None, True)):
+            s.asker.ratelimit = {"x-ratelimit-available": left, "x-ratelimit-expiry": until and str(int(until * 1000))}
+            self.assertEqual(s.look(s._now()), asks, (left, until))
+            self.clock.t += 1
+
+    def test_each_look_is_saved_apart_from_the_trades(self):
+        s = self.night()
+        s.look(s._now())
+        with mock.patch.object(s.raw, "save", return_value=None):
+            s.flush(DAY, s._now())
+        self.assertTrue(s.unsaved)
+        s.flush(DAY, s._now())
+        self.assertFalse(s.unsaved)
+        saved = {m: [json.loads(x) for f in sorted((self.base / ts.FOLDER / m).rglob("*.gz")) for h, b in [tradier_raw.read(f)]
+                     if h["path"] == ts.PATH + "/quotes" for x in b.decode().splitlines()] for m in ("NDX", "SPX")}
+        self.assertEqual([[x["event"]["symbol"] for x in saved[m]] for m in ("NDX", "SPX")], [["QQQ"], ["SPY"]])
+        self.assertEqual((saved["NDX"][0]["event"]["bid"], saved["NDX"][0]["received"]), (675.0, int(self.clock.t * 1000)))
+        self.assertEqual(self.lines("NDX"), [])
+
+    def test_one_that_fails_rests_a_minute_and_says_so(self):
+        s = self.night()
+        s.asker.fail = OSError("no answer")
+        self.assertEqual(s.look_turn(), 60)
+        self.assertIn("the last one failed (OSError: no answer)", s.row(s._now())["detail"])
+        s.asker.fail = None
+        self.assertEqual(s.look_turn(), .9)
+        self.assertNotIn("failed", s.row(s._now())["detail"])
+
+
 class Health(Base):
     def row(self, s, now):
         return s.row(now)

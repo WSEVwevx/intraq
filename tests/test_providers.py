@@ -18,6 +18,19 @@ class TestLimiter(unittest.TestCase):
         rl.wait()
         self.assertEqual(slept, [0.5, 1.0])
 
+    def test_rate_limiter_says_what_is_free(self):
+        t = [100.0]
+        rl = RateLimiter(60, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d), burst=3)
+        said = [rl.free()]
+        for _ in range(4):
+            rl.wait()
+            said.append(rl.free())
+        self.assertEqual(said, [3.0, 2.0, 1.0, 0.0, 0.0])        # the fourth waited for its turn
+        t[0] += 1.5
+        self.assertEqual(rl.free(), 1.5)
+        t[0] += 60
+        self.assertEqual(rl.free(), 3.0)
+
     def test_rate_limiter_burst_keeps_the_average_rate(self):
         t = [0.0]
         slept = []

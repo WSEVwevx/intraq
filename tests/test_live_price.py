@@ -119,6 +119,15 @@ class Component(unittest.TestCase):
         self.assertEqual((got["ES"]["price"], got["ES"]["why"]), (None, "no calculation from live option quotes"))
         self.assertEqual(set(got), {"NQ", "ES"})
 
+    def test_a_page_that_asks_has_the_bid_and_ask_read_the_record_does_not(self):
+        n = []
+        self.c.asked = lambda: n.append(1)
+        self.c.payload()
+        self.c.row(self.now)
+        self.assertEqual(n, [])
+        self.assertEqual(self.c.routes()["/api/live-price"]({"since": ["0"]})[0], 200)
+        self.assertEqual(n, [1])
+
     def test_stopped_bars_make_a_scale_from_a_few_last_trades(self):
         # 24 Dec 2026: Yahoo's futures bars ended at 11:58 PM ET, only its last trade went on, one in each answer
         t = T0.timestamp()
