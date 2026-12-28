@@ -417,6 +417,23 @@ class CandleSizes(unittest.TestCase):
                 self.assertTrue(b.js("ckChSub.textContent").startswith(f"{size}m candles"), size)
         self.assertEqual(b.errors, [])
 
+    def test_a_level_at_the_price_keeps_its_name_readable_on_the_heatmap(self):
+        """28 Dec 2026: with price at P1 the price's dotted line ran through the words "P1 · Ab1". The names stand over it now, each on a plate of the chart's colour."""
+        b = open_page(MAIN)
+        got = b.js("""(() => {
+          const p = new HeatPrimitive({data: () => null}), cv = document.createElement("canvas"), cx = cv.getContext("2d"); cv.width = 200; cv.height = 60;
+          cx.fillStyle = "#f0f"; cx.fillRect(0, 29, 200, 2);                                   // the price's line, through the middle of the name
+          p.says = [{label: "P1 \u00b7 Ab1", col: "#c44716", weak: false, font: "600 14px monospace", fs: 14, x: 40, y: 35}];
+          p.names({useBitmapCoordinateSpace: f => f({context: cx})});
+          cx.font = "600 14px monospace"; const w = cx.measureText("P1 \u00b7 Ab1").width, px = cx.getImageData(0, 29, 200, 2).data, line = [];
+          for(let x = 0; x < 200; x++) if(px[4 * x] === 255 && px[4 * x + 1] === 0 && px[4 * x + 2] === 255) line.push(x);
+          return {order: p.paneViews().map(v => v.zOrder()), w, line};
+        })()""")
+        self.assertEqual(got["order"], ["bottom", "top"])
+        self.assertEqual([x for x in got["line"] if 38 <= x <= 40 + got["w"] + 2], [])                       # no piece of the line within the name
+        self.assertTrue(got["line"][0] == 0 and got["line"][-1] == 199)                                       # and the line itself goes on beside it
+        self.assertEqual(b.errors, [])
+
     def test_every_level_the_indicator_draws_is_on_the_chart_and_in_the_ladder(self):
         """28 Dec 2026, the owner with TradingView beside the Cockpit: levels were missing. What the indicator draws is counted from the paste's own words."""
         for server in (MAIN, at_11()):
