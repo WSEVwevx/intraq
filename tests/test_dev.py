@@ -524,7 +524,11 @@ class Served(Folder):
         for path in ("/api/other", "/api/other", "/api/dev/notes", "/api/none"):
             self.ask(path)
         self.dev.started("gex", 100.5, 0.25)
-        run = json.loads(self.ask("/api/dev/run")[2])
+        for _ in range(250):                                # an answer is noted once it is sent: whoever asked can be back a moment earlier (28 Dec 2026)
+            run = json.loads(self.ask("/api/dev/run")[2])
+            if sum(r["n"] for r in run["answers"]) > 1:
+                break
+            time.sleep(.02)
         self.assertEqual([(r["path"], r["n"]) for r in run["answers"]], [("/api/other", 2)])
         self.assertEqual([(s["name"], s["took_ms"]) for s in run["start"]], [("gex", 250)])
         self.assertEqual((run["made"]["/api/other"].endswith("test_dev.py"), run["made"]["/api/dev/run"]), (True, "gexpro/dev.py"))
