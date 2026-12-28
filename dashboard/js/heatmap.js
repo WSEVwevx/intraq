@@ -72,12 +72,12 @@ function hmLevelRuns(C, k, factor, offset){
 }
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 // live: say when the newest snapshot or bar is older than its limit (gexsys/freshness.py); not in a replay
-function hmAsOf(h, tf, live = true, est = ""){
+function hmAsOf(h, tf, live = true, est = "", name = tf){      // name: the size of the candles made from these
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const at = c && Math.max(c[0], h.last ? h.last[0] : 0);  // in a longer bar the last trade says how far they reach
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(at * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
+  return `${name} candles, delayed${c ? `, last ${tmET(at * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
@@ -236,6 +236,25 @@ function hmVwap(candles, starts){
     else if(vol <= 0 && !(st.has(i) && i > 0)) out.push({time: c[0]});
   });
   return out;
+}
+// 1-minute data as candles of `min` minutes, on the clock's own marks (owner, 28 Dec 2026: 2, 3, 5 and 15 in the Cockpit). Put together on the page,
+// every size is made of the same minutes and a change waits for nothing. last: how far the minutes reach, so that the live ones go on in the candle
+// still open; _of: the data they are, whose VWAP is drawn
+function hmGroup(h, min){
+  const step = min * 60, candles = [], end = h.candles[h.candles.length - 1];
+  for(const c of h.candles){
+    const t = Math.floor(c[0] / step) * step, b = candles[candles.length - 1];
+    if(b && b[0] === t){ b[2] = Math.max(b[2], c[2]); b[3] = Math.min(b[3], c[3]); b[4] = c[4]; b[5] += c[5] || 0; } else candles.push([t, c[1], c[2], c[3], c[4], c[5] || 0]);
+  }
+  const got = Object.fromEntries(Object.entries(h).filter(([k]) => k[0] !== "_"));      // what the server sent: the page's own notes on the minutes do not fit these
+  return {...got, tf: min + "m", candles, last: end ? [hmReach(h) - 1, end[4]] : null, _key: h._key, _of: h, _times: candles.map(c => c[0])};
+}
+// a chart's VWAP. Of grouped candles it is the minutes' own, as it stood at the end of each: one line, whatever the size
+function hmVwapOf(h){
+  if(!h._of) return hmVwap(h.candles, h._starts || [0]);
+  const step = parseInt(h.tf, 10) * 60, at = new Map();
+  for(const p of hmVwap(h._of.candles, h._of._starts || [0])){ const t = Math.floor(p.time / step) * step; at.set(t, {...p, time: t}); }
+  return [...at.values()];
 }
 // the heat as one image over the whole chart: a pixel per candle across and 16 per band down. Each candle shows the latest snapshot
 // at or before it
@@ -484,6 +503,14 @@ function heatChart(el, tip, msg, cfg){
     for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hm._end = c[0]; hm._est ??= c[0]; hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
     if(hm._end !== from) hmPrim.requestUpdate && hmPrim.requestUpdate();
   }
+  // the time left until the last candle closes, in front of its price on the axis (owner, 28 Dec 2026): beside a live price only, and while that
+  // candle is the one running now
+  let hmLeft = "";
+  function clock(){
+    const hm = cfg.data(), min = hm && parseInt(hm.tf, 10) || 1, past = cfg.until && cfg.until() != null;
+    const t = !past && hm && hm._key === hmDrawn && hm._end + min * 120 > Date.now() / 1000 ? ckLeft(min) : "";
+    if(hmCandles && t !== hmLeft) hmCandles.applyOptions({title: hmLeft = t});
+  }
   function draw(){
   const LC = window.LightweightCharts, hm = cfg.data();
     el.classList.remove("hm-wait");
@@ -530,8 +557,8 @@ function heatChart(el, tip, msg, cfg){
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     hmCandles.setData([...real.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
     hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
-    hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm)});
-    hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
+    hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm._of || hm)});
+    hmVw.setData(hmVwapOf(hm));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
     const C = hm._cols;
@@ -552,7 +579,8 @@ function heatChart(el, tip, msg, cfg){
       const n = times.length, st = hm._days || [0];
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
       const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
-      const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
+      // and never fewer than 36 candles: at 9 PM ET a session holds a dozen of 15 minutes, as wide as blocks
+      const from = Math.max(0, Math.min(n - 36, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2));
       hmSpanAt = {from, n}; hmAgain = 0; frame();
     }
     if(hm._key === (cfg.key ? cfg.key() : market + hmTf)) hmMarket = hm._key;
@@ -563,7 +591,7 @@ function heatChart(el, tip, msg, cfg){
   function hmHover(p){
     const hm = cfg.data(), until = cfg.until && cfg.until();
     // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
-    if(!p || !p.time || !p.point || !hm || (until != null && p.time + 60 > until)){ tip.classList.remove("on"); return; }
+    if(!p || !p.time || !p.point || !hm || (until != null && p.time + (parseInt(hm.tf, 10) || 1) * 60 > until)){ tip.classList.remove("on"); return; }
     const price = hmCandles.coordinateToPrice(p.point.y);
     let col = null; for(const c of hm.columns){ if(hmSnap(hm._bars, c.t) <= p.time) col = c; else break; }
     if(price == null || !col){ tip.classList.remove("on"); return; }
@@ -587,7 +615,7 @@ function heatChart(el, tip, msg, cfg){
       + (cfg.lens ? cfg.lens(price, col) : "");
     hmTipAt(p.point);
   }
-  return {draw, grow, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
+  return {draw, grow, clock, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
     hold: () => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.innerHTML = `<span class="skeleton sk-line">Loading the chart</span>`; msg.hidden = false; } },
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },

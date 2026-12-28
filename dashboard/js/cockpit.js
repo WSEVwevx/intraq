@@ -97,6 +97,7 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
 // without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Asked every second;
 // no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
+let liveOff = null;                                          // how far this PC's clock runs ahead of the feed's, ms: the smallest age a live price came in with
 const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
 // how far the free prices reach (epoch s): the last bar's end or, while it is open, the end of the minute their last trade was in (h.last); 0 without a bar
 function hmReach(h){
@@ -110,10 +111,23 @@ async function loadLivePx(){
   const now = Date.now();
   if(STATIC || !data || now < livePxNext || now - livePxBusy < 10000) return;      // one question at a time
   livePxBusy = now;
-  try { livePx = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; livePxT = Date.now(); if(!Object.values(livePx).some(x => x.price != null)) livePxNext = livePxT + 10000; }
+  try { livePx = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; livePxT = Date.now(); if(!Object.values(livePx).some(x => x.price != null)) livePxNext = livePxT + 10000; liveClock(); }
   catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
   livePxBusy = 0;
   if(calcNew()) load();
+}
+// a candle ends by the feed's clock, and this PC's can be up to 3 s ahead of it. The lead falls at once and rises by 20 ms an answer, so that a
+// quiet second, whose price is only old, moves nothing
+function liveClock(){
+  const ages = Object.values(livePx).filter(x => x.way === "feed" && x.price != null).map(x => livePxT - x.t * 1000);
+  if(ages.length) liveOff = Math.min(...ages, liveOff == null ? 3000 : liveOff + 20);
+}
+// the time left until a candle of `min` minutes closes, "0:42"; "" without a live price, and once the futures have shut: their last price stays
+// live for two minutes, but no candle follows
+function ckLeft(min){
+  const now = Date.now() - liveOff; if(!ckLive(market) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
+  const s = min * 60, left = Math.ceil(s - now / 1000 % s);
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 // a calculation newer than the levels on screen: they are read at once, not at the next look every 20 s. Once for each
 function calcNew(){
@@ -146,8 +160,35 @@ const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h)
 const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
+// the price chart's candle size and Director's (owner, 28 Dec 2026), each this browser's own choice. The page's touches, timeline and prices stay on the minutes
+const CK_TF = ["1m", "2m", "3m", "5m", "15m"], DR_TF = ["1m", "5m"];
+const tfKept = (key, all) => { const t = store.get(key); return all.includes(t) ? t : all[0]; };
+const tfMark = (id, t) => [...$(id).children].forEach(b => b.setAttribute("aria-selected", String(b.dataset.k === t)));
+let ckTf, drTf, ckBars = null;
+const ckStep = () => parseInt(ckTf, 10) * 60;
+// what the chart draws: the 1-minute data itself, or its candles of the chosen size, made once for each answer
+function ckShown(){
+  if(!ckHm || ckTf === "1m") return ckHm;
+  return ckBars && ckBars._of === ckHm && ckBars.tf === ckTf ? ckBars : ckBars = hmGroup(ckHm, parseInt(ckTf, 10));
+}
+// of the view that shows; a size Director does not have opens the price chart
+function ckSetTf(t){
+  const film = ckOn() && DR_TF.includes(t);
+  if(film) store.set("gex.drtf", drTf = t); else store.set("gex.cktf", ckTf = t);
+  tfMark("ckTfs", ckTf); tfMark("drTfs", drTf); CKC.reset();
+  if(page !== "cockpit" || ckOn() !== film) ckSetView(film ? "director" : "chart"); else if(data) renderCockpit();
+}
+for(const id of ["ckTfs", "drTfs"]) $(id).onclick = e => { const b = e.target.closest("button"); if(b) ckSetTf(b.dataset.k); };
+// as stored: at the start, and in a window of its own (Director popped out, a Sandbox tile) when the page's choice changes
+function ckTfRead(){
+  ckTf = tfKept("gex.cktf", CK_TF); drTf = tfKept("gex.drtf", DR_TF);
+  tfMark("ckTfs", ckTf); tfMark("drTfs", drTf);
+}
+ckTfRead();
+// the countdowns, on the page that shows
+const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && (ckOn() ? drCount() : CKC.clock());
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
-const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
+const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
 let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
@@ -358,7 +399,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
 }
 let ckRpRaf = 0;
 function ckWire(){
-  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(Math.min(Date.now() - 1, t * 1000 + 120e3)); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ckOn()) drTo(Math.min(Date.now() - 1, t * 1000 + 120e3)); else if(ch) CKC.mine(), ch.timeScale().setVisibleRange({from: t - 60 * ckStep(), to: t + 60 * ckStep()}); });
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
@@ -522,16 +563,23 @@ class ReplayCurtain {
   updateAllViews(){}
   paneViews(){ return [this._view]; }
   draw(target){
-    const hm = ckHm;
+    const hm = ckShown();
     if(this.t == null || !this.chart || !hm || !hm._times || !hm._times.length) return;
-    const ts = this.chart.timeScale(), xb = ts.logicalToCoordinate(ckBarAt(this.t));   // whole bars only: half-bar positions read 0
-    const x = xb == null ? null : xb - (ts.options().barSpacing || 6) / 2;
+    const ts = this.chart.timeScale(), i = ckBarAt(this.t), bar = ts.options().barSpacing || 6, xb = ts.logicalToCoordinate(i);   // whole bars only: half-bar positions read 0
+    const x = xb == null ? null : xb - bar / 2, open = ckForming(this.t);
     if(x == null) return;
     target.useBitmapCoordinateSpace(sc => {
       const ctx = sc.context, hr = sc.horizontalPixelRatio, W = sc.bitmapSize.width, H = sc.bitmapSize.height, X = Math.max(0, Math.round(x * hr));
       if(X >= W) return;
       ctx.fillStyle = chBg(); ctx.globalAlpha = 1; ctx.fillRect(X, 0, W - X, H);      // opaque: no candle after it shows
-      ctx.globalAlpha = 1; ctx.fillStyle = lcVar("--zg"); ctx.fillRect(X, 0, Math.max(1, Math.round(hr)), H);
+      const now = open && hm._times[i] === open[0];                                    // but the one still open then, as it stood
+      if(now){
+        const vr = sc.verticalPixelRatio, y = p => Math.round(this.series.priceToCoordinate(p) * vr), w = Math.max(1, Math.round(bar * .8 * hr)), mid = Math.round(xb * hr), line = Math.max(1, Math.floor(hr));
+        ctx.fillStyle = open[4] >= open[1] ? chUp() : chDn();
+        ctx.fillRect(mid - Math.floor(line / 2), y(open[2]), line, Math.max(1, y(open[3]) - y(open[2])));
+        ctx.fillRect(mid - Math.floor(w / 2), Math.min(y(open[1]), y(open[4])), w, Math.max(1, Math.abs(y(open[1]) - y(open[4]))));
+      }
+      ctx.globalAlpha = 1; ctx.fillStyle = lcVar("--zg"); ctx.fillRect(X + (now ? Math.round(bar * hr) : 0), 0, Math.max(1, Math.round(hr)), H);
     });
   }
 }
@@ -542,15 +590,20 @@ function ckRange(t){
   let lo = Infinity, hi = -Infinity;
   for(const c of (ckHm && ckHm.candles) || []){
     if(c[0] + 60 > t) break;
-    if(r && (c[0] < r.from || c[0] > r.to)) continue;
+    if(r && (c[0] < r.from || c[0] >= r.to + ckStep())) continue;
     if(c[3] < lo) lo = c[3]; if(c[2] > hi) hi = c[2];
   }
   return hi >= lo ? {priceRange: {minValue: lo, maxValue: hi}} : null;
 }
 function ckBarAt(t){                                   // the first bar that ends after time t
-  const T = ckHm._times; let lo = 0, hi = T.length;
-  while(lo < hi){ const m = (lo + hi) >> 1; if(T[m] + 60 <= t) lo = m + 1; else hi = m; }
+  const T = ckShown()._times, step = ckStep(); let lo = 0, hi = T.length;
+  while(lo < hi){ const m = (lo + hi) >> 1; if(T[m] + step <= t) lo = m + 1; else hi = m; }
   return lo;
+}
+// the candle that was still open at time t, from the minutes that had closed by then; null on a candle's own edge, and always at 1 minute
+function ckForming(t){
+  const from = Math.floor(t / ckStep()) * ckStep(), cs = ckHm.candles.filter(c => c[0] >= from && c[0] + 60 <= t);
+  return cs.length ? [from, cs[0][1], Math.max(...cs.map(c => c[2])), Math.min(...cs.map(c => c[3])), cs[cs.length - 1][4]] : null;
 }
 function ckCurtainAt(t){
   const se = CKC.series;
@@ -559,7 +612,7 @@ function ckCurtainAt(t){
   ckCurtain.t = t;
   // keep the replay time in view: a time left of the chart's window scrolls it, the zoom stays
   const ts = CKC.chart && CKC.chart.timeScale(), r = ts && ts.getVisibleLogicalRange();
-  if(t != null && r && ckHm && ckHm._times && ckHm._times.length){
+  if(t != null && r && ckHm && ckShown()._times && ckShown()._times.length){
     const i = ckBarAt(t), w = r.to - r.from;
     if(i < r.from + w * 0.1 || i > r.to - w * 0.1) ts.setVisibleLogicalRange({from: i - w * 0.7, to: i + w * 0.3});
   }
@@ -624,11 +677,13 @@ function ckTick(){
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
-  const was = ckHm && ckHm._est; CKC.grow(); if(ckHm && ckHm._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
+  const h = ckShown(), was = h && h._est; CKC.grow(); if(h && h._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
 }
+// the minutes' bar times and session starts, all that the page itself reads of them; what the chart draws is prepared as it is drawn
+const ckPrep = h => { h._times = h.candles.map(c => c[0]); const s = hmSessions(h._times); h._starts = s.starts; h._days = s.days; };
 function ckRender(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   ckRpWant(ckReplay);
@@ -663,8 +718,7 @@ function ckRender(){
   // each way. The session's trading and zero-gamma crossings count from the current futures session's start, found in the
   // candles (hmSessions), not a fixed time
   const ok = ckView && ckView._key === market && ckView.candles.length, wait = !(ckHm && ckHm._key === market) && ckHmBad !== market;
-  // a replayed view needs only its bar times and session starts here (the chart draws the whole day under a curtain)
-  if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); const s = hmSessions(ckView._times); Object.assign(ckView, {_starts: s.starts, _days: s.days}); } }
+  if(ok && !ckView._starts) ckPrep(ckView);
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
@@ -719,7 +773,7 @@ function ckRender(){
     : ckGauges(k.s).map(g => ckGaugeHtml(g)).join("") + ckVixGauge();
   $("ckGauSub").textContent = ckReplay == null ? `as of ${asof} ET${ph.old ? ` (${ph.old})` : ""}` : "";
   let fullFrom = null;                                     // the ribbon spans the whole session so far, even during a replay
-  if(ckHm && ckHm._key === market && ckHm.candles.length){ if(!ckHm._starts) hmPrep(ckHm); fullFrom = ckHm._times[ckHm._starts[ckHm._starts.length - 1]]; }
+  if(ckHm && ckHm._key === market && ckHm.candles.length){ if(!ckHm._starts) ckPrep(ckHm); fullFrom = ckHm._times[ckHm._starts[ckHm._starts.length - 1]]; }
   // whose session it is: one that began the evening before is the next day's. On a weekend or a holiday it is the last one that traded, and
   // this calculation holds neither its touches nor its level moves (26 Dec 2026: Thursday's price, unnamed, with "0 first touches")
   const rDay = fullFrom == null ? null : etDay(new Date((fullFrom + 6 * 3600) * 1000)), dS = rDay && calDay(rDay), over = fullFrom != null && sinceMs / 1000 > fullFrom + 60;
@@ -738,12 +792,14 @@ function ckRender(){
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckView && ckView._key === market ? hmAsOf(ckView, "1m", ckReplay == null, liveTail(ckEst(ckHm))) : "";
+  $("ckChSub").textContent = ckView && ckView._key === market ? timesWhole(hmAsOf(ckView, "1m", ckReplay == null, liveTail(ckEst(ckShown())), ckTf)) : "";
   if(ckHm && ckHm._key === market && window.LightweightCharts && !ckOn()){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
     // dragging the ribbon redraws nothing heavy (owner, 11 Dec 2026: the chart lagged and jumped while dragging)
-    if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm, ckEst(ckHm)); CKC.draw(); CKC.update(); }
+    const h = ckShown(); if(!ckDrag || !h._cols) hmPrep(h, ckEst(h));
+    if(!ckDrag){ $("ckMsg").hidden = true; CKC.draw(); CKC.update(); }
+    CKC.clock();
     const se = CKC.series;
     ckCurtainAt(ckReplay);
     // the live price is not shown on a past time, nor does a later bar set the price axis (the provider reads the replay

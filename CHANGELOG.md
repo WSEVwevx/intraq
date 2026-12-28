@@ -26,8 +26,15 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Heatmap: the gamma behind the candles goes on under the live ones, each snapshot from its own minute. It ended at the last free candle, 10 minutes ago. (#443)
 - Heatmap, 5 and 15 minutes: bars that Yahoo leaves out though it has their minutes are made from these (27 Dec, 11:45 PM ET to midnight). (#443)
 - After a switch between NQ and ES one minute could be missing for a second. (#443)
+- Cockpit: NQ's price lost its decimals for a second at every refresh of the card. (#445)
+- The explanations ("?") of the Cockpit, Director and the Heatmap still called every live candle an estimate from QQQ or SPY. (#446)
+- Director: in a window 1366 px wide the line beside its title ended in "levels as of 2:30 A...". It wraps now, and never inside a time. (#446)
 
 #### Added
+- Cockpit: candles of 1, 2, 3, 5 or 15 minutes on the price chart, 1 or 5 in Director, from the buttons in the card's head or by typing 5M in the command bar. Every size is
+  made of the same 1-minute candles, the live ones too, so a change is there at once: of Yahoo's own 5- and 15-minute candles 923 of 927 were the same, for NQ and for ES (22 to
+  28 Dec). VWAP is one line at every size, and a replay draws the candle still open as it stood. (#446)
+- The time left in the candle, in front of the live price on the Cockpit's chart and the Heatmap, and beside the price in Director. (#446)
 - Live candles, the live price and the running tape move nearly every second at night too, no longer only when QQQ or SPY trades (every 4 to 7 seconds
   then): while a page shows them, the bid and ask of the two are read once a second. The estimate was no further from the real minutes for it: 0.45 NQ
   and 0.09 ES points at the median, 0.93 and 0.17 by trades alone (11 minutes of one evening). On this PC only; no level uses it. (#441)

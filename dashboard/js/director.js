@@ -104,16 +104,17 @@ function drCandles(bars, n, t){
   return out;
 }
 // where the camera stands: the time from t0 to t1, the prices from p0 to p1; lo and hi must stay in the picture. free: the share of its width kept
-// clear right of the last candle, for the names. px: the price now, which the candles can be ten minutes behind
-function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px){
-  const em = S.em, on = free / (1 - free), seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv).map(l => l.v); let t0, t1, lo, hi;
+// clear right of the last candle, for the names. px: the price now, which the candles can be ten minutes behind. n: the minutes in a candle; of the
+// bigger ones the camera stands further back. fit: the most minutes a wide shot spans, so that each candle can be seen
+function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n = 1, fit = Infinity){
+  const em = S.em, on = free / (1 - free), back = n > 1 ? 4 : 1, seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv).map(l => l.v); let t0, t1, lo, hi;
   if(s.kind === "wide"){
-    t0 = S.a - 3 * DR_MIN; t1 = s.ahead ? S.z + (S.z - S.a) * .5 : Math.max(S.a + 30 * DR_MIN, t + (t - t0) * on); if(next && next > t && next < t + 45 * DR_MIN) t1 = Math.max(t1, next + (t1 - t0) * .04);      // a release soon to come is in the picture
-    lo = Math.min(c, ...seen.map(b => b.l)); hi = Math.max(c, ...seen.map(b => b.h));
+    t0 = Math.max(S.a - 3 * DR_MIN, t - fit * DR_MIN); t1 = s.ahead ? S.z + (S.z - Math.max(S.a, t0)) * .5 : Math.max(S.a + 30 * back * DR_MIN, t + (t - t0) * on); if(next && next > t && next < t + 45 * DR_MIN) t1 = Math.max(t1, next + (t1 - t0) * .04);      // a release soon to come is in the picture
+    const shown = seen.filter(b => b.t >= t0 - DR_MIN); lo = Math.min(c, ...shown.map(b => b.l)); hi = Math.max(c, ...shown.map(b => b.h));
     const up = Math.min(...L.filter(v => v > c)), dn = Math.max(...L.filter(v => v <= c)); if(up - c < em * 1.2) hi = Math.max(hi, up); if(c - dn < em * 1.2) lo = Math.min(lo, dn);
   } else {
-    const keep = late(s.kind === "level" ? 14 : 22), at = lv && lv[s.k] != null ? lv[s.k] : drPlace(S, s.k, t), v = (s.kind === "level" ? [at] : [s.move.from, at]).map(p => Math.max(c - em * .6, Math.min(c + em * .6, p)));
-    t0 = Math.max(S.a - 3 * DR_MIN, t - (s.kind === "level" ? 32 : 46) * DR_MIN); t1 = Math.max(t + (t - t0) * on, t0 + 26 * DR_MIN); lo = Math.min(c, ...v, ...keep.map(b => b.l)); hi = Math.max(c, ...v, ...keep.map(b => b.h));
+    const keep = late((s.kind === "level" ? 14 : 22) * back), at = lv && lv[s.k] != null ? lv[s.k] : drPlace(S, s.k, t), v = (s.kind === "level" ? [at] : [s.move.from, at]).map(p => Math.max(c - em * .6, Math.min(c + em * .6, p)));
+    t0 = Math.max(S.a - 3 * DR_MIN, t - (s.kind === "level" ? 32 : 46) * back * DR_MIN); t1 = Math.max(t + (t - t0) * on, t0 + 26 * back * DR_MIN); lo = Math.min(c, ...v, ...keep.map(b => b.l)); hi = Math.max(c, ...v, ...keep.map(b => b.h));
   }
   const span = Math.max(hi - lo, em * (s.kind === "level" ? .22 : .3)), mid = (hi + lo) / 2; return {t0, t1, p0: mid - span * .56, p1: mid + span * .56, lo, hi};
 }
@@ -194,7 +195,7 @@ function drShoot(cx, W, H, c, m, eye, small){
     cx.restore();
   }
   if(told && tv != null) line({k: told, v: tv}, eye[told] ?? 1);
-  // candles without a colour of their own: hollow rose, solid fell. One candle is as many minutes as it needs to be seen
+  // candles without a colour of their own: hollow rose, solid fell. m.size: the minutes in one, chosen for the film, as many as can be seen in a small picture
   const n = m.size, bw = Math.max(1, pm * n * .62); cx.lineWidth = Math.max(1, Math.min(2.4, pm * n * .13)); cx.strokeStyle = I;
   for(const b of drCandles(S.bars, n, t)){ const X = x(b.t + n * DR_MIN / 2); if(X < -bw) continue; const a = y(Math.max(b.o, b.c)), h = Math.max(1, y(Math.min(b.o, b.c)) - a), up = b.c >= b.o;
     cx.globalAlpha = (up ? .97 : .82) * (m.ahead ? .5 : .4 + .6 * Math.max(0, Math.min(1, X / x(tip))) ** 1.5) * (b.est ? .7 : 1); cx.beginPath(); cx.moveTo(X, y(b.h)); cx.lineTo(X, a); cx.moveTo(X, a + h); cx.lineTo(X, y(b.l)); cx.stroke();
@@ -214,6 +215,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   cx.textAlign = "right"; cx.textBaseline = "middle";
   show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, blur = told ? (1 - q) * 3.2 * u : 0, size = Math.round((l.big ? 34 : l.k === "VWAP" ? 15 : 18) * u), txt = `${l.name}  ${drWhole(l.v)}`; cx.save(); if(blur > .35 && l.k !== "VWAP") cx.filter = `blur(${blur.toFixed(1)}px)`; cx.globalAlpha = told ? .45 + .55 * q : 1;
     cx.font = `400 ${size}px ${type}`; const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
+  if(m.left){ cx.font = soft; cx.textAlign = "left"; cx.textBaseline = "middle"; const w = cx.measureText(m.left).width, X = R1 + 13 * u, Y = y(m.price); cx.fillStyle = P; cx.fillRect(X - 3, Y - 9 * u, w + 6, 18 * u); cx.fillStyle = I3; cx.fillText(m.left, X, Y); }
   cx.beginPath(); cx.arc(R1, y(m.live ? m.price : last.c), 6 * u, 0, 7); cx.fillStyle = I; if(dark){ cx.shadowColor = I; cx.shadowBlur = 14; } cx.fill(); cx.shadowBlur = 0;
 }
 const drPx = n => parseFloat(cssVar(n)), drSize = (c, W, least) => [1, 2, 5, 10, 15, 30].find(n => n * DR_MIN / (c.t1 - c.t0) * W >= least) || 60;      // minutes in a candle, so that each is at least that many pixels
@@ -222,11 +224,16 @@ let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = nul
 function drDraw(m){
   const el = $("drFilm"), W = el.clientWidth, mode = document.documentElement.dataset.theme + document.documentElement.dataset.ui + chVw(); if(!W) return;
   if(drInks.key !== mode) drInks = {key: mode};
-  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, aim = drFrame(m.S, m.s, m.t, m.lv, next, m.s.kind === "wide" ? Math.max(.17, Math.min(.4, 190 / W)) : Math.max(.25, Math.min(.42, 225 / W)), m.live ? m.price : undefined), id = [m.S.id, m.s.kind, m.s.start].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
+  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, free = m.s.kind === "wide" ? Math.max(.17, Math.min(.4, 190 / W)) : Math.max(.25, Math.min(.42, 225 / W)), n = m.size = parseInt(drTf, 10); m.left = drLeft(m);
+  const aim = drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4), id = [m.S.id, m.s.kind, m.s.start, n].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
   drAim = drWas && drWas.id === id && !cut && drHolds(drAim, aim, m.t) ? drAim : aim; if(cut || !drCam){ drCam = {...drAim}; drSharp = {}; }
-  const box = $("drPxBox").getBoundingClientRect(), left = el.getBoundingClientRect().left; m.clear = 34 + (box.width && box.right - left); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop); m.size = drSize(drAim, W, 3.4);
-  drWas = {S: m.S, t: m.t, id}; drNow = m; if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); }
+  const box = $("drPxBox").getBoundingClientRect(), left = el.getBoundingClientRect().left; m.clear = 34 + (box.width && box.right - left); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
+  drWas = {S: m.S, t: m.t, id}; drNow = m; drSoon();
 }
+const drSoon = () => { if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); } };
+// the time left until the candle closes, beside the price (a live one only)
+const drLeft = m => m.live ? ckLeft(m.size) : "";
+function drCount(){ const m = drNow; if(m && drLeft(m) !== m.left){ m.left = drLeft(m); drSoon(); } }
 function drTurn(now){
   drRaf = 0; const m = drNow, el = $("drFilm"), W = el.clientWidth, H = el.clientHeight; if(!m || !W || !drCam) return;      // no camera: the other market was chosen while it still moved
   const ease = drSmooth() ? 1 - Math.exp(-Math.min(64, now - drThen) / 260) : 1; drThen = now; let rest = 0;
@@ -290,7 +297,7 @@ function drRender(k, every = true){
   if(!m.S.vwName) m.S.vwName = hmVwName(ckHm, (i => i == null ? null : ckHm._times[i])((ckHm._starts || []).findLast(i => ckHm._times[i] * 1000 <= m.S.bars.at(-1).t)));
   const when = m.live && k.live ? ckAtTxt({t: m.at, live: true}) : drClock(m.at), old = m.live ? overAge(m.asof, "levels") : "";
   const px = m.live && k.live ? ckPxTxt(market, k) : drWhole(m.price), wd = t => m.live ? "" : new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ", of = `<span class="${old ? "c-warn" : ""}">levels as of ${wd(m.asof)}${drClock(m.asof)} ET${old ? ` (${esc(old)})` : ""}</span>`;
-  put("drSub", `${esc(market)} ${px}${m.live && k.live ? ` (${esc(k.priceSrc)})` : ""} at ${wd(m.at)}${esc(when)}, ${of}`);
+  put("drSub", timesWhole(`${esc(market)} ${px}${m.live && k.live ? ` (${esc(k.priceSrc)})` : ""} at ${wd(m.at)}${esc(when)}, ${of}`));
   put("drPx", px); put("drAt", `${esc(market)}, ${m.live || m.ahead ? esc(k.priceSrc || "last bar") + ", " : ""}${wd(m.at)}${esc(when)} ET<br>${of}`);      // the small window has no title line
   const past = drOwn != null && drOwn !== Infinity || ckReplay != null; $("drLive").hidden = !past || !!drPlaying; $("drPlay").textContent = drPlaying ? "Stop" : "Play";
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);

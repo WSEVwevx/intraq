@@ -45,7 +45,9 @@ def page_html() -> str:
             st = f.stat()
             hit = _marks.get(f)
             if not hit or hit[:2] != (st.st_mtime_ns, st.st_size):
-                hit = _marks[f] = (st.st_mtime_ns, st.st_size, content_mark(f.read_bytes()))
+                hit = (st.st_mtime_ns, st.st_size, content_mark(f.read_bytes()))
+                if time.time_ns() - st.st_mtime_ns > 2e9:      # two edits within one tick of the clock look alike: kept once the file has stood still
+                    _marks[f] = hit
         except OSError:                              # a link to a file that is not there stays as it is
             return m[0]
         return f'"{m[1]}?v={hit[2]}"'

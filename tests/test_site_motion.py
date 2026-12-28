@@ -126,7 +126,7 @@ class TestBiasPage(unittest.TestCase):
                           grab("const hmFmt = {", "\n};") + "\n};",
                          "const overAge = () => \"\";",         # its age notes: tests/test_freshness.py
                          grab("function hmHoleTxt(h){", "\n}") + "\n}",
-                         grab("function hmAsOf(h, tf, live = true, est = \"\"){", "\n}") + "\n}"])
+                         grab("function hmAsOf(", "\n}") + "\n}"])
         h = {"columns": [{"t": 1795060000}, {"t": 1795066948}], "candles": [[1795066200], [1795066500]]}   # 2026-11-19 05:42 / 05:35 UTC
         run = lambda x, more="": subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'{more}))"],
                                        capture_output=True, encoding="utf-8", check=True).stdout.strip()

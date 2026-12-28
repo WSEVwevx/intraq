@@ -92,7 +92,7 @@ class LivePrice(unittest.TestCase):
         # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
         js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
           const STATIC = false, data = {}, okJson = async r => r, calcNew = () => false, load = () => 0, fetchFresh = url => { asked.push(url); return reply(); };
-          """ + "\n".join([next(l for l in CK.splitlines() if l.startswith("let livePx")), piece("function hmReach("), next(l for l in CK.splitlines() if l.startswith("const liveSince")), piece("async function loadLivePx(")]) + """
+          """ + "\n".join([*[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "let liveOff", "const liveSince")], piece("function hmReach("), piece("function liveClock("), piece("async function loadLivePx(")]) + """
           const say = p => async () => ({markets: {NQ: {price: p}, ES: {price: null}}}), n = [];
           const ask = async s => { now = 1e12 + s * 1000; const p = loadLivePx(); n.push(asked.length); return p; };
           (async () => {
@@ -553,7 +553,7 @@ class RibbonDrag(unittest.TestCase):
         js = page_js()
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
         self.assertIn("ckDrag = true; renderCockpit(); ckDrag = false;", js)   # one light render per frame while dragging
-        self.assertIn("if(!ckDrag){ $(\"ckMsg\").hidden = true; hmPrep(ckHm, ckEst(ckHm)); CKC.draw(); CKC.update(); }", js)   # no chart rebuild
+        self.assertIn("if(!ckDrag || !h._cols) hmPrep(h, ckEst(h));\n    if(!ckDrag){ $(\"ckMsg\").hidden = true; CKC.draw(); CKC.update(); }", js)   # no chart rebuild
         self.assertIn("ckCurtainAt(ckReplay);", js)                 # the chart follows the replay with a curtain
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end

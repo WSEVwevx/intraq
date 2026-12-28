@@ -352,7 +352,7 @@ class Director(unittest.TestCase):
         was = b.js("({live: drNow.live, h: drH.innerText, sub: drSub.innerText, back: !drLive.hidden, on: [...drStrip.children].findIndex(x => x.getAttribute('aria-current') === 'true') - drRow.length})")
         self.assertEqual((was["live"], was["back"], was["on"]), (False, True, -2))
         self.assertNotEqual(was["h"], live)
-        self.assertRegex(was["sub"], r"^NQ [\d,]+ at Tue \d+:\d\d AM, levels as of Tue \d+:\d\d AM ET$")
+        self.assertRegex(was["sub"], r"^NQ [\d,]+ at Tue \d+:\d\d\sAM, levels as of Tue \d+:\d\d\sAM\sET$")
         b.js("drLive.click()")
         self.assertEqual(b.js("[drNow.live, drH.innerText, drLive.hidden]"), [True, live, True])
         self.assertEqual(b.errors, [])
@@ -364,6 +364,56 @@ class Director(unittest.TestCase):
         b.wait("drNow && drNow.S.id.startsWith('NQ') && drCam", 20, "the pictures")
         b.js("(delete drGot.ES, drCam.t0 -= 600, drDraw(drNow), setMarket('ES'), new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))).then(() => true))")
         b.wait("drNow && drNow.S.id.startsWith('ES')", 20, "ES's pictures")
+        self.assertEqual(b.errors, [])
+
+
+class CandleSizes(unittest.TestCase):
+    """The owner, 28 Dec 2026: 2, 3, 5 and 15-minute candles on the price chart, 1 and 5 in Director, and the time left in a live one."""
+
+    def test_the_chart_holds_the_minutes_counted_again(self):
+        b = open_page(MAIN)
+        go(b, "the price chart")
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            b.wait("CKC.key === market", 20, f"{m}'s chart")
+            minutes = MAIN.get(f"/api/heatmap?market={m}&tf=1m")["candles"]
+            for size in (15, 5, 3, 2, 1):
+                b.js(f"document.querySelector('#ckTfs [data-k=\"{size}m\"]').click()")
+                want = {}
+                for t, o, h, lo, c, *_ in minutes:
+                    bar = want.setdefault(t - t % (60 * size), [o, h, lo, c])
+                    bar[1:] = [max(bar[1], h), min(bar[2], lo), c]
+                self.assertEqual({x[0]: x[1:] for x in b.js("CKC.series.data().map(c => [c.time, c.open, c.high, c.low, c.close])")}, want, (m, size))
+                self.assertTrue(b.js("ckChSub.textContent").startswith(f"{size}m candles"), size)
+        self.assertEqual(b.errors, [])
+
+    def test_the_time_left_stands_before_a_live_price_only(self):
+        b = open_page(MAIN)
+        go(b, "the price chart")
+        b.wait("CKC.key === market", 20, "the chart")
+        for size, left in ((1, "0:40"), (5, "4:40"), (15, "14:40")):
+            b.js(f"document.querySelector('#ckTfs [data-k=\"{size}m\"]').click()")
+            got = b.js("""(() => { const now = Date.now, at = ckShown()._end, say = () => (CKC.clock(), CKC.series.options().title), out = [];       // the last candle is 20 seconds old, by a clock stopped for a moment
+              Date.now = () => (at + 20) * 1000; livePx[market] = {price: 1, t: at + 20, way: "feed", k: 1, candles: []}; livePxT = Date.now(); liveOff = 0; out.push(say());
+              ckReplay = at; out.push(say()); ckReplay = null; livePx[market].price = null; out.push(say()); livePx[market].price = 1; out.push(say());
+              Date.now = () => (at + 3 * %d) * 1000; livePxT = Date.now(); out.push(say()); Date.now = now; livePxT = 0; out.push(say()); return out; })()""" % (size * 60))
+            self.assertEqual(got, [left, "", "", left, "", ""], size)      # live; a replay; no live price; live again; its candle long over; the app stopped answering
+        self.assertEqual(b.errors, [])
+
+    def test_directors_two_sizes_and_the_command_bar(self):
+        b = open_page(MAIN)
+        go(b, "cockpit")
+        b.wait("drNow && drNow.size === 1 && drCam", 20, "Director")
+        near = b.js("drCam.t1 - drCam.t0")
+        b.js("document.querySelector('#drTfs [data-k=\"5m\"]').click()")
+        b.wait(f"drNow.size === 5 && drCam.t1 - drCam.t0 > {near}", 20, "the camera further back")
+        b.js("COMMANDS.find(c => c.code === '15M').run()")
+        b.wait("!ckOn() && CKC.key === market && ckShown().tf === '15m'", 20, "the price chart at 15 minutes")
+        b.js("COMMANDS.find(c => c.code === 'DIRECTOR').run()")
+        b.wait("ckOn() && drNow.size === 5", 20, "Director as it was left")
+        b.open(MAIN.url)                                              # this browser remembers both
+        b.wait(STARTED)
+        self.assertEqual(b.js("[ckTf, drTf, ...document.querySelectorAll('#ckTfs [aria-selected=true], #drTfs [aria-selected=true]')].map(x => x.textContent || x)"), ["15m", "5m", "5m", "15m"])
         self.assertEqual(b.errors, [])
 
 
