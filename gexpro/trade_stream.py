@@ -48,7 +48,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
 from gexsys.providers import tradier, tradier_raw
-from gexsys.providers.base import AuthError, RateLimitError
+from gexsys.providers.base import RateLimitError
 from gexsys.providers.lse_stream import WebSocket
 
 from . import live_price
@@ -381,7 +381,8 @@ class TradeStream:
 
     def look_turn(self) -> float:
         """One look, if it is time for one; the seconds until the next may go. One dropped call costs 2 seconds, not the minute it
-        did in the first hour (27 Dec 2026, 11:20 PM CT); only a refused key or quota waits the minute at once."""
+        did in the first hour (27 Dec 2026, 11:20 PM CT), nor does a refusal of a key that was good a second ago (tradier.py,
+        ACCEPTED_S); only a used-up quota waits the minute at once."""
         try:
             if self.look(self._now()):
                 self.missing = 0
@@ -390,7 +391,7 @@ class TradeStream:
             self.missed, self.missing = self.missed + 1, self.missing + 1
             self.look_why = f"{self._now().astimezone(marketcal.NY):%I:%M:%S %p} ET, {type(e).__name__}: {e}"[:160].lstrip("0")
             log.info("trade stream: the ETFs' bid and ask: %s", self.look_why)
-            return WAITS[-1] if isinstance(e, (AuthError, RateLimitError)) else WAITS[min(self.missing, len(WAITS)) - 1]
+            return WAITS[-1] if isinstance(e, RateLimitError) else WAITS[min(self.missing, len(WAITS)) - 1]
 
     def recent_mids(self, symbol: str) -> list:
         """[(epoch s, middle of the bid and ask, epoch s)] of an ETF's trades and look()s, one a second, oldest first, the newest RECENT_S

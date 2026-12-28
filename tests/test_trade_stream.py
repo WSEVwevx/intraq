@@ -463,8 +463,8 @@ class Look(Base):
         self.assertEqual(turn(), .9)
         self.assertIn("1 times since the start, 5 more without an answer, the last at 11:45:05 PM ET, OSError: no answer", s.row(s._now())["detail"])
         self.assertEqual(turn(OSError("no answer")), 2)                                    # in a row, not since the start
-        for refused in (AuthError("HTTP 401"), RateLimitError("quota")):
-            self.assertEqual((turn(), turn(refused)), (.9, 60), refused)
+        self.assertEqual((turn(), turn(AuthError("HTTP 401"))), (.9, 2))                    # a good key is refused now and then (12 Dec 2026)
+        self.assertEqual((turn(), turn(RateLimitError("quota"))), (.9, 60))
 
 
 class Health(Base):
