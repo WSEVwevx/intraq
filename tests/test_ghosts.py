@@ -297,6 +297,8 @@ class ThePage(unittest.TestCase):
         got = self.state(now, "me: {est: st.me.est, unit: st.me.unit, open: st.me.open, last: st.me.bars.at(-1)}", a, real, est)
         self.assertEqual((got["k"], got["me"]["est"], got["me"]["unit"], got["me"]["open"]), (95, 9, me["unit"], 20200.0))
         self.assertEqual(got["me"]["last"], [94, *est[8][2:]])
+        for own, left in ((4, 5), (10, 0)):                                                 # the futures' own feed for the first of them: from the first estimated one on
+            self.assertEqual(self.state(now, "e: st.me.est", a, real, [[*c, i < own] for i, c in enumerate(est)])["e"], left)
         self.assertAlmostEqual(got["r"], self.far(me, 95), places=12)
         self.assertRegex(got["says"], r"^(A small|An ordinary|A big) day so far: by 11:05 AM ET the range is \d\.\d\d of the priced move, and \d+ of the 20 sessions before had gone further by then\.$")
         # the page's own move until the plan is frozen; the plan's own from then on

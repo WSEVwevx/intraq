@@ -8,6 +8,9 @@ the price's own. After the close chartPreviousClose can stay a day behind: on th
 for SPX, the Dow, the Russell and the VIX, and the tape said SPX +0.23% on a day it lost 0.42%. Yahoo's daily bar can
 also stay empty through the whole next session (22 Dec's, all of 23 Dec): then agreed_prev() asks the one-day answer.
 
+ES and NQ are asked for by the contract the levels are in (`contract`, e.g. NQH27.CME). Yahoo's own ES=F / NQ=F changes
+contract later, inside a session: from 9 to 14 Dec 2026 it was 1% under the levels' contract, price and previous close.
+
 Exchange data is delayed (indexes and futures about 10-15 minutes; crypto near real time). Fetched at
 most every `ttl_s` (default 60 s); a symbol that fails keeps its last good quote, marked stale.
 """
@@ -94,8 +97,9 @@ def parse(raw: bytes, days: bool = False) -> Optional[dict]:
 
 class Quotes:
     def __init__(self, ttl_s: float = 60.0, opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time,
-                 symbols: list = SYMBOLS):
-        self.ttl_s, self.opener, self.clock, self.symbols = ttl_s, opener, clock, symbols
+                 symbols: list = SYMBOLS, contract: Callable[[str], Optional[str]] = lambda label: None):
+        """contract(label): the symbol to ask for instead now, or None."""
+        self.ttl_s, self.opener, self.clock, self.symbols, self.contract = ttl_s, opener, clock, symbols, contract
         self._lock = threading.Lock()
         self._last: dict[str, dict] = {}
         self._agreed: dict[str, tuple] = {}     # symbol -> (the price's day, the previous close agreed_prev found)
@@ -135,13 +139,14 @@ class Quotes:
             now = self.clock()
             if now - self._fetched >= self.ttl_s:
                 self._fetched = now
+                want = [(label, self.contract(label) or sym) for label, sym, _, _ in self.symbols]
                 with ThreadPoolExecutor(max_workers=6) as ex:
-                    got = dict(zip([s[1] for s in self.symbols], ex.map(self._one, [s[1] for s in self.symbols])))
+                    got = dict(zip([s for _, s in want], ex.map(self._one, [s for _, s in want])))
                 if any(got.values()):
                     self._ok = now
-                for label, sym, _, _ in self.symbols:
+                for label, sym in want:
                     if got.get(sym):
-                        self._last[label] = dict(got[sym], stale=False)
+                        self._last[label] = dict(got[sym], stale=False, symbol=sym)
                     elif label in self._last:
                         self._last[label]["stale"] = True
             return self._payload()
@@ -151,8 +156,7 @@ class Quotes:
         return self._payload() if self._fetched > 0 else None
 
     def _payload(self) -> dict:
-        quotes = [dict(self._last[label], label=label, symbol=sym, dp=dp, kind=kind)
-                  for label, sym, dp, kind in self.symbols if label in self._last]
+        quotes = [dict(self._last[label], label=label, dp=dp, kind=kind) for label, _, dp, kind in self.symbols if label in self._last]
         return {"fetched": datetime.fromtimestamp(self._fetched, timezone.utc).isoformat() if self._fetched > 0 else None,
                 "ok_at": datetime.fromtimestamp(self._ok, timezone.utc).isoformat() if self._ok > 0 else None,
                 "source": "Yahoo Finance (exchange data delayed)", "quotes": quotes}

@@ -101,7 +101,7 @@ function renderTicker(){
     const rg = {POSITIVE: "+GAMMA", NEGATIVE: "-GAMMA", INDETERMINATE: "NO CLEAR"}[s.regime] || "-";
     const q = ckNowPx(w.market, w.result);
     return `<div class="tk${w.market === market ? " on" : ""}" data-m="${esc(w.market)}" title="Switch to ${esc(w.market)} (${w.market === "NQ" ? "N" : "E"})">
-      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q && q.live ? "Live estimate. " + CK_LIVE_TIP[w.market] : q ? `${q.src}, ${ckAtTxt(q)} ET` : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
+      <span class="sym">${esc(w.market)}</span><span class="px" data-px="${esc(w.market)}" title="${esc(q && q.live ? ckLiveTip(w.market) : q ? `${q.src}, ${ckAtTxt(q)} ET` : `The price of the calculation at ${tmET(Date.parse(s.asof))} ET`)}">${q ? ckPxTxt(w.market, q) : num(ref)}</span><span class="rg ${esc(s.regime)}" title="${esc(regWord(s.regime))}">${rg}</span>
       <span><em>ZG</em> <b>${num(pickP(L.zero_gamma), 0)}</b></span><span><em>CW</em> <b class="c-pos">${num(pickP(L.call_wall), 0)}</b></span>
       <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span title="${esc(`Expected move ${emDay(em)}, 1σ${emWindow(em) ? " · " + emWindow(em) : ""}`)}"><em>EM</em> <b>±${num(emd, 0)}</b></span>
       <span class="tk-net"><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
@@ -321,7 +321,7 @@ document.addEventListener("keydown", e => {
 });
 
 // ---------- market tape: real quotes (Yahoo, exchange data delayed), scrolling across the top. NQ and ES run at the page's own
-// price: the live estimate while there is one, set against Yahoo's close before
+// price: the live one while there is one, set against Yahoo's close before
 let quotes = null;
 async function loadQuotes(){
   try { quotes = await okJson(await fetchFresh(API.quotes)); } catch(e){ return; }
@@ -336,7 +336,7 @@ function tapeTxt(q){
   // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
   return {px: q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2), cls: up ? "up" : dn ? "dn" : "",
     chg: `${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}`,
-    tip: `${q.symbol} · ${q.live ? "live estimate," : "last"} ${when} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}`};
+    tip: `${q.symbol} · ${q.live ? q.live.src + "," : "last"} ${when} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}`};
 }
 function renderTape(){
   const qs = (quotes && quotes.quotes) || [];

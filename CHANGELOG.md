@@ -9,7 +9,16 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 28 Dec 2026
 
+#### Changed
+- The live price and the newest candles of NQ and ES come from a live feed of the futures themselves, to the second, no longer estimated from QQQ and SPY. 95% of its
+  one-minute highs and lows were within 0.75 NQ and 0.25 ES points of the exchange's (the estimate: 2.6 for NQ), closes within 1.25 and 0.5 (8,788 minutes, 15 to
+  24 Dec). They are drawn in full colour; when the feed is away the estimate stands in, faded, and says so. There from the 6 PM ET reopen on, Sundays too. On this PC only,
+  no level uses it. (#444)
+
 #### Fixed
+- After a restart the last minutes were dashes with holes between them. The app now reads back the prices it had saved itself. (#444)
+- On a roll date every price changes contract in the same evening as the levels. The running tape and the Screener followed Yahoo's own series, which changed on Monday 14 Dec
+  at 11:30 AM ET, three sessions later: until then their NQ and ES were 1% low. (#444)
 - Live candles print like a real chart's: whole ticks, each minute once, and the wicks some were missing. The minute where the free candles end was drawn twice, the
   second time as a dash, and the minutes filled in after a start had bodies only: against the futures' own their highs and lows were 2.8 NQ and 0.5 ES
   points off at the median in the session, now 0.7 and 0.2 (977 minutes, 21 to 24 Dec). (#443)

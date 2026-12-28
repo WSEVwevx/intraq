@@ -104,6 +104,10 @@ class TestParsing(unittest.TestCase):
 
 
 class TestDrivers(unittest.TestCase):
+    def test_the_futures_are_the_levels_own_contract(self):
+        out = D.Drivers(top=3, opener=Net(world(**{"chart/NQH27.CME?range=1d": intraday(20200, 20100)})), contract={"NQ": "NQH27.CME"}.get).get()
+        self.assertEqual([out["totals"][m]["futures"]["price"] for m in ("NQ", "ES")], [20200, 5000])
+
     def test_universe_points_and_totals(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = D.Drivers(cache_path=Path(tmp) / "c.json", top=3, opener=Net(world())).get()

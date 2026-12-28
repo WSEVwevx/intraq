@@ -114,11 +114,74 @@ class Scale(unittest.TestCase):
         self.assertEqual(lp.candles(w, 40.0), [[int(t), 28000.0, 28160.0, 28000.0, 28160.0]])
         self.assertEqual(lp.candles(w + etf((22, 700.5)), 40.0), [[int(t), 28000.0, 28040.0, 28000.0, 28020.0]])
 
+    def test_a_minute_or_two_without_a_trade_stands_at_the_last_price(self):
+        # the price itself stands then (ETF_OFF_S); on 28 Dec 2026 SPY had none in 1:15 to 1:16 AM ET and the chart a hole. Longer: a hole
+        t = int(T0.timestamp())
+        got = lp.candles(etf((0, 700), (185, 702), (400, 703)), 40.0)
+        self.assertEqual([[c[0] - t, *c[1:]] for c in got], [[0] + [28000.0] * 4, [60] + [28000.0] * 4, [120] + [28000.0] * 4, [180] + [28080.0] * 4, [240] + [28080.0] * 4, [300] + [28080.0] * 4, [360] + [28120.0] * 4])
+        self.assertEqual([c[0] - t for c in lp.candles(etf((0, 700), (240, 702)), 40.0)], [0, 240])
+        self.assertEqual([c[0] - t for c in lp.candles(etf((0, 700), (185, 702)), 40.0, t + 61)], [120, 180])
+
     def test_no_candle_while_the_futures_are_shut(self):
         # QQQ trades on through their daily break, 5 to 6 PM ET
         shut = datetime(2026, 12, 21, 16, 59, 30, tzinfo=marketcal.NY)
         got = lp.candles(etf((0, 700), (40, 701), (1800, 702), (3620, 703), (3640, 704), t=shut), 40.0)
         self.assertEqual([(datetime.fromtimestamp(c[0], marketcal.NY).strftime("%H:%M"), c[4]) for c in got], [("16:59", 28000.0), ("18:00", 28160.0)])
+
+
+def et(day, h, mi, s=0):
+    return datetime(2026, 12, day, h, mi, s, tzinfo=marketcal.NY).astimezone(timezone.utc)
+
+
+class Feed(unittest.TestCase):
+    """The futures' own feed, LSE's stream, and the days its contract is not the levels' (made-up prices)."""
+    def bars(self, a, n, p, whole=True):
+        """n one-minute bars from a on, all at p."""
+        return [[a + 60 * i, p, p + 1, p - 1, p, whole] for i in range(n)]
+
+    def test_the_last_trade_is_the_price_while_it_is_fresh(self):
+        f, got = {"k": 1.0, "n": 0, "to": None}, lambda age, now, f_: lp.fed({"last": (now.timestamp() - age, 28000.25)}, f_, now)
+        for now, ok, old in ((T0, 9, 11), (et(22, 2, 0), 119, 121)):
+            self.assertEqual([got(ok, now, f)[k] for k in ("price", "way", "k")], [28000.25, "feed", 1.0])
+            self.assertIn("London", got(ok, now, f)["credit"])
+            self.assertIsNone(got(old, now, f))
+        self.assertIsNone(got(1, T0, None))                                                  # its contract is not known
+        self.assertIsNone(got(1, et(22, 17, 30), f))                                         # the daily break
+        self.assertIsNone(got(90, et(22, 18, 1), f))                                         # a trade from before this evening's open
+        self.assertIsNone(lp.fed({"last": None}, f, T0))
+        self.assertIsNone(lp.fed(None, f, T0))
+
+    def test_its_contract_is_measured_each_minute(self):
+        a = int(et(22, 9, 30).timestamp())
+        mine, theirs = self.bars(a, 40, 28000.0), lambda k, n=40, a=a: [(a + 60 * (i + 1), 28000.0 * k) for i in range(n)]
+        self.assertEqual(lp.fit(theirs(1.00005), mine, T0), {"k": 1.0, "n": 40, "to": a + 2400})      # the same one, a tick or two apart
+        got = lp.fit(theirs(1.0101)[:-3] + [(a + 60 * i, 28000 * 1.5) for i in (38, 39, 40)], mine, T0)       # three bad prints
+        self.assertAlmostEqual(got["k"], 1.0101)
+        self.assertEqual(lp.fit(theirs(1.0101, 2), mine, T0), {"k": 1.0, "n": 2, "to": None})         # too few to say otherwise, and no roll near
+
+    def test_across_both_contract_changes_of_december(self):
+        # the levels change on Wednesday the 9th at 6 PM ET, LSE on Monday the 14th at 6 PM: made up, 1% apart
+        old, new = 26000.0, 26260.0
+        lse = lambda t: new if t >= et(14, 18, 0).timestamp() else old
+        level = lambda t: new if t >= et(9, 18, 0).timestamp() else old
+        for now, k in ((et(9, 16, 30), 1.0), (et(9, 18, 5), None), (et(9, 18, 40), 1.01), (et(10, 11, 0), 1.01), (et(10, 18, 5), None), (et(11, 3, 0), 1.01),
+                       (et(14, 16, 30), 1.01), (et(14, 18, 5), None), (et(14, 18, 40), 1.0), (et(15, 18, 5), 1.0), (et(17, 18, 5), 1.0), (et(21, 18, 5), 1.0)):
+            t = now.timestamp()
+            open_ = [m for m in range(int(t // 60) * 60 - 7200, int(t), 60) if marketcal.session_state(datetime.fromtimestamp(m, timezone.utc)) in ("RTH", "ETH")]
+            bars = [[m, *[lse(m)] * 4, True] for m in open_]
+            free = [(m + 60, level(t)) for m in open_ if m + 60 <= t - 600]                   # 10 minutes late, always in the levels' contract
+            got = lp.fit(free, bars, now)
+            self.assertEqual(got and round(got["k"], 9), k, now.astimezone(marketcal.NY))
+            shown = lp.fed({"last": (t - 1, lse(t))}, got, now)
+            self.assertEqual(shown and shown["price"], level(t) if k else None, now)          # the levels' contract, or nothing
+
+    def test_candles_are_its_own_minutes_and_the_estimate_only_where_it_heard_none(self):
+        est = [[t, 100.0, 110.0, 90.0, 105.0] for t in (60, 120, 180, 240)]
+        mine = [[60, 101.0, 102.0, 100.0, 101.5, True], [120, 100.0, 111.0, 95.0, 100.5, False], [240, 106.0, 107.0, 80.0, 106.5, False], [300, 107.0, 108.0, 106.0, 107.5, True]]
+        self.assertEqual(lp.joined(est, mine, 1.0, 0), [[60, 101.0, 102.0, 100.0, 101.5, True], [120, 100.0, 111.0, 90.0, 105.0, False], [180, 100.0, 110.0, 90.0, 105.0, False],
+                                                        [240, 100.0, 110.0, 80.0, 105.0, False], [300, 107.0, 108.0, 106.0, 107.5, True]])
+        self.assertEqual(lp.joined(est[-1:], mine[2:3], 1.0, 0)[-1][4], 106.5)                # the running minute ends at the price on top
+        self.assertEqual(lp.joined([], mine, 1.01, 120), [[240, 107.06, 108.07, 80.8, 107.56, False], [300, 108.07, 109.08, 107.06, 108.58, False]])      # converted: an estimate
 
 
 class Component(unittest.TestCase):
@@ -136,6 +199,50 @@ class Component(unittest.TestCase):
         self.assertEqual((got["NQ"]["price"], got["NQ"]["etf"]), (28280.0, "QQQ"))
         self.assertEqual((got["ES"]["price"], got["ES"]["why"]), (None, "no calculation from live option quotes"))
         self.assertEqual(set(got), {"NQ", "ES"})
+
+    def stream(self, **last):
+        """LSE's stream with one full and one running minute, the last trade 2 s old."""
+        t, m = self.now.timestamp(), int(self.now.timestamp() // 60) * 60
+        full = lambda p: [[m - 60, p, p + 2, p - 2, p + 1, True], [m, p + 1, p + 3, p + 1, p + 2, True]]
+        return SimpleNamespace(start=lambda: None, futures=lambda k: {"bars": full(last[k]) if k in last else [], "last": (t - 2, last[k] + 2) if k in last else None,
+                                                                      "trades": 90 if k in last else None, "since": self.now - timedelta(minutes=5), "why": None})
+
+    def test_the_feed_comes_first_the_estimate_stands_in(self):
+        n, get = [], lambda: self.c.routes()["/api/live-price"]({"since": ["0"]})[1]["markets"]
+        self.c.asked, self.c.lse = lambda: n.append(1), self.stream(NQ=28100.0, ES=7000.0)
+        got = get()
+        self.assertEqual([got["NQ"][k] for k in ("price", "way", "k", "est", "calc")], [28102.0, "feed", 1.0, 28280.0, 28280.0])
+        self.assertEqual([c[1:] for c in got["NQ"]["candles"]], [[28100.0, 28102.0, 28098.0, 28101.0, True], [28101.0, 28103.0, 28101.0, 28102.0, True]])
+        self.assertEqual((got["ES"]["price"], got["ES"]["way"], n), (7002.0, "feed", []))        # no ETF trade needed, none looked up
+        row = self.c.row(self.now)
+        self.assertEqual((row["name"], row["error"], row["note"]), ("Live futures price", None, None))
+        self.assertIn("NQ's and ES's price at each trade, connected since 9:55 AM ET; NQ: 90 in the last minute; ES: 90 in the last minute", row["detail"])
+        self.assertNotIn("an estimate", row["detail"])
+        self.c.lse = self.stream(ES=7000.0)                                                        # NQ's stopped
+        got = get()
+        self.assertEqual((got["NQ"]["price"], got["NQ"]["way"], "candles" in got["NQ"], got["ES"]["way"]), (28280.0, "calculation", False, "feed"))
+        self.assertEqual((n, self.c.row(self.now)["note"]), ([1], "NQ estimated from QQQ for now"))
+
+    def test_a_minute_that_arrives_judges_the_feed_too(self):
+        m = int(self.now.timestamp() // 60) * 60
+        self.c.lse = SimpleNamespace(futures=lambda k: {"bars": [[m - 60 * i, 1, 1, 1, 28000.0 + i, i != 13] for i in range(30, 9, -1)], "last": None, "trades": None, "since": None, "why": "x"})
+        self.c.futures = lambda ix, now: [(m - 60 * i + 60, 28000.5 + i) for i in range(30, 10, -1)]
+        self.c.read_futures()
+        self.assertEqual(self.c.fits["NQ"]["k"], 1.0)
+        self.assertEqual(self.c.judged[(DAY, "NQ", "rth", "feed")], [-0.5] * 19)                 # not the minute it heard only in part
+        self.c.read_futures()
+        self.assertEqual(len(self.c.judged[(DAY, "NQ", "rth", "feed")]), 19)                     # each once
+
+    def test_nothing_of_the_old_contract_counts_after_the_roll(self):
+        self.now = et(9, 16, 50)
+        self.trades = [(self.now.timestamp() + s, 650.0, self.now.timestamp() + s, 650.0, 650.0) for s in range(-2400, 1)]
+        self.c.futures = lambda ix, now: [(self.now.timestamp() - 60 * i, 26000.0) for i in range(30, 10, -1)]
+        self.c.read_futures()
+        self.assertEqual((self.c.contract["NQ"], round(self.c.scales["NQ"]["k"], 6)), ("NQZ6", 40.0))
+        self.now, self.c.futures = et(9, 18, 1), lambda ix, now: []
+        self.trades = [(self.now.timestamp(), 650.0, self.now.timestamp(), 650.0, 650.0)]
+        self.c.read_futures()
+        self.assertEqual((self.c.contract["NQ"], self.c.points["NQ"], self.c.scales.get("NQ"), self.c.said["NQ"]), ("NQH7", {}, None, []))
 
     def test_a_page_that_asks_has_the_bid_and_ask_read_the_record_does_not(self):
         n = []
@@ -176,7 +283,7 @@ class Component(unittest.TestCase):
         for k in range(14, 80):
             self.now = day0 + timedelta(seconds=60 * k)
             self.c.read_futures()
-        got = self.c.judged[(DAY, "NQ", "pre")]
+        got = self.c.judged[(DAY, "NQ", "pre", "bars")]
         self.assertEqual(len(got), 79 - 11 - 14 + 1)                                        # minutes 14 (its first scale) to 68 (the newest come)
         self.assertEqual([round(x, 6) for x in (got[0], got[16], got[17])], [0.0, 0.0, -3.0])
         self.assertAlmostEqual(got[-1], 0.0)                                                # ... until those prices are in its scale
@@ -270,6 +377,25 @@ class Component(unittest.TestCase):
         f.write_text("".join(json.dumps(dict(r, price=r["price"] + 3)) + "\n" for r in c.rows(DAY, "NQ")), encoding="utf-8")
         got = {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
         self.assertIs(got["NQ price from the futures' minutes"], False)
+
+    def test_the_recount_reads_the_feed(self):
+        import gzip
+        from tools import verify_live_price as v
+        o = int(OPEN.timestamp() * 1000)
+        mine = [[o + 700 * i, 28000 + (i % 9) * .25, 1, 0, 0] for i in range(4000)]
+        d = self.base / "lse" / "futures" / str(DAY)
+        d.mkdir(parents=True)
+        (d / "093100.json.gz").write_bytes(gzip.compress(json.dumps({"NQ": mine, "ES": []}).encode()))
+        rows = []
+        for i in range(1, 41):
+            ms, p, *_ = [x for x in mine if x[0] <= o + 60000 * i - 400][-1]
+            rows.append({"at": o // 1000 + 60 * i, "market": "NQ", "price": float(p), "t": ms / 1000, "way": "feed", "k": 1.0, "k_to": None})
+        (self.base / lp.FOLDER).mkdir()
+        say = lambda rs: (self.base / lp.FOLDER / f"{DAY}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs), encoding="utf-8") and v.check(self.base, str(DAY))
+        self.assertEqual(say(rows), [("NQ price from the feed", True, "40 of 40 minutes recounted, 0 wrong")])
+        for bad in ({"price": rows[7]["price"] + .25}, {"k": 1.01, "price": round(rows[7]["price"] * 1.01, 2)}, {"t": mine[3][0] / 1000, "price": float(mine[3][1])}):      # another price, a conversion with no roll near, an old trade
+            self.assertEqual(say(rows[:7] + [dict(rows[7], **bad)] + rows[8:]), [("NQ price from the feed", False, "40 of 40 minutes recounted, 1 wrong")], bad)
+        self.assertEqual(say([dict(r, t=r["t"] + 9) for r in rows])[0][1], False)                   # trades nobody saved
 
     def test_the_recount_knows_the_saved_trade_may_have_come_after_the_calculation(self):
         # 24 Dec 2026, 9:31:40.015 AM ET: the second's last trade came 0.9 s later, at another price (made up here)

@@ -1,4 +1,6 @@
-"""LSE's live option-trade stream: one background WebSocket, local only, the newest trade per contract in memory.
+"""LSE's live stream: one background WebSocket, local only. The option chains' newest trade per contract, in the session; and NQ's
+and ES's price at each trade whenever the futures trade (28 Dec 2026, the owner: "as accurate as possible to real live nq futures
+chart").
 
 wss://data-ws.londonstrategicedge.com (protocol of LSE's own client, github.com/londonstrategicedge/lse-data):
   server {"type": "welcome"} -> client {"action": "auth", "api_key": ...} -> server {"type": "authenticated", "tier",
@@ -8,10 +10,22 @@ wss://data-ws.londonstrategicedge.com (protocol of LSE's own client, github.com/
 Free plan (LSE's docs, read 2026-12-01): 16 subscriptions per account, one connection per key, 50 GiB a month of
 streamed data. A chain sends no backlog: the first ticks are the contracts' next trades.
 
+The futures: client {"action": "subscribe", "symbol": "NASDAQ100.F"} -> {"type": "tick", "symbol", "ts" (to the microsecond),
+"price", "bid", "ask", "volume"} per trade, within half a second. It follows the CME contract, not to the tick: "price" is always the
+bid, and the quote stands exact, a tick high or a tick low at random, another way every minute or two, with no lean over a day (ES in
+the session: 40, 26 and 25% of the closes), so it cannot be taken out. LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 beside Yahoo's
+of NQH27 and ESH27 (8,788 and 8,789 minutes): in 95% the highs and lows are within 0.75 NQ and 0.25 ES points, the closes within
+1.25 and 0.5. It carries about 70% of the volume in the session, 40 to 47% outside it. It changes contract on
+the Monday evening before the expiry (all four rolls of 2026), three sessions after the levels do (marketcal.chart_contract): who
+reads futures() converts it then (gexpro/live_price.py). Their trades are saved minute by minute in
+%LOCALAPPDATA%/gexsys/lse/futures/<ET date>/ and read back after a start.
+
 Rules (CLAUDE.md, "LSE data local only"; notes/prompts/v1-finish.md section 2):
   - never on GitHub's servers, in the hosted build or the archive writer (lse.why_not_here); the key from
     lse.read_key() only, never logged, never in an error;
-  - streams only from 5 minutes before the open to 5 minutes after the close (marketcal), trading days only;
+  - the option chains stream only from 5 minutes before the open to 5 minutes after the close (marketcal), trading days only: they
+    join and leave on the connection the futures keep from the evening's open to the next day's close;
+  - a connection that says nothing for SILENT_S is dead (every ping is answered) and is made anew;
   - bytes received are counted per UTC month on disk (%LOCALAPPDATA%/gexsys/lse/stream-<yyyy-mm>.json); streaming
     stops at 80% of the 50 GiB allowance, with the reason in Data health;
   - refusals are named: QUOTA_EXCEEDED / INVALID_KEY / MISSING_KEY stop for the day, LIMIT_REACHED and
@@ -27,6 +41,7 @@ import gzip
 import hashlib
 import json
 import logging
+import math
 import os
 import socket
 import ssl
@@ -46,11 +61,16 @@ from . import lse
 log = logging.getLogger(__name__)
 URL = "wss://data-ws.londonstrategicedge.com"
 ROOTS = ("NDXP", "NDX", "QQQ", "SPXW", "SPX", "SPY")
+FUTURES = {"NASDAQ100.F": "NQ", "SP500.F": "ES"}
+KEEP_S = 7200                           # how long the futures' 1-minute candles stay in memory
+SILENT_S = 60
+EARLY_S = 90                            # connected this long before the futures' evening open
 PING_INTERVAL = 25
 EARLY = timedelta(minutes=5)
 ALLOWANCE = 50 * 2 ** 30
 STOP_SHARE = 0.80
 DOWN_AFTER = timedelta(minutes=5)       # no tick this long in the session: the stream counts as down
+OUTSIDE = "outside the session (streams from 5 minutes before the open to 5 after the close)"
 FATAL = ("QUOTA_EXCEEDED", "INVALID_KEY", "MISSING_KEY")
 WAIT_LONG = ("LIMIT_REACHED", "TOO_MANY_CONNECTIONS")
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -187,7 +207,15 @@ class LiveStream:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._month_bytes, self._month = 0, None
-        self._saved_at: Optional[datetime] = None
+        self._fresh: set = set()           # the contracts that traded since the last save
+        self._in = self._chains = False            # this connection: authenticated; the option chains are joined
+        self._heard = 0.0                          # when it last said anything
+        self.futures_since: Optional[datetime] = None                # connected since, for the futures
+        self.futures_why: Optional[str] = "not connected yet"
+        self._bars: dict = {m: [] for m in FUTURES.values()}         # market: [[minute, open, high, low, close, first, last, trades]]
+        self._cut: set = set()                                       # the minutes the stream did not stand all through
+        self._lines: dict = {m: [] for m in FUTURES.values()}        # market: its trades not saved yet
+        self._odd: dict = {}                                         # market: a price far from the last, not believed yet
 
     # ------------------------------------------------------------------ readers (any thread)
     def now(self) -> datetime:
@@ -207,6 +235,15 @@ class LiveStream:
         if not state["live"] and not state["reason"]:
             state["reason"] = "no trade received for 5 minutes" if newest else "no trade received yet"
         return ticks, state
+
+    def futures(self, market: str) -> dict:
+        """NQ's or ES's price at each trade of the last KEEP_S, in LSE's contract: {"bars": [[minute, open, high, low, close, whole]], "last":
+        (epoch s, price) or None, "trades": how many in the newest full minute, "since": connected since or None, "why": why not}.
+        whole: the stream stood all through that minute."""
+        with self._lock:
+            bars = self._bars[market]
+            return {"bars": [[*b[:5], b[0] not in self._cut] for b in bars], "last": (bars[-1][6], bars[-1][4]) if bars else None,
+                    "trades": bars[-2][7] if len(bars) > 1 else None, "since": self.futures_since, "why": self.futures_why}
 
     def health_row(self) -> dict:
         _, st = self.latest()
@@ -256,6 +293,7 @@ class LiveStream:
                     return self
                 self._stop.clear()
                 self.reseed(self.now())
+                self.reseed_futures(self.now())
                 self._thread = threading.Thread(target=self.run, name="lse-stream", daemon=True)
                 self._thread.start()
         return self
@@ -269,6 +307,16 @@ class LiveStream:
         if not marketcal.is_trading_day(d):
             return None
         return marketcal.rth_open_dt(d) - EARLY, marketcal.rth_close_dt(d) + EARLY
+
+    @staticmethod
+    def until(now: datetime) -> Optional[datetime]:
+        """Until when the futures trade on without a break; None while they are shut (each day from 5 to 6 PM ET)."""
+        t = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        if marketcal.session_state(now) not in ("RTH", "ETH"):
+            return None
+        while marketcal.session_state(t) in ("RTH", "ETH"):
+            t += timedelta(minutes=1)
+        return t
 
     def _down(self, why: str) -> None:
         with self._lock:
@@ -292,24 +340,29 @@ class LiveStream:
 
     def _turn(self, backoff: float) -> float:
         """One pass of the loop: connect when in the window, else wait. Returns the next reconnect backoff."""
-        now = self.now()
-        w = self.window(now)
+        now, began = self.now(), self.clock()
+        until = self.until(now + timedelta(seconds=EARLY_S)) or self.until(now)
         if self.stopped_for_day == now.astimezone(marketcal.NY).date():
             self._sleep(60)
             return backoff
-        if not w or not (w[0] <= now <= w[1]):
-            self._down("outside the session (streams from 5 minutes before the open to 5 after the close)")
+        if until is None:
+            self._down(OUTSIDE)
+            self.futures_why = "the futures are closed"
             self._sleep(60)
             return backoff
         if self._over_quota(now):
+            self.futures_why = self.reason
             self._sleep(300)
             return backoff
         try:
-            wait = self.session(w[1])
+            wait = self.session(until)
             backoff = 5.0
         except Exception as e:                           # noqa: BLE001 - any drop reconnects; the key is never in e
             self._down(f"connection lost ({type(e).__name__}: {str(e)[:120]})")
-            wait, backoff = backoff, min(backoff * 2, 300.0)
+            wait = 5.0 if self.clock() - began > 300 else backoff      # one that held is not one of a row of failures
+            backoff = min(wait * 2, 300.0)
+        finally:
+            self._futures_off()
         if wait:
             self._sleep(wait)
         return backoff
@@ -346,8 +399,9 @@ class LiveStream:
             self._down("no LSE key on this computer")
             self.stopped_for_day = self.now().astimezone(marketcal.NY).date()
             return 0.0
+        self._in = self._chains = False
         ws = self._connect()
-        counted, last_save, last_ping = 0, self.clock(), self.clock()
+        counted, last_save, last_ping, self._heard, edge = 0, self.clock(), self.clock(), self.clock(), 0.0
         try:
             ws.send(json.dumps({"action": "auth", "api_key": key}))
             while not self._stop.is_set():
@@ -358,18 +412,25 @@ class LiveStream:
                 if self.clock() - last_ping >= PING_INTERVAL:
                     ws.send(json.dumps({"action": "ping"}))
                     last_ping = self.clock()
+                if self._in and self.clock() - edge >= 1:
+                    self._join_or_leave(ws, now)
+                    edge = self.clock()
                 raw = ws.recv()
                 got = getattr(ws, "received", 0)
                 self._month_bytes, counted = self._load_month(now) + got - counted, got
                 if self.clock() - last_save >= 60:
                     self._save_month(now)
                     self.save_minute(now)
+                    self.save_futures(now)
                     last_save = self.clock()
                     if self._month_bytes >= STOP_SHARE * ALLOWANCE:
                         self._over_quota(now)
                         return 0.0
                 if raw is None:
+                    if self.clock() - self._heard >= SILENT_S:
+                        raise Closed(f"nothing heard for {SILENT_S} s, not even the answer to a ping")
                     continue
+                self._heard = self.clock()
                 try:
                     msg = json.loads(raw)
                 except ValueError:
@@ -385,14 +446,18 @@ class LiveStream:
     def handle(self, msg: dict, ws, now: datetime) -> Optional[float]:
         """One message; None to go on, else the seconds to wait before reconnecting."""
         typ = msg.get("type")
-        if typ == "tick":
+        if typ == "tick" and msg.get("symbol") in FUTURES:
+            self._trade(FUTURES[msg["symbol"]], msg)
+        elif typ == "tick":
             self._tick(msg, now)
         elif typ == "authenticated":
-            self.tier = msg.get("tier")
-            for r in ROOTS:
-                ws.send(json.dumps({"action": "subscribe_options", "underlying": r}))
+            self.tier, self._in = msg.get("tier"), True
+            self._join_or_leave(ws, now)
+            for s in FUTURES:
+                ws.send(json.dumps({"action": "subscribe", "symbol": s}))
             with self._lock:
-                self.connected_since, self.reason, self.down_since = now, None, None
+                self._cut.add(int(now.timestamp()) // 60 * 60)
+                self.futures_since, self.futures_why = now, None
         elif typ == "error":
             code, text = str(msg.get("code") or ""), str(msg.get("message") or "")[:160]
             if code in FATAL:
@@ -402,11 +467,120 @@ class LiveStream:
             if code in WAIT_LONG:
                 self._down(f"LSE refused: {code} {text}".strip() + "; trying again in 10 minutes")
                 return 600.0
-            if not self.connected_since:
+            if not self._in:
                 self._down(f"LSE refused before authenticating: {code or 'error'} {text}".strip())
                 return 300.0
             log.warning("lse stream: %s %s", code, text)
         return None
+
+    def _join_or_leave(self, ws, now: datetime) -> None:
+        """The option chains join when their window opens and leave when it closes."""
+        w = self.window(now)
+        inside = bool(w and w[0] <= now <= w[1])
+        if inside != self._chains:
+            for r in ROOTS:
+                ws.send(json.dumps({"action": "subscribe_options" if inside else "unsubscribe_options", "underlying": r}))
+            self._chains = inside
+            if inside:
+                with self._lock:
+                    self.connected_since, self.reason, self.down_since = now, None, None
+        if not inside:
+            self._down(OUTSIDE)
+
+    # ------------------------------------------------------------------ the futures
+    def _trade(self, m: str, msg: dict) -> None:
+        """One trade of NQ or ES. The first after a subscription is the last one before it: known already after a short break. A price
+        more than 3% from the last is believed when the next one says so too."""
+        try:
+            t, p = datetime.fromisoformat(msg["ts"]).timestamp(), float(msg["price"])
+        except (KeyError, TypeError, ValueError):
+            return
+        with self._lock:
+            b = self._bars[m][-1] if self._bars[m] else None
+            if not math.isfinite(p) or p <= 0 or b and t < b[6] - 5 or b and t == b[6] and p == b[4] and not self._lines[m]:
+                return
+            far = lambda q: q is not None and abs(p / q - 1) > 0.03
+            if b and far(b[4]) and (self._odd.get(m) is None or far(self._odd[m])):
+                self._odd[m] = p
+                return
+            self._odd.pop(m, None)
+            if self.futures_since and t < self.futures_since.timestamp() and (b is None or b[0] != int(t) // 60 * 60):
+                self._cut.add(int(t) // 60 * 60)             # one trade of a minute nobody heard
+            self._lines[m].append([int(t * 1000), p, msg.get("volume"), msg.get("bid"), msg.get("ask")])
+            self._bar(m, t, p)
+
+    def _bar(self, m: str, t: float, p: float) -> None:
+        """The trade into its minute's candle, by its own time (under the lock). One a moment late does not become the close."""
+        bars, k = self._bars[m], int(t) // 60 * 60
+        b = next((x for x in reversed(bars[-2:]) if x[0] == k), None)
+        if b is None:
+            bars.append([k, p, p, p, p, t, t, 1])
+            bars.sort(key=lambda x: x[0])
+            while bars[0][0] < bars[-1][0] - KEEP_S:
+                bars.pop(0)
+            self._cut = {x for x in self._cut if x >= bars[0][0]}
+            return
+        b[2], b[3], b[7] = max(b[2], p), min(b[3], p), b[7] + 1
+        if t < b[5]:
+            b[1], b[5] = p, t
+        if t >= b[6]:
+            b[4], b[6] = p, t
+
+    def _futures_off(self) -> None:
+        """The connection ended: what it brought is saved, and the minutes since it last said something are not whole."""
+        now = self.now()
+        if self.futures_since:
+            self.save_futures(now)
+        with self._lock:
+            if self.futures_since:
+                self._cut.update(range(int(self._heard) // 60 * 60, int(now.timestamp()) + 1, 60))
+            self.futures_since, self.futures_why = None, self.reason
+
+    def save_futures(self, now: datetime) -> None:
+        """The futures' trades since the last save, gzipped, in %LOCALAPPDATA%/gexsys/lse/futures/<ET date>/: {"saved_at", "since":
+        connected since, "NQ" and "ES": [[own time in ms, price, size, bid, ask]]}. Kept for good, local only, as the options' minutes."""
+        with self._lock:
+            lines, self._lines = self._lines, {m: [] for m in self._lines}
+        if not any(lines.values()):
+            return
+        at = now.astimezone(marketcal.NY)
+        folder = self.cache / "futures" / f"{at.date()}"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            to, n = folder / f"{at:%H%M%S}.json.gz", 0
+            while to.exists():                           # a drop in the second of a save
+                n += 1
+                to = folder / f"{at:%H%M%S}_{n}.json.gz"
+            atomic.write_gzip_text(to, json.dumps({
+                "saved_at": now.isoformat(), "since": self.futures_since.isoformat() if self.futures_since else None, **lines}, separators=(",", ":")))
+        except OSError as e:                             # they go with the next minute's
+            log.warning("lse stream: the futures' minute not saved (%s)", e)
+            with self._lock:
+                self._lines = {m: (lines[m] + self._lines[m])[-200000:] for m in lines}
+
+    def reseed_futures(self, now: datetime) -> int:
+        """After a start, the futures' trades of the last KEEP_S as this PC saved them. Returns how many."""
+        lo, n, before = (now - timedelta(seconds=KEEP_S)).astimezone(marketcal.NY), 0, None
+        days = sorted({lo.date(), now.astimezone(marketcal.NY).date()})
+        with self._lock:
+            for f in (f for d in days for f in sorted((self.cache / "futures" / f"{d}").glob("*.json.gz")) if f"{d}{f.name[:6]}" >= f"{lo:%Y-%m-%d%H%M%S}"):
+                try:
+                    with gzip.open(f, "rt", encoding="utf-8") as fh:
+                        rec = json.load(fh)
+                    at, since = (int(datetime.fromisoformat(rec[k]).timestamp()) for k in ("saved_at", "since"))
+                except (OSError, ValueError, KeyError, TypeError, EOFError):
+                    before = None                        # its minutes are missing: neither end of the hole is whole
+                    continue
+                if before is None or since > before:     # a new connection, or a hole before this file
+                    self._cut |= {x // 60 * 60 for x in (before, since, at - 60) if x}
+                before = at
+                for m in self._bars:
+                    for t, p, *_ in rec.get(m) or []:
+                        self._bar(m, t / 1000, p)
+                        n += 1
+            if before:
+                self._cut.add(before // 60 * 60)
+        return n
 
     def reseed(self, now: datetime) -> int:
         """Load today's saved minutes back into memory when the app starts mid-session. LSE resends no earlier trades
@@ -415,7 +589,6 @@ class LiveStream:
         arrives. Returns the contracts loaded."""
         day = now.astimezone(marketcal.NY).date()
         loaded: dict = {}
-        last = None
         for f in sorted((self.cache / "stream" / f"{day}").glob("*.json.gz")):
             try:
                 with gzip.open(f, "rt", encoding="utf-8") as fh:
@@ -427,7 +600,6 @@ class LiveStream:
                 break
             for sym, t in (rec.get("ticks") or {}).items():
                 loaded[sym] = dict(t, _rx=at)
-            last = at
         if not loaded:
             return 0
         with self._lock:
@@ -437,7 +609,6 @@ class LiveStream:
                 old = self._ticks.get(sym)
                 if old is None or str(t.get("ts") or "") > str(old.get("ts") or ""):
                     self._ticks[sym] = t
-        self._saved_at = max(self._saved_at or last, last)   # the next minute saves only what is new
         log.info("lse stream: %d contracts reloaded from today's saved minutes", len(loaded))
         return len(loaded)
 
@@ -448,9 +619,8 @@ class LiveStream:
         only: the folder is never in git or on GitHub (LSE data)."""
         day = now.astimezone(marketcal.NY).date()
         with self._lock:
-            changed = {s: {k: v for k, v in t.items() if k != "_rx"} for s, t in self._ticks.items()
-                       if self._saved_at is None or t["_rx"] > self._saved_at}
-        self._saved_at = now
+            changed = {s: {k: v for k, v in self._ticks[s].items() if k != "_rx"} for s in self._ticks if s in self._fresh}
+            self._fresh = set()
         try:
             if changed:
                 folder = self.cache / "stream" / f"{day}"
@@ -458,8 +628,10 @@ class LiveStream:
                 # whole or absent: minutes are deltas, so a cut-off file would lose its trades for the recount
                 atomic.write_gzip_text(folder / f"{now.astimezone(marketcal.NY):%H%M%S}.json.gz",
                                        json.dumps({"saved_at": now.isoformat(), "ticks": changed}, separators=(",", ":")))
-        except OSError as e:
+        except OSError as e:                             # they go with the next minute's
             log.warning("lse stream: minute not saved (%s)", e)
+            with self._lock:
+                self._fresh |= set(changed) & set(self._ticks)
 
     def _tick(self, msg: dict, now: datetime) -> None:
         sym = msg.get("symbol")
@@ -470,10 +642,11 @@ class LiveStream:
         t["_rx"] = now
         with self._lock:
             if self._day != day:
-                self._ticks, self._day = {}, day
+                self._ticks, self._day, self._fresh = {}, day, set()
             old = self._ticks.get(sym)
             if old is None or str(t["ts"] or "") >= str(old["ts"] or ""):
                 self._ticks[sym] = t
+                self._fresh.add(sym)
             self._recent.append(now)
             cut = now - timedelta(minutes=1)
             while self._recent[0] < cut:

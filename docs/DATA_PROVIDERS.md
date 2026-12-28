@@ -113,6 +113,18 @@ and LSE's IV.
 * Like the rest of LSE's data it never leaves this PC: no hosted build, archive, repo or GitHub run.
 * Graded plans never use it: they freeze from snapshots taken before 09:30.
 
+## The live futures price (`gexsys/providers/lse_stream.py`, `gexpro/live_price.py`, this PC only, since 28 Dec 2026)
+
+On the same connection come NQ and ES (`NASDAQ100.F`, `SP500.F`): a price at each trade, whenever the futures trade, so it now stands
+from the evening's open to the next day's close and the option chains join and leave on it. It feeds the price on top, the running
+tape and the newest candles; no level uses it.
+
+* Not the exchange's own print: a tick high or low at random, and about 70% of the volume in the session. Accuracy, and what happens
+  in a roll week: METHODOLOGY section 11.
+* Each minute's trades are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\futures\<date>`; a start reads the last two hours back, and
+  `tools/verify_live_price.py` recounts every recorded minute from them.
+* When it stops, an estimate from Tradier's QQQ and SPY trades stands in and says so. Data health: "Live futures price".
+
 ## Why SPY and QQQ are included
 
 A lot of the S&P and Nasdaq-100 options positioning sits in the ETFs, not only the indexes. QQQ in

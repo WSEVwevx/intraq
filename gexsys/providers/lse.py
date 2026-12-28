@@ -84,6 +84,12 @@ def why_not_here() -> Optional[str]:
     return None
 
 
+def enabled() -> bool:
+    """This PC asks for LSE: GEX_LSE=1 (START.bat sets it), a key, and not GitHub, the hosted build or the archive. An explicit
+    switch, so tests, tools and the hosted build never reach LSE by accident."""
+    return os.environ.get("GEX_LSE") == "1" and not why_not_here() and bool(read_key())
+
+
 def default_cache_dir() -> Path:
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
     return Path(base) / "gexsys" / "lse"

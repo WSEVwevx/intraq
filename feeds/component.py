@@ -74,10 +74,11 @@ class FeedsComponent:
 
     def __init__(self, calendar: Optional[Calendar] = None, posts: Optional[Posts] = None, quotes: Optional[Quotes] = None,
                  screener: Optional[Drivers] = None, positioning: Optional[Positioning] = None,
-                 macro: Optional[Macro] = None, sessions=None):
-        """sessions(day) -> the trading days from that day on (gexsys/marketcal.py, handed in by gexpro/components.py)."""
+                 macro: Optional[Macro] = None, sessions=None, contract=lambda label: None):
+        """sessions(day) -> the trading days from that day on (gexsys/marketcal.py); contract(label) -> Yahoo's symbol of the
+        futures contract the levels are in now, None for any other label. Both handed in by gexpro/components.py."""
         self._calendar, self._posts, self._quotes, self._screener = calendar, posts, quotes, screener
-        self._positioning, self._macro, self._sessions = positioning, macro, sessions
+        self._positioning, self._macro, self._sessions, self._contract = positioning, macro, sessions, contract
 
     # created on first use, so building the hosted site never touches the local caches
     @property
@@ -95,13 +96,13 @@ class FeedsComponent:
     @property
     def quotes(self) -> Quotes:
         if self._quotes is None:
-            self._quotes = Quotes()
+            self._quotes = Quotes(contract=self._contract)
         return self._quotes
 
     @property
     def screener(self) -> Drivers:
         if self._screener is None:
-            self._screener = Drivers(cache_path=_state_dir() / "drivers.json", background=True)   # old page at once, new behind
+            self._screener = Drivers(cache_path=_state_dir() / "drivers.json", background=True, contract=self._contract)   # old page at once, new behind
         return self._screener
 
     @property
@@ -241,7 +242,7 @@ class FeedsComponent:
         keep_copy(news, state / "calendar")      # for the history archive: the copy current before each 09:30
         _write(data / "posts.json", posts.get())
         _write(data / "quotes.json", self.quotes.get())
-        self._screener = self._screener or Drivers(cache_path=state / "drivers.json")
+        self._screener = self._screener or Drivers(cache_path=state / "drivers.json", contract=self._contract)
         scr = self.screener                    # the build waits for a fresh page (a Drivers made by the app serves old ones)
         _write(data / "screener.json", scr.get(wait=True) if isinstance(scr, Drivers) else scr.get())
         _write(data / "screener-charts.json", self.screener.charts())

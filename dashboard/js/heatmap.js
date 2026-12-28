@@ -446,7 +446,7 @@ function hmPrep(hm, est = []){
 // one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
 // cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), optional heat() (false: no heat image), redraw() (the owner's full
 // redraw after a real resize), optional lens(price, col): more lines for the hover readout, and optional est(hm): the
-// estimated candles after the last real one, drawn faded; grow() keeps them up to date between two draws; optional key():
+// live candles after the last free one, the estimated ones drawn faded; grow() keeps them up to date between two draws; optional key():
 // the data it is meant to show (default: the Heatmap tab's). A double click goes back to the chart's own view
 // where the reader's own zoom stands on the new bars: a view that reached the last bar follows it, any other keeps its times.
 // r {from, to} in bars; was, now: the times of the bars drawn before and now. null: it can't be placed
@@ -469,7 +469,7 @@ function heatChart(el, tip, msg, cfg){
   const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
   const fade = c => `rgba(${rgbOf(c)},.75)`;                // plain enough to follow the forming candle, still not a free one's colour
-  const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
+  const estBar = c => { const up = c[4] >= c[1] ? chUp() : chDn(), col = c[5] ? up : fade(up); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
   // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
   function frame(){
     clearTimeout(hmRoom);                         // run before this view is painted, it set the whole chart a candle aside (27 Dec 2026)
@@ -481,7 +481,7 @@ function heatChart(el, tip, msg, cfg){
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
     const from = hm._end;
-    for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hm._end = c[0]; hm._est ??= c[0]; if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
+    for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hm._end = c[0]; hm._est ??= c[0]; hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
     if(hm._end !== from) hmPrim.requestUpdate && hmPrim.requestUpdate();
   }
   function draw(){
@@ -523,7 +523,7 @@ function heatChart(el, tip, msg, cfg){
     // another timeframe loads applies when that data arrives). Until 24 Dec 2026 the Cockpit's was lost at every redraw
     const est = cfg.est ? cfg.est(hm) : [], real = est.length ? hm.candles.filter(c => c[0] < est[0][0]) : hm.candles;      // a free bar still open goes on as an estimated one
     const times = [...real, ...est].map(c => c[0]), same = !hmReset && hmMarket === hm._key;
-    hm._est = est.length ? est[0][0] : null;
+    hm._est = est.length ? est[0][0] : null; hm._own = new Map(est.map(c => [c[0], c[5]]));      // which of them are the futures' own
     if(!same) hmUser = false;
     const keep = same && hmUser ? hmKeep(hmChart.timeScale().getVisibleLogicalRange(), hmDrawnT, times) : null;
     // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
@@ -581,7 +581,7 @@ function heatChart(el, tip, msg, cfg){
     const held = !col.held ? "" : col.moved
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options were not trading, so the levels stood still until they reopened</span>`;
-    const est = hm._est != null && p.time >= hm._est ? `<br><span class="c-ink3">an estimated candle: the free ones have not come this far yet</span>` : "";
+    const est = hm._est != null && p.time >= hm._est ? `<br><span class="c-ink3">${hm._own && hm._own.get(p.time) ? `a live candle, a tick or two from the official one that takes its place in about 10 minutes${(livePx[market] || {}).credit ? `. ${livePx[market].credit}` : ""}` : "an estimated candle: the free ones have not come this far yet"}</span>` : "";
     tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX${where} <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%${col.k ? "" : ` in this ${num(col.w, 0)}-point row`}${than}`}`
       + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
@@ -604,10 +604,10 @@ function renderHeatmap(){
   if(!hm || hm._key !== market + hmTf || !window.LightweightCharts) return;       // not the data asked for: it is loading
   if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
   $("hmMsg").hidden = true;
-  hmPrep(hm, estBars(hm));
+  const live = estBars(hm); hmPrep(hm, live);
   HMC.draw();
   const rel = hm.columns.filter(c => c.rel).length;
-  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`;
+  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, liveTail(live))}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>strongest color: the price with the most gamma at that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;

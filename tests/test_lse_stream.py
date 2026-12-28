@@ -1,5 +1,6 @@
 """LSE's live stream (gexsys/providers/lse_stream.py) on fake sockets: no test reaches the network, and no LSE value
 sits in the repo (the ticks are synthetic, shaped like the 2026-12-01 probe's)."""
+import gzip
 import json
 import os
 import struct
@@ -76,9 +77,9 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(LS.Closed):
                 s.session(IN + timedelta(hours=1))
             self.assertEqual(ws.sent[0], {"action": "auth", "api_key": KEY})
-            self.assertEqual([m["underlying"] for m in ws.sent[1:]], list(LS.ROOTS))
-            self.assertTrue(all(m["action"] == "subscribe_options" for m in ws.sent[1:]))
-            self.assertLessEqual(len(LS.ROOTS), 16)
+            self.assertEqual(ws.sent[1:7], [{"action": "subscribe_options", "underlying": r} for r in LS.ROOTS])
+            self.assertEqual(ws.sent[7:], [{"action": "subscribe", "symbol": s} for s in ("NASDAQ100.F", "SP500.F")])
+            self.assertLessEqual(len(ws.sent) - 1, 16)
             ticks, st = s.latest()
             self.assertEqual(ticks["SPXW261201C07410000"]["price"], 3.2)
             self.assertEqual(len(ticks), 2)
@@ -202,6 +203,160 @@ class Window(unittest.TestCase):
             clk.t += 5 * 60 + 1
             st = s.latest()[1]
             self.assertFalse(st["live"])
+
+
+def future(t, price, sym="NASDAQ100.F", size=1):
+    """A futures trade as LSE sent them on 28 Dec 2026, its price made up."""
+    return {"type": "tick", "symbol": sym, "ts": t.isoformat(), "price": price, "bid": price, "ask": price + .25, "volume": size}
+
+
+class Feed:
+    """A socket that says each (moment, message) when its time comes, answers pings, and is silent between: recv() waits up to 10 s, as the real one."""
+    def __init__(self, clock, script=(), dead=None):
+        self.clock, self.script, self.dead, self.sent, self.closed, self.received, self.due = clock, list(script), dead, [], False, 0, []
+
+    def send(self, text):
+        self.sent.append((self.clock.t, json.loads(text)))
+        if self.sent[-1][1]["action"] in ("auth", "ping"):
+            self.due.append({"type": "authenticated"} if self.sent[-1][1]["action"] == "auth" else {"type": "pong"})
+
+    def recv(self):
+        if self.dead and self.clock.t >= self.dead.timestamp():
+            self.clock.t += 10
+            return None
+        if self.due:
+            return json.dumps(self.due.pop(0))
+        at = self.script[0][0].timestamp() if self.script else self.clock.t + 1e9
+        if at > self.clock.t + 10:
+            self.clock.t += 10
+            return None
+        self.clock.t = max(self.clock.t, at)
+        return json.dumps(self.script.pop(0)[1])
+
+    def close(self):
+        self.closed = True
+
+    def said(self, action):
+        return [(datetime.fromtimestamp(t, marketcal.NY).strftime("%H:%M:%S"), m.get("underlying") or m.get("symbol")) for t, m in self.sent if m["action"] == action]
+
+
+class Futures(unittest.TestCase):
+    """28 Dec 2026, the owner: "as accurate as possible to real live nq futures chart". LSE streams NQ and ES all night too."""
+    D = date(2026, 12, 28)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def at(self, clock, day=None):
+        return datetime.combine(day or self.D, datetime.strptime(clock, "%H:%M:%S").time(), marketcal.NY)
+
+    def make(self, start, script=(), dead=None):
+        clk = Clock(self.at(start) if isinstance(start, str) else start)
+        feeds = []
+
+        def connect():
+            feeds.append(Feed(clk, script if not feeds else (), dead if not feeds else None))
+            return feeds[-1]
+
+        def sleep(s):
+            clk.t += s
+        return LS.LiveStream(key=lambda: KEY, cache=self.tmp, connect=connect, clock=clk, sleep=sleep), feeds, clk
+
+    def bars(self, s, m="NQ"):
+        return [(datetime.fromtimestamp(b[0], marketcal.NY).strftime("%H:%M"), *b[1:]) for b in s.futures(m)["bars"]]
+
+    def test_the_futures_stream_from_the_evening_open_to_the_next_close(self):
+        for now, until in (("2026-12-27 17:59:00", None), ("2026-12-27 18:00:00", "2026-12-28 17:00:00"), ("2026-12-28 16:59:59", "2026-12-28 17:00:00"),
+                           ("2026-12-28 17:00:00", None), ("2026-12-24 12:00:00", "2026-12-24 13:15:00"), ("2026-12-25 12:00:00", None), ("2026-12-26 12:00:00", None)):
+            got = LS.LiveStream.until(datetime.fromisoformat(now).replace(tzinfo=marketcal.NY).astimezone(UTC))
+            self.assertEqual(got and got.astimezone(marketcal.NY).strftime("%Y-%m-%d %H:%M:%S"), until, now)
+
+    def test_a_minutes_candle_from_its_trades_by_their_own_time(self):
+        T = [("09:59:50", 100.0), ("10:00:00.000100", 100.5), ("10:00:20", 102.0), ("10:00:40", 99.25), ("10:00:59.999", 101.0), ("10:01:00.5", 101.25), ("10:00:59.998", 101.75), ("10:01:30", 101.5)]
+        of = lambda x: datetime.combine(self.D, datetime.strptime(x, "%H:%M:%S.%f" if "." in x else "%H:%M:%S").time(), marketcal.NY)
+        s, feeds, clk = self.make("09:58:10", [(max(of(t) for t, _ in T[:i + 1]), future(of(t), p)) for i, (t, p) in enumerate(T)] + [(of("10:02:10"), future(of("10:02:10"), 7000.0, "SP500.F"))])
+        s.session(self.at("10:03:00"))
+        self.assertEqual(self.bars(s), [("09:59", 100.0, 100.0, 100.0, 100.0, True), ("10:00", 100.5, 102.0, 99.25, 101.0, True), ("10:01", 101.25, 101.5, 101.25, 101.5, True)])
+        self.assertEqual(s.futures("NQ")["last"], (self.at("10:01:30").timestamp(), 101.5))
+        self.assertEqual([b[4] for b in self.bars(s, "ES")], [7000.0])
+        self.assertEqual(s.futures("NQ")["trades"], 5)
+
+    def test_the_option_chains_join_and_leave_the_nights_connection(self):
+        s, feeds, clk = self.make("09:20:00", [(self.at("09:26:00"), dict(tick(sym="SPXW261228C07410000", ts=self.at("09:26:00").isoformat())))])
+        s.session(self.at("16:10:00"))
+        self.assertEqual(len(feeds), 1)
+        joined, left = feeds[0].said("subscribe_options"), feeds[0].said("unsubscribe_options")
+        self.assertEqual([r for _, r in joined], list(LS.ROOTS))
+        self.assertEqual([r for _, r in left], list(LS.ROOTS))
+        self.assertLessEqual("09:25:00", joined[0][0]); self.assertLess(joined[0][0], "09:25:15")
+        self.assertLessEqual("16:05:00", left[0][0]); self.assertLess(left[0][0], "16:05:15")
+        self.assertEqual(feeds[0].said("subscribe"), [("09:20:00", "NASDAQ100.F"), ("09:20:00", "SP500.F")])
+        self.assertIn("SPXW261228C07410000", s.latest()[0])
+        self.assertEqual(s.futures("NQ")["bars"], [])                                       # an option's trade is never the futures'
+        self.assertTrue(list((self.tmp / "stream" / "2026-12-28").glob("*.json.gz")))
+
+    def test_at_night_the_options_are_outside_their_session_and_say_so(self):
+        s, feeds, clk = self.make("02:00:00", [(self.at("02:00:05"), future(self.at("02:00:05"), 100.0))])
+        s.session(self.at("02:01:00"))
+        self.assertEqual(feeds[0].said("subscribe_options"), [])
+        s2, feeds, clk = self.make("02:00:00")
+        s2._in, s2._chains = True, False
+        s2._join_or_leave(Feed(clk), s2.now())
+        self.assertIn("outside the session", s2.latest()[1]["reason"])
+        self.assertIsNone(s2.health_row()["error"])
+
+    def test_a_silent_connection_is_dead_and_made_anew(self):
+        T = self.at
+        s, feeds, clk = self.make("02:00:10", [(T("02:01:05"), future(T("02:01:05"), 100.0)), (T("02:02:05"), future(T("02:02:05"), 101.0))], dead=T("02:02:20"))
+        s._turn(5.0)
+        self.assertIn("nothing heard for 60 s", s.reason)
+        self.assertIsNone(s.futures("NQ")["since"])
+        self.assertIn("nothing heard", s.futures("NQ")["why"])
+        self.assertLess(clk.t, T("02:03:45").timestamp())                                      # 60 s of silence and the 5 s wait
+        self.assertEqual([(b[0], b[5]) for b in self.bars(s)], [("02:01", True), ("02:02", False)])     # 2:02 is not whole
+
+    def test_after_a_restart_the_last_two_hours_are_read_back(self):
+        T = self.at
+        s, _, clk = self.make("02:00:30", [(T("02:01:05"), future(T("02:01:05"), 100.0)), (T("02:01:50"), future(T("02:01:50"), 102.5)), (T("02:02:20"), future(T("02:02:20"), 101.0)),
+                                           (T("02:03:20"), future(T("02:03:20"), 102.0))])
+        s.session(T("02:03:50"))
+        s._futures_off()
+        new, feeds, clk = self.make("02:05:10", [(T("02:05:11"), future(T("02:05:09"), 102.5)), (T("02:06:01"), future(T("02:06:01"), 104.0))])
+        self.assertEqual(new.reseed_futures(new.now()), 4)
+        self.assertEqual(self.bars(new), [("02:01", 100.0, 102.5, 100.0, 102.5, True), ("02:02", 101.0, 101.0, 101.0, 101.0, True), ("02:03", 102.0, 102.0, 102.0, 102.0, False)])
+        new.session(T("02:07:10"))
+        self.assertEqual([(b[0], b[4], b[5]) for b in self.bars(new)][3:], [("02:05", 102.5, False), ("02:06", 104.0, True)])
+        self.assertEqual(self.make("04:30:00")[0].reseed_futures(T("04:30:00")), 0)            # older than two hours: not read
+        for f in (self.tmp / "futures" / "2026-12-28").glob("*.gz"):
+            f.write_bytes(f.read_bytes()[:-9])                                                 # cut off: skipped, no error
+        self.assertEqual(self.make("02:05:10")[0].reseed_futures(T("02:05:10")), 0)
+
+    def test_the_last_trade_before_a_connection_is_no_candle(self):                       # LSE sends it first: at the evening's open it is an hour old
+        early = datetime(2026, 12, 27, 17, 58, 40, tzinfo=marketcal.NY)
+        old = datetime(2026, 12, 24, 13, 14, 59, tzinfo=marketcal.NY)
+        s, _, _ = self.make(early, [(early + timedelta(seconds=1), future(old, 100.0)), (early + timedelta(seconds=81), future(early + timedelta(seconds=81), 101.0)),
+                                    (early + timedelta(seconds=200), future(early + timedelta(seconds=200), 101.5))])
+        s.session(early + timedelta(minutes=5))
+        self.assertEqual([(b[0], b[4], b[5]) for b in self.bars(s)], [("18:00", 101.0, True), ("18:02", 101.5, True)])
+
+    def test_one_price_far_off_is_not_believed_two_are(self):
+        T = self.at
+        s, _, _ = self.make("02:00:30", [(T("02:01:05"), future(T("02:01:05"), 100.0)), (T("02:01:06"), future(T("02:01:06"), 10.0)), (T("02:01:07"), future(T("02:01:07"), 100.5)),
+                                         (T("02:02:06"), future(T("02:02:06"), 90.0)), (T("02:02:07"), future(T("02:02:07"), 90.25)), (T("02:02:08"), future(T("02:02:08"), 1.0) | {"price": "x"})])
+        s.session(T("02:03:00"))
+        self.assertEqual(self.bars(s), [("02:01", 100.0, 100.5, 100.0, 100.5, True), ("02:02", 90.25, 90.25, 90.25, 90.25, True)])
+
+    def test_every_trade_is_saved_once_with_its_quote(self):
+        T = self.at
+        s, _, _ = self.make("02:00:30", [(T("02:01:05") + timedelta(seconds=20 * i), future(T("02:01:05") + timedelta(seconds=20 * i), 100.0 + i, size=i + 1)) for i in range(9)])
+        s.session(T("02:05:00"))
+        s._futures_off()
+        lines = [x for f in sorted((self.tmp / "futures" / "2026-12-28").glob("*.json.gz")) for x in json.loads(gzip.decompress(f.read_bytes()))["NQ"]]
+        self.assertEqual([x[1:] for x in lines], [[100.0 + i, i + 1, 100.0 + i, 100.25 + i] for i in range(9)])
+        self.assertEqual(lines[0][0], int(T("02:01:05").timestamp() * 1000))
+        self.assertNotIn(KEY, "".join(json.dumps(json.loads(gzip.decompress(f.read_bytes()))) for f in self.tmp.rglob("*.gz")))
 
 
 class Quota(unittest.TestCase):

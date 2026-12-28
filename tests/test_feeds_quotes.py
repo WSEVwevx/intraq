@@ -44,6 +44,32 @@ def one_day(price, prev, pct, t=NEXT):
                                                      "regularMarketChangePercent": pct, "regularMarketTime": t}}]}}).encode()
 
 
+class TestContract(unittest.TestCase):
+    """NQ and ES in the contract the levels are in: Yahoo's NQ=F changed it 3 sessions later, on 14 Dec 2026 at 11:30 AM ET (made-up prices)."""
+    def test_the_levels_contract_is_asked_for_and_the_old_one_never_shown_under_its_name(self):
+        now, code = [0.0], {"NQ": "NQZ26.CME"}
+        op = FakeOpener({"NQZ26.CME": body(26000, 25900), "NQ%3DF": body(26001, 25900), "GC%3DF": body(3600, 3590)})
+        q = Quotes(ttl_s=60, opener=op, clock=lambda: now[0], symbols=[("NQ", "NQ=F", 2, "future"), ("Gold", "GC=F", 1, "future")], contract=code.get)
+        got = q.get()["quotes"]
+        self.assertEqual([(x["label"], x["symbol"], x["price"], x["stale"]) for x in got], [("NQ", "NQZ26.CME", 26000.0, False), ("Gold", "GC=F", 3600.0, False)])
+        now[0], code["NQ"] = 61.0, "NQH27.CME"                                         # the evening before the roll date: no answer yet
+        self.assertEqual([(x["symbol"], x["price"], x["stale"]) for x in q.get()["quotes"]], [("NQZ26.CME", 26000.0, True), ("GC=F", 3600.0, False)])
+        now[0], op.table["NQH27.CME"] = 122.0, body(26260, 26150)
+        x = q.get()["quotes"][0]
+        self.assertEqual((x["symbol"], x["price"], x["prev"], x["stale"]), ("NQH27.CME", 26260.0, 26150.0, False))      # its own previous close
+
+    def test_the_app_names_it_by_the_levels_own_rule(self):
+        from datetime import datetime
+        from unittest import mock
+        from gexpro import components
+        from gexsys import marketcal
+        c = next(c for c in components.default_components([]) if c.name == "feeds")
+        for at, want in (((2026, 12, 9, 16, 59), "NQZ26.CME"), ((2026, 12, 9, 17, 0), "NQH27.CME"), ((2026, 12, 14, 11, 0), "NQH27.CME"), ((2027, 3, 10, 16, 59), "NQH27.CME"), ((2027, 3, 10, 17, 0), "NQM27.CME")):
+            with mock.patch.object(components, "datetime", mock.Mock(now=lambda tz: datetime(*at, tzinfo=marketcal.NY))):
+                self.assertEqual([c.quotes.contract(m) for m in ("NQ", "ES", "Gold")], [want, want.replace("NQ", "ES"), None], at)
+                self.assertEqual(c.screener.contract("NQ"), want)
+
+
 class TestQuotes(unittest.TestCase):
     def test_parse(self):
         q = parse(body(7623.68, 7663.43))

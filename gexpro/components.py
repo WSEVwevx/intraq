@@ -21,9 +21,10 @@ from typing import Protocol
 
 from briefings.component import BriefingsComponent
 from feeds.component import FeedsComponent
-from gexsys import marketcal, publish
+from gexsys import basis, marketcal, publish
 from gexsys.component import GexComponent
 from gexsys.helper import once
+from gexsys.providers import lse, lse_stream
 from trackrecord.component import TrackRecordComponent
 from trackrecord.joined import AlphaLedger
 from trackrecord.occ_series import OccMirror, OccPublicRecord
@@ -71,7 +72,8 @@ def default_components(gex_configs) -> list:
     from the folder its build points it at, so they come after it), and the Data health check runs last so it sees
     every source as this build left it."""
     gex = GexComponent(gex_configs)
-    feeds = FeedsComponent(sessions=lambda d: marketcal.sessions_ahead(d, 3)[1:])      # the trading days from d on
+    feeds = FeedsComponent(sessions=lambda d: marketcal.sessions_ahead(d, 3)[1:],      # the trading days from d on
+                           contract=lambda m: basis.yahoo_contract(m, datetime.now(timezone.utc)) if m in basis.FUTURES else None)
     close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)       # early closes included
     briefings = BriefingsComponent(context=lambda: snapshot(gex, feeds, dte=tape.zero_dte if tradier_series_on() else None),
                                    is_trading_day=marketcal.is_trading_day,
@@ -137,7 +139,7 @@ def default_components(gex_configs) -> list:
     if tradier_series_on():
         far.append(TradeStream(tradier_root(gex.configs)))
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
-        far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked))
+        far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark

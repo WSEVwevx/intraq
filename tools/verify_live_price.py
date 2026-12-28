@@ -3,6 +3,10 @@
     python tools/verify_live_price.py [--day YYYY-MM-DD] [--base DIR]
 
 For every minute the app recorded in live_price/{day}.jsonl (newest day by default):
+  0. while the price came from the futures' feed (way "feed", since 28 Dec 2026): that trade in the minutes this PC saved from
+     LSE's stream (lse/futures/), at the time the row names and with none newer LAG_S before the row's minute; outside a roll week
+     at its own price, in one times what the row says, which has to be another quarter's distance (0.3% to 2%). Every one of them
+     to the cent, at least 95% of the rows recountable. The estimate kept beside it goes through 1 to 3;
   1. the ETF's price then and at the calculation, from Tradier's saved lines (tradier_raw_stream, /markets/events/shares: the
      last trade of each second, at the time it came to this PC, whose clock the calculations carry): the middle of its bid
      and ask;
@@ -29,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
 PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
+LAG_S = 3                                 # a trade reached this PC 0.4 s after it was made (28 Dec 2026), at most this for the check
 
 
 def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
@@ -53,6 +58,32 @@ def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
                 out[int(e["date"]) / 1000 if own else came] = 0.5 * (bid + ask)
     heard = {int(t // 60) for t in out}
     return sorted([*out.items(), *((a + 59.5, c) for a, c in bars.items() if a // 60 not in heard)])
+
+
+def feed(folder: Path, market: str) -> dict:
+    """{a trade's own time in ms: the prices named for it} of the futures' trades this PC saved from LSE's stream."""
+    out: dict = {}
+    for f in sorted(folder.glob("*.json.gz")) if folder.is_dir() else []:
+        for ms, p, *_ in json.loads(gzip.decompress(f.read_bytes())).get(market) or []:
+            out.setdefault(int(ms), []).append(float(p))
+    return out
+
+
+def fed(rows: list, trades: dict, roll: bool) -> tuple:
+    """(rows recounted, those that are wrong) of the rows that show the feed's last price."""
+    times, seen, wrong = sorted(trades), 0, 0
+    for r in rows:
+        ms = round(r["t"] * 1000)
+        got = [p for x in (ms - 1, ms, ms + 1) for p in trades.get(x, [])]
+        if not got:
+            continue
+        seen += 1
+        k, i = r["k"], bisect_right(times, (r["at"] - LAG_S) * 1000)
+        newest = times[i - 1] if i else 0
+        fine = k == 1 or roll and 0.003 < abs(k - 1) < 0.02
+        if not fine or min(abs(p * k - r["price"]) for p in got) > 0.0051 or newest > ms + 1:
+            wrong += 1
+    return seen, wrong
 
 
 def then(series: list, t: float):
@@ -93,10 +124,12 @@ def check(base: Path, day: str) -> list:
     out, ymd = [], day.replace("-", "")
     y, mo, d = map(int, day.split("-"))
     opened = datetime(y, mo, d, 9, 30, tzinfo=NY).timestamp()     # the bars count minutes from the cash open
-    said = {}
+    said, roll = {}, False
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from gexpro.live_price import LivePrice
+        from gexsys import marketcal
+        roll = marketcal.roll_week(datetime(y, mo, d).date())
         said = LivePrice(base, dict, lambda s: []).grade(datetime(y, mo, d).date())
     except Exception as e:                                # noqa: BLE001 - shown as a mismatch below
         out.append(("the app's own grade", False, f"{type(e).__name__}: {e}"))
@@ -114,6 +147,13 @@ def check(base: Path, day: str) -> list:
             out.append((name, ok, f"{n} of {len(rows_)} minutes recounted" + (
                 f", apart by {q(mid, 0.5):.2f} points at the median and {q(far, 0.99):.2f} at 99%" if n else "") + note))
 
+        own = [r for r in mine if r.get("way") == "feed"]
+        if own:
+            seen, wrong = fed(own, feed(base / "lse" / "futures" / day, m), roll)
+            out.append((f"{m} price from the feed", seen >= 0.95 * len(own) and not wrong, f"{seen} of {len(own)} minutes recounted, {wrong} wrong"))
+        shown = mine
+        mine = [r if r.get("way") != "feed" else {**r, "t": r["est_t"], "price": r["est"], "way": "bars" if r.get("est_k") else "calculation", "k": r.get("est_k"), "k_to": r.get("est_to")}
+                for r in mine if r.get("way") != "feed" or r.get("est")]        # the estimate kept beside the feed
         # the calculation's own price, moved by the ETF ("calc"; all a row had before 24 Dec 2026)
         calc = [r for r in mine if r.get("calc", r["price"]) and r.get("base_t")]
         diffs = []
@@ -143,7 +183,7 @@ def check(base: Path, day: str) -> list:
             say(f"{m} price from the futures' minutes", way, diffs)
         if not ends:
             continue
-        miss = [abs(r["price"] - ends[r["at"]]) for r in {r["at"]: r for r in mine}.values() if r["at"] in ends]
+        miss = [abs(r["price"] - ends[r["at"]]) for r in {r["at"]: r for r in shown}.values() if r["at"] in ends]
         s = said.get(m)
         if len(miss) < 30:
             continue

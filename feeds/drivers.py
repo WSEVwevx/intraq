@@ -51,7 +51,7 @@ RH_WHEN = {"am": "before open", "pm": "after close"}
 SOURCES = ("Robinhood", "Nasdaq.com")
 HOSTED = "https://wsevwevx.github.io/intraq/data/screener.json"   # the hosted build's page ($GEXPRO_SCREENER_MIRROR)
 EARN_DAYS = 30
-FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}
+FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}                             # unless `contract` names the levels' own (feeds/quotes.py)
 FALLBACK = Path(__file__).with_name("index_weights.json")
 ROW = re.compile(r'<tr><td>\d+</td><td[^>]*><a href="/symbol/([^"]+)">([^<]*)</a></td><td><a[^>]*>[^<]*</a></td><td>([\d.]+)%</td>')
 WHEN = {"time-pre-market": "before open", "time-after-hours": "after close"}
@@ -207,8 +207,9 @@ def _entry(e) -> Optional[dict]:
 
 class Drivers:
     def __init__(self, cache_path: Optional[Path] = None, ttl_s: float = 120.0, top: int = 15,
-                 opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time, background: bool = False):
-        self.cache_path, self.ttl_s, self.top, self.opener, self.clock = cache_path, ttl_s, top, opener, clock
+                 opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time, background: bool = False,
+                 contract: Callable[[str], Optional[str]] = lambda label: None):
+        self.cache_path, self.ttl_s, self.top, self.opener, self.clock, self.contract = cache_path, ttl_s, top, opener, clock, contract
         self.background = background            # the local app: past its life the page is served at once, rebuilt behind
         self._lock = threading.Lock()           # quick state (_out, _fetched, _charts, _refreshing)
         self._build_lock = threading.Lock()     # one build at a time
@@ -450,7 +451,8 @@ class Drivers:
             syms = [u[0] for u in uni]
             self._big = self.big_names(syms)
             self._refresh_slow(now, syms)
-            want = syms + list(FUTURES.values())
+            futs = {m: self.contract(m) or sym for m, sym in FUTURES.items()}
+            want = syms + list(futs.values())
             with ThreadPoolExecutor(max_workers=6) as ex:
                 raws = list(ex.map(lambda s: self._try(INTRADAY.format(sym=urllib.parse.quote(s))), want))
             for s, raw in zip(want, raws):
@@ -459,7 +461,7 @@ class Drivers:
                     self._prices[s] = dict(p, stale=False)
                 elif s in self._prices:
                     self._prices[s]["stale"] = True
-            fut = {m: self._prices.get(sym) for m, sym in FUTURES.items()}
+            fut = {m: self._prices.get(sym) for m, sym in futs.items()}
             stocks = []
             for sym, name, w_nq, w_es in uni:
                 p = self._prices.get(sym)
