@@ -75,7 +75,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
 | `gexsys/replay.py` | historical replay of the calculations |
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
-| `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
+| `gexsys/session.py` | session context: what changed today, levels at the open, the 9:30 plans of the sessions before (`prior_plans`, the paste's `HO`), reactions |
 | `gexsys/why.py` | why a level moved: each change split into open interest, price, ETF conversion, contracts in or out, IV and time against the pass before (saved as `summary["why"]`, shown under "What changed today" and on the Cockpit's change tooltips) |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |

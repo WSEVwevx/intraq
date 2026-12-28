@@ -6,9 +6,11 @@ Catches the classes of mistakes that broke or warned before:
   * an input declared but never used, or unbalanced brackets
   * a payload key the script reads that the service never emits (silent "n/a" on the chart)
 """
+import math
 import re
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from gexsys.export import pine_payload
 
@@ -76,8 +78,8 @@ class TestPineStatic(unittest.TestCase):
         # (or a typo, or a v5 leftover like transp / when) must be checked there too before it joins the list
         inp = {"display", "group", "inline", "tooltip"}
         known = {
-            "array.clear": set(), "array.from": set(), "array.get": set(), "array.includes": set(), "array.median": set(), "array.min": set(),
-            "array.push": set(), "array.set": set(), "array.shift": set(), "array.size": set(), "array.sort": set(), "array.sort_indices": set(), "box.delete": set(), "label.delete": set(), "line.delete": set(),
+            "array.clear": set(), "array.from": set(), "array.get": set(), "array.includes": set(), "array.indexof": set(), "array.median": set(), "array.min": set(),
+            "array.pop": set(), "array.push": set(), "array.set": set(), "array.shift": set(), "array.size": set(), "array.sort": set(), "array.sort_indices": set(), "box.delete": set(), "label.delete": set(), "line.delete": set(),
             "box.new": {"bgcolor", "border_color", "border_width", "extend", "xloc"},
             "color.new": set(), "color.r": set(), "color.g": set(), "color.b": set(), "label.set_text": set(),
             "input.bool": inp, "input.color": inp, "input.float": inp | {"maxval", "minval", "step"},
@@ -89,8 +91,8 @@ class TestPineStatic(unittest.TestCase):
             "request.security": {"gaps", "ignore_invalid_symbol", "lookahead"}, "request.security_lower_tf": {"ignore_invalid_symbol"},
             "str.contains": set(), "str.format_time": set(), "str.length": set(), "str.pos": set(), "str.repeat": set(), "str.split": set(), "str.startswith": set(),
             "str.substring": set(), "str.tonumber": set(), "str.tostring": set(), "str.trim": set(), "str.upper": set(),
-            "ta.cross": set(), "timeframe.change": set(), "timeframe.in_seconds": set(),
-            "table.cell": {"bgcolor", "text_color", "text_halign", "text_size"}, "table.clear": set(),
+            "ta.cross": set(), "ta.highest": set(), "ta.lowest": set(), "timeframe.change": set(), "timeframe.in_seconds": set(),
+            "table.cell": {"bgcolor", "text_color", "text_font_family", "text_halign", "text_size", "tooltip"}, "table.clear": set(),
             "table.new": {"bgcolor", "border_width", "frame_color", "frame_width"},
         }
         for m in re.finditer(r"(?<![\w.])((?:array|box|color|input|label|line|map|math|request|str|ta|table|timeframe)\.\w+)\(", NO_STRINGS):
@@ -219,7 +221,7 @@ class TestPineStatic(unittest.TestCase):
             self.assertRegex(PINE, rf"input\.color\({m.group(1)}, ", f"{var}'s input default is not its dark colour")
 
     def test_view_presets_and_no_repeats(self):
-        self.assertIn('view     = input.string("Standard", "View", options = ["Minimal", "Standard", "Full"]', PINE)
+        self.assertIn('view     = input.string("By weight", "View", options = ["By weight", "Minimal", "Standard", "Full"], group = G1', PINE)
         for gone in ("compact", "emFill", "regimeBg", "nConc", "minOpac"):         # replaced by the view, or repeats of another element
             self.assertNotRegex(CODE, rf"(?<![\w.]){gone}(?!\w)", f"'{gone}' is back")
         self.assertIn("max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500", PINE)
@@ -228,9 +230,10 @@ class TestPineStatic(unittest.TestCase):
     def test_line_styles_mean_one_thing(self):
         # dotted = where a level stood earlier; dashed = an estimate (the flips and the IV bands); everything else solid
         dashed = [l for l in CODE.splitlines() if "line.style_dashed" in l and "lnStyle(string" not in l and "s ==" not in l]
-        self.assertEqual(len(dashed), 1, dashed)
+        self.assertEqual(len(dashed), 2, dashed)
         self.assertIn("zero gamma", dashed[0])                                      # the first expiry's flip
-        self.assertEqual(CODE.count("style = line.style_dotted"), 3)                # 9:30 open marks, past sessions, backtest days
+        self.assertIn("r.dash ? line.style_dashed : line.style_solid", dashed[1])    # By weight's crossings
+        self.assertEqual(CODE.count("style = line.style_dotted"), 4)                # 9:30 open marks, past sessions, backtest days, earlier 9:30 levels
         for name in ("styMax", "styVol", "styOI", "styMP", "styRank", "sty0"):
             self.assertRegex(PINE, rf'{name} = "────"', f"{name} should be solid")
         self.assertRegex(PINE, r'styEM = "╌╌╌╌"')
@@ -271,8 +274,15 @@ class TestPineStatic(unittest.TestCase):
         emitted |= {kv.split("=", 1)[0] for kv in week_paste(["GEX1;mkt=NQ;bt=20261102;zg=1;R=C1:1;END"]).split(";")[1:] if "=" in kv}
         missing = read - emitted
         self.assertFalse(missing, f"Pine reads keys the service never sends: {sorted(missing)}")
-
-
+        # a script pasted into TradingView stays as it is until its owner replaces it: what the one of 24 Dec 2026 reads is still
+        # sent, but for L, which it parsed and never drew
+        older = set("prov mkt src etf kind tv map fac off ts ref q oi gk model unit netb reg st zg zgs cw pw mp mn em bk dzg preg x0 z0 c0 p0 vc vp oc op xp "
+                    "ema emd emf emw emx emm emmx ivd ivw ivm P ag vxm chm R R0 R0e g0e x0d S O H bt W nx".split())
+        self.assertFalse(older - emitted, f"an older script reads keys that are gone: {sorted(older - emitted)}")
+        self.assertEqual(read - older, {"HO", "fo"})
+        # and an older paste, without those two, leaves them empty: no earlier levels, the chart's own ratio
+        self.assertRegex(PINE, r'string ho = ""')
+        self.assertRegex(PINE, r"float  fo = na")
 
 
 class TestAlertFixes(unittest.TestCase):
@@ -344,8 +354,168 @@ class TestAlertFixes(unittest.TestCase):
         self.assertEqual(day_entry("GEX1;bt=20261222;zg=1;cw=2;pw=3;ag=4;R=C27600.00:7,P27360.00:3;R0=C27860.00:9,P27300.00:4;END"),
                          "20261222:1:2:3:4:27860.00:27300.00")
 
+    def test_a_cut_off_paste_loses_its_last_field(self):
+        # "cw=29900" cut to "cw=299" is another price, "C29500:41.0" cut to "C29500:4" another share: the field is dropped, the panel says so
+        self.assertIn('bool whole = str.trim(array.get(toks, array.size(toks) - 1)) == "END"', CODE)
+        self.assertIn("if not na(p) and p > 0 and (whole or i < array.size(toks) - 1)", CODE)
+        self.assertIn("complete = whole)", CODE)
+
     def test_the_second_provider_keeps_its_newest_paste(self):
         self.assertIn("else if s.prov == sB.prov and nz(s.ts) > nz(sB.ts)", CODE)
+
+
+def _py(e):
+    """a Pine expression as a Python one: only the ternary is written differently"""
+    depth = inner = 0
+    ask = None
+    for i, c in enumerate(e):
+        depth += (c in "([") - (c in ")]")
+        if depth == 0 and c == "?":
+            inner += ask is not None
+            ask = i if ask is None else ask
+        elif depth == 0 and c == ":" and ask is not None:
+            if not inner:
+                return f"({_py(e[ask + 1:i])} if {_py(e[:ask])} else {_py(e[i + 1:])})"
+            inner -= 1
+    out, start, args = "", 0, []
+    for i, c in enumerate(e):                                # no ternary out here: look inside each bracket, argument by argument
+        depth += (c in "([") - (c in ")]")
+        if c in "([" and depth == 1:
+            out, start, args = out + e[start:i + 1], i + 1, []
+        elif c == "," and depth == 1 or c in ")]" and depth == 0:
+            args.append(_py(e[start:i]))
+            out, start = (out, i + 1) if c == "," else (out + ", ".join(args), i)
+    return (out + e[start:]).strip()
+
+
+def pine_fn(name, **known):
+    """one of the script's short functions, taken from its text and run here"""
+    params, body = re.search(rf"^{name}\(([^)]*)\) =>\n((?:    .*\n)+)", CODE, re.M).groups()
+    known = {"math": SimpleNamespace(max=max, min=min, ceil=math.ceil, floor=math.floor, round=lambda x: math.floor(x + 0.5)), "na": lambda x: x is None,
+             "str": SimpleNamespace(repeat=lambda s, n: s * n, length=len, tostring=str), "size": SimpleNamespace(tiny="tiny", small="small", normal="normal", large="large"), **known}
+
+    def run(*args):
+        v = {**known, **dict(zip([p.split()[-1] for p in params.split(",")], args))}
+        for l in body.splitlines():
+            var, e = re.match(r"\s*(?:(?:float|int|bool|string) (\w+) = )?(.*)", l).groups()
+            r = eval(_py(e), v)
+            if var:
+                v[var] = r
+        return r
+    return run
+
+
+class TestByWeight(unittest.TestCase):
+    """The main look: a level as heavy as its share of the modeled gamma."""
+    PART = CODE[CODE.index('TZ = "America/New_York"'):CODE.index("if barstate.islast\n    clearAll()")]
+    FILL = PART[PART.index("fillRows("):PART.index("widthOf(")]
+    DRAW = PART[PART.index("drawRows("):PART.index("thinTxt(")]
+    EARLY = PART[PART.index("frozenOr("):]
+    CORNERS = CODE[CODE.index("CORNER = 40"):CODE.index("varip int lastAp")]
+
+    def test_the_first_settings_are_few(self):
+        first = re.findall(r'^(\w+)\s*= input\.\w+\((.*?), (?:"([^"]*)"|minval).*?group = G1', PINE, re.M)
+        self.assertEqual([(n, d) for n, d, _ in first], [("payload", '""'), ("mapMode", '"Live reference"'), ("view", '"By weight"'), ("early", "true"), ("earlyN", "3"),
+                                                         ("extras", "false"), ("onScreen", "150")])
+        self.assertIn('earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9"', PINE)
+        # TradingView keeps a chart's settings by their place in the file: new ones come after all the old
+        names = re.findall(r"^(\w+)\s*= input\.", PINE, re.M)
+        self.assertEqual(names[-5:], ["manualTxt", "early", "earlyN", "extras", "onScreen"])
+        # and nothing that would fight the look is on by default
+        for off in ("showProf", "showVol", "showOI", "showMP", "showMax", "extras"):
+            self.assertRegex(PINE, rf"{off}\s*= input\.bool\(false")
+
+    def test_the_share_is_in_the_line(self):
+        width = pine_fn("widthOf")
+        for share, px in ((100, 15), (50, 8), (40, 6), (30, 5), (25, 4), (20, 3), (16, 2), (12, 2), (10, 2), (9.7, 1), (7, 1), (4, 1), (1, 1), (0, 1), (None, 1)):
+            self.assertEqual(width(share), px, f"{share}%")
+
+    def test_the_share_is_in_the_size_of_the_price(self):
+        for label, small in (("Small", "small"), ("Normal", "normal")):
+            size = pine_fn("sizeOf", lblSize=label, lSz=small)
+            for share, s in ((60, "large"), (25, "large"), (24.9, "normal"), (10, "normal"), (9.9, small), (1, small)):
+                self.assertEqual(size(share), s, f"{share}% at {label}")
+        tiny = pine_fn("sizeOf", lblSize="Tiny", lSz="tiny")
+        self.assertEqual([tiny(x) for x in (60, 20, 5)], ["normal", "small", "tiny"])
+
+    def test_the_share_is_in_the_bar_and_the_number(self):
+        bar, pct = pine_fn("barOf"), pine_fn("pctOf")
+        for share, full, half, text in ((100, 50, 0, "100%"), (61.2, 30, 1, "61%"), (17.2, 8, 1, "17%"), (11.8, 6, 0, "12%"), (4.4, 2, 0, " 4%"), (2.5, 1, 1, " 3%"), (0.6, 0, 1, " 1%"), (0.4, 0, 1, "<1%")):
+            self.assertEqual(bar(share), "█" * full + "▌" * half, f"{share}%")
+            self.assertEqual(pct(share), text)
+
+    def test_a_name_starts_past_its_price(self):
+        # both are labels at one spot, the name padded with spaces: in letters of its own size it must clear the price
+        pt, name = pine_fn("ptOf"), pine_fn("nameSz", size=SimpleNamespace(large="large", normal="normal"))
+        gap = pine_fn("gapOf", ptOf=pt, nameSz=name)
+        for size in ("tiny", "small", "normal", "large"):
+            for price in ("1", "7,045.5", "29,900", "29,900.25"):
+                self.assertGreater(gap(price, size) * pt(name(size)), len(price) * pt(size), f"{price} at {size}")
+
+    def test_a_level_with_next_to_nothing_is_named_not_drawn(self):
+        self.assertIn("THIN = 0.05", CODE)                                                         # the website's rule
+        self.assertIn("if sh >= top * THIN\n                joinRow(", self.FILL)                   # a line only from there on
+        self.assertIn("if array.get(kS, j) < top * THIN and not na(array.get(kP, j))\n            array.push(thinN, k)", self.FILL)     # every other one in the list
+        self.assertIn('(n == 1 ? "%, not drawn" : "% each, not drawn")', self.PART)
+        self.assertIn("foot := thinTxt()", self.CORNERS)
+        self.assertIn("said(tFoot, 0, b, foot", self.CORNERS)
+        self.assertIn("for [i, p] in thinP", self.DRAW)                                             # and a tick at its price
+
+    def test_crossings_are_dashed_without_a_bar(self):
+        calls = [l for l in self.FILL.splitlines() if "joinRow(mapP(" in l]
+        for name, dash in (("zero gamma", "true"), ("0DTE flip", "true"), ("call wall", "false"), ("put wall", "false")):
+            l = next(x for x in calls if f'"{name}"' in x)
+            self.assertRegex(l, rf"c(?:ZG|Pos|Neg), na, na, {dash}, ", name)                       # no share: no bar, no percentage
+        self.assertIn("joinRow(array.get(kP, j), k, c, sh, c, false, 20", self.FILL)
+        self.assertEqual(self.DRAW.count("if not na(r.share)"), 2)
+
+    def test_no_level_is_hidden_silently(self):
+        # on the screen: its line and its words. Off it: named in a corner, drawn or not. A crossing that does not exist: said
+        self.assertIn("bool drawn = sane(r.p) and (r.out == 0 or math.abs(r.p - close) <= farDist)", self.DRAW)
+        self.assertIn("r.out := r.p > viewHi ? 1 : r.p < viewLo ? -1 : 0", self.DRAW)
+        self.assertIn('if r.out != 0 and lblMode != "Off" and n < CORNER', self.CORNERS)
+        # only a level the corner names goes without words at its line: where a chart that shows twice the bars has the corner's rows
+        above, below = (re.search(rf"^view{s} = seen{s} [+-] (0\.\d+) \* seenR", CODE, re.M).group(1) for s in ("Hi", "Lo"))
+        tall = f"{1 + float(above) + float(below):.2f}"
+        self.assertIn(f"bool words = r.out == 0 or (r.out > 0 ? r.p < wideHi + ({above} - {tall} * upTo) * wide : r.p > wideLo - ({below} - {tall} * downTo) * wide)", self.DRAW)
+        self.assertIn('if drawn and words and lblMode != "Off"', self.DRAW)
+        self.assertIn("table t = r.out > 0 ? tTop : tFoot", self.CORNERS)
+        self.assertIn('"no " + none + " near price"', self.CORNERS)
+        self.assertIn("named without a line", self.DRAW)
+        # more rows than every level and band there is, and the tables hold them with the words above and below
+        self.assertGreater(int(re.search(r"CORNER = (\d+)", CODE).group(1)), 14 + 4 + 13)
+        self.assertEqual(self.CORNERS.count("2, CORNER + 3)"), 2)
+        self.assertEqual(self.CORNERS.count("0, 0, 1, CORNER + 2)"), 2)
+
+    def test_old_levels_and_a_newer_paste_are_said(self):
+        for words in ('" (old)"', '" are old, copy a new paste"', '", a new paste is ready"', '"backtest, levels of "', '"levels without a time"', '", cut off: copy it again"'):
+            self.assertIn(words, CODE)
+        self.assertNotIn("lblD(", self.PART + self.CORNERS)                                         # never how far a level is from price
+
+    def test_the_other_views_are_as_they_were(self):
+        self.assertIn("bool keep = show and not isWt and (not isMin or", CODE)                      # nothing of theirs is drawn in this one
+        self.assertIn("if showTab and not isWt and barstate.islast", CODE)
+        self.assertIn("if isWt and (okA or okB)\n        fillRows(", CODE)                          # and nothing of this one in theirs
+        self.assertIn("var table tTop  = isWt ? ", CODE)
+
+    def test_earlier_930_levels(self):
+        line = next(l for l in self.EARLY.splitlines() if "line.new(" in l)
+        self.assertIn("color.new(col, T_EARLIER), width = 1, style = line.style_dotted", line)
+        self.assertIn("textcolor = cClear, size = size.small, tooltip = tip", self.EARLY)          # no words, only on hover
+        self.assertIn('", 9:30 AM ET\\n" + cap(array.get(ln, j)) + "  " + fmtPx(p)', self.EARLY)   # the day, the name, the price
+        self.assertIn("earlyLine(math.max(t1, firstTime), math.min(t2, time), p,", self.EARLY)     # across its own session's bars only
+        self.assertIn("if i < earlyN and array.size(e) == 7", self.EARLY)
+        self.assertIn("math.abs(frozen / own - 1) <= 0.004", self.EARLY)                            # the ratio frozen at that open, unless the chart is another contract
+        self.assertIn('bool zero = str.startswith(v, "z")', self.EARLY)                             # a plan without a flip brings its zero gamma
+        self.assertIn("if early and not timeframe.isdwm", CODE)
+        # the script reads the seven parts gexsys/session.plans_token writes, in its order
+        from datetime import date
+        from gexsys.session import plans_token
+        day = {"map": {"factor": 1.0084}, "C1": 1.0, "P1": 2.0, "CW": 3.0, "PW": 4.0, "flip": None, "ZG": 5.0}
+        parts = plans_token([(date(2026, 12, 23), day)]).split(":")
+        self.assertEqual((parts[0], float(parts[1]), parts[2:]), ("20261223", 1.0084, ["1", "2", "3", "4", "z5"]))
+        self.assertIn('k == 2 ? "C1" : k == 3 ? "P1" : k == 4 ? "call wall" : k == 5 ? "put wall" : zero ? "zero gamma" : "0DTE flip"', self.EARLY)
+
 
 if __name__ == "__main__":
     unittest.main()

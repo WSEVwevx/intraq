@@ -1,8 +1,9 @@
 # TradingView setup and validation
 
-> **Checked in the Pine Editor, not yet on a chart.** `pine/nq_es_gex_levels.pine` (Pine v6) shows no errors in
-> TradingView's editor (last checked 2026-12-24) and passes the project's static checks. How it behaves on a
-> live chart has not been tested automatically: run the checklist below before you rely on it.
+> **The newest version is not yet checked in the Pine Editor.** `pine/nq_es_gex_levels.pine` (Pine v6) got its By weight view
+> and the earlier 9:30 levels on 27 Dec 2026; they pass the project's static checks. The version before showed no errors in
+> TradingView's editor (2026-12-24). How it behaves on a live chart has not been tested automatically: run the checklist
+> below before you rely on it.
 
 ## Install
 
@@ -15,6 +16,9 @@
    paste serves both NQ and ES charts: the indicator picks its own market. A new paste is published every
    30 minutes, and at 9:45 AM ET, while the futures trade.
 5. In the indicator settings, paste the whole `GEX1;...` text into **Levels payload**.
+6. Give the words room: the default view writes right of the last bar, about 450 pixels wide. In the chart's settings
+   (Canvas, Margins) set the right margin to about 75 bars, or drag the chart to the left.
+7. An indicator already on your chart keeps the view it had when you paste newer code: choose **By weight** under **View**.
 
 ## Mapping modes
 
@@ -33,19 +37,21 @@ need TradingView exchange add-ons. Without them, quotes are delayed.
 
 ### Settings
 
-Everything is on the **Inputs** tab, in eight numbered groups, one row per level type: an on/off switch and a
+Everything is on the **Inputs** tab, in eight numbered groups. The first is all a new chart needs: the paste, the view, how
+many earlier sessions show their 9:30 levels. The others have one row per level type: an on/off switch and a
 colour swatch, plus line style and thickness for the four key levels (zero gamma, call wall, put wall, absolute
-gamma). The other level types use fixed styles: ranked levels solid for ranks 1-2 and dashed after, 0DTE levels
-solid, volume / OI walls, max pain, IV bands and ±GEX dashed. The dialog's separate Style tab has nothing to change.
+gamma), used by the Minimal, Standard and Full views. The other level types use fixed styles: IV bands and the 0DTE zero
+gamma dashed, the rest solid. The dialog's separate Style tab has nothing to change.
 
 Fixed, no longer settings (2026-11-10): levels within 0.03% of each other merge; confluence dots count levels
 within 0.10%; the weakest ranked line is 85% opaque; an update is STALE after 90 minutes; a level more than 8%
-from price is never drawn; a paste with two sources draws extra levels and the profile from the first.
+from price has no line; a paste with two sources draws extra levels and the profile from the first (By weight: only the
+first source).
 
 | Group | Contents |
 |---|---|
-| 1 - Data | Levels payload, price mapping |
-| 2 - Key levels | View (Minimal / Standard / Full); zero gamma, call wall, put wall, absolute gamma (on/off, colour, style, width each); ranked levels (on/off, ranked from, call and put levels, absolute-gamma levels); largest ±GEX strikes (on/off) |
+| 1 - Levels | Levels payload, price mapping, View (By weight / Minimal / Standard / Full); for By weight: earlier 9:30 levels (on/off, 0 to 5 sessions), extra levels (off), bars on your screen |
+| 2 - Key levels | Zero gamma, call wall, put wall, absolute gamma (on/off, colour, style, width each); ranked levels (on/off, ranked from, call and put levels, absolute-gamma levels); largest ±GEX strikes (on/off) |
 | 3 - More levels | 0DTE levels, volume walls, OI walls, max pain, IV range bands (on/off + colour each), max-pain expirations, IV bands (day / day + week / day + week + month), ±2σ |
 | 4 - Lines & labels | Where lines start (session open / full chart / right of price), labels (short / full / off), label size, label background (the plate behind each label), label offset, gamma-zone column, levels at the open, past sessions |
 | 5 - GEX profile | On/off, width, gap, opacity |
@@ -53,7 +59,40 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 | 7 - Alerts | Approach (ticks), wall cross, zero-gamma cross, stale update, cooldown, touch of C1 / P1 / Ab1, gamma zone change, IV band touch |
 | 8 - Advanced | Reference symbol override, manual levels |
 
-### On the chart
+### On the chart: By weight (the default view)
+
+* **A level is as heavy as its share of the modeled gamma**: the first expiry's, strikes nearby included, the same shares as on
+  the website. Its line is one pixel thick for every 6.5% (50% is 8 px, 20% is 3 px, anything small 1 px), its price is larger
+  from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 2%. You see which line
+  holds something before you read a number.
+* **The price comes first, in the level's colour, then who stands there**: `29,900 Call wall, C2`. Two levels within 0.03% of
+  each other are one line with both names. Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
+  colour of the side whose gamma it counts, so a put wall on a call level has a blue bar. Hover any of it for the exact
+  share, the level's record and the time of the levels.
+* **Zero gamma and the 0DTE flip are dashed and have no bar**: the modeled gamma changes sign there, they hold none of their
+  own. A wall where no ranked level stands is a thin solid line without a bar.
+* **Levels with next to nothing** (under a twentieth of the strongest one's share) are no line. Each is a small tick beside the
+  last bar, and one line at the foot of the screen names them: `C6, C7, P1 to P7: under 3% each, not drawn`. Hover it for
+  their prices and shares. The foot also says when there is no zero gamma or flip near price.
+* **Levels off the screen** are named in the corners: `↑ 30,000 C4 8%` top right, `↓` bottom right. A script cannot see
+  the screen, so it takes the price range of the last 150 bars. Set **Bars on your screen** to about what your chart shows: set
+  too high, a level just off the screen is not named there; too low, one on the screen is named twice.
+* **Top right**: the regime, then which levels these are: `levels of 12:30 PM ET, a new paste is ready`. Old levels say so
+  there in yellow and beside every name (`C1 (old)`), and a backtest carries its day (`C1 (12/23)`).
+* Words that would print over each other move apart, each tied to its line by a thin leader.
+* **Earlier 9:30 levels** (on, 3 sessions): where C1, P1, the two walls and the 0DTE flip stood at the 9:30 AM ET open of the
+  sessions before, from the plans the Alpha Ledger grades. Faint dotted lines across that session's own bars, without words:
+  hover a line's middle or right end for the day, the name and the price. They stop at that day's close, because the
+  expiry they come from was gone by then. The futures price is the one of that open: the ratio is frozen with the plan. A
+  plan without a flip shows its zero gamma. Where today's C1, P1 or flip has moved since 9:30, the same kind of line marks
+  where it stood. They come in the paste (fields `HO` and `fo`); an older paste has none. Not on daily or higher charts.
+* **Extra levels** (off) adds today's ±1σ IV range, absolute gamma and the first expiry's own walls as light lines without a
+  bar. Volume walls, OI walls, max pain, the largest ±GEX strikes, the GEX profile and your own levels work here too, each
+  with its own switch.
+* Not in this view: tags, gamma zones, the pressure meter, Ab1 to Ab3, the closing levels of past sessions. The alerts are the
+  same in every view.
+
+### On the chart: Minimal, Standard and Full
 
 * **Lines** run across the chart's history and on past the current bar to the zone column by default
   ("Across the chart, end at price"), with the level's price written on top of the line where it ends (plain
@@ -99,7 +138,7 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 * **Tag colours:** each name in a tag has its level's colour (C and CW blue, P and PW orange, Ab white, ZG grey,
   IV bands slate), on a dark plate, with the strength bar drawn as a slim line before them. Tags too close together
   to print apart sit side by side instead of on top of each other; the later one carries its own price.
-* **View** (first setting under Key levels): **Standard** draws every level switched on, and lists any level
+* **View** (in the first group): **Standard** draws every level switched on, and lists any level
   further than 1.5 daily expected moves from price in a small marker above or below (`↑ CW  29,104  +1,070`)
   instead of drawing it; it comes back as a line when price approaches. **Full** draws everything at any distance,
   plus the weekly / monthly and ±2σ IV bands and every past session set. **Minimal** shows the regime panel and
@@ -133,7 +172,7 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 * **Shared prices:** levels at the same price share one line, e.g. `CW · +GEX  29,883.25`.
 * **Source names** appear in labels only when two sources are drawn. `STALE` is added once the update
   is older than 90 minutes (about three missed pastes).
-* **Safety:** a level more than 8% from price is skipped, not drawn.
+* **Safety:** a level more than 8% from price is skipped, not drawn (By weight names it in the corner, without a line).
 * **GEX profile**: boxes right of the last bar, one per price bin. Positive exposure extends right of
   the centre line, negative extends left.
 * **Info panel** (top right by default): one column per source, headed with the source and its options
@@ -155,8 +194,8 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 * Nothing is drawn if:
   - the paste has no levels for this chart's market: the panel reads `no NQ levels` and `Pasted: ES (this chart
     is NQ)`; a paste it cannot read at all reads `paste not recognised`;
-  - any mapped level is more than 8% from price, which almost always means the mapping is wrong: the panel
-    says **BLOCKED**.
+  - the index price the levels were made at, converted to this chart, is more than 8% from price, which almost always means
+    the mapping is wrong: the panel says **BLOCKED** (By weight: `levels not drawn: they do not fit this chart's price`).
 * Two copies of the same market's paste in the box (an old one left behind) draw once, from the newer.
 
 ## Repainting and execution model
@@ -183,11 +222,11 @@ from price is never drawn; a paste with two sources draws extra levels and the p
 
 ## Manual validation checklist
 
-Record pass/fail for each item:
+Record pass/fail for each item. Items that read a row of the panel (Data, Mapping) need View on Standard.
 
 1. The script compiles in the Pine Editor with no errors. Note any warnings.
-2. With an empty payload, the panel shows "no payload" and no lines are drawn; with random text, "paste not
-   recognised". Turning off "Show panel" hides the panel completely.
+2. With an empty payload, the panel shows "no payload" (By weight: "no levels yet") and no lines are drawn; with random text,
+   "paste not recognised". Turning off "Show panel" hides the panel completely.
 3. Paste the output of `python -m gexsys demo --market NQ` onto an NQ1! chart:
    - the Data row starts with "SYN";
    - lines are drawn (or BLOCKED appears if the synthetic prices sit more than 8% from the real NQ
@@ -198,8 +237,8 @@ Record pass/fail for each item:
    read UNAVAILABLE and no lines.
 6. Watch the mapping row cross 09:30 and 16:00 ET. It should read `live …` in RTH and `held …`
    outside RTH.
-7. With every module on, nothing disappears: the worst case is about 110 lines and 60 labels, under
-   TradingView's 200 / 200 limits (it silently deletes the oldest past them).
+7. With every module on, nothing disappears: the worst case is about 140 lines and 150 labels, under the script's
+   limit of 500 each (TradingView silently deletes the oldest past it).
 8. Change the timeframe (1s, 1m, 5m, 1h, D) and try a tick chart. The levels stay the same, the factor stays
    consistent, and lines and labels sit right of price.
 9. Run Bar Replay with today's paste: the Data row adds `NEWER THAN CHART`. With a Past levels paste of the
@@ -210,3 +249,8 @@ Record pass/fail for each item:
 12. Leave a paste un-updated for 90 minutes while the futures trade: the Data row reads `STALE` and the stale
     alert fires.
 13. Check MNQ and MES charts. Tick distances use a 0.25 tick.
+14. By weight, on a dark and a light chart: the names stand right of their prices and the percentages and bars in a column,
+    whatever the size of the price; no words over candles or over each other; the corners hold the regime, the levels off the
+    screen and the ones without a line.
+15. By weight on a 5-minute chart with a few sessions in sight: each earlier session has its faint dotted 9:30 levels over its own
+    bars, and the box on hover names the day, the level and the price.

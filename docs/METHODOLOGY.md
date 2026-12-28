@@ -605,8 +605,7 @@ The current sign of net GEX is never used as a zero-gamma level.
 | Gamma-weighted distance | Σ\|net_k\|·\|K−S\| / Σ\|net_k\| | points |
 | Near-spot concentration | gross at grouping strikes within ±1% of S, edges included / total gross | share |
 
-Near-price clusters, gamma-weighted distance and near-spot concentration are computed and saved; no page shows them. The
-concentrations go into the paste.
+Near-price clusters, gamma-weighted distance and near-spot concentration are computed and saved; no page shows them.
 
 Walls use the magnitude of *gamma exposure*, not raw OI, and they do not depend on the sign model.
 By default (`wall_side_filter=true`) the call wall is searched at or above S and the put wall at or
@@ -1061,7 +1060,11 @@ Their files are never rewritten or merged. The ledger reads them and uses one pl
 **One plan on every page (24 Dec 2026).** The Cockpit's plan, its first touches, the alerts, the paste's `O` field, Quant's
 odds and this ledger all read the same calculation: the last one before 9:30 AM ET from the evening before or later
 (`gexsys/session.py` `plan_window`, `open_levels`), priced in futures at the ratio frozen at the open. `tools/verify_agree.py`
-compares the pages value by value.
+compares the pages value by value. The paste carries that ratio too (`fo`), and the same plan of each of the last five sessions
+(`HO`, `prior_plans`, newest first): `yyyymmdd:ratio:C1:P1:call wall:put wall:0DTE flip`, index prices to one decimal, an empty
+place for what that plan lacked, `z` before the zero gamma of a plan without a flip. The indicator multiplies each price with
+its own day's ratio. Only if the chart's own ratio of that day is more than 0.4% away (another contract, or back-adjusted prices)
+does it take the chart's, so the level stands where that day's bars were.
 
 **Futures prices in the ledger.** From 28 Dec 2026 a plan keeps the futures / index ratio frozen at its open (`ratio`; the same
 rule as the Cockpit's, `gexsys/session.py` `open_map`), and Past levels and the first-touch reactions price every level with it. The
