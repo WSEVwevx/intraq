@@ -1044,6 +1044,20 @@ The worst minute was 24.4 NQ and 4.5 ES points off. Against another vendor's CME
 ET), E from the trades themselves: NQ 0.8 / 3.3 points (n = 74), ES 0.2 / 0.6 (66); an estimated candle's high and low fell short of the
 real ones by 0.8 and 0.9 NQ points at the median.
 
+By the second outside the session (28 Dec 2026): E's trades come every 4 to 7 seconds there, at times 25, while its bid and ask move nearly every
+second. So while a page shows the price, both ETFs' bid and ask are read once a second (`/markets/quotes`, `TradeStream.look`), and their middle
+counts like a trade's, at Tradier's own time for the quote: never with a call the levels could need, never across a hole the stream has still to
+fill. One evening so far, the minutes of 27 Dec 2026 that ended from 11:48 to 11:58 PM ET: both ways through the app's own code on the same
+recorded prices, against the same futures minutes. Limits set before: with the quotes the miss at most 0.2 NQ and 0.05 ES points more at the median
+and 0.5 and 0.1 at 95%, a candle's high and low not further off at the median, and a new NQ price in 60% of the seconds.
+
+| | n | E from | miss, median / 95% | a candle's high and low off by, median | a new price in |
+|---|---|---|---|---|---|
+| NQ | 11 | its trades | 0.93 / 5.44 points | 1.06 and 0.85 | 18% of the seconds |
+| | 11 | its trades and quotes | 0.45 / 1.78 points | 0.48 and 0.56 | 92% of the seconds |
+| ES | 11 | its trades | 0.17 / 0.77 points | 0.42 and 0.12 | 8% of the seconds |
+| | 11 | its trades and quotes | 0.09 / 0.32 points | 0.20 and 0.08 | 64% of the seconds |
+
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell, in the session and in the evening apart, from 30 on.
 

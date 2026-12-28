@@ -7,6 +7,13 @@ pull request on GitHub (WSEVwevx/intraq).
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 28 Dec 2026
+
+#### Added
+- Live candles, the live price and the running tape move nearly every second at night too, no longer only when QQQ or SPY trades (every 4 to 7 seconds
+  then): while a page shows them, the bid and ask of the two are read once a second. The estimate was no further from the real minutes for it: 0.45 NQ
+  and 0.09 ES points at the median, 0.93 and 0.17 by trades alone (11 minutes of one evening). On this PC only; no level uses it. (#441)
+
 ### 27 Dec 2026
 
 #### Added
