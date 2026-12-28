@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIRST = ("test_browser", "test_hard_days", "test_verify_smile", "test_verify_bands", "test_gex_invariants", "test_catchup",
          "test_cloud_workflow")                  # the longest, so none is left running alone at the end
 ALONE = ("test_performance",)            # it times the engine: anything beside it would make the engine look slow
+LIMIT_S = 300                            # a file still running after this hangs (the slowest takes about a minute here): stopped and named
 RAN = re.compile(r"^Ran (\d+) tests? in", re.M)
 
 
@@ -35,8 +36,12 @@ def files(names: list[str], tests: Path) -> tuple[list[str], list[str]]:
 def run_file(module: str, tests: Path) -> tuple[str, int, bool, str, float]:
     """(module, tests run, passed, its output, seconds). A file that runs no test has not passed."""
     t0 = time.time()
-    r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"],
-                       cwd=tests.parent, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"],
+                           cwd=tests.parent, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT_S)
+    except subprocess.TimeoutExpired as e:             # what it had said comes as bytes on Linux
+        said = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else x or "" for x in (e.stdout, e.stderr))
+        return module, 0, False, f"{said}\nstill running after {LIMIT_S} s: stopped", time.time() - t0
     m = RAN.search(r.stderr)
     n = int(m.group(1)) if m else 0
     return module, n, r.returncode == 0 and n > 0, r.stdout + r.stderr, time.time() - t0
