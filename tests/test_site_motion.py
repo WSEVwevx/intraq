@@ -218,13 +218,13 @@ class TestBiasPage(unittest.TestCase):
         js = src + "\nconsole.log(JSON.stringify([refAt('2026-11-18T16:14:59-05:00'), refAt(null)]))"
         got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertEqual(got, [" · Nov 18, 4:14 PM ET", ""])
-        self.assertIn('<div class="eyebrow">Reference price${refAt(s.ref_time)}</div>', JS)
+        self.assertIn('<div class="kv"><span>Reference price${refAt(refT(s))}</span><b>${num(ref)}</b></div>', JS)       # under the price now
         self.assertNotIn('" future, live"', JS)                              # a time, not a claim that it is live
 
     def test_every_view_of_the_reference_price_has_its_time(self):
-        """The 16:00 reference price carries its time wherever it is the headline number: Levels card, plan, Live table."""
-        for piece in ('<div class="eyebrow">Reference price${refAt(s.ref_time)}</div>', "<span>Price${refAt(s.ref_time)}</span>",
-                      '(s.etf ? "+" + s.etf : ""))}${refAt(s.ref_time)}</div>'):
+        """The 16:00 reference price carries its time wherever it is the headline number, and the price now its own: Levels card, plan, Live table."""
+        for piece in ("const pxFrom = (w, q) => q.calc ? refAt(refT(w.result.summary)) :", '<div class="eyebrow">${q.calc ? `Reference price${refAt(refT(s))}` : pxHead(w, q)}</div>',
+                      "<span>Price${pxFrom(w, q)}</span>", '<div class="eyebrow">${q.calc ? pxHead(w, q) : esc(w.market) + pxFrom(w, q)}</div>'):
             self.assertIn(piece, JS)
 
     def test_one_centre_for_the_1_sigma_range(self):

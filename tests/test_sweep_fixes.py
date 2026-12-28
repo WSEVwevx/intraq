@@ -97,7 +97,7 @@ class Sweep20261122(unittest.TestCase):
         self.assertIn('s.backup ? "VIX-family volatility, no option quotes" : s.chain === "tradier" ?', JS)
         self.assertIn('IV solved from each quote` : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"', JS)
         self.assertIn('backup === "curve" && missing.includes("Largest -GEX strike")', JS)   # the smile has its own reasons
-        self.assertIn('renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");', JS)
+        self.assertIn('renderLadder(L, X, q.price, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");', JS)
 
     def test_nothing_is_cut_or_covered(self):
         self.assertIn("#planCard .head,:is(#biasCard,#regimeCard,#priceCard,#netCard)>.eyebrow:first-child{padding-right:var(--sp-6)}", CSS)

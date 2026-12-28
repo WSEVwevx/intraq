@@ -71,7 +71,7 @@ class OldReadings(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_hero_bias_and_plan_name_an_earlier_session(self):
         self.assertIn('${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}', JS)
-        self.assertIn("pw: lvPrice(L.put_wall), past: rOld}", JS)
+        self.assertIn("pw: lvPrice(L.put_wall), past: rOld, over}", JS)
         self.assertIn("`Bias from ${old}, an earlier session`", JS)
         self.assertIn("old ? `Plan from ${old}`", JS)
         self.assertIn("No plan: no pre-open reading", JS)

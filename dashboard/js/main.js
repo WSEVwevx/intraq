@@ -102,17 +102,11 @@ function render(){
   document.body.style.setProperty("--stale-text", lag ? `"data from ${lastGood()} ET"` : slow ? `"data from ${tmET(Date.parse(s.asof))} ET"` : '""');
   if(!w.result) return;
   const L = w.result.mapped || s, X = L.extras || {};
-  const ref = L.futures_equiv_of_ref ?? s.ref_price;
   $("phaseLab").textContent = [phaseLine(sessionPhase(new Date(), data.calendar).phase), ...calNotes(new Date(), data.calendar)].filter(Boolean).join(" · ");
   loadLevelHistory();
   if(page === "levels"){          // only while it is open: drawn behind every other page they cost 0.1 to 0.2 s a switch and an update (24 Dec 2026)
-    renderHero(w, s, L, X, ref);
-    renderPlan(w);
-    renderLevelMap(w, L, X, ref);
-    renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
-    renderChart(w, s, L, ref);
+    lvDraw(w);
     renderMaxPain(X);
-    renderStats(w, s, L, X);
     renderExpiry(s);
   }
   if(page === "bias"){ renderBias(w); loadLedger(); }

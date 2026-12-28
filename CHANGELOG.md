@@ -27,6 +27,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   near price the nearest one speaks, and only once price stands at it, 0.02% of the price around it, where it was 5% of the day's expected move. Each price is told once
   a session, also when the level drifts or changes its name. (#462)
 - The live price and the candle's time on the chart's axis: cream with near-black letters in every look, whether the candle rises or falls. (#462)
+- Levels, the Live table and the price card (in the Sandbox too): the big number is the futures price of now and changes with every trade. It was the reference price, the
+  one the last calculation measured the levels at, and outside the cash session that is the close's. The reference price stands under it with its time. Which side of a
+  level price is on, the row "price is here", the ladder, the map's pin and the marked row of the table follow the live price as well; the levels do not move between two
+  calculations. (#466)
 - Director: beside the moving dot the live price's words stay where they are also when a name or a line lies on every place they could take. (#462)
 - Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
   a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under

@@ -241,6 +241,18 @@ const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.ca
 const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
 // what a chart's tag says while its candles are delayed: the last one's close px, or the market's price now if that is newer than the candle's end (s)
 const ckTagPx = (px, end) => { const w = curW(), q = ckNowPx(market, w && w.result); return q && q.price != null && q.t / 1000 > end ? q.price : px; };
+// the price of the pages drawn from a calculation (Levels, Live table): the same one and, while there is none, the price that calculation was made at, the
+// reference price (calc; also where the levels have no futures prices). The owner, 28 Dec 2026, 6:01 PM ET: they still showed the one of the close
+const refT = s => s.ref_time || ((s.forward || {}).options_live ? s.asof : null);      // NDX's own has no stamp in the session: it is as old as the calculation
+const pxRef = w => { const s = w.result.summary, L = w.result.mapped || s; return L.futures_equiv_of_ref ?? s.ref_price; };
+function pxNow(w){
+  const q = (w.result.mapped || /_FOP$/.test(w.source)) && ckNowPx(w.market, w.result);
+  return q && (q.live || !q.pass) ? q : {price: pxRef(w), t: Date.parse(refT(w.result.summary)), calc: true};
+}
+// ... as text, and where it is from with its time: a trade changes the marked parts (ckTick)
+const pxTxt = (w, q, tag = "span") => q.calc ? num(q.price) : `<${tag} data-px="${esc(w.market)}">${ckPxTxt(w.market, q)}</${tag}>`;
+const pxFrom = (w, q) => q.calc ? refAt(refT(w.result.summary)) : ` · <span data-pxs="${esc(w.market)}">${esc(q.src)}</span> · <span data-pxt="${esc(w.market)}">${esc(q.live ? ckAtTxt(q) : refAt(q.t).slice(3, -3))}</span> ET`;
+const pxHead = (w, q) => `${esc(w.market)} ${!q.calc ? "futures" : w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${pxFrom(w, q)}`;
 // everything the cockpit shows, from the latest calculation and the 1-minute data: null fields are "unavailable"
 function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
@@ -714,7 +726,7 @@ function ckGoFill(){
   const el = $("ckGo"), G = ckGoNow; if(!el || !G) return;
   const W = el.clientWidth || 240, H = el.clientHeight || 56, y1 = H - 15, runs = ckGoRuns(G), all = runs.flatMap(r => r.pts.map(x => x[1])), top = Math.max(0, ...all), bot = Math.min(0, ...all);
   const X = p => (p - G.lo) / (G.hi - G.lo) * W, Y = v => 3 + (top - v) / (top - bot) * (y1 - 6), y0 = Y(0), at = x => `${X(x[0]).toFixed(1)} ${Y(x[1]).toFixed(1)}`, step = niceStep((G.hi - G.lo) / (W / 44)), ticks = [];
-  for(let t = Math.ceil(G.lo / step) * step; t <= G.hi; t += step) if(X(t) > 17 && X(t) < W - 17) ticks.push(t);
+  for(let t = Math.ceil(G.lo / step) * step; t <= G.hi; t += step) if(X(t) > 20 && X(t) < W - 20) ticks.push(t);      // a price whole inside, also in the widest letters
   Object.assign(G, {W, X, Y, y1});
   // a word in the first and the last stretch, when wide enough, at the picture's edge: inside where the stretch is deep enough for it, else over it
   const word = (r, i) => { const w = r.s < 0 ? "follows" : "leans", left = i === 0 && runs.length > 1, wide = X(r.pts[r.pts.length - 1][0]) - X(r.pts[0][0]); if(i && i < runs.length - 1 || wide < 48) return "";
@@ -732,12 +744,15 @@ function ckGoMove(px){
   const say = $("ckGoSay"), was = $("ckGoWas"), on = ckGoAt != null, t = on ? ckGoSay(G, ckGoAt, px, G.rows) : ""; say.textContent = t; say.hidden = !on; was.hidden = on;
   const now = on ? ckGoAt : px; if(now != null){ el.setAttribute("aria-valuenow", Math.round(now)); el.setAttribute("aria-valuetext", t || ckGoSay(G, now, null, [])); }
 }
+// its place grew or shrank after it was drawn (letters that load late, a tile pulled wider): drawn again
+const ckGoSee = new ResizeObserver(() => { const el = $("ckGo"); if(ckGoNow && el && el.clientWidth && Math.abs(el.clientWidth - ckGoNow.W) > 1) ckGoFill(); });
 // the pointer reads the curve; with the keys (IF in the search bar, or Tab) the arrows walk along it, Shift five steps at once, Escape ends it
 let ckGoKeys = false;                                        // the price pointed at came from the keys: the mouse elsewhere leaves it alone
 const ckGoTo = (p, keys = false) => { const G = ckGoNow; ckGoAt = p == null || !G ? null : Math.min(G.hi, Math.max(G.lo, p)); ckGoKeys = keys && ckGoAt != null; ckGoMove(ckGoPx); };
 document.addEventListener("pointermove", e => { if(ckGoAt != null && !ckGoKeys && !(e.target.closest && e.target.closest("#ckGo"))) ckGoTo(null); });      // a banner drawn anew under the pointer gets no "leave"
 function ckGoWire(){
   const el = $("ckGo"), G = ckGoNow; if(!el || !G) return;
+  ckGoSee.disconnect(); ckGoSee.observe(el);
   el.onpointermove = e => { const r = el.getBoundingClientRect(); ckGoTo(G.lo + (e.clientX - r.left) / r.width * (G.hi - G.lo)); };
   el.onpointerleave = () => { if(!ckGoKeys) ckGoTo(null); }; el.onblur = () => ckGoTo(null);
   el.onkeydown = e => { const d = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key], end = e.key === "Escape" && ckGoAt != null; if(!d && !end) return; e.preventDefault(); e.stopPropagation();
@@ -771,6 +786,7 @@ function ckTick(){
   const on = ["NQ", "ES"].filter(ckLive), lost = ckLiveWas.some(m => !on.includes(m)); ckLiveWas = on; if(lost){ renderTicker(); renderTape(); }      // live no more: the last live price stood on there, up to half a minute
   both("ticker"); tapeTick();                                 // on every page
   if(page === "heatmap"){ HMC.grow(); if(hm && hm._more){ hm._more = false; renderHeatmap(); } return; }      // a new candle: the ground behind it too
+  if(page === "levels" || page === "ladder"){ if(lost) return render(); both(page + "View"); return page === "levels" ? lvMove() : ldMove(); }
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return lost ? renderCockpit() : both("cockpitView");
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;

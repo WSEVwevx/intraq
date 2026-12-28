@@ -30,10 +30,18 @@ class ReferenceFormula(unittest.TestCase):
     """Levels' headline read 7,108.38 over "SPX 7,066.17 × basis 1.00057" (= 7,070.20): the line named the index's
     Friday close while the headline was the overnight SPXW parity forward. The line now names the number converted."""
 
-    def sub(self, s, mp, market="ES", source="SPX"):
-        src = (NUM + f"const market = {json.dumps(market)};" + block("function refName(", "\nfunction renderHero(")
-               + f"\nconsole.log(JSON.stringify(refSub({json.dumps(s)}, {{source: {json.dumps(source)}}}, {json.dumps(mp)})))")
+    def sub(self, s, mp, market="ES", source="SPX", ref=None):
+        src = (NUM + f"const market = {json.dumps(market)}, refT = s => s.ref_time, ET = {{timeZone: 'America/New_York'}}, tmET = ms => 'T' + ms, refAt = t => ' · day of ' + t, etDay = d => d.toISOString().slice(0, 10);"
+               + block("function refName(", "\nfunction renderHero(")
+               + f"\nconsole.log(JSON.stringify(refSub({json.dumps(s)}, {{source: {json.dumps(source)}}}, {json.dumps(mp)}, {json.dumps(ref)})))")
         return node(src)
+
+    def test_under_a_live_price_stands_what_the_levels_were_measured_at(self):
+        s = {"ref_price": 7000.0, "ref_time": "2026-12-11T21:00:00+00:00", "forward": {}}
+        self.assertEqual(self.sub(s, {"method": "offset", "offset": 12.5, "factor": 1}, ref=7012.5),
+                         '<span title="SPX 7,000.00 + basis 12.50">Levels measured at 7,012.50, day of 2026-12-11T21:00:00+00:00</span>')
+        s["forward"] = {"moved_at": "2026-12-14T06:21:00+00:00"}
+        self.assertTrue(self.sub(s, {"method": "ratio", "factor": 1}, ref=7012.5).endswith("; open interest and vols are the close's"))
 
     def test_the_forward_line_adds_up_to_the_headline(self):
         # made up: forward 7,100.29994792364 x factor 1.000574921 -> 7,104.38 (the headline)

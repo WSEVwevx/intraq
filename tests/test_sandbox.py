@@ -76,7 +76,7 @@ class CardNames(unittest.TestCase):
             self.assertTrue(c["title"] or c["inner"], f"{c['name']}: no h2, eyebrow or data-card-title")
 
     def test_a_title_with_a_live_time_is_fixed(self):
-        self.assertIn('data-card="levels.reference" data-card-title="Reference price"', HTML)
+        self.assertIn('data-card="levels.reference" data-card-title="Live price and reference price"', HTML)
 
     def test_a_card_of_one_site_is_offered_only_there(self):
         site = dict(re.findall(r'data-card="([a-z0-9.-]+)"[^>]*?data-card-site="(\w+)"', HTML))

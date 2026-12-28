@@ -246,6 +246,8 @@ class EveryPage(unittest.TestCase):
             b.wait("[...document.querySelectorAll('#sandboxView iframe')].filter(f => f.contentDocument && f.contentDocument.querySelector('.ck-nums')).length >= 2", 20, "both markets' banner tiles")
             for letters in ("", "Courier New"):
                 b.js(f"document.querySelectorAll('#sandboxView iframe').forEach(f => f.contentDocument.documentElement.style.setProperty('--num', '{letters}')), true")
+                b.wait("[...document.querySelectorAll('#sandboxView iframe')].map(f => f.contentDocument.getElementById('ckGo')).every(g => !g || !g.firstChild || !g.offsetParent || Math.abs(g.clientWidth - g.firstChild.clientWidth) <= 1)",
+                       5, "the small curve to fit its place again")
                 self.assertEqual(json.loads(b.js(over)), [2, []], (width, letters or "the page's own letters"))
 
 
@@ -616,6 +618,40 @@ class Numbers(unittest.TestCase):
         b.js("load().then(() => true)")                             # what the page's own 20-second timer calls
         b.wait(f"{read}[1].includes('Updated 9:41 AM ET')", what="the new pass")
         b.wait(f"{read}[0] !== {json.dumps(price)}", what="the new price")
+
+    def test_the_price_on_the_levels_pages_is_the_price_now(self):
+        """The owner, 28 Dec 2026, 6:01 PM ET: "the reference price isn't live, it doesn't update by the second". The card, the head of Levels and the
+        Live table showed the price of the last calculation, 4:00 PM, beside a chart that moved. The price now leads, the reference price stands under it."""
+        b = open_page(MAIN)
+        go(b, "levels")
+        b.js("""(() => { openFold("lvMore"); const t = s => document.querySelector(s).textContent.replace(/\\s+/g, " ").trim();
+          window.feed = p => { livePx[market] = {price: p, t: Date.now() / 1000, way: "feed", k: 1, candles: []}; livePxT = Date.now(); if(lvWas) lvWas.at = -1e9; if(ldWas) ldWas.at = -1e9; ckTick(); };
+          window.say = () => ({head: t("#lvHead .lvh-big"), from: t("#lvHead .eyebrow"), card: t("#priceCard .big"), row: t("#priceCard .kv"), ladder: t("#ladder .now"), pill: t("#lvMap .m-pillt"), top: t('#ticker [data-px="NQ"]'),
+            wall: t("#keyStrip .stat:nth-child(2) .s"), over: [...document.querySelectorAll("#ladder > *")].findIndex(e => e.matches(".now")) < [...document.querySelectorAll("#ladder > *")].findIndex(e => /Call wall/.test(e.textContent))});
+          return true; })()""")
+        r = worker(MAIN, "NQ")["result"]["mapped"]
+        ref, wall = f"{r['futures_equiv_of_ref']:,.2f}", round(r["call_wall"]["price"] * 4) / 4
+        was = b.js("say()")
+        self.assertEqual((was["head"], was["card"]), (ref, ref))                     # no other price: the reference price, by its name
+        self.assertNotIn("live", was["from"])
+        for p, side in ((wall - 5, "above the price"), (wall + 5, "below the price"), (wall + 6.25, "below the price")):
+            got, want = b.js(f"(feed({p}), say())"), f"{p:,.2f}"
+            self.assertEqual({got[k] for k in ("head", "card", "top")}, {want}, got)       # one price, wherever it stands
+            self.assertEqual((got["ladder"], got["pill"].split()[-1]), (f"PRICE {want}", want))
+            self.assertRegex(got["from"], r"^NQ futures · live · \d+:\d\d:\d\d [AP]M ET")
+            self.assertTrue(got["row"].startswith("Reference price · ") and got["row"].endswith(ref), got["row"])
+            self.assertEqual((got["wall"], got["over"]), (side, side == "below the price"))       # its place among the levels moves with it
+        zg = r["zero_gamma"]["price"]; other = zg + (25 if r["futures_equiv_of_ref"] < zg else -25)
+        self.assertRegex(b.js(f"(feed({other}), document.querySelector('.lvh-rg .lvh-sub').textContent)"), r"^at \d+:\d\d [AP]M ET; price has crossed zero gamma since$")
+        self.assertEqual(b.js("(livePx = {}, ckTick(), say())"), was)                  # the feed stopped: the older price, with its own time
+        go(b, "ladder")
+        read = "[document.querySelector('#ldPrice .big').textContent, document.querySelector('.ld-row.px .ld-chip.px').textContent, document.querySelector('.ld-pxr em').textContent, document.querySelector('.ld-row.px .ld-k').textContent]"
+        rows = []
+        for p in (wall - 60, wall + 60):
+            *got, row = b.js(f"(feed({p}), {read})")
+            self.assertEqual(set(got), {f"{p:,.2f}"}); rows.append(number(row))
+        self.assertGreater(rows[1], rows[0])                                           # another row is marked
+        self.assertEqual(b.errors, [])
 
     def test_a_sandbox_tile_shows_the_same_number_as_its_page(self):
         # a card is added for both markets: each tile against its own market's page (reading whichever tile drew first

@@ -9,6 +9,15 @@ let ldRowsN = Number(store.get("gex.ldrows", "51"));
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const ldDate = d => d === "other" ? "LATER" : `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 const compact = x => x == null || !isFinite(x) ? "-" : (x < 0 ? "-" : "+") + "$" + (Math.abs(x) >= 1e9 ? num(Math.abs(x) / 1e9, 2) + "B" : Math.abs(x) >= 1e6 ? num(Math.abs(x) / 1e6, 1) + "M" : num(Math.abs(x) / 1e3, 0) + "K");
+// the price moves on between two calculations: its numbers change with each trade (ckTick), and the table is drawn again when it is nearest to another
+// row, or past another level
+let ldWas = null;
+const ldNear = (rows, px) => rows.reduce((b, f, i) => Math.abs(f - px) < Math.abs(rows[b] - px) ? i : b, 0);
+const ldSide = (rows, lv, px) => ldNear(rows, px) + "|" + lv.filter(p => p >= px).length;
+function ldMove(){
+  const w = curW(); if(!w || !w.result || !ldWas) return;
+  const q = pxNow(w); if(q.calc !== ldWas.calc || performance.now() - ldWas.at >= 1000 && ldSide(ldWas.rows, ldWas.lv, q.price) !== ldWas.side) renderLiveTable();
+}
 function renderLiveTable(){
   const w = curW();
   if(!w || !w.result){ $("ldRows").innerHTML = `<div>${stateHtml("empty", "No table yet", "The live table is built from the options chain. It appears with the first calculation, within a minute.")}</div>`; return; }
@@ -16,7 +25,7 @@ function renderLiveTable(){
   if(!LD || !LD.rows || !LD.rows.length){ $("ldRows").innerHTML = `<div class="expl">The live table appears after the next refresh.</div>`; return; }
   const m = r.mapped && r.mapped.mapping, fac = m ? m.factor : 1, off = m ? m.offset || 0 : 0;
   const fut = k => futPx(k, fac, off);
-  const ref = L.futures_equiv_of_ref || s.ref_price;
+  const ref = pxRef(w), q = pxNow(w), px = q.price;              // the rows stand around the reference price, the price now is marked among them
   const E = LD.expirations;
   [...ldSel].forEach(i => { if(!E[i]) ldSel.delete(i); });
   const all = ldSel.size === 0, on = i => all || ldSel.has(i);
@@ -62,12 +71,12 @@ function renderLiveTable(){
   lv.forEach(l => { const i = rows.reduce((b, x, j) => Math.abs(x.f - l.p) < Math.abs(rows[b].f - l.p) ? j : b, 0);
     if(Math.abs(rows[i].f - l.p) <= LD.width * fac * 0.75) (at.get(i) || at.set(i, []).get(i)).push(l); });
   const zgRow = [...at.entries()].find(([, ls]) => ls.some(l => l.code === "ZG"));
-  const priceRow = rows.reduce((b, x, i) => Math.abs(x.f - ref) < Math.abs(rows[b].f - ref) ? i : b, 0);
+  const priceRow = ldNear(rows.map(x => x.f), px);
   const bar = (v, max) => { const p = Math.min(50, Math.abs(v) / max * 50); return `<i class="${v >= 0 ? "p" : "n"}" style="${v >= 0 ? "left:50%" : `left:${50 - p}%`};width:${p}%"></i>`; };
   $("ldRows").innerHTML = rows.map((x, i) => {
     const ls = at.get(i) || [], v = x.v;
     return `<div class="ld-row${i === priceRow ? " px" : ""}${zgRow && zgRow[0] === i ? " zgr" : ""}" data-i="${i}">
-      <span class="ld-lv">${ls.map(l => `<b class="ld-chip ${l.cls}">${esc(l.code)}</b>`).join("")}${i === priceRow ? `<b class="ld-chip px">${num(ref, 2)}</b>` : ""}</span>
+      <span class="ld-lv">${ls.map(l => `<b class="ld-chip ${l.cls}">${esc(l.code)}</b>`).join("")}${i === priceRow ? `<b class="ld-chip px">${pxTxt(w, q)}</b>` : ""}</span>
       <span class="ld-bar">${bar(v[1], mx.dex)}</span>
       <span class="ld-bar ld-gex">${bar(v[0], mx.gex)}<em class="${v[0] >= 0 ? "p" : "n"}">${Math.abs(v[0]) >= mx.gex * 0.08 ? compact(v[0]) : ""}</em></span>
       <span class="ld-bar">${bar(v[2] - v[3], mx.oi)}</span>
@@ -89,15 +98,17 @@ function renderLiveTable(){
   // side panel
   const T = LD.rows.reduce((t, row) => { sum(row).forEach((x, j) => t[j] += x); return t; }, [0, 0, 0, 0, 0, 0]);
   const gT = E.reduce((a, e, i) => a + (on(i) ? e.net : 0), 0), dT = E.reduce((a, e, i) => a + (on(i) ? e.dex : 0), 0);
-  $("ldPrice").innerHTML = `<div class="eyebrow">${esc(w.market)} · ${esc((s.options_source || w.source) + (s.etf ? "+" + s.etf : ""))}${refAt(s.ref_time)}</div>
-    <div class="big">${num(ref, 2)}</div>
+  $("ldPrice").innerHTML = `<div class="eyebrow">${q.calc ? pxHead(w, q) : esc(w.market) + pxFrom(w, q)}</div>
+    <div class="big">${pxTxt(w, q)}</div>${q.calc ? "" : `
+    <div class="kv"><span>Reference${refT(s) ? " · " + refWhen(refT(s)) : ""}</span><b>${num(ref, 2)}</b></div>`}
     <div class="ld-cards"><div><div class="eyebrow">Net GEX</div><b class="${gT >= 0 ? "c-pos" : "c-neg"}">${money(gT)}</b><span>per 1% move</span></div>
       <div><div class="eyebrow">Net DEX</div><b class="${dT >= 0 ? "c-pos" : "c-neg"}">${compact(dT)}</b><span>modeled dealer delta, $</span></div></div>
     <div class="expl mt-2">${all ? "All expirations" : "Selected expirations only"}. Regime (all expirations): <b>${esc(regWord(s.regime))}</b>.</div>`;
   const lvs = lv.filter((l, i, a) => a.findIndex(z => z.code === l.code) === i).sort((a, b) => b.p - a.p);
   // the price in its place among them (it was squeezed under the last level, 23 Dec 2026)
-  const pxRow = `<div class="ld-pxr"><b class="ld-chip px">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span><em>${num(ref, 2)}</em></div>`;
-  $("ldLevels").innerHTML = `<div class="ld-list">${lvs.map((l, i) => `${l.p < ref && (i === 0 || lvs[i - 1].p >= ref) ? pxRow : ""}<div><b class="ld-chip ${l.cls}">${esc(l.code)}</b><span${l.share ? ` title="${num(100 * l.share, 1)}% of gamma"` : ""}>${esc(l.name)}</span><em>${num(l.p, 2)}</em></div>`).join("")}${lvs.length && lvs[lvs.length - 1].p < ref ? "" : pxRow}</div>`;
+  const pxRow = `<div class="ld-pxr"><b class="ld-chip px">PX</b><span>${esc(w.market)} ${!q.calc ? "futures" : w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span><em>${pxTxt(w, q)}</em></div>`;
+  ldWas = {at: performance.now(), rows: rows.map(x => x.f), lv: lvs.map(l => l.p), calc: q.calc, side: ldSide(rows.map(x => x.f), lvs.map(l => l.p), px)};
+  $("ldLevels").innerHTML = `<div class="ld-list">${lvs.map((l, i) => `${l.p < px && (i === 0 || lvs[i - 1].p >= px) ? pxRow : ""}<div><b class="ld-chip ${l.cls}">${esc(l.code)}</b><span${l.share ? ` title="${num(100 * l.share, 1)}% of gamma"` : ""}>${esc(l.name)}</span><em>${num(l.p, 2)}</em></div>`).join("")}${lvs.length && lvs[lvs.length - 1].p < px ? "" : pxRow}</div>`;
   // put/call over every strike of the selected expirations (the ladder's per-expiration totals: over all of them, the
   // Levels page's ratios); a reading saved before those totals sums only its rows near price, and says so
   const F = E.every(e => e.oi && e.vol) ? E.reduce((t, e, i) => { if(on(i)){ t[0] += e.oi[0]; t[1] += e.oi[1]; t[2] += e.vol[0]; t[3] += e.vol[1]; } return t; }, [0, 0, 0, 0]) : null;

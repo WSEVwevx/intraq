@@ -113,7 +113,7 @@ window.GEX_LIBRARY = (() => {
         <p>INTRAQ combines <b>SPX + SPY</b> options for ES and <b>NDX + QQQ</b> options for NQ. ETF options are scaled to index size: about 10 SPY contracts carry the exposure of one SPX contract.</p>`,
       points: ["SPY ≈ SPX ÷ 10; QQQ ≈ NDX ÷ 41.", "Futures trade at a small premium to the index (carry).", "Every level on INTRAQ is shown in futures prices."],
       example: `SPX 6,000 → SPY about 600 → ES about 6,025 when carry is about 25 points. A put wall at SPX 5,950 appears on the ES chart near 5,975.`,
-      gex: ["levels", "The reference price card shows the index price and its futures equivalent"],
+      gex: ["levels", "The price card shows the live future, the index price and its futures equivalent"],
       quiz: {q: "Why does an ES level sit slightly above the matching SPX level?", choices: ["Rounding", "Futures carry: interest minus dividends", "ES is a different market"], answer: 1, why: "Futures price in the cost of carry until expiration, so they trade at a small premium to the index."}}),
     // ---------------------------------------------------------------- 2. dealers and the Greeks
     L({id: "dealers", chapter: "dealers", title: "Dealers and hedging", minutes: 3,
