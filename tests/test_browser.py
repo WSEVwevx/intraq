@@ -436,7 +436,7 @@ class CandleSizes(unittest.TestCase):
                 want.update({name: at(x["price"]) for name, x in (("CW", s["call_wall"]), ("PW", s["put_wall"]), ("ZG", s["zero_gamma"]), ("flip", s["extras"]["nearest"]["zero_gamma"])) if x})
                 self.assertGreater(len(want), 8, m)
                 own = {f"{side}{i}": share for side in "CP" for i, (_, _, share) in enumerate([x for x in ranks if x[0] == side], 1)}
-                rows = b.js("ckWeights.map(r => ({p: r.p, names: r.names.map(n => n === ckState().flip ? 'flip' : n), share: r.share, line: r.line !== false, since: r.since}))")
+                rows = b.js("ckWeights.map(r => ({p: r.p, names: r.names.map(n => n === ckState().flip ? 'flip' : n), share: r.share, line: r.line !== false, since: r.since ?? null}))")
                 px = b.js("ckState().price")
                 for name, price in want.items():                      # one row for a price: levels within 0.03% of it share one, as there
                     row = next(r for r in rows if name in r["names"])
