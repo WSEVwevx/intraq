@@ -6,7 +6,7 @@ price has reacted at each kind of level.
                           ZG CW PW (all expiries) and the regime
   changes(snaps)          the day's steady changes, e.g. C1 29800 -> 29885 at 10:42 ET; a change counts once
                           it holds for two snapshots, so one-snapshot flickers are ignored. The two crossings, ZG and
-                          flip, drift at every calculation: theirs count from a quarter of the day's expected move on
+                          flip, drift at every calculation: a quarter of the day's expected move, held for 5 minutes
   open_levels(snaps)      the day's one plan: the last calculation before today's cash open, the one the Alpha Ledger grades
   prior_levels(folder)    zero gamma and the walls at the close of each of the last few sessions (paste field H)
   prior_plans(folder)     the 9:30 plan of each of the last few sessions, by the same rule as today's (paste field HO)
@@ -31,7 +31,8 @@ from . import kept, marketcal
 
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
-CROSSINGS, DRIFT = ("flip", "ZG"), 0.25  # they stand a little elsewhere at every calculation: how far is a change, in parts of the day's expected move
+CROSSINGS = ("flip", "ZG")               # they stand a little elsewhere at every calculation, so a change of theirs is one of
+DRIFT, HELD = 0.25, timedelta(minutes=5)  # a quarter of the day's expected move or more that has held this long
 PLAN_BACK = timedelta(hours=30)          # how far before the cash open the day's plan may come from (plan_window)
 AT_BACK = timedelta(hours=30)            # how old the snapshot behind a past time's levels may be (levels_at, day_steps)
 STEP_S = 300                             # seconds between the times of day_steps
@@ -221,49 +222,57 @@ def ratio_step(c: dict) -> bool:
     return all(d and e / d >= STEP_ETF for e, d in moved)
 
 
-def _origin(vals: list, em: Optional[float], base: int, i: int, nxt: Optional[float]) -> Optional[int]:
-    """Where a crossing came from, if it has moved (docs/METHODOLOGY.md, "When a crossing has moved"): reading i and the next one,
-    `nxt`, stand DRIFT of the expected move or more from reading `base`, both on the same side. Then the latest reading that this
-    is true of; a single odd one between two others is no place to come from. None: it is about where it was."""
-    far = DRIFT * (em or math.inf)
-    left = lambda v: v is not None and nxt is not None and (min(vals[i], nxt) - v >= far or v - max(vals[i], nxt) >= far)
-    if not left(vals[base]):
+def _origin(vals: list, em: Optional[float], base: int, i: int, held: list) -> Optional[int]:
+    """Where a crossing came from, if it has moved: the readings `held`, from i on, all stand DRIFT of the expected move or more from
+    its place (reading `base`), on the same side. Then the latest reading before them that was still nearer to the place than that
+    and that they have all left that far. None: it is about where it was."""
+    far, place = DRIFT * (em or math.inf), vals[base]
+    left = lambda v: None not in held and (min(held) - v >= far or v - max(held) >= far)
+    if not left(place):
         return None
-    return next(j for j in range(i - 1, base - 1, -1) if left(vals[j]) and (
-        j == base or any(vals[n] is not None and abs(vals[n] - vals[j]) < far for n in (j - 1, j + 1) if n < i)))
+    return next(j for j in range(i - 1, base - 1, -1) if vals[j] is not None and abs(vals[j] - place) < far and left(vals[j]))
 
 
-def _drifts(vals: list, ems: list) -> tuple[list, Optional[int]]:
-    """([(i, j)], base): the readings i at which a crossing had left its last listed place, and the reading j where it stood before
-    (_origin); base: the reading of the newest place. ems: the day's expected move at each reading."""
-    out, base = [], None
+def _drifts(vals: list, ems: list, at: list) -> tuple[list, Optional[tuple]]:
+    """([(i, j)], pending) by docs/METHODOLOGY.md, "When a crossing has moved": the readings i at which a crossing left its last listed
+    place for HELD or longer, each with the reading j it came from (_origin); pending: such a pair with less than HELD behind it.
+    ems, at: the day's expected move and the time of each reading."""
+    out, base, pending = [], None, None
     for i, v in enumerate(vals):
         if v is None:
             continue
         if base is None:
             base = i
-        elif i + 1 < len(vals) and (j := _origin(vals, ems[i], base, i, vals[i + 1])) is not None:
+            continue
+        c = next((n for n in range(i + 1, len(vals)) if at[n] - at[i] >= HELD), None)
+        j = _origin(vals, ems[i], base, i, vals[i:] if c is None else vals[i:c + 1])
+        if j is None:
+            continue
+        if c is None:
+            pending = pending or (i, j)
+        else:
             out.append((i, j))
             base = i
-    return out, base
+    return out, pending
 
 
 def _summed(k: str, snaps: list, vals: list) -> Optional[dict]:
     """The splits (gexsys/why.py) of crossing k from the first of these snapshots to the last, added up: each adds up to its own
-    step, so they do to the whole. None where one is missing: the app had started again, or there was no crossing for a while."""
+    step, so they do to the whole. The first expiry's end in between is the reason by itself, the crossing is another one's from
+    there on. None where a split is missing: the app had started again, or there was no crossing for a while."""
     got = []
     for a, b, v0, v1 in zip(snaps, snaps[1:], vals, vals[1:]):
         w = b.get("why") or {}
-        e = (w.get("levels") or {}).get(k)
-        if w.get("prev") != a["asof"] or v0 is None or v1 is None or e is None and v0 != v1:
-            return None
-        got.append((w, e))
-    odd = next(((w, e) for w, e in got if e and e.get("kind") != "crossing"), None)      # another expiry's from there on, or no split
+        e = (w.get("levels") or {}).get(k) if w.get("prev") == a["asof"] else None
+        got.append((w, e, w.get("prev") == a["asof"] and v0 is not None and v0 == v1))
+    odd = next(((w, e) for w, e, _ in got if e and e.get("kind") != "crossing"), None)
     if odd:
         return dict(odd[1], px=odd[0].get("px"))
+    if not all(e or same for _, e, same in got):
+        return None
     px = [got[0][0].get("px"), got[-1][0].get("px")]
     out = {"kind": "crossing", "before": vals[0], "after": vals[-1], "px": [px[0][0], px[1][1]] if all(px) else None,
-           **{p: sum(e[p] for _, e in got if e) for p in ("oi", "price", "etf", "chain", "iv_time")}}
+           **{p: sum(e[p] for _, e, _ in got if e) for p in ("oi", "price", "etf", "chain", "iv_time")}}
     if len(got) == 1 and got[0][0].get("exp0"):
         out["exp0"] = got[0][0]["exp0"]
     return out
@@ -281,10 +290,11 @@ def changes(snaps: Iterable[dict]) -> list:
     had 118 by 1:45 PM (23 Dec 2026)."""
     snaps = list(snaps)
     seq = [(s["asof"], key_levels(s), s.get("futures_map")) for s in snaps]
+    ems, at = [s.get("em_daily") for s in snaps], [datetime.fromisoformat(s["asof"]) for s in snaps]
     out = []
     for k in CROSSINGS:                              # until 28 Dec 2026 they had to hold the same value too, and never were in the list
         vals = [lv.get(k) for _, lv, _ in seq]
-        for i, j in _drifts(vals, [s.get("em_daily") for s in snaps])[0]:
+        for i, j in _drifts(vals, ems, at)[0]:
             c = {"t": seq[i][0], "what": k, "frm": vals[j], "to": vals[i], "map": seq[i][2]}
             if w := _summed(k, snaps[j:i + 1], vals[j:i + 1]):
                 c["why"] = w
@@ -315,24 +325,22 @@ def changes(snaps: Iterable[dict]) -> list:
 
 
 def unconfirmed(snaps: Iterable[dict]) -> list:
-    """[{t, what, frm, to, map}] of the newest snapshot: a level (or the regime) that differs from its last steady value, a
-    crossing by as much as counts for changes(), and has been read there only once, so that does not list it yet while the
-    page already shows it."""
+    """[{t, what, frm, to, map}] of the newest snapshot: a level (or the regime) that differs from its last steady value and has
+    been read there only once, so changes() does not list it yet while the page already shows it; a crossing as far from its
+    last place as counts there, but not for as long yet."""
     snaps = list(snaps)
     if not snaps:
         return []
     now, out = key_levels(snaps[-1]), []
-    ems, fm = [s.get("em_daily") for s in snaps], snaps[-1].get("futures_map")
+    fm = snaps[-1].get("futures_map")
     for k in WATCH + ("regime",):
         if now.get(k) is None:
             continue
         cur, vals = None, [key_levels(s).get(k) for s in snaps[:-1]]        # cur: the steady value, as changes() keeps it
         if k in CROSSINGS:
-            vals.append(now[k])
-            base, last = _drifts(vals, ems)[1], len(vals) - 1
-            j = _origin(vals, ems[-1], base, last, now[k]) if base < last else None
-            if j is not None:
-                out.append({"t": snaps[-1]["asof"], "what": k, "frm": vals[j], "to": now[k], "map": fm})
+            new = _drifts([*vals, now[k]], [s.get("em_daily") for s in snaps], [datetime.fromisoformat(s["asof"]) for s in snaps])[1]
+            if new:
+                out.append({"t": snaps[-1]["asof"], "what": k, "frm": vals[new[1]], "to": now[k], "map": fm})
             continue
         for i, v in enumerate(vals):
             if v is not None and (cur is None or (v != cur and i + 1 < len(vals) and vals[i + 1] == v)):
