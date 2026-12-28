@@ -166,7 +166,8 @@ it a second time.
 1. while the options trade: S_q, so today's forward, else the nearest one carried back (NQ takes that for the last 10 to 35
    minutes of a session, ES rarely). A forward that only V6 refused counts as above: it lies as near the passes around it as any
    other, which the next expiry's, the stand-in until 24 Dec 2026, does not;
-2. while they do not: the index's close, or the price the futures imply (4a-2);
+2. while they do not: the index's close (Tradier's, or Yahoo's while Tradier has none), or the price the futures
+   imply (4a-2);
 3. without a forward: the quoted index price.
 
 With the forward path on (`EngineConfig.forward_math`) the reference price is therefore the parity

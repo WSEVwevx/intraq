@@ -77,7 +77,7 @@ RULES_SINCE = datetime(2026, 12, 27, 14, 30, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/strike_vol.py", "gexsys/normalize.py",
               "gexsys/levels.py", "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "3d02b023fcbd0861c11a718fb322372fffd6e52e6e158ffd45a05b2b8f284973"
+RULES_HASH = "964bcb214520674fbe5f65c9aac3a07894f5f6e9fd8f9bf7567a103ff62c404e"
 YEAR = 365.0 * 86400.0
 
 
@@ -585,8 +585,10 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     if qf is None:
         raise LookupError(f"no saved quotes call within 5 s of {asof.isoformat()}")
     qs = {q["symbol"]: q for q in json.loads(body(folder, qf))["quotes"]["quote"]}
-    s, e = float(qs[index]["last"]), float(qs[etf]["last"])
     night = (app or {}).get("forward") or {}
+    s, e = _num(qs[index]["last"]) or _num(night.get("quoted_price")), float(qs[etf]["last"])    # an empty index quote (27 Dec 2026, 8:23 PM ET on)
+    if not s:
+        raise LookupError(f"no {index} price in the saved answer of {asof.isoformat()}, none saved with the pass")
     ny, state, shut = asof.astimezone(marketcal.NY), marketcal.session_state(asof), marketcal.last_close(asof)
     in_session, today, r0, qi = state == "RTH", ny.date(), rate(), div(index)
     # SPX options trade at night from 8:15 PM ET on, not from the futures' 6:00; NDX options not at all

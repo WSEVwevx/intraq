@@ -129,6 +129,21 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(at(mon_eve, close=26050.0).spot, 26050.0)            # today's close
         self.assertEqual(at(mon_eve).spot, 26000.0)                           # no close yet: never Friday's
 
+    def test_an_empty_index_quote_at_night_is_the_last_close(self):
+        # Sunday 27 Dec 2026, from 8:23 PM ET on: every NDX quote came back without any price (made-up prices here)
+        bell, sun = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc), datetime(2026, 12, 28, 1, 30, tzinfo=timezone.utc)
+        ref = lambda y, now=sun, **q: tradier.index_reference(
+            "NDX", {"price": None, "prev": None, "close": None, "time": None, **q}, now, lambda s: y)
+        spot, at, note = ref((27897.92, bell + timedelta(minutes=76)))
+        self.assertEqual((spot, at), (27897.92, bell))
+        self.assertEqual(note, "NDX outside cash hours: Yahoo's close 27,897.92 (Tradier's quote is empty)")
+        self.assertEqual(ref((1.0, bell), prev=27700.0)[:2], (27700.0, bell))                  # Tradier's own previous close comes first
+        for y in (None, (27897.92, bell - timedelta(days=1)), (27897.92, sun)):                # none, or not that day's: the backup takes over
+            self.assertEqual(ref(y), (None, None, None), y)
+        eve = datetime(2026, 12, 21, 23, 0, tzinfo=timezone.utc)                               # a session's evening: never the day before's
+        self.assertEqual(ref(None, now=eve, prev=27700.0)[0], None)
+        self.assertIsNone(ref((27897.92, bell), now=datetime(2026, 12, 28, 15, 0, tzinfo=timezone.utc))[0])    # in the session an old close is no price
+
     def test_until_tradier_posts_the_close_the_index_is_yahoos(self):
         # 21 Dec 2026: Tradier's derived NDX was well off the close at 5:01 PM ET (made-up price here), and the NQ levels
         # and the evening brief's "since the close" were off by the difference
