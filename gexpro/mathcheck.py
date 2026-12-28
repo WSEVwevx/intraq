@@ -20,6 +20,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   ledger    every levels-ledger row against the snapshot it names
   bias      the Daily Bias, live and the last 3 days' snapshots
   gauges    the Cockpit gauges against the page's own code
+  ghosts    the Cockpit's sessions before today, from the saved plans and minutes
   bands     the level bands, the newest row per market redrawn (or the newest saved session's last pass replayed)
 
 When (due): outside the cash session and the hour before it, once after each cash close (AFTER_CLOSE later), and again RETRY later when a
@@ -66,6 +67,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Levels ledger rows", "ledger"),
           ("Daily Bias", "bias"),
           ("Cockpit gauges", "gauges"),
+          ("Today against the sessions before", "ghosts"),
           ("Level bands", "bands"),
           ("Registered studies (made-up sessions)", "registered"),
           ("Live futures price, newest day", "liveprice"))

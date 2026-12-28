@@ -48,6 +48,7 @@ from .live_price import LivePrice
 from .trade_stream import TradeStream
 from .page_errors import PageErrors
 from .flow_study import FlowStudy
+from .ghosts import Ghosts
 from .ledger import Ledger
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
@@ -141,7 +142,7 @@ def default_components(gex_configs) -> list:
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark
     dev = [] if os.environ.get("GITHUB_ACTIONS") else [DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", call=once)]
-    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, *led, *flowst, *vix, quant, math, *pc,
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, Ghosts(alpha.records), *led, *flowst, *vix, quant, math, *pc,
             *dev, AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 

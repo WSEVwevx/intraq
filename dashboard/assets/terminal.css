@@ -1181,6 +1181,40 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-badge[hidden]{display:none}
 .ck-low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
 .ck-lad{display:flex;flex-direction:column}#ckLad{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}   /* the rows fill the height beside the chart */
+/* today against the sessions before (js/ghosts.js): its way and its range on one clock, and every session's range beside them on the same scale */
+#ckGho{container:gho/inline-size}
+.gho-h{margin:0;font:400 var(--fs-x2)/1.3 var(--num);text-wrap:pretty}
+.gho-n{min-height:1.5em;margin:var(--sp-1) 0 var(--sp-3);font-size:var(--fs-base);line-height:1.5;color:var(--ink3)}.gho-n b{color:var(--ink);font-weight:600}
+.gho-g{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 296px;gap:var(--sp-4) var(--sp-5)}
+.gho-g figure{margin:0;min-width:0}.gho-g figcaption,.gho-lh{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-3);min-height:20px;font-size:var(--fs-xs);color:var(--ink3)}
+.gho-g figcaption b,.gho-lh b{font-size:var(--fs-sm);font-weight:600;color:var(--ink2)}.gho-g figcaption span,.gho-lh span{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.gho-md{height:0;border-top:2px dashed var(--ink3);border-radius:0}
+.gho-v{display:block;width:100%;height:331px}.gho-v text{fill:var(--ink3);font-size:var(--fs-xs)}.gho-v path{stroke-linejoin:round;stroke-linecap:round}.gho-v :is(.md,.me,.br,.pk){fill:none}
+.gho-v .ax{stroke:var(--line)}.gho-v .z{stroke:var(--line3)}.gho-v .one{stroke:var(--em);stroke-opacity:.75}.gho-v .hl{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.gho-v .s1{stop-color:var(--em);stop-opacity:.18}.gho-v .s0{stop-color:var(--em);stop-opacity:.04}.gho-v .t1,.gho-v .t0{stop-color:var(--ink);stop-opacity:.22}.gho-v .t0{stop-opacity:0}.gho-v stop.pos{stop-color:var(--pos)}.gho-v stop.neg{stop-color:var(--neg)}
+.gho-v .us{fill:color-mix(in srgb,var(--ink) 8%,transparent)}.gho-v .md{stroke:var(--ink3);stroke-width:1.5;stroke-dasharray:5 4}
+.gho-gs{fill:none;stroke:var(--ink3);stroke-linejoin:round}.gho-v .gs circle{fill:var(--ink3)}.gho-v.on .gs{opacity:.4}.gho-v.on :is(.v,.br){visibility:hidden}
+.gho-v .nw{stroke:var(--line3)}.gho-v .nt{fill:var(--ink);font-weight:600}
+.gho-v .me{stroke:var(--ink);stroke-width:3}.gho-v .dot{fill:var(--ink);stroke:var(--panel);stroke-width:2}.gho-v .me.est{stroke-opacity:.5}
+.gho-v .to{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:1 4}.gho-v .to.pos{stroke:var(--pos)}.gho-v .to.neg{stroke:var(--neg)}.gho-v .me.pos{stroke:var(--pos)}.gho-v .dot.pos{fill:var(--pos)}.gho-v .me.neg{stroke:var(--neg)}.gho-v .dot.neg{fill:var(--neg)}
+/* a soft glow, after dark only and not in the looks that are drawn on paper */
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--ink) 40%,transparent))}
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me.pos{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--pos) 75%,transparent))}
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me.neg{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--neg) 75%,transparent))}
+.gho-v .br{stroke:var(--ink2);stroke-width:1.5}.gho-v text.v{fill:var(--ink);font:400 var(--fs-xl) var(--num);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.gho-v .pk{stroke:var(--ink);stroke-width:2}.gho-v .pd circle{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}.gho-v .pd text{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.gho-l{min-width:0}
+.gho-r{display:grid;grid-template-columns:72px 8px minmax(0,1fr) 32px;align-items:center;gap:var(--sp-2);width:100%;height:15px;padding:0;border:0;border-radius:var(--r-1);background:none;font-size:var(--fs-xs);line-height:15px;text-align:left;color:var(--ink3);cursor:default}
+.gho-r span{white-space:nowrap}.gho-r b{font-weight:500;text-align:right;color:var(--ink2)}.gho-r svg{display:block;width:100%;height:15px}
+.gho-r text{fill:var(--ink3)}.gho-r i,.gho-k i:not(.sw){width:6px;height:6px;border-radius:50%;border:1px solid var(--ink4)}div.gho-r i{visibility:hidden}.gho-r i.pos,.gho-k .pos{border-color:var(--pos);background:var(--pos)}.gho-r i.neg,.gho-k .neg{border-color:var(--neg);background:var(--neg)}
+.gho-r .z{fill:color-mix(in srgb,var(--ink3) 30%,transparent)}.gho-z{background:color-mix(in srgb,var(--ink3) 30%,transparent)}.gho-r .x{fill:var(--ink3)}.gho-r line{stroke:var(--em);stroke-opacity:.75}
+.gho-r.me span,.gho-r.me b{color:var(--ink);font-weight:700}.gho-r .x.pos{fill:var(--pos)}.gho-r .x.neg{fill:var(--neg)}.gho-r.me .x:not(.pos,.neg){fill:var(--ink)}
+.gho-r.on{background:var(--raise)}.gho-r.on span,.gho-r.on b{color:var(--ink)}.gho-r.on .x{fill:var(--ink)}
+.gho-t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--sp-5);margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--ink3)}.gho-k{white-space:nowrap}.gho-k i{display:inline-block;margin:0 var(--sp-1) 0 var(--sp-2)}
+/* the sentence and the line under it keep the room of their longest words, so neither a new minute nor pointing at a session moves what is below */
+@container gho (max-width:1399px){.gho-g{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 248px;gap:var(--sp-3)}.gho-h{min-height:2.6em}.gho-n{min-height:3em}.gho-t{display:block}.gho-k{display:block}}
+@container gho (max-width:899px){.gho-g{grid-template-columns:minmax(0,1fr) 248px}.gho-w{grid-column:1/-1}.gho-w .gho-v{height:230px}.gho-h{font-size:var(--fs-xl)}.gho-n{min-height:4.5em}}
+@container gho (max-width:519px){.gho-g{grid-template-columns:minmax(0,1fr)}}
 /* what changed: one block per reading, each move with its reason under it */
 .ck-cg{display:grid;grid-template-columns:62px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}.ck-cg:first-child{border-top:0}
 .ck-ct{color:var(--ink3);font-size:var(--fs-sm);line-height:1.35}.ck-chg{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 var(--sp-2)}.ck-chg+.ck-chg{margin-top:var(--sp-1)}.ck-chg b{font-weight:600}
@@ -1212,7 +1246,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 html.embed .ck-swap{display:none}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
 @media(max-height:560px){html.embed .dr>:is(.head,.dr-strip){display:none}html.embed .dr-px{display:block}}
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
-.ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low{display:none}
+.ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low,.ck.ck-focus .ck-gho{display:none}
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
 @media(max-width:1499px){.ck-main{grid-template-columns:var(--ck-lad) minmax(0,1fr)}.ck-chgc{grid-column:1/-1}.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}.ck-d{font-size:var(--fs-xs)}}
 @media(max-width:1100px){.ck-main,.ck.ck-focus .ck-main{grid-template-columns:1fr}.ck-low{grid-template-columns:1fr}}

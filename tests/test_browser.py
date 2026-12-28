@@ -24,7 +24,7 @@ from gexpro.site import page_files
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
 EXE = find()
-TMP = DAY = BROWSER = MAIN = None
+TMP = DAY = BROWSER = MAIN = LATE = None
 
 
 def setUpModule():
@@ -42,6 +42,16 @@ def setUpModule():
     MAIN.next(replay_fixture.READY)
     BROWSER = Browser(EXE)
     unittest.addModuleCleanup(BROWSER.close)
+
+
+def at_11():
+    """The made-up day played to 11:01 AM, one for every class that needs its morning."""
+    global LATE
+    if LATE is None:
+        LATE = replay_fixture.Server(DAY)
+        unittest.addModuleCleanup(LATE.close)
+        LATE.next(2 * len(replay_fixture.TIMES))
+    return LATE
 
 
 def open_page(server, b=None):
@@ -119,8 +129,9 @@ class EveryPage(unittest.TestCase):
         2026, plus a tenth. Over the limit: cut a sentence, or give it the .note class if it explains a method. A sample
         size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
         when "Who bought, who sold" began to give its reason, and the Cockpit by 35 on 27 Dec, when Director's headline and sentence
-        took the place of the price chart."""
-        cut = {"cockpit": 525, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+        took the place of the price chart, and by 200 the same day for "Today against the sessions before": over half of its words are the
+        numbers on its axes and its list of 21 days."""
+        cut = {"cockpit": 725, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
                "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 200,
                "past levels": 179}
         b, words = open_page(MAIN), {}
@@ -237,9 +248,7 @@ class Director(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.server = replay_fixture.Server(DAY)
-        cls.addClassCleanup(cls.server.close)
-        cls.server.next(2 * len(replay_fixture.TIMES))              # to 11:01 AM
+        cls.server = at_11()
 
     def test_every_picture_and_sentence_is_what_the_answers_say(self):
         b, et, kinds, between = open_page(self.server), replay_fixture.marketcal.NY, set(), 0
@@ -328,6 +337,73 @@ class Director(unittest.TestCase):
         self.assertRegex(was["sub"], r"^NQ [\d,]+ at Tue \d+:\d\d AM, levels as of Tue \d+:\d\d AM ET$")
         b.js("drLive.click()")
         self.assertEqual(b.js("[drNow.live, drH.innerText, drLive.hidden]"), [True, live, True])
+        self.assertEqual(b.errors, [])
+
+    def test_the_other_market_while_the_camera_moves(self):
+        """27 Dec 2026: the frame after a switch of market found no camera, and the switch left a script error."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        b.wait("drNow && drNow.S.id.startsWith('NQ') && drCam", 20, "the pictures")
+        b.js("(delete drGot.ES, drCam.t0 -= 600, drDraw(drNow), setMarket('ES'), new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))).then(() => true))")
+        b.wait("drNow && drNow.S.id.startsWith('ES')", 20, "ES's pictures")
+        self.assertEqual(b.errors, [])
+
+
+class SessionsBefore(unittest.TestCase):
+    """The Cockpit's "Today against the sessions before", counted again here from the app's own answers: its plans, its bars and its candles."""
+    ready = "ghoNow && ghoNow.st.me && ghoDrawn.startsWith(market)"
+
+    def test_the_sentence_the_list_and_the_colour(self):
+        server, day = at_11(), replay_fixture.DAY
+        b, opens = open_page(server), replay_fixture.marketcal.rth_open_dt(day).timestamp()
+        go(b, "cockpit")
+        for m in ("NQ", "ES"):
+            b.js(f"ckReplay = null, setMarket('{m}'), true")
+            ans = server.get(f"/api/ghosts?market={m}")
+            mine = {"session": day.isoformat(), "unit": ans["open"]["unit"], "bars": [[(c[0] - opens) / 60, c[2], c[3]] for c in server.get(f"/api/heatmap?market={m}&tf=1m")["candles"] if c[0] >= opens]}
+            for at in (None, 50):                                         # as it stands, then the replay at 10:20 AM
+                b.wait(self.ready, 20, f"{m}'s card")
+                if at:
+                    b.js(f"ckReplay = {opens + 60 * at}, renderCockpit(), true")
+                    b.wait("ckState().rpOk", 20, "the levels of that time")
+                k = at or round(mine["bars"][-1][0]) + 1
+                far = {s["session"]: (max(x[1] for x in s["bars"] if x[0] < k) - min(x[2] for x in s["bars"] if x[0] < k)) / s["unit"] for s in [mine, *ans["sessions"]]}
+                r = far[mine["session"]]
+                above = {d for d, x in far.items() if x > r}
+                got = b.js("({h: document.querySelector('.gho-h').textContent, rows: [...document.querySelectorAll('.gho-r[data-d]')].map(e => [e.dataset.d, +e.querySelector('b').textContent]),"
+                           "me: document.querySelector('.gho-v .dot').getAttribute('class').replace('dot', '').trim(), ban: document.querySelector('#ckBan .ck-reg b').className.replace('ck-big', '').trim()})")
+                by, x, n = re.search(r"by (\d+:\d\d AM) ET the range is ([\d.]+) of the priced move, and (all|none|\d+) (?:of the )?20 sessions before had gone further by then\.$", got["h"]).groups()
+                self.assertEqual(by, f"{datetime.fromtimestamp(opens + 60 * k, replay_fixture.marketcal.NY):%I:%M %p}".lstrip("0"))
+                self.assertAlmostEqual(float(x), r, delta=0.0051)
+                self.assertEqual({"all": 20, "none": 0}.get(n) if n in ("all", "none") else int(n), len(above))
+                self.assertEqual([d for d, _ in got["rows"]].index(mine["session"]), len(above))      # as many rows above today's as the sentence says
+                self.assertEqual({d for d, _ in got["rows"][:len(above)]}, above)
+                for d, v in got["rows"]:
+                    self.assertAlmostEqual(v, far[d], delta=0.0051, msg=d)
+                self.assertIn(got["ban"], ("pos", "neg", "dim"))
+                self.assertEqual(got["me"], got["ban"].replace("dim", ""))                            # today in the colour the banner gives its regime
+        self.assertEqual(b.errors, [])
+
+    def test_the_command_opens_it_and_the_keys_bring_a_session_forward(self):
+        b = open_page(at_11())
+        b.call("Emulation.setFocusEmulationEnabled", enabled=True)          # a page without a window has no focus, so no focus events
+        self.addCleanup(b.call, "Emulation.setFocusEmulationEnabled", enabled=False)
+        go(b, "cockpit")
+        b.js("ckSetMode('focus'), true")
+        self.assertFalse(b.js("!!document.querySelector('.ck-gho').getClientRects().length"))         # focus mode is the chart alone
+        b.js("COMMANDS.find(c => c.code === 'GHOSTS').run(), true")
+        b.wait(self.ready, 20, "the card")
+        self.assertTrue(b.js("(r => r.top < innerHeight && r.bottom > 0)(document.querySelector('.ck-gho').getBoundingClientRect())"))
+        note = "document.querySelector('#ckGhoN').textContent"
+        self.assertTrue(b.js(note).startswith("Today: high "))
+        b.js("document.querySelector('.gho-r[data-d]').focus(), true")
+        b.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true})), true")
+        got = b.js(f"({{at: [...document.querySelectorAll('.gho-r')].indexOf(document.activeElement), on: [...document.querySelectorAll('.gho-r')].findIndex(r => r.classList.contains('on')), "
+                   f"note: {note}, name: dayName(document.activeElement.dataset.d), drawn: [...document.querySelectorAll('.gho-v .pk')].every(p => p.getAttribute('d').startsWith('M'))}})")
+        self.assertEqual((got["at"], got["on"], got["drawn"]), (1, 1, True))
+        self.assertTrue(got["note"].startswith(got["name"]), got)
+        b.js("document.activeElement.blur(), true")
+        self.assertTrue(b.js(note).startswith("Today: high "))
         self.assertEqual(b.errors, [])
 
 

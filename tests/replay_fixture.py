@@ -7,6 +7,7 @@ import http.client
 import json
 import math
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ import zlib
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from gexpro.ghosts import MOST, join
 from gexsys import marketcal
 from gexsys.basis import model_basis
 from gexsys.models import OptionType
@@ -95,6 +97,26 @@ def write_bars(root: Path, days: int = 3) -> None:
         d = marketcal.previous_trading_day(d)
 
 
+def ghosts() -> dict:
+    """GET /api/ghosts once the made-up day's plan is frozen: twenty sessions before it, each a random walk in 5-minute steps. The minutes name no
+    session, so the roll week's real bars (reactions.corrected) stay out. One answer for both markets, as every page answer here."""
+    def plan(d: date, i: int) -> list:
+        return [("tradier" if i < 8 else "occ", {"session": d.isoformat(), "market": "NQ", "plan": {
+            "em": 200.0, "ref": SPOT["NDX"], "em_def": "close_v1", "ratio": 1.0, "regime": ("POSITIVE", "NEGATIVE", "INDETERMINATE")[i % 3],
+            "asof": f"{d}T14:20:00+00:00", "frozen_at": f"{d}T15:05:00+00:00", "rebuilt": i > 14}})]
+    rnd, d, rows = random.Random(20261222), DAY, []
+    for i in range(MOST):
+        d = marketcal.previous_trading_day(d)
+        n, p, bars = int((marketcal.rth_close_dt(d) - marketcal.rth_open_dt(d)).total_seconds() // 60), SPOT["NDX"], []
+        for m in range(0, n, 5):
+            q = p + rnd.gauss(0, 22)
+            bars.append([m, round(max(p, q) + 5, 2), round(min(p, q) - 5, 2), round(q, 2)])
+            p = q
+        rows.append(join(d, plan(d, i), {"bars": bars, "index_open": SPOT["NDX"], "ratio": 1.0}))
+    return {"now": f"{DAY}T15:05:00+00:00", "market": "NQ", "most": MOST, "names": {"tradier": "Tradier chain", "occ": "OCC estimate"},
+            "open": join(DAY, plan(DAY, 0), None), "sessions": rows, "left_out": []}
+
+
 def write_pages(path: Path) -> None:
     """tests/fixtures/replay/pages.json (what the hosted site showed on 22 Dec 2026, cut short, with made-up posts) with
     the four index and futures quotes on the made-up path."""
@@ -106,6 +128,7 @@ def write_pages(path: Path) -> None:
             f = model_basis(sym, t) if q["label"] in ("NQ", "ES") else 1.0
             p, was = round(price(sym, t) * f, 2), round(SPOT[sym] * 0.997 * f, 2)
             q.update(price=p, prev=was, change=p - was, pct=100 * (p / was - 1), time=t.astimezone(timezone.utc).isoformat())
+    pages["/api/ghosts"] = ghosts()
     path.write_text(json.dumps(pages), encoding="utf-8")
 
 

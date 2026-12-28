@@ -20,6 +20,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   that level sharp and the others blurred, and a cut when a level moves, with where it stood and what moved it. VWAP is in every picture. The day
   stays below as a row of pictures (a click, or the arrow keys), Play runs the session in 40 seconds, and Pop out keeps one picture and one sentence
   above TradingView. The button along the card's edge, or V, puts the price chart back, and this browser remembers it. (#432)
+- Cockpit: Today against the sessions before, under the timeline. One sentence says whether it is a big day or a small one: how much of the move that
+  options had priced the range has used, and how many of the last 20 sessions had gone further by the same minute. Today's line runs over theirs, each
+  in its own priced move; a second drawing shows the range so far over the middle half of theirs, and a list has every session's. Point at one, or
+  use the arrow keys, and it comes forward with its regime, its close, its high and its low. It follows the replay. On this PC only;
+  `GHOSTS` in the search bar goes to it. (#435)
 - Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
   pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest

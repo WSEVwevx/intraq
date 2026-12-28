@@ -228,7 +228,7 @@ function drDraw(m){
   drWas = {S: m.S, t: m.t, id}; drNow = m; if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); }
 }
 function drTurn(now){
-  drRaf = 0; const m = drNow, el = $("drFilm"), W = el.clientWidth, H = el.clientHeight; if(!m || !W) return;
+  drRaf = 0; const m = drNow, el = $("drFilm"), W = el.clientWidth, H = el.clientHeight; if(!m || !W || !drCam) return;      // no camera: the other market was chosen while it still moved
   const ease = drSmooth() ? 1 - Math.exp(-Math.min(64, now - drThen) / 260) : 1; drThen = now; let rest = 0;
   for(const q of ["t0", "t1", "p0", "p1"]){ const d = drAim[q] - drCam[q]; drCam[q] += d * ease; rest = Math.max(rest, Math.abs(d) / (q[0] === "t" ? drAim.t1 - drAim.t0 : drAim.p1 - drAim.p0)); }
   for(const k of Object.keys(DR_KEYS)){ const to = m.s.kind !== "wide" && k === m.s.k ? 1 : 0, was = drSharp[k] ?? to; drSharp[k] = was + (to - was) * ease; rest = Math.max(rest, Math.abs(to - was) * .02); }
