@@ -192,7 +192,7 @@ class Marks(Folder):
     def test_a_pc_without_notes_has_none(self):
         self.dev.notes = self.dir / "none"
         got = self.dev.notes_answer()
-        self.assertEqual((got["ideas"], got["looks"], got["marks"]), ([], [], {}))
+        self.assertEqual((got["ideas"], got["looks"], got["marks"], got["pairs"]), ([], [], {}, []))
         self.assertEqual(self.mark(id="steady", mark="yes")[0], 400)
 
 

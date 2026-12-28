@@ -14,7 +14,7 @@ indicator("INTRAQ - NQ / ES", shorttitle = "INTRAQ", overlay = true,
 // VISUAL SYSTEM: everything drawn follows this table, and the website uses the same colours.
 //   VIEW    By weight, the main one: a level is as heavy as its share of the modeled gamma. A pixel of line for every 6.5%
 //           (at least one), a larger price from 10% and from 25%, and beside it the percentage and a bar, a block for every
-//           2%. Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
+//           3%. Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
 //           no gamma of their own: dashed, no bar. A ranked level with under a twentieth of the strongest's share is no
 //           line of its own: it is named on the line at its price, or else a tick beside the last bar and a name at the
 //           foot. A level off the screen is named in the corner, above or below. Each earlier session's 9:30 levels are
@@ -195,8 +195,8 @@ early  = input.bool(true, "Earlier 9:30 levels", inline = "e9", group = G1, disp
 earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9", group = G1, display = display.none, active = isWt and early)
 extras = input.bool(false, "Extra levels", group = G1, display = display.none, active = isWt,
      tooltip = "By weight only. Also today's ±1σ IV range, absolute gamma and the first expiry's own walls: light lines without a bar, because none of them has a share of its own. The volume and OI walls, max pain, the largest GEX strikes, the GEX profile and your own levels have their switches in the groups below.")
-onScreen = input.int(150, "Bars on your screen", minval = 50, maxval = 2000, group = G1, display = display.none, active = isWt,
-     tooltip = "By weight only: about how many bars your chart shows; the script cannot see that itself. A level outside the price range of that many bars is named in the corner of the screen, above or below. Set too high, a level just off the screen is not named there; too low, one on the screen is named twice.")
+onScreen = input.int(170, "Bars on your screen", minval = 50, maxval = 2000, group = G1, display = display.none, active = isWt,
+     tooltip = "By weight only: about how many bars your chart shows left of the words. On a 1920 px wide screen at TradingView's normal zoom that is 170 with the watchlist open and 220 without. A level outside the price range of that many bars is named in the corner of the screen, above or below. Set too high, a level just off the screen is not named there; too low, one on the screen is named twice.")
 
 // ---------- Visual system in code (the table at the top of this file)
 // On a light chart a colour still at its default switches to the website's light-theme shade; a colour you picked stays.
@@ -1311,15 +1311,15 @@ fillRows(Snap s, float f, float o) =>
                 array.push(thinS, sh)
     true
 
-// the share in the line (one pixel per 6.5%, never under one), in the size of the price, and in the bar: a block for every 2%,
-// half a one for an odd percent
+// the share in the line (one pixel per 6.5%, never under one), in the size of the price, and in the bar: a block for every 3%,
+// in halves, so that a level with 60% still fits into the 75 bars of room the setup guide asks for
 widthOf(float share) =>
     na(share) ? 1 : math.max(1, math.round(share / 6.5))
 sizeOf(float share) =>
     bool small = lblSize == "Tiny"
     share >= 25 ? (small ? size.normal : size.large) : share >= 10 ? (small ? size.small : size.normal) : lSz
 barOf(float share) =>
-    int n = math.max(1, math.round(share))
+    int n = math.max(1, math.round(share / 1.5))
     str.repeat("█", int(n / 2)) + (n % 2 == 1 ? "▌" : "")
 pctOf(float share) =>
     string t = share < 0.5 ? "<1%" : str.tostring(math.round(share)) + "%"

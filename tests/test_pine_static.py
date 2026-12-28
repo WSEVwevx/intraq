@@ -417,7 +417,7 @@ class TestByWeight(unittest.TestCase):
     def test_the_first_settings_are_few(self):
         first = re.findall(r'^(\w+)\s*= input\.\w+\((.*?), (?:"([^"]*)"|minval).*?group = G1', PINE, re.M)
         self.assertEqual([(n, d) for n, d, _ in first], [("payload", '""'), ("mapMode", '"Live reference"'), ("view", '"By weight"'), ("early", "true"), ("earlyN", "3"),
-                                                         ("extras", "false"), ("onScreen", "150")])
+                                                         ("extras", "false"), ("onScreen", "170")])
         self.assertIn('earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9"', PINE)
         # TradingView keeps a chart's settings by their place in the file: new ones come after all the old
         names = re.findall(r"^(\w+)\s*= input\.", PINE, re.M)
@@ -470,7 +470,7 @@ class TestByWeight(unittest.TestCase):
 
     def test_the_share_is_in_the_bar_and_the_number(self):
         bar, pct = pine_fn("barOf"), pine_fn("pctOf")
-        for share, full, half, text in ((100, 50, 0, "100%"), (61.2, 30, 1, "61%"), (17.2, 8, 1, "17%"), (11.8, 6, 0, "12%"), (4.4, 2, 0, " 4%"), (2.5, 1, 1, " 3%"), (0.6, 0, 1, " 1%"), (0.4, 0, 1, "<1%")):
+        for share, full, half, text in ((100, 33, 1, "100%"), (61.2, 20, 1, "61%"), (17.2, 5, 1, "17%"), (11.8, 4, 0, "12%"), (4.4, 1, 1, " 4%"), (2.5, 1, 0, " 3%"), (0.6, 0, 1, " 1%"), (0.4, 0, 1, "<1%")):
             self.assertEqual(bar(share), "█" * full + "▌" * half, f"{share}%")
             self.assertEqual(pct(share), text)
 

@@ -1,9 +1,9 @@
 # TradingView setup and validation
 
-> **The newest version is not yet checked in the Pine Editor.** `pine/nq_es_gex_levels.pine` (Pine v6) got its By weight view
-> and the earlier 9:30 levels on 27 Dec 2026; they pass the project's static checks. The version before showed no errors in
-> TradingView's editor (2026-12-24). How it behaves on a live chart has not been tested automatically: run the checklist
-> below before you rely on it.
+> **Checked in TradingView on 27 Dec 2026.** `pine/nq_es_gex_levels.pine` (Pine v6) shows no error and no warning in the Pine
+> Editor. A copy without its comments ran on TradingView's own NQ prices, each of its lines at the price recounted from the
+> paste. Not checked: how the words fall on a signed-in chart, and a live cash session. Run the checklist below before you
+> rely on it.
 
 ## Install
 
@@ -65,7 +65,7 @@ first source).
 
 * **A level is as heavy as its share of the modeled gamma**: the first expiry's, strikes nearby included, the same shares as on
   the website. Its line is one pixel thick for every 6.5% (50% is 8 px, 20% is 3 px, anything small 1 px), its price is larger
-  from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 2%. You see which line
+  from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 3%. You see which line
   holds something before you read a number.
 * **The price comes first, in the level's colour, then who stands there**: `29,900 Call wall, C2`. Two levels within 0.03% of
   each other are one line with both names. Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
@@ -77,9 +77,10 @@ first source).
   last bar, and one line at the foot of the screen names them: `C6, C7, P1 to P7: under 3% each, not drawn`. Hover it for
   their prices and shares. Where one stands on another level's line it is named there: `29,500 Put wall, P1 <1%`. The foot
   also says when there is no zero gamma or flip near price.
-* **Levels off the screen** are named in the corners: `↑ 30,000 C4 8%` top right, `↓` bottom right. A script cannot see
-  the screen, so it takes the price range of the last 150 bars. Set **Bars on your screen** to about what your chart shows: set
-  too high, a level just off the screen is not named there; too low, one on the screen is named twice.
+* **Levels off the screen** are named in the corners: `↑ 30,000 C4 8%` top right, `↓` bottom right. The script takes
+  the price range of the last 170 bars for the screen: what a 1920 px wide TradingView shows at its normal zoom with the
+  watchlist open. Without the watchlist it is 220. Set **Bars on your screen** to about what your chart shows: set too high,
+  a level just off the screen is not named there; too low, one on the screen is named twice.
 * **Top right**: the regime, then which levels these are: `levels of 12:30 PM ET, a new paste is ready`. Old levels say so
   there in yellow and beside every name (`C1 (old)`), and a backtest carries its day (`C1 (12/23)`).
 * Words that would print over each other move apart, each tied to its line by a thin leader.

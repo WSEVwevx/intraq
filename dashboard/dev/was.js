@@ -1,7 +1,9 @@
 // Before and after: any page of INTRAQ as it was before a change, beside what the change made of it. Both versions really run, on the same
 // answers, so what differs is the change itself. Their files come from git on this PC (gexpro/dev.py, Versions; fence.js keeps them harmless).
+// What INTRAQ draws elsewhere (the indicator, on TradingView's chart) cannot run here: notes/looks/pairs.json names its two pictures, the moments
+// they show and what the comparison found, and they lie on each other in the same way.
 "use strict";
-const WAS = {commit: "", to: "change", show: "both", cut: 50, rings: true, page: "", chosen: false, wish: "", at: 0, said: {}, found: {}, two: [], parts: [], looks: 0, pair: 0, turn: 0, walk: 0};
+const WAS = {commit: "", to: "change", show: "both", cut: 50, rings: true, page: "", chosen: false, wish: "", at: 0, said: {}, found: {}, two: [], parts: [], looks: 0, pair: 0, turn: 0, walk: 0, moment: 0};
 
 function sameAnswer(url){                           // what the copies ask for (fence.js): asked once, so both versions show the same numbers
   WAS.at = WAS.at || Date.now();
@@ -11,7 +13,7 @@ function sameAnswer(url){                           // what the copies ask for (
 }
 const wasAll = () => [...S.versions.coming, ...S.versions.rows];
 const wasTwo = r => [r.before, WAS.to === "now" && !r.branch ? "now" : r.commit];
-const wasKey = r => [...wasTwo(r), mkt, tone].join("/");
+const wasKey = r => [...(r.file ? [r.id, WAS.moment] : wasTwo(r)), mkt, tone].join("/");
 const WAS_PART = {"index.html": "the page itself", "assets/terminal.css": "colours and layout", "assets/app.js": "the code of all pages", "assets/library.js": "the library", "js/core.js": "shared code", "js/main.js": "the start", "js/shell.js": "the menu"};
 function wasParts(r){
   const all = [...new Set(r.files.map(f => WAS_PART[f] || (/^js\/(.+)\.js$/.exec(f) || [])[1]).filter(Boolean))], s = all.slice(0, 5).join(", ") + (all.length > 5 ? ` and ${all.length - 5} more` : "");
@@ -21,24 +23,25 @@ const wasDay = d => d === day(Date.now()) ? "Today" : d === day(Date.now() - 864
 
 function drawWas(){
   tone = tone || document.documentElement.dataset.theme;
-  const r = wasAll().find(x => x.commit === WAS.commit) || S.versions.rows[0], days = {};
+  const pairs = S.notes.pairs, r = pairs.find(x => x.id === WAS.commit) || wasAll().find(x => x.commit === WAS.commit) || S.versions.rows[0] || pairs[0], days = {};
   if(!r){ $("tab").innerHTML = "<p>Unavailable: this copy of INTRAQ came without its history (git), so there is no earlier version to show.</p>"; return; }
   if($("stage") && $("stage").dataset.key === wasKey(r)) return;        // both are open already
   if(Date.now() - WAS.at > 18e5){ WAS.at = 0; WAS.said = {}; WAS.found = {}; }         // the numbers of half an hour ago: newer ones
-  const own = r.files.map(f => (/^js\/(\w+)\.js$/.exec(f) || [])[1]).find(p => PAGE[p]);
+  const own = !r.file && r.files.map(f => (/^js\/(\w+)\.js$/.exec(f) || [])[1]).find(p => PAGE[p]);
   if(!WAS.chosen) WAS.page = own || WAS.page || "cockpit";
-  WAS.commit = r.commit;
+  WAS.commit = r.file ? r.id : r.commit;
   for(const x of S.versions.rows) (days[day(x.at * 1000)] = days[day(x.at * 1000)] || []).push(x);
-  const row = x => `<button type="button" class="row" data-was="${x.commit}" aria-current="${x === r}"><b>${esc(x.title)}</b><small>${clock(x.at * 1000)}</small><small>${esc(wasParts(x))}</small></button>`;
+  const row = x => `<button type="button" class="row" data-was="${esc(x.file ? x.id : x.commit)}" aria-current="${x === r}"><b>${esc(x.title)}</b><small>${x.file ? esc(x.day) : clock(x.at * 1000)}</small><small>${esc(x.file ? x.what : wasParts(x))}</small></button>`;
+  const both = pick("mkt", mkt, [["NQ", "NQ"], ["ES", "ES"]]) + pick("tone", tone, [["dark", "Dark"], ["light", "Light"]]) + pick("show", WAS.show, [["before", "Before"], ["both", "Both"], ["after", "After"]]);
   const was = document.querySelector(".ideas nav"), y = was ? was.scrollTop : 0;
-  $("tab").innerHTML = `<div class="ideas"><nav aria-label="Changes">${S.versions.coming.length ? `<h3>Not in INTRAQ yet</h3>${S.versions.coming.map(row).join("")}` : ""}${Object.entries(days).map(([d, l]) => `<h3>${wasDay(d)}</h3>${l.map(row).join("")}`).join("")}</nav>
-    <article class="was"><h2>${esc(r.title)}</h2><p class="d-note">${wasDay(day(r.at * 1000))}, ${clock(r.at * 1000)}${r.pr ? `, <a href="${esc(S.versions.repo)}/pull/${r.pr}" target="_blank" rel="noopener">pull request ${r.pr}</a>` : ""}${r.branch ? `, on the branch <code>${esc(r.branch)}</code>. Only its pages can be seen here, not what it changes in the calculations` : ""}.</p>
-    <div class="ctl">${r.branch ? "" : pick("to", WAS.to, [["change", "This change"], ["now", "All until now"]])}${pick("mkt", mkt, [["NQ", "NQ"], ["ES", "ES"]])}${pick("tone", tone, [["dark", "Dark"], ["light", "Light"]])}${pick("show", WAS.show, [["before", "Before"], ["both", "Both"], ["after", "After"]])}<span><button type="button" id="wasRings" aria-pressed="${WAS.rings}">Mark what differs</button></span></div>
+  $("tab").innerHTML = `<div class="ideas"><nav aria-label="Changes">${pairs.length ? `<h3>On TradingView's chart</h3>${pairs.map(row).join("")}` : ""}${S.versions.coming.length ? `<h3>Not in INTRAQ yet</h3>${S.versions.coming.map(row).join("")}` : ""}${Object.entries(days).map(([d, l]) => `<h3>${wasDay(d)}</h3>${l.map(row).join("")}`).join("")}</nav>
+    <article class="was"><h2>${esc(r.title)}</h2>${r.file ? pairSays(r, both) : `<p class="d-note">${wasDay(day(r.at * 1000))}, ${clock(r.at * 1000)}${r.pr ? `, <a href="${esc(S.versions.repo)}/pull/${r.pr}" target="_blank" rel="noopener">pull request ${r.pr}</a>` : ""}${r.branch ? `, on the branch <code>${esc(r.branch)}</code>. Only its pages can be seen here, not what it changes in the calculations` : ""}.</p>
+    <div class="ctl">${r.branch ? "" : pick("to", WAS.to, [["change", "This change"], ["now", "All until now"]])}${both}<span><button type="button" id="wasRings" aria-pressed="${WAS.rings}">Mark what differs</button></span></div>
     <nav class="turns" id="wasPages" aria-label="Pages"></nav>
     <div class="stage" id="stage" data-key="${esc(wasKey(r))}"></div>
-    <p class="d-note" id="wasSay" aria-live="polite">Both versions are starting.</p><div id="wasList"></div>
+    <p class="d-note" id="wasSay" aria-live="polite">Both versions are starting.</p><div id="wasList"></div>`}
     <textarea id="wasWish" placeholder="What should come back, or change?" aria-label="What should come back or change">${esc(WAS.wish)}</textarea>
-    <p class="vote">${asker("was", askWas(r))}</p></article></div>`;
+    <p class="vote">${asker("was", (r.file ? askPair : askWas)(r))}</p></article></div>`;
   const nav = document.querySelector(".ideas nav"), at = nav.querySelector('.row[aria-current="true"]'), n = nav.getBoundingClientRect();
   nav.scrollTop = y;
   if(at.getBoundingClientRect().top < n.top || at.getBoundingClientRect().bottom > n.bottom) nav.scrollTop += at.getBoundingClientRect().top - n.top - n.height / 3;
@@ -47,9 +50,23 @@ function drawWas(){
   document.querySelectorAll("[data-mkt]").forEach(b => b.onclick = () => { mkt = b.dataset.mkt; drawWas(); });
   document.querySelectorAll("[data-tone]").forEach(b => b.onclick = () => { tone = b.dataset.tone; drawWas(); });
   document.querySelectorAll("[data-show]").forEach(b => b.onclick = () => wasShow(b.dataset.show));
-  $("wasRings").onclick = () => { WAS.rings = !WAS.rings; $("wasRings").setAttribute("aria-pressed", WAS.rings); wasMark(); };
+  document.querySelectorAll("[data-moment]").forEach(b => b.onclick = () => { WAS.moment = +b.dataset.moment; drawWas(); });
+  if(!r.file) $("wasRings").onclick = () => { WAS.rings = !WAS.rings; $("wasRings").setAttribute("aria-pressed", WAS.rings); wasMark(); };
   $("wasWish").oninput = e => { WAS.wish = e.target.value; };
-  wasOpen(r);
+  r.file ? pairOpen(r) : wasOpen(r);
+}
+const pairSays = (p, both) => `<p class="d-note">${esc(p.how)}</p>
+    <div class="ctl">${pick("moment", WAS.moment, p.at.map((x, i) => [i, esc(x.name)]))}${both}</div>
+    <div class="stage" id="stage" data-key="${esc(wasKey(p))}"></div>
+    <p class="d-note">Drag the line, or press B to turn from one to the other.</p><p class="saw">${esc(p.at[WAS.moment][mkt])}</p>
+    <div class="told">${p.told.map(([name, list]) => `<section><h3>${esc(name)}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join("")}</ul></section>`).join("")}</div>`;
+function pairOpen(p){
+  WAS.pair++; WAS.walk++;                            // a version still being opened or gone through ends here
+  wasLay(["before", "after"].map(side => {
+    const f = Object.assign(document.createElement("iframe"), {title: `${p.title}, ${side}`, src: `/dev/looks/${p.file}?m=${mkt}&theme=${tone}&side=${side}&at=${WAS.moment}`});
+    $("stage").append(f);
+    return f;
+  }), p.size, "after");
 }
 
 // ---------- the two copies, one on the other, and the line between them
@@ -64,20 +81,23 @@ function wasCopy(commit, where, title){             // one version, running: {f:
   where.append(f);
   return {f, up};
 }
-async function wasOpen(r){
-  const box = $("stage"), mine = ++WAS.pair, [a, b] = wasTwo(r).map((c, i) => wasCopy(c, box, i ? "INTRAQ with the change" : "INTRAQ before the change"));
-  const bar = Object.assign(document.createElement("div"), {className: "wipe", id: "wipe", tabIndex: 0, innerHTML: `<span>before</span><span>${r.branch || WAS.to === "change" ? "after" : "now"}</span>`});
+function wasLay(two, [w, h], after){                 // two frames of w by h, one on the other, and the line between them
+  const box = $("stage"), bar = Object.assign(document.createElement("div"), {className: "wipe", id: "wipe", tabIndex: 0, innerHTML: `<span>before</span><span>${after}</span>`});
   Object.entries({role: "slider", "aria-label": "Line between before and after", "aria-valuemin": 0, "aria-valuemax": 100}).forEach(([k, v]) => bar.setAttribute(k, v));
   box.append(bar);
-  const fit = () => { const s = Math.min(1, box.clientWidth / 1920); box.style.height = 1080 * s + "px"; for(const {f} of [a, b]) Object.assign(f.style, {width: "1920px", height: "1080px", transform: `scale(${s})`}); };
+  const fit = () => { const s = Math.min(1, box.clientWidth / w); box.style.height = h * s + "px"; for(const f of two) Object.assign(f.style, {width: w + "px", height: h + "px", transform: `scale(${s})`}); };
   fit();
   new ResizeObserver(() => box.isConnected && fit()).observe(box);
-  WAS.two = [a.f, b.f]; WAS.parts = [];
+  WAS.two = two; WAS.parts = [];
   wasShow(WAS.show);
   bar.onpointerdown = e => { e.preventDefault(); bar.focus(); bar.setPointerCapture(e.pointerId); box.classList.add("held"); };
   bar.onpointermove = e => { const at = box.getBoundingClientRect(); if(bar.hasPointerCapture(e.pointerId)) wasCut(100 * (e.clientX - at.left) / at.width); };
   bar.onpointerup = bar.onpointercancel = () => box.classList.remove("held");
   bar.onkeydown = e => { const step = {ArrowLeft: -4, ArrowRight: 4}[e.key]; if(step){ e.preventDefault(); e.stopPropagation(); wasCut(WAS.cut + step); } };
+}
+async function wasOpen(r){
+  const box = $("stage"), mine = ++WAS.pair, [a, b] = wasTwo(r).map((c, i) => wasCopy(c, box, i ? "INTRAQ with the change" : "INTRAQ before the change"));
+  wasLay([a.f, b.f], [1920, 1080], r.branch || WAS.to === "change" ? "after" : "now");
   try{ await Promise.all([a.up, b.up]); }
   catch(e){ if(mine === WAS.pair && box.isConnected) $("wasSay").textContent = `These two cannot be shown: ${e.message}.`; return; }
   if(mine !== WAS.pair || !box.isConnected) return;
@@ -282,8 +302,9 @@ async function wasWalk(r){                           // every page of both versi
       const has = [a, b].map(f => wasHas(f, p.id));
       if(has[0] && has[1]){
         for(const f of [a, b]) f.contentWindow.eval(`setPage(${JSON.stringify(p.id)})`);
-        await ready([a, b]);
-        p.n = wasDiffers(a, b, true).length;
+        let n = null;
+        for(let look = 0; look < 2 && n !== 0; look++){ await ready([a, b]); n = wasDiffers(a, b, true).length; }       // what differs is looked at twice: one of the two may only have painted late
+        p.n = n;
       }
       else p.n = has[1] ? "new" : "gone";
       if(go()) wasChips(key);
@@ -293,6 +314,8 @@ async function wasWalk(r){                           // every page of both versi
   const most = found.pages.filter(p => p.n > 0).sort((x, y) => y.n - x.n)[0], here = found.pages.find(p => p.id === WAS.page);
   if(go() && !WAS.chosen && most && !(here && here.n > 0)) wasTurn(most.id);         // nothing to compare on the page that is open: to the one with the most
 }
+const askPair = p => () => `${p.title}: I looked at it before and after (${p.at[WAS.moment].name}, ${mkt}, ${tone}).\n\n` + lines([["What I want", WAS.wish.trim() || "(write it here)"], ["The code", p.code],
+  ["The pictures", `notes/looks/${p.file}, listed in notes/looks/pairs.json`]]);
 const askWas = r => () => { const [a, b] = wasTwo(r);
   return `INTRAQ's page ${wasName(WAS.page)} (${mkt}, ${tone}): I looked at it before and after “${r.title}”${r.pr ? ` (#${r.pr})` : ""}.\n\n` + lines([["What I want", WAS.wish.trim() || "(write it here)"],
     ["Before", `${a}, running at http://127.0.0.1:8765/dev/was/${a}/`], [b === "now" ? "Now" : "After", `${b === "now" ? "the folder as it stands" : b}, running at http://127.0.0.1:8765/dev/was/${b}/`],
