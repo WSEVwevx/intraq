@@ -32,6 +32,17 @@ function drLevels(S, t, lv){
   }
   return out;
 }
+// the weaker ranks (C3 to C7, P3 to P7) at t where none of the others stands: a thin line and a small name in the picture, no shot of their own. They
+// trade names all day, so `since` belongs to the price: from when some level has stood there without a break. asof: of lv, a price no reading had yet
+function drMore(S, t, lv, asof = t){
+  const now = lv || (drAt(S.steps, t) || {levels: {}}).levels, main = drLevels(S, t, lv), out = [];
+  for(const [k, v] of Object.entries(now)){
+    if(!/^[CP][3-9]$/.test(k) || v == null || [...main, ...out].some(l => drSame(l.v, v))) continue;
+    let since = null; for(const s of S.steps){ if(s.t > t) break; since = Object.values(s.levels).some(x => drSame(x, v)) ? since ?? s.t : null; }
+    out.push({k, v, since: since ?? Math.min(t, asof), also: [], more: true});
+  }
+  return out;
+}
 // every visit of price to a place a level stood: candles that reached it, up to ten minutes apart, are one visit. up: price came from below;
 // n: which visit to that place it is
 function drVisits(S){
@@ -122,8 +133,8 @@ function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n 
 const drHolds = (a, b, t) => a && b.lo > a.p0 && b.hi < a.p1 && a.t1 - t > (b.t1 - t) * .7 && Math.abs(a.t0 - b.t0) < (a.t1 - a.t0) * .12 && a.p1 - a.p0 < (b.p1 - b.p0) * 1.35 && a.t1 - a.t0 < (b.t1 - b.t0) * 1.35;
 
 // ---------- Director: the picture, the words and the row of pictures
-const drUp = x => x[0].toUpperCase() + x.slice(1), drWhole = v => num(v, 0), drSide = k => DR_KEYS[k][1], drSmooth = () => !REDUCED;
-const drName = (k, t) => k === "flip" ? flipName(t) : DR_KEYS[k][0], drThe = (k, t) => ({CW: "the call wall", PW: "the put wall", ZG: "zero gamma", flip: `the ${flipName(t)}`})[k] || k;
+const drUp = x => x[0].toUpperCase() + x.slice(1), drWhole = v => num(v, 0), drSide = k => (DR_KEYS[k] || [k, k[0] === "C" ? "call" : "put"])[1], drSmooth = () => !REDUCED;
+const drName = (k, t) => k === "flip" ? flipName(t) : (DR_KEYS[k] || [k])[0], drThe = (k, t) => ({CW: "the call wall", PW: "the put wall", ZG: "zero gamma", flip: `the ${flipName(t)}`})[k] || k;
 const drClock = t => tmET.f ? tmET.f.format(new Date(t)) : etTime(t), drDay = t => new Date(t).toLocaleDateString("en-US", {...ET, weekday: "long"});
 let drGot = {}, drBad = "", drOwn = null, drScenesNow = [], drCut = {}, drNow = null, drPlaying = 0;      // drOwn: a time of its own (ms; Infinity: the look ahead), else the page's replay, else now
 // the futures day's levels in one answer: every five minutes from 6 PM ET the evening before, and the list of moves
@@ -161,8 +172,9 @@ function drMoment(k, scenes){
   const t = ahead ? S.z : Math.max(S.a + DR_MIN, Math.min(want ?? now, now, S.z)), shut = S.bars.findLast(b => b.t + DR_MIN <= t) || S.bars[0], step = drAt(S.steps, t) || S.steps[0];
   const same = live || ahead || want != null && drOwn == null && k.rpOk && !k.rpHeld, lv = same ? k.lv : null;      // the ladder's own reading
   let s = ahead ? S.shots[0] : drShotAt(S, t); if(s.kind !== "wide" && lv && !drSame(lv[s.k], drPlace(S, s.k, t))) s = {kind: "wide", start: s.start, still: t};      // one new reading, not yet a move
-  return {S, s, t, live, ahead, lv, price: live || ahead ? k.price ?? shut.c : shut.c, at: live || ahead ? k.priceT ?? shut.t + DR_MIN : shut.t + DR_MIN,
-    regime: same ? (live || ahead) && k.M ? k.lv.regime || k.M.regime : k.lv.regime : step.regime, asof: Date.parse(same ? (live || ahead ? k.s.asof : ckRpLv.asof) : step.asof), sigma: same && k.sigma || step.sigma || S.em};
+  const asof = Date.parse(same ? (live || ahead ? k.s.asof : ckRpLv.asof) : step.asof);
+  return {S, s, t, live, ahead, lv, asof, more: drMore(S, t, lv, asof), price: live || ahead ? k.price ?? shut.c : shut.c, at: live || ahead ? k.priceT ?? shut.t + DR_MIN : shut.t + DR_MIN,
+    regime: same ? (live || ahead) && k.M ? k.lv.regime || k.M.regime : k.lv.regime : step.regime, sigma: same && k.sigma || step.sigma || S.em};
 }
 const drEvents = () => ((news && news.events) || []).filter(e => e.country === "USD" && e.impact === "High").map(e => ({t: Date.parse(e.time), title: e.title}));
 // one picture: the same painter for the big screen and the small ones. eye: how sharp each level is, 0 to 1
@@ -180,10 +192,10 @@ function drShoot(cx, W, H, c, m, eye, small){
     for(let p = Math.ceil(c.p0 / step) * step; p <= c.p1; p += step){ cx.beginPath(); cx.moveTo(0, y(p)); cx.lineTo(W, y(p)); cx.stroke(); } cx.globalAlpha = 1;
   }
   const last = S.bars.findLast(b => b.t < t) || S.bars[0], tip = m.live ? Math.min(t, Math.max(last.t + DR_MIN, m.at)) : Math.min(t, last.t + DR_MIN), R1 = x(tip) + Math.min(10, pm * .2);      // price stands at its own time: without the estimate it is ten minutes behind
-  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : run && drSame(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, blur = (told ? (1 - f) * 4.5 : 0) * u, w = (told ? 1.6 + 3 * f : 2.2) * (small ? .8 : 1);
-    cx.save(); if(blur > .35) cx.filter = `blur(${blur.toFixed(1)}px)`; cx.globalAlpha = told ? .34 + .66 * f : .9; cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
+  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drSame(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, blur = (told ? (1 - f) * 4.5 : 0) * u, w = l.more ? 1.2 : (told ? 1.6 + 3 * f : 2.2) * (small ? .8 : 1);
+    cx.save(); if(blur > .35) cx.filter = `blur(${blur.toFixed(1)}px)`; cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
-  for(const l of L) if(l.k !== told) line(l, eye[l.k] ?? 0);
+  for(const l of [...(m.more || []), ...L]) if(l.k !== told) line(l, eye[l.k] ?? 0);
   const vw = S.bars.filter(b => b.t < t && b.vw != null && x(b.t + DR_MIN) > -20);      // the VWAP, and dotted on from its last value
   if(vw.length > 1){ cx.save(); cx.strokeStyle = drInk("vwap"); cx.lineWidth = small ? 1 : 2; cx.globalAlpha = told ? .5 : .85; cx.lineJoin = "round"; cx.beginPath(); vw.forEach((b, i) => cx[i ? "lineTo" : "moveTo"](x(b.t + DR_MIN), y(b.vw))); cx.stroke();
     if(!small){ cx.globalAlpha *= .6; cx.setLineDash([2, 5]); cx.beginPath(); cx.moveTo(x(vw.at(-1).t + DR_MIN), y(vw.at(-1).vw)); cx.lineTo(W, y(vw.at(-1).vw)); cx.stroke(); } cx.restore(); }
@@ -208,12 +220,12 @@ function drShoot(cx, W, H, c, m, eye, small){
   const tick = [5, 10, 15, 30, 60, 120, 180].find(q => q * pm > 92) || 240; if(!m.ahead) for(let q = Math.ceil(c.t0 / (tick * DR_MIN)) * tick * DR_MIN; q < c.t1; q += tick * DR_MIN){ const X = x(q); if(X > m.clear && X < W - 34 && q <= t) cx.fillText(drClock(q), X, 14); }
   for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X, 34); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = X > W * .7 ? "right" : "left"; cx.fillText(`${drClock(e.t)} ${e.title}`, X + (X > W * .7 ? -8 : 8), 44); cx.restore(); }
   // the names at the right end of their lines, moved apart where two would touch
-  const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), name: [l.k, ...(l.k === told ? [] : l.also)].slice(0, 3).map(k => drName(k, t)).join(", ")})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), name: S.vwName}] : [])]
+  const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), name: [l.k, ...(l.k === told ? [] : l.also)].slice(0, 3).map(k => drName(k, t)).join(", ")})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), name: l.k})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), name: S.vwName}] : [])]
     .filter(l => l.big || y(l.v) > top * .5 && y(l.v) < top + room + 26).sort((a, b) => b.v - a.v);
-  const hs = show.map(l => (l.big ? 54 : 25) * u), ys = show.map(l => edge(y(l.v)));
+  const hs = show.map(l => (l.big ? 54 : l.more ? 20 : 25) * u), ys = show.map(l => edge(y(l.v)));
   for(let r = 0; r < 60; r++) for(let i = 0; i < show.length - 1; i++){ const need = (hs[i] + hs[i + 1]) / 2 - (ys[i + 1] - ys[i]); if(need > .1){ const hold = show[i].big ? 0 : show[i + 1].big ? 1 : .5; ys[i] -= need * hold; ys[i + 1] += need * (1 - hold); } }
   cx.textAlign = "right"; cx.textBaseline = "middle";
-  show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, blur = told ? (1 - q) * 3.2 * u : 0, size = Math.round((l.big ? 34 : l.k === "VWAP" ? 15 : 18) * u), txt = `${l.name}  ${drWhole(l.v)}`; cx.save(); if(blur > .35 && l.k !== "VWAP") cx.filter = `blur(${blur.toFixed(1)}px)`; cx.globalAlpha = told ? .45 + .55 * q : 1;
+  show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, blur = told ? (1 - q) * 3.2 * u : 0, size = Math.round((l.big ? 34 : l.k === "VWAP" || l.more ? 15 : 18) * u), txt = `${l.name}  ${drWhole(l.v)}`; cx.save(); if(blur > .35 && l.k !== "VWAP") cx.filter = `blur(${blur.toFixed(1)}px)`; cx.globalAlpha = told ? .45 + .55 * q : 1;
     cx.font = `400 ${size}px ${type}`; const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
   if(m.left){ cx.font = soft; cx.textAlign = "left"; cx.textBaseline = "middle"; const w = cx.measureText(m.left).width, X = R1 + 13 * u, Y = y(m.price); cx.fillStyle = P; cx.fillRect(X - 3, Y - 9 * u, w + 6, 18 * u); cx.fillStyle = I3; cx.fillText(m.left, X, Y); }
   cx.beginPath(); cx.arc(R1, y(m.live ? m.price : last.c), 6 * u, 0, 7); cx.fillStyle = I; if(dark){ cx.shadowColor = I; cx.shadowBlur = 14; } cx.fill(); cx.shadowBlur = 0;
@@ -251,7 +263,7 @@ function drWhy(mv){                                          // what moved it, i
 }
 // the headline and the sentence under it
 function drSay(m, k){
-  const {S, s, t} = m, L = drLevels(S, t, m.lv), ref = m.price, up = L.filter(l => l.v > ref).sort((a, b) => a.v - b.v)[0], dn = L.filter(l => l.v <= ref).sort((a, b) => b.v - a.v)[0];
+  const {S, s, t} = m, more = m.more || [], L = [...drLevels(S, t, m.lv), ...more], ref = m.price, up = L.filter(l => l.v > ref).sort((a, b) => a.v - b.v)[0], dn = L.filter(l => l.v <= ref).sort((a, b) => b.v - a.v)[0];
   const name = q => `<b class="${{call: "c-pos", put: "c-neg", mid: "c-zg"}[drSide(q)]}">${esc(drUp(drThe(q, t)))}</b>`, both = `${dn ? `${drUp(drThe(dn.k, t))} ${drWhole(dn.v)} below` : ""}${up && dn ? ", " : ""}${up ? `${dn ? drThe(up.k, t) : drUp(drThe(up.k, t))} ${drWhole(up.v)} above` : ""}`;
   const mood = EMBED || drOwn != null ? ` ${{POSITIVE: "Positive gamma", NEGATIVE: "Negative gamma"}[m.regime] || "No clear regime"}: ${drMeans(m.regime)}.` : "", seen = drSeen(S, t);      // where nothing beside it tells the regime of the time shown
   const vw = drVwap(S, t), side = vw && (m.live ? Math.sign(ref - vw.v) : vw.side), over = side > 0 ? "above" : "below", vwap = side ? ` ${market} ${side !== vw.side ? `is ${over} VWAP` : `has been ${over} VWAP ${vw.since ? "since " + drClock(vw.since) : S.kind === "night" ? "since the reopen" : "all session"}`}.` : "";
@@ -264,8 +276,8 @@ function drSay(m, k){
     const n = {}; for(const v of seen) if(drLevels(S, v.t + DR_MIN).some(l => l.k === v.k)) n[v.k] = (n[v.k] || 0) + 1;
     const met = Object.entries(n).sort((a, b) => b[1] - a[1]); return [`${drDay(t)} closed at ${drWhole(ref)}`, `${met.length ? `Price came to ${drList(met.slice(0, 5).map(([q, c]) => `${drThe(q, t)} ${drTimes(c)}`))}.` : "Price came to no level."} It opened at ${drWhole(S.bars[0].o)}${vw && vw.side ? ` and closed ${vw.side > 0 ? "above" : "below"} VWAP` : ""}.`];
   }
-  const head = up && dn ? `Between ${drThe(dn.k, t)} and ${drThe(up.k, t)}` : up ? `Below ${drThe(up.k, t)}` : dn ? `Above ${drThe(dn.k, t)}` : "No levels in this reading", last = Math.max(...seen.map(v => v.at.at(-1))), ev = m.live && drEvents().find(e => e.t > t && e.t < t + 60 * DR_MIN);
-  const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : seen.length ? `At no level since ${drClock(last + DR_MIN)}. ` : "";
+  const head = up && dn ? `Between ${drThe(dn.k, t)} and ${drThe(up.k, t)}` : up ? `Below ${drThe(up.k, t)}` : dn ? `Above ${drThe(dn.k, t)}` : "No levels in this reading", met = more.flatMap(l => S.bars.filter(b => b.t < t && b.t >= l.since && b.l <= l.v && b.h >= l.v).slice(-1).map(b => ({k: l.k, t: b.t}))).sort((a, b) => a.t - b.t).at(-1), last = Math.max(...seen.map(v => v.at.at(-1)), met ? met.t : 0), ev = m.live && drEvents().find(e => e.t > t && e.t < t + 60 * DR_MIN);
+  const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : met && t - met.t <= 2 * DR_MIN ? `At ${met.k} now. ` : last > 0 ? `At no level since ${drClock(last + DR_MIN)}. ` : "";
   return [esc(head), `${ev ? `${esc(ev.title)} at ${drClock(ev.t)}. ` : ""}${first}${both}.${s.ahead ? "" : vwap}${mood}`];
 }
 const drTale = (S, s) => { if(s.kind === "wide") return s.ahead ? `${S.next ? drDay(Date.parse(S.next.open)) : "Next session"} ahead` : s.open ? S.kind === "night" ? "The reopen" : "The open" : s.close ? "The close" : "Between levels"; const n = drThe(s.k, s.still).replace("the ", ""); if(s.kind === "move") return `${drUp(n)} moved`;

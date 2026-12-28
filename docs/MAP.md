@@ -75,7 +75,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
 | `gexsys/replay.py` | historical replay of the calculations |
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
-| `gexsys/session.py` | session context: what changed today, levels at the open, the 9:30 plans of the sessions before (`prior_plans`, the paste's `HO`), reactions |
+| `gexsys/session.py` | session context: what changed today, levels at the open, the 9:30 plans of the sessions before (`prior_plans`, the paste's `HO`), reactions, the weaker ranks that get a line (`weaker_ranks`) |
 | `gexsys/why.py` | why a level moved: each change split into open interest, price, ETF conversion, contracts in or out, IV and time against the pass before (saved as `summary["why"]`, shown under "What changed today" and on the Cockpit's change tooltips) |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
@@ -191,11 +191,11 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 
 | Page | View id | File | Data |
 |---|---|---|---|
-| Cockpit | `cockpitView` | `dashboard/js/cockpit.js`; `dashboard/js/director.js`: Director, which stands in the price chart's place (`ckSetView`, V): the day cut into shots (`drScene`), what the picture frames (`drFrame`), its painter (`drShoot`) and its words (`drSay`); the candle sizes of both (`ckSetTf`) and the time left in a candle (`ckLeft`); `dashboard/js/ghosts.js`: Today against the sessions before, its numbers (`ghoPath`, `ghoState`), its words (`ghoSays`, `ghoNote`) and its drawing (`ghoPlot`) | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only), `/api/levels-day` (Director), `/api/ghosts` (local only) |
+| Cockpit | `cockpitView` | `dashboard/js/cockpit.js`; `dashboard/js/director.js`: Director, which stands in the price chart's place (`ckSetView`, V): the day cut into shots (`drScene`), what the picture frames (`drFrame`), its painter (`drShoot`) and its words (`drSay`); the candle sizes of both (`ckSetTf`), the time left in a candle (`ckLeft`) and the weaker ranks both draw (`ckRanks`, `drMore`); `dashboard/js/ghosts.js`: Today against the sessions before, its numbers (`ghoPath`, `ghoState`), its words (`ghoSays`, `ghoNote`) and its drawing (`ghoPlot`) | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap; `ckField` the gamma strip, `ckRibbon` the timeline, `ckChanges` the moves with their reasons), `/api/news`, `/api/levels-at` (replay, local only), `/api/levels-day` (Director), `/api/ghosts` (local only) |
 | Sandbox | `sandboxView` | `dashboard/js/sandbox.js` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); every card's name is its `data-card` in index.html |
 | Levels | `levelsView` | `dashboard/js/levels.js` | `/api/all` (gexsys) |
 | Live table | `ladderView` | `dashboard/js/live-table.js` | `/api/all` |
-| Heatmap | `heatmapView` | `dashboard/js/heatmap.js`: the chart it shares with the Cockpit (`heatChart`), its VWAP (`hmVwap`), 1-minute candles put together into bigger ones (`hmGroup`) | `/api/heatmap` (gexsys/heatmap.py) |
+| Heatmap | `heatmapView` | `dashboard/js/heatmap.js`: the chart it shares with the Cockpit (`heatChart`), its VWAP (`hmVwap`), 1-minute candles put together into bigger ones (`hmGroup`), the names and prices at its right edge (`AxisTags`, `tagLayout`) | `/api/heatmap` (gexsys/heatmap.py) |
 | Screener | `screenerView` | `dashboard/js/screener.js` | `/api/screener` (feeds) |
 | Bias | `biasView` | `dashboard/js/bias.js` | `/api/all`, `/api/bias-history` (gexsys/timeline.py), `/api/ledger` (the regime by half-hour) |
 | Alpha Ledger: Live record | `trackView` | `dashboard/js/ledger.js` (the parts: `LEDGER_PARTS` in shell.js) | `/api/alpha-ledger` |

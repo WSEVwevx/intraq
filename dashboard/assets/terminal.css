@@ -1141,6 +1141,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-row.near{transform:scale(1.02);background:var(--raise);box-shadow:0 0 0 1px var(--glow-near)}
 .ck-row.dim .ck-p,.ck-row.dim .ck-n,.ck-row.dim .ck-n b{color:var(--ink3)}
 .ck-row.broken .ck-p,.ck-row.broken .ck-n,.ck-row.broken .ck-n b{text-decoration:line-through;color:var(--ink3)}
+.ck-weak{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 var(--sp-4);padding:0 var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}.ck-weak b{font-weight:600}      /* the weaker ranks, between the ladder's rows */
 .ck-px .ck-n{font-weight:600;color:var(--ink)}.ck-px .ck-p{font-size:var(--fs-lg)}
 .ck-gap{display:block;height:3px;margin:0 var(--sp-2);border-radius:999px;background:var(--line)}
 .ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}

@@ -91,6 +91,16 @@ class Story(unittest.TestCase):
         self.assertEqual(got[0], [{"k": "CW", "v": 1040, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])
         self.assertEqual(got[1], [{"k": "PW", "v": 990, "also": []}, {"k": "C1", "v": 1010, "also": []}])      # now: the ladder's own reading
 
+    def test_the_weaker_ranks_are_in_the_picture_without_a_shot_of_their_own(self):
+        got = self.run_js("""const lv = i => ({C1: 1040, C3: i < 20 ? 1020 : 1030, C4: i < 20 ? 1030 : 1020, P3: 1040.1, P4: i < 10 ? 960 : 970});
+            const S = scene({bars: flat(40, 1020), steps: [0, 5, 10, 15, 20, 25, 30].map(i => step(i, lv(i)))}), see = l => l.map(x => [x.k, x.v, x.since / M]);
+            return [told(S), see(drMore(S, 33 * M)), see(drMore(S, 7 * M)), see(drMore(S, 33 * M, {C1: 1020, C3: 1055, P4: 970, regime: "POSITIVE", ZG: null}, 31 * M)), S.moves.length, S.visits.length]""")
+        self.assertEqual(got[0], [["wide", "", 0, None]])               # price stood on C3 all along, and names were traded at 20
+        self.assertEqual(got[1], [["C3", 1030, 0], ["C4", 1020, 0], ["P4", 970, 10]])      # `since` is the price's, not the name's; P3 stands where C1 does
+        self.assertEqual(got[2], [["C3", 1020, 0], ["C4", 1030, 0], ["P4", 960, 0]])       # nothing of a later reading
+        self.assertEqual(got[3], [["C3", 1055, 31], ["P4", 970, 10]])   # the ladder's own reading, one price of it new
+        self.assertEqual(got[4:], [0, 0])
+
     def test_which_side_of_the_vwap_and_since_when(self):
         got = self.run_js("""const S = {bars: [[10, 11], [12, 11], [13, 11], [11, 11], [10, 11], [9, null]].map(([c, vw], i) => bar(i, c, c, c, c, vw))};
             return [1, 2, 3, 4, 5, 6].map(m => drVwap(S, m * M)).map(v => v && [v.v, v.side, v.since && v.since / M])""")

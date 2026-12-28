@@ -23,21 +23,23 @@ class CockpitLines(unittest.TestCase):
 
     def test_a_redraw_replaces_the_lines(self):
         src = """
-let live = new Set(), made = 0, ckLines = [], ckReplay = null;
+let live = new Set(), made = 0, ckLines = [], ckTags = [], ckReplay = null;
 const se = {applyOptions(){}, createPriceLine(o){ const l = {o}; live.add(l); made++; return l; }, removePriceLine(l){ live.delete(l); }};
-const cssVar = () => "1,1,1", lcVar = () => "#fff";
+const cssVar = () => "1,1,1", lcVar = () => "rgb(1,2,3)";
 const CKC = {vwSeries: {applyOptions(){}}}, ckRange = () => null;
 const k = {price: 26000, sigma: 100};
 const rows = [{p: 26226.25, sig: 2.3, names: ["P1"], state: ""}, {p: 25896, sig: -1.0, names: ["P2"], state: ""},
-              {p: 26500, sig: 5, names: ["C1"], state: ""}];
+              {p: 26500, sig: 5, names: ["C1", "CW"], state: ""}, {p: 25950, sig: -.5, names: ["P3"], state: "near", weak: true}];
 const draw = () => { BLOCK };
 const after = [];
 for(let i = 0; i < 3; i++){ draw(); after.push(live.size); }
-console.log(JSON.stringify({after, made}));
+console.log(JSON.stringify({after, made, tags: ckTags, lines: [...live].slice(4).map(l => [l.o.price, l.o.color, l.o.lineWidth, l.o.axisLabelVisible])}));
 """.replace("BLOCK", self.block())
         out = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(out["after"], [6, 6, 6])        # 4 σ grid lines + P1 + P2 (C1 is beyond 3σ), every time
-        self.assertEqual(out["made"], 18)
+        self.assertEqual(out["after"], [8, 8, 8])        # 4 σ grid lines and every level, however far off, every time
+        self.assertEqual(out["made"], 24)
+        self.assertEqual([(t["p"], t["name"], t.get("weak", False)) for t in out["tags"]], [(26226.25, "P1", False), (25896, "P2", False), (26500, "C1 · CW", False), (25950, "P3", True)])
+        self.assertEqual(out["lines"], [[26226.25, "rgb(1,2,3)", 1, False], [25896, "rgb(1,2,3)", 1, False], [26500, "rgb(1,2,3)", 1, False], [25950, "rgba(1,2,3,.55)", 1, False]])
 
     def test_a_hidden_heatmap_waits_with_one_observer(self):
         # verify-all 3.2: each redraw while the heatmap had no width added a ResizeObserver; showing the page then ran
