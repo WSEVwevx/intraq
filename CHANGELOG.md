@@ -18,6 +18,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   and three of four were never drawn. On the Cockpit's chart, the Heatmap and in Director the running candle glides to the new price instead of jumping, never past a
   price that traded, and the numbers change with it, up to ten times a second; in Director they keep their place beside the dot. A price alert comes with the trade, also in
   a window behind another one; with two INTRAQ windows open it comes once, in the one on the screen. (#459, #460)
+- A price alert names the level Director shows: from the levels of now, no longer those of the 9:30 open, and with C2, P2, Ab1 and the 0DTE flip among them. With several
+  near price the nearest one speaks, and only once price stands at it, 0.02% of the price around it, where it was 5% of the day's expected move. Each price is told once
+  a session, also when the level drifts or changes its name. (#462)
+- The live price and the candle's time on the chart's axis: cream with near-black letters in every look, whether the candle rises or falls. (#462)
+- Director: beside the moving dot the live price's words stay where they are also when a name or a line lies on every place they could take. (#462)
 - Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
   a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under
   each level are gone; point at a level for its share, since when it has stood there and its band. The ladder is the same list, with the same shares. (#449)

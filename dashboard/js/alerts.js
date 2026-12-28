@@ -3,13 +3,16 @@
 // ---------- alerts (owner, 22 and 23 Dec 2026): four events, each with its own sound and pop-up switch, all off until
 // switched on in Settings. They read what the page already loads and ask no source for anything
 const AL_KINDS = [["regime", "Regime changes", "after two calculations agree"],
-  ["level", "Price reaches a level", "zero gamma, walls, C1, P1; each once a session"],
+  ["level", "Price reaches a level", "walls, C1, C2, P1, P2, Ab1, zero gamma, 0DTE flip; each price once a session"],
   ["news", "Big news in 5 minutes", "high-impact US releases"],
   ["data", "Levels stop updating", "10 minutes without a new calculation; 35 overnight"]];
-const AL_DEF = {on: {}, vol: 50, size: "m", desk: false}, AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
+const AL_DEF = {on: {}, vol: 50, size: "m", desk: false};
 const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
 let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alAt = 0, alCtx = null;      // alPrev: the prices at this window's last look, at alAt
 // the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
+// A level speaks as Director draws it: the levels of now with their names and prices (drLevels), and of several near price the nearest alone, once price is
+// at the place it holds (drSame). 28 Dec 2026, the owner: an alert named C1 while Director stood at P2. It spoke of the levels of the 9:30 open then, knew
+// no P2, and called every level within 5% of the day's expected move "at"
 function alertEvents(x, prev){
   const out = [], next = {};
   for(const w of x.workers){
@@ -19,22 +22,21 @@ function alertEvents(x, prev){
       out.push({kind: "data", key: `data|${m}|${s.asof}`, title: `${m}: levels stopped updating`, line: `The newest calculation is from ${tmET(asof)} ET. See Data health.`});
     const reg = S && (S.changes || []).filter(c => c.what === "regime").sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
     if(reg && x.now - Date.parse(reg.t) < 900e3) out.push({kind: "regime", key: `regime|${m}|${reg.t}`, title: `${m}: ${regWord(reg.to)}`, line: `It was ${regWord(reg.frm)} until ${tmET(Date.parse(reg.t))} ET. A model reading.`});
-    const M = r.mapped || s, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, px = x.price(w);
-    const lv = S && (rth && S.open || S.levels);        // in the session the levels frozen at the open; without them, or outside it, the latest
-    if(!lv || !px || !sg || ph.old || x.now - px.t > 1200e3) continue;
+    const px = x.price(w), lv = S && S.levels; if(!lv || !px || ph.old || x.now - px.t > 1200e3) continue;
     next[m] = px.price;
-    const was = prev[m], byP = {};
-    for(const n of Object.keys(AL_LEVELS)) if(lv[n] != null) (byP[lv[n]] = byP[lv[n]] || []).push(n);
-    for(const [p0, ns] of Object.entries(byP)){
-      const p = Number(p0), near = Math.abs(px.price - p) <= 0.05 * sg, crossed = was != null && (was - p) * (px.price - p) < 0;
-      if(near || crossed) out.push({kind: "level", key: `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|${ns.join("+")}`,
-        title: `${m} ${near ? "at" : "through"} ${ns.map(n => AL_LEVELS[n]).join(" and ")} ${num(p, 0)}`, line: `Price ${num(px.price, px.live ? 0 : 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
+    const was = prev[m], L = drLevels(null, 0, lv), far = l => Math.abs(l.v - px.price), at = L.filter(l => drSame(l.v, px.price)).sort((a, b) => far(a) - far(b))[0], of = `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|`;
+    for(const l of L) if(l === at || was != null && (was - l.v) * (px.price - l.v) < 0){
+      const names = [l.k, ...l.also].map(k => drThe(k, x.now).replace(/^the /, ""));
+      out.push({kind: "level", key: of + l.v, of, v: l.v, title: `${m} ${l === at ? "at" : "through"} ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]} ${num(l.v, 0)}`,
+        line: `Price ${num(px.price, 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
     }
   }
   const soon = (x.news || []).filter(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > x.now && Date.parse(e.time) - x.now <= 300e3);
   if(soon.length) out.push({kind: "news", key: `news|${soon[0].time}`, title: `Big news at ${tmET(Date.parse(soon[0].time))} ET`, line: soon.filter(e => e.time === soon[0].time).map(e => e.title).join(", ")});
   return {out, next};
 }
+// told before: the event itself, or a level at the same place this session. A place moves a little with every calculation, and its name can change
+const alTold = (e, seen) => !!seen[e.key] || e.v != null && Object.keys(seen).some(k => k.startsWith(e.of) && drSame(+k.slice(e.of.length), e.v));
 // what is already true when the page opens is not news: the first look only notes it. The list of what was reported is
 // kept in this browser, so a reload or a second window does not report it again
 function alertsRun(){
@@ -43,7 +45,7 @@ function alertsRun(){
     price: w => ckNowPx(w.market, w.result)}, Date.now() - alAt > 15000 ? {} : alPrev);      // another window had the turn, or the PC slept: a level can have come between a price that old and this one
   alPrev = got.next; alAt = Date.now();
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
-  const fresh = got.out.filter(e => !seen[e.key]);
+  const fresh = got.out.filter(e => !alTold(e, seen));
   if(fresh.length){
     fresh.forEach(e => { seen[e.key] = now; });
     store.set("intraq.alerts.seen", JSON.stringify(Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < day))));

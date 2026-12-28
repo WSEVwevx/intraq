@@ -12,17 +12,19 @@ JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 BLOCK = (ROOT / "dashboard" / "js" / "alerts.js").read_text(encoding="utf-8")
 FN = "function alertEvents(" + BLOCK.split("function alertEvents(", 1)[1].split("\n}", 1)[0] + "\n}"
+TOLD = re.search(r"^const alTold.*?\n", BLOCK, re.M).group(0)
 SRC = """
-const AL_LEVELS = {CW: "call wall", PW: "put wall", ZG: "zero gamma", C1: "C1", P1: "P1"};
+const flipName = () => "0DTE flip";
 const num = (x, d) => x.toFixed(d), tmET = t => new Date(t).toISOString().slice(11, 16), regWord = r => r;
 const STATIC = false, data = null, dur = ms => Math.round(ms / 60000) + "m";
 """ + "\n".join(re.search(rf"^{p}.*?^\}}\n" if p.startswith("function") else rf"^{p}.*?\n", JS, re.S | re.M).group(0)
-               for p in ("function stateAt", "function stateSpan", "const STATE_WORD", "function ageLimit", "function overAge")) + """
+               for p in ("function stateAt", "function stateSpan", "const STATE_WORD", "function ageLimit", "function overAge", "const DR_MIN",
+                         "const drSame", "const drName", "const alTold", "function drLevels")) + """
 const ckPhase = (now, cal, asof) => ({key: cal.key, open: cal.open, old: cal.old || ""});
 """ + FN + """
 const T = Date.parse("2026-12-23T16:00:00Z"), iso = m => new Date(T - m * 60000).toISOString();
 const w = (o = {}) => ({market: "NQ", result: {summary: {asof: iso(o.age ?? 1), extras: {expected_move: {daily_points: 200}}},
-  session: {since: "2026-12-22T23:00:00Z", open: o.noOpen ? null : {CW: 28100, PW: 27600, ZG: 27700, C1: 28100, P1: 27500}, levels: {CW: 28300, ZG: 27710}, changes: o.changes || []}}});
+  session: {since: "2026-12-22T23:00:00Z", open: {CW: 28300, PW: 27400, ZG: 27500, C1: 28300, P1: 27500}, levels: o.levels || {regime: "POSITIVE", CW: 28100, PW: 27600, ZG: 27700, C1: 28100, P1: 27500}, changes: o.changes || []}}});
 const run = (px, o = {}, prev = {}) => alertEvents({now: T, workers: [w(o)], news: o.news || [], price: () => px == null ? null : {price: px, t: T - (o.pxAge ?? 1) * 60000, pass: true},
   freshness: {levels: {pc: {RTH: 10, ETH: 35, CLOSED: 65}}},
   calendar: {key: o.key || "rth", open: "2026-12-23T14:30:00Z", old: o.old, states: [["2026-12-20T23:00:00Z", o.state || "RTH"]]}}, prev);
@@ -66,7 +68,7 @@ class TwoWindows(unittest.TestCase):
             tiles.push(...[{TILE: {}, EMBED: true}, {TILE: null, EMBED: true}].map(x => { const c = vm.createContext({navigator: {locks}, document: {hidden: false, addEventListener(){}}, setTimeout, Promise, console, data: {workers: []}, ...x}); vm.runInContext(CODE, c); return c; }));
             await trade(9); await trade(10, true);                                         // with a Sandbox tile and a card in its own window, which hear the trade first
             console.log(JSON.stringify(told)); })();
-        """.replace("CODE", json.dumps(fn("alertsRun") + "\n" + fn("alertsTurn") + "\n" + shown)) % "{locks}"], capture_output=True, encoding="utf-8")
+        """.replace("CODE", json.dumps(TOLD + fn("alertsRun") + "\n" + fn("alertsTurn") + "\n" + shown)) % "{locks}"], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         told = json.loads(got.stdout)
         self.assertEqual([key for _, key in told], [f"level|{i}" for i in range(1, 11)])
@@ -77,7 +79,7 @@ class TwoWindows(unittest.TestCase):
         come meanwhile, and told of a wall the price had never reached."""
         run = "function alertsRun(" + BLOCK.split("function alertsRun(", 1)[1].split("\n}", 1)[0] + "\n}"
         got = subprocess.run(["node", "-e", "let now = 1e12; Date.now = () => now; const TILE = null, EMBED = false, data = {workers: []}, news = null, was = [], store = {set(){}}, alRead = () => ({}), alertTell = () => {};\n"
-          "let alPrimed = true, alPrev = {}, alAt = 0; const alertEvents = (x, prev) => { was.push(prev.NQ ?? null); return {out: [], next: {NQ: x.now - 1e12}}; };\n" + run +
+          "let alPrimed = true, alPrev = {}, alAt = 0; const alertEvents = (x, prev) => { was.push(prev.NQ ?? null); return {out: [], next: {NQ: x.now - 1e12}}; };\n" + TOLD + run +
           "\nfor(const s of [0, 1, 11, 40, 41]){ now = 1e12 + s * 1000; alertsRun(); } console.log(JSON.stringify(was));"], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         self.assertEqual(json.loads(got.stdout), [None, 0, 1000, None, 40000])                                   # a look every ten seconds (a lone window behind TradingView) still sees a level jumped over
@@ -97,18 +99,34 @@ class Events(unittest.TestCase):
     def titles(self, expr):
         return [e["title"] for e in self.run_js(expr)["out"]]
 
-    def test_a_level_is_reached_within_5_percent_of_the_expected_move_and_levels_at_one_price_are_one_alert(self):
-        self.assertEqual(self.titles("run(28090)"), ["NQ at call wall and C1 28100"])            # 10 = 0.05 x 200
-        self.assertEqual(self.titles("run(28089)"), [])
+    def test_a_level_is_reached_where_price_counts_as_the_same_place_and_levels_at_one_price_are_one_alert(self):
+        self.assertEqual(self.titles("run(28094)"), ["NQ at call wall and C1 28100"])            # 0.022% of the price: 6.2 points
+        self.assertEqual(self.titles("run(28093)"), [])
+        self.assertEqual(self.titles("run(20000, {levels: {PW: 20001, P1: 20001, Ab1: 20001}})"), ["NQ at put wall, P1 and Ab1 20001"])
+        self.assertEqual(self.titles("run(20000, {levels: {flip: 20001}})"), ["NQ at 0DTE flip 20001"])
+
+    def test_the_alert_names_the_level_director_shows(self):
+        """28 Dec 2026, the owner: an alert named C1 while Director stood at P2. The levels of now, by their names of now, the nearest alone (prices made up)."""
+        now = "{levels: {C1: 20007, P2: 20000, P1: 19960, PW: 19960, Ab1: 19960, CW: 20100}}"
+        self.assertEqual(self.titles(f"run(19999, {now})"), ["NQ at P2 20000"])
+        self.assertEqual(self.titles(f"run(20004, {now})"), ["NQ at C1 20007"])                  # both are in reach: the nearer one speaks
+        self.assertEqual(self.titles(f"run(20009, {now}, {{NQ: 19990}})"), ["NQ at C1 20007", "NQ through P2 20000"])
+        self.assertEqual(self.run_js(f"run(19998.5, {now})")["out"][0]["line"], "Price 19998.50 at 15:59 ET.")
+
+    def test_a_place_is_told_once_though_it_drifts_and_changes_its_name(self):
+        """The levels of now move a little at every calculation: that is no new level. One that went elsewhere is."""
+        told = lambda first, then: self.run_js(f"(() => {{ const a = run({first[0]}, {{levels: {first[1]}}}).out[0], b = run({then[0]}, {{levels: {then[1]}}}).out[0]; return alTold(b, {{[a.key]: 1}}); }})()")
+        self.assertTrue(told((20000, "{P2: 20000}"), (20003, "{P1: 20003.5}")))
+        self.assertFalse(told((20000, "{P2: 20000}"), (20007, "{P2: 20007}")))
+        self.assertFalse(self.run_js("alTold(run(20000, {levels: {P2: 20000}}).out[0], {'level|NQ|2026-12-22|rth|P2': 1, 'level|ES|2026-12-22|rth|20000': 1, 'level|NQ|2026-12-22|eth|20000': 1})"))
 
     def test_a_level_jumped_over_between_two_readings_counts(self):
         self.assertEqual(self.titles("run(27750, {}, {NQ: 27650})"), ["NQ through zero gamma 27700"])
         self.assertEqual(self.titles("run(27750, {}, {})"), [])
 
-    def test_the_session_uses_the_open_s_levels_and_the_evening_the_latest(self):
-        self.assertEqual(self.titles("run(28300)"), [])
-        self.assertEqual(self.titles("run(28300, {key: 'post'})"), ["NQ at call wall 28300"])
-        self.assertEqual(self.titles("run(28300, {noOpen: true})"), ["NQ at call wall 28300"])     # nothing saved at the open
+    def test_the_session_and_the_evening_both_use_the_levels_of_now(self):
+        self.assertEqual(self.titles("run(28300)"), [])                                            # the call wall of the open: Director does not draw it any more
+        self.assertEqual(self.titles("run(28300, {key: 'post'})"), [])
         a, b = (self.run_js(f"run(27705, {{key: '{k}'}})")["out"][0]["key"] for k in ("rth", "post"))
         self.assertNotEqual(a, b)
 

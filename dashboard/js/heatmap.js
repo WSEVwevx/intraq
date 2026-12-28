@@ -528,7 +528,9 @@ class AxisTags {
         const w = names ? q.name ? Math.ceil(cx.measureText(q.name).width) + 10 : 0 : W, x = W - w; if(!w) continue;
         if(names && Math.abs(q.y - q.at) > 1.5){ cx.strokeStyle = q.css; cx.beginPath(); cx.moveTo(x - 12, q.at); cx.lineTo(x, q.y); cx.stroke(); }
         const [r, g, b] = rgbOf(q.css); cx.fillStyle = q.weak ? bg : q.css; cx.fillRect(x, Math.round(q.y - q.h / 2), w, q.h + (names ? 0 : q.under));
-        cx.fillStyle = q.weak ? q.css : .2 * r + .69 * g + .11 * b > 160 ? "#000" : "#fff"; cx.textAlign = names ? "center" : "left"; cx.fillText(names ? q.name : num(q.p, 2), names ? x + w / 2 : 10, q.y + .5);
+        if(q.ink){ cx.globalAlpha = .4; cx.strokeStyle = q.ink; cx.strokeRect(x + .5, Math.round(q.y - q.h / 2) + .5, w - 1, q.h + q.under - 1); cx.globalAlpha = 1; }      // cream on a white axis needs an edge
+        cx.font = `${q.ink ? "600 " : ""}${fontSize}px ${fontFamily}`;
+        cx.fillStyle = q.ink || (q.weak ? q.css : .2 * r + .69 * g + .11 * b > 160 ? "#000" : "#fff"); cx.textAlign = names ? "center" : "left"; cx.fillText(names ? q.name : num(q.p, 2), names ? x + w / 2 : 10, q.y + .5);
         if(!names && q.left){ cx.globalAlpha = .85; cx.fillText(q.left, 10, q.y + (q.h + q.under) / 2); cx.globalAlpha = 1; }
       }
       cx.restore();
@@ -662,7 +664,7 @@ function heatChart(el, tip, msg, cfg){
   function tags(){
     const hm = cfg.data(); if(!hm || hm._key !== hmDrawn || cfg.until && cfg.until() != null) return [];
     const lv = cfg.weight || !cfg.showLv() ? [] : hm._tags.map(t => ({p: t.p, name: t.k, css: t.col}));
-    return [...lv, ...(hmVwNow && cfg.showVw() && !cfg.weight ? [{p: hmVwNow.value, name: hmVwName(hm._of || hm), css: chVw()}] : []), ...(hmLast ? [{p: hmLast[4], on: hmAt && hmAt[0] === hmLast[0] ? hmAt[4] : hmLast[4], left: hmLeft, css: hmLast[4] >= hmLast[1] ? chUp() : chDn(), pin: true}] : [])];      // the last price in words, at the height the candle has reached
+    return [...lv, ...(hmVwNow && cfg.showVw() && !cfg.weight ? [{p: hmVwNow.value, name: hmVwName(hm._of || hm), css: chVw()}] : []), ...(hmLast ? [{p: hmLast[4], on: hmAt && hmAt[0] === hmLast[0] ? hmAt[4] : hmLast[4], left: hmLeft, css: cssVar("--tag"), ink: cssVar("--tag-ink"), pin: true}] : [])];      // the last price in words, at the height the candle has reached: cream, up or down (owner, 28 Dec 2026)
   }
   // the By weight column's rows: the levels, and VWAP at the end of its own line
   function weights(){

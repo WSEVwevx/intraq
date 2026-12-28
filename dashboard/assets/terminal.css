@@ -13,6 +13,7 @@
   --line:rgba(var(--fg-rgb),.06); --line2:rgba(var(--fg-rgb),.11); --line3:rgba(var(--fg-rgb),.18);
   --ink:oklch(0.955 0.005 85); --ink2:oklch(0.82 0.012 260); --ink3:oklch(0.75 0.013 260); --ink4:oklch(0.73 0.013 260);      /* every text tier is at least 4.5:1 on every surface */
   --pos:#3987e5; --neg:#d95926; --vol:#199e70; --mp:#c98500; --oi:#9085e9; --zg:#b9bec7; --em:#8b95a5;
+  --tag:#f7f0e1; --tag-ink:#1c1b1a;                    /* the live price and the candle's time on a chart's axis: cream with near-black letters in every look (owner, 28 Dec 2026) */
   --good:oklch(0.72 0.15 150); --warn:oklch(0.84 0.12 90); --bad:oklch(0.68 0.17 25); --prompt:oklch(0.8 0.12 80);
   /* trust: a backup estimate has its own material (a warm plate with a fine hatch) and always says so in words */
   --fg-rgb:255,255,255; --sunk:oklch(0.18 0.012 260); --sunk2:oklch(0.15 0.01 260);
