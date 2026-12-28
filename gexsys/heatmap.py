@@ -36,11 +36,11 @@ SAME_S = 60            # two sources within a minute: the same moment, the sourc
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
 SETTLE_S = 180         # and only this long after its time: both start together, and the backup is saved first. 24 Dec 2026, 1:22 PM
                        # ET: the estimate stood in for a Tradier calculation still being saved, with another put wall
-# outside the cash session a hosted column fills in only where this PC saved nothing within 65 minutes: longer than its
-# cadence there (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes the hosted OCC
-# estimate slipped in between two overnight Tradier passes and the chart jumped far off and back (NQ, 14 Dec 2026,
-# 2:11 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
-HOSTED_GAP_S = 3900
+# outside the cash session a backup or hosted column fills in only where nothing was saved within 65 minutes: longer than this
+# PC's cadence there (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes an estimate slipped
+# in between two overnight Tradier passes, with walls far from the Cockpit's: the hosted one (NQ, 14 Dec 2026, 2:11 AM ET), and
+# this PC's own (28 Dec, 3:18 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
+NIGHT_GAP_S = 3900
 HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
@@ -336,24 +336,24 @@ def hosted_columns(market: str, tf: str, get=_get_hosted) -> list:
     return [c for c in d.get("columns") or [] if isinstance(c, dict) and {"t", "base", "w", "v"} <= set(c)]
 
 
-def _hosted_gap(t: int) -> int:
-    """How far from this PC's columns a hosted one must be (seconds), by the session at its time."""
+def _gap(t: int) -> int:
+    """How far from the columns of the source in use another one's must be (seconds), by the session at its time."""
     rth = marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) == "RTH"
-    return GAP_S if rth else HOSTED_GAP_S
+    return GAP_S if rth else NIGHT_GAP_S
 
 
 def fill_from_hosted(cols: list, hosted: list, since: datetime) -> list:
     """`cols` plus the hosted columns for the times this PC saved nothing (no local column within GAP_S in the cash
-    session, HOSTED_GAP_S outside it): the PC was off, the hosted build kept going. Hosted columns are marked
+    session, NIGHT_GAP_S outside it): the PC was off, the hosted build kept going. Hosted columns are marked
     src="hosted"."""
     ts = sorted(c["t"] for c in cols)
     lo = int(since.timestamp())
-    add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], _hosted_gap(c["t"]))]
+    add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], _gap(c["t"]))]
     return _thin(sorted(cols + add, key=lambda c: c["t"]))
 
 
 def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datetime) -> list:
-    """`cols` (the Tradier columns) plus, where Tradier saved nothing within GAP_S, the columns this PC's other sources
+    """`cols` (the Tradier columns) plus, where Tradier saved nothing nearby (`_gap`), the columns this PC's other sources
     saved ({M}-OCCLSE first, then the rest), marked backup=True with their source. The fallback saves under its own
     folder, so when Tradier refused all of 8 Dec 2026 the page showed the whole session as "no saved GEX"."""
     ts = sorted(c["t"] for c in cols)
@@ -362,7 +362,7 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
     add, seen, settled = [], [], time.time() - SETTLE_S
     for f in others:
         for c in columns_from(f, since, thin=False):
-            if c["t"] > settled or _near(ts, c["t"], GAP_S) or any(abs(c["t"] - t) <= SAME_S for t in seen):
+            if c["t"] > settled or _near(ts, c["t"], _gap(c["t"])) or any(abs(c["t"] - t) <= SAME_S for t in seen):
                 continue
             src = SOURCE_LABEL.get(f.name.split("-", 1)[1], "this PC")
             add.append(dict(c, src=f"{label(c, src)} (Tradier had nothing then)", backup=True))
@@ -389,7 +389,7 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER", thin=False)
         for c in cols:
             c["src"] = label(c, SOURCE_LABEL["TRADIER"])
-        # where Tradier saved nothing for GAP_S (it refused, e.g. all of 8 Dec 2026), the backup's snapshots from the
+        # where Tradier saved nothing for a while (it refused, e.g. all of 8 Dec 2026), the backup's snapshots from the
         # same folder fill in, labelled: the page showed a whole session as "no saved GEX" while the backup ran
         cols = fill_from_backup(cols, worker.store.root, market, worker.key, since)
         # and where this PC saved nothing at all (asleep: 8 Dec 2026, 5:51 am to 12:30 pm CT), GitHub's hosted estimate

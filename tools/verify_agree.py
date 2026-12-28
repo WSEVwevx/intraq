@@ -5,7 +5,8 @@
          live paste, the /api/levels answer, and the newest Heatmap column and Bias row carry the same ones for their own minute
   plan   the Cockpit's 9:30 plan is the plan the Alpha Ledger grades, the saved 9:30 paste holds and Quant's odds start from: the
          same calculation, walls, zero gamma, regime and expected move
-  then   the half-hour paste and today's briefs hold the levels saved for the minute they name
+  then   the half-hour paste and today's briefs hold the levels saved for the minute they name; of the paste's C and P levels
+         the ones TradingView draws (from the third down 5% or more of the strongest one's share), and no other
 
 A level is one strike or one crossing, so the walls must be equal and a crossing may differ by the page's rounding: a quarter
 point, half the last digit a paste prints. Set before the first run (24 Dec 2026: the Cockpit's plan had NQ's put wall 400
@@ -132,6 +133,12 @@ def then_side(c: Compare, m: str, w: dict, briefs: dict, at) -> None:
         lv, f = at(m, int(t["ts"]) / 1000)["levels"], float(t["fac"])
         for k in ("ZG", "CW", "PW"):
             c.same(f"{m} half-hour paste {k}", float(t[k.lower()]) * f + float(t["off"]), lv.get(k), TICK / 2 + 0.01)
+        ranks = [(x[0], *map(float, x[1:].split(":"))) for x in (t.get("R0") or t.get("R0e") or "").split(",") if x[:1] in ("C", "P")]
+        most, nth = max((x[2] for x in ranks), default=0.0), {"C": 0, "P": 0}
+        for side, strike, share in ranks:
+            nth[side] += 1
+            k, drawn = f"{side}{nth[side]}", nth[side] < 3 or share >= 0.05 * most
+            c.same(f"{m} half-hour paste {k}", strike * f + float(t["off"]) if drawn else None, lv.get(k), TICK / 2 + 0.01)
     today = datetime.now(timezone.utc) - timedelta(hours=24)
     for kind, b in (briefs.get("latest") or {}).items():
         for x in (b or {}).get("markets") or []:
