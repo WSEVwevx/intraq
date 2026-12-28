@@ -15,7 +15,7 @@ function renderLiveTable(){
   const r = w.result, s = r.summary, L = r.mapped || s, LD = r.ladder;
   if(!LD || !LD.rows || !LD.rows.length){ $("ldRows").innerHTML = `<div class="expl">The live table appears after the next refresh.</div>`; return; }
   const m = r.mapped && r.mapped.mapping, fac = m ? m.factor : 1, off = m ? m.offset || 0 : 0;
-  const fut = k => Math.round((k * fac + off) * 4) / 4;
+  const fut = k => futPx(k, fac, off);
   const ref = L.futures_equiv_of_ref || s.ref_price;
   const E = LD.expirations;
   [...ldSel].forEach(i => { if(!E[i]) ldSel.delete(i); });

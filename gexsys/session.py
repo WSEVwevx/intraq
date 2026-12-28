@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional
 
 from . import kept, marketcal
+from .mapping import futures_price
 
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
 STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
@@ -181,7 +182,7 @@ def _as_answered(s: dict) -> dict:
     """One saved snapshot as levels_at answers it."""
     fm = s.get("futures_map") or {}
     f, o = (fm["factor"], fm.get("offset") or 0.0) if isinstance(fm.get("factor"), (int, float)) else (None, None)
-    fut = (lambda p: round((p * f + o) * 4) / 4) if f is not None else (lambda p: p)
+    fut = (lambda p: futures_price(p, f, o)) if f is not None else (lambda p: p)
     lv = key_levels(s)
     em = s.get("em_daily")
     levels = {k: fut(v) for k, v in {**lv, **s.get("weaker", {})}.items() if isinstance(v, (int, float))}

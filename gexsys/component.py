@@ -35,6 +35,7 @@ from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
 from .indicator import info as indicator_info
+from .mapping import futures_price
 from .models import to_jsonable
 from .service import MarketWorker, NotifyGate, moves, primary
 
@@ -132,7 +133,7 @@ def _with_bands(r: Optional[dict], b: Optional[dict]) -> Optional[dict]:
     m = (r.get("mapped") or {}).get("mapping") or {}
     f, o = m.get("factor"), m.get("offset") or 0.0
     if b.get("status") == "ok" and f:
-        fut = lambda p: round((p * f + o) * 4) / 4
+        fut = lambda p: futures_price(p, f, o)
         lv = {k: dict(v, **{q: fut(v[q]) for q in ("point", "p10", "p25", "p50", "p75", "p90")},
                       width_by_group={g: x * f for g, x in v["width_by_group"].items()}) for k, v in b["levels"].items()}
         b = dict(b, levels=lv, units="futures", mapping={"factor": f, "offset": o})

@@ -24,7 +24,7 @@ from typing import Optional
 
 from . import marketcal
 from .bias import OPEN
-from .mapping import FUTURES, round_to_tick
+from .mapping import FUTURES, futures_price
 from .session import summaries_since
 
 COLS = ("Zero gamma", "Call wall", "Put wall", "Abs gamma", "Max pain 0DTE")
@@ -84,7 +84,7 @@ def build(folder: Path, market: str, method: str, candles: list, now: Optional[d
                 continue
             (f, off), est = got, 1
         raw = [_p(s.get("zero_gamma")), _p(s.get("call_wall")), _p(s.get("put_wall")), _p(s.get("abs_gamma")), s.get("mp0")]
-        vals = [None if v is None else round_to_tick(v * f + off, tick) for v in raw]
+        vals = [None if v is None else futures_price(v, f, off, tick) for v in raw]
         moved = 0
         for i, v in enumerate(raw):
             a = anchor[i]

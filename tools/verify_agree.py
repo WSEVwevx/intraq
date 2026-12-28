@@ -8,15 +8,17 @@
   then   the half-hour paste and today's briefs hold the levels saved for the minute they name; of the paste's C and P levels
          the ones TradingView draws (from the third down 5% or more of the strongest one's share), and no other
 
-A level is one strike or one crossing, so the walls must be equal and a crossing may differ by the page's rounding: a quarter
-point, half the last digit a paste prints. Set before the first run (24 Dec 2026: the Cockpit's plan had NQ's put wall 400
-points from the graded one, and Quant printed index prices beside the Cockpit's futures prices).
+A level is one strike or one crossing, so they must be equal. Until 28 Dec 2026 a crossing could differ by the page's rounding,
+half a tick: the header mapped it from two decimals, as the paste holds it, the Cockpit from all of them. Every page does the first
+now (gexsys/mapping.py futures_price), and `fut` here works it out by itself. First run 24 Dec 2026: the Cockpit's plan had NQ's
+put wall 400 points from the graded one, and Quant printed index prices beside the Cockpit's futures prices.
 
   python tools/verify_agree.py [--url http://127.0.0.1:8765]"""
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import urllib.error
 import urllib.request
@@ -36,6 +38,11 @@ def tokens(paste: str) -> dict:
     return dict(t.split("=", 1) for t in (paste or "").split(";") if "=" in t)
 
 
+def fut(p, f: float, o: float):
+    """An index price as every page prints it in futures: from two decimals, at this ratio, on the nearest tick (a tie goes up)."""
+    return None if p is None else math.floor((round(p, 2) * f + o) / TICK + 0.5) * TICK
+
+
 class Compare:
     def __init__(self):
         self.n, self.bad, self.left = 0, [], []
@@ -51,15 +58,15 @@ class Compare:
 
 def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, at) -> None:
     s, M, S = r["summary"], r.get("mapped"), r.get("session") or {}
-    f = (M or {}).get("mapping") or {"factor": 1.0, "offset": 0.0}
-    fut = lambda p: None if p is None else p * f["factor"] + (f.get("offset") or 0.0)
+    mp = (M or {}).get("mapping")
+    at_ratio = lambda p: fut(p, mp["factor"], mp.get("offset") or 0.0) if mp else p
     pine = tokens(r.get("pine"))
     for k, key in KEYS.items():
         index = price(s.get(key))
         if M:
-            c.same(f"{m} header {k}", price(M.get(key)), fut(index), TICK / 2)
+            c.same(f"{m} header {k}", price(M.get(key)), at_ratio(index))
         if k != "AG":
-            c.same(f"{m} Cockpit {k}", (S.get("levels") or {}).get(k), fut(index), TICK / 2)
+            c.same(f"{m} Cockpit {k}", (S.get("levels") or {}).get(k), at_ratio(index))
         c.same(f"{m} live paste {k}", pine.get(k.lower()), index, 0.005)
         c.same(f"{m} /api/levels {k}", price(other["summary"].get(key)), index)
     c.same(f"{m} Cockpit regime", (S.get("levels") or {}).get("regime"), s.get("regime"))
@@ -68,7 +75,7 @@ def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, a
         lv = at(m, col["t"])["levels"]
         for k in ("ZG", "CW", "PW"):
             if col.get(k.lower()) is not None:
-                c.same(f"{m} Heatmap {k}", col[k.lower()] * col["f"] + col["o"], lv.get(k), TICK / 2)
+                c.same(f"{m} Heatmap {k}", fut(col[k.lower()], col["f"], col["o"]), lv.get(k))
     rows, cols = hist.get("rows") or [], hist.get("cols") or []
     if rows:
         row = dict(zip(cols, rows[-1][1:]))
@@ -76,7 +83,7 @@ def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, a
         lv = at(m, min(datetime.fromisoformat(s["asof"]), shut).timestamp())["levels"]
         for k, name in (("ZG", "Zero gamma"), ("CW", "Call wall"), ("PW", "Put wall")):
             if name in row:
-                c.same(f"{m} Bias {k}", row[name], lv.get(k), TICK / 2)
+                c.same(f"{m} Bias {k}", row[name], lv.get(k))
     b, em = r.get("bias") or {}, ((M or s).get("extras") or {}).get("expected_move") or {}
     if b and not b["session"]["live"] and em.get("anchor_label") == "last close":
         mid, day = em.get("anchor_fut") or em["anchor"], em.get("daily_points_fut") or em["daily_points"]
@@ -97,7 +104,7 @@ def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: di
         c.same(f"{m} plan's regime on the Cockpit", op["regime"], plan["regime"])
         for k in ("ZG", "CW", "PW"):
             if plan.get(k.lower()) is not None:
-                c.same(f"{m} plan {k} on the Cockpit", op.get(k), plan[k.lower()] * f + o, TICK / 2 + 0.01)
+                c.same(f"{m} plan {k} on the Cockpit", op.get(k), fut(plan[k.lower()], f, o))
         past = next((p for p in pastes.get("pastes") or [] if (p["session"], p["market"]) == (day, m)), None)
         if past and past.get("ratio_of") == "plan":
             c.same(f"{m} plan's futures ratio in the Alpha Ledger", past["ratio"], f, 1e-9)
@@ -132,13 +139,13 @@ def then_side(c: Compare, m: str, w: dict, briefs: dict, at) -> None:
     if t.get("ts"):
         lv, f = at(m, int(t["ts"]) / 1000)["levels"], float(t["fac"])
         for k in ("ZG", "CW", "PW"):
-            c.same(f"{m} half-hour paste {k}", float(t[k.lower()]) * f + float(t["off"]), lv.get(k), TICK / 2 + 0.01)
+            c.same(f"{m} half-hour paste {k}", fut(float(t[k.lower()]), f, float(t["off"])), lv.get(k))
         ranks = [(x[0], *map(float, x[1:].split(":"))) for x in (t.get("R0") or t.get("R0e") or "").split(",") if x[:1] in ("C", "P")]
         most, nth = max((x[2] for x in ranks), default=0.0), {"C": 0, "P": 0}
         for side, strike, share in ranks:
             nth[side] += 1
             k, drawn = f"{side}{nth[side]}", nth[side] < 3 or share >= 0.05 * most
-            c.same(f"{m} half-hour paste {k}", strike * f + float(t["off"]) if drawn else None, lv.get(k), TICK / 2 + 0.01)
+            c.same(f"{m} half-hour paste {k}", fut(strike, f, float(t["off"])) if drawn else None, lv.get(k))
     today = datetime.now(timezone.utc) - timedelta(hours=24)
     for kind, b in (briefs.get("latest") or {}).items():
         for x in (b or {}).get("markets") or []:

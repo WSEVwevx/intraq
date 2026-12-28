@@ -68,7 +68,7 @@ def piece(start, end="\n}"):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class OnThePage(unittest.TestCase):
     def run_js(self, expr):
-        js = (piece("const colMap = ", ";\n") + piece("function colFut(") + "\nconst CK_FRESH_S = 900;\n" + piece("function ckRegimeLine(") + "\n"
+        js = (piece("const futPx = ", ";\n") + piece("const colMap = ", ";\n") + piece("function colFut(") + "\nconst CK_FRESH_S = 900;\n" + piece("function ckRegimeLine(") + "\n"
               + piece("function hmSteady(") + "\n" + piece("function hmLevelRuns(") + "\n"
               + piece("function ckSavedLevels(") + f"\nconsole.log(JSON.stringify({expr}));")
         return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)

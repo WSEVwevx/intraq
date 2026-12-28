@@ -13,6 +13,7 @@ from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
+PX = re.search(r"^const futPx = .*", JS, re.M).group(0)
 F, AT, PLAN_AT = 1.01, "2026-10-27T15:00:00+00:00", "2026-10-27T13:20:00+00:00"
 tick = lambda p: round(p * F * 4) / 4
 IDX = {"ZG": 27468.8, "CW": 28010.0, "PW": 27970.0, "AG": 28010.0}
@@ -91,6 +92,18 @@ class Agree(unittest.TestCase):
             change(x)
             self.assertTrue(any(name in b for b in differ(x).bad), name)
 
+    def test_a_tick_between_two_pages_is_named(self):
+        """28 Dec 2026: zero gamma at 27,468.9355 is 27,743.75 in futures from its two decimals and was 27,743.50 on the Cockpit."""
+        x = world()
+        p = {"price": 27468.9355}
+        x["r"]["summary"]["zero_gamma"], x["r"]["mapped"]["zero_gamma"] = p, {"price": 27743.75}
+        x["r"]["pine"] = x["w"]["published"]["payload"] = x["r"]["pine"].replace("zg=27468.80", "zg=27468.94")
+        x["heat"]["columns"][0]["zg"] = p["price"]
+        x["hist"]["rows"][0][1] = x["r"]["session"]["levels"]["ZG"] = x["saved"]["levels"]["ZG"] = 27743.75
+        self.assertEqual(differ(x).bad, [])
+        x["r"]["session"]["levels"]["ZG"] = 27743.5
+        self.assertEqual(len(differ(x).bad), 1)
+
     def test_after_an_early_close_the_move_is_the_next_sessions(self):
         x = world()
         x["r"]["summary"]["extras"]["expected_move"]["daily_points"] = 315.0
@@ -107,7 +120,7 @@ class Agree(unittest.TestCase):
 class QuantPrices(unittest.TestCase):
     """24 Dec 2026: Quant gave the call wall in SPX prices under a header that gave it in ES prices."""
     def run_js(self, asof, op, mode="live"):
-        fn = re.search(r"^const openMap = .*?; \};$", JS, re.S | re.M).group(0) + re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
+        fn = PX + "\n" + re.search(r"^const openMap = .*?; \};$", JS, re.S | re.M).group(0) + re.search(r"function qtFut\(O\)\{.*?\n\}", JS, re.S).group(0)
         js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), quant = {{market: "ES"}};
           const data = {{workers: [{{market: "ES", result: {{summary: {{asof: "{asof}"}}, mapped: {{mapping: {{factor: 1.02, offset: 0}}}}, session: {{open: {json.dumps(op)}}}}}}}]}};
           {fn}
@@ -128,6 +141,7 @@ class QuantPrices(unittest.TestCase):
         op = {"factor": 1.008567222, "offset": 0.0, "asof": "2026-12-24T14:20:25+00:00"}
         js = f"""const ET = {{timeZone: "America/New_York"}}, etDay = d => d.toLocaleDateString("en-CA", ET), mp = {{factor: 1.008505456, offset: 0}};
           const r = {{summary: {{asof: "2026-12-24T18:21:00+00:00"}}, session: {{open: {json.dumps(op)}}}}};
+          {PX}
           {re.search(r"^const openMap = .*?; [}];$", JS, re.S | re.M).group(0)}
           {fut}
           console.log(JSON.stringify([fut(7400, {{session: "2026-12-24"}}), fut(7000, {{session: "2026-12-23"}}), fut(7400), fut(null, null)]));"""

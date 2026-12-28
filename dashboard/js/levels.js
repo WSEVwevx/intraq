@@ -272,7 +272,7 @@ function renderLevelHistory(){
   if(page !== "levels") return;
   const w = curW(), r = w && w.result, mp = r && r.mapped && r.mapped.mapping;
   if(!trk || !trk.sessions){ $("lhTable").innerHTML = `<div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div>`; return; }
-  const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : Math.round((p * (m.factor || 1) + (m.offset || 0)) * 4) / 4; };
+  const fut = (p, s) => { const m = (s && openMap(r, s.session)) || mp || {}; return p == null ? null : futPx(p, m.factor || 1, m.offset); };
   const {rows: ss, gaps} = lhRows(trk, market);
   const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
   // the days no record saved a plan for: counted here, the dates on hover, the why in the "?" help

@@ -927,7 +927,9 @@ See `gexsys/mapping.py`. Methods:
 
 Basis mapping is refused when F and U carry times more than `max_skew_s` apart. The website's ratio is measured on minutes
 both traded (below), so this can only stop a futures price entered by hand. Mapped levels round to the futures tick (0.25
-for NQ/MNQ/ES/MES). The levels come from index and ETF options, not from options on the futures: the site's footer calls
+for NQ/MNQ/ES/MES), from the index price to two decimals as the paste holds it: `futures_price`, and `futPx` in the pages, are the
+only two places, so every page, the paste and the indicator show the same price. Until 28 Dec 2026 the Cockpit rounded from all
+decimals: zero gamma or the flip stood a tick beside the header's in 59 of 5,646 readings, the strikes in none of 19,767. The levels come from index and ETF options, not from options on the futures: the site's footer calls
 them proxy levels.
 
 ### The contract and its basis (`gexsys/basis.py`, roll-week fix of 20 Dec 2026)

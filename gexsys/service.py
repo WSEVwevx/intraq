@@ -19,6 +19,7 @@ from . import atomic, marketcal, publish, session
 from .export import add_tokens
 from .alerts import AlertEngine
 from .config import MarketConfig, make_provider
+from .mapping import futures_price
 from .models import to_jsonable
 from .pipeline import run_once
 from .providers.base import AuthError, ProviderError
@@ -83,7 +84,7 @@ def primary(workers) -> list:
 
 def _fut(p, fo: tuple):
     """An index price in futures by fo = (factor, offset), on the 0.25 tick."""
-    return None if p is None else round((p * fo[0] + fo[1]) * 4) / 4
+    return None if p is None else futures_price(p, *fo)
 
 
 def in_futures(c: dict, fo: tuple) -> dict:
