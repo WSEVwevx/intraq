@@ -680,6 +680,63 @@ function ckRangeHtml(k){
   return `<div class="ck-ro"><span class="eyebrow">Expected range${k.win ? "" : " today"}</span><b class="ck-big">${live ? `${num(c - d, 0)}–${num(c + d, 0)}` : "±" + num(d, 0)}</b><span class="ck-tag">${live ? `±${num(d, 0)}${em.anchor_label ? " from the " + esc(em.anchor_label) : ""}` : ""}${k.win ? " · " + esc(k.win) : ""}${
     z != null && Math.abs(z) > 1 ? ` · <b class="c-warn">price is outside it</b>` : ""}</span></div>`;
 }
+// ---------- if price goes there: the small curve beside the regime (owner, 28 Dec 2026). At each price it is what the modeled gamma of every contract would add up
+// to if price stood there and nothing else had changed (result.profile, as the field on Levels draws it). Over the line hedging would lean against moves, under it follow them
+let ckGoNow = null, ckGoAt = null, ckGoPx = null;            // the curve on the screen, the price pointed at, the live price
+// {q: [[price, net]], lo, hi}: 2.5 expected moves either side of the calculation's own price, more when the price or zero gamma lies further out (with a full move behind zero gamma, to see
+// what comes there); in steps of half a move, so a tick moves nothing
+function ckGo(r, zg, price, sigma){
+  const g = r && r.mapped && r.mapped.mapping, f = g ? g.factor : 1, o = g && g.offset || 0, q = ((r && r.profile) || []).filter(x => isFinite(x.net)).map(x => [x.price * f + o, x.net]);
+  if(q.length < 2 || !(sigma > 0) || !q.some(x => x[1])) return null;
+  const a = q[0][0], b = q[q.length - 1][0], c = (a + b) / 2, h = sigma / 2, far = d => h * Math.max(5, ...[[zg, 2], [price, 1]].filter(([p]) => p != null && p > a && p < b).map(([p, more]) => Math.ceil((p - c) * d / h) + more));
+  return {q, lo: Math.max(a, c - far(-1)), hi: Math.min(b, c + far(1))};
+}
+// the curve inside the frame, in stretches of one sign, each closed at the price where it changes
+function ckGoRuns(G){
+  const P = [[G.lo, fieldAt(G.q, G.lo)], ...G.q.filter(x => x[0] > G.lo && x[0] < G.hi), [G.hi, fieldAt(G.q, G.hi)]], out = [];
+  P.forEach(([p, v], i) => { const s = v < 0 ? -1 : 1, was = out[out.length - 1]; if(was && was.s === s) return was.pts.push([p, v]);
+    if(!was) return out.push({s, pts: [[p, v]]}); const [a, b] = P[i - 1], z = [a + (p - a) * b / (b - v), 0]; was.pts.push(z); out.push({s, pts: [z, [p, v]]}); });
+  return out;
+}
+// what the model says at price t, and the levels price would meet on the way there from px, the nearest first
+function ckGoSay(G, t, px, rows){
+  const v = fieldAt(G.q, t), near = [0.9985, 1.0015].map(x => fieldAt(G.q, t * x)); if(v == null) return "";      // within 0.15% of zero gamma the engine calls no regime either
+  const way = px == null ? [] : rows.filter(r => r.p > Math.min(px, t) && r.p < Math.max(px, t)).sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px)).map(r => r.names[0]);
+  return `At ${num(t, 0)} hedging ${near[0] != null && near[1] != null && near[0] < 0 !== near[1] < 0 ? "changes sign" : v < 0 ? "follows moves" : "leans against moves"}: ${money(v)} per 1%${way.length ? ` · past ${way.slice(0, 4).join(", ")}${way.length > 4 ? ` and ${way.length - 4} more` : ""}` : ""}`;
+}
+function ckGoFill(){
+  const el = $("ckGo"), G = ckGoNow; if(!el || !G) return;
+  const W = el.clientWidth || 240, H = el.clientHeight || 56, y1 = H - 15, runs = ckGoRuns(G), all = runs.flatMap(r => r.pts.map(x => x[1])), top = Math.max(0, ...all), bot = Math.min(0, ...all);
+  const X = p => (p - G.lo) / (G.hi - G.lo) * W, Y = v => 3 + (top - v) / (top - bot) * (y1 - 6), y0 = Y(0), at = x => `${X(x[0]).toFixed(1)} ${Y(x[1]).toFixed(1)}`, step = niceStep((G.hi - G.lo) / (W / 44)), ticks = [];
+  for(let t = Math.ceil(G.lo / step) * step; t <= G.hi; t += step) if(X(t) > 17 && X(t) < W - 17) ticks.push(t);
+  Object.assign(G, {W, X, Y, y1});
+  // a word in the first and the last stretch, when wide enough, at the picture's edge: inside where the stretch is deep enough for it, else over it
+  const word = (r, i) => { const w = r.s < 0 ? "follows" : "leans", left = i === 0 && runs.length > 1, wide = X(r.pts[r.pts.length - 1][0]) - X(r.pts[0][0]); if(i && i < runs.length - 1 || wide < 48) return "";
+    const under = r.pts.filter(x => left ? X(x[0]) < 48 : X(x[0]) > W - 36).map(x => Y(x[1])), deep = Math.min(...under.map(y => Math.abs(y - y0))) >= 13, y = r.s < 0 ? deep ? y0 + 10 : y0 - 4 : deep ? y0 - 3 : Math.min(...under) - 4;
+    return `<text class="w ${r.s < 0 ? "neg" : "pos"}" x="${left ? 2 : W - 2}" y="${Math.max(9, y).toFixed(1)}" text-anchor="${left ? "start" : "end"}">${w}</text>`; };
+  el.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">${runs.map(r => `<path class="a ${r.s < 0 ? "neg" : "pos"}" d="M${X(r.pts[0][0]).toFixed(1)} ${y0.toFixed(1)}L${r.pts.map(at).join("L")}L${X(r.pts[r.pts.length - 1][0]).toFixed(1)} ${y0.toFixed(1)}Z"/><path class="c ${r.s < 0 ? "neg" : "pos"}" d="M${r.pts.map(at).join("L")}"/>`).join("")}`
+    + `<path class="z" d="M0 ${y0.toFixed(1)}H${W}"/>${runs.map(word).join("")}${ticks.map(t => `<text x="${X(t).toFixed(1)}" y="${H - 4}" text-anchor="middle">${num(t, 0)}</text>`).join("")}<g class="n"><path d="M0 0V${y1}"/><circle r="3.5"/></g><g class="t" hidden><path d="M0 0V${y1}"/><circle r="3.5"/></g></svg>`;
+  ckGoMove(ckGoPx);
+}
+// the price's own mark, and the one of the price pointed at with what is said there
+function ckGoMove(px){
+  const el = $("ckGo"), G = ckGoNow; ckGoPx = px; if(!el || !G || !G.X) return;
+  const put = (g, p) => { const v = p == null ? null : fieldAt(G.q, p), on = v != null && p >= G.lo && p <= G.hi; g.toggleAttribute("hidden", !on); if(on){ g.setAttribute("transform", `translate(${G.X(p).toFixed(1)} 0)`); g.lastChild.setAttribute("cy", G.Y(v).toFixed(1)); } };
+  put(el.querySelector(".n"), px); put(el.querySelector(".t"), ckGoAt);
+  const say = $("ckGoSay"), was = $("ckGoWas"), on = ckGoAt != null, t = on ? ckGoSay(G, ckGoAt, px, G.rows) : ""; say.textContent = t; say.hidden = !on; was.hidden = on;
+  const now = on ? ckGoAt : px; if(now != null){ el.setAttribute("aria-valuenow", Math.round(now)); el.setAttribute("aria-valuetext", t || ckGoSay(G, now, null, [])); }
+}
+// the pointer reads the curve; with the keys (IF in the search bar, or Tab) the arrows walk along it, Shift five steps at once, Escape ends it
+let ckGoKeys = false;                                        // the price pointed at came from the keys: the mouse elsewhere leaves it alone
+const ckGoTo = (p, keys = false) => { const G = ckGoNow; ckGoAt = p == null || !G ? null : Math.min(G.hi, Math.max(G.lo, p)); ckGoKeys = keys && ckGoAt != null; ckGoMove(ckGoPx); };
+document.addEventListener("pointermove", e => { if(ckGoAt != null && !ckGoKeys && !(e.target.closest && e.target.closest("#ckGo"))) ckGoTo(null); });      // a banner drawn anew under the pointer gets no "leave"
+function ckGoWire(){
+  const el = $("ckGo"), G = ckGoNow; if(!el || !G) return;
+  el.onpointermove = e => { const r = el.getBoundingClientRect(); ckGoTo(G.lo + (e.clientX - r.left) / r.width * (G.hi - G.lo)); };
+  el.onpointerleave = () => { if(!ckGoKeys) ckGoTo(null); }; el.onblur = () => ckGoTo(null);
+  el.onkeydown = e => { const d = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key], end = e.key === "Escape" && ckGoAt != null; if(!d && !end) return; e.preventDefault(); e.stopPropagation();
+    if(end) ckGoTo(null); else ckGoTo((ckGoAt ?? ckGoPx) + d * (market === "NQ" ? 10 : 2.5) * (e.shiftKey ? 5 : 1), true); };
+}
 const CK_ETF = {NQ: "QQQ", ES: "SPY"};
 function ckLiveTip(m){
   const x = livePx[m] || {};
@@ -714,7 +771,7 @@ function ckTick(){
   const h = ckShown(); if(!ckOn()) CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (!k.live || ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
-  if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900) ckRoomFill(); else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
+  if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900){ ckRoomFill(); ckGoMove(k.price); } else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }
 // the minutes' bar times and session starts, all that the page itself reads of them; what the chart draws is prepared as it is drawn
 const ckPrep = h => { h._times = h.candles.map(c => c[0]); const s = hmSessions(h._times); h._starts = s.starts; h._days = s.days; };
@@ -755,7 +812,11 @@ function ckRender(){
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
-  $("ckBan").innerHTML = `<div class="ck-nums"><div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">${ckReplay == null && regWhy(k.s.regime_vote, k.s.etf) ? esc(regWhy(k.s.regime_vote, k.s.etf)) + " · " : ""}as of ${esc(asof)} ET${dayOld}</span></div>
+  ckGoNow = ckReplay == null ? ckGo(k.w.result, k.zg, k.price, k.sigma) : null; ckGoPx = k.price; if(ckGoNow) ckGoNow.rows = every;
+  if(!ckGoNow || ckGoAt < ckGoNow.lo || ckGoAt > ckGoNow.hi) ckGoAt = null; const goHeld = document.activeElement && document.activeElement.id === "ckGo" && [ckGoAt, ckGoKeys];      // the other market, or a past time
+  $("ckBan").innerHTML = `<div class="ck-nums"><div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b>${ckGoNow
+      ? `<div class="ck-go" id="ckGo" role="slider" tabindex="0" aria-label="If price goes there: the modeled hedging at each price" aria-valuemin="${Math.round(ckGoNow.lo)}" aria-valuemax="${Math.round(ckGoNow.hi)}"></div>`
+      : `<div class="ck-go off">${ckReplay != null ? "This curve is not saved for past times." : "No curve in this calculation."}</div>`}<span class="ck-tag"><span id="ckGoWas">${ckReplay == null && regWhy(k.s.regime_vote, k.s.etf) ? esc(regWhy(k.s.regime_vote, k.s.etf)) + " · " : ""}as of ${esc(asof)} ET${dayOld}</span><span id="ckGoSay" hidden></span></span></div>
     <div class="ck-ro"><span class="eyebrow">Zero gamma</span><b class="ck-big">${zgNow[0]}</b><span class="ck-tag">${zgNow[1]}</span></div>
     ${ckRangeHtml(k)}
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big" data-px="${market}">${k.price != null ? ckPxTxt(market, k) : "-"}</b><span class="ck-tag"${k.live ? ` title="${esc(ckLiveTip(market))}"` : ""}>${k.priceT ? `${esc(k.priceSrc)} · <span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span> ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
@@ -763,6 +824,7 @@ function ckRender(){
     <div class="ck-ro ck-ev"><span class="eyebrow" title="High-impact US releases">Next big US news</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div></div>
     ${ckRoomHtml(every, k, line, from, wait)}`;
   ckRoomFill();
+  ckGoFill(); ckGoWire(); if(goHeld && $("ckGo")){ $("ckGo").focus({preventScroll: true}); ckGoTo(...goHeld); }
   // the field ladder: the chart's levels as a list, each with the share it is drawn by
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
   const gAt = p => col && ckView.factor ? col.v[Math.round(((p - ckView.offset) / ckView.factor - col.base) / col.w)] ?? 0 : 0;
@@ -794,7 +856,7 @@ function ckRender(){
     [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: modeled hedging follows moves`],
     [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, outerZone(`negative ${g0}gamma`, "P1", P.P1, loE, F)]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
-      <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, the levels the Alpha Ledger grades` : `latest reading, ${asof} ET`}</span></div>
+      <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, graded in the Alpha Ledger` : `latest reading, ${asof} ET`}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
   // replay badge, gauges, the ribbon, what changed, mission control
   $("ckBadge").hidden = ckReplay == null; if(ckReplay != null) $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`;

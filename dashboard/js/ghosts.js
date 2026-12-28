@@ -129,7 +129,7 @@ function ghoDraw(){
   const pick = ghoNow && ghoNow.pick, held = box.contains(document.activeElement) && document.activeElement.dataset.d, shut = day && Date.parse(day.close);
   $("ckGhoSub").innerHTML = day ? `${ckReplay != null && runs ? "replay at" : "as of"} ${esc(tmET(st.no ? Math.min(at, shut) : st.over ? shut : Date.parse(day.open) + st.k * 60000))} ET${st.me && st.me.est ? `, the last ${st.me.est} min estimated from ${CK_ETF[market]}` : ""}${g.bad ? " · " + oldCopy(g.bad) : ""}` : "";
   box.innerHTML = `<p class="gho-h">${esc(ghoSays(st, today))}</p><p class="gho-n" id="ckGhoN"></p>
-    <div class="gho-g"><figure class="gho-w"><figcaption><b>Way from the open</b>${st.me ? `<span><i class="sw ln3 ${tone || "ink"}"></i>${esc(name(st.me, dayName))}</span>` : ""}${n ? `<span><i class="sw ln ink3"></i>the ${n} before, newest clearest</span>` : ""}</figcaption>
+    <div class="gho-g"><figure class="gho-w"><figcaption><b>Way from the open</b>${st.me ? `<span><i class="sw ln3 ${tone || "ink"}"></i>${esc(name(st.me, dayName))}</span>` : ""}${n ? `<span><i class="sw ln ink3"></i>the ${n} before</span>` : ""}</figcaption>
         <svg class="gho-v" data-k="w" role="img" aria-label="The price from its open, in priced moves, beside the sessions before"></svg></figure>
       <figure><figcaption><b>Range so far</b>${st.marks ? `<span><i class="sw band"></i>middle half of the ${n}</span><span><i class="sw gho-md"></i>median</span>` : ""}</figcaption>
         <svg class="gho-v" data-k="r" role="img" aria-label="High minus low so far, in priced moves, beside the sessions before"></svg></figure>
