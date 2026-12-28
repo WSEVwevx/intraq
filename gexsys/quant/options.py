@@ -234,8 +234,9 @@ def newest_chain(raw_root, underlying: str) -> Optional[dict]:
                     # the levels' rule: outside cash hours a derived index (NDX, no trade time) is the last close
                     # (Yahoo's until Tradier posts it, asked for a pass of the last hour only: never today's price on an old one)
                     live = abs((datetime.now(timezone.utc) - newest).total_seconds()) < 3600
+                    fresh = 60.0 if marketcal.session_state(newest) == "RTH" else 300.0      # in the session only a live price will do
                     spot, st, note = tradier.index_reference(underlying, tradier.quote_fields(q), newest,
-                                                             tradier.yahoo_recent if live else None)
+                                                             (lambda s: tradier.yahoo_recent(s, fresh)) if live else None)
                     spot_at = st.astimezone(timezone.utc).isoformat() if st else None     # none: shown as unknown
         return {"chains": {e: _rows(b) for e, b in chains.items()}, "spot": spot, "spot_at": spot_at, "spot_note": note,
                 "fetched_at": newest.isoformat(), "expiration": exp, "folder": newest.astimezone(marketcal.NY).strftime("%Y%m%d")}

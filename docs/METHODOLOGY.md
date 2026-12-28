@@ -168,7 +168,7 @@ it a second time.
    other, which the next expiry's, the stand-in until 24 Dec 2026, does not;
 2. while they do not: the index's close (Tradier's, or Yahoo's while Tradier has none), or the price the futures
    imply (4a-2);
-3. without a forward: the quoted index price.
+3. without a forward: the quoted index price (Yahoo's, at most 2 minutes old, while Tradier's quote is empty).
 
 With the forward path on (`EngineConfig.forward_math`) the reference price is therefore the parity
 forward F0, not the quoted index price the ratio was taken against. The converted ETF options are moved onto

@@ -187,7 +187,7 @@ class TradierProvider:
         self._under = None                  # the underlying being fetched: the raw folder
         self.server_now: Optional[datetime] = None   # the last response's HTTP Date (V3 times quotes by it)
         self.clock_offset_s: Optional[float] = None  # server Date minus this PC's clock at the response
-        self.yahoo = yahoo                  # (symbol) -> (price, time) or None: V4's second opinion, no key sent
+        self.yahoo = yahoo                  # (symbol) -> (price, time, previous close) or None: V4's second opinion, no key sent
         self.occ_cache = Path(occ_cache) if occ_cache else None   # the OCC worker's files: V1's open interest
         self.checks: dict[str, list] = {}   # underlying -> the last fetch's V1-V4 results
         self.no_etf: dict[str, tuple] = {}  # underlying -> (ETF, why) while the last pass had to do without it
@@ -540,8 +540,9 @@ class TradierProvider:
         self._under, self.server_now, self._pass_at = source_key, None, now   # server_now: set by each response's Date
         src, etf = SOURCES[source_key], ETF_FOR[source_key]
         q = self.quotes(source_key, etf)
-        spot_q = q.get(source_key) or {}
-        spot, spot_t, derived_note = index_reference(source_key, spot_q, now, self.yahoo)
+        spot_q, got = q.get(source_key) or {}, []            # got: Yahoo's answer, when the rule asks for it
+        spot, spot_t, derived_note = index_reference(source_key, spot_q, now,
+                                                     self.yahoo and (lambda s: got.append(self.yahoo(s)) or got[0]))
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte, spot)
@@ -584,7 +585,7 @@ class TradierProvider:
         if not rt:
             warnings.append(f"quotes not shown to be real-time: near-the-money quotes {age:.0f}s old"
                             if age is not None and in_rth else "market closed: quotes are from the last session")
-        checks = self._checks(source_key, spot, spot_q.get("time"), contracts, now)
+        checks = self._checks(source_key, spot_q.get("price"), spot_q.get("time"), contracts, now)    # V4: Tradier's own price
         warnings += datachecks.warnings(checks)
         listed = {c.strike for c in contracts}
         late = {source_key: tier.get("late", 0)}           # contracts whose chain came after their expiry
@@ -625,18 +626,19 @@ class TradierProvider:
                 warnings.append(f"{n} {sym} contract{'s' if n != 1 else ''} left out: the chain arrived after the expiry")
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_t, spot_quality=qual, contracts=contracts, source=SOURCE,
-                             fetched_at=now, warnings=warnings, prev_close=spot_q.get("prev"),
+                             fetched_at=now, warnings=warnings,
+                             prev_close=spot_q.get("prev") or (got[0][2] if in_rth and got and got[0] else None),
                              rate=risk_free_rate(), div_yield=dividend_yield(source_key), etf_ratio=etf_ratio,
                              etf_smiles=etf_smiles, etf_fits=etf_fits)
 
     # ---------------------------------------------------------------- data checks V1-V4 (gexsys/datachecks.py)
-    def _checks(self, sym: str, spot: float, spot_t, contracts: list, now: datetime) -> list:
+    def _checks(self, sym: str, spot: Optional[float], spot_t, contracts: list, now: datetime) -> list:
         today = now.astimezone(marketcal.NY).date()
         out = [self._v1_check(sym, contracts, now), self._v2_check(sym, contracts, now),
                datachecks.v3_quote_age(self._age, self.clock_offset_s, now)]
         y = None
         rth = marketcal.session_state(now) == "RTH"
-        if self.yahoo is not None and rth:          # V4 runs in the session only: no Yahoo request outside it
+        if self.yahoo is not None and rth and spot:     # V4 runs in the session only: no Yahoo request outside it
             try:
                 y = self.yahoo(sym)
             except Exception:              # noqa: BLE001 - V4 then says "no Yahoo price"
@@ -755,13 +757,15 @@ class TradierProvider:
 
 
 def yahoo_price(sym: str) -> Optional[tuple]:
-    """(price, time) of the index from Yahoo's chart metadata, for V4 and index_reference; no Tradier key is ever sent there."""
+    """(price, time, previous close) of the index from Yahoo's chart metadata, for V4 and index_reference; no Tradier key is
+    ever sent there."""
     from .occ import PRICE_URL, UA, YAHOO_SYM
     try:
         url = PRICE_URL.format(sym=urllib.parse.quote(YAHOO_SYM[sym]))
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=15) as r:
             m = json.loads(r.read())["chart"]["result"][0]["meta"]
-        return float(m["regularMarketPrice"]), datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc)
+        return (float(m["regularMarketPrice"]), datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc),
+                _f(m.get("chartPreviousClose")))
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None
 
@@ -795,9 +799,11 @@ MAX_YAHOO_GAP = 0.03                       # a reading further than this from Tr
 def index_reference(symbol: str, spot_q: dict, now: datetime,
                     yahoo: Optional[Callable[[str], Optional[tuple]]] = None) -> tuple[Optional[float], Optional[datetime], Optional[str]]:
     """(price, its time, note) of an index quote (quote_fields) read at `now`; the levels and the Quant tab's Options
-    panel use the same rule. yahoo(symbol) -> (price, time) is asked only outside cash hours while Tradier has no close of its own."""
+    panel use the same rule. yahoo(symbol) -> (price, time, ...) is asked only while Tradier has none of its own: no close
+    outside cash hours, no price at all in the session."""
     spot, spot_t, note = spot_q.get("price"), spot_q.get("time"), None
-    if spot_t is None and marketcal.session_state(now) != "RTH":
+    rth = marketcal.session_state(now) == "RTH"
+    if not rth and (spot_t is None or not spot):
         # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: far from Friday's
         # close and from what NQ futures implied). The levels say "reference is the last close", so
         # use it: today's close when Tradier has one, else the previous close before today's session.
@@ -827,7 +833,15 @@ def index_reference(symbol: str, spot_q: dict, now: datetime,
             elif spot:
                 note = (f"{symbol} price is Tradier's derived value: the day's close is not posted yet and Yahoo gave none, "
                         "so the levels can be off by up to about 1%")
-    if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):
+    elif rth and not spot and yahoo:
+        # An empty quote in the session: Yahoo's live reading (above), only while it is as fresh as a quote must be
+        try:
+            y = yahoo(symbol)
+        except Exception:                      # noqa: BLE001 - as above
+            y = None
+        if y and y[0] and abs((now - y[1]).total_seconds()) <= FRESH_S:
+            spot, spot_t, note = y[0], y[1], f"{symbol} price is Yahoo's {y[0]:,.2f}: Tradier's quote is empty"
+    if spot_t and not rth and spot_t > marketcal.last_close(now):
         spot_t = marketcal.last_close(now)   # an index prints nothing after its close: a later stamp (SPX read
         # Sunday 23:44 ET on 6 Dec) is not a new price, and the day range must count from the close as for NDX
     return spot, spot_t, note

@@ -720,6 +720,10 @@ class ANightPass(unittest.TestCase):
         self.assertEqual((price, at), (20050.043, datetime(2026, 12, 23, 21, 0, tzinfo=timezone.utc)))
         self.assertIsNone(V._yahoo_close(dict(s, warnings=[]), "NDX"))
         self.assertIsNone(V._yahoo_close(s, "SPX"))
+        live = {"asof": "2026-12-23T16:02:25+00:00", "ref_time": "2026-12-23T16:02:01+00:00", "forward": {"quoted_price": 20060.5},
+                "warnings": ["NDX price is Yahoo's 20,060.50: Tradier's quote is empty"],
+                "extras": {"expected_move": {"anchor": 20010.0, "anchor_kind": "previous close"}}}
+        self.assertEqual(V._yahoo_close(live, "NDX")("NDX"), (20060.5, datetime(2026, 12, 23, 16, 2, 1, tzinfo=timezone.utc), 20010.0))
 
     def test_a_saved_reference_that_is_not_its_futures_price_fails(self):
         with self.assertRaises(ValueError):

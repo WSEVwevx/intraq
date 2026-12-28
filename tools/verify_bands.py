@@ -86,8 +86,13 @@ def _yahoo_close(saved: dict, sym: str):
     """Yahoo's close as the live pass had it, for the index between the close and Tradier posting its own
     (providers/tradier.py index_reference): its answer is not among Tradier's saved files, and without it the rebuild was
     priced at Tradier's rougher value and blamed older code (23 Dec 2026, 5:02 PM ET). None when the pass did not use it."""
-    fwd = saved.get("forward") or {}
-    if not fwd.get("quoted_price") or not any(f"{sym} outside cash hours: Yahoo's close" in w for w in saved.get("warnings") or ()):
+    fwd, says = saved.get("forward") or {}, saved.get("warnings") or ()
+    if fwd.get("quoted_price") and any(f"{sym} price is Yahoo's" in w for w in says):      # in the session, while Tradier's quote is empty
+        em = (saved.get("extras") or {}).get("expected_move") or {}
+        live = (fwd["quoted_price"], datetime.fromisoformat(saved["ref_time"]),
+                em.get("anchor") if em.get("anchor_kind") == "previous close" else None)
+        return lambda symbol: live if symbol == sym else None
+    if not fwd.get("quoted_price") or not any(f"{sym} outside cash hours: Yahoo's close" in w for w in says):
         return None
     at = marketcal.last_close(datetime.fromisoformat(saved["asof"]))
     return lambda symbol: (fwd["quoted_price"], at) if symbol == sym else None

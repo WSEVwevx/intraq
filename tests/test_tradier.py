@@ -144,6 +144,32 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(ref(None, now=eve, prev=27700.0)[0], None)
         self.assertIsNone(ref((27897.92, bell), now=datetime(2026, 12, 28, 15, 0, tzinfo=timezone.utc))[0])    # in the session an old close is no price
 
+    def test_an_empty_index_quote_in_the_session_is_yahoos_live_price(self):
+        empty, read = {"price": None, "prev": None, "close": None, "time": None}, NOW - timedelta(seconds=40)
+        ref = lambda y, q=empty: tradier.index_reference("NDX", q, NOW, lambda s: y)
+        self.assertEqual(ref((26010.0, read, 25900.0)), (26010.0, read, "NDX price is Yahoo's 26,010.00: Tradier's quote is empty"))
+        for y in (None, (26010.0, NOW - timedelta(minutes=5), 25900.0)):                      # none, or old: the backup takes over
+            self.assertEqual(ref(y), (None, None, None), y)
+        self.assertEqual(ref((26010.0, read, 25900.0), dict(empty, price=26000.0))[0], 26000.0)   # Tradier's own price comes first
+
+        class Empty(Fake):
+            def __call__(self, req, timeout=None):
+                r = super().__call__(req, timeout)
+                if "/markets/quotes" not in req.full_url:
+                    return r
+                body = json.loads(r.read())
+                body["quotes"]["quote"][0].update(last=None, prevclose=None)
+                return io.BytesIO(json.dumps(body).encode())
+        asked = []
+        p = tradier.TradierProvider(token="test-token-not-real", opener=Empty(), clock=NOW.timestamp,
+                                    limiter=SimpleNamespace(wait=lambda: None),
+                                    yahoo=lambda s: asked.append(s) or (26010.0, read, 25900.0))
+        s = p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual((s.source, s.spot, s.spot_time, s.prev_close), ("tradier", 26010.0, read, 25900.0))
+        self.assertIn("NDX price is Yahoo's 26,010.00: Tradier's quote is empty", s.warnings)
+        v4 = next(r for r in p.checks["NDX"] if r["id"] == "V4")                                # never Yahoo's price against itself
+        self.assertEqual((v4["status"], asked), ("not comparable", ["NDX"]))
+
     def test_until_tradier_posts_the_close_the_index_is_yahoos(self):
         # 21 Dec 2026: Tradier's derived NDX was well off the close at 5:01 PM ET (made-up price here), and the NQ levels
         # and the evening brief's "since the close" were off by the difference
