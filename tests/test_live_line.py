@@ -203,6 +203,8 @@ class ThePagesHalf(unittest.TestCase):
         got = join({"at": 9, "ticks": {"NQ": {"price": 13.5, "t": 200, "candles": [c(180, 13), c(240, 14)]}}})
         self.assertEqual(got["NQ"], {"price": 13.5, "t": 200, "way": "feed", "candles": [c(60, 10), c(120, 11), c(180, 13), c(240, 14)]})
         self.assertEqual(got["ES"], have["ES"])
+        got = join({"at": 9, "ticks": {"NQ": {"price": 15, "t": 250, "candles": [c(120, 9), c(240, 15)]}}})             # a minute without a trade between the newest two
+        self.assertEqual(got["NQ"]["candles"], [c(60, 10), c(120, 9), c(180, 12), c(240, 15)])                         # its estimated candle stays
         got = join({"at": 9, "from": 120, "markets": {"NQ": {"price": 20, "t": 9, "way": "bars", "candles": [c(120, 21, False)]}, "ES": {"price": None, "why": "x"}}})
         self.assertEqual(got["NQ"], {"price": 20, "t": 9, "way": "bars", "candles": [c(60, 10), c(120, 21, False)]})      # the older ones stay
         self.assertEqual(got["ES"], {"price": None, "why": "x"})                                                       # no candles in it: none

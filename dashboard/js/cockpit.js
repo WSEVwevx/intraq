@@ -128,14 +128,15 @@ function lineTake(text){
   for(const [w, hear] of lineEars) try { if(w.closed) lineEars.delete(w); else hear(text); } catch(e){ lineEars.delete(w); }
   livePx = lineJoin(livePx, msg); liveClock();
   if(msg.markets && data && calcNew()) load();
-  if(now - lineLook >= 1000){ lineLook = now; alertsRun(); }                  // a window behind another one hears the line too: the alert comes with the trade
+  if(now - lineLook >= 1000){ lineLook = now; alertsTurn(); }                  // a window behind another one hears the line too: the alert comes with the trade
   if(msg.markets || msg.ticks) ckSoon();
 }
 // the prices on hand and one message: all of a market, with its candles from the minute `from` on; or what its last trade changed, the newest two
+// (minutes without a trade can lie between those: their estimated candles stay)
 function lineJoin(have, msg){
   const from = (cs, t, more) => [...(cs || []).filter(c => c[0] < t), ...more];
   if(msg.markets) return Object.fromEntries(Object.entries(msg.markets).map(([m, x]) => [m, x.candles ? {...x, candles: from((have[m] || {}).candles, msg.from, x.candles).slice(-240)} : x]));
-  for(const [m, {price, t, candles}] of Object.entries(msg.ticks || {})) if(have[m]) Object.assign(have[m], {price, t}, candles.length ? {candles: from(have[m].candles, candles[0][0], candles)} : {});
+  for(const [m, {price, t, candles}] of Object.entries(msg.ticks || {})) if(have[m]) Object.assign(have[m], {price, t}, candles.length ? {candles: [...(have[m].candles || []).filter(c => !candles.some(x => x[0] === c[0])), ...candles].sort((a, b) => a[0] - b[0])} : {});
   return have;
 }
 // a candle ends by the feed's clock, and this PC's can be up to 3 s ahead of it. The lead falls at once and rises by 20 ms a second, so that a

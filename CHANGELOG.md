@@ -16,7 +16,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Changed
 - Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
   and three of four were never drawn. On the Cockpit's chart, the Heatmap and in Director the running candle glides to the new price instead of jumping, never past a
-  price that traded, and the numbers change with it, up to ten times a second. A price alert comes with the trade, also in a window behind another one. (#459)
+  price that traded, and the numbers change with it, up to ten times a second. A price alert comes with the trade, also in a window behind another one; with two INTRAQ
+  windows open it comes once, in the one on the screen. (#459)
 - Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
   a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under
   each level are gone; point at a level for its share, since when it has stood there and its band. The ladder is the same list, with the same shares. (#449)

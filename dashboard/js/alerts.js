@@ -52,6 +52,20 @@ function alertsRun(){
   }
   alPrimed = true;
 }
+// two windows hear a trade in the same millisecond, and what one has written down reaches the other a moment later: so one window looks at a
+// time and keeps its turn for a quarter of a second (a hidden one's timers make that a second). The other looks again at its next message, and
+// finds the alert reported. A hidden window looks only while none is on the screen: the pop-up belongs where it is seen
+function alertsTurn(){
+  const locks = navigator.locks, turn = () => locks.request("intraq.alerts", {ifAvailable: true}, async mine => { if(mine){ alertsRun(); await new Promise(done => setTimeout(done, 250)); } });
+  if(!locks) return alertsRun();
+  document.hidden ? locks.request("intraq.seen", {ifAvailable: true}, none => { if(none) turn(); }) : turn();
+}
+let alGone = () => {};                                       // ends this window's stay on the screen, and its hold on "intraq.seen" with it
+function alertsShown(){
+  alGone(); if(document.hidden || !navigator.locks || TILE || EMBED) return;
+  const over = new Promise(done => { alGone = done; }); navigator.locks.request("intraq.seen", {mode: "shared"}, () => over);
+}
+document.addEventListener("visibilitychange", alertsShown); alertsShown();
 function alertTell(e, i = 0){
   const on = alSet.on[e.kind] || {};
   if(on.sound) alertSound(e.kind, i * 0.9);
