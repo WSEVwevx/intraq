@@ -131,6 +131,9 @@ class Ghosts:
             return (200, self.payload(m)) if m in reactions.FUTURES else (404, {"error": "unknown market"})
         return {"/api/ghosts": get}
 
+    def sources(self) -> list:
+        return []                                          # its plans and bars are the records', which have their own rows
+
     def start(self) -> None: ...
     def stop(self) -> None: ...
 
