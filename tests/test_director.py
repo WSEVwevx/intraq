@@ -193,23 +193,49 @@ class InThePage(unittest.TestCase):
                 self.assertAlmostEqual(over(x, y), min(over(*p) for p in places))
         self.assertGreater(clear, 100)
 
+    def painted(self, js):
+        """What `js` prints of the calls the painter made on a canvas that only writes them down."""
+        code = DR.split("// ---------- Director: the picture", 1)[1].split("\n", 1)[1].split("// the camera: a jump in time", 1)[0]
+        js = """let news = null; const cssVar = () => "12", lcVar = () => "rgb(1, 2, 3)", chVw = lcVar, num = (v, d) => v.toFixed(d), document = {documentElement: {dataset: {theme: "dark"}}}, wtLine = () => 2, tmET = {}, etTime = String;
+        """ + STORY + HELP + code + """
+        const calls = [], cx = new Proxy({}, {set: (o, k, v) => { o[k] = v; return true; }, get: (o, k) => k in o ? o[k] : k === "measureText" ? s => ({width: s.length * 8}) : k === "createLinearGradient" ? () => ({addColorStop(){}}) : (...a) => { calls.push(k === "fillText" ? [k, ...a, o.textAlign] : [k, ...a]); }});
+        """ + js
+        return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_no_line_runs_through_the_headline(self):
         """28 Dec 2026: a level just under the picture's lowest price was drawn along the top of the large words below it, without a name."""
-        code = DR.split("// ---------- Director: the picture", 1)[1].split("\n", 1)[1].split("// the camera: a jump in time", 1)[0]
-        js = """const cssVar = () => "12", lcVar = () => "rgb(1, 2, 3)", chVw = lcVar, news = null, num = (v, d) => v.toFixed(d), document = {documentElement: {dataset: {theme: "dark"}}}, wtLine = () => 2, tmET = {}, etTime = String;
-        """ + STORY + HELP + code + """
-        const calls = [], cx = new Proxy({}, {set: (o, k, v) => { o[k] = v; return true; }, get: (o, k) => k in o ? o[k] : k === "measureText" ? s => ({width: s.length * 8}) : k === "createLinearGradient" ? () => ({addColorStop(){}}) : (...a) => { calls.push([k, ...a]); }});
+        got = self.painted("""
         const S = scene({vwName: "VWAP", bars: flat(60, 1000).map(b => ({...b, vw: 940})), steps: [0, 5].map(i => step(i, {C1: 1040, PW: 957, P2: 930, CW: 1200}))}), t = 50 * M;
         // 400 px high, the words take the last 100: prices 960 to 1060 lie between 46 and 274, so 957 is just under it and 930 and the VWAP, 940, lie where the words are
         drShoot(cx, 800, 400, {t0: 0, t1: 70 * M, p0: 960, p1: 1060}, {S, s: {kind: "wide"}, t, lv: null, cap: 100, clear: 0, size: 1, asof: 0, at: t}, {});
         const y = calls.map((c, i) => c[0] === "lineTo" && c[1] === 800 && calls[i - 1][0] === "moveTo" && calls[i - 1][2] === c[2] ? c[2] : null).filter(v => v != null), clip = calls.findIndex(c => c[0] === "clip");
-        console.log(JSON.stringify([y.filter(v => v > 274), calls.filter(c => c[0] === "fillText").map(c => c[1]).filter(s => /[A-Z]/.test(s)), calls[clip - 1], calls.slice(clip).findIndex(c => c[0] === "restore") > 0]));"""
-        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        console.log(JSON.stringify([y.filter(v => v > 274), calls.filter(c => c[0] === "fillText").map(c => c[1]).filter(s => /[A-Z]/.test(s)), calls[clip - 1], calls.slice(clip).findIndex(c => c[0] === "restore") > 0]));""")
         self.assertEqual([round(v, 1) for v in got[0]], [280.8, 319.6])      # the put wall just under the lowest price, and the VWAP's dotted end, which the clip below cuts off
         self.assertEqual(got[1], ["C1  1040", "Put wall  957"])                # P2 at 930 and the VWAP have neither line nor name
         self.assertEqual(got[2], ["rect", 0, 0, 800, 288])
         self.assertTrue(got[3])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):
+        """28 Dec 2026: in the window that stands on top of TradingView the call wall ran through "levels as of 6:31 AM ET"."""
+        hit, words = self.painted("""
+        const S = scene({vwName: "VWAP", bars: flat(60, 1000).map((b, i) => ({...b, vw: i < 40 ? 1064 : 1052, h: i === 3 ? 1075 : b.h})), steps: [0, 5].map(i => step(i, {CW: 1068, C1: 1040, P2: 1090}))}), t = 50 * M;
+        news = {events: [[10, "Early"], [40, "Later"], [50, "A release whose name is so long that it reaches the corner"]].map(([n, title]) => ({country: "USD", impact: "High", time: new Date(n * M).toISOString(), title}))};
+        // the words take 196 by 80 px, so 1060 lies at 80 and a price point is 1.94 px: 1068 at 64.5 and one candle's high at 51 are beside them, 1090 is out of the picture
+        drShoot(cx, 800, 400, {t0: 0, t1: 70 * M, p0: 960, p1: 1060}, {S, s: {kind: "wide"}, t, lv: null, cap: 100, clear: 230, head: 80, size: 1, asof: 0, at: t}, {});
+        const hit = [], stack = [], words = {}; let rects = [], path = [], kept = false;      // kept: the canvas itself leaves the corner out
+        for(const [k, ...a] of calls){
+          if(k === "save") stack.push(kept); else if(k === "restore") kept = stack.pop(); else if(k === "beginPath") rects = [], path = []; else if(k === "rect") rects.push(a);
+          else if(k === "clip") kept = kept || a[0] === "evenodd" && JSON.stringify(rects) === "[[0,0,800,400],[0,0,196,80]]"; else if(k === "moveTo" || k === "lineTo") path.push(a);
+          else if(k === "stroke" && !kept) path.forEach(([x, y], i) => { if(i && Math.min(x, path[i - 1][0]) < 196 && Math.min(y, path[i - 1][1]) < 80) hit.push([x, y]); });
+          else if(k === "fillText"){ const w = a[0].length * 8, left = a[1] - (a[3] === "right" ? w : a[3] === "center" ? w / 2 : 0); if(left < 196 && a[2] - 6 < 80) hit.push(a[0]); if(/[A-Z]/.test(a[0])) words[a[0].replace(/^\\d+ /, "")] = Math.round(a[2] * 10) / 10; }
+        }
+        console.log(JSON.stringify([hit, words]));""")
+        self.assertEqual(hit, [])
+        self.assertEqual({k: words.get(k) for k in ("Call wall  1068", "Early", "Later")}, {"Call wall  1068": 64.5, "Early": 90, "Later": 44})      # the name at its line; the release under the corner, or at the top beside it
+        self.assertEqual([y for k, y in words.items() if k.startswith("A release")], [90])
+        self.assertFalse([k for k in words if "1090" in k])
 
     def test_no_name_is_blurred(self):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")

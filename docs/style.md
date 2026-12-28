@@ -101,7 +101,7 @@ desk, in tabular figures (24 Dec 2026). The gamma field on the price map is the 
 change list and the gauges stay quiet around it.
 Director stands in the price chart's place (27 Dec 2026). Its candles have no colour of their own, hollow rose and solid fell: colour
 belongs to the levels. The level the picture is about is large and bright, the others step back; nothing is blurred, no word stands on a candle
-(owner, 28 Dec 2026), no line runs through the headline, and only the camera moves.
+(owner, 28 Dec 2026), no line runs through the headline or behind the words in the small window's corner, and only the camera moves.
 The price chart shows weight, not marks (28 Dec 2026): a level's line, type and bar grow with its share of the modeled gamma, and what little
 else there is to say of a level is said when it is pointed at.
 In "Today against the sessions before" only today has a colour, its regime's; the others are grey, the older the fainter. Its line glows

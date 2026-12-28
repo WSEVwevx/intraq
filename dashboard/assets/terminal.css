@@ -1233,7 +1233,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .dr{display:flex;flex-direction:column}.dr>.head .btn{flex:none}
 .dr-set{position:relative;flex:none;height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);overflow:hidden;border-radius:var(--r-2)}.ck.ck-focus .dr-set{height:640px}
 #drFilm{position:absolute;inset:0;width:100%;height:100%}
-.dr-px{display:none;position:absolute;left:0;top:0;padding:var(--sp-2) var(--sp-7) var(--sp-3) var(--sp-3);pointer-events:none;background:radial-gradient(120% 130% at 0 0,var(--panel) 52%,transparent 100%)}
+.dr-px{display:none;position:absolute;left:0;top:0;padding:var(--sp-2) var(--sp-3) var(--sp-1);pointer-events:none}
 .dr-px b{display:block;font:400 var(--fs-x2)/1.15 var(--num)}.dr-px span{color:var(--ink3);font-size:var(--fs-sm);line-height:1.45}
 .dr-cap{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-7) var(--sp-3) var(--sp-2);pointer-events:none;background:linear-gradient(to top,var(--panel) 62%,transparent)}
 .dr-cap h3{margin:0;font:400 var(--fs-x3)/1.06 var(--num);letter-spacing:0;text-transform:none;text-wrap:balance;color:var(--ink)}.dr-cap h3 b{font-weight:400}
