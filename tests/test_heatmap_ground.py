@@ -33,6 +33,19 @@ class NoSavedGex(unittest.TestCase):
     def test_before_the_first_snapshot_is_not_a_gap(self):
         self.assertEqual(gaps(self.T, [{"_bar": 3000, "t": 3000}]), [[29, 39]])
 
+    def test_a_snapshot_is_painted_behind_the_candle_of_its_own_time(self):
+        # the ground ended at the last free candle, 10 minutes ago, with every newer snapshot averaged into it (28 Dec 2026)
+        piece = lambda s: s + JS.split(s, 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        src = "".join(piece(f"function {f}(") for f in ("hmPerBar", "hmSmooth", "hmGaps", "hmHeld", "hmPrep")) + "\n".join(
+            x for x in JS.splitlines() if x.startswith(("function hmSnap(", "const hmAlike ", "const HM_GAP_S "))) + """
+            const data = null, hmTf = "1m", hmSessions = () => ({});
+            const go = (T, est) => { const hm = {tf: "1m", candles: [[0], [60], [120]], columns: T.map(t => ({t, base: 0, w: 1, v: [1]}))}; hmPrep(hm, est); return [hm._bars, hm._cols.map(c => c._bar), hm._gaps]; };
+            console.log(JSON.stringify([go([30, 130, 250, 320], [[120], [180], [240], [300]]), go([30, 130, 250, 320]), go([0], [[180], [5460]])]));"""
+        live, free, late = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(live, [[0, 60, 120, 180, 240, 300], [0, 120, 240, 300], []])
+        self.assertEqual(free, [[0, 60, 120], [0, 120], []])
+        self.assertEqual(late, [[0, 60, 120, 180, 5460], [0], [[4, 4]]])                                       # no old colour behind a live candle either
+
     def test_the_threshold_matches_the_atlas_and_the_tooltip(self):
         self.assertIn("const HM_GAP_S = 5400;", JS)
         self.assertIn("if(times[k] - C[ci].t > HM_GAP_S) continue;", JS)    # no colour in the heat image

@@ -9,6 +9,15 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 28 Dec 2026
 
+#### Fixed
+- Live candles print like a real chart's: whole ticks, each minute once, and the wicks some were missing. The minute where the free candles end was drawn twice, the
+  second time as a dash, and the minutes filled in after a start had bodies only: against the futures' own their highs and lows were 2.8 NQ and 0.5 ES
+  points off at the median in the session, now 0.7 and 0.2 (977 minutes, 21 to 24 Dec). (#443)
+- A single quote far wider than usual no longer draws a long wick that no trade made. (#443)
+- Heatmap: the gamma behind the candles goes on under the live ones, each snapshot from its own minute. It ended at the last free candle, 10 minutes ago. (#443)
+- Heatmap, 5 and 15 minutes: bars that Yahoo leaves out though it has their minutes are made from these (27 Dec, 11:45 PM ET to midnight). (#443)
+- After a switch between NQ and ES one minute could be missing for a second. (#443)
+
 #### Added
 - Live candles, the live price and the running tape move nearly every second at night too, no longer only when QQQ or SPY trades (every 4 to 7 seconds
   then): while a page shows them, the bid and ask of the two are read once a second. The estimate was no further from the real minutes for it: 0.45 NQ

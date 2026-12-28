@@ -94,11 +94,18 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
 // the price between two calculations, seconds old (gexpro/live_price.py, this PC only, whenever the futures and QQQ or SPY trade):
-// QQQ (NQ) or SPY (ES) now on the futures' scale. An estimate, so it is shown without the last decimals. Asked every second;
+// QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print (28 Dec 2026). Asked every second;
 // no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
-// the last free candle on screen: only the estimated ones after it are asked for (none on screen: the last 20 minutes)
-const liveSince = () => { const h = page === "heatmap" ? hm && hm._key === market + hmTf && hm : ckHm && ckHm._key === market && ckHm, K = h ? h.candles : []; return "?since=" + (K.length ? K[K.length - 1][0] : Math.floor(Date.now() / 1000) - 1200); };
+const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
+// how far the free prices reach (epoch s): the last bar's end or, while it is open, the end of the minute their last trade was in (h.last); 0 without a bar
+function hmReach(h){
+  const c = h.candles[h.candles.length - 1], step = (parseInt(h.tf, 10) || 1) * 60, at = h.last ? h.last[0] : 0;
+  return !c ? 0 : at >= c[0] && at < c[0] + step ? (Math.floor(at / 60) + 1) * 60 : c[0] + step;
+}
+// only the estimated candles after the last free price on screen are asked for (none on screen: the last 20 minutes), and those of the five
+// minutes before: the other market's free prices can end earlier, and after a switch to it one minute was missing (28 Dec 2026)
+const liveSince = () => { const h = page === "heatmap" ? hm && hm._key === market + hmTf && hm : ckHm && ckHm._key === market && ckHm; return "?since=" + ((h && hmReach(h) || Math.floor(Date.now() / 1000) - 899) - 301); };
 async function loadLivePx(){
   const now = Date.now();
   if(STATIC || !data || now < livePxNext || now - livePxBusy < 10000) return;      // one question at a time
@@ -118,22 +125,22 @@ function calcNew(){
   return found;
 }
 const CK_LIVE_MS = 20000;                                    // no answer for this long: the newest of the others is shown again
-const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: x.price, t: x.t * 1000, pass: true, live: true, src: "live estimate"} : null; };
-// the minutes the free candles do not reach yet, estimated the same way (the ETF's trades on the futures' scale); [] without
-const ckEst = h => { const x = livePx[market], K = h && h._key === market ? h.candles : [];
-  return ckReplay != null || !K.length || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] > K[K.length - 1][0]); };
-// the same in bars of `step` seconds, for the Heatmap page: the last free bar is still open, so it goes on in the first of them
-function estBars(h, step){
-  const x = livePx[market], K = h.candles, last = K.length ? K[K.length - 1][0] : 0, more = !last || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] > last), out = [];
+const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: hmTickPx(x.price), t: x.t * 1000, pass: true, live: true, src: "live estimate"} : null; };
+// the minutes the free candles do not reach yet, estimated the same way (the ETF's prices on the futures' scale), in the bars of the chart's own
+// timeframe: a free bar that is still open goes on in the first of them. [] without
+function estBars(h){
+  const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, end = hmReach(h), out = [];
+  const more = !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end);
   if(!more.length) return [];
-  const from = Math.floor(last / step) * step;
-  for(const c of [...K.slice(-3).filter(c => c[0] >= from), ...more]){
-    const t = Math.floor(c[0] / step) * step, b = out[out.length - 1];
-    if(b && b[0] === t){ b[2] = Math.max(b[2], c[2]); b[3] = Math.min(b[3], c[3]); b[4] = c[4]; } else out.push([t, c[1], c[2], c[3], c[4]]);
+  const from = Math.floor(end / step) * step;
+  for(const c of [...h.candles.slice(-1).filter(c => c[0] >= from), ...more]){
+    const t = Math.floor(c[0] / step) * step, b = out[out.length - 1], [o, hi, lo, cl] = c.slice(1, 5).map(hmTickPx);
+    if(b && b[0] === t){ b[2] = Math.max(b[2], hi); b[3] = Math.min(b[3], lo); b[4] = cl; } else out.push([t, o, hi, lo, cl]);
   }
   return out;
 }
-const ckPxTxt = (m, q) => num(q.price, q.live ? (m === "ES" ? 1 : 0) : 2);
+const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
+const ckPxTxt = (m, q) => num(q.price, q.live && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
@@ -159,8 +166,8 @@ function ckQuote(m){
   return q ? {price: q.price, t: Date.parse(q.time), src: "Yahoo quote, delayed"} : null;
 }
 // the newest 1-minute close on hand for the market, or null
-const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null;
-  return c && {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}; };
+const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null, L = c && H.last;
+  return c && (L && L[0] >= c[0] + 60 ? {price: L[1], t: L[0] * 1000, src: "Yahoo's last trade, delayed"} : {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}); };
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
 // 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
 const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
@@ -242,7 +249,7 @@ function ckRpWant(t){
 }
 // replay: the 1-minute data as it stood at t (unix s): only candles that had closed and snapshots saved by then
 function ckAt(hm, t, tfS = 60){
-  return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), columns: hm.columns.filter(c => c.t <= t),
+  return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), last: null, columns: hm.columns.filter(c => c.t <= t),
     _key: hm._key, _cols: null, _times: null, _starts: null, _days: null, _atlas: null, _atlasKey: null, _replay: t, missing: (hm.missing || []).filter(x => x[1] <= t)};
 }
 // the levels a past moment can show: only zero gamma and the walls are saved with each snapshot (in futures)
@@ -605,7 +612,7 @@ function ckTick(){
   const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
   both("ticker"); tapeTick();                                 // on every page
-  if(page === "heatmap"){ const was = hm && hm._est; HMC.grow(); if(hm && hm._est !== was) hmSay(); return; }
+  if(page === "heatmap"){ const was = hm && hm._end; HMC.grow(); if(hm && hm._end !== was) renderHeatmap(); return; }      // a new candle: the ground behind it too
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
@@ -728,7 +735,7 @@ function ckRender(){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
     // dragging the ribbon redraws nothing heavy (owner, 11 Dec 2026: the chart lagged and jumped while dragging)
-    if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }
+    if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm, ckEst(ckHm)); CKC.draw(); CKC.update(); }
     const se = CKC.series;
     ckCurtainAt(ckReplay);
     // the live price is not shown on a past time, nor does a later bar set the price axis (the provider reads the replay

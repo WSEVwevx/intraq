@@ -21,7 +21,7 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from . import kept, marketcal
 
@@ -100,6 +100,36 @@ def clean_candles(bars: list) -> list:
     return bars
 
 
+def split_last(candles: list, bar_s: int) -> tuple[list, Optional[list]]:
+    """(the candles, [time, price] of the last trade or None). Yahoo ends an answer with its last trade as a flat candle of its own, at the
+    trade's second and without volume, beside the bar of its minute: the chart drew that minute twice, the second time as a dash (28
+    Dec 2026). It is no candle. Its time says how far the free prices reach."""
+    if len(candles) < 2:
+        return candles, None
+    t, o, h, low, c, vol = (*candles[-1], 0)[:6]
+    dash = o == h == low == c and not vol                 # a trade in a bar's very first second: only this tells it from a bar
+    return (candles[:-1], [t, c]) if t % bar_s or dash else (candles, None)
+
+
+def _traded(t0: int, t1: int) -> list:
+    """The quarter-hours from t0 to t1 in which the futures trade: every change of their hours falls on one."""
+    return [t for t in range(t0 - t0 % 900, t1, 900) if marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")]
+
+
+def fill_from_minutes(candles: list, bar_s: int, minutes: Callable[[], list]) -> list:
+    """The candles, with those Yahoo left out of its 5- and 15-minute answers though its 1-minute answer has the trades (27 Dec 2026, 11:45 PM
+    ET to midnight, NQ and ES) made from the minutes. A bar it gave stays as it is; the minutes are asked for only where one is missing."""
+    if not any(_traded(a[0] + bar_s, b[0]) for a, b in zip(candles, candles[1:]) if b[0] - a[0] > bar_s):
+        return candles
+    have, made = {c[0] for c in candles}, {}
+    for t, o, h, low, c, vol in split_last(minutes(), 60)[0]:
+        at = t - t % bar_s
+        if at not in have and candles[0][0] < at < candles[-1][0]:
+            b = made.setdefault(at, [at, o, h, low, c, 0])
+            b[2:] = [max(b[2], h), min(b[3], low), c, b[5] + vol]
+    return sorted(candles + list(made.values()))
+
+
 def holes(candles: list, bar_s: int) -> list:
     """[[from, to], ...] in unix seconds: where the futures were open for more than an hour (gexsys/marketcal.py) and the source has
     no candle. Yahoo has none before 9:30 AM ET on an early close (24 Dec 2026) and none at all on a cash holiday, its evening
@@ -109,8 +139,7 @@ def holes(candles: list, bar_s: int) -> list:
         t0, t1 = a[0] + bar_s, b[0]
         if t1 - t0 <= HOLE_S:
             continue
-        # every change of the futures' hours falls on a quarter-hour
-        traded = [t for t in range(t0 - t0 % 900, t1, 900) if marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")]
+        traded = _traded(t0, t1)
         if len(traded) * 900 > HOLE_S:
             out.append([max(t0, traded[0]), t1])
     return out
@@ -342,13 +371,16 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
 
 
 def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
-          hosted_error: Optional[str] = None) -> dict:
+          hosted_error: Optional[str] = None, minutes: Optional[Callable[[], list]] = None) -> dict:
     """The page's payload for one worker (one market) and one candle timeframe.
 
     hosted=None: the hosted build itself (its own state folder only, as before). With a list (the local app): every
-    source folder on this PC, plus the hosted columns for the times this PC was off."""
-    market = worker.cfg.market
-    candles = candles if candles is not None else fetch_candles(market, tf)
+    source folder on this PC, plus the hosted columns for the times this PC was off. minutes(): the 1-minute candles, for bars the source left
+    out (fill_from_minutes)."""
+    market, bar_s = worker.cfg.market, 60 * int(tf.rstrip("m"))
+    candles, last = split_last(candles if candles is not None else fetch_candles(market, tf), bar_s)
+    if minutes:
+        candles = fill_from_minutes(candles, bar_s, minutes)
     r = worker.result or {}
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
@@ -372,8 +404,8 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         cut = min(cols[0]["t"] - 3600, candles[-1][0] - 2 * 86400)
         candles = [c for c in candles if c[0] >= cut]
     out = {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
-           "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "columns": cols,
-           "missing": holes(candles, 60 * int(tf.rstrip("m"))),
+           "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "last": last, "columns": cols,
+           "missing": holes(candles, bar_s),
            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
     if local:
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
@@ -449,7 +481,7 @@ class HeatmapCache:
                 return got[1]
         hc, herr = self.hosted(worker.cfg.market, tf)
         try:
-            out = build(worker, tf, hosted=hc, hosted_error=herr)
+            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else lambda: self.get(worker, "1m")["candles"])
             self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)

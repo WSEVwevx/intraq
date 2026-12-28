@@ -530,7 +530,7 @@ class GexComponent:
             for tf in RANGE:
                 try:
                     candles = heatmap.fetch_candles(w.cfg.market, tf)
-                    hm = build_heatmap(w, tf, candles=candles)
+                    hm = build_heatmap(w, tf, candles=candles, minutes=lambda: bars)
                     self.heat.note(w.cfg.market)
                     if tf == "1m":
                         bars = candles                        # the replay's price: the same bars, untrimmed

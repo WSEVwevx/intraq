@@ -253,11 +253,14 @@ class Stream(Base):
                 asked.append((path, self._under, params))
                 if params["symbol"] == "QQQ":
                     raise OSError("down")
-                return {"series": {"data": [{"timestamp": a + 60 * k, "open": 730.0 + k, "high": 999.0, "low": 1.0, "close": 730.5 + k} for k in range(6)]}}
+                return {"series": {"data": [{"timestamp": a + 60 * k, "open": 730.0 + k, "high": 730.7 + k, "low": 729.8 + k - (k == 1) * 200,
+                                             "close": 730.5 + k} for k in range(6)]}}
         s = self.make()
         s.provider, now = Provider(), at("10:00:02")
         s.past(now)
-        self.assertEqual([(round(t - a, 1), p) for _, p, t in s.recent_mids("SPY")][:3], [(1.0, 730.0), (59.5, 730.5), (61.0, 731.0)])
+        self.assertEqual([(round(t - a, 1), p, round(h, 2), round(lo, 2)) for _, p, t, h, lo in s.recent_mids("SPY")][:4],
+                         [(1.0, 730.0, 730.0, 730.0), (59.5, 730.5, 730.7, 729.8),              # the bar's high and low at its close: the candle's wicks
+                          (61.0, 731.0, 731.0, 731.0), (119.5, 731.5, 731.7, 722.0)])            # 200 away: a trade reported late, cut at ten typical bars
         self.assertEqual(len(s.recent_mids("SPY")), 8)                                   # 9:55 to 9:58: the 9:59 bar may not be over yet
         self.assertEqual(asked[0], ("/markets/timesales", "SPX", {"symbol": "SPY", "interval": "1min", "session_filter": "all", "start": "2026-12-22 08:00"}))
         self.assertEqual(s.recent_mids("QQQ"), [])                                       # one that fails holds nothing up
@@ -275,9 +278,10 @@ class Stream(Base):
         rows = [json.loads(x) for f in sorted((self.base / ts.FOLDER).rglob("*.gz")) for h, b in [tradier_raw.read(f)]
                 if h["path"] == ts.PATH + "/shares" for x in b.decode().splitlines()]
         self.assertEqual([r["event"]["last"] for r in rows], ["730.05", "730.10"])       # the last of each finished second
+        self.assertEqual([(r["high"], r["low"]) for r in rows], [(730.0, 730.0)] * 2)     # and how far the middle went in it
         self.assertEqual(rows[1]["received"], int(at("10:00:02").timestamp() * 1000))    # when it came, for its delay
         # by the time they came, on the clock the calculations carry; the 730.00 gave way to the last of its second
-        self.assertEqual([(round(x - t / 1000, 1), m) for x, m, _ in s.recent_mids("SPY")], [(0.0, 730.0), (2.0, 730.0), (2.0, 730.0)])
+        self.assertEqual([(round(x[0] - t / 1000, 1), x[1]) for x in s.recent_mids("SPY")], [(0.0, 730.0), (2.0, 730.0), (2.0, 730.0)])
         self.assertEqual([round(x[2] * 1000) - t for x in s.recent_mids("SPY")], [900, 1100, 3000])       # and by their own time
         self.assertEqual(s.recent_mids("IWM"), [])
         self.assertEqual(self.lines("SPX"), [opt])
@@ -286,6 +290,14 @@ class Stream(Base):
         self.assertIn("for the live futures price: SPY 2", s.row(self.clock_now())["detail"])
         s.handle(spy(t + 4000, "731.00"), DAY, at("10:00:30"))                               # 26 s on the way: no price of now
         self.assertEqual(len(s.recent_mids("SPY")), 3)
+
+    def test_a_second_keeps_how_far_the_price_went_in_it(self):
+        s, t = self.make([]), int(at("10:00:00").timestamp() * 1000)
+        for ms, bid in ((0, 730.0), (200, 730.4), (500, 729.7), (900, 730.1), (1100, 730.2), (1050, 999.0)):       # the last one is late: not taken
+            s.handle(trade("SPY", bid=str(bid), ask=str(round(bid + .02, 2)), last=str(bid), date=str(t + ms)), DAY, at("10:00:02"))
+        self.assertEqual([tuple(round(v, 2) for v in (x[1], *x[3:])) for x in s.recent_mids("SPY")], [(730.11, 730.41, 729.71), (730.21, 730.21, 730.21)])
+        row = json.loads(s.shares["SPX"][0])
+        self.assertEqual((row["high"], row["low"], row["event"]["bid"]), (730.41, 729.71, "730.1"))
 
     def test_the_etfs_seconds_wait_too_when_the_disk_refuses(self):
         s = self.make([])
@@ -376,7 +388,7 @@ class Look(Base):
         self.assertTrue(s.look(s._now()))
         self.assertEqual(s.asker.asked, [("/markets/quotes", "SPY,QQQ")])
         self.assertEqual(mids(), [674.95, 675.05])
-        self.assertEqual(s.recent_mids("QQQ")[1][::2], (t, t - 1))                         # seen now, as of its own time
+        self.assertEqual(s.recent_mids("QQQ")[1][:3:2], (t, t - 1))                        # seen now, as of its own time
         self.clock.t += 1
         self.trade(s, "QQQ", "675.2", "675.3", .5)                                         # a trade, and a quote of the same second
         s.asker.rows["QQQ"] = (675.1, 675.2, .3)
@@ -387,6 +399,20 @@ class Look(Base):
         self.trade(s, "QQQ", "1", "1.0001", 1.5, took=1.5)
         self.assertEqual(mids(), [674.95, 675.05, 675.15, 675.15])                       # a trade from before a look comes after it: no step back
         self.assertIn("their bid and ask too, once a second while a page shows that price: 3 times", s.row(s._now())["detail"])
+
+    def test_a_market_far_wider_than_usual_draws_no_wick(self):
+        s = self.night()
+        def see(bid, ask):
+            self.clock.t += 1
+            s.asker.rows["QQQ"] = (bid, ask, 0)
+            s.look(s._now())
+            return [round(x, 3) for x in (lambda r: (r[1], *r[3:]))(s.recent_mids("QQQ")[-1])]
+        for _ in range(12):
+            see(674.93, 675.0)
+        self.assertEqual(see(674.93, 675.24), [675.085, 674.965, 674.965])                # 31 cents: the price goes there, no wick does
+        self.assertEqual(see(675.03, 675.13), [675.08, 675.08, 675.08])                   # 10 cents: a market as at any hour
+        got = [see(674.9, 675.3) for _ in range(20)]
+        self.assertEqual((got[0][1], got[-1][1]), (675.08, 675.1))                        # wide for good: the usual width now
 
     def test_after_a_start_or_a_sleep_the_minutes_before_it_come_first(self):
         # past() fills from the newest price on: a look before it would hide the hole, and the live price its scale for 13 minutes
