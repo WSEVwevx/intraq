@@ -75,7 +75,7 @@ settings keep their names (the repositories are `intraq` and `intraq-data`, were
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
 | `gexsys/replay.py` | historical replay of the calculations |
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
-| `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
+| `gexsys/session.py` | session context: what changed today, levels at the open, the 9:30 plans of the sessions before (`prior_plans`, the paste's `HO`), reactions |
 | `gexsys/why.py` | why a level moved: each change split into open interest, price, ETF conversion, contracts in or out, IV and time against the pass before (saved as `summary["why"]`, shown under "What changed today" and on the Cockpit's change tooltips) |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
@@ -186,7 +186,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/shell.js` | the list of pages (`PAGES`) and how one opens (`setPage`), the ticker, the market tape, the copy button, the look and theme (`setUi`, `setTheme`), the command line (`COMMANDS`), the keyboard |
 | `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
 | `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`) |
-| `dashboard/dev/index.html`, `dashboard/dev/dev.css`, `dashboard/dev/dev.js`, `dashboard/dev/find.js`, `dashboard/dev/plans.js`, `dashboard/dev/pages.js`, `dashboard/dev/was.js`, `dashboard/dev/fence.js`, `dashboard/dev/ask.js`, `dashboard/dev/maker.js`, `dashboard/dev/answers.js` | the developer dashboard at `/dev` (command `DEV`): a page of its own beside the app, one function per tab; the search box in find.js, Decide, ideas, new looks and the check that each still draws in plans.js, all pages at once and their faults in pages.js, a page before and after a change in was.js (fence.js runs first in each earlier version, so that it changes and sends nothing), pointing at a card and every "Copy for Claude" in ask.js, "Make your own" look in maker.js, every address with its answer as a tree and what changed in it in answers.js |
+| `dashboard/dev/index.html`, `dashboard/dev/dev.css`, `dashboard/dev/dev.js`, `dashboard/dev/find.js`, `dashboard/dev/plans.js`, `dashboard/dev/pages.js`, `dashboard/dev/was.js`, `dashboard/dev/fence.js`, `dashboard/dev/ask.js`, `dashboard/dev/maker.js`, `dashboard/dev/answers.js` | the developer dashboard at `/dev` (command `DEV`): a page of its own beside the app, one function per tab; the search box in find.js, Decide, ideas, new looks and the check that each still draws in plans.js, all pages at once and their faults in pages.js, a page before and after a change in was.js (fence.js runs first in each earlier version, so that it changes and sends nothing), and what INTRAQ draws elsewhere, the TradingView indicator (its two pictures are named in `notes/looks/pairs.json`), pointing at a card and every "Copy for Claude" in ask.js, "Make your own" look in maker.js, every address with its answer as a tree and what changed in it in answers.js |
 | `dashboard/js/main.js` | the main load of `/api/all` (`load`), what it draws (`render`), the first page and every timer |
 
 | Page | View id | File | Data |

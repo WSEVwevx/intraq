@@ -62,7 +62,7 @@ const TABS = {
   ideas: {name: "Ideas", key: "i", reads: ["notes"], draw: () => drawIdeas(), pick: id => { idea = id; }},
   looks: {name: "New looks", key: "l", reads: ["notes"], draw: () => drawLooks(), pick: id => { look = id; side = "new"; }},
   pages: {name: "All pages", key: "p", reads: ["notes"], draw: () => drawPages()},
-  was: {name: "Before and after", key: "b", reads: ["versions"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
+  was: {name: "Before and after", key: "b", reads: ["versions", "notes"], draw: () => drawWas(), pick: c => { WAS.commit = c; }},
   point: {name: "Point at it", key: "o", reads: ["files", "notes"], needs: ["notes"], draw: () => drawPoint(), pick: p => turnApp(p)},
   speed: {name: "Speed", key: "s", reads: ["run"], every: 5, draw: () => drawSpeed()},
   answers: {name: "Answers", key: "a", reads: ["run", "files"], draw: () => S.files.map ? drawAnswers() : drawCode(), pick: p => { ANS.want = p; }},

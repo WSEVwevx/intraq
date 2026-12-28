@@ -629,6 +629,7 @@ class DevComponent:
         both = lambda at: [dict(x, built=built[x["id"]]) if x["id"] in built else x for x in
                            self._read(f"{at}/{at}.json", []) + [dict(x, mine=True, file=f"{x['id']}.css") for x in self._read(f"{at}/mine.json", [])]]
         return {"ideas": both("ideas"), "looks": both("looks"), "todo": self._read("todo.json", []), "marks": self._read("ideas/marks.json", {}),
+                "pairs": self._read("looks/pairs.json", []),
                 "folder": str(self.notes)}
 
     def since(self, q: dict) -> dict:

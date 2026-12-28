@@ -119,7 +119,8 @@ In the search bar, `CW`, `ZG` or `C1` shows today's price of that level. `COPYNQ
 3. In the indicator's settings, click into **Levels payload**, press `Ctrl A`, `Ctrl V`, then OK.
 
 One paste serves NQ and ES charts. Between pastes the indicator keeps converting the levels to your live futures price;
-after 90 minutes it marks them `[STALE]`. TradingView cannot fetch the levels by itself, so the paste is needed.
+after 90 minutes, when a newer paste exists, it says that they are old. TradingView cannot fetch the levels by itself,
+so the paste is needed.
 
 A new paste comes at :00 and :30, and at 9:45 AM, from Sunday 6:00 PM to Friday 5:00 PM; none in the daily break from
 5:00 to 6:00 PM or while the futures are shut. Windows shows a notification with each one. To change the times or turn

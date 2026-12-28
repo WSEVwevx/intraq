@@ -413,7 +413,7 @@ class TestPreOpen(unittest.TestCase):
             w.store.save(w.key, dict(no_em, asof=(o - timedelta(seconds=30)).astimezone(timezone.utc).isoformat(), ref_price=9.0))
             with mock.patch("gexpro.context.json.loads", side_effect=json.loads) as read:
                 got = pre_open(GexComponent.from_workers({w.key: w}), date(2026, 10, 22))["NQ"]
-            self.assertLessEqual(read.call_count, 4)                   # newest first, by the file's name: the unusable one, the last; and the first after the open, for its ratio
+            self.assertLessEqual(read.call_count, 5)                   # newest first, by the file's name: the unusable one, the last; the first after the open, for its ratio; and the plan of the session before, for the paste's HO
             self.assertEqual(got["ref"], 3.0)                          # the last one before 09:30, never after
             self.assertEqual(got["underlying"], s["underlying"])
             self.assertIsNotNone(got["em"])

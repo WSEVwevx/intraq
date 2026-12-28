@@ -144,6 +144,10 @@ def write_notes(root: Path) -> None:
         {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "shot": "plain.png", "for": "A page of its own. With more to say.", "better": ["Less"], "takes": "Little."},
         {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."}]),
         encoding="utf-8")
+    (root / "looks" / "pairs.json").write_text(json.dumps([
+        {"id": "chart", "title": "The chart elsewhere", "day": "27 Dec", "what": "Its lines", "file": "plain.html", "size": [800, 400], "how": "Drawn by a test.", "code": "`one.pine`",
+         "at": [{"name": "10:00 AM", "NQ": "Look at NQ.", "ES": "Look at ES."}, {"name": "12:30 PM", "NQ": "NQ at noon.", "ES": "ES at noon."}], "told": [["Better now", ["Fewer words", "One <b>"]]]}]),
+        encoding="utf-8")
     (root / "todo.json").write_text(json.dumps([
         {"id": "todo-sounds", "what": "Hear each sound", "how": "In `Settings`.", "takes": "1 min"},
         {"id": "todo-old", "what": "Delete the old branches?", "how": "Nothing is lost.", "ask": True},

@@ -292,13 +292,14 @@ def plan_input(market: str, s: dict, bias: dict | None) -> dict:
 def open_paste(w, s: dict, d: date, open_: datetime) -> str | None:
     """The TradingView paste as it stood at d's 09:30 open, for backtesting: built from the same snapshot as the
     plan, marked bt=yyyymmdd (the indicator then labels it a backtest instead of stale and stays silent), with the
-    closing levels of the sessions before it (H). No futures factor: the chart maps it live, like any paste."""
+    closing levels (H) and the 9:30 plans (HO) of the sessions before it. No futures factor: the chart maps it live, like any paste."""
     try:
         p = export.pine_payload(s, w.cfg.market, w.cfg.source, w.cfg.method, provider=s.get("provider", ""))
     except (KeyError, TypeError, ValueError):
         return None
-    prior = session.prior_levels(w.store.root / w.key, open_)
-    return export.add_tokens(p, {"bt": f"{d:%Y%m%d}", "H": session.history_token(prior)})
+    folder = w.store.root / w.key
+    return export.add_tokens(p, {"bt": f"{d:%Y%m%d}", "H": session.history_token(session.prior_levels(folder, open_)),
+                                 "HO": session.plans_token(session.prior_plans(folder, open_))})
 
 
 def plan_ratio(w, s: dict, open_: datetime) -> float | None:

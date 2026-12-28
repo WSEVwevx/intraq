@@ -860,6 +860,32 @@ class DeveloperDashboard(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(b.errors, [])
 
+    def test_what_is_drawn_elsewhere_has_its_two_pictures_and_what_was_found(self):
+        b = BROWSER
+        b.open(MAIN.url + "/dev?pair#now")
+        b.js(self.SAME + ", tone = 'light', location.hash = 'was=chart'")
+        two = "WAS.two.length === 2 && WAS.two.every(f => f.isConnected && /side=/.test((f.contentDocument.body || {}).textContent))"
+        seen = lambda: json.loads(b.js("JSON.stringify(WAS.two.map(f => f.contentDocument.getElementById('p').textContent))"))
+        b.wait(two, 20, "the two pictures")
+        self.assertEqual(seen(), [f"?m=NQ&theme=light&side={s}&at=0" for s in ("before", "after")])
+        said = b.js(self.TAB + ".innerText")
+        for words in ("On TradingView's chart", "The chart elsewhere", "Drawn by a test.", "Look at NQ.", "Better now", "One <b>", "The same twice"):
+            self.assertIn(words, said)
+        b.js("document.querySelector('[data-moment=\"1\"]').click(), document.querySelector('[data-mkt=ES]').click()")
+        b.wait(two, 20, "the other market's two at the other moment")
+        self.assertEqual(seen(), [f"?m=ES&theme=light&side={s}&at=1" for s in ("before", "after")])
+        self.assertIn("ES at noon.", b.js(self.TAB + ".innerText"))
+        self.assertIn("`one.pine`", b.js("ASKS.was()"))
+        turns = "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', bubbles: true})), [WAS.show, WAS.two[1].style.clipPath].join()"
+        self.assertEqual([b.js(turns), b.js(turns)], ["before,inset(0px 0px 0px 100%)", "after,inset(0px 0px 0px 0%)"])
+        b.js("mkt = 'NQ', document.querySelector('[data-was=now]').click()")                 # from it to a change of the pages, and back
+        b.wait("WAS.two.every(f => f.isConnected && f.src.endsWith('/dev/was/now/'))", 20, "both versions of the pages")
+        b.js("document.querySelector('[data-was=chart]').click()")
+        b.wait(two, 20, "the two pictures again")
+        b.wait("!document.querySelector('.walker')", 30, "no version still being gone through")
+        b.js("WAS.moment = 0, WAS.show = 'both', location.hash = 'now'")
+        self.assertEqual(b.errors, [])
+
     def test_all_looks_stand_as_pictures_until_one_is_opened(self):
         b = BROWSER
         b.open(MAIN.url + "/dev#looks")
