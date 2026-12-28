@@ -51,7 +51,7 @@ function* leaves(v, at = ""){                       // every value of an answer 
   if(v && typeof v === "object") for(const k in v) yield* leaves(v[k], Array.isArray(v) ? `${at}[${v[k] && v[k].market || k}]` : at ? `${at}.${k}` : k);
   else yield [at, v];
 }
-const BOTH = ["/api/heatmap", "/api/bias-history", "/api/levels-day", "/api/ledger"];     // these answer for one market at a time
+const BOTH = ["/api/heatmap", "/api/bias-history", "/api/levels-day", "/api/ghosts", "/api/ledger"];     // these answer for one market at a time
 async function allAnswers(){                        // what the app's pages read, for one search and the next minute's
   if(answers && Date.now() - answers.at < 6e4) return answers;
   const paths = [...new Set([...viewsOf().flatMap(v => [...v.row.what.matchAll(/`(\/api\/[\w-]+)/g)].map(m => m[1])), "/api/quotes", "/api/hedging"])];

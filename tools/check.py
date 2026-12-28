@@ -24,6 +24,8 @@
              (tools/verify_bias.py)
   gauges     the Cockpit gauges recounted from the live answer, against the page's own code run in node
              (tools/verify_gauges.py)
+  ghosts     the Cockpit's "Today against the sessions before" counted again from the saved plans and minutes, against the
+             server's answer and the page's own code run in node (tools/verify_ghosts.py; SKIP without saved sessions)
   bands      the newest level-band row per market redrawn with independent code (tools/verify_bands.py); with no
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   registered the registered studies' rules against the verifier's own code, on made-up sessions
@@ -32,7 +34,7 @@
              snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
   site       the hosted website's data files: present, filled in, and recent
 
---quick skips the live checks (math, basis, smile, audit, track, heatmap, bias, gauges, bands, site). Exits 1 if anything failed.
+--quick skips the live checks (math, basis, smile, audit, track, heatmap, bias, gauges, ghosts, bands, site). Exits 1 if anything failed.
 --only=a,b runs only the named steps (the app's math check runs each recount step this way: gexpro/mathcheck.py).
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
@@ -278,6 +280,7 @@ def main() -> int:
                   ("ledger", ledger),
                   ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
+                  ("ghosts", lambda: skippable(["tools/verify_ghosts.py"], "ALL MATCH")),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
                   ("liveprice", lambda: skippable(["tools/verify_live_price.py"], "ALL MATCH")),

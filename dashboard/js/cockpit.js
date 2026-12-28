@@ -555,6 +555,7 @@ function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
   ckRender(); if(ckOn()) drRender(ckState());
+  ghoDraw();                                                  // today against the sessions before (ghosts.js)
   // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
   // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
   const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";

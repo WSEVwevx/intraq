@@ -191,6 +191,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2><span class="sub">newest first</span></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
       </div>
       <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session timeline</h2><span class="sub" title="Click a mark to see it on the chart">drag to replay the day</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
+      <section class="card ck-gho" data-help="ghosts" data-card="cockpit.ghosts" data-card-site="local"><div class="head"><h2>Today against the sessions before</h2><span class="sub" id="ckGhoSub"></span></div><div id="ckGho"><div class="skeleton">Loading</div></div></section>
       <div class="ck-low">
         <section class="card ck-plan" data-help="cockpit" id="ckPlan" data-card="cockpit.plan" data-card-title="Session plan"><div class="skeleton">Loading</div></section>
         <section class="card ck-gau" data-help="cockpit" data-card="cockpit.gauges"><div class="head"><h2>Gauges</h2><span class="sub" id="ckGauSub"></span></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
@@ -680,6 +681,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <script src="js/heatmap.js"></script>
 <script src="js/cockpit.js"></script>
 <script src="js/director.js"></script>
+<script src="js/ghosts.js"></script>
 <script src="js/screener.js"></script>
 <script src="js/news.js"></script>
 <script src="js/briefings.js"></script>

@@ -146,6 +146,28 @@ class Held(unittest.TestCase):
         em = self.em(datetime(2026, 12, 24, 9, 0, tzinfo=NY), 290.0)
         self.assertEqual((em["daily_points"], em["daily_def"]), (290.0, "now"))
 
+    def test_the_estimate_holds_one_session_whatever_the_calendar(self):
+        """27 Dec 2026: the hosted copy held 508 NQ points for Monday, the vol curve over the four days since Thursday's 1 PM close.
+        One session at that close's VIX1D is 268 (study weekend_move v1), and Monday's plan would have frozen the 508."""
+        one, iv = 28003.512 * 0.1520692 / math.sqrt(252), 0.1520692
+        self.assertAlmostEqual(one, 268.26, places=1)
+        vix = lambda at, pts, method, **k: ((at, pts, method, "occ+vix"), dict({"daily_iv": iv}, **k))
+        thu, sun, mon = datetime(2026, 12, 24, 12, 58, tzinfo=NY), datetime(2026, 12, 27, 18, 41, tzinfo=NY), lambda h, m: datetime(2026, 12, 28, h, m, tzinfo=NY)
+        for a, k in (vix(thu, 508.0, FWD, daily_iv=0.1707), vix(sun, one, session_move.ONE_SESSION), vix(mon(9, 29), one + 1, session_move.ONE_SESSION, daily_iv_expiry="2026-12-28"), vix(mon(9, 31), 231.0, FWD)):
+            self.save(*a, **k)
+        a, k = vix(sun, one, session_move.ONE_SESSION, weekly_points=600.0)
+        em = self.em(*a[:2], method=a[2], chain=a[3], **k)
+        self.assertEqual((em["daily_points"], em["daily_iv"], em["daily_def"], em["daily_iv_expiry"]), (one, iv, "close_v1", "2026-12-28"))
+        self.assertAlmostEqual(em["weekly_points"], 600.0)
+        self.assertIn("VIX1D", em["daily_method"])
+        for at in (mon(9, 30), mon(15, 59)):                    # in the session: the newest before the open, the one its plan took
+            em = self.em(at, 231.0, chain="occ+vix", weekly_points=600.0)
+            self.assertEqual((em["daily_points"], em["daily_now"], em["daily_def"], em["daily_iv_expiry"]), (one + 1, 231.0, "close_v1", "2026-12-28"), at)
+            self.assertAlmostEqual(em["weekly_points"], math.sqrt(600.0 ** 2 - 231.0 ** 2 + (one + 1) ** 2))
+        a, k = vix(mon(16, 5), 240.0, session_move.ONE_SESSION)
+        self.assertEqual(self.em(*a[:2], method=a[2], chain=a[3], **k)["daily_points"], 240.0)      # after the close: Tuesday's
+        self.assertEqual(self.em(mon(18, 0), 240.0, method=NIGHT, chain="occ+vix")["daily_def"], "now")      # no VIX1D: nothing to hold
+
 
 class Plan(unittest.TestCase):
     def test_a_sealed_cloud_capture_gets_this_pc_s_held_move(self):
