@@ -24,7 +24,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   options had priced the range has used, and how many of the last 20 sessions had gone further by the same minute. Today's line runs over theirs, each
   in its own priced move; a second drawing shows the range so far over the middle half of theirs, and a list has every session's. Point at one, or
   use the arrow keys, and it comes forward with its regime, its close, its high and its low. It follows the replay. On this PC only;
-  `GHOSTS` in the search bar goes to it. (#PR)
+  `GHOSTS` in the search bar goes to it. (#435)
 - Data health: a second view, Patch bay (`WIRES` in the search bar). Every provider, every page and the wires between; pull a provider's plug to see which
   pages would miss something, or click a page to see all it needs. (#431)
 - A start while Yahoo does not answer: the levels' futures prices use the last measured futures / index ratio of the same contract, with the interest
