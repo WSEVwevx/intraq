@@ -7,7 +7,8 @@ V1  Tradier OI = OCC OI, same contracts, same as-of: >= 99% of contracts equal a
     Both report the previous close's OI; they are compared only when both were fetched on the same trading day after
     OI_FROM (OCC and Tradier update OI overnight) and OCC's before OCC_OI_UNTIL, else "not comparable". OCC posts the
     day's new OI late the same evening, Tradier only by morning: on 17, 18 and 21 Dec 2026 the first pass after a late
-    restart compared the two and failed (50-90% equal) on correct data.
+    restart compared the two and failed (50-90% equal) on correct data. From OI_FROM to OI_ARRIVES Tradier's are still
+    the older ones, so that is "not comparable" too: on 28 Dec 2026 a start at 6:18 AM ET failed for this reason.
 V2  Chain complete: of the expiries the previous session listed that have not expired since, none is missing and none
     holds more than 10% fewer contracts; today's daily expiry present on a trading day (NDXP and SPXW list every
     trading day, checked 6 Dec 2026). Until 21 Dec 2026 it compared the two totals (+-10%), expired contracts and new
@@ -74,6 +75,8 @@ def v1_open_interest(tradier_oi: dict, occ_oi: dict, tradier_at: datetime, occ_a
     if td is None or od is None or td != od:
         return _r("V1", NC, f"different as-of: Tradier fetched {tradier_at.astimezone(marketcal.NY):%Y-%m-%d} {marketcal.clock(tradier_at)} ET, "
                               f"OCC {occ_at.astimezone(marketcal.NY):%Y-%m-%d} {marketcal.clock(occ_at)} ET")
+    if tradier_at.astimezone(marketcal.NY).time() < OI_ARRIVES:
+        return _r("V1", NC, "OCC's file has the new open interest already, Tradier's chain gets it at about 6:30 AM ET")
     both = [k for k in tradier_oi if k in occ_oi]
     if not both:
         return _r("V1", NC, "no contract in both lists")

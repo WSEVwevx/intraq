@@ -28,6 +28,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
   in the December contract's prices, and the candles are March's. They stand in March's prices now. (#451)
 - Director: a level just under the picture's lowest price was a line without a name along the top of the headline. What would run there is left out now. (#452)
+- Data health: from 6:00 to 6:31 AM ET the check of the open interest could fail on correct data, because the clearing house's file has the new counts before Tradier does. It
+  waits for both now. (#454)
 - Heatmap: with a longer line beside the title the last box, VWAP, fell onto a row of its own. In a window 1200 px or wider the controls stay in one row. (#453)
 - Cockpit: a live price could stand over "Yahoo 1-min bar, delayed" until the next minute. The words under a price change with it. (#451)
 - Director: with the price at a level, its dot stood on the first letter of that level's large name in a narrow window. The picture keeps clear what the name needs. (#450)
