@@ -190,6 +190,24 @@ class EveryPage(unittest.TestCase):
                 self.assertEqual(json.loads(b.js(view % (chart, chart)))[:2], [40, 80], page)
                 b.js(f"{again}, true")
 
+    def test_a_view_asked_for_on_a_busy_computer_is_the_one_painted(self):
+        """27 Dec 2026: the timer that makes room beside a reader's zoom ran before the chart's own new view was painted, and the whole chart stood
+        one candle aside. On GitHub's busy servers two copies of the same page differed by it, and a merge was refused."""
+        b = open_page(MAIN)
+        go(b, "heatmap")
+        b.wait("HMC.key === market + hmTf", 20, "the chart")
+        own, now, held = json.loads(b.js("""(async () => {
+          const ts = HMC.chart.timeScale(), raf = window.requestAnimationFrame, held = [], nap = ms => new Promise(r => setTimeout(r, ms));
+          const view = () => { const r = ts.getVisibleLogicalRange(); return [Math.round(r.from), Math.round(r.to)]; }, draw = () => { HMC.reset(); HMC.draw(); };
+          draw(); await nap(700); const own = view();
+          ts.setVisibleLogicalRange({from: own[0], to: own[1] - 8}); await new Promise(r => raf(() => raf(r)));       // painted with too little room: the timer runs
+          try { window.requestAnimationFrame = f => held.push(f); draw(); await nap(400); }                          // nothing is painted while it ends
+          finally { window.requestAnimationFrame = raf; held.forEach(f => raf(f)); }
+          await nap(700);
+          return JSON.stringify([own, view(), held.length]); })()"""))
+        self.assertGreater(held, 0)
+        self.assertEqual(now, own)
+
     def test_the_glossary_has_one_heading_per_letter(self):
         b = open_page(MAIN)
         go(b, "glossary")

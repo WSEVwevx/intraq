@@ -455,7 +455,7 @@ function hmKeep(r, was, now){
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
   let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
-  let hmSpanAt = null, hmAgain = 0, hmRaf = 0;           // the chart's own view {from, n} in bars, and how often it was set again since the last draw
+  let hmSpanAt = null, hmAgain = 0, hmRaf = 0, hmRoom = 0;      // the chart's own view {from, n} in bars, how often it was set again since the last draw, and the timer below
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
     addEventListener("pointerup", () => setTimeout(() => { const t1 = hmChart.timeScale().getVisibleLogicalRange();
       if(t0 && t1 && (Math.abs(t1.from - t0.from) > .5 || Math.abs(t1.to - t0.to) > .5) || !hmCandles.priceScale().options().autoScale) hmUser = true; }, 0), {once: true}); };
@@ -468,6 +468,7 @@ function heatChart(el, tip, msg, cfg){
   const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
   // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
   function frame(){
+    clearTimeout(hmRoom);                         // run before this view is painted, it set the whole chart a candle aside (27 Dec 2026)
     const {from, n} = hmSpanAt, plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
     const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
     hmChart.timeScale().applyOptions({rightOffset: ro2});
@@ -503,8 +504,7 @@ function heatChart(el, tip, msg, cfg){
       // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once
       hmChart.timeScale().subscribeSizeChange(() => { cancelAnimationFrame(hmRaf);
         hmRaf = requestAnimationFrame(() => { if(hmSpanAt && !hmUser && !hmReset && hmAgain++ < 5) frame(); }); });
-      let roTimer = null;
-      hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
+      hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(hmRoom); hmRoom = setTimeout(() => {
         const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
         // only when the last candle is in view with too little room beside it: else a zoom into the morning jumped to now
         const room = hmChart.timeScale().scrollPosition();
