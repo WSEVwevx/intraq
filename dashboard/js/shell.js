@@ -320,24 +320,38 @@ document.addEventListener("keydown", e => {
   if(TILE) TILE.key({key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey});
 });
 
-// ---------- market tape: real quotes (Yahoo, exchange data delayed), scrolling across the top
+// ---------- market tape: real quotes (Yahoo, exchange data delayed), scrolling across the top. NQ and ES run at the page's own
+// price: the live estimate while there is one, set against Yahoo's close before
 let quotes = null;
 async function loadQuotes(){
   try { quotes = await okJson(await fetchFresh(API.quotes)); } catch(e){ return; }
   renderTape();
   renderTicker();
 }
+const tapeNow = q => { const x = q.kind === "future" && q.prev > 0 ? ckLive(q.label) : null; return x ? {...q, price: x.price, change: x.price - q.prev, pct: (x.price / q.prev - 1) * 100, stale: false, live: x} : q; };
+function tapeTxt(q){
+  const still = (q.kind === "future" || q.label === "DXY") && noChange(q) && !q.live;
+  const pc = q.pct == null || still ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0;
+  const when = q.live ? ckAtTxt(q.live) : new Date(q.time).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
+  return {px: q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2), cls: up ? "up" : dn ? "dn" : "",
+    chg: `${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}`,
+    tip: `${q.symbol} · ${q.live ? "live estimate," : "last"} ${when} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}`};
+}
 function renderTape(){
   const qs = (quotes && quotes.quotes) || [];
   if(!qs.length){ $("mqTrack").innerHTML = ""; return; }
-  const one = qs.map(q => {
-    const still = (q.kind === "future" || q.label === "DXY") && noChange(q);
-    const pc = q.pct == null || still ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0, cls = up ? "up" : dn ? "dn" : "";
-    // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
-    const px = q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2);
-    const when = new Date(q.time).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-    return `<span class="mq-i${q.stale ? " stale" : ""}" title="${esc(q.symbol)} · last ${esc(when)} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}"><b>${esc(q.label)}</b><em>${px}</em><i class="${cls}">${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}</i></span>`;
+  const one = qs.map(tapeNow).map(q => {
+    const x = tapeTxt(q);
+    return `<span class="mq-i${q.stale ? " stale" : ""}" data-q="${esc(q.label)}" title="${esc(x.tip)}"><b>${esc(q.label)}</b><em>${x.px}</em><i class="${x.cls}">${x.chg}</i></span>`;
   }).join("");
   $("mqTrack").innerHTML = `<div class="mq-run">${one}</div><div class="mq-run" aria-hidden="true">${one}</div>`;
   $("mqTrack").style.setProperty("--mq-dur", Math.max(40, qs.length * 4.5) + "s");
+}
+// between two of those only NQ's and ES's own words change (every second, with the live price), so the tape runs on
+function tapeTick(){
+  for(const q of ((quotes && quotes.quotes) || []).map(tapeNow).filter(q => q.live)){
+    const x = tapeTxt(q);
+    document.querySelectorAll(`#mqTrack [data-q="${q.label}"]`).forEach(e => { const [, px, chg] = e.children; if(px.textContent !== x.px) px.textContent = x.px; if(chg.textContent !== x.chg){ chg.textContent = x.chg; chg.className = x.cls; } e.title = x.tip; });
+  }
 }

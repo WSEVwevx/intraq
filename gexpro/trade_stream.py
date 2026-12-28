@@ -10,8 +10,9 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             /docs/streaming, read 22 Dec 2026). Its shape (made-up numbers): {"type":"timesale","symbol":"SPXW260102C05000000",
             "exch":"C","bid":"1.0","ask":"1.1","last":"1.1","size":"2","date":"1767366000000","seq":1,"flag":"I",
             "cancel":false,"correction":false,"session":"normal"}; date is epoch ms. One stream per account at a time.
-  when      a trading day's whole option day: 8:15 PM ET the evening before (SPX and SPXW trade overnight) to an hour after
-            the cash close (marketcal). While this PC sleeps nothing is saved: the gap is recorded, never filled.
+  when      from the futures' reopen the evening before a trading day, 6 PM ET (SPX and SPXW trade from 8:15 PM; SPY and QQQ go
+            on after the close, and the live futures price needs them), to an hour after the cash close (marketcal). While this
+            PC sleeps nothing is saved: the gap is recorded, never filled.
   which     PER_MARKET contracts of NDX + QQQ and of SPX + SPY: expiring within 7 days, strike within 5% of the price; the
             most traded so far today first (contracts x price level), then the soonest and nearest. Chosen again every
             PICK_S from the newest saved chains, so it costs no request. The 400 most traded hold nearly all of
@@ -89,10 +90,12 @@ def root_of(symbol: str) -> str:
 
 
 def trade_day(now: datetime) -> Optional[date]:
-    """The trading day whose option day (its evening before included) holds now, or None."""
+    """The trading day whose option day holds now, or None: from the futures' reopen the evening before (6 PM ET; 8:15 PM, when
+    SPX options begin, until 27 Dec 2026), since the live futures price needs the ETFs' evening trades."""
     et = now.astimezone(marketcal.NY)
     for d in (et.date(), et.date() + timedelta(days=1)):
-        if marketcal.is_trading_day(d) and marketcal.option_trade_window(d)[0] <= et < marketcal.rth_close_dt(d) + AFTER_CLOSE:
+        if marketcal.is_trading_day(d) and datetime.combine(d - timedelta(days=1), marketcal.GLOBEX_REOPEN, marketcal.NY) <= et \
+                < marketcal.rth_close_dt(d) + AFTER_CLOSE:
             return d
     return None
 

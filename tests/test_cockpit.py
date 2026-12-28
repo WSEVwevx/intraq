@@ -64,6 +64,43 @@ class LivePrice(unittest.TestCase):
         self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
         self.assertIsNone(run('ckLive("NQ")'))
 
+    def test_it_is_asked_every_second_one_question_at_a_time(self):
+        # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
+        js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
+          const STATIC = false, data = {}, okJson = async r => r, calcNew = () => false, load = () => 0, fetchFresh = url => { asked.push(url); return reply(); };
+          """ + "\n".join([next(l for l in CK.splitlines() if l.startswith("let livePx")), next(l for l in CK.splitlines() if l.startswith("const liveSince")), piece("async function loadLivePx(")]) + """
+          const say = p => async () => ({markets: {NQ: {price: p}, ES: {price: null}}}), n = [];
+          const ask = async s => { now = 1e12 + s * 1000; const p = loadLivePx(); n.push(asked.length); return p; };
+          (async () => {
+            reply = say(28100); await ask(0); ckHm = {_key: "NQ", candles: [[600], [642]]}; await ask(1);
+            let done; reply = () => new Promise(r => done = r); const slow = ask(2); await ask(3); await ask(4); done({markets: {NQ: {price: 28101}}}); await slow;
+            reply = say(null); await ask(5); await ask(14); reply = async () => { throw 1; }; await ask(15); await ask(44); reply = say(28102);
+            page = "heatmap"; hm = {_key: "NQ5m", candles: [[300]]}; await ask(45);
+            console.log(JSON.stringify({n, asked, price: livePx.NQ.price}));
+          })();"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        #                              0, 1, 2; 3 and 4 while 2 waits; 5: no price; 14 too soon, 15 fails; 44 too soon, 45
+        self.assertEqual(got["n"], [1, 2, 3, 3, 3, 4, 4, 5, 5, 6])
+        since = [int(u.split("?since=")[1]) for u in got["asked"]]
+        self.assertEqual(since, [10 ** 9 - 1200, 642, 642, 642, 642, 300])                     # only the minutes after the last free candle
+        self.assertEqual(got["price"], 28102)
+        self.assertIn("setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);", JS)
+
+    def test_the_running_tape_shows_the_same_price(self):
+        # 27 Dec 2026: the tape ran at Yahoo's 28,117 of 10 minutes ago above a bar that said 28,121 (made-up prices here)
+        src = 'const ET = {timeZone: "America/New_York"}, tmET = t => "T" + t, etTime = t => "T" + t, noChange = () => true;' + "\n".join(
+            [next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const num = ", "const signed = ", "const tapeNow = ")] + [piece("function tapeTxt(")])
+        q = '{label: "NQ", symbol: "NQ=F", kind: "future", price: 28000, prev: 28200, change: -200, pct: -0.709, time: "2026-12-28T04:07:02+00:00", stale: true}'
+        go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify({x}));", capture_output=True, encoding="utf-8", check=True).stdout)
+        got = go(self.HAVE.replace("AGE", "3000").replace("X)", f"(x => [x, tapeTxt(x)])(tapeNow({q})))"))
+        self.assertEqual((got[0]["price"], round(got[0]["pct"], 4), got[0]["stale"]), (28143.62, round((28143.62 / 28200 - 1) * 100, 4), False))
+        self.assertEqual((got[1]["px"], got[1]["chg"], got[1]["cls"]), ("$28,144", "▼ -0.20%", "dn"))
+        self.assertTrue(got[1]["tip"].startswith("NQ=F · live estimate, "), got[1]["tip"])
+        old = go(self.HAVE.replace("AGE", "21000").replace("X)", f"tapeNow({q}))"))                       # no answer for 21 s: Yahoo's again
+        self.assertEqual((old["price"], old["pct"], old["stale"]), (28000, -0.709, True))
+        self.assertEqual(go(self.HAVE.replace("AGE", "0").replace("X)", 'tapeNow({label: "Gold", kind: "future", price: 3600, prev: 3646}))'))["price"], 3600)
+        self.assertIn('both("ticker"); tapeTick();', CK)
+
     def test_a_newer_calculation_is_read_at_once_and_only_once(self):
         js = """let calcSeen = {}, livePx = {NQ: {calc_at: "2026-12-24T15:01:02.123456+00:00"}, ES: {calc_at: null}};
           const at = t => ({market: "NQ", result: {summary: {asof: t}}}), data = {workers: [at("2026-12-24T15:00:02.5+00:00"), {market: "ES", result: null}]};
@@ -89,6 +126,18 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(go("ckHole(h.candles, [[600, 5, 6, 4, 5]])"), ", but no candles from 120 to 600 ET")
         self.assertEqual(go("ckHole(h.candles, [])"), ", but no candles after 120 ET")
         self.assertEqual(go("(old = '', ckHole(h.candles, []))"), "")                          # within the free candles' own delay
+
+    def test_the_heatmaps_open_bar_goes_on_in_the_estimated_minutes(self):
+        src = piece("function estBars(") + """
+            let market = "NQ";      // free 5-minute bars to 600, and the last trade's own row at 780; estimated minutes from 840 on
+            const h = {candles: [[300, 1, 2, 0, 1], [600, 10, 14, 9, 11], [780, 12, 12, 12, 12]]}, est = [[780, 0, 99, 0, 0], [840, 12, 15, 11, 13], [900, 13, 16, 13, 14], [960, 14, 14, 8, 9]];"""
+        have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
+        go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(go(f"{have}, estBars(h, 300)"), [[600, 10, 15, 9, 13], [900, 13, 16, 8, 9]])
+        self.assertEqual(go(f"{have}, estBars(h, 900)"), [[0, 1, 15, 0, 13], [900, 13, 16, 8, 9]])
+        self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h, 300)"), [])
+        self.assertEqual(go("estBars(h, 300)"), [])
+        self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h, 300)"), [])
 
     def test_the_readers_zoom_stays_on_the_same_times(self):
         keep = lambda r, was, now: json.loads(subprocess.run(["node"], input=piece("function hmKeep(") + f"console.log(JSON.stringify(hmKeep({json.dumps(r)}, {was}, {now})))",

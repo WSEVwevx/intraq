@@ -101,12 +101,13 @@ class Base(unittest.TestCase):
 
 
 class When(unittest.TestCase):
-    def test_the_option_day_starts_the_evening_before_and_ends_an_hour_after_the_close(self):
+    def test_it_runs_from_the_futures_reopen_the_evening_before_to_an_hour_after_the_close(self):
         self.assertEqual(ts.trade_day(at("10:00:00")), DAY)
         self.assertEqual(ts.trade_day(at("16:59:00")), DAY)
         self.assertIsNone(ts.trade_day(at("17:00:00")))
-        self.assertIsNone(ts.trade_day(at("20:14:00")))
-        self.assertEqual(ts.trade_day(at("20:15:00")), date(2026, 12, 23))
+        self.assertIsNone(ts.trade_day(at("17:59:59")))
+        self.assertEqual(ts.trade_day(at("18:00:00")), date(2026, 12, 23))
+        self.assertEqual(ts.trade_day(at("18:00:00", date(2026, 12, 27))), date(2026, 12, 28))    # a Sunday evening
         self.assertEqual(ts.trade_day(at("03:00:00", date(2026, 12, 23))), date(2026, 12, 23))
 
     def test_an_early_close_a_holiday_and_a_weekend(self):
@@ -354,7 +355,7 @@ class Health(Base):
         self.assertIn("not connected", self.row(s, now + timedelta(minutes=6))["error"])
 
     def test_quiet_outside_the_option_day(self):
-        r = self.row(self.make([]), at("18:00:00"))
+        r = self.row(self.make([]), at("17:30:00"))
         self.assertEqual((r["error"], r["note"]), (None, "waiting for the first trades"))
 
     def test_the_archive_takes_its_folder_and_can_pack_it(self):

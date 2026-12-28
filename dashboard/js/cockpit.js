@@ -93,13 +93,19 @@ const ckNewest = xs => xs.reduce((a, b) => b && b.price != null && b.t > 0 && (!
 const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r.mapped.futures_equiv_of_ref, pass: true,
   t: Date.parse(r.summary.ref_time || ((r.summary.forward || {}).options_live ? r.summary.asof : "")),
   src: `${r.summary.options_source} in ${r.summary.market} prices`};
-// the price between two calculations, seconds old (gexpro/live_price.py, this PC only, from before the bell to the close): that
-// calculation's own price moved by QQQ (NQ) or SPY (ES) since. An estimate, so it is shown without the last decimals
-let livePx = {}, livePxT = 0, livePxNext = 0, calcSeen = {}; // no answer: asked again after 30 s, not every 2
+// the price between two calculations, seconds old (gexpro/live_price.py, this PC only, whenever the futures and QQQ or SPY trade):
+// QQQ (NQ) or SPY (ES) now on the futures' scale. An estimate, so it is shown without the last decimals. Asked every second;
+// no answer: again after 30 s; no price in either market: after 10
+let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
+// the last free candle on screen: only the estimated ones after it are asked for (none on screen: the last 20 minutes)
+const liveSince = () => { const h = page === "heatmap" ? hm && hm._key === market + hmTf && hm : ckHm && ckHm._key === market && ckHm, K = h ? h.candles : []; return "?since=" + (K.length ? K[K.length - 1][0] : Math.floor(Date.now() / 1000) - 1200); };
 async function loadLivePx(){
-  if(STATIC || !data || !["pre", "rth"].includes(ckPhase(Date.now(), data.calendar, null).key)){ livePx = {}; return; }
-  if(Date.now() < livePxNext) return;
-  try { livePx = (await okJson(await fetchFresh("/api/live-price"))).markets || {}; livePxT = Date.now(); } catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
+  const now = Date.now();
+  if(STATIC || !data || now < livePxNext || now - livePxBusy < 10000) return;      // one question at a time
+  livePxBusy = now;
+  try { livePx = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; livePxT = Date.now(); if(!Object.values(livePx).some(x => x.price != null)) livePxNext = livePxT + 10000; }
+  catch(e){ livePx = {}; livePxNext = Date.now() + 30000; }
+  livePxBusy = 0;
   if(calcNew()) load();
 }
 // a calculation newer than the levels on screen: they are read at once, not at the next look every 20 s. Once for each
@@ -116,6 +122,17 @@ const ckLive = m => { const x = livePx[m]; return x && x.price != null && Date.n
 // the minutes the free candles do not reach yet, estimated the same way (the ETF's trades on the futures' scale); [] without
 const ckEst = h => { const x = livePx[market], K = h && h._key === market ? h.candles : [];
   return ckReplay != null || !K.length || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] > K[K.length - 1][0]); };
+// the same in bars of `step` seconds, for the Heatmap page: the last free bar is still open, so it goes on in the first of them
+function estBars(h, step){
+  const x = livePx[market], K = h.candles, last = K.length ? K[K.length - 1][0] : 0, more = !last || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] > last), out = [];
+  if(!more.length) return [];
+  const from = Math.floor(last / step) * step;
+  for(const c of [...K.slice(-3).filter(c => c[0] >= from), ...more]){
+    const t = Math.floor(c[0] / step) * step, b = out[out.length - 1];
+    if(b && b[0] === t){ b[2] = Math.max(b[2], c[2]); b[3] = Math.min(b[3], c[3]); b[4] = c[4]; } else out.push([t, c[1], c[2], c[3], c[4]]);
+  }
+  return out;
+}
 const ckPxTxt = (m, q) => num(q.price, q.live ? (m === "ES" ? 1 : 0) : 2);
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
@@ -578,7 +595,7 @@ function ckRangeHtml(k){
 }
 const CK_ETF = {NQ: "QQQ", ES: "SPY"};
 const CK_LIVE_TIP = Object.fromEntries([["NQ", "NDX"], ["ES", "SPX"]].map(([m, i]) => [m, `${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${i} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`]));
-// between two drawings only the price's own texts and its mark on the map change (every 2 s): nothing else is drawn again,
+// between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
 const ckSide = k => { const rows = ckLadder(ckEvery(k), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
 let ckSideWas = null;
@@ -587,11 +604,12 @@ function ckTick(){
   const put = (id, sel, x) => $(id).querySelectorAll(sel).forEach(e => { if(e.textContent !== x) e.textContent = x; });
   const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
-  both("ticker");                                             // on every page
+  both("ticker"); tapeTick();                                 // on every page
+  if(page === "heatmap"){ const was = hm && hm._est; HMC.grow(); if(hm && hm._est !== was) hmSay(); return; }
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
-  CKC.grow();
+  const was = ckHm && ckHm._est; CKC.grow(); if(ckHm && ckHm._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }

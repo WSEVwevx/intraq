@@ -2,7 +2,7 @@
 import json
 import tempfile
 import unittest
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,8 +33,9 @@ class Price(unittest.TestCase):
     def test_never_from_old_or_missing_parts(self):
         now, good = T0 + timedelta(seconds=41), etf((-1, 700), (40, 707))
         why = lambda *a: (lambda g: (g["price"], g["why"]))(lp.price(*a))
-        self.assertIn("no scale yet", why(calc(), good, OPEN - timedelta(minutes=1))[1])
-        self.assertEqual(why(calc(), good, marketcal.rth_close_dt(DAY)), (None, "the cash session is closed"))
+        pre = OPEN - timedelta(minutes=1)
+        self.assertIn("no scale yet", why(calc(), etf((-1, 700), t=pre), pre)[1])
+        self.assertEqual(why(calc(), good, marketcal.rth_close_dt(DAY)), (None, "no ETF trade in the last 2 minutes"))
         for r in (None, {}, calc(live=False), calc(base=None)):
             self.assertEqual(why(r, good, now), (None, "no calculation from live option quotes"))
         self.assertEqual(why(calc(at=now - timedelta(minutes=11)), good, now), (None, "the last calculation is 11 minutes old"))
@@ -81,16 +82,25 @@ class Scale(unittest.TestCase):
         r, sc = etf((-30, 700), (-20, 702), t=now), {"k": 40.0, "n": 10, "to": now.timestamp() - 660}
         self.assertEqual([lp.price(calc(at=now), r, now, sc)[k] for k in ("price", "way", "calc")], [28080.0, "bars", None])
         self.assertIsNone(lp.price(calc(at=now), r, now)["price"])                           # never the calculation's: its options are shut
-        self.assertEqual(lp.price(None, etf((-61, 700), t=now), now, sc), {"price": None, "why": "no ETF trade in the last minute"})
-        self.assertIsNotNone(lp.price(None, etf((-61, 700), t=now), now + timedelta(seconds=-2), sc)["price"])
-        for t in (marketcal.rth_close_dt(DAY) + timedelta(minutes=30), OPEN - timedelta(days=3)):          # after the close; a Saturday
-            self.assertIsNone(lp.price(None, etf((-1, 700), t=t), t, dict(sc, to=t.timestamp() - 660))["price"], t)
+        self.assertEqual(lp.price(None, etf((-121, 700), t=now), now, sc), {"price": None, "why": "no ETF trade in the last 2 minutes"})
+        self.assertIsNotNone(lp.price(None, etf((-121, 700), t=now), now + timedelta(seconds=-2), sc)["price"])
         self.assertEqual([lp.before_bell(OPEN + timedelta(seconds=s)) for s in (-1, 0)], [True, False])
+
+    def test_at_any_hour_the_futures_trade(self):
+        # the owner, 27 Dec 2026, 10:47 PM ET: the candles had stopped at 10:38 while QQQ traded all evening
+        at = lambda t: lp.price(None, etf((-5, 700), t=t), t, {"k": 40.0, "n": 10, "to": t.timestamp() - 660})
+        close = marketcal.rth_close_dt(DAY)
+        for h in (0.5, 2.5, 7, 11):                                                          # 4:30, 6:30 and 11 PM, 3 AM ET
+            self.assertEqual((at(close + timedelta(hours=h))["price"], at(close + timedelta(hours=h))["way"]), (28000.0, "bars"), h)
+        for t in (close + timedelta(hours=1.5), OPEN - timedelta(days=3), datetime(2026, 12, 25, 15, 0, tzinfo=timezone.utc)):   # the halt, a Saturday, Christmas
+            self.assertEqual(at(t), {"price": None, "why": "the futures are closed"}, t)
 
     def test_candles_are_the_etfs_minutes_on_that_scale(self):
         got = lp.candles(etf((0, 700), (20, 702), (59, 701), (60, 699), (61, 700)), 40.0)
         t = int(T0.timestamp())
         self.assertEqual(got, [[t, 28000.0, 28080.0, 28000.0, 28040.0], [t + 60, 27960.0, 28000.0, 27960.0, 28000.0]])
+        for since in (t, t + 19, t + 59):                         # only those after the page's last, which may start in mid-minute; each whole
+            self.assertEqual(lp.candles(etf((0, 700), (20, 702), (59, 701), (60, 699), (61, 700)), 40.0, since), got[1:], since)
 
 
 class Component(unittest.TestCase):

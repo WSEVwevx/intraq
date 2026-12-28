@@ -136,7 +136,7 @@ class TestBiasPage(unittest.TestCase):
         self.assertEqual(run({**h, "missing": [[1795021200, 1795032000]]}, ", true, ', then estimated from QQQ (faded)'"),
                          "5m candles, delayed, last Nov 19 12:35 AM ET, then estimated from QQQ (faded), no candles Wed 12:00 PM to 3:00 PM"
                          " · 2 GEX snapshots, latest Nov 19 12:42 AM ET")
-        self.assertIn('$("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;', JS)      # every snapshot is saved now
+        self.assertIn('$("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, ', JS)      # every snapshot is saved now
 
     def test_the_plan_marks_one_zone(self):
         """Today's plan marks exactly the zone price is in, even when C1 sits below the flip (ES on 2026-11-18:
