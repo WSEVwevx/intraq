@@ -63,6 +63,9 @@ class Story(unittest.TestCase):
             return [S.moves[0].said, S.runs.CW[1].t / M, drPlace(S, "CW", 11 * M), drPlace(S, "CW", 13 * M)]""")
         self.assertEqual(got[0], {"t": 720000, "what": "CW", "frm": 1080, "to": 1040, "why": "x"})      # its own level, near it in time, to the same price
         self.assertEqual(got[1:], [12, 1080, 1040])                   # it stands there from that minute, not from the reading at 15
+        drift = self.run_js("""const S = scene({bars: flat(40, 1000), steps: [0, 5, 10, 15, 20].map(i => step(i, {ZG: i < 15 ? 1080 : 1040})), moves: [{t: 12 * M, what: "ZG", frm: 1090, to: 1040, since: 2 * M}]});
+            return [S.moves.length, S.moves[0].said ?? null]""")
+        self.assertEqual(drift, [1, None])                            # a drift over several readings: "it stood at 1,090 until 12" would be wrong
 
     def test_a_visit_ends_after_ten_minutes_without_a_touch(self):
         got = self.run_js("""const touch = new Set([5, 12, 23, 40]), bars = flat(60, 990).map((b, i) => touch.has(i) ? bar(i, 990, 1001, 989, 990) : b);

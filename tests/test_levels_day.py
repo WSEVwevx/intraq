@@ -151,7 +151,7 @@ class Moves(Saved):
         part = lambda b, a, etf: {"before": b, "after": a, "oi": 0.0, "price": a - b - etf, "etf": etf, "chain": 0.0, "iv_time": 0.0}
         own = {"kind": "strike", "measure": "net", "new": part(1e6, 9e6, 0.0), "old": part(5e6, 4e6, 0.0)}
         ratio = {"kind": "strike", "measure": "put", "new": part(-1e6, -9e6, -8e6), "old": part(-9e6, -1e6, 8e6)}
-        cross = dict(part(19950.0, 19960.0, 0.0), kind="crossing")
+        cross = dict(part(19950.0, 20000.0, 0.0), kind="crossing")                                                          # a quarter of the expected move at once
         p, was = lambda x: {"price": x}, None
         for i, (h, m, n, more, why) in enumerate((
                 (9, 20, 0, {}, {}), (9, 31, 0, {}, {}), (9, 36, 10, {}, {"C1": own, "ZG": cross}), (9, 41, 10, {}, {}),     # every level but the walls
@@ -161,7 +161,7 @@ class Moves(Saved):
                 (16, 20, 55, {"put_wall": p(19710.0), "regime": "NEGATIVE"}, {"C1": own}), (16, 40, 55, {"put_wall": p(19710.0), "regime": "NEGATIVE"}, {}))):
             t = et(TUE, h, m)
             split = {"why": {"prev": was, "px": [19980.0, 19990.0], "levels": why}} if why else {}
-            was = self.save(t, n, **{"futures_map": {"factor": 1.01 + i / 10000, "offset": i / 4}, **more, **split})["asof"]
+            was = self.save(t, n, **{"futures_map": {"factor": 1.01 + i / 10000, "offset": i / 4}, "zero_gamma": p(19950.0 if i < 2 else 20000.0), **more, **split})["asof"]
 
     def all(self, now) -> dict:
         """What /api/all has for this day at `now`."""
@@ -181,8 +181,11 @@ class Moves(Saved):
         self.assertEqual([(c["frm"], c["to"], c.get("via")) for c in c1],
                          [(fut(20140.0, 10), fut(20155.0, 10), None), (fut(20110.0, 7), fut(20140.0, 7), fut(20130.0, 7)), (fut(20100.0, 2), fut(20110.0, 2), None)])
         self.assertEqual(c1[-1]["why"]["px"], [19980.0 * 1.0102 + 0.5, 19990.0 * 1.0102 + 0.5])
-        zg = [c for c in got if c["what"] == "ZG"][-1]["why"]
-        self.assertEqual((zg["before"], zg["price"]), (19950.0 * 1.0102 + 0.5, 10.0 * 1.0102))
+        zg, = [c for c in got if c["what"] == "ZG"]
+        self.assertEqual((zg["frm"], zg["to"], zg["why"]["before"], zg["why"]["price"]), (fut(19950.0, 2), fut(20000.0, 2), 19950.0 * 1.0102 + 0.5, 50.0 * 1.0102))
+        flip, = [c for c in got if c["what"] == "flip"]                                           # in small steps, one of them without a split
+        self.assertEqual((flip["frm"], flip["to"], flip["since"], "why" in flip),
+                         (fut(19990.0, 10), fut(20045.0, 10), et(TUE, 9, 31).astimezone(timezone.utc).isoformat(), False))
         self.assertNotIn("map", {k for c in got for k in c})
 
     def test_one_saved_without_a_mapping_has_no_price(self):

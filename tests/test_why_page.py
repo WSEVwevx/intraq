@@ -44,6 +44,14 @@ class WhyText(unittest.TestCase):
                           ("06", "CW", 7512.0, 7492.0, 1, "06", 6)])
         self.assertEqual(sum(c["n"] for c in got), len(ch))                          # no move is lost
 
+    def test_a_crossings_move_says_since_when_if_it_took_several_readings(self):
+        at = "2026-12-28T11:30:01+00:00"
+        rows = [{"n": 1}, {"n": 1, "since": at}, {"n": 3, "first": at}, {"n": 3, "first": at, "since": "2026-12-28T12:30:01+00:00"}]
+        src = "\n".join(['const esc = x => x, tmET = t => new Date(t).toISOString().slice(11, 16);', cut(r"\nconst chgTimes = [^\n]*"),
+                         f"console.log(JSON.stringify({json.dumps(rows)}.map(chgTimes)));"])
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([re.sub("<[^>]+>", "", x).strip() for x in got], ["", "since 11:30", "3× since 11:30", "3× since 11:30"])
+
     def test_a_wall_moved_by_the_etf_conversion(self):
         part = lambda b, a, oi, pr, etf, iv: dict(before=b, after=a, oi=oi, price=pr, etf=etf, iv_time=iv)
         c = {"what": "CW", "frm": 27925, "to": 27920, "why": {"kind": "strike", "measure": "call", "px": [27300.0, 27312.4],

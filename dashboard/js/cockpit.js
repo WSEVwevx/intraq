@@ -452,7 +452,7 @@ function chgFold(ch){
   });
   return out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 }
-const chgTimes = c => c.n > 1 ? ` <span class="chg-n">${c.n}× since ${esc(tmET(Date.parse(c.first)))}</span>` : "";
+const chgTimes = c => c.n > 1 || c.since ? ` <span class="chg-n">${c.n > 1 ? c.n + "× " : ""}since ${esc(tmET(Date.parse(c.n > 1 ? c.first : c.since)))}</span>` : "";      // since: a crossing that took several readings
 const chgPair = c => c.what === "regime" ? esc(regWord(c.frm)) + " → " + esc(regWord(c.to)) : num(c.frm, 0) + " → " + num(c.to, 0);
 function ckChanges(S){
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: flipName(Date.now()), ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
@@ -463,7 +463,7 @@ function ckChanges(S){
   const row = c => `<div class="ck-chg${c.one ? " dim" : ""}"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><b class="${/^C/.test(c.what) ? "c-pos" : /^P/.test(c.what) ? "c-neg" : ""}">${esc(name(c))}</b><span class="m">${chgPair(c)}</span>`;
   return at.map(g => { const say = g.map(c => c.one ? "one reading, not confirmed" : whyShort(c));
     return `<div class="ck-cg"><span class="ck-ct m">${esc(when(Date.parse(g[0].t))).replace(/^([A-Z][a-z]{2}) (?=\d+:)/, "$1<br>")}</span><div>${g.map((c, i) => row(c)       // moves in a row for the same reason say it once
-      + (say[i] && say[i + 1] !== say[i] || c.n > 1 ? `<span class="ck-cw">${say[i + 1] !== say[i] ? esc(say[i]) : ""}${chgTimes(c)}</span>` : "") + "</div>").join("")}</div></div>`; }).join("")
+      + (say[i] && say[i + 1] !== say[i] || c.n > 1 || c.since ? `<span class="ck-cw">${say[i + 1] !== say[i] ? esc(say[i]) : ""}${chgTimes(c)}</span>` : "") + "</div>").join("")}</div></div>`; }).join("")
     + (ch.some(c => c.what !== "regime" && !whyShort(c)) ? `<div class="chg-why-na">Where a move shows no reason, the app had no reading from just before it.</div>` : "")
     + (at.length ? "" : early ? `<div class="expl">Level moves are listed from ${esc(wdTime(Date.parse(S.since)))} ET on: none for the time shown.</div>`
       : `<div class="expl">No level has moved and held for two readings${esc(sinceTxt(S) || " since the session start")}.${shutTxt() ? " " + esc(shutTxt()) : ""}</div>`)

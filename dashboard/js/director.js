@@ -99,7 +99,7 @@ const drShotAt = (S, t) => S.shots.findLast(s => s.kind === "level" ? s.start < 
 function drScene(o){
   const before = o.steps.findLast(s => s.t <= o.a), steps = [...(before ? [{...before, t: o.a}] : []), ...o.steps.filter(s => s.t > o.a && s.t < o.z)];      // at the close the first expiry is gone: that reading is the next session's
   const S = {...o, steps, em: (steps.find(s => s.sigma) || {}).sigma || o.em || (o.bars.length ? o.bars[0].o * .009 : 1), ...drRuns(steps)};
-  for(const m of S.moves) m.said = (o.moves || []).filter(c => c.what === m.k && c.t > m.t - 10 * DR_MIN && c.t <= m.t + DR_MIN && drSame(c.to, m.to)).sort((x, y) => y.t - x.t)[0];      // the app's own record of it: its minute, its prices and why
+  for(const m of S.moves) m.said = (o.moves || []).filter(c => c.what === m.k && !c.since && c.t > m.t - 10 * DR_MIN && c.t <= m.t + DR_MIN && drSame(c.to, m.to)).sort((x, y) => y.t - x.t)[0];      // the app's own record of it: its minute, its prices and why (one with `since` is a drift over several readings, no step)
   for(const m of S.moves) if(m.said) S.runs[m.k].find(r => r.t === m.t).t = Math.max(m.said.t, S.a);      // so it stands there from that minute on, not from the next reading
   S.visits = drVisits(S); S.shots = drShots(S);
   return S;

@@ -821,7 +821,8 @@ guarantee any price behaviour.
 
 ### Why a level moved (`gexsys/why.py`, 19 Dec 2026)
 
-Each change on "What changed today" (a watched level that moved and held for two snapshots, `gexsys/session.py`)
+Each change on "What changed today" (a watched level that moved and held for two snapshots, `gexsys/session.py`;
+for zero gamma and the 0DTE flip see "When a crossing has moved" below)
 carries a split against the pass just before it, of the same market and source. The app keeps the previous pass's
 engine rows in memory; the two passes are compared one input at a time, in this fixed order, and the parts add up to
 the whole change exactly:
@@ -845,7 +846,15 @@ the whole change exactly:
   and forward). X0 and X6 must give back the two passes' own numbers (strike values within 1e-9 of the gross, the
   crossing within 1e-6 of its price); otherwise the entry says "split unavailable" and why. When the first expiry
   ended between the passes, its levels are another expiry's: the entry names both days and nothing is split.
-- A change is confirmed by a second pass with the same value. A level that stood at a third value for one pass on its way
+- **When a crossing has moved** (28 Dec 2026). Zero gamma and the 0DTE flip are read a little elsewhere at every pass, practically never
+  at the same value twice, and until that day no move of theirs was listed. A pass lists one when it and the pass after it both stand at
+  least a quarter of the day's expected move (in index points, as saved with that pass) from the crossing's place, both on the same side.
+  Its place is its first value of the futures day and then the value of the pass that listed its last move. The move starts at the latest
+  earlier pass, not before the place, from which both passes stand that far, on one side; a single odd reading, a quarter or more from
+  the passes just before and after it, is no start. The pass that set the place always may be one. The split is the sum of the passes'
+  splits from there on (a pass that left the value unchanged adds nothing); if one of them has none, neither has the move. Counts of NQ
+  and ES on 21 to 24 Dec: 1 to 9 a day for zero gamma, 2 to 14 for the flip.
+- A change of a strike level is confirmed by a second pass with the same value. A level that stood at a third value for one pass on its way
   carries that value (`via`) and no split: the one saved is of its last step only.
 - The Cockpit's line in few words ("ETF conversion 67%, IV and time 31%") is what put the new strike ahead of the old: per part,
   the new strike's change less the old one's, as a share of all parts that pushed that way; the two biggest, from 20% on.
