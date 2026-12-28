@@ -139,7 +139,7 @@ const KEY_WHY = "Zero gamma is shown only when the model finds a crossing near p
 const nowRow = ref => `<div class="now"><span>PRICE ${num(ref)}</span></div>`;
 
 function renderChart(w, s, L, ref){
-  const m = w.result.mapped, f = m ? (p => p*m.mapping.factor + m.mapping.offset) : (p => p);
+  const m = w.result.mapped, f = m ? (p => futPx(p, m.mapping.factor, m.mapping.offset)) : (p => p);
   // window: +/-3% of price, widened to include zero gamma and both walls (up to +/-8%)
   const keys = [pickP(L.zero_gamma), pickP(L.call_wall), pickP(L.put_wall)].filter(p => p != null && Math.abs(p / ref - 1) <= 0.08);
   const win = ref * 0.03, pad = ref * 0.004;

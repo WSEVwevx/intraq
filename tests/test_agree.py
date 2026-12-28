@@ -149,6 +149,16 @@ class QuantPrices(unittest.TestCase):
         self.assertEqual(out, [7463.5, 7059.5, 7463.0, None])
         self.assertNotIn("num(fut(p.pw), 0)", JS)
 
+    def test_the_chart_by_strike_prints_prices_that_trade(self):
+        """28 Dec 2026: its table and its tooltip gave a strike as 27,979.77 where the live table said 27,979.75."""
+        line = re.search(r"^  const m = w\.result\.mapped, f = .*", JS, re.M).group(0)
+        js = f"""{PX}
+          const w = {{result: {{mapped: {{mapping: {{factor: 1.0101, offset: 0}}}}}}}};
+          {line}
+          console.log(JSON.stringify([f(27700), f(27710)]));"""
+        out = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(out, [27979.75, 27989.75])
+
     def test_the_every_expiry_strike_has_one_name(self):
         self.assertIn('qtKey = k => k === "Ab1" ? "AG" : k', JS)
         self.assertNotIn("${esc(l.key)}", JS)
