@@ -113,8 +113,74 @@ class TestSession(unittest.TestCase):
 
     def test_every_change_is_counted_not_the_newest_forty(self):
         # 23 Dec 2026, 1:42 PM ET: "40 changes since Tue 6:00 PM ET" with 118 in the saved passes: the open's were cut off
-        s = [snap(T0 + timedelta(minutes=5 * i), zg=95 + (i // 2)) for i in range(120)]
-        self.assertEqual(len(session.changes(s)), 59)
+        s = [snap(T0 + timedelta(minutes=5 * i), c1=100 + (i // 2)) for i in range(120)]
+        self.assertEqual(len(session.changes(s)), 3 * 59)                                # C1, C2 and Ab1 each time
+
+    def crossing(self, values, split=lambda i: True, every=5, **more):
+        """Snapshots `every` minutes apart, an expected move of 12 points, zero gamma at these values, each with a split against the one before."""
+        out = []
+        for i, v in enumerate(values):
+            s = snap(T0 + timedelta(minutes=every * i), zg=v)
+            if i and split(i) and None not in (v, values[i - 1]):
+                s["why"] = {"prev": out[-1]["asof"], "px": [200.0 + i, 201.0 + i], "levels": {"ZG": {
+                    "kind": "crossing", "before": values[i - 1], "after": v, "oi": v - values[i - 1] - 0.5, "price": 0.0, "etf": 0.25, "chain": 0.0, "iv_time": 0.25}}}
+            out.append({**s, **more})
+        return out
+
+    def test_zero_gamma_counts_from_a_quarter_of_the_expected_move_on(self):
+        """28 Dec 2026, 6:30 AM ET: the new open interest moved NQ's zero gamma by half an expected move, and What changed did not say a word.
+        Its rule was the strikes', the same value twice, and no crossing ever has that."""
+        got = lambda *v, **more: [(c["frm"], c["to"], c["t"][14:16], c.get("since", "")[14:16]) for c in session.changes(self.crossing(v, **more)) if c["what"] == "ZG"]
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3), [(95.1, 98.2, "10", "")])            # 3 of 12 points: from the pass before to this one
+        self.assertEqual(got(95.0, 95.1, 97.9, 97.9), [])                                  # 2.8 since the pass before, and 2.9 since the first
+        self.assertEqual(got(95.0, 95.1, 98.2), [])                                        # the next reading is still to come
+        self.assertEqual(got(95.0, 95.1, 98.2, 95.2, 95.0), [])                            # one odd reading
+        self.assertEqual(got(95.0, 95.1, 98.2, 91.8, 91.7), [(95.1, 91.8, "15", "05")])    # and no place to come from
+        self.assertEqual(got(95.0, 94.8, 96.0, 97.0, 98.1, 98.0), [(94.8, 98.1, "20", "05")])   # in small steps, since when
+        self.assertEqual(got(95.0, 98.0, 101.5, 101.6, 98.4, 98.3), [(101.6, 98.4, "20", ""), (98.0, 101.5, "10", ""), (95.0, 98.0, "05", "")])     # each once, newest first
+        self.assertEqual(got(95.0, None, 99.0, 99.1), [(95.0, 99.0, "10", "00")])          # a reading without a crossing
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, em_daily=None), [])                   # nothing to judge it by
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, em_daily=13.0), [])
+
+    def test_a_crossing_has_to_hold_for_five_minutes(self):
+        """28 Dec 2026, the recount: with two readings in a row enough, ES's flip was listed 14 times on 24 Dec, ten of them undone within 7 minutes."""
+        got = lambda *v: [(c["frm"], c["to"], c["t"][14:16]) for c in session.changes(self.crossing(v, every=1)) if c["what"] == "ZG"]
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3), [])                # 4 minutes so far
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3, 98.2), [(95.1, 98.2, "02")])      # 5: listed at the minute it moved
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 97.0, 98.3, 98.2, 98.4), [])    # nearly back in between
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 95.2, 95.0, 95.1, 95.0, 95.1, 95.0, 95.1), [])
+        early = self.crossing([95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3, 98.2], every=1)
+        early[7]["asof"] = (T0 + timedelta(minutes=7, milliseconds=-40)).isoformat()       # a calculation a little early counts as five minutes too
+        self.assertEqual([c["frm"] for c in session.changes(early) if c["what"] == "ZG"], [95.1])
+        n = [snap(T0 + timedelta(minutes=m), zg=v) for m, v in ((0, 95.0), (30, 98.5), (60, 98.4))]      # every half hour at night: the next one
+        self.assertEqual([(c["frm"], c["to"], c["t"][14:16]) for c in session.changes(n) if c["what"] == "ZG"], [(95.0, 98.5, "30")])
+
+    def test_the_reason_of_a_crossings_move_is_all_its_steps_together(self):
+        why = lambda *v, **k: [c.get("why") for c in session.changes(self.crossing(v, **k)) if c["what"] == "ZG"]
+        one, = why(95.0, 95.1, 98.2, 98.3)
+        self.assertEqual({k: round(v, 9) if isinstance(v, float) else v for k, v in one.items()},
+                         {"kind": "crossing", "before": 95.1, "after": 98.2, "px": [202.0, 203.0], "oi": 2.6, "price": 0.0, "etf": 0.25, "chain": 0.0, "iv_time": 0.25})
+        all_, = why(95.0, 94.8, 96.0, 97.0, 98.1, 98.0)                                    # three steps
+        self.assertAlmostEqual(sum(all_[k] for k in ("oi", "price", "etf", "chain", "iv_time")), 98.1 - 94.8)
+        self.assertEqual((all_["etf"], all_["px"]), (0.75, [202.0, 205.0]))
+        self.assertEqual(why(95.0, 94.8, 96.0, 97.0, 98.1, 98.0, split=lambda i: i != 3), [None])      # the app started again in between
+        self.assertEqual(len([w for w in why(95.0, 95.1, 98.2, 98.3, split=lambda i: i == 2) if w]), 1)      # before the move it does not matter
+        s = self.crossing([95.0, 94.8, 96.0, 97.0, 98.1, 98.0], split=lambda i: i != 3)    # the first expiry's end is the reason, whatever is missing
+        s[4]["why"]["levels"]["ZG"] = {"kind": "expiry", "was": "2026-10-26", "now": "2026-10-27"}
+        self.assertEqual(session.changes(s)[0]["why"], {"kind": "expiry", "was": "2026-10-26", "now": "2026-10-27", "px": [204.0, 205.0]})
+        s = self.crossing([95.0, 95.1, 98.2, 98.3])
+        s[2]["why"]["exp0"] = ["2026-10-26", "2026-10-27"]
+        self.assertEqual(session.changes(s)[0]["why"]["exp0"], ["2026-10-26", "2026-10-27"])
+        s[2]["why"]["levels"]["ZG"] = {"kind": "expiry", "was": "2026-10-26", "now": "2026-10-27"}      # the flip after the close: another expiry's
+        self.assertEqual(session.changes(s)[0]["why"], {"kind": "expiry", "was": "2026-10-26", "now": "2026-10-27", "px": [202.0, 203.0]})
+
+    def test_a_crossing_not_long_at_a_new_place_is_named_as_unconfirmed(self):
+        got = lambda *v, **k: [(c["what"], c["frm"], c["to"]) for c in session.unconfirmed(self.crossing(v, **k))]
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.6, every=1), [("ZG", 95.1, 98.6)])     # from where, to where it stands now
+        self.assertEqual(got(95.0, 95.1, 98.2), [("ZG", 95.1, 98.2)])
+        self.assertEqual(got(95.0, 95.1, 97.9), [])
+        self.assertEqual(got(95.0, 95.1, 98.2, 98.4), [])                                  # confirmed: changes() has it
+        self.assertEqual(got(95.0, 95.1, 98.2, 95.0), [])                                  # back again
 
     def test_a_step_by_the_etf_ratio_alone(self):
         part = lambda b, a, etf: {"before": b, "after": a, "etf": etf, "oi": 0.0, "price": 0.0, "chain": 0.0, "iv_time": a - b - etf}

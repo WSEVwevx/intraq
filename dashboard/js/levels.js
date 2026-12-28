@@ -589,7 +589,7 @@ function renderPlan(w){
   const at = x => (noCash() ? wdTime : tmET)(Date.parse(x)), nmOf = c => c.what === "flip" ? flipName(Date.parse(c.t)) : nm[c.what] || c.what;
   const since = sinceTxt(S) || " since the session start", nLv = ch.filter(c => c.what !== "regime").length;
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">9:30 AM plan</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
-    + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">one reading, not confirmed</span></div>`).join("")
+    + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">${chgOnce(c)}</span></div>`).join("")
     + (ch.length ? chgFold(ch).map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b>
           <span class="m">${chgPair(c)}${chgTimes(c)}</span>

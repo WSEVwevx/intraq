@@ -28,6 +28,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
   in the December contract's prices, and the candles are March's. They stand in March's prices now. (#451)
 - Director: a level just under the picture's lowest price was a line without a name along the top of the headline. What would run there is left out now. (#452)
+- What changed: zero gamma and the 0DTE flip were never in the list, although its explanation named them: a move had to hold the very same number twice, which only strikes do.
+  They are listed now once they have stood a quarter of the day's expected move or more from their last place for five minutes, with what moved them. (#456)
 - Director in its own small window: lines and candles ran behind the price and the times in the corner. The picture starts under them now. (#455)
 - Data health: from 6:00 to 6:31 AM ET the check of the open interest could fail on correct data, because the clearing house's file has the new counts before Tradier does. It
   waits for both now. (#454)
