@@ -8,6 +8,7 @@ price has reacted at each kind of level.
                           it holds for two snapshots, so one-snapshot flickers are ignored
   open_levels(snaps)      the day's one plan: the last calculation before today's cash open, the one the Alpha Ledger grades
   prior_levels(folder)    zero gamma and the walls at the close of each of the last few sessions (paste field H)
+  prior_plans(folder)     the 9:30 plan of each of the last few sessions, by the same rule as today's (paste field HO)
   reaction_stats(...)     every past touch of each level kind, replayed on futures candles: did price hold
                           (no close beyond it within an hour) and how far it moved back away (the bounce)
 
@@ -22,7 +23,7 @@ import statistics
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
-from typing import Iterable, Iterator, Optional
+from typing import Callable, Iterable, Iterator, Optional
 
 from . import kept, marketcal
 
@@ -93,10 +94,10 @@ def _read_light(f: os.DirEntry) -> dict:
     return LIGHT.get(f)
 
 
-def _entries(folder, want) -> list:
+def _entries(folder, want, newest_first: bool = False) -> list:
     try:
         with os.scandir(folder) as it:
-            return sorted(filter(want, it), key=lambda e: e.name)
+            return sorted(filter(want, it), key=lambda e: e.name, reverse=newest_first)
     except OSError:                                 # no such folder yet
         return []
 
@@ -105,14 +106,15 @@ def _stamp(t: datetime) -> str:
     return f"{t.astimezone(timezone.utc):%Y%m%d%H%M%S_%f}"
 
 
-def saved(folder: Path, since: datetime, until: Optional[datetime] = None) -> Iterator[dict]:
-    """The reduced form of every summary saved from `since` to `until`, in the order they were saved. A summary's folder and
-    name are its own time (gexsys/storage.py), so the others are not even opened. One that cannot be read is left out."""
+def saved(folder: Path, since: datetime, until: Optional[datetime] = None, newest_first: bool = False) -> Iterator[dict]:
+    """The reduced form of every summary saved from `since` to `until`, in the order they were saved (or the newest first). A
+    summary's folder and name are its own time (gexsys/storage.py), so the others are not even opened. One that cannot be read
+    is left out."""
     lo, hi = _stamp(since), _stamp(until) if until else "99999999"
     in_time = lambda at: not at[8:14].isdigit() or lo <= at <= hi                    # another name says nothing: it is read
-    for day in _entries(folder, lambda e: len(e.name) == 8 and lo[:8] <= e.name <= hi[:8] and e.is_dir()):
+    for day in _entries(folder, lambda e: len(e.name) == 8 and lo[:8] <= e.name <= hi[:8] and e.is_dir(), newest_first):
         for f in _entries(day.path, lambda e: e.name.endswith(".json") and not e.name.endswith(".chain.json")
-                          and in_time(day.name + e.name[:13])):
+                          and in_time(day.name + e.name[:13]), newest_first):
             try:
                 yield _read_light(f)
             except (OSError, ValueError, KeyError):
@@ -123,16 +125,17 @@ def saved(folder: Path, since: datetime, until: Optional[datetime] = None) -> It
 def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = None) -> list:
     """Saved summaries (not raw chains) with since <= asof (<= until), oldest first. Each is the reduced form above: what the
     session and reaction-stat readers use, nothing else."""
-    out = []
-    for s in saved(folder, since, until):
+    return sorted(_usable(folder, since, until), key=lambda s: s["asof"])
+
+
+def _usable(folder: Path, since: datetime, until: Optional[datetime] = None, newest_first: bool = False) -> Iterator[dict]:
+    for s in saved(folder, since, until, newest_first):
         try:
             at = datetime.fromisoformat(s["asof"])
-            if since <= at and (until is None or at <= until) and s.get("status") != "UNAVAILABLE":
-                out.append(s)
         except ValueError:                          # a time that is none
             continue
-    out.sort(key=lambda s: s["asof"])
-    return out
+        if since <= at and (until is None or at <= until) and s.get("status") != "UNAVAILABLE":
+            yield s
 
 
 def levels_at(folder: Path, t: datetime, back: timedelta = AT_BACK) -> Optional[dict]:
@@ -257,22 +260,30 @@ def open_map(snaps: Iterable[dict], open_: datetime, plan: dict) -> Optional[dic
 
 
 def open_levels(snaps: Iterable[dict], now: datetime) -> Optional[dict]:
-    """The day's one plan, from the cash open until the evening session change: the levels of the last calculation before
-    the open, the same one the Alpha Ledger freezes and grades, Quant's odds start from and the saved 9:30 paste holds
-    (gexpro/context.py pre_open). Until 24 Dec 2026 it was the first calculation after the open: at 9:31 AM ET that day
-    the Cockpit's plan had NQ's put wall at another strike than the graded plan. A calculation from the
-    folder's own chain comes before a stand-in's (`backup`). None outside those hours, or when none was saved before the
-    open. `map` is the futures mapping frozen at the open (open_map)."""
+    """The day's one plan (plan_of), from the cash open until the evening session change; None outside those hours."""
     t = now.astimezone(marketcal.NY)
     if not marketcal.is_trading_day(t.date()) or not marketcal.RTH_OPEN <= t.time() < marketcal.GLOBEX_REOPEN:
         return None
-    lo, o = plan_window(t.date())
-    timed = [(datetime.fromisoformat(s["asof"]), s) for s in snaps]
-    before = [s for at, s in timed if lo <= at < o and s.get("em_daily")]
-    plan = ([s for s in before if not s.get("backup")] or before or [None])[-1]
-    if plan is None:
-        return None
-    return dict(key_levels(plan), asof=plan["asof"], map=open_map((s for _, s in timed), o, plan))
+    snaps, (lo, _) = list(snaps), plan_window(t.date())
+    return plan_of(t.date(), (s for s in reversed(snaps) if datetime.fromisoformat(s["asof"]) >= lo), snaps)
+
+
+def plan_of(d: date, before: Iterable[dict], after: Iterable[dict]) -> Optional[dict]:
+    """Session d's one plan: the levels of the last calculation before its cash open, the same one the Alpha Ledger freezes
+    and grades, Quant's odds start from and the saved 9:30 paste holds (gexpro/context.py pre_open). Until 24 Dec 2026 it
+    was the first calculation after the open: at 9:31 AM ET that day the Cockpit's plan had NQ's put wall at another strike
+    than the graded plan. A calculation from the folder's own chain comes before a stand-in's (`backup`). None when none was
+    saved before the open. `map` is the futures mapping frozen at the open (open_map).
+    `before`: the calculations of the plan's window, newest first; `after`: those of the hour after the open, oldest first.
+    Neither is read further than needed, and one from the other side of the open changes nothing."""
+    o, plan = marketcal.rth_open_dt(d), None
+    for s in before:
+        if s.get("em_daily") and datetime.fromisoformat(s["asof"]) < o:
+            plan = plan or s
+            if not s.get("backup"):
+                plan = s
+                break
+    return plan and dict(key_levels(plan), asof=plan["asof"], map=open_map(after, o, plan))
 
 
 def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.0,
@@ -380,23 +391,34 @@ def _session_snapshot(folder: Path, lo: datetime, hi: datetime, keep=None, first
     return found
 
 
+def _closed(now: datetime, n: int, levels: Callable[[date], Optional[dict]]) -> list:
+    """[(date, its levels), ...] newest first for the last n cash sessions that have closed, looking back 16 days; a session
+    without any is left out."""
+    out, today = [], now.astimezone(marketcal.NY).date()
+    for d in (today - timedelta(days=k) for k in range(16)):
+        if len(out) < n and marketcal.is_trading_day(d) and marketcal.rth_close_dt(d) <= now:
+            lv = levels(d)
+            if lv:
+                out.append((d, lv))
+    return out
+
+
 def prior_levels(folder: Path, now: datetime, n: int = 5) -> list:
     """[(date, {"ZG", "CW", "PW"}), ...] newest first for the last n cash sessions that have closed: each from the
     snapshot of that session's close (close_snapshot)."""
-    out, d = [], now.astimezone(marketcal.NY).date()
-    for _ in range(16):
-        if len(out) >= n:
-            break
-        if marketcal.is_trading_day(d):
-            close = marketcal.rth_close_dt(d)
-            if close <= now:
-                s = close_snapshot(folder, d)
-                lv = key_levels(s) if s else {}
-                keep = {k: lv[k] for k in ("ZG", "CW", "PW") if lv.get(k) is not None}
-                if keep:
-                    out.append((d, keep))
-        d -= timedelta(days=1)
-    return out
+    def at_close(d: date) -> dict:
+        lv = key_levels(close_snapshot(folder, d) or {})
+        return {k: lv[k] for k in ("ZG", "CW", "PW") if lv.get(k) is not None}
+    return _closed(now, n, at_close)
+
+
+def prior_plans(folder: Path, now: datetime, n: int = 5) -> list:
+    """[(date, its plan), ...] newest first for the last n cash sessions that have closed: the plan each had at its own 9:30
+    (plan_of), with the futures mapping frozen there."""
+    def at_open(d: date) -> Optional[dict]:
+        lo, o = plan_window(d)
+        return plan_of(d, _usable(folder, lo, o, newest_first=True), _usable(folder, o, o + timedelta(hours=1)))
+    return _closed(now, n, at_open)
 
 
 def history_token(prior: list) -> str:
@@ -409,3 +431,19 @@ def history_token(prior: list) -> str:
 def open_token(lv: dict) -> str:
     """O token: the open's levels in index prices, e.g. C1:29800.00,P1:29560.00,Ab1:29700.00,flip:29470.00"""
     return ",".join(f"{k}:{lv[k]:.2f}" for k in ("C1", "P1", "Ab1", "flip") if lv.get(k) is not None)
+
+
+def ratio_token(plan: Optional[dict]) -> str:
+    """fo token: the futures / index ratio frozen at that plan's open, e.g. 1.008123 ("" without one). Six decimals are a
+    hundredth of a point on NQ."""
+    m = (plan or {}).get("map") or {}
+    return f"{m['factor']:.6f}" if m.get("factor") and (m.get("method") or "ratio") == "ratio" else ""
+
+
+def plans_token(prior: list) -> str:
+    """HO token: past sessions' 9:30 plans in index prices, newest first, "yyyymmdd:ratio:C1:P1:cw:pw:flip" with the ratio
+    frozen at that open, e.g. 20261104:1.008123:29300:28600:29500:28100:28812.4. Whatever was missing is left empty; a plan
+    without a 0DTE flip names its zero gamma there, marked z."""
+    f = lambda v, mark="": "" if v is None else mark + f"{v:.1f}".removesuffix(".0")
+    return ",".join(":".join([f"{d:%Y%m%d}", ratio_token(lv), *(f(lv.get(k)) for k in ("C1", "P1", "CW", "PW")),
+                              f(lv.get("flip")) or f(lv.get("ZG"), "z")]) for d, lv in prior)

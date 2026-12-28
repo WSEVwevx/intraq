@@ -26,7 +26,7 @@ class TestRankedLevels(unittest.TestCase):
              "extras": {"nearest": {"label": "0DTE", "expiration": "2026-10-20",
                                     "ranked": {"call": [{"price": 101.0, "share": 0.2}], "put": [{"price": 99.0, "share": 0.1}], "abs": []}}}}
         d = parse_payload(pine_payload(s, "ES", "SPX", "ratio", provider="OCC"))
-        self.assertEqual((d["R0"], d["x0d"]), ("C101.00:20.0,P99.00:10.0", "2026-10-20"))
+        self.assertEqual((d["R0"], d["x0d"]), ("C101:20.0,P99:10.0", "2026-10-20"))
 
 
 class TestLevels(unittest.TestCase):

@@ -12,11 +12,10 @@ Format (v1), semicolon-separated key=value tokens, ASCII only, plain decimals
   GEX1;mkt=NQ;src=NDX;kind=INDEX;tv=NASDAQ:NDX;map=ratio;fac=1.010123;off=0;
   ts=1760972400000;ref=20000.00;q=DL;oi=EOD;gk=PROV;model=conventional;unit=USD1PCT;
   netb=1.234;reg=POS;st=OK;zg=19850.00;zgs=E;cw=20200;pw=19500;mp=20200;mn=19800;
-  em=180.5;bk=2026-10-20..2026-11-19;dzg=-12.5;preg=POS;
-  L=20200:+:0.180,19800:-:0.120;R=C20200.00:18.0,P19500.00:12.0,A20000.00:9.5
+  em=180.5;bk=2026-10-20..2026-11-19;dzg=-12.5;preg=POS;R=C20200:18.0,P19500:12.0,A20000:9.5
 
 R = ranked levels near price for the chart's tags: C (most positive net GEX first), P (most negative
-net GEX first), A (most total gamma first), each "price:share %" in rank order.
+net GEX first), A (most total gamma first), each "price:share %" in rank order (a whole strike without decimals).
 R0 = the same for the first expiration only (x0d = its date): C1-C7, P1-P7, Ab1-Ab3 close to price,
 index + ETF options together, neighbouring strikes folded (ladder.band_width: 40 or 25 points on NDX, 10 on SPX). R0e = the ETF's
 options alone at their own strikes (QQQ / SPY), g0e = the ETF's % of that expiry's gamma. The chart uses R0
@@ -35,7 +34,7 @@ from typing import Optional
 from . import marketcal
 from .mapping import SOURCES
 
-FORMAT_VERSION = "6"          # bump when the paste gains fields the chart needs: the service republishes at once
+FORMAT_VERSION = "7"          # bump when the paste gains fields the chart needs: the service republishes at once
 UNIT_CODES = {"usd_per_1pct": "USD1PCT", "usd_per_point": "USDPT", "delta_per_point": "DPT"}
 MAX_LEN = 1800
 
@@ -62,7 +61,7 @@ def part_day_from(em: dict) -> Optional[datetime]:
 def pine_payload(summary: dict, market: str, source_key: str, method: str,
                  factor: Optional[float] = None, offset: float = 0.0,
                  quote_quality: str = "DL", greeks_quality: str = "PROV",
-                 delta: Optional[dict] = None, max_levels: int = 6, provider: str = "") -> str:
+                 delta: Optional[dict] = None, provider: str = "") -> str:
     src = SOURCES[source_key]
     asof = datetime.fromisoformat(summary["asof"])
     em = (summary.get("expected_move") or {}).get("one_sigma_points")
@@ -94,12 +93,7 @@ def pine_payload(summary: dict, market: str, source_key: str, method: str,
             tok["dzg"] = _n(delta["zero_gamma"])
         if delta.get("prev_regime"):
             tok["preg"] = {"POSITIVE": "POS", "NEGATIVE": "NEG", "INDETERMINATE": "IND"}.get(delta["prev_regime"], "NA")
-    levels = []
-    for c in (summary.get("concentrations") or [])[:max_levels]:
-        levels.append(f"{_p(c):.2f}:{c['sign']}:{c['share']:.3f}")
-    tok["L"] = ",".join(levels)
-    rk = summary.get("ranked") or {}
-    tok["R"] = ranked_token(rk)
+    tok["R"] = ranked_token(summary.get("ranked") or {})
     tok.update(extras_tokens(summary.get("extras") or {}))
     out = "GEX1;" + ";".join(f"{k}={v}" for k, v in tok.items()) + ";END"
     if any(ch in out for ch in "\n\r\"|") or len(out) > MAX_LEN:
@@ -114,8 +108,8 @@ def add_tokens(payload: str, tok: dict) -> str:
 
 
 def ranked_token(rk: dict) -> str:
-    """C/P/A then "price:share %" in rank order, e.g. C20200.00:18.0,P19500.00:12.0,A20000.00:9.5"""
-    return ",".join(f"{code}{_p(x):.2f}:{100 * x['share']:.1f}" for side, code in (("call", "C"), ("put", "P"), ("abs", "A"))
+    """C/P/A then "price:share %" in rank order, e.g. C20200:18.0,P19500:12.0,A20000:9.5"""
+    return ",".join(f"{code}{f'{_p(x):.2f}'.removesuffix('.00')}:{100 * x['share']:.1f}" for side, code in (("call", "C"), ("put", "P"), ("abs", "A"))
                     for x in (rk or {}).get(side) or [])
 
 
@@ -127,8 +121,9 @@ def extras_tokens(ex: dict) -> dict:
     xp max pain "YYYY-MM-DD:price" for the first two expirations
     ema anchor, emd daily 1-sd points, emw weekly 1-sd points, emx weekly expiration,
     emm monthly 1-sd points, emmx monthly expiration; ivd / ivw / ivm each band's ATM IV in %
-    (added by the service, gexsys/session.py) O the levels at today's 09:30 open, S reaction stats per level kind,
-    H zero gamma and the walls at each of the last few sessions' close
+    (added by the service, gexsys/session.py) O the levels at today's 09:30 open and fo the futures ratio frozen there,
+    S reaction stats per level kind, H zero gamma and the walls at each of the last few sessions' close, HO each of
+    those sessions' own 09:30 plan with its frozen ratio
     P  GEX profile "base/width/v1,v2,..." with v in -99..99 (bin i centred at base + i*width)
     """
     t: dict = {}
@@ -194,9 +189,4 @@ def parse_payload(text: str) -> dict:
             continue
         k, v = p.split("=", 1)
         out[k] = v
-    lv = []
-    for item in filter(None, out.get("L", "").split(",")):
-        price, sign, share = item.split(":")
-        lv.append((float(price), sign, float(share)))
-    out["levels"] = lv
     return out

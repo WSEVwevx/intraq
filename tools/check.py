@@ -102,12 +102,12 @@ def site() -> tuple[bool, str]:
         good = built_min < (30 if open_ else 120)
         ok &= good
         lines.append(f"{'OK  ' if good else 'FAIL'} site rebuilt {built_min:.0f} min ago (futures {'open' if open_ else 'closed'})")
-        # Pine strings hold at most 4,096 characters, and the NQ + ES paste is one string
+        # TradingView's input holds 40,960 characters (4,096 until August 2025), and the NQ + ES paste is one input
         with urllib.request.urlopen(urllib.request.Request(f"{SITE}pine-published.txt?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (INTRAQ check)"}), timeout=30) as r:
             paste = r.read().decode("utf-8")
-        good = 0 < len(paste) <= 3800
+        good = 0 < len(paste) <= 8000
         ok &= good
-        lines.append(f"{'OK  ' if good else 'FAIL'} TradingView paste {len(paste)} of 4,096 characters")
+        lines.append(f"{'OK  ' if good else 'FAIL'} TradingView paste {len(paste)} characters (its input holds 40,960)")
         for w in all_["workers"]:
             asof = datetime.fromisoformat(w["result"]["summary"]["asof"])
             age_h = (datetime.now(timezone.utc) - asof).total_seconds() / 3600

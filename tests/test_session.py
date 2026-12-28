@@ -1,9 +1,16 @@
-"""Session context: watched levels, steady changes, the open's levels and reaction stats."""
+"""Session context: watched levels, steady changes, the open's levels, the sessions' before and reaction stats."""
+import json
+import random
+import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
 
 from gexsys import session
+from gexsys.export import add_tokens, parse_payload
 from gexsys.marketcal import NY
+from gexsys.storage import SnapshotStore
 
 
 def snap(t, c1=100.0, p1=90.0, regime="POSITIVE", zg=95.0, etf_share=0.6):
@@ -235,6 +242,185 @@ class TestSession(unittest.TestCase):
         s = dict(snap(T0 - timedelta(hours=1)), futures_map={"factor": 1.0, "offset": 0.0})
         self.assertEqual(session.reaction_stats([s], candles, 1.01)["C1"]["n"], 1)          # its own: 100 was touched
         self.assertNotIn("C1", session.reaction_stats([dict(s, futures_map=None)], candles, 1.01))   # none saved: now's, 101
+
+
+class TestEarlierPlans(unittest.TestCase):
+    """The paste's HO: the 9:30 plan of each of the last few sessions, as the indicator's earlier 9:30 levels need it."""
+
+    def store(self, tmp, rows):
+        """rows: (time, C1 or None, more). C1 names the calculation; the other levels stand at a fixed distance from it."""
+        st = SnapshotStore(tmp)
+        for t, c1, more in rows:
+            s = snap(t, c1=c1, p1=c1 - 20)
+            s["call_wall"], s["put_wall"], near = {"price": c1 + 5}, {"price": c1 - 25.25}, s["extras"]["nearest"]
+            near.update(zero_gamma={"price": c1 - 7.46}, label="0DTE", expiration=f"{t:%Y-%m-%d}")
+            for x in (*near["ranked"]["call"], *near["ranked"]["put"], *near["ranked"]["abs"], *near["ranked_etf"]["call"]):
+                x["share"] = 0.2
+            s["extras"]["expected_move"]["anchor"] = c1
+            st.save("NQ-T", dict(s, status="OK", net=1.0, ref_price=100.0, **more))
+        return st, Path(tmp) / "NQ-T"
+
+    def test_each_session_has_its_own_plan(self):
+        at = lambda d, h, m=0: datetime(2026, 10, d, h, m, tzinfo=NY)
+        ratio = lambda f, **more: {"futures_map": {"factor": f, "offset": 0.0, "method": "ratio"}, **more}
+        rows = [(at(22, 15), 90.0, ratio(1.09)),                                       # Thursday afternoon: a day old, no plan of Friday's
+                (at(23, 8), 99.0, ratio(1.01)), (at(23, 9, 25), 100.0, ratio(1.02)),   # Friday: the last one before 9:30
+                (at(23, 9, 27), 101.0, ratio(1.5, backup=True)),                       # a stand-in's comes after the folder's own
+                (at(23, 9, 40), 102.0, ratio(1.03)), (at(23, 12), 103.0, ratio(1.04)), # the ratio frozen at the open is the first after it
+                (at(26, 9, 20), 110.0, ratio(1.05)), (at(26, 11), 111.0, ratio(1.06)), # Monday: nothing in the hour after the open
+                (at(27, 9, 10), 120.0, ratio(1.07)), (at(27, 9, 31), 121.0, {"futures_map": {"factor": 1.0, "offset": 87.15, "method": "offset"}})]
+        with tempfile.TemporaryDirectory() as tmp:
+            _, folder = self.store(tmp, rows)
+            got = session.prior_plans(folder, at(27, 12))                              # Tuesday noon: today's is no earlier session's
+            self.assertEqual([(d.isoformat(), lv["C1"], lv["CW"], lv["map"]["factor"]) for d, lv in got],
+                             [("2026-10-26", 110.0, 115.0, 1.05), ("2026-10-23", 100.0, 105.0, 1.03)])
+            self.assertEqual(session.plans_token(got), "20261026:1.050000:110:90:115:84.8:102.5,20261023:1.030000:100:80:105:74.8:92.5")
+            self.assertEqual(session.prior_plans(folder, at(27, 12), n=1), got[:1])
+            after = session.plans_token(session.prior_plans(folder, at(27, 16, 5)))     # closed: now it is one
+            self.assertTrue(after.startswith("20261027::120:100:125:94.8:112.5,20261026:"), after)    # an offset is no ratio: left empty
+            self.assertEqual(session.prior_plans(Path(tmp) / "none", at(27, 12)), [])
+        self.assertEqual(session.plans_token([]), "")
+
+    def test_what_a_plan_lacks_stays_empty(self):
+        t = datetime(2026, 10, 23, 9, 20, tzinfo=NY)
+        with tempfile.TemporaryDirectory() as tmp:
+            st, folder = self.store(tmp, [(t, 100.0, {})])
+            s = dict(snap(t + timedelta(minutes=5)), status="OK", put_wall=None)
+            s["extras"]["nearest"].update(zero_gamma=None, ranked={"call": [{"price": 101.0}], "put": [], "abs": []})
+            st.save("NQ-T", s)
+            got = session.prior_plans(folder, t + timedelta(days=1))
+            self.assertEqual(session.plans_token(got), "20261023::101::110::z95")        # no ratio, no P1, no put wall; no 0DTE flip: its zero gamma
+            got[0][1]["ZG"] = None
+            self.assertEqual(session.plans_token(got), "20261023::101::110::")
+        self.assertEqual([session.ratio_token(p) for p in (None, {}, {"map": None}, {"map": {"factor": 1.0}})], ["", "", "", "1.000000"])
+
+    def test_the_open_follows_the_calendar(self):
+        """9:30 in New York is another UTC hour after the clocks change, and a half day closes at 1:00 PM."""
+        utc = lambda m, d, h, mi: datetime(2026, m, d, h, mi, tzinfo=timezone.utc)
+        rows = [(utc(10, 30, 13, 29), 100.0, {}), (utc(10, 30, 13, 31), 101.0, {}),      # Friday: 9:30 is 13:30 UTC
+                (utc(11, 2, 14, 29), 110.0, {}), (utc(11, 2, 14, 31), 111.0, {}),        # Monday, after the change: 14:30
+                (utc(11, 27, 14, 20), 120.0, {})]                                        # the day after Thanksgiving
+        with tempfile.TemporaryDirectory() as tmp:
+            _, folder = self.store(tmp, rows)
+            c1 = lambda now, n=5: [(f"{d:%m%d}", lv["C1"]) for d, lv in session.prior_plans(folder, now, n)]
+            self.assertEqual(c1(datetime(2026, 11, 3, 12, 0, tzinfo=NY)), [("1102", 110.0), ("1030", 100.0)])
+            self.assertEqual(c1(datetime(2026, 11, 27, 12, 59, tzinfo=NY)), [])            # still trading; the others are over 16 days old
+            self.assertEqual(c1(datetime(2026, 11, 27, 13, 0, tzinfo=NY)), [("1127", 120.0)])
+
+    def test_the_service_and_the_saved_9_30_paste_carry_it(self):
+        from unittest import mock
+        from gexpro.context import open_paste
+        from gexsys.service import MarketWorker
+        at = lambda d, h, m=0: datetime(2026, 10, d, h, m, tzinfo=NY)
+        ratio = lambda f: {"futures_map": {"factor": f, "offset": 0.0, "method": "ratio"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            st, _ = self.store(tmp, [(at(26, 9, 20), 100.0, ratio(1.01)), (at(27, 9, 20), 110.0, ratio(1.02)), (at(27, 9, 33), 111.0, ratio(1.03))])
+            w = SimpleNamespace(store=st, key="NQ-T", _stats=lambda *a: {}, cfg=SimpleNamespace(market="NQ", source="NDX", method="ratio", publish=None))
+            r = {"summary": dict(snap(at(27, 11)), status="OK"), "mapped": None, "pine": "GEX1;mkt=NQ;END"}
+            with mock.patch("gexsys.publish.next_token", return_value=""):
+                MarketWorker._add_session(w, r, at(27, 11))
+            d = parse_payload(r["pine"])
+            self.assertEqual((d["fo"], d["HO"]), ("1.030000", "20261026:1.010000:100:80:105:74.8:92.5"))
+            self.assertEqual(d["O"].split(",")[0], "C1:110.00")                             # and today's, as before
+            r = {"summary": dict(snap(at(27, 8)), status="OK"), "mapped": None, "pine": "GEX1;mkt=NQ;END"}
+            with mock.patch("gexsys.publish.next_token", return_value=""):
+                MarketWorker._add_session(w, r, at(27, 8))
+            self.assertNotIn("fo", parse_payload(r["pine"]))                                # before the open nothing is frozen yet
+            s = json.loads(next((Path(tmp) / "NQ-T" / "20261027").glob("132*.json")).read_text(encoding="utf-8"))
+            d = parse_payload(open_paste(w, s, date(2026, 10, 27), at(27, 9, 30)))
+            self.assertEqual((d["bt"], d["HO"]), ("20261027", "20261026:1.010000:100:80:105:74.8:92.5"))
+
+
+class TestEarlierPlansRecount(unittest.TestCase):
+    """HO recounted from saved files by code of its own, which shares only the files with gexsys/session.py: it reads every file,
+    decides by the time inside it, and knows the sessions of these three weeks from a list written here."""
+    SESSIONS = [("2026-10-19", "13:30", "20:00"), ("2026-10-20", "13:30", "20:00"), ("2026-10-21", "13:30", "20:00"), ("2026-10-22", "13:30", "20:00"),
+                ("2026-10-23", "13:30", "20:00"), ("2026-10-26", "13:30", "20:00"), ("2026-10-27", "13:30", "20:00"), ("2026-10-28", "13:30", "20:00"),
+                ("2026-10-29", "13:30", "20:00"), ("2026-10-30", "13:30", "20:00"), ("2026-11-02", "14:30", "21:00"), ("2026-11-03", "14:30", "21:00"),
+                ("2026-11-04", "14:30", "21:00"), ("2026-11-05", "14:30", "21:00"), ("2026-11-06", "14:30", "21:00")]      # open and close, UTC
+    TOL = {"price": 0.05 + 1e-9, "ratio": 0.0000005 + 1e-12}                             # half of each number's last digit, fixed before the run
+
+    def files(self, tmp, rng):
+        """Three weeks of made-up calculations at random times, some of a stand-in, some unusable, some without a mapping."""
+        st, t, end = SnapshotStore(tmp), datetime(2026, 10, 18, 22, 0, tzinfo=timezone.utc), datetime(2026, 11, 6, 21, 30, tzinfo=timezone.utc)
+        while t < end:
+            t += timedelta(seconds=rng.choice([95, 330, 900, 1800, 7200, 26000]) * rng.uniform(0.4, 1.6))
+            price = lambda lo, hi: rng.choice([round(rng.uniform(lo, hi)), rng.uniform(lo, hi)])
+            some = lambda v, p=0.9: v if rng.random() < p else None
+            side = lambda lo, hi: [{"price": price(lo, hi), "share": 0.2} for _ in range(rng.choice([0, 1, 1, 2, 2]))]
+            near = {"ranked": some({"call": side(28500, 29500), "put": side(27500, 28500), "abs": []}), "ranked_etf": {"call": side(28500, 29500), "put": side(27500, 28500)},
+                    "zero_gamma": some({"price": price(28000, 29000)}, 0.6)}
+            em = some({"daily_points": rng.uniform(150, 400)}, 0.93)
+            st.save("NQ-T", {"asof": t.isoformat(), "status": rng.choice(["OK"] * 8 + ["DEGRADED", "UNAVAILABLE"]), "regime": "POSITIVE", "net": 1.0, "ref_price": 28400.0,
+                             "zero_gamma": some({"price": price(28000, 29000)}), "call_wall": some({"price": price(28500, 29500)}), "put_wall": some({"price": price(27500, 28500)}),
+                             "futures_map": some({"factor": round(rng.uniform(1.004, 1.012), 9), "offset": 0.0, "method": "ratio"}, 0.8),
+                             "extras": {"expected_move": em, "nearest": near}, **({"backup": True} if rng.random() < 0.25 else {})})
+        return Path(tmp) / "NQ-T"
+
+    def recount(self, folder, now):
+        """[(yyyymmdd, ratio or None, [C1, P1, call wall, put wall, 0DTE flip], zero gamma)], newest first, for the five sessions closed
+        before now."""
+        every = sorted((json.loads(f.read_text(encoding="utf-8")) for f in folder.rglob("*.json")), key=lambda s: datetime.fromisoformat(s["asof"]))
+        when = lambda day, hm: datetime.fromisoformat(f"{day}T{hm}:00+00:00")
+        out = []
+        for i in range(len(self.SESSIONS) - 1, 0, -1):
+            day, opens, closes = self.SESSIONS[i]
+            if when(day, closes) > now or len(out) == 5:
+                continue
+            o = when(day, opens)
+            since = max(o - timedelta(hours=30), when(self.SESSIONS[i - 1][0], self.SESSIONS[i - 1][2]))
+            ok = [s for s in every if s["status"] != "UNAVAILABLE" and s["extras"]["expected_move"] and since <= datetime.fromisoformat(s["asof"]) < o]
+            own = [s for s in ok if not s.get("backup")]
+            if not ok:
+                continue
+            plan = (own or ok)[-1]
+            maps = [s["futures_map"] for s in every if s["status"] != "UNAVAILABLE" and s["futures_map"] and o <= datetime.fromisoformat(s["asof"]) <= o + timedelta(hours=1)]
+            fm = maps[0] if maps else plan["futures_map"]
+            near = plan["extras"]["nearest"]
+            rank = near["ranked"] if near["ranked"] and (near["ranked"]["call"] or near["ranked"]["put"]) else near["ranked_etf"]
+            first = lambda rows: rows[0]["price"] if rows else None
+            at = lambda x: x["price"] if x else None
+            out.append((day.replace("-", ""), fm["factor"] if fm else None,
+                        [first(rank["call"]), first(rank["put"]), at(plan["call_wall"]), at(plan["put_wall"]), at(near["zero_gamma"])], at(plan["zero_gamma"])))
+        return out
+
+    def test_the_field_says_what_the_files_say(self):
+        rng, seen, zero = random.Random(20261227), 0, 0
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.files(tmp, rng)
+            for now in (datetime(2026, 10, 28, 15, 0, tzinfo=timezone.utc), datetime(2026, 11, 2, 20, 30, tzinfo=timezone.utc),
+                        datetime(2026, 11, 3, 3, 0, tzinfo=timezone.utc), datetime(2026, 11, 6, 21, 0, tzinfo=timezone.utc)):
+                token = session.plans_token(session.prior_plans(folder, now))
+                got = [e.split(":") for e in token.split(",")]
+                want = self.recount(folder, now)
+                self.assertEqual([e[0] for e in got], [w[0] for w in want], now)
+                self.assertEqual(len(want), 5)
+                for e, (day, ratio, levels, zg) in zip(got, want):
+                    self.assertEqual(len(e), 7, e)
+                    self.assertEqual(e[6].startswith("z"), levels[4] is None and zg is not None, (day, e))      # no 0DTE flip: the zero gamma, marked
+                    if e[6].startswith("z"):
+                        e[6], levels[4], zero = e[6][1:], zg, zero + 1
+                    for text, value, tol in [(e[1], ratio, self.TOL["ratio"]), *((x, v, self.TOL["price"]) for x, v in zip(e[2:], levels))]:
+                        self.assertEqual(text == "", value is None, (day, e, levels))
+                        if text:
+                            self.assertLessEqual(abs(float(text) - value), tol, (day, e, levels))
+                            seen += 1
+        self.assertGreater(seen, 90)                                                     # 20 plans, most with every number
+        self.assertGreater(zero, 0)
+
+
+class TestPasteSize(unittest.TestCase):
+    def test_nq_and_es_stay_far_inside_tradingviews_box(self):
+        """Its input holds 40,960 characters (4,096 until August 2025), NQ and ES go into it as one paste, and tools/check.py
+        holds the live one under 8,000. Here the longest there can be: pine_payload refuses more than MAX_LEN before these fields."""
+        from gexsys.export import MAX_LEN
+        plan = {"C1": 29300.25, "P1": 28600.75, "Ab1": 29300.25, "CW": 29500.25, "PW": 28100.75, "flip": 28812.41, "ZG": 28712.41, "map": {"factor": 1.00812345}}
+        days = [(date(2026, 12, 24) - timedelta(days=k), plan) for k in range(5)]
+        added = {"O": session.open_token(plan), "fo": session.ratio_token(plan), "S": session.stats_token({k: {"n": 100, "held": 100, "bounce": 100.5} for k in session.STAT_KINDS}),
+                 "H": session.history_token(days), "HO": session.plans_token(days), "nx": "1798498800000"}
+        self.assertEqual((len(added["fo"]), len(added["HO"])), (8, 5 * 57 + 4))              # the most the two new ones take; a paste has about 1,900
+        longest = add_tokens("GEX1;" + "x" * (MAX_LEN - 8) + "END", added)
+        self.assertLess(2 * len(longest) + 1, 8000)
 
 
 if __name__ == "__main__":

@@ -241,7 +241,6 @@ type Snap
     string bk = ""
     float  dzg = na
     string preg = ""
-    string lv = ""
     string x0 = ""
     float  z0 = na
     float  c0 = na
@@ -273,6 +272,8 @@ type Snap
     string sstat = ""
     string opn = ""
     string hist = ""
+    string ho = ""
+    float  fo = na
     string bt = ""
     string wk = ""
     float  nx = na
@@ -301,12 +302,12 @@ parseOne(string txt) =>
              model = strOf(m, "model"), unit = strOf(m, "unit"), net = numOf(m, "netb"), reg = strOf(m, "reg"),
              st = strOf(m, "st"), zg = numOf(m, "zg"), zgs = strOf(m, "zgs"), cw = numOf(m, "cw"), pw = numOf(m, "pw"),
              mp = numOf(m, "mp"), mn = numOf(m, "mn"), em = numOf(m, "em"), bk = strOf(m, "bk"),
-             dzg = numOf(m, "dzg"), preg = strOf(m, "preg"), lv = strOf(m, "L"),
+             dzg = numOf(m, "dzg"), preg = strOf(m, "preg"),
              x0 = strOf(m, "x0"), z0 = numOf(m, "z0"), c0 = numOf(m, "c0"), p0 = numOf(m, "p0"),
              vc = numOf(m, "vc"), vp = numOf(m, "vp"), oc = numOf(m, "oc"), op = numOf(m, "op"), xp = strOf(m, "xp"),
              ema = numOf(m, "ema"), emd = numOf(m, "emd"), emf = numOf(m, "emf"), emw = numOf(m, "emw"), emx = strOf(m, "emx"), emm = numOf(m, "emm"), emmx = strOf(m, "emmx"),
              ivd = numOf(m, "ivd"), ivw = numOf(m, "ivw"), ivm = numOf(m, "ivm"),
-             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), bt = strOf(m, "bt"), wk = strOf(m, "W"), nx = numOf(m, "nx"), complete = str.trim(array.get(toks, array.size(toks) - 1)) == "END")
+             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), ho = strOf(m, "HO"), fo = numOf(m, "fo"), bt = strOf(m, "bt"), wk = strOf(m, "W"), nx = numOf(m, "nx"), complete = str.trim(array.get(toks, array.size(toks) - 1)) == "END")
     s
 
 fam(string s) =>

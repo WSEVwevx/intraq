@@ -236,8 +236,9 @@ class MarketWorker(threading.Thread):
                         "stats": stats,
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}
         if r.get("pine"):
-            r["pine"] = add_tokens(r["pine"], {"O": session.open_token(opened) if opened else "", "S": session.stats_token(stats),
-                                               "H": session.history_token(session.prior_levels(folder, now)),
+            r["pine"] = add_tokens(r["pine"], {"O": session.open_token(opened) if opened else "", "fo": session.ratio_token(opened),
+                                               "S": session.stats_token(stats), "H": session.history_token(session.prior_levels(folder, now)),
+                                               "HO": session.plans_token(session.prior_plans(folder, now)),
                                                "nx": publish.next_token(now, self.cfg.publish)})
 
     def _stats(self, folder: Path, now: datetime, f: float, o: float) -> dict:

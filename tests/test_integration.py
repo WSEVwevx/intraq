@@ -185,14 +185,14 @@ class TestExport(unittest.TestCase):
              "zero_gamma": {"price": 5750.0}, "zero_gamma_status": "ESTIMATE", "call_wall": {"price": 5900.0},
              "put_wall": {"price": 5700.0}, "max_positive": {"price": 5850.0}, "max_negative": {"price": 5650.0},
              "expected_move": {"one_sigma_points": 40.0}, "basket": ["2026-10-20", "2026-11-20"],
-             "concentrations": [{"price": 5850.0, "sign": "+", "share": 0.2}, {"price": 5650.0, "sign": "-", "share": 0.1}]}
+             "ranked": {"call": [{"price": 5850.0, "share": 0.2}], "put": [{"price": 5650.25, "share": 0.1}], "abs": []}}
         p = pine_payload(s, "ES", "SPX", "ratio", delta={"zero_gamma": -5.0, "prev_regime": "NEGATIVE"})
         d = parse_payload(p)
         self.assertEqual(d["zg"], "5750.00")
         self.assertEqual(d["netb"], "1.5000")
         self.assertEqual(d["preg"], "NEG")
         self.assertEqual(d["tv"], "SP:SPX")
-        self.assertEqual(d["levels"][1], (5650.0, "-", 0.1))
+        self.assertEqual(d["R"], "C5850:20.0,P5650.25:10.0")                # a whole strike without its decimals: room for other fields
         self.assertNotIn("e+", p)
         self.assertNotIn("e-", p.replace("model=", "").replace("ref=", ""))
 
