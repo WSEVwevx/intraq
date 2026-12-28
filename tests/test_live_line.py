@@ -135,6 +135,7 @@ class TheServersHalf(Served):
     def test_many_windows_read_a_trade_once(self):
         """28 Dec 2026: each open line had a thread that worked the price out for itself at every trade. With eight windows open while the levels were
         calculated, the feed's own thread waited for theirs, and trades came in up to six seconds late."""
+        others = set(threading.enumerate())                                                                  # the test before may still be closing its own
         lines = [self.open() for _ in range(8)]
         for ws in lines:
             self.read(ws)
@@ -148,7 +149,7 @@ class TheServersHalf(Served):
                 got = [x if "ticks" in x else self.read(ws) for x, ws in zip(got, lines)]
             self.assertEqual([x["ticks"]["NQ"]["price"] for x in got], [28000 + i] * 8)
         self.assertLessEqual(len(made), 2 * 10 + (time.monotonic() - t) / live_price.LOOK_S + 1)               # a trade that came in while it was read is looked at again
-        self.assertEqual(sum(t.name == "live-line" for t in threading.enumerate()), 1)
+        self.assertEqual(sum(t.name == "live-line" and t not in others for t in threading.enumerate()), 1)
 
     def test_a_window_that_takes_nothing_does_not_hold_up_the_others(self):
         class Page:
