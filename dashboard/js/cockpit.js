@@ -710,7 +710,7 @@ function ckTick(){
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
   const h = ckShown(); if(!ckOn()) CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
-  const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && ckTickAt - ckSideAt >= 1000) return renderCockpit();      // once a second at most: price can step over a level and back at each trade
+  const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900) ckRoomFill(); else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }
