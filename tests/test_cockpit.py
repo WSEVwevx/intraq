@@ -29,7 +29,7 @@ SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.st
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
-                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckEvery", "const ckSide", "function ckLevels(")]])
+                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
 
 def run(expr):
@@ -405,19 +405,20 @@ class RoomToTheNextLevel(unittest.TestCase):
         self.assertNotIn("ck-ring", JS)
         self.assertIn('${m.t ? ` · ${tmET(m.t)}` : ""}', JS)                                        # the map's price says when it is from
 
-    def test_the_next_level_is_looked_up_among_all_of_them(self):
+    def test_the_next_level_is_one_that_the_charts_draw(self):
         """26 Dec 2026: "NEXT LEVEL ABOVE CW, then none" with C3, C6 and C4 between the price and the call wall: the tiles knew C1, C2, P1
-        and P2 alone. They read the Levels page's own list now; a past time has only the levels that were saved for it."""
-        r = lambda *xs: [{"price": p, "value": 1} for p in xs]
+        and P2 alone. 28 Dec 2026: "then P7, thin", which no chart draws. A past time has the levels that were saved for it."""
+        r = lambda *xs: [{"price": abs(p), "value": .3 if p < 0 else 9} for p in xs]             # a minus: next to nothing behind it
         k = {"lv": {"CW": 1300, "C1": 1000, "C2": 1040, "ZG": 900, "flip": 950, "Ab1": 1000, "P1": 940, "P2": 980, "PW": 930}, "flip": "Flip",
-             "M": {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150, 1200), "put": r(940, 980, 1090), "abs": r(1000, 1040, 1175)}}}}}
-        got = run(f"(k => [null, 5].map(at => {{ ckReplay = at; const L = ckLadder(ckEvery(k), 1100, 100); const n = r => [r.p, r.names]; "
+             "M": {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150, -1120), "put": r(940, 980, 1090, -1095), "abs": r(1000, 1040, 1175)}}}}}
+        got = run(f"(globalThis.num = String, k => [ckRanks(k.M), {{}}].map(more => {{ const L = ckLadder(ckLevels({{...k.lv, ...more}}, k.flip), 1100, 100); const n = r => [r.p, r.names]; "
                   f"return [L.filter(x => x.pts > 0).reverse().map(n), L.filter(x => x.pts < 0).map(n)]; }}))({json.dumps(k)})")
         up, down = got[0]
-        self.assertEqual(up, [[1150, ["C3"]], [1175, ["Ab3"]], [1200, ["C4"]], [1300, ["CW"]]])
-        self.assertEqual(down[:3], [[1090, ["P3"]], [1040, ["C2"]], [1000, ["C1", "Ab1"]]])      # Ab2 stands where C2 does: no second name
+        self.assertEqual(up, [[1150, ["C3"]], [1300, ["CW"]]])
+        self.assertEqual(down[:3], [[1090, ["P3"]], [1040, ["C2"]], [1000, ["C1", "Ab1"]]])
+        self.assertEqual([x[0] for x in run(f"(globalThis.num = String, rankedLevels({json.dumps(k['M'])}))")], ["C1", "C2", "C3", "P1", "P2", "P3", "Ab1"])      # Levels near price and the plan
         self.assertEqual(got[1][0], [[1300, ["CW"]]])
-        self.assertIn("const rows = ckLadder(ckEvery(k), price, k.sigma)", CK)                    # and the pointer's nearest level
+        self.assertIn("const rows = ckLadder(ckLevels(k.lv, k.flip), price, k.sigma)", CK)        # and the pointer's nearest level
 
     def test_the_timeline_says_whose_session_it_is(self):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
@@ -442,7 +443,7 @@ console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger,
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
         self.assertIn('a ? "then none" : "&nbsp;"}</span></div>`; };', JS)      # one level on that side: its price stood lower than the other side's
         self.assertIn("\n  ckRoomFill();\n", CK)
-        self.assertIn("const every = ckLadder(ckEvery(k), k.price, k.sigma);", CK)   # every level, not the ladder's nine or focus's three
+        self.assertIn("const every = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma);", CK)   # every level drawn, not focus's three
         for gone in ("ckLineSvg", "function ckStrip("):
             self.assertNotIn(gone, JS)
 

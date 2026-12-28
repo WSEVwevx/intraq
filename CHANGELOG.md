@@ -34,6 +34,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The live price's label stands on its own line. With levels close to it the chart pushed it up to 24 px away; now the levels' names make way, each with a short line
   to its price. (#447)
 - In a replay the names of the levels stay readable to the right of the time shown. (#447)
+- The next level above or below, on the Cockpit, in the plan and in Levels near price, is always one that the charts draw. It could name one with next to nothing behind it. (#448)
 
 #### Added
 - Cockpit: candles of 1, 2, 3, 5 or 15 minutes on the price chart, 1 or 5 in Director, from the buttons in the card's head or by typing 5M in the command bar. Every size is

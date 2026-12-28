@@ -496,11 +496,13 @@ function thinLevels(M){
   return out;
 }
 const thinTip = (nm, x) => `${nm} holds ${x}'s modeled gamma: too little to lean on, and it can jump to another strike at any reading.`;
-// the first expiry's ranked levels with their prices, every one there is (C1-C7, P1-P7, Ab1-Ab3): what "the next level" is looked up in,
-// here, in the plan and on the Cockpit, whose tiles knew only C1, C2, P1 and P2 ("CW, then none" with C3 above it, 26 Dec 2026)
+// the first expiry's ranked levels with their prices, those the charts and the indicator draw: C1, C2, P1, P2 and Ab1, and C3 to C7 and P3 to P7 that
+// are not thin. "The next level" is looked up in them, here, in the plan and on the Cockpit: with the first ones alone it said "CW, then none" below C3
+// (26 Dec 2026), with every one it named levels that no chart draws (28 Dec 2026)
 function rankedLevels(M){
-  const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {};          // as gexsys/session.py picks C1 and P1
-  return [["call", "C"], ["put", "P"], ["abs", "Ab"]].flatMap(([k, c]) => (rk[k] || []).map((x, i) => [c + (i + 1), lvPrice(x)])).filter(x => x[1] != null && isFinite(x[1]));
+  const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {}, thin = thinLevels(M);          // as gexsys/session.py picks C1 and P1
+  return [["call", "C"], ["put", "P"], ["abs", "Ab"]].flatMap(([k, c]) => (rk[k] || []).map((x, i) => [c + (i + 1), lvPrice(x)]))
+    .filter(([nm, p]) => p != null && isFinite(p) && (/^([CP][12]|Ab1)$/.test(nm) || nm[0] !== "A" && !thin[nm]));
 }
 // the next call level above a price (put level below it) among them, [name, price], or null. They are numbered by strength: C2 can lie below C1
 const nextRanked = (M, code, from) => rankedLevels(M).filter(([n, v]) => n[0] === code && (code === "C" ? v > from + 0.005 : v < from - 0.005))
