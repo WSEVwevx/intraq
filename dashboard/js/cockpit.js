@@ -464,7 +464,7 @@ function ckChanges(S){
   return at.map(g => { const say = g.map(c => c.one ? "one reading, not confirmed" : whyShort(c));
     return `<div class="ck-cg"><span class="ck-ct m">${esc(when(Date.parse(g[0].t))).replace(/^([A-Z][a-z]{2}) (?=\d+:)/, "$1<br>")}</span><div>${g.map((c, i) => row(c)       // moves in a row for the same reason say it once
       + (say[i] && say[i + 1] !== say[i] || c.n > 1 || c.since ? `<span class="ck-cw">${say[i + 1] !== say[i] ? esc(say[i]) : ""}${chgTimes(c)}</span>` : "") + "</div>").join("")}</div></div>`; }).join("")
-    + (ch.some(c => c.what !== "regime" && !whyShort(c)) ? `<div class="chg-why-na">Where a move shows no reason, the app had no reading from just before it.</div>` : "")
+    + (ch.some(c => c.what !== "regime" && !whyShort(c)) ? `<div class="chg-why-na">Where a move shows no reason, the app had just started or had no earlier value to compare with.</div>` : "")
     + (at.length ? "" : early ? `<div class="expl">Level moves are listed from ${esc(wdTime(Date.parse(S.since)))} ET on: none for the time shown.</div>`
       : `<div class="expl">No level has moved and held for two readings${esc(sinceTxt(S) || " since the session start")}.${shutTxt() ? " " + esc(shutTxt()) : ""}</div>`)
     + chgSteps(S, nm);
