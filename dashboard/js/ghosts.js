@@ -62,7 +62,7 @@ function ghoNote(s, st, today, names, reg){
   const me = st.me === s, run = me && !st.over, k = me ? st.k : s.close_min, e = ghoEnds(s, k), w = ghoAt(s.w, k), far = num(Math.abs(w), 2);
   return `<b>${me && today ? "Today" : esc(dayName(s.session))}${s.early ? ", a half day" : ""}:</b> ` + esc((me ? "" : `range ${num(ghoAt(s.r, k), 2)} priced moves${isFinite(st.till) ? ` (${num(ghoAt(s.r, st.till), 2)} by ${ghoTime(st, st.till)})` : ""}, `)
     + (run ? "" : +far ? `closed ${far}${me ? " priced moves" : ""} ${w > 0 ? "above" : "below"} its open, ` : "closed at its open, ") + `high ${ghoTime(st, e.hi[0])}, low ${ghoTime(st, e.lo[0])}${reg && `, ${reg} (modeled)`}. One priced move: ${num(s.unit, 0)} points (${
-    s.source ? `${names[s.source] || s.source}${me ? " at " + etTime(s.asof) : ""}${s.rebuilt ? ", rebuilt" : ""}${s.roll ? "; roll week" : ""}` : "latest calculation, until the 9:30 plan is saved"}).`);
+    s.source ? `${names[s.source] || s.source}${me ? " at " + etTime(s.asof) : ""}${s.rebuilt ? ", rebuilt" : ""}${s.roll ? "; roll week" : ""}${s.said ? `; its plan said ${num(s.said, 0)}, since corrected` : ""}` : "latest calculation, until the 9:30 plan is saved"}).`);
 }
 
 // ---------- ghosts: the card

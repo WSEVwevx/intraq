@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from gexpro.ghosts import MOST, Ghosts, join
+from gexpro.ghosts import MOST, Ghosts, join, move
 from gexpro.site import page_js
 from gexsys import marketcal
 from tools import verify_ghosts
@@ -75,13 +75,22 @@ class TheJoin(unittest.TestCase):
     def test_the_first_plan_that_priced_the_whole_session(self):
         bars = walk(random.Random(5), 390)
         pick = lambda *plans: (lambda r: (r.get("source"), r.get("em"), r.get("regime"), r.get("why")))(join(FULL, list(plans), rec(bars)))
-        live, late = plan(FULL, 210.0, "NEGATIVE"), plan(FULL, 190.0, rebuilt=True)
+        live, late = plan(FULL, 210.0, "NEGATIVE"), plan(FULL, 220.0, rebuilt=True)
         self.assertEqual(pick(("occ", live), ("tradier", plan(FULL, 200.0))), ("tradier", 200.0, "POSITIVE", None))
         self.assertEqual(pick(("occ", live), ("tradier", late)), ("occ", 210.0, "NEGATIVE", None))                     # live before rebuilt
         self.assertEqual(pick(("occ", live), ("tradier", part(FULL))), ("occ", 210.0, "POSITIVE", None))              # its regime is still the one the Alpha Ledger shows
         self.assertEqual(pick(("tradier", part(FULL))), (None, None, None, "its plan priced only a part of the session"))
         self.assertEqual(pick(("tradier", plan(FULL, None))), (None, None, None, "its plan has no priced move"))
         self.assertEqual(pick(), (None, None, None, "no 9:30 plan was saved"))
+
+    def test_an_estimate_that_counted_hours_is_measured_again(self):
+        """24 Dec 2026: the estimate's plans held 21 calendar hours, not one session (pull request 434). By hand: 20000 x 0.2 / sqrt(252) = 251.976."""
+        p = lambda em, **more: plan(HALF, em, em_iv=0.2, ratio=1.01, **more)["plan"]
+        self.assertAlmostEqual(move("occ", p(195.6)), 251.9763, places=4)
+        self.assertEqual([move("occ", p(251.98)), move("tradier", p(195.6)), move("occ", plan(HALF, 195.6)["plan"])], [251.98, 195.6, 195.6])
+        row = join(HALF, [("occ", plan(HALF, 195.6, em_iv=0.2, ratio=1.01))], rec(walk(random.Random(8), 210)))
+        self.assertEqual((row["unit"], row["said"]), (254.4961, 197.556))                  # what it is measured by, and what the plan had said
+        self.assertNotIn("said", join(HALF, [("occ", plan(HALF, 251.98, em_iv=0.2))], rec(walk(random.Random(8), 210))))
 
     def test_bars_with_a_hole_are_not_compared(self):
         bars, why = walk(random.Random(6), 390), lambda b: join(FULL, [("occ", plan(FULL))], b and rec(b)).get("why")
@@ -229,7 +238,7 @@ class ThePage(unittest.TestCase):
                 self.assertAlmostEqual(mine, theirs, places=12)
 
     def test_a_finished_half_day_is_compared_with_whole_sessions(self):
-        """27 Dec 2026: the sentence said 9 of 20 went further, counted at 1 PM, and the list beside it stood 13 above it."""
+        """27 Dec 2026: the sentence counted the others at 1 PM and the list beside it their whole sessions, so the two disagreed."""
         got = self.state(at(HALF, "6:00 PM"))
         me, before = self.answer["sessions"][0], self.answer["sessions"][1:]
         want = [self.far(s, 390) for s in before]
@@ -326,15 +335,17 @@ class ThePage(unittest.TestCase):
         s = {"session": "2026-12-23", "close_min": 390, "early": False, "roll": True, "source": "occ", "rebuilt": True, "asof": utc(FULL), "open": 20000.0, "unit": 250.0,
              "bars": [[0, 20010.0, 19990.0, 20000.0], [30, 20260.0, 20000.0, 20250.0], [389, 20250.0, 20100.0, 20125.0]]}
         t = {**s, "session": "2026-12-24", "close_min": 210, "early": True, "roll": False, "rebuilt": False, "source": "tradier", "bars": s["bars"][:2]}
+        u = {**s, "early": True, "said": 194.4, "roll": False, "rebuilt": False}
         say = ("const b = ghoPath(s), me = ghoPath(t), day = {date: '2026-12-24', open: '2026-12-24T14:30:00Z'}, st = (k, over) => ({day, k, over, no: '', till: over ? Infinity : k, me});"
                "return [ghoNote(b, st(20, false), true, names, 'negative gamma at 9:30'), ghoNote(b, st(210, true), true, names, ''), ghoNote(me, st(31, false), true, names, 'positive gamma now'),"
-               "ghoNote(me, st(210, true), false, names, 'positive gamma at 9:30'), ghoNote({...me, source: undefined}, {...st(31, false), me: null}, true, names, '')];")
-        self.assertEqual(node(say, s=s, t=t, names=self.answer["names"]), [
+               "ghoNote(me, st(210, true), false, names, 'positive gamma at 9:30'), ghoNote({...me, source: undefined}, {...st(31, false), me: null}, true, names, ''), ghoNote(ghoPath(u), st(210, true), true, names, '')];")
+        self.assertEqual(node(say, s=s, t=t, u=u, names=self.answer["names"]), [
             "<b>Wed, Dec 23:</b> range 1.08 priced moves (0.08 by 9:50 AM), closed 0.50 above its open, high 10:00 AM, low 9:30 AM, negative gamma at 9:30 (modeled). One priced move: 250 points (OCC estimate, rebuilt; roll week).",
             "<b>Wed, Dec 23:</b> range 1.08 priced moves, closed 0.50 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (OCC estimate, rebuilt; roll week).",
             "<b>Today, a half day:</b> high 10:00 AM, low 9:30 AM, positive gamma now (modeled). One priced move: 250 points (Tradier chain at 9:20 AM).",
             "<b>Thu, Dec 24, a half day:</b> closed 1.00 priced moves above its open, high 10:00 AM, low 9:30 AM, positive gamma at 9:30 (modeled). One priced move: 250 points (Tradier chain at 9:20 AM).",
-            "<b>Thu, Dec 24, a half day:</b> range 1.08 priced moves (1.08 by 10:01 AM), closed 1.00 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (latest calculation, until the 9:30 plan is saved)."])
+            "<b>Thu, Dec 24, a half day:</b> range 1.08 priced moves (1.08 by 10:01 AM), closed 1.00 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (latest calculation, until the 9:30 plan is saved).",
+            "<b>Wed, Dec 23, a half day:</b> range 1.08 priced moves, closed 0.50 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (OCC estimate; its plan said 194, since corrected)."])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -346,7 +357,8 @@ class TheRecount(unittest.TestCase):
             for i in range(24):
                 n, reg = int((marketcal.rth_close_dt(d) - marketcal.rth_open_dt(d)).total_seconds() // 60), rnd.choice(("POSITIVE", "NEGATIVE"))
                 for folder in ("trackrecord-occ-public", "trackrecord-tradier")[:1 if i % 3 else 2]:
-                    s = part(d, regime=reg) if i == 6 and "tradier" in folder else plan(d, rnd.choice((120.0, 160.0, 240.0)), reg, rebuilt=i > 14, **({"ratio": 1.02} if i < 2 else {}))
+                    s = (part(d, regime=reg) if i == 6 and "tradier" in folder else plan(d, 160.0, reg, em_iv=0.2) if i == 7
+                         else plan(d, rnd.choice((120.0, 160.0, 240.0)), reg, rebuilt=i > 14, **({"ratio": 1.02} if i < 2 else {})))
                     for kind, what in (("sessions", s), ("minutes", {**rec(walk(rnd, n), d), "close_min": n})):
                         (base / folder / kind).mkdir(parents=True, exist_ok=True)
                         (base / folder / kind / f"{d}_NQ.json").write_text(json.dumps(what), encoding="utf-8")

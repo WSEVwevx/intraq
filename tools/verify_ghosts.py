@@ -6,7 +6,8 @@ bars of the roll days (trackrecord/corrected_minutes). The app's code is asked o
 
 1. The server's answer (gexpro/ghosts.py, GET /api/ghosts), NQ and ES: which sessions count, the plan each one is measured by (its
    record, live or rebuilt), its 9:30 regime, its priced move in futures points, its open and every bar. Each of those plans must
-   have been worked out before its own 9:30 AM.
+   have been worked out before its own 9:30 AM. An OCC estimate's move under nine tenths of one session at the volatility saved
+   with it (price x volatility / sqrt(252)) is taken as that one session: the mistake of 24 Dec 2026.
 2. The page's numbers (dashboard/js/ghosts.js, its own functions run in node on that answer). Every session's way and range at every
    minute. Then each session in turn is the one looked at, at nine minutes of its day and after its close: its range so far, how
    many of those before had gone further, the quarter, half and three-quarter marks of theirs, the day's size in a word, the minutes
@@ -62,11 +63,12 @@ def one(day: str, market: str, have: dict, base: Path) -> dict | None:
         new = json.loads(swap.read_text(encoding="utf-8"))["bars"]
         bars, first = [[b[0], *b[2:]] for b in new], new[0][1]
         ratio = round(first / m["index_open"], 6)
-    n, at = m.get("close_min", 390), [b[0] for b in bars]
+    n, at, year = m.get("close_min", 390), [b[0] for b in bars], plan["ref"] * (plan.get("em_iv") or 0)
     if not at or at[0] or max(b - a for a, b in zip(at, [*at[1:], n])) > HOLE + 1:
         return None
+    short = fit[0] == "occ" and plan["em"] * 252 ** 0.5 < 0.9 * year
     return {"session": day, "n": n, "source": fit[0], "rebuilt": late(have[fit[0]]), "regime": have[plans[0]]["plan"].get("regime"),
-            "unit": plan["em"] * (plan.get("ratio") or ratio), "open": first, "bars": bars, "asof": plan["asof"]}
+            "unit": (year / 252 ** 0.5 if short else plan["em"]) * (plan.get("ratio") or ratio), "open": first, "bars": bars, "asof": plan["asof"]}
 
 
 def far(s: dict, k: int) -> float:

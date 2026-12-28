@@ -1111,8 +1111,10 @@ under it is called small, over it big, within it ordinary. That says where it st
 
 The plan is the Alpha Ledger's, or the next in its order when that one's `em` does not cover the whole session: `em_def` close_v1, or
 `(em / (ref x IV))^2` of a year from 20 hours on. Most of ES's Tradier plans to 24 Dec 2026 do not, so those sessions stand in the OCC
-estimate's move. The two are measured differently and the card counts them apart. A session without such a plan, without a bar at 9:30 or with more
-than 10 minutes in a row without one is left out and named. `tools/verify_ghosts.py` counts everything again from the saved files.
+estimate's move. The two are measured differently and the card counts them apart. The estimate's plans of 24 Dec 2026 were frozen with calendar hours, 0.8 of
+one session (section 8, session's expected move); they are measured by one session at the volatility saved with them, `ref x IV / sqrt(252)`, and the card says
+what the plan had said. ES's rebuilt plan of 27 Nov 2026 counts the hours over Thanksgiving, 1.1 of a session, and stays as saved. A session without such a plan, without a bar at 9:30 or with more than 10 minutes in a row without one is left out and
+named. `tools/verify_ghosts.py` counts everything again from the saved files.
 
 ### Walls held with a small slip (`trackrecord/wall_slip.py`, `studies/wall_slip/v1.json`, 23 Dec 2026)
 A second reading of the same graded files, shown beside the closing rule and never in place of it. A wall is touched as the

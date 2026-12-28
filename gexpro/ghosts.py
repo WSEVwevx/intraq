@@ -8,11 +8,13 @@ A session's priced move is its plan's `em`, one standard deviation from the last
 with the plan (a plan before 28 Dec 2026 has none: the saved minutes' own). It was fixed before the open, so nothing here is known
 earlier than it was. Which plan: the Alpha Ledger's order (live before rebuilt; Cboe, Tradier, the OCC estimate), but the first one
 whose move covers the whole session (whole_session). Most of ES's Tradier plans to 24 Dec 2026 had priced only the hours left at
-9:20 AM ET: another measure, never put beside these. The regime is the first plan's, the one the Alpha Ledger shows.
+9:20 AM ET: another measure, never put beside these. The estimate's plans of 24 Dec 2026 are measured again (move). The regime is
+the first plan's, the one the Alpha Ledger shows.
 
 A session without such a plan, without its bars or with a hole in them is left out, and named with the reason."""
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -37,6 +39,14 @@ def priced(plans: Plans) -> Optional[tuple[str, dict]]:
     return next(((src, s) for src, s in in_order(plans) if s["plan"].get("em") and s["plan"].get("ref") and whole_session(s["plan"])), None)
 
 
+def move(src: str, plan: dict) -> float:
+    """The move the plan had priced, in index points: its `em`. The OCC estimate's is one session at the last close's VIX1D, but its plans of 24 Dec
+    2026 were frozen with the calendar hours since that close, 0.8 of it (gexsys/session_move.py). A saved plan is never rewritten, so theirs
+    is worked out again here, from the volatility it saved."""
+    session = plan["ref"] * (plan.get("em_iv") or 0) / math.sqrt(252)
+    return session if src == "occ" and plan["em"] < .9 * session else plan["em"]
+
+
 def join(d: date, plans: Plans, rec: Optional[dict]) -> dict:
     """One session: its unit in futures points and its bars, [[minute, high, low, close]], or `why` it cannot be compared."""
     n = int((marketcal.rth_close_dt(d) - marketcal.rth_open_dt(d)).total_seconds() // 60)
@@ -47,9 +57,11 @@ def join(d: date, plans: Plans, rec: Optional[dict]) -> dict:
                     if any(s["plan"].get("em") for _, s in plans) else "its plan has no priced move")
     src, s = got
     rec = reactions.at_plan_ratio(reactions.corrected(rec), s["plan"])
-    em, ratio = s["plan"]["em"], (rec or s["plan"]).get("ratio")
+    em, ratio = move(src, s["plan"]), (rec or s["plan"]).get("ratio")
     out.update(source=src, rebuilt=rebuilt(s), asof=s["plan"].get("asof"), regime=in_order(plans)[0][1]["plan"].get("regime"),
                em=em, ratio=ratio, unit=round(em * ratio, 4) if ratio else None)
+    if ratio and em != s["plan"]["em"]:
+        out["said"] = round(s["plan"]["em"] * ratio, 4)
     if not rec:
         return dict(out, why="its 1-minute bars were not saved")
     if not rec["bars"] or rec["bars"][0][0] != 0:
