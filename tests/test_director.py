@@ -211,6 +211,19 @@ class InThePage(unittest.TestCase):
         self.assertLessEqual(got["now"], 1)
         self.assertEqual(got["again"], [0, 1, 2, 3, 4])                                                           # a new candle: beside the dot again, if that is free
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_live_price_does_not_hop_where_no_place_is_free(self):
+        """28 Dec 2026: with a name in the way of all five places its words took the one that covered least, by a pixel or two, anew in every picture."""
+        piece = lambda a, b: a + DR.split(a, 1)[1].split(b, 1)[0] + b
+        got = json.loads(subprocess.run(["node"], input=piece("function drSpot(", "\n}\n") + piece("let drSeat = ", "\n") + piece("const drSeats = ", "\n") + """
+          const five = Y => [[400, Y - 11], [400, Y + 9], [400, Y - 47], [320, Y - 47], [320, Y + 9]], full = [[300, 40, 170, 4], [300, 70, 170, 4], [300, 100, 170, 4], [300, 130, 170, 4], [300, 160, 170, 4]];      // lines so close that each place lies on one
+          const run = keep => { drSeat = [0, 0]; return Array.from({length: 300}, (_, i) => { const Y = 100 + 9 * Math.sin(i / 4), seats = drSeats(1), at = drSpot(60, 38, seats.map(j => five(Y)[j]), full, 640, 330, keep); drSeat = [seats[at[2]], 1]; return drSeat[0]; }); };
+          const hops = a => a.filter((x, i) => i && x !== a[i - 1]).length, name = [[395, 80, 70, 60]];      // a name over the first place whole: here the words do go
+          console.log(JSON.stringify({least: hops(run(1)), now: hops(run(.5)), buried: drSpot(60, 38, five(100), [...name, ...full], 640, 330, .5)[2]}));""", capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertGreater(got["least"], 10)
+        self.assertLessEqual(got["now"], 1)
+        self.assertNotEqual(got["buried"], 0)
+
     def painted(self, js):
         """What `js` prints of the calls the painter made on a canvas that only writes them down."""
         code = DR.split("// ---------- Director: the picture", 1)[1].split("\n", 1)[1].split("// the camera: a jump in time", 1)[0]
