@@ -26,6 +26,10 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             After a start or a sleep the minutes before the connection come from Tradier's 1-minute bars, one request for each
             (past), saved here as /markets/timesales. 24 Dec 2026, 3:50 to 5:49 AM ET: a bar's close was within 0.03 of the
             last trade's middle at the median, 0.14 in 95% (QQQ, 103 minutes; SPY 0.03 and 0.08, 92).
+  quotes    outside the session, while a page shows the live price, the bid and ask of SPY and QQQ once a second by
+            /v1/markets/quotes (look): there they trade every 4 to 7 seconds, and the stream's own quotes could only be had for
+            all 800 contracts at once. Only with calls the levels leave free. Into recent_mids like a trade, and saved as they
+            were seen ({"received": epoch ms, "event": {"type": "quote", ...}}), path /markets/events/quotes.
 Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
 or account call. Nothing here deletes anything.
 """
@@ -59,6 +63,9 @@ OF = {"NDX": "NDX", "NDXP": "NDX", "QQQ": "NDX", "SPX": "SPX", "SPXW": "SPX", "S
 RECENT_S = 7200                          # seconds of the ETFs' own prices kept in memory
 PAST_S = 120                             # a hole in them longer than this is filled from Tradier's 1-minute bars
 LATE_S = 15                              # an ETF trade that took longer to come is no price of now (normally under 3 s)
+LOOK_S = 0.9                             # outside the session their bid and ask are read at most this often (look())
+LOOK_FREE, LOOK_LEFT = 20, 40            # never with a call the levels could need: this many must be free at once, and left of the key's 120 a minute
+LOOK_REST_S = 60                         # after a look that failed
 SHARES = {"SPY": "SPX", "QQQ": "NDX"}    # the ETFs' own trades: symbol: market
 PER_MARKET = 400
 BY_VOLUME = 300                          # of those, at most this many by volume; the rest nearest the money
@@ -189,6 +196,10 @@ class TradeStream:
         self.second: dict = {}                       # symbol: (second, its last trade so far)
         self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met, its own time)
         self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
+        self.quotes: dict = {m: [] for m in MARKETS}  # the looks at the ETFs' bid and ask, not yet on disk
+        self.asker = None                            # a TradierProvider for look(), made at start
+        self.looks, self.look_why = 0, None          # looks since the start, and why the last one failed
+        self._asked, self._lock = threading.Event(), threading.Lock()      # a page shows the live price; recent and quotes have two writers
         self.provider = None                         # a TradierProvider for past(), made at start
         self.symbols: dict = {m: [] for m in MARKETS}
         self.connected: Optional[datetime] = None
@@ -314,13 +325,7 @@ class TradeStream:
         if e.get("type") != "timesale" or e.get("cancel") or e.get("correction") or not t or not tradier._f(e.get("last")):
             return
         sym, sec = e["symbol"], int(t // 1000)
-        m, seen, came, newest = live_price.mid(e), self.recent[sym], now.timestamp(), self.newest.get(sym, 0.0)
-        if m and t / 1000 >= newest and came - t / 1000 <= LATE_S:
-            if seen and int(newest) == sec:
-                seen[-1] = (came, m, t / 1000)
-            else:
-                seen.append((came, m, t / 1000))
-            self.newest[sym] = t / 1000
+        self.note(sym, live_price.mid(e), t / 1000, now)
         old = self.second.get(sym)
         if old and sec < old[0]:
             return                                         # late: its second is already closed
@@ -330,8 +335,61 @@ class TradeStream:
             n[sym] = n.get(sym, 0) + 1
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},"event":{line.strip()}}}')
 
+    def note(self, sym: str, m: Optional[float], t: float, now: datetime) -> None:
+        """The middle of an ETF's market at t (Tradier's time), by a trade or by a look: the last of each second is kept."""
+        with self._lock:
+            seen, came, newest = self.recent[sym], now.timestamp(), self.newest.get(sym, 0.0)
+            if m and t >= newest and came - t <= LATE_S:
+                if seen and int(newest) == int(t):
+                    seen[-1] = (came, m, t)
+                else:
+                    seen.append((came, m, t))
+                self.newest[sym] = t
+
+    def asked(self) -> None:
+        """A page shows the live price now: time for a look()."""
+        self._asked.set()
+
+    def look(self, now: datetime) -> bool:
+        """The ETFs' bid and ask. In the session they trade every second; outside it every 4 to 7 seconds, at times 25, while
+        their bid and ask move nearly every second (27 Dec 2026, 11:45 PM ET). So there both are read once a second, only while
+        a page shows the live price, and never with a call the levels could need. After a hole, a start's or a sleep's, past()
+        comes first: it fills from the newest price on, and a look would hide the hole. True when Tradier was asked."""
+        t = now.timestamp()
+        whole = [s for s in SHARES if t - self.newest.get(s, 0.0) < PAST_S]
+        if marketcal.session_state(now) != "ETH" or not whole or all(r and t - r[-1][0] < LOOK_S / 2 for r in self.recent.values()):
+            return False
+        said = self.asker.ratelimit or {}                  # by Tradier's last answer, whoever used the others
+        left, until = tradier._f(said.get("x-ratelimit-available")), tradier._f(said.get("x-ratelimit-expiry"))
+        if self.limiter.free() <= LOOK_FREE or left is not None and left < LOOK_LEFT and t < (until or 0) / 1000:
+            return False
+        got, now = self.asker._get("/markets/quotes", symbols=",".join(SHARES)), self._now()
+        for q in tradier._list((got.get("quotes") or {}).get("quote")):
+            sym, at = q.get("symbol"), max(tradier._f(q.get("bid_date")) or 0.0, tradier._f(q.get("ask_date")) or 0.0) / 1000
+            if sym in SHARES and at:
+                last = self.newest.get(sym, 0.0)           # Tradier's quote times are whole seconds: one of the last trade's second is not older
+                if sym in whole:
+                    self.note(sym, live_price.mid(q), last if int(last) == int(at) else at, now)
+                line = json.dumps({"received": int(now.timestamp() * 1000), "event": {"type": "quote"} | {
+                    k: q.get(k) for k in ("symbol", "bid", "ask", "bid_date", "ask_date")}}, separators=(",", ":"))
+                with self._lock:
+                    self.quotes[SHARES[sym]].append(line)
+        self.looks += 1
+        return True
+
+    def look_turn(self) -> float:
+        """One look, if it is time for one; the seconds until the next may go."""
+        try:
+            if self.look(self._now()):
+                self.look_why = None
+            return LOOK_S
+        except Exception as e:                             # noqa: BLE001 - the trades still come
+            self.look_why = f"{type(e).__name__}: {e}"[:160]
+            log.info("trade stream: the ETFs' bid and ask: %s", self.look_why)
+            return LOOK_REST_S
+
     def recent_mids(self, symbol: str) -> list:
-        """[(epoch s, middle of the bid and ask, epoch s)] of an ETF's trades, one a second, oldest first, the newest RECENT_S
+        """[(epoch s, middle of the bid and ask, epoch s)] of an ETF's trades and look()s, one a second, oldest first, the newest RECENT_S
         of them. The first time is this PC's when the trade came, the clock the calculations are stamped with; the last is the
         trade's own, the clock of the futures' prices. The PC ran up to 3 s ahead in Dec 2026, so each is set against its like."""
         return list(self.recent.get(symbol) or ())
@@ -360,7 +418,12 @@ class TradeStream:
             if rows and self.raw.save(m, PATH + "/shares", {"lines": len(rows)}, 200, {},
                                       ("\n".join(rows) + "\n").encode("utf-8"), now) is not None:
                 self.shares[m] = []
-        self.unsaved = any(self.buf.values()) or any(self.shares.values())
+            with self._lock:
+                rows, self.quotes[m] = self.quotes[m], []
+            if rows and self.raw.save(m, PATH + "/quotes", {"lines": len(rows)}, 200, {}, ("\n".join(rows) + "\n").encode("utf-8"), now) is None:
+                with self._lock:
+                    self.quotes[m] = rows + self.quotes[m]
+        self.unsaved = any(self.buf.values()) or any(self.shares.values()) or any(self.quotes.values())
         if self.flow.get("all"):
             atomic.write_text(counts_file(self.base, date.fromisoformat(self.flow["day"])), json.dumps(self.flow, separators=(",", ":")))
         day = self._day(d)
@@ -445,7 +508,8 @@ class TradeStream:
         if tradier.why_not_here() or not tradier.enabled():
             return
         self.started = True
-        self.provider = tradier.TradierProvider(raw=self.raw)
+        self.provider, self.asker = tradier.TradierProvider(raw=self.raw), tradier.TradierProvider()
+        self.asker.retry_wait_s = ()                       # a look that fails is not tried again: the next one is as good
 
         def loop():
             fails, wait = 0, 5.0
@@ -458,8 +522,16 @@ class TradeStream:
         self._thread = threading.Thread(target=loop, daemon=True, name="trade-stream")
         self._thread.start()
 
+        def looks():
+            while self._asked.wait() and not self._stop.is_set():
+                self._asked.clear()
+                began = time.monotonic()
+                self._stop.wait(max(0.0, self.look_turn() - (time.monotonic() - began)))
+        threading.Thread(target=looks, daemon=True, name="etf-quotes").start()
+
     def stop(self) -> None:
         self._stop.set()
+        self._asked.set()
 
     def build_static(self, data, state) -> dict:
         return {}
@@ -512,6 +584,9 @@ class TradeStream:
         if days and (n := self.state["days"][days[-1]].get("shares")):
             detail.append("and the last SPY and QQQ trade of each second, for the live futures price: "
                           + ", ".join(f"{k} {v:,}" for k, v in sorted(dict(n).items())))
+        if self.looks or self.look_why:
+            detail.append(f"outside the session their bid and ask too, once a second while a page shows that price: {self.looks:,} times since the start"
+                          + (f", the last one failed ({self.look_why})" if self.look_why else ""))
         detail.append("saved for later study; no level uses them")
         return {"name": "Tradier live option trades", "provider": "Tradier market stream (your key, this PC only)",
                 "pages": [], "last_ok": self.state["days"][days[-1]]["last"] if days else None, "error": error, "fresh_h": 96,

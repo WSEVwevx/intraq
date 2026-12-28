@@ -26,6 +26,7 @@ Tradier data never reaches the public site, the archive or git (raw responses go
 | `/markets/timesales` (`gexpro/tradier_tape.py`) | every trade of every contract fetched; a contract over about 88,000 trades in parts, because Tradier refuses a larger answer (HTTP 502) | nightly, after the session |
 | `/markets/options/chains`, expiries past 45 days (`gexpro/far_chain.py`) | saved only: no level uses them | about hourly in the session, at most 8 a minute |
 | `POST /markets/events/session`, then `wss://ws.tradier.com/v1/markets/events`, `timesale` (`gexpro/trade_stream.py`) | each trade of up to 800 near contracts with its own bid and ask: saved, and counted as bought or sold for Quant's "Who bought, who sold" (no level uses it) | one connection, 6 PM ET the evening before to an hour after the close |
+| `/markets/quotes?symbols=SPY,QQQ` (`look` in `gexpro/trade_stream.py`) | their bid and ask, for the live futures price outside the session (no level uses it) | once a second while a page shows that price, only while 20 calls are free at once and 40 of Tradier's 120 are left in the minute |
 
 **Timing.** In the session a refresh runs every 60 s (about 41 calls for NDX+QQQ and 44 for SPX+SPY, three at a time for each market; 80 a minute
 allowed of Tradier's 120). Outside it, every 30 minutes.

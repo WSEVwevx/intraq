@@ -79,6 +79,11 @@ class RateLimiter:
         if delay > 0:
             self._sleep(delay)
 
+    def free(self) -> float:
+        """How many requests could go now without waiting: for one that may be left out when others need them."""
+        with self._lock:
+            return self.burst - max(0.0, self._next - self._clock()) / self.interval if self.interval else float("inf")
+
 
 class Provider(ABC):
     name: str = "base"

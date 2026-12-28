@@ -1048,7 +1048,7 @@ From then on the app measures itself: each futures price that arrives is set aga
 shows the day's median and 95% miss, before the bell, in the session and in the evening apart, from 30 on.
 
 The Cockpit's two charts and the Heatmap page use the same estimate: after the last free candle they draw E's own minutes on that scale, faded,
-up to now, and the page asks for the newest every second, so the last candle moves with E's trades (at night one every few seconds). Its high and
+up to now, and the page asks for the newest every second, so the last candle moves with E. Its high and
 low are E's, not the futures' own prints. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
 
 ## 12. Calibration and evaluation
