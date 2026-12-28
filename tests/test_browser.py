@@ -20,6 +20,7 @@ from tests import replay_fixture
 from tests.browser import Browser, find
 from tests.page_look import PAGES, WORDS, go, look, problems, shut_folds
 from gexpro.site import page_files
+from gexsys import export
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
@@ -298,12 +299,22 @@ class Director(unittest.TestCase):
                 continue
             between += 1
             names = b.js("Object.fromEntries(Object.keys(DR_KEYS).map(k => [k, drThe(k, drNow.t)]))")
-            own = {k: v for k, v in now["lv"].items() if k in names and v is not None}
+            nine = {k: v for k, v in now["lv"].items() if k in names and v is not None}
+            weaker = {k: v for k, v in now["lv"].items() if re.fullmatch("[CP][3-7]", k) and all(abs(v - x) > v * 2.2e-4 for x in nine.values())}
+            names.update({k: k for k in weaker})                      # C3 to C7 and P3 to P7 go by their own names
+            own = {**nine, **weaker}
             below, above = max(v for v in own.values() if v <= now["price"]), min(v for v in own.values() if v > now["price"])
             self.assertIn(now["h"], {f"Between {names[x]} and {names[y]}" for x in own for y in own if own[x] == below and own[y] == above})
             self.assertIn(f" {whole(below)} below, ", now["s"])
             self.assertIn(f" {whole(above)} above. ", now["s"])
-            last = max(c[0] for c in candles for k in names if stood(k, c[0]) is not None and c[3] <= stood(k, c[0]) <= c[2])
+            last = max(c[0] for c in candles for k in nine if stood(k, c[0]) is not None and c[3] <= stood(k, c[0]) <= c[2])
+            for v in weaker.values():                                 # from when some level has stood at that price without a break
+                here = []
+                for s in reversed(steps):
+                    if not any(abs(x - v) <= v * 2.2e-4 for x in s["levels"].values()):
+                        break
+                    here.append(s["t"])
+                last = max([last, *(c[0] for c in candles if here and c[0] >= here[-1] and c[3] <= v <= c[2])])
             self.assertIn(f"At no level since {clock(last + 60)}. ", now["s"])
             paid, size, side, since = 0.0, 0.0, 0, None               # the VWAP from the futures day's start, and the last candle to close across it
             for t, _, h, l, c, v in (x[:6] for x in heat["candles"] if x[0] >= utc(day["from"])):
@@ -387,13 +398,53 @@ class CandleSizes(unittest.TestCase):
                 self.assertTrue(b.js("ckChSub.textContent").startswith(f"{size}m candles"), size)
         self.assertEqual(b.errors, [])
 
+    def test_every_level_the_indicator_draws_is_on_the_chart_and_in_the_ladder(self):
+        """28 Dec 2026, the owner with TradingView beside the Cockpit: levels were missing. What the indicator draws is counted from the paste's own words."""
+        for server in (MAIN, at_11()):
+            b = open_page(server)
+            go(b, "the price chart")
+            for m in ("NQ", "ES"):
+                b.js(f"setMarket('{m}'), true")
+                b.wait("CKC.key === market && ckTags.length", 20, f"{m}'s chart")
+                r = next(w for w in server.get("/api/all")["workers"] if w["market"] == m)["result"]
+                s, to = r["summary"], r["mapped"]["mapping"]          # a day played back makes no paste: its ranks go through the paste's own maker here
+                at, nth, want = lambda p: p * to["factor"] + to["offset"], {"C": 0, "P": 0}, {}
+                ranks = [(x[0], *map(float, x[1:].split(":"))) for x in export.ranked_token(s["extras"]["nearest"]["ranked"]).split(",") if x[0] in "CP"]
+                for side, price, share in ranks:
+                    nth[side] += 1
+                    if share >= max(r[2] for r in ranks) * 0.05:
+                        want[f"{side}{nth[side]}"] = at(price)
+                want.update({name: at(x["price"]) for name, x in (("CW", s["call_wall"]), ("PW", s["put_wall"]), ("ZG", s["zero_gamma"]), ("flip", s["extras"]["nearest"]["zero_gamma"])) if x})
+                self.assertGreater(len(want), 8, m)
+                got = b.js("({tags: ckTags.map(t => [t.name, t.p]), lines: ckLines.map(l => l.options().price), ladder: ckLad.innerText})")
+                for name, price in want.items():
+                    tag = next(t for t in got["tags"] if name in re.split(" · | ", t[0].replace("0DTE flip", "flip")))
+                    self.assertAlmostEqual(tag[1], price, delta=.26, msg=(m, name))
+                    self.assertIn(tag[1], got["lines"])
+                    self.assertIn(f"{tag[1] + 1e-9:,.0f}", got["ladder"])
+                rows = b.js("[...ckLad.querySelectorAll('.ck-row:not(.ck-px) .ck-p, .ck-weak span')].map(e => +e.lastChild.textContent.replace(',', ''))")
+                self.assertEqual(rows, sorted(rows, reverse=True))      # each where it belongs by price, small ones too
+                pin = b.js("(() => { const l = CKC.layout(), h = CKC.chart.paneSize().height, y = l.map(q => q.y); return {at: l.filter(q => q.pin).map(q => [q.at, q.y]), step: Math.min(...y.slice(1).map((v, i) => v - y[i])), h: l[0].h, H: h}; })()")
+                for true, y in pin["at"]:                               # the live price's label on its own line, no two labels over each other
+                    self.assertAlmostEqual(y, min(max(true, pin["h"] / 2), pin["H"] - pin["h"] / 2))
+                self.assertGreaterEqual(pin["step"], pin["h"] - 1e-6)
+                b.js("setPage('heatmap'), true")                        # and beside the Heatmap's newest snapshot
+                b.wait("hm && hm._key.startsWith(market) && hm._marks.length", 20, f"{m}'s Heatmap")
+                marks = {n: p for names, p in b.js("hm._marks.map(m => [m.label, m.p])") for n in names.split(" · ")}
+                ours = {n for n in marks if n[0] in "CP"} - ({"C1", "C2", "P1", "P2"} - set(want))      # the first two of a side are always there, thin or not
+                self.assertEqual(ours, {n for n in want if n[0] in "CP" and n[1:].isdigit()})
+                for n in ours:
+                    self.assertAlmostEqual(marks[n], want[n], delta=.51, msg=(m, n))
+                go(b, "the price chart")
+            self.assertEqual(b.errors, [])
+
     def test_the_time_left_stands_before_a_live_price_only(self):
         b = open_page(MAIN)
         go(b, "the price chart")
         b.wait("CKC.key === market", 20, "the chart")
         for size, left in ((1, "0:40"), (5, "4:40"), (15, "14:40")):
             b.js(f"document.querySelector('#ckTfs [data-k=\"{size}m\"]').click()")
-            got = b.js("""(() => { const now = Date.now, at = ckShown()._end, say = () => (CKC.clock(), CKC.series.options().title), out = [];       // the last candle is 20 seconds old, by a clock stopped for a moment
+            got = b.js("""(() => { const now = Date.now, at = ckShown()._end, say = () => (CKC.clock(), (CKC.tags().find(t => t.pin) || {name: ""}).name), out = [];       // the last candle is 20 seconds old, by a clock stopped for a moment
               Date.now = () => (at + 20) * 1000; livePx[market] = {price: 1, t: at + 20, way: "feed", k: 1, candles: []}; livePxT = Date.now(); liveOff = 0; out.push(say());
               ckReplay = at; out.push(say()); ckReplay = null; livePx[market].price = null; out.push(say()); livePx[market].price = 1; out.push(say());
               Date.now = () => (at + 3 * %d) * 1000; livePxT = Date.now(); out.push(say()); Date.now = now; livePxT = 0; out.push(say()); return out; })()""" % (size * 60))

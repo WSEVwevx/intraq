@@ -61,6 +61,7 @@ function ckLadder(levels, price, sigma, touches){
     r.pts = price == null ? null : r.p - price; r.sig = r.pts != null && sigma > 0 ? r.pts / sigma : null;
     const t = r.names.map(n => (touches || {})[n]).find(x => x && x.broke != null);
     r.broke = t ? t.broke : null;
+    r.weak = r.names.every(n => CK_RANK.test(n));             // a small line between the others, a quiet one on the chart
     r.state = t ? "broken" : r.sig == null ? "" : Math.abs(r.sig) <= CK_NEAR ? "near" : Math.abs(r.sig) > CK_FAR ? "dim" : "";
   }
   return rows.sort((a, b) => b.p - a.p);
@@ -159,7 +160,7 @@ const liveTail = cs => { const n = cs.filter(c => !c[5]).length, etf = CK_ETF[ma
 const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
 const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
-let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
+let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckTags = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 // the price chart's candle size and Director's (owner, 28 Dec 2026), each this browser's own choice. The page's touches, timeline and prices stay on the minutes
 const CK_TF = ["1m", "2m", "3m", "5m", "15m"], DR_TF = ["1m", "5m"];
 const tfKept = (key, all) => { const t = store.get(key); return all.includes(t) ? t : all[0]; };
@@ -189,7 +190,7 @@ ckTfRead();
 const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && (ckOn() ? drCount() : CKC.clock());
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
-  redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
+  tags: () => ckTags, redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
 let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
   ckAsked = market;
@@ -230,7 +231,7 @@ function ckState(){
   if(held) ckRpLv = held;
   const rpHeld = !!held, rpOk = rpHeld || (exact && ckRpLv.levels && ckRpLv.space === "futures");
   const rpOld = rpOk ? ckRpOld(Date.parse(ckRpLv.asof), ckReplay * 1000) : "";
-  const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
+  const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : {...(S && S.levels), ...ckRanks(M)}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
@@ -238,10 +239,13 @@ function ckState(){
   return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass, live: !!px.live, own: !!px.own,
     ph, flip: ckReplay != null ? flipName(ckReplay * 1000) : flipName(Date.now(), ((M && M.extras) || {}).nearest)};
 }
-// the watched levels: the ladder, the chart's lines and the timeline. flip: what the first expiry's flip is called now (flipName)
-function ckLevels(lv, flip = "0DTE flip"){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], [flip, lv.flip], ["Ab1", lv.Ab1], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW]]; }
-// every level there is, for "the next one above and below" and the nearest to the pointer: the watched ones and the first expiry's other
-// ranks (rankedLevels, the Levels page's list). A past time has the watched ones alone
+// the first expiry's weaker ranks (C3 to C7, P3 to P7) by name, those that hold a twentieth of the strongest's modeled gamma or more: the ones the
+// TradingView indicator gives a line, by the same rule (thinLevels). 28 Dec 2026, the owner with both charts side by side: P3, P4 and P6 were missing here
+const CK_RANK = /^[CP][3-9]$/, ckRanks = M => { const thin = thinLevels(M); return Object.fromEntries(rankedLevels(M).filter(([n]) => CK_RANK.test(n) && !thin[n])); };
+// the levels drawn: the nine watched ones, then the weaker ranks. flip: what the first expiry's flip is called now (flipName)
+function ckLevels(lv, flip = "0DTE flip"){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], [flip, lv.flip], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW], ["Ab1", lv.Ab1], ...Object.entries(lv).filter(([n]) => CK_RANK.test(n))]; }
+// every level there is, for "the next one above and below" and the nearest to the pointer: the ones drawn and the first expiry's other
+// ranks, however thin (rankedLevels, the Levels page's list). A past time has the ones drawn alone
 const CK_MORE = /^([CP][3-9]|Ab[2-9])$/;
 const ckEvery = k => { const W = ckLevels(k.lv, k.flip), has = new Set(W.map(x => x[0])), R = rankedLevels(k.M), dup = ([n, p]) => /^Ab/.test(n) && [...W, ...R].some(y => !/^Ab/.test(y[0]) && y[1] != null && Math.abs(y[1] - p) < 0.5); return ckReplay != null ? W : [...W, ...R.filter(x => !has.has(x[0]) && !dup(x))]; };      // Ab2 where C2 stands adds a name, no level
 function ckLens(price){
@@ -463,7 +467,7 @@ function ckMission(){
   return ["NQ", "ES"].map(m => {
     const w = data && (data.workers.find(x => x.market === m && x.result)), r = w && w.result;
     if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
-    const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = r.session && r.session.levels || {};
+    const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = {...(r.session && r.session.levels), ...ckRanks(M)};
     const q = ckNowPx(m, r), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
     const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
@@ -549,7 +553,7 @@ let ckStripe = null;
 function ckBandStripe(bands, rows){
   const se = CKC.series;
   if(!se) return;
-  if(!ckStripe || ckStripe.series !== se){ ckStripe = new BandStripe(); se.attachPrimitive(ckStripe); }
+  if(!ckStripe || ckStripe.series !== se){ ckStripe = new BandStripe(); CKC.under(ckStripe); }
   ckStripe.bands = (bands ? rows : []).map(r => { const v = ckBandFor(bands, r);
     return v && {lo: v.p10, hi: v.p90, color: cssVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg")}; }).filter(Boolean);
   if(ckStripe.requestUpdate) ckStripe.requestUpdate();
@@ -608,7 +612,7 @@ function ckForming(t){
 function ckCurtainAt(t){
   const se = CKC.series;
   if(!se) return;
-  if(!ckCurtain || ckCurtain.series !== se){ ckCurtain = new ReplayCurtain(); se.attachPrimitive(ckCurtain); }
+  if(!ckCurtain || ckCurtain.series !== se){ ckCurtain = new ReplayCurtain(); CKC.under(ckCurtain); }
   ckCurtain.t = t;
   // keep the replay time in view: a time left of the chart's window scrolls it, the zoom stays
   const ts = CKC.chart && CKC.chart.timeScale(), r = ts && ts.getVisibleLogicalRange();
@@ -737,18 +741,21 @@ function ckRender(){
   const pcol = ckView && ckView.columns && ckView.columns[ckView.columns.length - 2], fresh = col && ckReplay == null && col.t !== ckPulseT && ckPulseT != null && !REDUCED;
   const gPrev = p => pcol ? pcol.v[Math.round(((p - ckView.offset) / ckView.factor - pcol.base) / pcol.w)] ?? 0 : 0;
   if(ckReplay == null) ckPulseT = col ? col.t : ckPulseT;
-  const all = k.price != null ? [...rows, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : rows;
+  // the weaker ranks stand as one small line between the rows, where they belong by price; focus shows its three in full
+  const weak = ckMode === "focus" ? [] : rows.filter(r => r.weak), main = rows.filter(r => !weak.includes(r)), tone = n => /^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : "";
+  const all = k.price != null ? [...main, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : main;
+  const between = (hi, lo) => { const w = weak.filter(r => r.p < hi && r.p >= lo); return w.length ? `<div class="ck-weak">${w.map(r => `<span>${r.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")} ${num(r.p, 0)}</span>`).join("")}</div>` : ""; };
   const thin = ckReplay == null ? thinLevels(k.M) : {};     // the latest pass only: a replay has no strengths
   const bands = ckReplay == null ? ckBandsOf(k) : null;      // the bands are the latest pass only, never a past time
   $("ckLad").innerHTML = all.map((r, i) => {
-    const gap = i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckView.factor + ckView.offset; if(p < a && p >= b) sum += x; });
-      return `<i class="ck-gap ${sum >= 0 ? "pos" : "neg"} g${Math.min(4, Math.round(Math.abs(sum) / mx * 2))}" title="net gamma between: ${esc(money(sum * 1e6))} per 1%"></i>`; })() : "";
+    const gap = between(i ? all[i - 1].p : Infinity, r.p) + (i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckView.factor + ckView.offset; if(p < a && p >= b) sum += x; });
+      return `<i class="ck-gap ${sum >= 0 ? "pos" : "neg"} g${Math.min(4, Math.round(Math.abs(sum) / mx * 2))}" title="net gamma between: ${esc(money(sum * 1e6))} per 1%"></i>`; })() : "");
     if(r.price) return gap + `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><span class="ck-d">${k.priceT ? `<span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span> ET` : ""}</span><b class="ck-p" data-px="${market}">${ckPxTxt(market, k)}</b></div>`;
     const g = gAt(r.p), wd = Math.max(3, Math.abs(g) / mx * 100);
     const grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0;
-    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${r.names.map(n => `<b class="${/^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : ""}">${esc(n)}</b>`).join(" · ")}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
+    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${r.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET ` : ""}${r.names.every(n => thin[n]) ? `<span title="${esc(r.names.map(n => thinTip(n, thin[n])).join(" "))}">thin</span>` : ""}</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
-  }).join("") || `<div class="expl">No levels in this reading.</div>`;
+  }).join("") + between(all.length ? all[all.length - 1].p : Infinity, -Infinity) || `<div class="expl">No levels in this reading.</div>`;
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
@@ -804,14 +811,18 @@ function ckRender(){
     ckCurtainAt(ckReplay);
     // the live price is not shown on a past time, nor does a later bar set the price axis (the provider reads the replay
     // time when the chart asks; the library ignores an undefined option, so it is never unset, it returns its own range live)
-    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null,
+    se.applyOptions({priceLineVisible: ckReplay == null,
       autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)});
-    if(CKC.vwSeries) CKC.vwSeries.applyOptions({lastValueVisible: ckReplay == null, autoscaleInfoProvider: own => ckReplay == null ? own() : null});
+    if(CKC.vwSeries) CKC.vwSeries.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : null});
     // the last draw's level lines go before this draw's: 12 Dec 2026 this line sat inside the comment above, every
     // refresh added a full set and the price axis filled with P1 / P2 tags (owner, 13 Dec 2026)
-    ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
+    ckLines.forEach(l => se.removePriceLine(l)); ckLines = []; ckTags = [];
     if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
-    for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: true, title: r.names[0]}));
+    for(const r of rows){                                    // all of them: one far off is in the picture once the reader zooms out
+      const css = lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg");
+      ckLines.push(se.createPriceLine({price: r.p, color: r.weak ? css.replace(/^rgb\((.*)\)$/, "rgba($1,.55)") : css, lineWidth: r.state === "near" && !r.weak ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: false, title: ""}));
+      ckTags.push({p: r.p, name: r.names.join(" · "), css, weak: r.weak});
+    }
     ckBandStripe(bands, rows);
   }
 }

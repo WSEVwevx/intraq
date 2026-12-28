@@ -29,6 +29,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Cockpit: NQ's price lost its decimals for a second at every refresh of the card. (#445)
 - The explanations ("?") of the Cockpit, Director and the Heatmap still called every live candle an estimate from QQQ or SPY. (#446)
 - Director: in a window 1366 px wide the line beside its title ended in "levels as of 2:30 A...". It wraps now, and never inside a time. (#446)
+- The Cockpit's chart and ladder, Director and the Heatmap draw every level the TradingView indicator draws. C3 to C7 and P3 to P7 were left out, and on the chart
+  any level more than 3σ from the price. They are thin lines with small names; past times have them too. (#447)
+- The live price's label stands on its own line. With levels close to it the chart pushed it up to 24 px away; now the levels' names make way, each with a short line
+  to its price. (#447)
+- In a replay the names of the levels stay readable to the right of the time shown. (#447)
 
 #### Added
 - Cockpit: candles of 1, 2, 3, 5 or 15 minutes on the price chart, 1 or 5 in Director, from the buttons in the card's head or by typing 5M in the command bar. Every size is

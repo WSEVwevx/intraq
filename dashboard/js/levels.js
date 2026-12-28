@@ -483,13 +483,15 @@ function hitText(market, name){
 }
 // a ranked C / P level with next to nothing behind it: under 5% of the first expiry's strongest one. By early afternoon the
 // other side of a one-sided 0DTE book can be that thin: on the afternoon of 23 Dec 2026 NQ's P1 held next to nothing beside C1 and
-// jumped from pass to pass, drawn like any level. {name: "0.5% of C1"}; a label only, no level changes
+// jumped from pass to pass, drawn like any level. {name: "0.5% of C1"}; a label only, no level changes. Decided on the shares as the paste holds them, to a
+// tenth of a percent, so that the indicator and the pages draw the same levels
 const THIN = 0.05;
 function thinLevels(M){
   const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {}, out = {};
-  const v = x => Math.abs(x && x.value || 0), c = v((rk.call || [])[0]), p = v((rk.put || [])[0]), top = Math.max(c, p);
+  const v = x => Math.abs(x && x.value || 0), c = v((rk.call || [])[0]), p = v((rk.put || [])[0]), top = Math.max(c, p), one = (c >= p ? rk.call : rk.put || [])?.[0];
+  const pct = x => x && typeof x.share === "number" ? Math.round(1000 * x.share) / 10 : null, tiny = x => pct(x) != null && pct(one) ? pct(x) < THIN * pct(one) : typeof x.value === "number" && v(x) < THIN * top;
   if(top > 0) for(const [k, code] of [["call", "C"], ["put", "P"]]) (rk[k] || []).forEach((x, i) => {
-    if(typeof x.value === "number" && v(x) < THIN * top) out[code + (i + 1)] = `${v(x) < 0.001 * top ? "<0.1" : num(100 * v(x) / top, 1)}% of ${c >= p ? "C1" : "P1"}`;
+    if(tiny(x)) out[code + (i + 1)] = `${v(x) < 0.001 * top ? "<0.1" : num(100 * v(x) / top, 1)}% of ${c >= p ? "C1" : "P1"}`;
   });
   return out;
 }

@@ -257,8 +257,10 @@ class Recount(Saved):
                 f, o = s["futures_map"]["factor"], s["futures_map"]["offset"] or 0
                 n = s["extras"]["nearest"]
                 rows = n["ranked"] or n["ranked_etf"]
+                tenths = lambda x: int(x["share"] * 1000 + 0.5)             # a rank from the third down needs a twentieth of the strongest's share, as pasted
+                least = max(tenths(x) for x in rows["call"] + rows["put"]) / 20
                 lv = {"CW": s["call_wall"], "PW": s["put_wall"], "ZG": s["zero_gamma"], "flip": n["zero_gamma"], "Ab1": rows["abs"][0],
-                      **{f"C{i}": x for i, x in enumerate(rows["call"], 1) if i < 3}, **{f"P{i}": x for i, x in enumerate(rows["put"], 1) if i < 3}}
+                      **{f"{c}{i}": x for c, side in (("C", "call"), ("P", "put")) for i, x in enumerate(rows[side], 1) if i < 3 or tenths(x) >= least}}
                 out.append((int(t), s["asof"], s["regime"], s["extras"]["expected_move"]["daily_points"] * f,
                             {k: int((x["price"] * f + o) * 4 + 0.5) / 4 for k, x in lv.items() if x}))
             t += 300
@@ -272,8 +274,9 @@ class Recount(Saved):
         while times[-1] < datetime(2026, 11, 2, 17, tzinfo=zone):
             times.append(times[-1] + timedelta(seconds=dice.uniform(20, 2400)))
         for i, t in enumerate(times):
-            rows = lambda n: {"call": [p(100) for _ in range(n)], "put": [p(-100) for _ in range(dice.randint(0, 3))], "abs": [p(0)]}
-            near = {"zero_gamma": p(0) if dice.random() < 0.9 else None, "ranked": rows(3) if dice.random() < 0.8 else None, "ranked_etf": rows(1)}
+            side = lambda n, x: [{**p(x), "share": round(q, 4)} for q in sorted((dice.random() ** 4 / 3 for _ in range(n)), reverse=True)]
+            rows = lambda n: {"call": side(n, 100), "put": side(dice.randint(0, 7), -100), "abs": [p(0)]}
+            near = {"zero_gamma": p(0) if dice.random() < 0.9 else None, "ranked": rows(6) if dice.random() < 0.8 else None, "ranked_etf": rows(1)}
             self.save(t, status="UNAVAILABLE" if i > 1 and dice.random() < 0.1 else "OK", regime=dice.choice(("POSITIVE", "NEGATIVE", "MIXED")),
                       zero_gamma=p(0) if dice.random() < 0.9 else None, call_wall=p(200), put_wall=p(-200),
                       extras={"nearest": near, "expected_move": {"daily_points": dice.uniform(100, 300)}},
@@ -286,6 +289,7 @@ class Recount(Saved):
         self.assertEqual([datetime.fromtimestamp(t, zone).strftime("%H:%M") for t in (hole[0], hole[-1])], ["19:10", "22:10"])
         self.assertGreater(len(times), 40)
         self.assertLess(len(have), 265 - len(hole))                      # and some without a mapping
+        self.assertGreater(len({k for x in want for k in x[4]} & {"C3", "C4", "C5", "P3", "P4", "P5"}), 4)      # the weaker ranks among them
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ STAT_KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
 PLAN_BACK = timedelta(hours=30)          # how far before the cash open the day's plan may come from (plan_window)
 AT_BACK = timedelta(hours=30)            # how old the snapshot behind a past time's levels may be (levels_at, day_steps)
 STEP_S = 300                             # seconds between the times of day_steps
+THIN = 0.05                              # a rank under this part of the strongest's modeled gamma gets no line (dashboard/js/levels.js, the indicator)
 
 
 def _p(v):
@@ -52,6 +53,17 @@ def key_levels(s: dict) -> dict:
         if _p(s.get(key)) is not None:
             out[k] = _p(s[key])
     return out
+
+
+def weaker_ranks(s: dict) -> dict:
+    """C3 to C7 and P3 to P7 of one summary (index prices), those the pages and the indicator draw beside the watched levels: at
+    least THIN of the strongest's modeled gamma, by the shares as the paste holds them (to a tenth of a percent)."""
+    n = (s.get("extras") or {}).get("nearest") or {}
+    rk = n.get("ranked") or n.get("ranked_etf") or {}
+    size = lambda x: round(100 * x["share"], 1) if isinstance(x.get("share"), (int, float)) else abs(x.get("value") or 0)
+    top = max((size(x) for side in ("call", "put") for x in (rk.get(side) or [])[:1]), default=0)
+    return {f"{code}{i}": _p(x) for side, code in (("call", "C"), ("put", "P"))
+            for i, x in enumerate(rk.get(side) or [], 1) if i > 2 and _p(x) is not None and size(x) >= THIN * top}
 
 
 def session_start(now: datetime) -> datetime:
@@ -80,6 +92,7 @@ def _light(s: dict) -> dict:
             "em_daily": ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"),
             "mp0": mps[0].get("price") if n.get("label") == "0DTE" and mps else None,
             "why": s.get("why"),                         # gexsys/why.py: what moved each level since the pass before
+            "weaker": weaker_ranks(s),                   # prices only: twelve days of them stay in memory
             "extras": {"nearest": {"ranked": trim(n.get("ranked")), "ranked_etf": trim(n.get("ranked_etf")),
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
 
@@ -139,7 +152,8 @@ def _usable(folder: Path, since: datetime, until: Optional[datetime] = None, new
 
 
 def levels_at(folder: Path, t: datetime, back: timedelta = AT_BACK) -> Optional[dict]:
-    """The watched levels as the newest saved snapshot at or before t had them (never one after t), in futures prices
+    """The levels as the newest saved snapshot at or before t had them (never one after t), the watched ones and the weaker ranks
+    that get a line, in futures prices
     with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
     None when no usable snapshot was saved in the `back` window before t."""
     snaps = summaries_since(folder, t - back, t)
@@ -154,7 +168,7 @@ def _as_answered(s: dict) -> dict:
     lv = key_levels(s)
     em = s.get("em_daily")
     return {"asof": s["asof"], "regime": lv.pop("regime", None), "space": "futures" if f is not None else "index",
-            "levels": {k: fut(v) for k, v in lv.items() if isinstance(v, (int, float))},
+            "levels": {k: fut(v) for k, v in {**lv, **s.get("weaker", {})}.items() if isinstance(v, (int, float))},
             "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
 
 

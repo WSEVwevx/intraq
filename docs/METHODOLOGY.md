@@ -652,6 +652,7 @@ says nothing about whether price reacts at a wall.
 | GEX profile | Net exposure summed into equal-width bins over ±2.5% of S. The width is the one of 0.5/1/2/2.5/5/10/25/50/100/250 whose number of bins comes nearest to 40 (NDX at 28,000: 50 points, 29 bins; SPX at 7,400: 10 points, 38 bins). Scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
 | "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. |
+| Levels drawn (28 Dec 2026) | The Cockpit's chart and ladder, Director and the Heatmap's right margin draw what the TradingView indicator draws of the first expiry: the walls, zero gamma, the 0DTE flip, C1, C2, P1, P2 and, of C3 to C7 and P3 to P7, each with 5% or more of the strongest one's share as the paste holds it, to a tenth of a percent (`thinLevels`, for a past time `gexsys/session.py` `weaker_ranks`). Ours add Ab1. From the third rank down they are drawn thin with small names, and only drawn: What changed, touches, alerts, the 9:30 plan and the grades stay with the nine named ones. `tests/test_level_lines.py` and `tests/test_browser.py` count them again from the paste's own words. |
 | Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
 
 ### The heatmap's colours (`gexsys/ladder.py`, `dashboard/js/heatmap.js`, 26 Dec 2026)
@@ -893,6 +894,7 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
   level moves away.
 - **The picture:** candles of 1 or 5 minutes, as the reader chose (the small pictures: as many minutes as can be seen). It spans the last 32 minutes
   at a level and 46 at a move, with 5-minute candles four times that; between levels the whole scene, or as much of it as fits with 2.4 px for a candle.
+  C3 to C7 and P3 to P7 (section 8, "Levels drawn") are thin lines there and count in the sentence, but cut no shot and have no visits.
 - **VWAP:** the heatmap's, from the candles that have closed. "Above since 10:12 AM" counts from the first close across it that
   no close has undone.
 
@@ -1019,6 +1021,10 @@ Beside Yahoo's own 5- and 15-minute candles of 22 to 28 Dec 2026, for NQ and ES 
 trades in the 1-minute data (24 Dec's early close; 27 Dec, 11:40 PM ET). VWAP is the minutes' own as it stood at each candle's end: one line at every
 size. The time left runs to the candle's end by the feed's clock, which is this PC's less its lead: the smallest age a live price came in with (3 s at
 most to begin with), allowed to rise by 20 ms an answer.
+
+*Names at the chart's edge (28 Dec 2026).* The chart library moves labels that would touch away from the middle of the axis, so with a few levels around
+it the live price's stood up to 24 px off its own line. Ours (`tagLayout`) keep it at its height; the others share the room above and below it, each as
+near to its own price as the rest allow (least sum of squares), with a short line back to it. Where there is no room for all, the thin ones go first.
 
 **Without the feed**, the estimate below stands in, drawn faded and named "live estimate"; it is kept beside the feed in the record. Free futures
 prices are about 10 minutes old; QQQ and SPY trade live on this PC:

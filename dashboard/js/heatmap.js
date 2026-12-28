@@ -377,13 +377,14 @@ class HeatPrimitive {
         ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.45)`;
         const pt = new Date(P.t * 1000);       // the profile's own time: after a source outage it is not "now"
         ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
-        if(this.cfg.showLv()) for(const m of hm._marks || []){
-          const y = this.series.priceToCoordinate(m.p); if(y == null) continue;
-          const Y = Math.round(y * vr) + .5;
-          ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round(1.5 * vr));
+        const low = Hpx - fs * 1.5 * (hm._tags || []).filter(t => this.series.priceToCoordinate(t.p) * vr > Hpx).length;      // clear of the names of what lies below the picture
+        if(this.cfg.showLv()) for(const m of tagLayout((hm._marks || []).map(m => { const at = (this.series.priceToCoordinate(m.p) ?? -1) * vr; return {...m, own: at, at: at > Hpx ? -1 : Math.min(at, low)}; }), fs * 1.15, low)){
+          const Y = Math.round(m.own) + .5;
+          ctx.globalAlpha = m.weak ? .7 : 1; ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round((m.weak ? 1 : 1.5) * vr));
           ctx.beginPath(); ctx.moveTo(Math.round(px0 * hr), Y); ctx.lineTo(Math.round((px0 + pw * .54) * hr), Y); ctx.stroke();
-          ctx.fillText(m.label, Math.round((px0 + pw * .56) * hr), Y + fs * .35);
+          ctx.fillText(m.label, Math.round((px0 + pw * .56) * hr), m.y + fs * .35);
         }
+        ctx.globalAlpha = 1;
       }
       // zero gamma and the walls outside the prices in view, named at the edge they are beyond (26 Dec 2026: both ES walls off the chart, unsaid)
       if(this.cfg.showLv()){
@@ -453,14 +454,14 @@ function hmPrep(hm, est = []){
   // today's key levels from the latest calculation: the first expiry's C / P / Ab (index + ETF, as the indicator ranks them) and its flip
   const wk = data && data.workers.find(x => x.market === market && x.result), nr = wk && ((wk.result.summary.extras || {}).nearest || {});
   const rk = nr && (nr.ranked || nr.ranked_etf);
-  const fut = p => Math.round((p * hm.factor + hm.offset) * 4) / 4;
+  const fut = p => Math.round((p * hm.factor + hm.offset) * 4) / 4, thin = rk ? thinLevels(wk.result.summary) : {};
+  const side = (l, c, col) => (l || []).map((x, i) => ({p: fut(x.price), label: c + (i + 1), col: cssVar(col), weak: i > 1})).filter(m => !m.weak || !thin[m.label]);
   hm._marks = !rk ? [] : [
-    ...(rk.call || []).slice(0, 2).map((x, i) => ({p: fut(x.price), label: "C" + (i + 1), col: cssVar("--pos")})),
-    ...(rk.put || []).slice(0, 2).map((x, i) => ({p: fut(x.price), label: "P" + (i + 1), col: cssVar("--neg")})),
+    ...side(rk.call, "C", "--pos"), ...side(rk.put, "P", "--neg"),
     ...(rk.abs || []).slice(0, 1).map(x => ({p: fut(x.price), label: "Ab1", col: cssVar("--ag")})),
     ...(nr.zero_gamma && nr.zero_gamma.price != null ? [{p: fut(nr.zero_gamma.price), label: flipName(Date.now(), nr) === "Flip" ? "Flip" : "0D flip", col: cssVar("--zg")}] : [])];
-  // merge marks at the same price into one label (C1 · Ab1)
-  hm._marks = hm._marks.reduce((a, m) => { const o = a.find(x => Math.abs(x.p - m.p) < 0.5); if(o) o.label += " · " + m.label; else a.push({...m}); return a; }, []);
+  // merge marks at the same price into one label (C1 · Ab1), the strongest first
+  hm._marks = hm._marks.sort((a, b) => !!a.weak - !!b.weak).reduce((a, m) => { const o = a.find(x => Math.abs(x.p - m.p) < 0.5); if(o) o.label += " · " + m.label; else a.push({...m}); return a; }, []);
 }
 // one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
 // cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), optional heat() (false: no heat image), redraw() (the owner's full
@@ -475,8 +476,47 @@ function hmKeep(r, was, now){
   const by = r.to >= last ? now.length - 1 - last : j < 0 ? null : j - i;
   return by == null ? null : {from: r.from + by, to: r.to + by};
 }
+// where labels of height h stand so that none touches the next, each as near to its own place as it can. at: those places from the top down; lo, hi: the
+// first and the last there is. Labels that would touch share the room about them evenly
+function tagPlaces(at, h, lo, hi){
+  const pools = [], end = hi - (at.length - 1) * h;
+  at.forEach((y, i) => { let p = [y - i * h, 1]; while(pools.length && pools.at(-1)[0] / pools.at(-1)[1] > p[0] / p[1]){ const q = pools.pop(); p = [p[0] + q[0], p[1] + q[1]]; } pools.push(p); });
+  return pools.flatMap(([sum, n]) => Array(n).fill(sum / n)).map((z, i) => Math.max(lo, Math.min(end, z)) + i * h);
+}
+// the labels of an axis H px high, each with its place y: the pinned one (the live price) at its own height, the others above and below it. Those that find
+// no room are left out, the weak ones first and the farthest first
+function tagLayout(tags, h, H){
+  const on = tags.filter(q => q.at >= 0 && q.at <= H).sort((a, b) => a.at - b.at), pin = on.find(q => q.pin), P = pin ? Math.max(h / 2, Math.min(H - h / 2, pin.at)) : null;
+  const put = (list, lo, hi) => { const room = Math.max(0, Math.floor((hi - lo) / h + 1e-9) + 1), far = q => P == null ? 0 : Math.abs(q.at - P);
+    const kept = new Set([...list].sort((a, b) => !!a.weak - !!b.weak || far(a) - far(b)).slice(0, room)), l = list.filter(q => kept.has(q)), y = tagPlaces(l.map(q => q.at), h, lo, hi); return l.map((q, i) => ({...q, y: y[i]})); };
+  if(!pin) return put(on, h / 2, H - h / 2);
+  return [...put(on.filter(q => q !== pin && q.at < pin.at), h / 2, P - h), {...pin, y: P}, ...put(on.filter(q => q !== pin && q.at >= pin.at), P + h, H - h / 2)];
+}
+// names and prices at the chart's right edge. The library's own labels make way from the middle of the axis outward: with a few levels about it the live
+// price stood 24 px off its line (28 Dec 2026). Here it stands on its line and the others make way, each with a short line from its own place
+class AxisTags {
+  constructor(tags){ const view = draw => ({zOrder: () => "top", renderer: () => ({draw})}); this.tags = tags; this._pane = [view(x => this.draw(x, true))]; this._axis = [view(x => this.draw(x, false))]; }
+  attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
+  detached(){ this.series = null; }
+  updateAllViews(){}
+  paneViews(){ return this._pane; }
+  priceAxisPaneViews(){ return this._axis; }
+  layout(H){ const h = Math.round(this.chart.options().layout.fontSize * 1.5); return tagLayout(this.tags().map(q => ({...q, at: this.series.priceToCoordinate(q.p)})).filter(q => q.at != null), h, H).map(q => ({...q, h})); }
+  draw(target, names){
+    if(this.series) target.useMediaCoordinateSpace(({context: cx, mediaSize: {width: W, height: H}}) => {
+      const {fontSize, fontFamily} = this.chart.options().layout, bg = chBg(); cx.save(); cx.font = `${fontSize}px ${fontFamily}`; cx.textBaseline = "middle"; cx.lineWidth = 1;
+      for(const q of this.layout(H)){
+        const w = names ? q.name ? Math.ceil(cx.measureText(q.name).width) + 10 : 0 : W, x = W - w; if(!w) continue;
+        if(names && Math.abs(q.y - q.at) > 1.5){ cx.strokeStyle = q.css; cx.beginPath(); cx.moveTo(x - 12, q.at); cx.lineTo(x, q.y); cx.stroke(); }
+        const [r, g, b] = rgbOf(q.css); cx.fillStyle = q.weak ? bg : q.css; cx.fillRect(x, Math.round(q.y - q.h / 2), w, q.h);
+        cx.fillStyle = q.weak ? q.css : .2 * r + .69 * g + .11 * b > 160 ? "#000" : "#fff"; cx.textAlign = names ? "center" : "left"; cx.fillText(names ? q.name : num(q.p, 2), names ? x + w / 2 : 10, q.y + .5);
+      }
+      cx.restore();
+    });
+  }
+}
 function heatChart(el, tip, msg, cfg){
-  let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
+  let hmChart = null, hmCandles = null, hmTags = null, hmLast = null, hmVwNow = null, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
   let hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart, its bars' times, and whether the reader zoomed or moved it
   let hmSpanAt = null, hmAgain = 0, hmRaf = 0, hmRoom = 0;      // the chart's own view {from, n} in bars, how often it was set again since the last draw, and the timer below
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
@@ -500,7 +540,7 @@ function heatChart(el, tip, msg, cfg){
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
     const from = hm._end;
-    for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hm._end = c[0]; hm._est ??= c[0]; hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
+    for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hmLast = c; hm._end = c[0]; hm._est ??= c[0]; hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
     if(hm._end !== from) hmPrim.requestUpdate && hmPrim.requestUpdate();
   }
   // the time left until the last candle closes, in front of its price on the axis (owner, 28 Dec 2026): beside a live price only, and while that
@@ -509,7 +549,13 @@ function heatChart(el, tip, msg, cfg){
   function clock(){
     const hm = cfg.data(), min = hm && parseInt(hm.tf, 10) || 1, past = cfg.until && cfg.until() != null;
     const t = !past && hm && hm._key === hmDrawn && hm._end + min * 120 > Date.now() / 1000 ? ckLeft(min) : "";
-    if(hmCandles && t !== hmLeft) hmCandles.applyOptions({title: hmLeft = t});
+    if(hmTags && t !== hmLeft){ hmLeft = t; hmTags.requestUpdate(); }
+  }
+  // what stands at the right edge: the levels (cfg.tags, else the last snapshot's), VWAP and the live price; on a past time the levels alone
+  function tags(){
+    const hm = cfg.data(); if(!hm || hm._key !== hmDrawn) return [];
+    const lv = cfg.tags ? cfg.tags() : cfg.showLv() ? hm._tags.map(t => ({p: t.p, name: t.k, css: t.col})) : []; if(cfg.until && cfg.until() != null) return lv;
+    return [...lv, ...(hmVwNow && cfg.showVw() ? [{p: hmVwNow.value, name: hmVwName(hm._of || hm), css: chVw()}] : []), ...(hmLast ? [{p: hmLast[4], name: hmLeft, css: hmLast[4] >= hmLast[1] ? chUp() : chDn(), pin: true}] : [])];
   }
   function draw(){
   const LC = window.LightweightCharts, hm = cfg.data();
@@ -527,9 +573,10 @@ function heatChart(el, tip, msg, cfg){
       new ResizeObserver(() => { const w = el.clientWidth;
         if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; cfg.redraw(); }, 200); } }).observe(el);
       hmCandles = hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad"), borderVisible: false, wickUpColor: lcVar("--good"), wickDownColor: lcVar("--bad"),
-        priceLineVisible: true, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
+        priceLineVisible: true, lastValueVisible: false, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
-      hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
+      hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
+      hmCandles.attachPrimitive(hmTags = new AxisTags(tags));
       hmChart.subscribeCrosshairMove(hmHover);
       // the library measures its box a frame late, and the price axis takes its width from labels drawn after the view was set: each cut the
       // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once
@@ -556,18 +603,16 @@ function heatChart(el, tip, msg, cfg){
     // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     hmCandles.setData([...real.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
-    hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
-    hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm._of || hm)});
-    hmVw.setData(hmVwapOf(hm));
+    hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
+    hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
+    const vw = hmVwapOf(hm); hmVw.setData(vw); hmVwNow = vw.at(-1) || null;
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
     const C = hm._cols;
     for(const k of ["cw", "pw"]) hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset);
-    (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
     const lastCol = hm.columns[hm.columns.length - 1];
     hm._tags = !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
       .filter(([k]) => lastCol[k] != null).map(([k, title, col]) => ({k: title, p: colFut(lastCol, k, hm.factor, hm.offset), col}));
-    hmLines.tags = !cfg.showLv() ? [] : hm._tags.map(t => hmCandles.createPriceLine({price: t.p, color: t.col, title: t.k, lineVisible: false, axisLabelVisible: true}));
     if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
     else if(el.clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
       hmReset = true;
@@ -618,6 +663,7 @@ function heatChart(el, tip, msg, cfg){
   return {draw, grow, clock, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
     hold: () => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.innerHTML = `<span class="skeleton sk-line">Loading the chart</span>`; msg.hidden = false; } },
+    under: p => { hmCandles.attachPrimitive(p); hmCandles.detachPrimitive(hmTags); hmCandles.attachPrimitive(hmTags); }, tags, layout: () => hmTags.layout(hmChart.paneSize().height),      // under: drawn beneath the labels
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
