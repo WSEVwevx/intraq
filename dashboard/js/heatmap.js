@@ -591,6 +591,8 @@ function heatChart(el, tip, msg, cfg){
 }
 const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap(),
   est: h => h._key === market + hmTf ? estBars(h, parseInt(hmTf, 10) * 60) : []});
+// the line over the chart: said again when the live price brings the first estimated candle after a drawing (ckTick)
+function hmSay(){ $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`; }
 function renderHeatmap(){
   $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); HMC.reset(); renderHeatmap(); });
@@ -603,7 +605,7 @@ function renderHeatmap(){
   hmPrep(hm);
   HMC.draw();
   const rel = hm.columns.filter(c => c.rel).length;
-  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`;
+  hmSay();
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>strongest color: the price with the most gamma at that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;

@@ -604,12 +604,12 @@ function ckTick(){
   const put = (id, sel, x) => $(id).querySelectorAll(sel).forEach(e => { if(e.textContent !== x) e.textContent = x; });
   const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
-  both("ticker");                                             // on every page
-  if(page === "heatmap") return HMC.grow();
+  both("ticker"); tapeTick();                                 // on every page
+  if(page === "heatmap"){ const was = hm && hm._est; HMC.grow(); if(hm && hm._est !== was) hmSay(); return; }
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
   const k = ckState(); if(!k.live || k.why) return;
-  CKC.grow();
+  const was = ckHm && ckHm._est; CKC.grow(); if(ckHm && ckHm._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true}); if(ckOn()) drRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); ckRoomFill(); }
