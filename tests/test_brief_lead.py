@@ -100,7 +100,7 @@ class BeforeOpen(unittest.TestCase):
         self.assertAlmostEqual(m["price"], 27400.0 * 1.0001)
         self.assertEqual(m["zero_gamma"], 27102.75)                 # 27100 x 1.0001 = 27102.71, to the 0.25 tick
         self.assertAlmostEqual(m["em"]["daily"], 450.0 * 1.0001)
-        self.assertAlmostEqual(m["em"]["anchor"], 27400.0 * 1.0001)
+        self.assertEqual(m["em"]["anchor"], 27402.75)                  # 27,400 x 1.0001 on the tick, the middle the Cockpit's range has
 
 
 if __name__ == "__main__":

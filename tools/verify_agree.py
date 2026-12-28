@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Every page shows the levels the Cockpit shows. Compared value by value on the running app's own answers:
 
-  now    the header, Cockpit and Levels (`mapped`, `session.levels`) are the calculation's index levels at its own ratio, and the
-         live paste, the /api/levels answer, and the newest Heatmap column and Bias row carry the same ones for their own minute
+  now    the header, Cockpit and Levels (`mapped`, `session.levels`) are the calculation's index levels at its own ratio, the charm
+         clock has them too, and the live paste, the /api/levels answer, and the newest Heatmap column and Bias row carry the same
+         ones for their own minute
   plan   the Cockpit's 9:30 plan is the plan the Alpha Ledger grades, the saved 9:30 paste holds and Quant's odds start from: the
          same calculation, walls, zero gamma, regime and expected move
   then   the half-hour paste and today's briefs hold the levels saved for the minute they name; of the paste's C and P levels
@@ -70,6 +71,11 @@ def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, a
         c.same(f"{m} live paste {k}", pine.get(k.lower()), index, 0.005)
         c.same(f"{m} /api/levels {k}", price(other["summary"].get(key)), index)
     c.same(f"{m} Cockpit regime", (S.get("levels") or {}).get("regime"), s.get("regime"))
+    clock = (M or {}).get("clock") or {}
+    if clock.get("status") == "ok":
+        lv = at(m, datetime.fromisoformat(s["asof"]).timestamp())["levels"]
+        for k, v in clock["levels_at"].items():
+            c.same(f"{m} charm clock {k}", v, lv.get(k))
     col = heat["columns"][-1] if heat.get("columns") else None
     if col:
         lv = at(m, col["t"])["levels"]

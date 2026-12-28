@@ -17,7 +17,7 @@ from .ladder import build_ladder, heat_profile
 from .bias import compute as compute_bias, lean as bias_lean
 from .extras import compute_extras
 from .levels import summarize
-from .mapping import FUTURES, SOURCES, MappingContext, MappingError, map_summary
+from .mapping import FUTURES, SOURCES, MappingContext, MappingError, futures_price, map_summary
 from .marketcal import last_close, session_state
 import time as _time
 from .models import Quality
@@ -213,7 +213,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
             mapped["mapping"]["futures_ref_mode"] = fmode
             # futures-space equivalent of the options reference price (for distances on the website)
             mapped["futures_equiv_of_ref"] = ctx.map_price(res.spot or snap.spot)   # the engine's reference (forward path: F0)
-            mapped["clock"] = _clock_mapped(summary.get("clock"), ctx.map_price)
+            mapped["clock"] = _clock_mapped(summary.get("clock"), lambda p: futures_price(p, ctx.factor, ctx.offset, mapped["tick_size"]))
     except MappingError as e:
         map_note = f"mapping refused: {e}"
         summary["warnings"].append(map_note)
@@ -280,7 +280,7 @@ def _clock(res, snap, ecfg, summary: dict) -> dict:
 
 
 def _clock_mapped(c: Optional[dict], to_fut) -> Optional[dict]:
-    """The clock's prices in futures, with the same mapping as the other live levels; percentages and flow unchanged."""
+    """The clock's prices in futures, as every other live level's (mapping.futures_price); percentages and flow unchanged."""
     if not c or c.get("status") != "ok":
         return c
     m = lambda x: None if x is None else to_fut(x)

@@ -145,7 +145,7 @@ def saved_market(w, s: dict) -> dict:
         "put_wall": fut(s.get("put_wall")), "abs_gamma": fut(s.get("abs_gamma")),
         "nearest": {"label": near.get("label"), "zero_gamma": fut(near.get("zero_gamma")),
                     "call_wall": fut(near.get("call_wall")), "put_wall": fut(near.get("put_wall"))},
-        "em": {"anchor": None if em.get("anchor") is None else em["anchor"] * factor + offset,
+        "em": {"anchor": fut(em.get("anchor")),
                "daily": scale(em.get("daily_points")), "weekly": scale(em.get("weekly_points")),
                "weekly_expiry": em.get("weekly_expiry")},
         "bias": None, "delta": None,

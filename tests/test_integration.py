@@ -93,6 +93,19 @@ class TestPipeline(unittest.TestCase):
             self.assertGreaterEqual(len(list(store.iter_summaries("NQ-SYNTHETIC"))), 1)
             self.assertIn("snapshots", stability(store.iter_summaries("NQ-SYNTHETIC")))
 
+    def test_the_charm_clock_prints_the_headers_prices(self):
+        """28 Dec 2026: its prices kept their decimals, so a wall at 28,000.38 read 28,000 there and 28,001 (28,000.50) in the header."""
+        with tempfile.TemporaryDirectory() as tmp:
+            c = synth_cfg(tmp)
+            m = run_once(c, cfgmod.make_provider(c))["mapped"]
+            ck = m["clock"]
+            self.assertEqual(ck["status"], "ok")
+            for name, key in (("CW", "call_wall"), ("PW", "put_wall")):
+                self.assertEqual(ck["levels_at"][name], m[key]["price"], name)
+            prices = [*ck["levels_at"].values(), ck["pin_candidate"], *(h[k] for h in ck["horizons"] for k in ("zero_gamma", "call_wall", "put_wall"))]
+            self.assertGreater(len(prices), 8)
+            self.assertEqual([p for p in prices if p is not None and p * 4 != round(p * 4)], [])
+
     def test_no_futures_ref_means_live_mapping_in_pine(self):
         with tempfile.TemporaryDirectory() as tmp:
             c = synth_cfg(tmp, futures_ref={"mode": "none"})

@@ -25,7 +25,8 @@ def world():
     paste = "GEX1;fac=1.01;off=0.0000;ts=1792854000000;zg=27468.80;cw=28010.00;pw=27970.00;ag=28010.00;R0=C27900:20.0,C28010:10.0,C28100:1.0,C28200:0.9,P27700:12.0,A27900:30.0;END"
     levels = {k: tick(v) for k, v in IDX.items() if k != "AG"}
     r = {"summary": dict(walls, asof=AT, regime="POSITIVE", extras={"expected_move": {"daily_def": "close_v1", "anchor_kind": "last close", "daily_points": 197.0}}),
-         "mapped": dict({va.KEYS[k]: {"price": tick(v)} for k, v in IDX.items()}, mapping={"factor": F, "offset": 0.0}), "pine": paste,
+         "mapped": dict({va.KEYS[k]: {"price": tick(v)} for k, v in IDX.items()}, mapping={"factor": F, "offset": 0.0},
+                        clock={"status": "ok", "levels_at": {"CW": tick(28010), "PW": tick(27970), "C1": tick(27900)}}), "pine": paste,
          "session": {"levels": dict(levels, regime="POSITIVE"),
                      "open": {"asof": PLAN_AT, "regime": "POSITIVE", "factor": F, "offset": 0.0, **{k: tick(PLAN[k.lower()]) for k in ("ZG", "CW", "PW")}}}}
     return {"r": r, "ledger": {"sessions": [{"session": "2026-10-27", "market": "NQ", "plan": dict(PLAN)}]},
@@ -81,7 +82,7 @@ class Agree(unittest.TestCase):
         for name, change in {
                 "Cockpit CW": put("r", "session", "levels", "CW", 28254.0), "header PW": put("r", "mapped", "put_wall", {"price": 28031.75}),
                 "live paste ZG": put("r", "pine", "zg=27400.00;cw=28010.00;pw=27970.00;ag=28010.00"), "Heatmap CW": put("heat", "columns", 0, "cw", 28040.0),
-                "Bias PW": put("hist", "rows", 0, 3, 28000.0), "plan PW on the Cockpit": put("r", "session", "open", "PW", 28031.75),
+                "Bias PW": put("hist", "rows", 0, 3, 28000.0), "charm clock PW": put("r", "mapped", "clock", "levels_at", "PW", 28249.7), "plan PW on the Cockpit": put("r", "session", "open", "PW", 28031.75),
                 "plan's time on the Cockpit": put("r", "session", "open", "asof", "2026-10-27T13:30:40+00:00"),
                 "Quant expected move": put("quant", "odds", "em", 24.27), "Quant AG": put("quant", "odds", "levels", 3, "price", 28010.0),
                 "plan's expected move": put("ledger", "sessions", 0, "plan", "em", 24.27),
