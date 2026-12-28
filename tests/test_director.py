@@ -193,6 +193,24 @@ class InThePage(unittest.TestCase):
                 self.assertAlmostEqual(over(x, y), min(over(*p) for p in places))
         self.assertGreater(clear, 100)
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_no_line_runs_through_the_headline(self):
+        """28 Dec 2026: a level just under the picture's lowest price was drawn along the top of the large words below it, without a name."""
+        code = DR.split("// ---------- Director: the picture", 1)[1].split("\n", 1)[1].split("// the camera: a jump in time", 1)[0]
+        js = """const cssVar = () => "12", lcVar = () => "rgb(1, 2, 3)", chVw = lcVar, news = null, num = (v, d) => v.toFixed(d), document = {documentElement: {dataset: {theme: "dark"}}}, wtLine = () => 2, tmET = {}, etTime = String;
+        """ + STORY + HELP + code + """
+        const calls = [], cx = new Proxy({}, {set: (o, k, v) => { o[k] = v; return true; }, get: (o, k) => k in o ? o[k] : k === "measureText" ? s => ({width: s.length * 8}) : k === "createLinearGradient" ? () => ({addColorStop(){}}) : (...a) => { calls.push([k, ...a]); }});
+        const S = scene({vwName: "VWAP", bars: flat(60, 1000).map(b => ({...b, vw: 940})), steps: [0, 5].map(i => step(i, {C1: 1040, PW: 957, P2: 930, CW: 1200}))}), t = 50 * M;
+        // 400 px high, the words take the last 100: prices 960 to 1060 lie between 46 and 274, so 957 is just under it and 930 and the VWAP, 940, lie where the words are
+        drShoot(cx, 800, 400, {t0: 0, t1: 70 * M, p0: 960, p1: 1060}, {S, s: {kind: "wide"}, t, lv: null, cap: 100, clear: 0, size: 1, asof: 0, at: t}, {});
+        const y = calls.map((c, i) => c[0] === "lineTo" && c[1] === 800 && calls[i - 1][0] === "moveTo" && calls[i - 1][2] === c[2] ? c[2] : null).filter(v => v != null), clip = calls.findIndex(c => c[0] === "clip");
+        console.log(JSON.stringify([y.filter(v => v > 274), calls.filter(c => c[0] === "fillText").map(c => c[1]).filter(s => /[A-Z]/.test(s)), calls[clip - 1], calls.slice(clip).findIndex(c => c[0] === "restore") > 0]));"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([round(v, 1) for v in got[0]], [280.8, 319.6])      # the put wall just under the lowest price, and the VWAP's dotted end, which the clip below cuts off
+        self.assertEqual(got[1], ["C1  1040", "Put wall  957"])                # P2 at 930 and the VWAP have neither line nor name
+        self.assertEqual(got[2], ["rect", 0, 0, 800, 288])
+        self.assertTrue(got[3])
+
     def test_no_name_is_blurred(self):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")
 

@@ -216,9 +216,10 @@ function drShoot(cx, W, H, c, m, eye, small){
   const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drSame(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
     cx.save(); cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
-  for(const l of [...(m.more || []), ...L]) if(l.k !== told) line(l, eye[l.k] ?? 0);
+  const low = top + room + 14, seen = l => small || y(l.v) > top * .5 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn
+  for(const l of [...(m.more || []), ...L]) if(l.k !== told && seen(l)) line(l, eye[l.k] ?? 0);
   const vw = S.bars.filter(b => b.t < t && b.vw != null && x(b.t + DR_MIN) > -20);      // the VWAP, and dotted on from its last value
-  if(vw.length > 1){ cx.save(); cx.strokeStyle = drInk("vwap"); cx.lineWidth = small ? 1 : 2; cx.globalAlpha = told ? .5 : .85; cx.lineJoin = "round"; cx.beginPath(); vw.forEach((b, i) => cx[i ? "lineTo" : "moveTo"](x(b.t + DR_MIN), y(b.vw))); cx.stroke();
+  if(vw.length > 1){ cx.save(); if(!small){ cx.beginPath(); cx.rect(0, 0, W, low); cx.clip(); } cx.strokeStyle = drInk("vwap"); cx.lineWidth = small ? 1 : 2; cx.globalAlpha = told ? .5 : .85; cx.lineJoin = "round"; cx.beginPath(); vw.forEach((b, i) => cx[i ? "lineTo" : "moveTo"](x(b.t + DR_MIN), y(b.vw))); cx.stroke();
     if(!small){ cx.globalAlpha *= .6; cx.setLineDash([2, 5]); cx.beginPath(); cx.moveTo(x(vw.at(-1).t + DR_MIN), y(vw.at(-1).vw)); cx.lineTo(W, y(vw.at(-1).vw)); cx.stroke(); } cx.restore(); }
   let was = null; const full = [];                           // full: what words must keep clear of, [left, top, width, height] of each candle and name
   if(s.kind === "move"){                                     // where it stood, until it moved
@@ -243,7 +244,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X, 34); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = X > W * .7 ? "right" : "left"; cx.fillText(`${drClock(e.t)} ${e.title}`, X + (X > W * .7 ? -8 : 8), 44); cx.restore(); }
   // the names at the right end of their lines, moved apart where two would touch
   const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k], l.v, t)})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
-    .filter(l => l.big || y(l.v) > top * .5 && y(l.v) < top + room + 26).sort((a, b) => b.v - a.v);
+    .filter(l => l.big || seen(l)).sort((a, b) => b.v - a.v);
   const hs = show.map(l => (l.big ? 54 : l.more ? 20 : 25) * u), ys = show.map(l => edge(y(l.v)));
   for(let r = 0; r < 60; r++) for(let i = 0; i < show.length - 1; i++){ const need = (hs[i] + hs[i + 1]) / 2 - (ys[i + 1] - ys[i]); if(need > .1){ const hold = show[i].big ? 0 : show[i + 1].big ? 1 : .5; ys[i] -= need * hold; ys[i + 1] += need * (1 - hold); } }
   cx.textAlign = "right"; cx.textBaseline = "middle";
