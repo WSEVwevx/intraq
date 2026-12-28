@@ -487,7 +487,7 @@ function ckMission(){
     const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = {...(r.session && r.session.levels), ...ckRanks(M)};
     const q = ckNowPx(m, r), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
     const rows = ckRows({lv, shares: levelShares(M), price: px, sigma: sg, flip: flipName(Date.now(), (M.extras || {}).nearest)}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
-    return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
+    return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `<span data-pxs="${m}">${esc(q.src)}</span> · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big" data-px="${m}">${q ? ckPxTxt(m, q) : num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"}</b></div>
       ${rows.map(x => ckRowHtml(x)).join("")}
       <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET${emWindow(em) ? " · σ " + emWindow(em) : ""}</span></div>`;
@@ -656,19 +656,20 @@ function ckLiveTip(m){
   return `Live estimate: ${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${m === "NQ" ? "NDX" : "SPX"} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`;
 }
 // between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
-// unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
-const ckSide = k => { const rows = ckRows(k), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
+// unless the price is now on the other side of a level, zero gamma or the expected range's edge, a level turned near, or the price comes from elsewhere (ckSide):
+// on 28 Dec 2026 a live price stood over "Yahoo 1-min bar, delayed" until the next minute's drawing
+const ckSide = k => { const rows = ckRows(k), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join() + k.priceSrc; };
 let ckSideWas = null;
 function ckTick(){
   if(document.hidden || !data) return;
   const put = (id, sel, x) => $(id).querySelectorAll(sel).forEach(e => { if(e.textContent !== x) e.textContent = x; });
-  const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); };
+  const show = (id, m, q) => { put(id, `[data-px="${m}"]`, ckPxTxt(m, q)); put(id, `[data-pxt="${m}"]`, ckAtTxt(q)); if(q.src) put(id, `[data-pxs="${m}"]`, q.src); };
   const both = id => ["NQ", "ES"].forEach(m => { const q = ckLive(m); if(q) show(id, m, q); });
   both("ticker"); tapeTick();                                 // on every page
   if(page === "heatmap"){ const was = hm && hm._end; HMC.grow(); if(hm && hm._end !== was) renderHeatmap(); return; }      // a new candle: the ground behind it too
   if(page !== "cockpit" || ckReplay != null) return;
   if(ckMode === "mc") return both("cockpitView");
-  const k = ckState(); if(!k.live || k.why) return;
+  const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
   const h = ckShown(), was = h && h._est; CKC.grow(); if(h && h._est !== was) return renderCockpit();      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if(ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) return renderCockpit();
   show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false);
