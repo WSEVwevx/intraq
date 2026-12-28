@@ -183,7 +183,7 @@ setInterval(() => { if(page === "cockpit") loadCockpit(); }, STATIC ? 5 * 60 * 1
 setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => data && renderCockpit()); }, 15 * 1000);
 let hiddenTick = null;
 if(!STATIC){
-  setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 2000);
+  setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);
   // a window behind another one (INTRAQ under TradingView) gets its timers once a minute after five; a worker's keep their pace,
   // so an alert has a price at most 10 seconds old there too
   const look = () => { if(document.hidden) loadLivePx().then(alertsRun); };

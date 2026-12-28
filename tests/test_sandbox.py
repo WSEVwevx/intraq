@@ -211,15 +211,17 @@ class SharedRequests(unittest.TestCase):
             now = 9999; await sbxFetch("/api/all", true); const c2 = calls;
             now = 10000; const d = await sbxFetch("/api/all", true); const c3 = calls;
             await sbxFetch("/api/news", true); const c4 = calls;
+            const px = async t => { now = t; await sbxFetch("/api/live-price?since=60", true); return calls - c4; }, live = [await px(12000), await px(12899), await px(12900)];
             fail = true; now = 30000; let err = null; try { await sbxFetch("/api/all", true); } catch(e){ err = e.message; }
             await new Promise(r => setTimeout(r, 0));
             fail = false; await sbxFetch("/api/all", true); const c5 = calls;
-            console.log(JSON.stringify({a, b, d, c1, c2, c3, c4, err, c5, kept: [...sbxShare.keys()]}));
+            console.log(JSON.stringify({a, b, d, c1, c2, c3, c4: c4, live, err, c5: c5 - live[2], kept: [...sbxShare.keys()]}));
           })();""")
         self.assertEqual(got["a"], {"status": 200, "text": "body 1", "type": "application/json"})
         self.assertEqual(got["b"], got["a"])
         self.assertEqual((got["c1"], got["c2"], got["c3"], got["c4"]), (1, 1, 2, 3))
         self.assertEqual(got["d"]["text"], "body 2")
+        self.assertEqual(got["live"], [1, 1, 2])                           # the live price, asked every second: shared within one
         self.assertEqual(got["err"], "down")                               # a failure reaches the tile, and is not kept:
         self.assertEqual(got["c5"], 5)                                     # the next ask fetches again
         self.assertEqual(got["kept"], ["/api/all"])                        # old answers are dropped (news was 30 s old)

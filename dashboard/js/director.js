@@ -290,7 +290,7 @@ function drRender(k, every = true){
   if(!m.S.vwName) m.S.vwName = hmVwName(ckHm, (i => i == null ? null : ckHm._times[i])((ckHm._starts || []).findLast(i => ckHm._times[i] * 1000 <= m.S.bars.at(-1).t)));
   const when = m.live && k.live ? ckAtTxt({t: m.at, live: true}) : drClock(m.at), old = m.live ? overAge(m.asof, "levels") : "";
   const px = m.live && k.live ? ckPxTxt(market, k) : drWhole(m.price), wd = t => m.live ? "" : new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ", of = `<span class="${old ? "c-warn" : ""}">levels as of ${wd(m.asof)}${drClock(m.asof)} ET${old ? ` (${esc(old)})` : ""}</span>`;
-  put("drSub", `${esc(market)} ${px} at ${wd(m.at)}${esc(when)}, ${of}`);
+  put("drSub", `${esc(market)} ${px}${m.live && k.live ? " (live estimate)" : ""} at ${wd(m.at)}${esc(when)}, ${of}`);
   put("drPx", px); put("drAt", `${esc(market)}, ${m.live || m.ahead ? esc(k.priceSrc || "last bar") + ", " : ""}${wd(m.at)}${esc(when)} ET<br>${of}`);      // the small window has no title line
   const past = drOwn != null && drOwn !== Infinity || ckReplay != null; $("drLive").hidden = !past || !!drPlaying; $("drPlay").textContent = drPlaying ? "Stop" : "Play";
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);

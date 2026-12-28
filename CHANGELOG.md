@@ -10,6 +10,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 27 Dec 2026
 
 #### Added
+- Live candles. Director, the Cockpit's price chart, the Heatmap page and the Sandbox go on to this second: after the free candles, about 10 minutes old,
+  come the minutes of QQQ or SPY in futures prices, a little fainter, and the last one moves as they trade. At night too: until now only from 4 AM ET to
+  the close. An estimate, not the futures' own prints: over five nights half the minutes were within 2.0 NQ and 0.5 ES points, 95% within 8.8 and 1.9.
+  On this PC only, and not on a Sunday before 8 PM ET, when neither trades. (#439)
 - Settings, Look: Quiet, from the developer dashboard. Nothing has moved, but the frames, the grid, the running tape and the capitals are gone, one
   face serves for words and one for headings and big numbers, and small letters are a step larger. (#430)
 - Settings, Look: Blueprint, from the developer dashboard. White ink on blue squared paper, by day blue ink on film; each title stands in a box at its

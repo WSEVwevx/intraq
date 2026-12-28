@@ -464,7 +464,7 @@ function heatChart(el, tip, msg, cfg){
   // profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
   const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);
   const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
-  const fade = c => `rgba(${rgbOf(c)},.5)`;
+  const fade = c => `rgba(${rgbOf(c)},.75)`;                // plain enough to follow the forming candle, still not a free one's colour
   const estBar = c => { const col = fade(c[4] >= c[1] ? chUp() : chDn()); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
   // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
   function frame(){
@@ -476,7 +476,7 @@ function heatChart(el, tip, msg, cfg){
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm._key !== hmDrawn) return;
     const from = hm._end;
-    for(const c of cfg.est(hm)) if(c[0] >= from && c[0] > (hm._times[hm._times.length - 1] ?? 0)){ hmCandles.update(estBar(c)); hm._end = c[0]; if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
+    for(const c of cfg.est(hm)) if(c[0] >= from){ hmCandles.update(estBar(c)); hm._end = c[0]; hm._est ??= c[0]; if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
     if(hm._end !== from) hmPrim.requestUpdate && hmPrim.requestUpdate();
   }
   function draw(){
@@ -517,12 +517,14 @@ function heatChart(el, tip, msg, cfg){
     hmCandles.applyOptions({upColor: chUp(), downColor: chDn(), wickUpColor: chUp(), wickDownColor: chDn()});
     // keep the reader's zoom only for a redraw of the same data's market and timeframe (a range picked while
     // another timeframe loads applies when that data arrives). Until 24 Dec 2026 the Cockpit's was lost at every redraw
-    const est = cfg.est ? cfg.est(hm) : [], times = [...hm._times, ...est.map(c => c[0])], same = !hmReset && hmMarket === hm._key;
+    const est = cfg.est ? cfg.est(hm) : [], real = est.length ? hm.candles.filter(c => c[0] < est[0][0]) : hm.candles;      // a free bar still open goes on as an estimated one
+    const times = [...real, ...est].map(c => c[0]), same = !hmReset && hmMarket === hm._key;
+    hm._est = est.length ? est[0][0] : null;
     if(!same) hmUser = false;
     const keep = same && hmUser ? hmKeep(hmChart.timeScale().getVisibleLogicalRange(), hmDrawnT, times) : null;
     // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
-    hmCandles.setData([...hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
+    hmCandles.setData([...real.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(estBar)]);
     hm._end = times[times.length - 1]; hmDrawn = hm._key; hmDrawnT = times;
     hmVw.applyOptions({color: chVw(), visible: cfg.showVw(), title: hmVwName(hm)});
     hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
@@ -543,7 +545,7 @@ function heatChart(el, tip, msg, cfg){
       if(!hmWait){ hmWait = new ResizeObserver(() => { if(el.clientWidth >= 100){ hmWait.disconnect(); hmWait = null; cfg.redraw(); } }); hmWait.observe(el); }
     } else {
       hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
-      const n = hm.candles.length + est.length, st = hm._days || [0];
+      const n = times.length, st = hm._days || [0];
       // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
       const young = st.length > 1 && n && hm._end - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
       const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
@@ -575,7 +577,7 @@ function heatChart(el, tip, msg, cfg){
     const held = !col.held ? "" : col.moved
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options were not trading, so the levels stood still until they reopened</span>`;
-    const est = p.time > hm._times[hm._times.length - 1] ? `<br><span class="c-ink3">an estimated candle: the free ones have not come this far yet</span>` : "";
+    const est = hm._est != null && p.time >= hm._est ? `<br><span class="c-ink3">an estimated candle: the free ones have not come this far yet</span>` : "";
     tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX${where} <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%${col.k ? "" : ` in this ${num(col.w, 0)}-point row`}${than}`}`
       + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
@@ -587,7 +589,8 @@ function heatChart(el, tip, msg, cfg){
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
-const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap()});
+const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap(),
+  est: h => h._key === market + hmTf ? estBars(h, parseInt(hmTf, 10) * 60) : []});
 function renderHeatmap(){
   $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); HMC.reset(); renderHeatmap(); });
@@ -600,7 +603,7 @@ function renderHeatmap(){
   hmPrep(hm);
   HMC.draw();
   const rel = hm.columns.filter(c => c.rel).length;
-  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;
+  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>strongest color: the price with the most gamma at that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;
