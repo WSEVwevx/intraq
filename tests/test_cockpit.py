@@ -78,6 +78,16 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(go("[[], [[0, 0, 0, 0, 0, 1]], [[0, 0, 0, 0, 0, 1], [60, 0, 0, 0, 0, 0]], [[0, 0, 0, 0, 0, 0]]].map(liveTail)"),
                          ["", ", then live", ", then live, 1 of 2 candles estimated from QQQ (faded)", ", then estimated from QQQ (faded)"])
 
+    def test_the_card_drawn_anew_has_the_ticks_text_at_once(self):
+        # 28 Dec 2026: each new drawing showed NQ without its decimals until the next second's tick
+        js = SRC + """const data = {}, ckView = null, ckHm = null, ckRpLv = null, curW = () => null, emWindow = () => "", pickP = () => null, ckPhase = () => ({}), flipName = () => "", ckNowPx = ckLive;
+          let market = "NQ"; """ + piece("function ckState(") + """
+          const say = (way, k) => { livePx = {NQ: {price: 28143.25, t: 1, way, k}}; livePxT = Date.now(); return [ckPxTxt("NQ", ckState()), ckPxTxt("NQ", ckLive("NQ"))]; };
+          """ + next(l for l in JS.splitlines() if l.startswith("const num = ")) + """
+          console.log(JSON.stringify([say("feed", 1), say("bars", 40)]));"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, [["28,143.25"] * 2, ["28,143"] * 2])
+
     def test_it_is_asked_every_second_one_question_at_a_time(self):
         # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
         js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
