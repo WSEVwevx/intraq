@@ -241,16 +241,12 @@ function ckState(){
 }
 // the first expiry's weaker ranks (C3 to C7, P3 to P7) by name, those that hold a twentieth of the strongest's modeled gamma or more: the ones the
 // TradingView indicator gives a line, by the same rule (thinLevels). 28 Dec 2026, the owner with both charts side by side: P3, P4 and P6 were missing here
-const CK_RANK = /^[CP][3-9]$/, ckRanks = M => { const thin = thinLevels(M); return Object.fromEntries(rankedLevels(M).filter(([n]) => CK_RANK.test(n) && !thin[n])); };
+const CK_RANK = /^[CP][3-9]$/, ckRanks = M => Object.fromEntries(rankedLevels(M).filter(([n]) => CK_RANK.test(n)));
 // the levels drawn: the nine watched ones, then the weaker ranks. flip: what the first expiry's flip is called now (flipName)
 function ckLevels(lv, flip = "0DTE flip"){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], [flip, lv.flip], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW], ["Ab1", lv.Ab1], ...Object.entries(lv).filter(([n]) => CK_RANK.test(n))]; }
-// every level there is, for "the next one above and below" and the nearest to the pointer: the ones drawn and the first expiry's other
-// ranks, however thin (rankedLevels, the Levels page's list). A past time has the ones drawn alone
-const CK_MORE = /^([CP][3-9]|Ab[2-9])$/;
-const ckEvery = k => { const W = ckLevels(k.lv, k.flip), has = new Set(W.map(x => x[0])), R = rankedLevels(k.M), dup = ([n, p]) => /^Ab/.test(n) && [...W, ...R].some(y => !/^Ab/.test(y[0]) && y[1] != null && Math.abs(y[1] - p) < 0.5); return ckReplay != null ? W : [...W, ...R.filter(x => !has.has(x[0]) && !dup(x))]; };      // Ab2 where C2 stands adds a name, no level
 function ckLens(price){
   const k = ckState(); if(k.sigma == null) return "";
-  const rows = ckLadder(ckEvery(k), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
+  const rows = ckLadder(ckLevels(k.lv, k.flip), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
   return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)))} ET</span>` : "";
 }
 // the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
@@ -669,7 +665,7 @@ function ckLiveTip(m){
 }
 // between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
-const ckSide = k => { const rows = ckLadder(ckEvery(k), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
+const ckSide = k => { const rows = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
 let ckSideWas = null;
 function ckTick(){
   if(document.hidden || !data) return;
@@ -714,7 +710,7 @@ function ckRender(){
   }
   let rows = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma, kept);
   ckSideWas = k.price != null ? ckSide(k) : null;
-  const every = ckLadder(ckEvery(k), k.price, k.sigma);   // the next level each way: every ranked level, not the ladder's nine or focus's three
+  const every = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma);   // the next level each way: of every level drawn, not of focus's three
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
@@ -836,7 +832,7 @@ function ckRoom(rows, price, sigma, range, traded){
   const lo = Math.min(...xs), hi = Math.max(...xs), m = (hi - lo) * 0.03;
   // drawn: the watched levels and the ones its tiles name; the weaker ranks beyond those would crowd it
   const told = new Set([...up.slice(0, 2), ...dn.slice(0, 2), ...at]);
-  return {up, dn, at, lo: lo - m, hi: hi + m, marks: lv.filter(r => r.p >= lo && r.p <= hi && (told.has(r) || r.names.some(n => !CK_MORE.test(n))))};
+  return {up, dn, at, lo: lo - m, hi: hi + m, marks: lv.filter(r => r.p >= lo && r.p <= hi && (told.has(r) || r.names.some(n => !CK_RANK.test(n))))};
 }
 // where each level's name goes on a map `width` pixels wide: over the bar, else under it (always when the price's line at
 // pxX would cross it), else it joins the nearest name before it. marks come lowest price first; [{x (px, the middle), row, rows}]
@@ -904,7 +900,7 @@ function ckRoomHtml(rows, k, line, from, loading){
   m.field = {...ckField(col, V && V.factor, V && V.offset, m.lo, m.hi), t: col ? col.t : null, id: col ? col.w : 0};
   const thin = ckReplay == null ? thinLevels(k.M) : {}, weak = r => r.names.every(n => thin[n]) ? ` · <span title="${esc(r.names.map(n => thinTip(n, thin[n])).join(" "))}">thin</span>` : "";
   const side = (xs, word) => { const [a, b] = xs;
-    return `<div class="ck-ro ck-side ${word}"><span class="eyebrow" title="${ckReplay == null ? "Every level of the first expiry, zero gamma and the walls: the list on Levels, Levels near price" : "The levels saved for this time"}">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? num(a.p, 0) : "none"}</b><span class="ck-tag">${
+    return `<div class="ck-ro ck-side ${word}"><span class="eyebrow" title="${ckReplay == null ? "Of the levels on the chart: the list on Levels, Levels near price" : "The levels saved for this time"}">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? num(a.p, 0) : "none"}</b><span class="ck-tag">${
       a ? ckNames(a) + weak(a) : `every ${ckReplay == null ? "" : "saved "}level is ${word === "above" ? "below" : "above"} the price`}</span><span class="ck-tag"${b ? ` title="then ${num(b.p, 0)} · ${esc(b.name)}"` : ""}>${b ? `then ${num(b.p, 0)} · ${ckNames(b)}${weak(b)}` : a ? "then none" : "&nbsp;"}</span></div>`; };      // three lines always: both prices stand on one line
   const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
   const say = [m.field.max > 0 ? `<span><i class="sw ck-sw-f"></i>modeled gamma</span>` : "",

@@ -58,13 +58,14 @@ class FillFromBackup(unittest.TestCase):
 
     def test_a_long_history_keeps_the_night_and_fills_no_hole_of_its_own_making(self):
         """24 Dec 2026: over 700 calculations every nth was kept, which dropped the night's (one in 30 minutes) and let the
-        backup fill in "Tradier had nothing then" where Tradier had been saved."""
+        backup fill in "Tradier had nothing then" where Tradier had been saved. 28 Dec 2026, 3:18 AM ET: it also stood between
+        two of the night's own, over 10 minutes from both, with walls far from the Cockpit's."""
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             night = [put(root, "NQ-TRADIER", f"{h:02d}{m}", "TRADIER") for h in range(5, 13) for m in ("00", "30")]
             for i in range(0, 390):                                       # the session: one a minute, 14:30 to 21:00 UTC
                 put(root, "NQ-TRADIER", f"{(870 + i) // 60:02d}{(870 + i) % 60:02d}", "TRADIER")
-            put(root, "NQ-OCCLSE", "0601", "OCCLSE")
+            put(root, "NQ-OCCLSE", "0601", "OCCLSE"), put(root, "NQ-OCCLSE", "0615", "OCCLSE")
             since = datetime(2026, 12, 8, tzinfo=UTC)
             with mock.patch.object(heatmap, "MAX_COLUMNS", 100):
                 mine = heatmap.columns_from(root / "NQ-TRADIER", since, provider="TRADIER", thin=False)
@@ -74,6 +75,16 @@ class FillFromBackup(unittest.TestCase):
         self.assertEqual((t, t[:16], t[-1]), (sorted(t), night, mine[-1]["t"]))
         self.assertLessEqual(max(b - a for a, b in zip(t[16:], t[17:])), 360)       # the session evenly, no hole
         self.assertFalse([c for c in cols if c.get("backup")])
+
+    def test_a_night_that_tradier_refused_is_filled_in(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            put(root, "NQ-TRADIER", "0500", "TRADIER"), put(root, "NQ-TRADIER", "0900", "TRADIER")
+            for h in ("05", "06", "07", "08"):
+                put(root, "NQ-OCCLSE", f"{h}30", "OCCLSE")
+            since = datetime(2026, 12, 8, tzinfo=UTC)
+            cols = heatmap.fill_from_backup(heatmap.columns_from(root / "NQ-TRADIER", since, provider="TRADIER"), root, "NQ", "NQ-TRADIER", since)
+        self.assertEqual([datetime.fromtimestamp(c["t"], UTC).strftime("%H:%M") for c in cols if c.get("backup")], ["06:30", "07:30"])      # 65 minutes from Tradier's
 
     def test_a_saved_calculation_is_read_once(self):
         with tempfile.TemporaryDirectory() as d:

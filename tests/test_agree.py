@@ -21,7 +21,7 @@ PLAN = {"asof": PLAN_AT, "regime": "POSITIVE", "zg": 27581.38, "cw": 27980.0, "p
 
 def world():
     walls = {va.KEYS[k]: {"price": v} for k, v in IDX.items()}
-    paste = "GEX1;fac=1.01;off=0.0000;ts=1792854000000;zg=27468.80;cw=28010.00;pw=27970.00;ag=28010.00;END"
+    paste = "GEX1;fac=1.01;off=0.0000;ts=1792854000000;zg=27468.80;cw=28010.00;pw=27970.00;ag=28010.00;R0=C27900:20.0,C28010:10.0,C28100:1.0,C28200:0.9,P27700:12.0,A27900:30.0;END"
     levels = {k: tick(v) for k, v in IDX.items() if k != "AG"}
     r = {"summary": dict(walls, asof=AT, regime="POSITIVE", extras={"expected_move": {"daily_def": "close_v1", "anchor_kind": "last close", "daily_points": 197.0}}),
          "mapped": dict({va.KEYS[k]: {"price": tick(v)} for k, v in IDX.items()}, mapping={"factor": F, "offset": 0.0}), "pine": paste,
@@ -34,7 +34,8 @@ def world():
             "heat": {"columns": [{"t": 1, "zg": 27468.8, "cw": 28010.0, "pw": 27970.0, "f": F, "o": 0.0}]},
             "hist": {"cols": ["Zero gamma", "Call wall", "Put wall"], "rows": [[90, levels["ZG"], levels["CW"], levels["PW"]]],
                      "session": {"close": "2026-10-27T16:00:00-04:00"}},
-            "w": {"published": {"payload": paste}}, "saved": {"levels": levels, "regime": "POSITIVE"}}
+            "w": {"published": {"payload": paste}},
+            "saved": {"levels": dict(levels, C1=tick(27900), C2=tick(28010), C3=tick(28100), P1=tick(27700)), "regime": "POSITIVE"}}
 
 
 CLOSE = datetime.fromisoformat("2026-10-27T16:00:00-04:00")
@@ -84,7 +85,8 @@ class Agree(unittest.TestCase):
                 "Quant expected move": put("quant", "odds", "em", 24.27), "Quant AG": put("quant", "odds", "levels", 3, "price", 28010.0),
                 "plan's expected move": put("ledger", "sessions", 0, "plan", "em", 24.27),
                 "saved paste CW": put("pastes", "pastes", 0, "paste", "zg=27581.38;cw=28000.00;pw=27360.00;ag=27980.00"),
-                "half-hour paste CW": put("saved", "levels", "CW", 28000.0)}.items():
+                "half-hour paste CW": put("saved", "levels", "CW", 28000.0), "half-hour paste C3": put("saved", "levels", "C3", None),
+                "half-hour paste C4": put("saved", "levels", "C4", tick(28200))}.items():
             x = copy.deepcopy(world())
             change(x)
             self.assertTrue(any(name in b for b in differ(x).bad), name)
