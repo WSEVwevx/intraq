@@ -6,13 +6,16 @@ import re
 import shutil
 import statistics
 import subprocess
+import tempfile
 import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexpro.ghosts import MOST, Ghosts, join
 from gexpro.site import page_js
 from gexsys import marketcal
+from tools import verify_ghosts
 from trackrecord import reactions
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -324,14 +327,41 @@ class ThePage(unittest.TestCase):
              "bars": [[0, 20010.0, 19990.0, 20000.0], [30, 20260.0, 20000.0, 20250.0], [389, 20250.0, 20100.0, 20125.0]]}
         t = {**s, "session": "2026-12-24", "close_min": 210, "early": True, "roll": False, "rebuilt": False, "source": "tradier", "bars": s["bars"][:2]}
         say = ("const b = ghoPath(s), me = ghoPath(t), day = {date: '2026-12-24', open: '2026-12-24T14:30:00Z'}, st = (k, over) => ({day, k, over, no: '', till: over ? Infinity : k, me});"
-               "return [ghoNote(b, st(20, false), true, names, 'negative gamma'), ghoNote(b, st(210, true), true, names, ''), ghoNote(me, st(31, false), true, names, 'positive gamma'),"
-               "ghoNote(me, st(210, true), false, names, 'positive gamma'), ghoNote({...me, source: undefined}, {...st(31, false), me: null}, true, names, '')];")
+               "return [ghoNote(b, st(20, false), true, names, 'negative gamma at 9:30'), ghoNote(b, st(210, true), true, names, ''), ghoNote(me, st(31, false), true, names, 'positive gamma now'),"
+               "ghoNote(me, st(210, true), false, names, 'positive gamma at 9:30'), ghoNote({...me, source: undefined}, {...st(31, false), me: null}, true, names, '')];")
         self.assertEqual(node(say, s=s, t=t, names=self.answer["names"]), [
             "<b>Wed, Dec 23:</b> range 1.08 priced moves (0.08 by 9:50 AM), closed 0.50 above its open, high 10:00 AM, low 9:30 AM, negative gamma at 9:30 (modeled). One priced move: 250 points (OCC estimate, rebuilt; roll week).",
             "<b>Wed, Dec 23:</b> range 1.08 priced moves, closed 0.50 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (OCC estimate, rebuilt; roll week).",
             "<b>Today, a half day:</b> high 10:00 AM, low 9:30 AM, positive gamma now (modeled). One priced move: 250 points (Tradier chain at 9:20 AM).",
             "<b>Thu, Dec 24, a half day:</b> closed 1.00 priced moves above its open, high 10:00 AM, low 9:30 AM, positive gamma at 9:30 (modeled). One priced move: 250 points (Tradier chain at 9:20 AM).",
             "<b>Thu, Dec 24, a half day:</b> range 1.08 priced moves (1.08 by 10:01 AM), closed 1.00 above its open, high 10:00 AM, low 9:30 AM. One priced move: 250 points (latest calculation, until the 9:30 plan is saved)."])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TheRecount(unittest.TestCase):
+    def test_it_agrees_on_made_up_sessions_and_sees_what_is_wrong(self):
+        """tools/verify_ghosts.py on files made here, so GitHub runs it too. The roll days among them take their real replacement bars."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base, rnd, d, days = Path(tmp), random.Random(20261225), HALF, []
+            for i in range(24):
+                n, reg = int((marketcal.rth_close_dt(d) - marketcal.rth_open_dt(d)).total_seconds() // 60), rnd.choice(("POSITIVE", "NEGATIVE"))
+                for folder in ("trackrecord-occ-public", "trackrecord-tradier")[:1 if i % 3 else 2]:
+                    s = part(d, regime=reg) if i == 6 and "tradier" in folder else plan(d, rnd.choice((120.0, 160.0, 240.0)), reg, rebuilt=i > 14, **({"ratio": 1.02} if i < 2 else {}))
+                    for kind, what in (("sessions", s), ("minutes", {**rec(walk(rnd, n), d), "close_min": n})):
+                        (base / folder / kind).mkdir(parents=True, exist_ok=True)
+                        (base / folder / kind / f"{d}_NQ.json").write_text(json.dumps(what), encoding="utf-8")
+                days.append(d)
+                d = marketcal.previous_trading_day(d)
+            (base / "trackrecord-occ-public" / "minutes" / f"{days[4]}_NQ.json").unlink()                      # one without its bars
+            bad, line = verify_ghosts.compare(base, "NQ")
+            self.assertEqual((bad, line), ([], f"NQ: 21 sessions, {days[21]} to {days[0]}, looked at 210 times"))
+            as_it_was = page_js().replace("till = no || over ? Infinity : k", "till = no ? Infinity : k")        # the mistake of 27 Dec 2026: whole half days
+            with mock.patch.object(verify_ghosts, "page_js", lambda: as_it_was):                                   # beside the others' ranges at 1 PM
+                self.assertEqual({x.split()[1] for x in verify_ghosts.compare(base, "NQ")[0]}, {"2026-12-24", "2026-11-27"})
+            f = base / "trackrecord-tradier" / "sessions" / f"{days[0]}_NQ.json"
+            s = json.loads(f.read_text(encoding="utf-8"))
+            f.write_text(json.dumps({**s, "plan": {**s["plan"], "asof": utc(days[0], "14:31")}}), encoding="utf-8")
+            self.assertEqual(verify_ghosts.compare(base, "NQ")[0], [f"NQ {days[0]}: its plan was worked out at {utc(days[0], '14:31')}, after its open"])
 
 
 class TheCard(unittest.TestCase):

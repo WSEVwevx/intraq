@@ -65,6 +65,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
 | `trackrecord.joined.AlphaLedger` | `/api/alpha-ledger`, `/api/alpha-pastes` | everywhere: the records above read as one |
+| `gexpro.ghosts.Ghosts` | `/api/ghosts` | this PC: the sessions before today, each in the move its own plan had priced |
 | `gexpro.ledger.Ledger` | `/api/ledger` | everywhere: the levels at every half-hour, kept for good |
 | `gexpro.flow_study.FlowStudy` | `/api/flow` | this PC, with Tradier |
 | `gexpro.vixspx.VixSpxComponent` | none: writes the chart of the VIX against the S&P 500 | GitHub |

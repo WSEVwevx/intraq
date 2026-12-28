@@ -21,7 +21,7 @@ Contents
 9. [Regime](#9-regime)
 10. [What changed](#10-snapshot-changes), and [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026)
 11. [Index prices turned into futures prices](#11-mapping-to-futures): [the basis](#the-contract-and-its-basis-gexsysbasispy-roll-week-fix-of-20-dec-2026), [the live price](#the-live-futures-price-gexprolive_pricepy-24-dec-2026-this-pc-only)
-12. [How the levels are judged](#12-calibration-and-evaluation): [the Alpha Ledger](#the-alpha-ledger-one-plan-per-session-trackrecordjoinedpy-21-dec-2026), [walls](#walls-held-with-a-small-slip-trackrecordwall_slippy-studieswall_slipv1json-23-dec-2026), [the Edge tests](#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy)
+12. [How the levels are judged](#12-calibration-and-evaluation): [the Alpha Ledger](#the-alpha-ledger-one-plan-per-session-trackrecordjoinedpy-21-dec-2026), [today against the sessions before](#today-against-the-sessions-before-gexproghostspy-dashboardjsghostsjs-27-dec-2026), [walls](#walls-held-with-a-small-slip-trackrecordwall_slippy-studieswall_slipv1json-23-dec-2026), [the Edge tests](#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy)
 13. [The Quant tab](#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv16json)
 14. [The News backdrop](#14-the-news-backdrop-feedsmacropy-21-dec-2026), [reach odds](#reach-odds-in-the-ny-am-brief-trackrecordreachpy-v2-21-dec-2026), [the briefs](#in-the-session-briefs-briefingsbackdroppy)
 
@@ -1093,6 +1093,26 @@ session, rebuilt ones included; the four tests that count from 28 Dec 2026 leave
 `tools/verify_alpha.py` recounts the pick, both headlines, and every 9:30 paste's levels, futures prices and first
 touches from the raw files with its own code; every number must be equal (21 Dec 2026: 82 graded plans, 66 pastes,
 564 levels, all equal).
+
+### Today against the sessions before (`gexpro/ghosts.py`, `dashboard/js/ghosts.js`, 27 Dec 2026)
+The Cockpit's card measures each session in the move its own options had priced: `u = em x ratio`, the `em` of its 9:30 plan (one standard
+deviation, last close to this one, one way) at the futures ratio frozen with it, or at the saved minutes' own for a plan before 28 Dec 2026. Of the
+1-minute futures bars that began in the first *k* minutes after 9:30, H and L are the highest high and the lowest low and C the last close; O is the
+futures' first trade:
+
+```
+way(k) = (C - O) / u        range(k) = (H - L) / u
+```
+
+While a session runs, up to 20 sessions before it are taken at the same *k*; one that was over by then, a half day, keeps its last. Once it is
+over, whole sessions are compared, for a half day too: its `em` covers its own hours. "Had gone further" counts the larger ranges. The grey shape is the
+quarter, half and three-quarter mark of those ranges at each minute (straight between two of them), from 5 sessions on. From the 30th minute a day
+under it is called small, over it big, within it ordinary. That says where it stands among a few sessions, nothing about how it ends.
+
+The plan is the Alpha Ledger's, or the next in its order when that one's `em` does not cover the whole session: `em_def` close_v1, or
+`(em / (ref x IV))^2` of a year from 20 hours on. Most of ES's Tradier plans to 24 Dec 2026 do not, so those sessions stand in the OCC
+estimate's move. The two are measured differently and the card counts them apart. A session without such a plan, without a bar at 9:30 or with more
+than 10 minutes in a row without one is left out and named. `tools/verify_ghosts.py` counts everything again from the saved files.
 
 ### Walls held with a small slip (`trackrecord/wall_slip.py`, `studies/wall_slip/v1.json`, 23 Dec 2026)
 A second reading of the same graded files, shown beside the closing rule and never in place of it. A wall is touched as the

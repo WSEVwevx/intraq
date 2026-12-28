@@ -57,11 +57,11 @@ function ghoSays(st, today){
   return say[0].toUpperCase() + say.slice(1) + (n < 2 ? `. There is ${n ? "only one" : "no"} session before it to compare with yet.`
     : `, and ${!st.more ? "none of the " + n : st.more === n ? "all " + n : `${st.more} of the ${n}`} sessions before${st.over && !today ? " it" : ""} ${st.over ? "went further" : "had gone further by then"}.`);
 }
-// one session in a line: how far it went, where it closed, when its high and its low came, its regime and the points one priced move was
+// one session in a line: how far it went, where it closed, when its high and its low came, its regime (reg: in words, with its time) and the points one priced move was
 function ghoNote(s, st, today, names, reg){
   const me = st.me === s, run = me && !st.over, k = me ? st.k : s.close_min, e = ghoEnds(s, k), w = ghoAt(s.w, k), far = num(Math.abs(w), 2);
   return `<b>${me && today ? "Today" : esc(dayName(s.session))}${s.early ? ", a half day" : ""}:</b> ` + esc((me ? "" : `range ${num(ghoAt(s.r, k), 2)} priced moves${isFinite(st.till) ? ` (${num(ghoAt(s.r, st.till), 2)} by ${ghoTime(st, st.till)})` : ""}, `)
-    + (run ? "" : +far ? `closed ${far}${me ? " priced moves" : ""} ${w > 0 ? "above" : "below"} its open, ` : "closed at its open, ") + `high ${ghoTime(st, e.hi[0])}, low ${ghoTime(st, e.lo[0])}${reg && `, ${reg} ${run ? "now" : "at 9:30"} (modeled)`}. One priced move: ${num(s.unit, 0)} points (${
+    + (run ? "" : +far ? `closed ${far}${me ? " priced moves" : ""} ${w > 0 ? "above" : "below"} its open, ` : "closed at its open, ") + `high ${ghoTime(st, e.hi[0])}, low ${ghoTime(st, e.lo[0])}${reg && `, ${reg} (modeled)`}. One priced move: ${num(s.unit, 0)} points (${
     s.source ? `${names[s.source] || s.source}${me ? " at " + etTime(s.asof) : ""}${s.rebuilt ? ", rebuilt" : ""}${s.roll ? "; roll week" : ""}` : "latest calculation, until the 9:30 plan is saved"}).`);
 }
 
@@ -82,7 +82,7 @@ function ghoPlot(svg, key, st, lo, hi, tone){
   const cut = Math.min(390, st.till), n = st.before.length, o = Date.parse(st.day.open) / 1000, age = (i, a, b) => +(a + (b - a) * i / Math.max(1, n - 1)).toFixed(2), ticks = [], id = x => `gho-${x}-${key}`;
   const line = (s, a, b, step) => { const ps = []; for(let m = a; m <= b; m++) if(m % step === 0 || m === cut || m === b) ps.push(`${X(m)} ${Y(s[key][m])}`); return "M" + ps.join("L"); };
   for(let v = Math.ceil(lo * 2) / 2; v <= hi; v += .5) if(key === "r" || v % 1 === 0) ticks.push(v);
-  const hours = [30, 90, 150, 210, 270, 330, 390].filter((m, i) => (W > 460 || i % 2 === 0) && (cut === 390 || Math.abs(X(m) - X(cut)) > 46));
+  const hours = [30, 90, 150, 210, 270, 330, 390].filter((m, i) => (W > 460 || i % 2 === 0) && (cut === 390 || Math.abs(X(m) - X(cut)) > 54));
   // the others: bright up to this minute, faint after it, and a dot where each one stood now
   let g = `<defs><linearGradient id="${id("fill")}" x1="0" x2="0" y1="0" y2="1">${key === "w" ? `<stop class="s1" offset="0"/><stop class="s0" offset=".5"/><stop class="s1" offset="1"/>` : `<stop class="t1 ${tone}" offset="0"/><stop class="t0 ${tone}" offset="1"/>`}</linearGradient>
     <clipPath id="${id("past")}"><rect width="${X(cut)}" height="${H}"/></clipPath><clipPath id="${id("rest")}"><rect x="${X(cut)}" width="${W}" height="${H}"/></clipPath>
@@ -150,7 +150,8 @@ function ghoShow(d){
   box.querySelectorAll(".gho-v").forEach((v, i) => { const {key, X, Y, line} = G.plots[i], dot = (m, y) => `<circle cx="${X(m)}" cy="${Y(y)}" r="3"/>`, end = s && ghoAt(s[key], Infinity);
     v.classList.toggle("on", !!s); v.querySelector(".pk").setAttribute("d", s ? line(s, 0, s.close_min, 1) : "");
     v.querySelector(".pd").innerHTML = !s ? "" : (key === "w" ? [e.hi, e.lo].map(b => dot(b[0] + .5, (b[1] - s.open) / s.unit)).join("") : dot(s.close_min, end)) + `<text x="${X(s.close_min) + 7}" y="${Y(end) + 4}">${key === "w" ? esc(sday(d)) : num(end, 2)}</text>`; });
-  $("ckGhoN").innerHTML = x ? ghoNote(x, G.st, G.today, G.names, (r => r ? regWord(r) : "")(s ? s.regime : G.reg)) : "";
+  const reg = s ? s.regime : G.reg, when = s || G.st.over ? "at 9:30" : ckReplay != null ? "then" : "now";
+  $("ckGhoN").innerHTML = x ? ghoNote(x, G.st, G.today, G.names, reg ? `${regWord(reg)} ${when}` : "") : "";
 }
 // pointing at a row, or near a line, brings that session forward; in the list the keyboard does the same: one Tab stop, then the arrow keys
 (box => {
