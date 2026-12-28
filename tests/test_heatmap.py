@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from gexsys import heatmap
+from gexsys import heatmap, marketcal
 from gexsys.ladder import HEAT_SHARE, HEAT_WINDOW
 from gexsys.service import MarketWorker
 from tests.test_integration import synth_cfg
@@ -35,6 +35,29 @@ class TestHeatmap(unittest.TestCase):
         with self.assertLogs("gexsys.heatmap", "WARNING"):
             self.assertEqual(run(reset, reset, bar)[1], ["ESH27.CME"] * 2 + [heatmap.SYMBOL["ES"]])
             self.assertEqual(run(TimeoutError("timed out"), bar)[1], ["ESH27.CME", heatmap.SYMBOL["ES"]])     # not another 20 s
+
+    def test_the_last_trade_is_no_candle_of_its_own(self):
+        # Yahoo ends its answer with it: the chart drew that minute twice, the second time as a dash (28 Dec 2026; made-up prices)
+        bars = [[600, 10, 12, 9, 11, 40], [660, 11, 13, 10, 12, 0]]
+        self.assertEqual(heatmap.split_last(bars + [[702, 11.5, 11.5, 11.5, 11.5, 0]], 60), (bars, [702, 11.5]))
+        self.assertEqual(heatmap.split_last(bars + [[720, 12, 12, 12, 12, 0]], 60), (bars, [720, 12]))            # in a minute's very first second
+        self.assertEqual(heatmap.split_last(bars, 60), (bars, None))                                            # the newest bar has no volume yet either
+        quiet = bars + [[720, 12, 12, 12, 12, 3]]
+        self.assertEqual(heatmap.split_last(quiet, 60), (quiet, None))                                           # a minute with one price is a candle
+        self.assertEqual(heatmap.split_last([[600, 10, 12, 9, 11, 40], [702, 11.5, 11.5, 11.5, 11.5, 0]], 300), ([[600, 10, 12, 9, 11, 40]], [702, 11.5]))
+        self.assertEqual((heatmap.split_last([], 60), heatmap.split_last(bars[:1], 60)), (([], None), (bars[:1], None)))
+
+    def test_a_bar_left_out_is_made_from_its_minutes(self):
+        # 27 Dec 2026: Yahoo's 5-minute answer had no bar from 11:45 PM ET to midnight, its 1-minute answer had the trades (made-up prices)
+        at = lambda h, mi, d=27: int(datetime(2026, 12, d, h, mi, tzinfo=marketcal.NY).timestamp())
+        five = [[at(23, 40), 10, 12, 9, 11, 50], [at(0, 0, 28), 13, 14, 12, 13, 60]]
+        ones = [[at(23, 44), 99, 99, 1, 99, 9], [at(23, 45), 11, 13, 11, 12, 4], [at(23, 47), 12, 12.5, 10, 10.5, 6], [at(23, 56), 10.5, 11, 10, 11, 0],
+                [at(0, 1, 28), 99, 99, 1, 99, 9], [at(0, 7, 28), 13, 13, 13, 13, 5]]
+        made = [[at(23, 45), 11, 13, 10, 10.5, 10], [at(23, 55), 10.5, 11, 10, 11, 0]]
+        self.assertEqual(heatmap.fill_from_minutes(five, 300, lambda: ones), [five[0], *made, five[1]])          # what it gave stays as it is
+        self.assertEqual(heatmap.fill_from_minutes(five, 300, lambda: []), five)
+        shut = [[at(16, 55, 28), 10, 12, 9, 11, 50], [at(18, 0, 28), 13, 14, 12, 13, 60]]
+        self.assertEqual(heatmap.fill_from_minutes(shut, 300, lambda: self.fail("asked for nothing")), shut)      # the daily break is no hole
 
     def test_bad_open_fixed(self):
         # the real 2026-10-30 15:00 ET NQ 5m bar: Yahoo's open (= high) was a stale 29562, the market ~28240
@@ -80,7 +103,10 @@ class TestHeatmap(unittest.TestCase):
             # candles long before the GEX history are dropped, but the last two days of price action stay
             bar = lambda h: [int((t0 + timedelta(hours=h)).timestamp()), 1, 2, 0.5, 1.5]
             trimmed = heatmap.build(w, "5m", candles=[bar(-72), bar(-40), bar(-2), bar(1)])
-            self.assertEqual([c[0] for c in trimmed["candles"]], [bar(-40)[0], bar(-2)[0], bar(1)[0]])
+            self.assertEqual(([c[0] for c in trimmed["candles"]], trimmed["last"]), ([bar(-40)[0], bar(-2)[0], bar(1)[0]], None))
+            at = bar(1)[0] + 162
+            told = heatmap.build(w, "5m", candles=[bar(-2), bar(1), [at, 1.25, 1.25, 1.25, 1.25, 0]])
+            self.assertEqual(([c[0] for c in told["candles"]], told["last"]), ([bar(-2)[0], bar(1)[0]], [at, 1.25]))
             # a snapshot older than the first candle is left out
             later = heatmap.build(w, "5m", candles=[[int((t0 + timedelta(hours=3)).timestamp()), 1, 2, 0.5, 1.5]])
             self.assertEqual(later["columns"], [])

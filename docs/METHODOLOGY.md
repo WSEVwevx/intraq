@@ -1058,6 +1058,37 @@ and 0.5 and 0.1 at 95%, a candle's high and low not further off at the median, a
 | ES | 11 | its trades | 0.17 / 0.77 points | 0.42 and 0.12 | 8% of the seconds |
 | | 11 | its trades and quotes | 0.09 / 0.32 points | 0.20 and 0.08 | 64% of the seconds |
 
+How a live candle is printed (28 Dec 2026). It opens and closes at its first and last price and reaches as far as the ETF's middle went in
+between, each second's highest and lowest included, times the scale. The chart, the price above it and the tape show whole ticks (0.25; the record keeps
+the price as computed). The free candles stand up to the minute of Yahoo's last trade and the live ones start with the next: Yahoo repeats that trade
+as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.py` `split_last`). After a start or a sleep the minutes nobody
+here heard come from Tradier's 1-minute bars, now with their highs and lows, though never more than 10 typical bars beyond the open and close: a trade
+reported late, at an old price, can be one. An ETF market over 3 times as wide as usual, and over 0.02% of the price, moves the candle but draws
+no wick. Those minutes' highs and lows against the futures' own, 21 to 24 Dec 2026, E's bars and F 11 minutes old:
+
+| | n | open and close alone, as until then: median / 95% | with the bars' highs and lows |
+|---|---|---|---|
+| NQ, in the session | 977 | 2.8 / 11.5 points | 0.7 / 2.4 |
+| ES, in the session | 977 | 0.5 / 2.0 points | 0.2 / 0.6 |
+| NQ, outside it | 941 | 2.5 / 7.8 points | 1.6 / 6.2 |
+| ES, outside it | 857 | 0.4 / 1.4 points | 0.4 / 1.2 |
+
+The candles made from what the stream heard, by the app's own code on its saved lines and counted again by other code, against the futures' own (only
+each second's last price was saved then; its highest and lowest are saved from 28 Dec on, so their gain is not measured yet):
+
+| | n | close off by, median / 95% | high and low off by |
+|---|---|---|---|
+| NQ, 24 Dec, 9:45 AM to 1 PM ET | 194 | 0.5 / 1.6 points | 0.7 / 2.6 |
+| NQ, 27 Dec, 9:20 PM to 1 AM ET | 208 | 0.8 / 3.1 points | 0.9 / 3.1 |
+| ES, 24 Dec, 9:45 AM to 1 PM ET | 194 | 0.2 / 0.7 points | 0.2 / 0.8 |
+| ES, 27 Dec, 9:20 PM to 1 AM ET | 206 | 0.1 / 0.6 points | 0.2 / 0.7 |
+
+Tried by rules set before, and left out: a scale from 20 or 30 minutes or from the bars' high, low and close together (no closer); trade prices instead of
+the market's middle for the wicks (closer in some hours, further off in others); wide markets left out altogether (2% of a half day's afternoon
+would have gone without a price); and, for the first minutes after the 6 PM ET reopen, the scale of before the break (2.6 NQ and 0.6 ES points off
+at the median, 45 and 43 minutes; at most 2.0 and 0.3 were allowed). So on a weekday the live price is back about 13 minutes after the reopen,
+when three free futures minutes have come.
+
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell, in the session and in the evening apart, from 30 on.
 

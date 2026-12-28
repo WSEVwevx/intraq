@@ -29,7 +29,7 @@ SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.st
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
-                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckEvery", "const ckSide", "function ckLevels(")]])
+                   *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckEvery", "const ckSide", "function ckLevels(")]])
 
 
 def run(expr):
@@ -59,7 +59,7 @@ class LivePrice(unittest.TestCase):
 
     def test_it_is_the_newest_while_the_app_answers(self):
         pick = 'ckNewest([{price: 28100, t: Date.now() - 30000}, ckLive("NQ")])'
-        self.assertEqual(run(self.HAVE.replace("AGE", "3000").replace("X)", pick + ")"))["price"], 28143.62)
+        self.assertEqual(run(self.HAVE.replace("AGE", "3000").replace("X)", pick + ")"))["price"], 28143.5)       # on a whole tick, as the futures print
         self.assertEqual(run(self.HAVE.replace("AGE", "21000").replace("X)", pick + ")"))["price"], 28100)      # the app stopped answering
         self.assertIsNone(run(self.HAVE.replace("AGE", "0").replace("X)", 'ckLive("ES"))')))
         self.assertIsNone(run('ckLive("NQ")'))
@@ -68,21 +68,21 @@ class LivePrice(unittest.TestCase):
         # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
         js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
           const STATIC = false, data = {}, okJson = async r => r, calcNew = () => false, load = () => 0, fetchFresh = url => { asked.push(url); return reply(); };
-          """ + "\n".join([next(l for l in CK.splitlines() if l.startswith("let livePx")), next(l for l in CK.splitlines() if l.startswith("const liveSince")), piece("async function loadLivePx(")]) + """
+          """ + "\n".join([next(l for l in CK.splitlines() if l.startswith("let livePx")), piece("function hmReach("), next(l for l in CK.splitlines() if l.startswith("const liveSince")), piece("async function loadLivePx(")]) + """
           const say = p => async () => ({markets: {NQ: {price: p}, ES: {price: null}}}), n = [];
           const ask = async s => { now = 1e12 + s * 1000; const p = loadLivePx(); n.push(asked.length); return p; };
           (async () => {
-            reply = say(28100); await ask(0); ckHm = {_key: "NQ", candles: [[600], [642]]}; await ask(1);
+            reply = say(28100); await ask(0); ckHm = {_key: "NQ", tf: "1m", candles: [[540], [600]], last: [642, 28100]}; await ask(1);
             let done; reply = () => new Promise(r => done = r); const slow = ask(2); await ask(3); await ask(4); done({markets: {NQ: {price: 28101}}}); await slow;
             reply = say(null); await ask(5); await ask(14); reply = async () => { throw 1; }; await ask(15); await ask(44); reply = say(28102);
-            page = "heatmap"; hm = {_key: "NQ5m", candles: [[300]]}; await ask(45);
+            page = "heatmap"; hm = {_key: "NQ5m", tf: "5m", candles: [[300]], last: [402, 28100]}; await ask(45);
             console.log(JSON.stringify({n, asked, price: livePx.NQ.price}));
           })();"""
         got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
         #                              0, 1, 2; 3 and 4 while 2 waits; 5: no price; 14 too soon, 15 fails; 44 too soon, 45
         self.assertEqual(got["n"], [1, 2, 3, 3, 3, 4, 4, 5, 5, 6])
         since = [int(u.split("?since=")[1]) for u in got["asked"]]
-        self.assertEqual(since, [10 ** 9 - 1200, 642, 642, 642, 642, 300])                     # only the minutes after the last free candle
+        self.assertEqual(since, [10 ** 9 - 1200, 359, 359, 359, 359, 119])     # the minutes after the one of the last free trade, and five more for the other market
         self.assertEqual(got["price"], 28102)
         self.assertIn("setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);", JS)
 
@@ -93,7 +93,7 @@ class LivePrice(unittest.TestCase):
         q = '{label: "NQ", symbol: "NQ=F", kind: "future", price: 28000, prev: 28200, change: -200, pct: -0.709, time: "2026-12-28T04:07:02+00:00", stale: true}'
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify({x}));", capture_output=True, encoding="utf-8", check=True).stdout)
         got = go(self.HAVE.replace("AGE", "3000").replace("X)", f"(x => [x, tapeTxt(x)])(tapeNow({q})))"))
-        self.assertEqual((got[0]["price"], round(got[0]["pct"], 4), got[0]["stale"]), (28143.62, round((28143.62 / 28200 - 1) * 100, 4), False))
+        self.assertEqual((got[0]["price"], round(got[0]["pct"], 4), got[0]["stale"]), (28143.5, round((28143.5 / 28200 - 1) * 100, 4), False))
         self.assertEqual((got[1]["px"], got[1]["chg"], got[1]["cls"]), ("$28,144", "▼ -0.20%", "dn"))
         self.assertTrue(got[1]["tip"].startswith("NQ=F · live estimate, "), got[1]["tip"])
         old = go(self.HAVE.replace("AGE", "21000").replace("X)", f"tapeNow({q}))"))                       # no answer for 21 s: Yahoo's again
@@ -112,12 +112,15 @@ class LivePrice(unittest.TestCase):
 
     def test_estimated_candles_follow_the_last_real_one(self):
         # the free candles end about 10 minutes ago; on 24 Dec 2026 they had stopped at 11:58 PM ET
-        src = piece("const ckEst = ", "); };") + "\n" + piece("function ckHole(") + """
+        src = piece("function hmReach(") + piece("function estBars(") + "\n" + next(l for l in CK.splitlines() if l.startswith("const ckEst ")) + "\n" + piece("function ckHole(") + """
             let market = "NQ", old = "old"; const overAge = () => old, tmET = t => String(t / 1000), esc = x => x;
-            const h = {_key: "NQ", candles: [[0, 1, 2, 0, 1], [60, 1, 2, 0, 1]]}, est = [60, 120, 180].map(t => [t, 5, 6, 4, 5]);"""
+            const h = {_key: "NQ", tf: "1m", candles: [[0, 1, 2, 0, 1], [60, 1, 2, 0, 1]], last: [102, 1]}, est = [60, 120, 180].map(t => [t, 5.1, 6.2, 3.9, 5.13]);"""
         have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual([c[0] for c in go(f"{have}, ckEst(h)")], [120, 180])
+        self.assertEqual(go(f"{have}, ckEst(h)"), [[120, 5, 6.25, 4, 5.25], [180, 5, 6.25, 4, 5.25]])     # on whole ticks; the minute of the last free trade is there
+        self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: null}})")], [120, 180])
+        self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: [130, 1]}})")], [120, 180])       # its bar has not come yet: that minute is estimated
+        self.assertEqual(go(f"{have}, ckEst({{...h, candles: []}})"), [])
         self.assertEqual(go(f"{have}, livePxT -= 21000, ckEst(h)"), [])                       # the app stopped answering
         self.assertEqual(go(f"{have}, ckReplay = 100, ckEst(h)"), [])                         # never on a past time
         self.assertEqual(go(f"{have}, ckEst({{...h, _key: 'ES'}})"), [])
@@ -128,16 +131,24 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(go("(old = '', ckHole(h.candles, []))"), "")                          # within the free candles' own delay
 
     def test_the_heatmaps_open_bar_goes_on_in_the_estimated_minutes(self):
-        src = piece("function estBars(") + """
-            let market = "NQ";      // free 5-minute bars to 600, and the last trade's own row at 780; estimated minutes from 840 on
-            const h = {candles: [[300, 1, 2, 0, 1], [600, 10, 14, 9, 11], [780, 12, 12, 12, 12]]}, est = [[780, 0, 99, 0, 0], [840, 12, 15, 11, 13], [900, 13, 16, 13, 14], [960, 14, 14, 8, 9]];"""
+        src = piece("function hmReach(") + piece("function estBars(") + """
+            let market = "NQ";      // free 5-minute bars, the last from 600 with the prices to 840, where the last trade says; estimated minutes from there on
+            const h = {tf: "5m", candles: [[300, 1, 2, 0, 1], [600, 10, 14, 9, 11]], last: [790, 12]}, est = [[780, 0, 99, 0, 0], [840, 12, 15, 11, 13], [900, 13, 16, 13, 14], [960, 14, 14, 8, 9]];"""
         have = "livePx = {NQ: {price: 5, t: 190, candles: est}}, livePxT = Date.now()"
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify(({x})));", capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(go(f"{have}, estBars(h, 300)"), [[600, 10, 15, 9, 13], [900, 13, 16, 8, 9]])
-        self.assertEqual(go(f"{have}, estBars(h, 900)"), [[0, 1, 15, 0, 13], [900, 13, 16, 8, 9]])
-        self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h, 300)"), [])
-        self.assertEqual(go("estBars(h, 300)"), [])
-        self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h, 300)"), [])
+        self.assertEqual(go(f"{have}, estBars(h)"), [[600, 10, 15, 9, 13], [900, 13, 16, 8, 9]])
+        self.assertEqual(go(f"{have}, estBars({{...h, last: null}})"), [[900, 13, 16, 8, 9]])               # a free bar that is over stays as it is
+        self.assertEqual(go(f"{have}, estBars({{tf: '15m', candles: [[0, 1, 14, 0, 11]], last: [790, 12]}})"), [[0, 1, 15, 0, 13], [900, 13, 16, 8, 9]])
+        self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h)"), [])
+        self.assertEqual(go("estBars(h)"), [])
+        self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h)"), [])
+
+    def test_the_newest_free_price_carries_its_own_time(self):
+        # a bar's close is of its end; while the bars have stopped (24 Dec 2026) the last trade is newer
+        go = lambda last: json.loads(subprocess.run(["node"], input=piece("const ckBar = ", "}); };") + f"""
+            const b = ckBar({{_key: "NQ", candles: [[60, 1, 2, 0, 1.5]], last: {last}}}, "NQ"); console.log(JSON.stringify([b.price, b.t]));""",
+                                                     capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([go(x) for x in ("null", "[102, 1.25]", "[700, 9]")], [[1.5, 120000], [1.5, 120000], [9, 700000]])
 
     def test_the_readers_zoom_stays_on_the_same_times(self):
         keep = lambda r, was, now: json.loads(subprocess.run(["node"], input=piece("function hmKeep(") + f"console.log(JSON.stringify(hmKeep({json.dumps(r)}, {was}, {now})))",
@@ -152,7 +163,7 @@ class LivePrice(unittest.TestCase):
     def test_an_estimate_shows_no_false_decimals(self):
         num = "globalThis.num = (x, d) => x.toFixed(d), "
         self.assertEqual(run(f'({num}[ckPxTxt("NQ", {{price: 28143.62, live: true}}), ckPxTxt("ES", {{price: 7393.47, live: true}}), ckPxTxt("NQ", {{price: 28143.5}})])'),
-                         ["28144", "7393.5", "28143.50"])
+                         ["28144", "7393.47", "28143.50"])                  # NQ within a point, ES within a tick: half the time
 
     def test_the_rest_is_drawn_again_only_when_the_price_changes_side(self):
         k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, lv: {{CW: 7400, PW: 7350}}, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}})'
@@ -517,7 +528,7 @@ class RibbonDrag(unittest.TestCase):
         js = page_js()
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
         self.assertIn("ckDrag = true; renderCockpit(); ckDrag = false;", js)   # one light render per frame while dragging
-        self.assertIn("if(!ckDrag){ $(\"ckMsg\").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }", js)   # no chart rebuild
+        self.assertIn("if(!ckDrag){ $(\"ckMsg\").hidden = true; hmPrep(ckHm, ckEst(ckHm)); CKC.draw(); CKC.update(); }", js)   # no chart rebuild
         self.assertIn("ckCurtainAt(ckReplay);", js)                 # the chart follows the replay with a curtain
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end

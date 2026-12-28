@@ -107,20 +107,21 @@ def scale(points: list, recent: list, t: float, near: float = ETF_S) -> Optional
 
 
 def candles(recent: list, k: float, since: float = 0.0) -> list:
-    """[[minute, open, high, low, close]] of the ETF's trades x k: an estimate of the futures' own. The page draws those
-    after its last real candle: only the minutes after the one `since` is in (Yahoo's last trade is a candle of its own,
-    anywhere in its minute)."""
+    """[[minute, open, high, low, close]] of the ETF's prices x k: an estimate of the futures' own. The page draws those after
+    its last real candle: only the minutes after the one `since` is in. None for a minute the futures do not trade in,
+    though the ETF does (5 to 6 PM ET)."""
     out: list = []
-    for t, p in own(recent):
+    for _, p, t, high, low in recent:
         if t < (since // 60 + 1) * 60:
             continue
-        m, x = int(t // 60) * 60, p * k
+        m = int(t // 60) * 60
         if out and out[-1][0] == m:
             b = out[-1]
-            b[2], b[3], b[4] = max(b[2], x), min(b[3], x), x
+            b[2], b[3], b[4] = max(b[2], high), min(b[3], low), p
         else:
-            out.append([m, x, x, x, x])
-    return [[b[0]] + [round(v, 2) for v in b[1:]] for b in out]
+            out.append([m, p, high, low, p])
+    trades = lambda m: marketcal.session_state(datetime.fromtimestamp(m, timezone.utc)) in ("RTH", "ETH")
+    return [[m] + [round(v * k, 2) for v in (o, max(h, o, c), min(lo, o, c), c)] for m, o, h, lo, c in out if trades(m)]
 
 
 def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict] = None) -> dict:

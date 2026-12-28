@@ -19,8 +19,8 @@ def calc(base=28000.0, at=T0, live=True):
 
 
 def etf(*xs, t=T0):
-    """[(seconds from t, price)] as the stream keeps them: when it came, the price, the trade's own time."""
-    return [(t.timestamp() + s, p, t.timestamp() + s) for s, p in xs]
+    """[(seconds from t, price)] as the stream keeps them: when it came, the price, the trade's own time, its second's high and low."""
+    return [(t.timestamp() + s, p, t.timestamp() + s, p, p) for s, p in xs]
 
 
 class Price(unittest.TestCase):
@@ -102,6 +102,24 @@ class Scale(unittest.TestCase):
         for since in (t, t + 19, t + 59):                         # only those after the page's last, which may start in mid-minute; each whole
             self.assertEqual(lp.candles(etf((0, 700), (20, 702), (59, 701), (60, 699), (61, 700)), 40.0, since), got[1:], since)
 
+    def test_a_candles_wicks_are_the_highs_and_lows_within_the_seconds(self):
+        t, w = T0.timestamp(), etf((0, 700), (20, 702), (59, 701), (61, 700))
+        w[1], w[3] = (*w[1][:3], 703, 698), (*w[3][:3], 700.5, 699)
+        self.assertEqual(lp.candles(w, 40.0), [[int(t), 28000.0, 28120.0, 27920.0, 28040.0], [int(t) + 60, 28000.0, 28020.0, 27960.0, 28000.0]])
+
+    def test_a_candle_holds_its_open_and_close(self):
+        # the newest price can come from a market too wide to draw a wick (TradeStream.note): no wick, but the candle reaches it
+        t, w = T0.timestamp(), etf((0, 700), (20, 701), (21, 704))
+        w[2] = (*w[2][:3], 701, 701)
+        self.assertEqual(lp.candles(w, 40.0), [[int(t), 28000.0, 28160.0, 28000.0, 28160.0]])
+        self.assertEqual(lp.candles(w + etf((22, 700.5)), 40.0), [[int(t), 28000.0, 28040.0, 28000.0, 28020.0]])
+
+    def test_no_candle_while_the_futures_are_shut(self):
+        # QQQ trades on through their daily break, 5 to 6 PM ET
+        shut = datetime(2026, 12, 21, 16, 59, 30, tzinfo=marketcal.NY)
+        got = lp.candles(etf((0, 700), (40, 701), (1800, 702), (3620, 703), (3640, 704), t=shut), 40.0)
+        self.assertEqual([(datetime.fromtimestamp(c[0], marketcal.NY).strftime("%H:%M"), c[4]) for c in got], [("16:59", 28000.0), ("18:00", 28160.0)])
+
 
 class Component(unittest.TestCase):
     def setUp(self):
@@ -131,7 +149,7 @@ class Component(unittest.TestCase):
     def test_stopped_bars_make_a_scale_from_a_few_last_trades(self):
         # 24 Dec 2026: Yahoo's futures bars ended at 11:58 PM ET, only its last trade went on, one in each answer
         t = T0.timestamp()
-        self.trades = [(t + s, 700.0, t + s) for s in range(-1500, 200, 5)]
+        self.trades = etf(*((s, 700.0) for s in range(-1500, 200, 5)))
         self.c.futures = lambda ix, now: [(now.timestamp() - 603, 28000.0 + (now - T0).total_seconds() / 60)]
         for k in range(3):
             self.now = T0 + timedelta(seconds=60 * k)
@@ -152,7 +170,7 @@ class Component(unittest.TestCase):
     def test_each_futures_price_that_arrives_judges_what_was_said_at_its_time(self):
         day0 = OPEN - timedelta(hours=2)
         o = day0.timestamp()
-        self.trades = [(o + s, 700.0, o + s) for s in range(0, 7200, 20)]
+        self.trades = etf(*((s, 700.0) for s in range(0, 7200, 20)), t=day0)
         real = lambda a: 28000.0 + (3 if a > o + 1800 else 0)                               # from then on the estimate is 3 points low ...
         self.c.futures = lambda ix, now: [(o + 60 * k, real(o + 60 * k)) for k in range(200) if o + 60 * k <= now.timestamp() - 630]
         for k in range(14, 80):

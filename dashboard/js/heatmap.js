@@ -75,8 +75,9 @@ function hmLevelRuns(C, k, factor, offset){
 function hmAsOf(h, tf, live = true, est = ""){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
+  const at = c && Math.max(c[0], h.last ? h.last[0] : 0);  // in a longer bar the last trade says how far they reach
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${tf} candles, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
+  return `${tf} candles, delayed${c ? `, last ${tmET(at * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 function hmTimeOpts(){
@@ -239,7 +240,7 @@ function hmVwap(candles, starts){
 // the heat as one image over the whole chart: a pixel per candle across and 16 per band down. Each candle shows the latest snapshot
 // at or before it
 function hmAtlas(hm, pos, neg, maxA){
-  const C = hm._cols, times = hm._times, N = times.length;
+  const C = hm._cols, times = hm._bars, N = times.length;
   if(!C.length || !N) return null;
   const ws = {}; C.forEach(c => { const w = c.w * colMap(c, hm.factor, hm.offset)[0]; ws[w] = (ws[w] || 0) + 1; });
   const px = Number(Object.keys(ws).sort((a, b) => ws[b] - ws[a])[0]) / 16;        // the usual band, in futures points
@@ -416,13 +417,16 @@ function hmColors(){
 }
 // the derived fields of the heatmap data (bar times, smoothed columns, gaps, sessions, today's marks): computed once,
 // read by every chart that draws it
-function hmPrep(hm){
+// before each draw. est: the estimated candles that will follow the free ones, so each snapshot is painted behind the candle of its own time
+// (until 28 Dec 2026 the ground ended at the last free candle, 10 minutes ago, with all newer snapshots averaged into it)
+function hmPrep(hm, est = []){
   hm._times = hm.candles.map(c => c[0]);
+  hm._bars = est.length ? [...hm._times.filter(t => t < est[0][0]), ...est.map(c => c[0])] : hm._times;
   const tf = hm.tf || hmTf;                               // the data's own timeframe (the Cockpit draws 1m)
   hm._near = tf === "1m" ? 3 : tf === "5m" ? 2 : 1;        // bars to each side a column is averaged with
-  hm._cols = hmSmooth(hmPerBar(hm.columns, hm._times), hm._near);
-  hm._gaps = hmGaps(hm._times, hm._cols);
-  hm._held = hmHeld(hm._times, hm._cols);
+  hm._cols = hmSmooth(hmPerBar(hm.columns, hm._bars), hm._near);
+  hm._gaps = hmGaps(hm._bars, hm._cols);
+  hm._held = hmHeld(hm._bars, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
   const ses = hmSessions(hm._times);
   hm._opens = ses.opens; hm._starts = ses.starts; hm._days = ses.days;
@@ -561,7 +565,7 @@ function heatChart(el, tip, msg, cfg){
     // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
     if(!p || !p.time || !p.point || !hm || (until != null && p.time + 60 > until)){ tip.classList.remove("on"); return; }
     const price = hmCandles.coordinateToPrice(p.point.y);
-    let col = null; for(const c of hm.columns){ if(hmSnap(hm._times, c.t) <= p.time) col = c; else break; }
+    let col = null; for(const c of hm.columns){ if(hmSnap(hm._bars, c.t) <= p.time) col = c; else break; }
     if(price == null || !col){ tip.classList.remove("on"); return; }
     if(p.time - col.t > HM_GAP_S){
       tip.innerHTML = `<b>${num(price, 2)}</b> · no GEX saved for this time<br><span class="c-ink3">the newest saved snapshot is ${esc(new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET</span>`;
@@ -590,9 +594,7 @@ function heatChart(el, tip, msg, cfg){
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
 const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap(),
-  est: h => h._key === market + hmTf ? estBars(h, parseInt(hmTf, 10) * 60) : []});
-// the line over the chart: said again when the live price brings the first estimated candle after a drawing (ckTick)
-function hmSay(){ $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`; }
+  est: h => h._key === market + hmTf ? estBars(h) : []});
 function renderHeatmap(){
   $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); HMC.reset(); renderHeatmap(); });
@@ -602,10 +604,10 @@ function renderHeatmap(){
   if(!hm || hm._key !== market + hmTf || !window.LightweightCharts) return;       // not the data asked for: it is loading
   if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
   $("hmMsg").hidden = true;
-  hmPrep(hm);
+  hmPrep(hm, estBars(hm));
   HMC.draw();
   const rel = hm.columns.filter(c => c.rel).length;
-  hmSay();
+  $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf, true, hm._est != null ? `, then estimated from ${CK_ETF[market]} (faded)` : "")}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   const P = hm._profile, most = P ? Math.max(...(P.g || P.v).map(Math.abs)) : 0;
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>strongest color: the price with the most gamma at that moment${most ? ` (latest: ${money(most * 1e6).slice(1)} per 1% move)` : ""}`;
