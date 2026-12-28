@@ -36,9 +36,10 @@ const told = rows => `<dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}<
 
 // ---------- Decide: what has no answer yet, one after the other and as large as it goes, with one key for each answer
 let turn = 0, before = null;                        // how many were passed over, and the one answered last
-const undecided = () => [...S.notes.looks.filter(stillOpen).sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id)).sort((a, b) => rank(a[1]) - rank(b[1]));
+const looksOnly = () => S.notes.looks.filter(l => !l.strategy);         // a strategy has its own tab, and questions in the place of the three marks
+const undecided = () => [...looksOnly().filter(stillOpen).sort((a, b) => (b.added || "").localeCompare(a.added || "")).map(x => ["looks", x]), ...S.notes.ideas.filter(stillOpen).map(x => ["ideas", x])].filter(([, x]) => !markOf(x.id)).sort((a, b) => rank(a[1]) - rank(b[1]));
 const rank = x => x.first ? x.first[0] : 99;       // Claude's few picks come first, each with its reason: [1, "why"]
-const toBuild = () => ["looks", "ideas"].flatMap(k => S.notes[k].filter(x => stillOpen(x) && markOf(x.id) === "yes").map(x => [x, k]));
+const toBuild = () => ["looks", "ideas"].flatMap(k => (k === "looks" ? looksOnly() : S.notes[k]).filter(x => stillOpen(x) && markOf(x.id) === "yes").map(x => [x, k]));
 function drawDecide(){
   if(document.activeElement && document.activeElement.id === "note") return;
   const left = undecided(), [kind, x] = left[turn % (left.length || 1)] || [], yes = toBuild();
@@ -90,7 +91,7 @@ function drawIdeas(){
 }
 
 // ---------- New looks: all of them as pictures, and each at its real size on live numbers, scaled to fit, beside today's page
-const looksNav = (names = S.notes.looks) => `<nav aria-label="New looks">${[{id: "all", name: "All looks"}, ...names, {id: "make", name: "Make your own"}].map(x => `<button type="button" data-pick="${x.id}" aria-current="${x.id === look}">${esc(x.name)}</button>`).join("")}</nav>`;
+const looksNav = (names = looksOnly()) => `<nav aria-label="New looks">${[{id: "all", name: "All looks"}, ...names, {id: "make", name: "Make your own"}].map(x => `<button type="button" data-pick="${x.id}" aria-current="${x.id === look}">${esc(x.name)}</button>`).join("")}</nav>`;
 const opened = {                                     // the looks opened in this browser, so the wall can say which ones wait
   has: id => { try{ return JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]").includes(id); }catch(e){ return true; } },
   add: id => { try{ if(!opened.has(id)) localStorage.setItem("intraq.dev.opened", JSON.stringify([...JSON.parse(localStorage.getItem("intraq.dev.opened") || "[]"), id])); }catch(e){} },
@@ -160,7 +161,7 @@ function looksWire(){                               // what a drawn look and the
   document.querySelectorAll("[data-tone]").forEach(b => b.onclick = () => { tone = b.dataset.tone; drawLooks(); });
 }
 function drawLooks(){
-  const all = S.notes.looks;
+  const all = looksOnly();
   tone = tone || document.documentElement.dataset.theme;
   if(look === "make" || !all.length){ look = "make"; drawMaker(); return; }
   const l = all.find(x => x.id === look);

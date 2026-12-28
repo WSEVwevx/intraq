@@ -822,6 +822,7 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertIn("/api/heartbeat", b.js("asked"))        # at once: 26 Dec 2026 INTRAQ closed itself seconds after this page was opened
         b.call("Page.removeScriptToEvaluateOnNewDocument", identifier=listen["identifier"])
         b.js(self.SAME)
+        b.js("document.documentElement.style.setProperty('--num', 'Verdana')")      # a PC without Bahnschrift: GitHub's wider letters pushed the tabs out of a 1366 px window on 28 Dec 2026
         for w in (1920, 1366, 900):
             b.size(w)
             for name in b.js("Object.keys(TABS)"):
@@ -833,7 +834,7 @@ class DeveloperDashboard(unittest.TestCase):
         self.tab("code")                                      # a copy with only its newest commit (GitHub's) has no share of the work to show
         alone = b.js("(() => { for(const c of S.files.code) c.changed = 0; drawCode(); return document.getElementById('tab').innerText; })()")
         self.assertEqual(("NaN" in alone, "What costs the most" in alone, "lines" in alone), (False, False, True))
-        for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "was": "The same twice", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
+        for name, words in {"now": "Only you can do these", "decide": "4 to go", "pages": "Check every size, market and theme", "ideas": "First idea", "looks": "A page of its own.", "strategies": "Build it?", "was": "The same twice", "point": "Click a card", "speed": "/api/all", "errors": "What went wrong",
                             "checks": "not part of a replay", "data": "on this PC", "answers": "addresses", "code": "gexsys/"}.items():
             self.assertIn(words, said[name])
         self.assertRegex(b.js("document.getElementById('say').textContent"), "needs? a look|Everything works")
@@ -964,6 +965,24 @@ class DeveloperDashboard(unittest.TestCase):
         b.wait("!S.notes.marks['todo-sounds']", 10, "the tick taken back")
         self.assertEqual(b.errors, [])
 
+    def test_a_strategy_is_read_and_its_questions_are_answered_in_its_own_tab(self):
+        b, page = BROWSER, "document.querySelector('.plan-page')"
+        b.open(MAIN.url + "/dev?strategy#now")
+        said = self.tab("now")
+        self.assertEqual(("Strategy: One rule" in said, "Build it?" in said), (True, False))
+        self.assertNotIn("One rule", self.tab("looks"))                         # it is not one of the looks
+        b.js("location.hash = 'strategies=rule'")
+        b.wait(f"!!{page}", 10, "its page")
+        b.js(f"{page}.kept = true; {page}.contentWindow.eval(\"parent.postMessage({{look: 'tall', h: 1234}}, '*')\")")
+        b.wait(f"{page}.style.height === '1234px'", 10, "as tall as it is")
+        b.js("document.querySelector('[data-of=rule-build][data-answer=yes]').click()")
+        b.wait("!!document.querySelector('[data-ask=strategy]')", 10, "the answer, to hand on")
+        self.assertRegex(b.js("ASKS.strategy()"), r"1\. Build it\? Yes\. \(Its page says how\. .*notes/looks/plain\.html")
+        self.assertTrue(b.js(f"{page}.kept"))                                    # an answer does not load the page again
+        b.js("document.querySelector('[data-of=rule-build][data-answer=yes]').click()")
+        b.wait("!S.notes.marks['rule-build'] && !document.querySelector('[data-ask=strategy]')", 10, "the answer taken back")
+        self.assertEqual(b.errors, [])
+
     def test_every_page_stands_beside_the_others_and_a_fault_is_named(self):
         b = BROWSER
         b.open(MAIN.url + "/dev?pages#pages")
@@ -1061,9 +1080,9 @@ class DeveloperDashboard(unittest.TestCase):
         self.tab("looks")
         b.js("document.getElementById('redraw').click()")
         b.wait("/ in \\d+ drawings/.test(document.getElementById('redrawn').innerText)", 30, "the end of the check")
-        self.assertIn("2 faults in 4 drawings", b.js("document.querySelector('#redrawn h2').textContent"))
+        self.assertIn("4 faults in 6 drawings", b.js("document.querySelector('#redrawn h2').textContent"))
         self.assertEqual(sorted(json.loads(b.js("JSON.stringify([...document.querySelectorAll('#redrawn .rows > div')].map(r => [...r.children].map(x => x.textContent)))"))),
-                         [["Plain", t, "it has none of the app's colours"] for t in ("dark", "light")])
+                         [[name, t, "it has none of the app's colours"] for name in ("One rule", "Plain") for t in ("dark", "light")])
         self.assertIn("Plain: dark: it has none of the app's colours", b.js("ASKS.redraw()"))
         self.assertFalse(b.js("!!document.querySelector('.walker')"))
         self.assertEqual(b.errors, [])

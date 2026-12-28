@@ -136,7 +136,7 @@ function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n 
   const span = Math.max(hi - lo, em * (s.kind === "level" ? .22 : .3)), mid = (hi + lo) / 2; return {t0, t1, p0: mid - span * .56, p1: mid + span * .56, lo, hi};
 }
 // the camera stands still while its picture still works: it moves when price nears an edge or the frame has become much too wide
-const drHolds = (a, b, t) => a && b.lo > a.p0 && b.hi < a.p1 && a.t1 - t > (b.t1 - t) * .7 && Math.abs(a.t0 - b.t0) < (a.t1 - a.t0) * .12 && a.p1 - a.p0 < (b.p1 - b.p0) * 1.35 && a.t1 - a.t0 < (b.t1 - b.t0) * 1.35;
+const drHolds = (a, b, t) => a && b.lo > a.p0 && b.hi < a.p1 && a.t1 - t > (b.t1 - t) * .7 && (a.t1 - t) / (a.t1 - a.t0) >= (b.need || 0) && Math.abs(a.t0 - b.t0) < (a.t1 - a.t0) * .12 && a.p1 - a.p0 < (b.p1 - b.p0) * 1.35 && a.t1 - a.t0 < (b.t1 - b.t0) * 1.35;
 
 // ---------- Director: the picture, the words and the row of pictures
 const drUp = x => x[0].toUpperCase() + x.slice(1), drWhole = v => num(v, 0), drSide = k => (DR_KEYS[k] || [k, k[0] === "C" ? "call" : "put"])[1], drSmooth = () => !REDUCED;
@@ -190,12 +190,20 @@ function drSpot(w, h, spots, full, W, H){
 }
 // the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the first that has one
 const drShare = (m, l) => { const own = m.shares || {}, k = [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] : null; };
+// a level's name as the picture writes it, and the size of its words: they grow with the picture
+const drTag = (ks, v, t) => `${ks.slice(0, 3).map(k => drName(k, t)).join(", ")}  ${drWhole(v)}`, drUnit = H => Math.max(.8, Math.min(1.25, H / 700)), drFont = (big, u) => `400 ${Math.round((big ? 34 : 18) * u)}px ${drInk("font-num")}`;
+// the share of its width the picture c has to keep clear right of the price: the widest name of a level in it, and the price's own dot beside that
+function drNeed(cx, m, c, W, u){
+  const told = m.s.kind === "wide" ? null : m.s.k, tv = told && (m.lv && m.lv[told] != null ? m.lv[told] : drPlace(m.S, told, m.t)), wide = (txt, big) => { cx.font = drFont(big, u); return cx.measureText(txt).width; };
+  const names = drLevels(m.S, m.t, m.lv).filter(l => l.v > c.p0 && l.v < c.p1 && !(tv != null && (l.k === told || drSame(l.v, tv)))).map(l => wide(drTag([l.k, ...l.also], l.v, m.t)));
+  return (Math.max(0, ...names, tv != null ? wide(drTag([told], tv, m.t), true) : 0) + 52 + 6 * u) / W;
+}
 // one picture: the same painter for the big screen and the small ones. eye: how much each level counts, 0 to 1
 let drInks = {};
 const drInk = n => drInks[n] || (drInks[n] = n === "vwap" ? chVw() : /^font/.test(n) ? cssVar("--" + n.slice(5)) : lcVar(n)), drTone = k => drInk({call: "--pos", put: "--neg", mid: "--zg"}[drSide(k)]);
 function drShoot(cx, W, H, c, m, eye, small){
   const {S, s, t, lv} = m, top = small ? H * .09 : 46, room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
-  const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : Math.max(.8, Math.min(1.25, H / 700)), sans = drInk("font-sans"), type = drInk("font-num");
+  const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
   cx.clearRect(0, 0, W, H); cx.fillStyle = P; cx.fillRect(0, 0, W, H);
   const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || l.k !== told && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
   const zg = (all.find(l => l.k === "ZG" || l.also.includes("ZG")) || {}).v;
@@ -234,13 +242,13 @@ function drShoot(cx, W, H, c, m, eye, small){
   const tick = [5, 10, 15, 30, 60, 120, 180].find(q => q * pm > 92) || 240; if(!m.ahead) for(let q = Math.ceil(c.t0 / (tick * DR_MIN)) * tick * DR_MIN; q < c.t1; q += tick * DR_MIN){ const X = x(q); if(X > m.clear && X < W - 34 && q <= t) cx.fillText(drClock(q), X, 14); }
   for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X, 34); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = X > W * .7 ? "right" : "left"; cx.fillText(`${drClock(e.t)} ${e.title}`, X + (X > W * .7 ? -8 : 8), 44); cx.restore(); }
   // the names at the right end of their lines, moved apart where two would touch
-  const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), name: [l.k, ...(l.k === told ? [] : l.also)].slice(0, 3).map(k => drName(k, t)).join(", ")})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), name: l.k})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), name: S.vwName}] : [])]
+  const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k], l.v, t)})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
     .filter(l => l.big || y(l.v) > top * .5 && y(l.v) < top + room + 26).sort((a, b) => b.v - a.v);
   const hs = show.map(l => (l.big ? 54 : l.more ? 20 : 25) * u), ys = show.map(l => edge(y(l.v)));
   for(let r = 0; r < 60; r++) for(let i = 0; i < show.length - 1; i++){ const need = (hs[i] + hs[i + 1]) / 2 - (ys[i + 1] - ys[i]); if(need > .1){ const hold = show[i].big ? 0 : show[i + 1].big ? 1 : .5; ys[i] -= need * hold; ys[i + 1] += need * (1 - hold); } }
   cx.textAlign = "right"; cx.textBaseline = "middle";
-  show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, size = Math.round((l.big ? 34 : l.k === "VWAP" || l.more ? 15 : 18) * u), txt = `${l.name}  ${drWhole(l.v)}`; cx.save();
-    cx.font = `400 ${size}px ${type}`; const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); full.push([W - 16 - w, ys[i] - size * .64, w, size * 1.28]); cx.globalAlpha = told ? .7 + .3 * q : 1; cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
+  show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, size = Math.round((l.big ? 34 : l.k === "VWAP" || l.more ? 15 : 18) * u), txt = l.txt; cx.save();
+    cx.font = l.k === "VWAP" || l.more ? `400 ${size}px ${type}` : drFont(l.big, u); const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); full.push([W - 16 - w, ys[i] - size * .64, w, size * 1.28]); cx.globalAlpha = told ? .7 + .3 * q : 1; cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
   // words among the candles: each where it covers none of them, nor a name, on a ground of the picture's own colour. The live price has the time left in the candle under it
   const write = (rows, spots) => { let w = 0, h = 0; for(const r of rows){ cx.font = r.font; w = Math.max(w, cx.measureText(r.txt).width); h += r.h; }
     const [X, Y] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
@@ -256,8 +264,8 @@ let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = nul
 function drDraw(m){
   const el = $("drFilm"), W = el.clientWidth, mode = document.documentElement.dataset.theme + document.documentElement.dataset.ui + chVw(); if(!W) return;
   if(drInks.key !== mode) drInks = {key: mode};
-  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, free = m.s.kind === "wide" ? Math.max(.17, Math.min(.4, 190 / W)) : Math.max(.25, Math.min(.42, 225 / W)), n = m.size = parseInt(drTf, 10); m.left = drLeft(m);
-  const aim = drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4), id = [m.S.id, m.s.kind, m.s.start, n].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
+  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, n = m.size = parseInt(drTf, 10), frame = free => drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4); m.left = drLeft(m);
+  const least = m.s.kind === "wide" ? .17 : .25, need = drNeed(el.getContext("2d"), m, frame(least), W, drUnit(el.clientHeight)), free = Math.max(least, Math.min(.45, need * 1.12)), aim = {...frame(free), need: Math.min(need, free * .9)}, id = [m.S.id, m.s.kind, m.s.start, n].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
   drAim = drWas && drWas.id === id && !cut && drHolds(drAim, aim, m.t) ? drAim : aim; if(cut || !drCam){ drCam = {...drAim}; drSharp = {}; }
   const box = $("drPxBox").getBoundingClientRect(), left = el.getBoundingClientRect().left; m.clear = 34 + (box.width && box.right - left); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
   drWas = {S: m.S, t: m.t, id}; drNow = m; drSoon();

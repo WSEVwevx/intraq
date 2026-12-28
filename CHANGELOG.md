@@ -9,6 +9,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 28 Dec 2026
 
+#### Added
+- Developer dashboard: the tab Strategies. A way to trade the levels stands there as one page with all it takes to judge it before anyone builds it, and the questions
+  only the owner can answer under it. (#450)
+
 #### Changed
 - Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
   a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under
@@ -21,6 +25,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- Director: with the price at a level, its dot stood on the first letter of that level's large name in a narrow window. The picture keeps clear what the name needs. (#450)
 - Director: "was 27,000" lay across the candles, and the names of the levels a picture is not about were blurred. No text covers a candle or a name now, and none is blurred. (#449)
 - Director: a level that moves a little at every calculation, as zero gamma and the 0DTE flip do, was drawn where it had stood hours before in half of a day's readings: it
   only moved when two calculations in a row agreed on the price. And a move had the time of the next five-minute step, not of its calculation. (#449)

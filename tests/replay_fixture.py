@@ -142,7 +142,8 @@ def write_notes(root: Path) -> None:
         {"id": "done", "title": "Third idea", "size": "Small", "where": "News", "see": "It is there.", "built": "Built on 22 Dec."}]), encoding="utf-8")
     (root / "looks" / "looks.json").write_text(json.dumps([
         {"id": "plain", "name": "Plain", "file": "plain.html", "page": "cockpit", "shot": "plain.png", "for": "A page of its own. With more to say.", "better": ["Less"], "takes": "Little."},
-        {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."}]),
+        {"id": "skin", "name": "Skin", "file": "skin.css", "page": "levels", "skin": True, "for": "The app in other clothes.", "better": ["Calm"], "takes": "Little."},
+        {"id": "rule", "name": "One rule", "file": "plain.html", "strategy": True, "for": "A way to trade."}]),
         encoding="utf-8")
     (root / "looks" / "pairs.json").write_text(json.dumps([
         {"id": "chart", "title": "The chart elsewhere", "day": "27 Dec", "what": "Its lines", "file": "plain.html", "size": [800, 400], "how": "Drawn by a test.", "code": "`one.pine`",
@@ -151,6 +152,7 @@ def write_notes(root: Path) -> None:
     (root / "todo.json").write_text(json.dumps([
         {"id": "todo-sounds", "what": "Hear each sound", "how": "In `Settings`.", "takes": "1 min"},
         {"id": "todo-old", "what": "Delete the old branches?", "how": "Nothing is lost.", "ask": True},
+        {"id": "rule-build", "what": "Build it?", "how": "Its page says how.", "ask": True, "of": "rule"},
         {"id": "on-later", "what": "The first answers", "on": "2099-01-05T09:30:00-05:00"}]), encoding="utf-8")
     stands = "<p id=p></p><script>p.textContent = location.search; document.documentElement.dataset.ready = 1</script>"      # as notes/looks/look.js says it; only the sketch has the app's colours
     (root / "looks" / "idea.html").write_text("<!DOCTYPE html><meta charset=\"utf-8\"><title>sketch</title><style>:root{--page:#111}</style>" + stands, encoding="utf-8")
