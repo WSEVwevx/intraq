@@ -63,6 +63,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   still ends with its chart, and a low window keeps the closer room it had there. (#422)
 
 #### Fixed
+- The hosted copy and the public record count one session in the day's expected move again. Since 24 Dec they held the calendar days since the last close:
+  for Monday 28 Dec, after the holiday weekend, ±508 NQ points where one session is ±268, and too little on ordinary nights. The levels and the Tradier
+  numbers on this PC were right. (#434)
 - INTRAQ's name at the top left is one word again: there was a gap before the Q. (#424)
 - Quant, Vol desk: a session counts only when the plan's expected move covers all of it, from close to close. Most of ES's plans to 24 Dec had priced only
   the hours left at 9:20 AM ET and looked too small beside a whole session. They are left out, and the card's top line says how many. (definition v16, #424, #425)
