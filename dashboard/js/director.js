@@ -1,6 +1,6 @@
 // Director, in the place of the Cockpit's price chart (owner, 27 Dec 2026). It films the futures day by itself. Price between levels: a wide shot.
 // Price at a level: the picture goes close, brings that level out and dims the rest. A level that moves: where it stood, where it stands, what
-// moved it. Every shot stays below as a picture. The button along the card's edge puts the price chart back (ckSetView).
+// moved it. Every shot stays below as a picture. The buttons along the card's edge put the price chart or Telescope there (ckSetView).
 
 // ---------- Director: the story, cut from what was known in each minute (nothing of the page in here: tests/test_director.py runs it in node)
 const DR_MIN = 60e3, DR_KEYS = {CW: ["Call wall", "call"], PW: ["Put wall", "put"], C1: ["C1", "call"], P1: ["P1", "put"], ZG: ["Zero gamma", "mid"], C2: ["C2", "call"], P2: ["P2", "put"], flip: ["Flip", "mid"], Ab1: ["Ab1", "mid"]};      // of two at one price the first gives it its colour
@@ -378,14 +378,14 @@ $("drStrip").addEventListener("click", e => { const b = e.target.closest(".dr-f"
 $("drPlay").onclick = () => { drPlay(); renderCockpit(); };
 $("drLive").onclick = () => { drFree(); ckReplay = null; renderCockpit(); };
 // a small window that stays above TradingView where the browser can keep one there, else a window of its own
-$("drPop").onclick = async () => {
-  const url = `./?embed=cockpit.director&m=${market}`;
+async function ckPop(card, name, width, height){
+  const url = `./?embed=${card}&m=${market}`;
   try {
-    const w = await window.documentPictureInPicture.requestWindow({width: 660, height: 430}), f = w.document.createElement("iframe"), s = w.document.createElement("style");
+    const w = await window.documentPictureInPicture.requestWindow({width, height}), f = w.document.createElement("iframe"), s = w.document.createElement("style");
     s.textContent = "html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; overflow: hidden; display: block; background: " + cssVar("--panel") + " }";
-    w.document.title = `INTRAQ Director, ${market}`; f.title = w.document.title; f.src = new URL(url, location.href).href; w.document.head.append(s); w.document.body.append(f);
-  } catch(e){ window.open(url, "intraq-director-" + market, "popup,width=660,height=430"); }
-};
-document.querySelectorAll(".ck-swap").forEach(b => b.onclick = () => ckSetView());
+    w.document.title = `INTRAQ ${name}, ${market}`; f.title = w.document.title; f.src = new URL(url, location.href).href; w.document.head.append(s); w.document.body.append(f);
+  } catch(e){ window.open(url, `intraq-${name.toLowerCase()}-${market}`, `popup,width=${width},height=${height}`); }
+}
+$("drPop").onclick = () => ckPop("cockpit.director", "Director", 660, 430);
 new ResizeObserver(() => { if(drNow && ckOn()){ drCam = null; drDraw(drNow); drBoard(drNow); } }).observe($("drFilm"));
 document.addEventListener("visibilitychange", () => { if(!document.hidden && page === "cockpit" && ckOn() && data) drRender(ckState()); });

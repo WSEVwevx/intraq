@@ -24,7 +24,7 @@ class TypeScale(unittest.TestCase):
     def test_canvas_and_chart_text_use_the_token(self):
         self.assertNotRegex(JS, r"fontSize:\s*\d")
         self.assertNotRegex(JS, r"Math\.round\(10\.5 \* vr\)")
-        self.assertEqual(JS.count('parseFloat(cssVar("--fs-xs")) || 10.5'), 3)
+        self.assertEqual(JS.count('parseFloat(cssVar("--fs-xs")) || 10.5'), 4)      # three places of the shared chart, and Telescope
 
 
 class Colours(unittest.TestCase):

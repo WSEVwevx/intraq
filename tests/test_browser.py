@@ -368,13 +368,17 @@ class Director(unittest.TestCase):
         seen = "[...document.querySelectorAll('.ck-main > .card')].filter(c => c.getClientRects().length).map(c => c.dataset.card.split('.')[1])"
         self.assertEqual(b.js(seen), ["field-ladder", "director", "changes"])
         self.assertFalse(b.js("!!window.LightweightCharts"))          # the chart's library waits until the chart is asked for
-        b.js("document.querySelector('.dr .ck-swap').click()")
+        b.js("document.querySelector('.dr .ck-swap [data-v=\"chart\"]').click()")
         b.wait("CKC.key === market", 20, "the price chart")
         self.assertEqual(b.js(seen), ["field-ladder", "chart", "changes"])
         b.open(self.server.url)                                       # this browser remembers the choice
         b.wait(STARTED)
         self.assertEqual(b.js(seen)[1], "chart")
         press = "document.dispatchEvent(new KeyboardEvent('keydown', {key: '%s', bubbles: true}))"
+        b.js(press % "v")
+        b.wait("teNow && teAt", 20, "Telescope, the next one round")
+        self.assertEqual(b.js(seen), ["field-ladder", "telescope", "changes"])
+        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"]])
         b.js(press % "v")
         b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
         live = b.js("drNow.live && drH.innerText")

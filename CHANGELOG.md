@@ -14,6 +14,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   only the owner can answer under it. (#450)
 - Cockpit, beside the regime: a small curve for "if price goes there". It shows at which prices the modeled hedging leans against moves and at which it follows them, with
   the price of now on it. Point at a price, or type IF and use the arrow keys, for its number and the levels on the way. (#464)
+- Telescope, a third view beside Director and the price chart: the last minutes in one-minute candles, the hours before in five-minute ones and the day before that in
+  fifteen-minute ones, on one price scale with the levels through all three. Tabs along the card's right edge, V or the command TELESCOPE open it; Pop out keeps it in a
+  small window. (#465)
 
 #### Changed
 - Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
@@ -36,6 +39,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- After the futures' last trade of the day the charts' price tag shows that trade, as the rest of the page does. It showed the close of the last delayed candle, a minute
+  or two older. (#465)
+- Settings' help says how a level alert works since #462. (#465)
 - When the live price ends, the pages say so at once: the last one stood on in the bar on top, the tape and mission control for up to half a minute. (#459)
 - The first calculation of a session waits until 40 seconds after the bell again, whatever ran before it. With this PC on through the night it came one second after the
   bell, on option quotes from before it: on 28 Dec NQ's levels stood 175 points off for a minute, and three alerts told of moves that were none. (#459)

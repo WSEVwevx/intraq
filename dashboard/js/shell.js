@@ -209,6 +209,7 @@ const COMMANDS = [
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "DIRECTOR", desc: "Cockpit: Director in the chart's place, the day filmed close on what matters now (V)", run: () => ckSetView("director")},
   {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
+  {code: "TELESCOPE", desc: "Cockpit: the last minutes, the hours before and the day before in one picture, the levels through all three (V)", run: () => ckSetView("telescope")},
   ...["1M", "2M", "3M", "5M", "15M"].map(c => ({code: c, desc: `Cockpit: ${c.slice(0, -1)}-minute candles${c === "1M" || c === "5M" ? ", in Director too" : ", on the price chart"}`, run: () => ckSetTf(c.toLowerCase())})),
   {code: "IF", desc: "Cockpit: if price goes there, what the modeled hedging would do at any price (arrow keys)", run: () => { if(ckMode === "mc") ckSetMode("mc"); if(page !== "cockpit") setPage("cockpit"); const el = $("ckGo"); if(!el) return toast("No curve here: it is not saved for past times"); el.scrollIntoView({block: "nearest"}); el.focus(); ckGoTo(ckGoPx, true); }},
   {code: "GHOSTS", desc: "Cockpit, today against the sessions before: a big day or a small one, by the move options had priced", run: () => { ckSetMode(ckMode); $("ckGho").closest("section").scrollIntoView({block: "center"}); }},

@@ -17,8 +17,8 @@ JS = page_js()
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class CockpitLines(unittest.TestCase):
     def test_nothing_is_added_to_the_chart_at_a_redraw(self):
-        draw = JS.split("\n    ckCurtainAt(ckReplay);\n", 1)[1].split("\n}\n", 1)[0]
-        self.assertIn("ckWeights = rows.map(", draw)
+        draw = JS.split("\n  if(!ckOn()) ckWeights = rows.map(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("\n    ckCurtainAt(ckReplay);\n", draw)
         self.assertNotRegex(draw, r"createPriceLine|attachPrimitive|\.push\(")
 
     def test_a_hidden_heatmap_waits_with_one_observer(self):

@@ -516,7 +516,7 @@ class Page(unittest.TestCase):
         # by weight, as TradingView's view (owner, 28 Dec 2026): no lines of the chart library's own, no σ grid, no gamma bars
         self.assertIn("weight: () => ckWeights, tell: q => ckTell(q)", CK)
         self.assertNotIn("createPriceLine", CK)
-        self.assertEqual(JS.count("new WeightRows("), 1)
+        self.assertEqual(JS.count("new WeightRows("), 2)                         # this chart's, and Telescope's with the same painter
 
     def test_replay_resets_on_another_market(self):
         self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)
