@@ -131,11 +131,13 @@ def v3_quote_age(age_s: Optional[float], offset_s: Optional[float], now: datetim
     return _r("V3", "pass" if ok else "fail", "; ".join(bits), 1)
 
 
-def v4_spot(tradier: float, tradier_t: Optional[datetime], yahoo: Optional[float], yahoo_t: Optional[datetime],
+def v4_spot(tradier: Optional[float], tradier_t: Optional[datetime], yahoo: Optional[float], yahoo_t: Optional[datetime],
             history: list[float], now: datetime) -> dict:
     """history: this session's earlier gaps (fractions), for the session median."""
     if marketcal.session_state(now) != "RTH":
         return _r("V4", NC, "outside the regular session")
+    if not tradier:
+        return _r("V4", NC, "Tradier's quote is empty, so Yahoo's price is used and there is nothing to compare")
     if not yahoo:
         return _r("V4", NC, "no Yahoo price")
     gap = tradier / yahoo - 1
