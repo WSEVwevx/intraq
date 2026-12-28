@@ -64,6 +64,10 @@ def open_page(server, b=None):
     return b
 
 
+def utc(text: str) -> float:
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
 def number(text: str) -> float:
     m = re.search(r"-?[\d,]+(?:\.\d+)?", text or "")
     if not m:
@@ -273,14 +277,15 @@ class Director(unittest.TestCase):
         b, et, kinds, between = open_page(self.server), replay_fixture.marketcal.NY, set(), 0
         go(b, "cockpit")
         clock = lambda s: f"{datetime.fromtimestamp(s, et):%I:%M %p}".lstrip("0")
-        whole, utc = lambda v: f"{v:,.0f}", lambda x: datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp()
+        whole = lambda v: f"{v:,.0f}"
         for m in ("NQ", "ES"):
             b.js(f"setMarket('{m}'), true")
             b.wait(f"drNow && drNow.S.id.startsWith('{m}') && drRow.length > 3", 20, f"{m}'s pictures")
             day, heat = self.server.get(f"/api/levels-day?market={m}"), self.server.get(f"/api/heatmap?market={m}&tf=1m")
             steps, opens = day["steps"], utc(day["open"])
             candles = [c for c in heat["candles"] if c[0] >= opens]
-            stood = lambda k, t: next(s["levels"].get(k) for s in reversed(steps) if s["t"] <= t)
+            steps = [{**s, "t": utc(s["asof"])} for s, was in zip(steps, [{"asof": ""}, *steps]) if s["asof"] != was["asof"]]      # each calculation once, from the time it was made
+            stood = lambda k, t: next(s["levels"].get(k) for s in reversed(steps) if s["t"] <= max(t, steps[0]["t"]))
             film = b.js("drScenesNow.at(-1).shots.map(s => ({kind: s.kind, k: s.k, start: s.start / 1000, end: s.end && s.end / 1000, from: s.move && s.move.from, to: s.move && s.move.to}))")
             self.assertEqual(film[0]["start"], opens)
             for s, after in zip(film, film[1:]):
@@ -290,10 +295,9 @@ class Director(unittest.TestCase):
                 if s["kind"] == "level":                              # that minute's candle was at the level as it stood
                     c = next(c for c in candles if c[0] == s["start"])
                     self.assertTrue(c[3] <= stood(s["k"], s["start"]) <= c[2], (m, s))
-                if s["kind"] == "move":                               # two readings had it at the new price, the one before at the old
+                if s["kind"] == "move":                               # it had left its place, and the next reading did not have it back
                     old, new, now = (x["levels"].get(s["k"]) for x in [x for x in steps if x["t"] <= s["start"]][-3:])
-                    self.assertAlmostEqual(new, now, delta=now * 2.2e-4)
-                    self.assertGreater(abs(new - old), now * 2.2e-4)
+                    self.assertGreater(min(abs(new - old), abs(now - old)), now * 2.2e-4)
             now = b.js("({kind: drNow.s.kind, price: drNow.price, lv: ckState().lv, h: drH.innerText, s: drS.innerText})")
             if now["kind"] != "wide":
                 continue
@@ -326,6 +330,21 @@ class Director(unittest.TestCase):
             self.assertTrue(now["s"].endswith(f" {m} has been {'above' if side > 0 else 'below'} VWAP {'since ' + clock(since) if since else 'all session'}."), now["s"])
         self.assertGreater(between, 0)
         self.assertEqual(kinds, {"wide", "level", "move"})
+        self.assertEqual(b.errors, [])
+
+    def test_no_word_lies_on_a_candle_or_on_a_name(self):
+        """The owner, 28 Dec 2026, of a "was ..." across the candles: "this is not clean, you cant even see text". Every move of the day, as it is told."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            b.wait(f"drNow && drNow.S.id.startsWith('{m}') && drRow.length > 3", 20, f"{m}'s pictures")
+            seen = b.js("""(() => { const place = drSpot, out = []; let last = null;
+              drSpot = (w, h, spots, full, W, H) => { const [x, y] = place(w, h, spots, full, W, H); last = full.reduce((a, [l, t, ww, hh]) => a + Math.max(0, Math.min(x + w, l + ww) - Math.max(x, l)) * Math.max(0, Math.min(y + h, t + hh) - Math.max(y, t)), 0); return [x, y]; };
+              for(const s of drScenesNow.flatMap(S => S.shots.filter(s => s.kind === "move"))) for(const t of [s.start + 6e4, s.still]){ last = null; drTo(t, true); drCam = {...drAim}; drTurn(performance.now()); if(drNow.s.kind === "move") out.push(last); }
+              drSpot = place; drFree(); renderCockpit(); return out; })()""")
+            self.assertGreater(len(seen), 1, m)
+            self.assertEqual([x for x in seen if x != 0], [], m)
         self.assertEqual(b.errors, [])
 
     def test_the_bell_before_the_first_candle(self):
@@ -405,7 +424,7 @@ class CandleSizes(unittest.TestCase):
             go(b, "the price chart")
             for m in ("NQ", "ES"):
                 b.js(f"setMarket('{m}'), true")
-                b.wait("CKC.key === market && ckTags.length", 20, f"{m}'s chart")
+                b.wait("CKC.key === market && ckWeights.length && CKC.words().rows.length", 20, f"{m}'s chart")
                 r = next(w for w in server.get("/api/all")["workers"] if w["market"] == m)["result"]
                 s, to = r["summary"], r["mapped"]["mapping"]          # a day played back makes no paste: its ranks go through the paste's own maker here
                 at, nth, want = lambda p: p * to["factor"] + to["offset"], {"C": 0, "P": 0}, {}
@@ -416,18 +435,24 @@ class CandleSizes(unittest.TestCase):
                         want[f"{side}{nth[side]}"] = at(price)
                 want.update({name: at(x["price"]) for name, x in (("CW", s["call_wall"]), ("PW", s["put_wall"]), ("ZG", s["zero_gamma"]), ("flip", s["extras"]["nearest"]["zero_gamma"])) if x})
                 self.assertGreater(len(want), 8, m)
-                got = b.js("({tags: ckTags.map(t => [t.name, t.p]), lines: ckLines.map(l => l.options().price), ladder: ckLad.innerText})")
-                for name, price in want.items():
-                    tag = next(t for t in got["tags"] if name in re.split(" · | ", t[0].replace("0DTE flip", "flip")))
-                    self.assertAlmostEqual(tag[1], price, delta=.26, msg=(m, name))
-                    self.assertIn(tag[1], got["lines"])
-                    self.assertIn(f"{tag[1] + 1e-9:,.0f}", got["ladder"])
-                rows = b.js("[...ckLad.querySelectorAll('.ck-row:not(.ck-px) .ck-p, .ck-weak span')].map(e => +e.lastChild.textContent.replace(',', ''))")
-                self.assertEqual(rows, sorted(rows, reverse=True))      # each where it belongs by price, small ones too
-                pin = b.js("(() => { const l = CKC.layout(), h = CKC.chart.paneSize().height, y = l.map(q => q.y); return {at: l.filter(q => q.pin).map(q => [q.at, q.y]), step: Math.min(...y.slice(1).map((v, i) => v - y[i])), h: l[0].h, H: h}; })()")
-                for true, y in pin["at"]:                               # the live price's label on its own line, no two labels over each other
-                    self.assertAlmostEqual(y, min(max(true, pin["h"] / 2), pin["H"] - pin["h"] / 2))
-                self.assertGreaterEqual(pin["step"], pin["h"] - 1e-6)
+                own = {f"{side}{i}": share for side in "CP" for i, (_, _, share) in enumerate([x for x in ranks if x[0] == side], 1)}
+                rows = b.js("ckWeights.map(r => ({p: r.p, names: r.names.map(n => n === ckState().flip ? 'flip' : n), share: r.share, line: r.line !== false, since: r.since}))")
+                px = b.js("ckState().price")
+                for name, price in want.items():                      # one row for a price: levels within 0.03% of it share one, as there
+                    row = next(r for r in rows if name in r["names"])
+                    self.assertLess(abs(row["p"] - price), px * 3e-4 + .26, (m, name))
+                    self.assertTrue(row["line"], (m, name))
+                    self.assertTrue(own.get(name) is None or row["share"] in [own.get(n) for n in row["names"]], (m, name))
+                    self.assertTrue(row["since"] is None or row["since"] / 1000 <= utc(s["asof"]), (m, name))
+                ladder = b.js("[...ckLad.querySelectorAll('.ck-row:not(.ck-px)')].map(e => ['.ck-n', '.ck-sh', '.ck-p'].map(q => e.querySelector(q).textContent))")
+                self.assertEqual(ladder, [[" · ".join(n if n != "flip" else b.js("ckState().flip") for n in r["names"]), "" if r["share"] is None else "<1%" if r["share"] < .5 else f"{r['share'] + 1e-9:.0f}%", f"{r['p'] + 1e-9:,.0f}"] for r in rows])      # the ladder says what the chart draws
+                col = b.js("({rows: CKC.words().rows.map(q => ({y: q.y, h: q.h, names: q.fold ? q.fold.flatMap(f => f.names || []) : q.names || []})), H: CKC.chart.paneSize().height, pin: CKC.layout().map(q => [q.at, q.y, q.h, q.under, !!q.pin])})")
+                self.assertEqual([n for r in col["rows"] for n in r["names"]], b.js("ckWeights.flatMap(r => r.names)"))      # each named once beside the candles, the highest first
+                for one, two in zip(col["rows"], col["rows"][1:]):
+                    self.assertGreaterEqual(two["y"] - one["y"], (one["h"] + two["h"]) / 2 - 1e-6)      # and none over the next
+                for true, y, h, under, pin in col["pin"]:             # the live price's label on its own line, nothing else on the axis
+                    self.assertTrue(pin)
+                    self.assertAlmostEqual(y, min(max(true, h / 2), col["H"] - h / 2 - under))
                 b.js("setPage('heatmap'), true")                        # and beside the Heatmap's newest snapshot
                 b.wait("hm && hm._key.startsWith(market) && hm._marks.length", 20, f"{m}'s Heatmap")
                 marks = {n: p for names, p in b.js("hm._marks.map(m => [m.label, m.p])") for n in names.split(" · ")}
@@ -438,13 +463,13 @@ class CandleSizes(unittest.TestCase):
                 go(b, "the price chart")
             self.assertEqual(b.errors, [])
 
-    def test_the_time_left_stands_before_a_live_price_only(self):
+    def test_the_time_left_stands_under_a_live_price_only(self):
         b = open_page(MAIN)
         go(b, "the price chart")
         b.wait("CKC.key === market", 20, "the chart")
-        for size, left in ((1, "0:40"), (5, "4:40"), (15, "14:40")):
+        for size, left in ((1, "00:40"), (5, "04:40"), (15, "14:40")):
             b.js(f"document.querySelector('#ckTfs [data-k=\"{size}m\"]').click()")
-            got = b.js("""(() => { const now = Date.now, at = ckShown()._end, say = () => (CKC.clock(), (CKC.tags().find(t => t.pin) || {name: ""}).name), out = [];       // the last candle is 20 seconds old, by a clock stopped for a moment
+            got = b.js("""(() => { const now = Date.now, at = ckShown()._end, say = () => (CKC.clock(), (CKC.tags().find(t => t.pin) || {left: ""}).left), out = [];       // the last candle is 20 seconds old, by a clock stopped for a moment
               Date.now = () => (at + 20) * 1000; livePx[market] = {price: 1, t: at + 20, way: "feed", k: 1, candles: []}; livePxT = Date.now(); liveOff = 0; out.push(say());
               ckReplay = at; out.push(say()); ckReplay = null; livePx[market].price = null; out.push(say()); livePx[market].price = 1; out.push(say());
               Date.now = () => (at + 3 * %d) * 1000; livePxT = Date.now(); out.push(say()); Date.now = now; livePxT = 0; out.push(say()); return out; })()""" % (size * 60))

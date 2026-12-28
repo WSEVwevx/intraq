@@ -127,10 +127,13 @@ class NumbersFromTheirSource(unittest.TestCase):
         self.assertEqual(int(one(r"more than (\d+) minutes older than the candle")) * 60,
                          int(re.search(r"^const HM_GAP_S = (\d+);", JS, re.M)[1]))
 
-    def test_the_cockpit_lift_and_dim(self):
-        near, far = one(r"A level within ([\d.]+)σ lifts and its chart line thickens; one beyond ([\d.]+)σ dims")
-        m = re.search(r"^const CK_NEAR = ([\d.]+), CK_FAR = ([\d.]+);", JS, re.M)
-        self.assertEqual((float(near), float(far)), (float(m[1]), float(m[2])))
+    def test_the_cockpits_dim_level(self):
+        self.assertEqual(float(one(r"A level beyond ([\d.]+)σ dims")), float(re.search(r"^const CK_FAR = ([\d.]+);", JS, re.M)[1]))
+
+    def test_the_cockpits_one_row_for_a_price(self):
+        merge = float(re.search(r"^mergePct = ([\d.]+)", PINE, re.M)[1])
+        self.assertEqual(float(one(r"Levels closer together than ([\d.]+)% of the price are one row")), merge)
+        self.assertEqual(float(re.search(r"tol = ([\d.e-]+) \* \(price", JS)[1]), merge / 100)
 
     def test_the_track_records_touch_and_horizons(self):
         self.assertEqual(float(one(r"touched when price trades within (\d+)% of an expected move")), score.TOUCH * 100)

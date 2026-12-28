@@ -4,7 +4,7 @@
 // (ckRegimeLine: its own test and an independent recount). Levels, σ and the plan come from the latest calculation; price
 // is the newest of three, with its source and time (ckNewest): that calculation's own, the 1-minute candle, the quote.
 const CK_TOUCH = 0.01, CK_MOVE = 0.25, CK_HZ = 15;   // the track record's first-touch rule (trackrecord/reactions.py TOUCH, MOVE) at 15 minutes
-const CK_NEAR = 0.25, CK_FAR = 2;                   // a level within 0.25σ lifts, beyond 2σ dims
+const CK_FAR = 2;                                   // a level beyond 2σ dims
 const CK_FRESH_S = 180;                             // a candle that closed over 3 minutes before a snapshot is too old to plot against it
                                                     // (candles come about 10 minutes late: the point waits for its own)
 // σ to zero gamma at each saved snapshot: (close of the last candle that had closed by the snapshot − that snapshot's ZG in
@@ -49,22 +49,14 @@ function ckKept(touches, open, now, sigma){
   for(const [name, L] of now) if(touches[name] && L != null && was[name] != null && Math.abs(L - was[name]) <= 0.03 * sigma) out[name] = touches[name];
   return out;
 }
-// the ladder: each level with its price and its state; levels at one price merge ("P1 · PW")
-function ckLadder(levels, price, sigma, touches){
-  const rows = [];
-  for(const [name, p] of levels){
-    if(p == null || !isFinite(p)) continue;
-    const o = rows.find(r => Math.abs(r.p - p) < 0.5);
-    if(o){ o.name += " · " + name; o.names.push(name); } else rows.push({name, names: [name], p});
-  }
-  for(const r of rows){
-    r.pts = price == null ? null : r.p - price; r.sig = r.pts != null && sigma > 0 ? r.pts / sigma : null;
-    const t = r.names.map(n => (touches || {})[n]).find(x => x && x.broke != null);
-    r.broke = t ? t.broke : null;
-    r.weak = r.names.every(n => CK_RANK.test(n));             // a small line between the others, a quiet one on the chart
-    r.state = t ? "broken" : r.sig == null ? "" : Math.abs(r.sig) <= CK_NEAR ? "near" : Math.abs(r.sig) > CK_FAR ? "dim" : "";
-  }
-  return rows.sort((a, b) => b.p - a.p);
+// the Cockpit's levels, the highest first: one list for the chart, the ladder, the map and the next level each way (until 28 Dec 2026 the ladder told levels
+// two points apart that the chart and TradingView draw as one). Each row of ckWeight with its state. k: {lv, shares, price, sigma, flip}
+function ckRows(k, touches = {}){
+  return ckWeight(k.lv, k.shares, k.price, k.flip).map(r => {
+    const pts = k.price == null ? null : r.p - k.price, sig = pts != null && k.sigma > 0 ? pts / k.sigma : null, t = r.names.map(n => touches[n]).find(x => x && x.broke != null);
+    return {...r, name: r.names.join(" · "), pts, sig, broke: t ? t.broke : null, state: t ? "broken" : sig != null && Math.abs(sig) > CK_FAR ? "dim" : "",
+      weak: r.names.every(n => (r.share == null ? CK_RANK : /^[CP][1-9]$/).test(n)) && !wtSize(r.share)};      // small type: a rank with under a tenth, as on the chart
+  });
 }
 // which state the screen is in, from the market calendar only: before the open, the session, after the close, or a closed day
 function ckPhase(nowMs, cal, asofIso){
@@ -123,12 +115,12 @@ function liveClock(){
   const ages = Object.values(livePx).filter(x => x.way === "feed" && x.price != null).map(x => livePxT - x.t * 1000);
   if(ages.length) liveOff = Math.min(...ages, liveOff == null ? 3000 : liveOff + 20);
 }
-// the time left until a candle of `min` minutes closes, "0:42"; "" without a live price, and once the futures have shut: their last price stays
+// the time left until a candle of `min` minutes closes, "00:42"; "" without a live price, and once the futures have shut: their last price stays
 // live for two minutes, but no candle follows
 function ckLeft(min){
   const now = Date.now() - liveOff; if(!ckLive(market) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
   const s = min * 60, left = Math.ceil(s - now / 1000 % s);
-  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  return [Math.floor(left / 60), left % 60].map(x => String(x).padStart(2, "0")).join(":");
 }
 // a calculation newer than the levels on screen: they are read at once, not at the next look every 20 s. Once for each
 function calcNew(){
@@ -160,7 +152,7 @@ const liveTail = cs => { const n = cs.filter(c => !c[5]).length, etf = CK_ETF[ma
 const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
 const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
-let ckHm = null, ckHmBad = null, ckView = null, ckLines = [], ckTags = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
+let ckHm = null, ckHmBad = null, ckView = null, ckWeights = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time; ckWeights: the chart's levels (ckWeight)
 // the price chart's candle size and Director's (owner, 28 Dec 2026), each this browser's own choice. The page's touches, timeline and prices stay on the minutes
 const CK_TF = ["1m", "2m", "3m", "5m", "15m"], DR_TF = ["1m", "5m"];
 const tfKept = (key, all) => { const t = store.get(key); return all.includes(t) ? t : all[0]; };
@@ -190,7 +182,7 @@ ckTfRead();
 const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && (ckOn() ? drCount() : CKC.clock());
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
-  tags: () => ckTags, redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay, est: ckEst, key: () => market});
+  weight: () => ckWeights, tell: q => ckTell(q), redraw: () => renderCockpit(), until: () => ckReplay, est: ckEst, key: () => market});
 let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
   ckAsked = market;
@@ -236,7 +228,8 @@ function ckState(){
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
   const px = (ckReplay == null ? ckNowPx(market, r) : ckBar(H, market)) || {price: null, t: null};
-  return {w, s, M, S, lv, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass, live: !!px.live, own: !!px.own,
+  const shares = rpOk ? ckRpLv.shares || {} : ckReplay == null ? levelShares(M) : {};
+  return {w, s, M, S, lv, shares, win: rpOk ? "" : emWindow(em), sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: px.price, priceT: px.t, priceSrc: px.src, pricePass: !!px.pass, live: !!px.live, own: !!px.own,
     ph, flip: ckReplay != null ? flipName(ckReplay * 1000) : flipName(Date.now(), ((M && M.extras) || {}).nearest)};
 }
 // the first expiry's weaker ranks (C3 to C7, P3 to P7) by name, those that hold a twentieth of the strongest's modeled gamma or more: the ones the
@@ -244,10 +237,34 @@ function ckState(){
 const CK_RANK = /^[CP][3-9]$/, ckRanks = M => Object.fromEntries(rankedLevels(M).filter(([n]) => CK_RANK.test(n)));
 // the levels drawn: the nine watched ones, then the weaker ranks. flip: what the first expiry's flip is called now (flipName)
 function ckLevels(lv, flip = "0DTE flip"){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], [flip, lv.flip], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW], ["Ab1", lv.Ab1], ...Object.entries(lv).filter(([n]) => CK_RANK.test(n))]; }
-function ckLens(price){
-  const k = ckState(); if(k.sigma == null) return "";
-  const rows = ckLadder(ckLevels(k.lv, k.flip), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
-  return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)))} ET</span>` : "";
+// the levels by weight, one row for each price, joined as the TradingView indicator joins them: in its order each level joins the nearest row within 0.03% of
+// the price; the first at a price gives the price and the colour, the first with a share the bar. One with under a twentieth of the strongest's share gets
+// no line. Ab1 has a row only where nothing else stands: the indicator leaves it out
+const CK_ORDER = ["C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip", "C3", "C4", "C5", "C6", "C7", "P3", "P4", "P5", "P6", "P7"], CK_WORDS = {CW: "call wall", PW: "put wall", ZG: "zero gamma"};
+function ckWeight(lv, shares, price, flip = "0DTE flip"){
+  const rows = [], tol = 3e-4 * (price || 0), top = Math.max(0, ...Object.values(shares || {})), thin = n => (shares || {})[n] < THIN * top, tone = n => n[0] === "C" ? "--pos" : n[0] === "P" ? "--neg" : n === "Ab1" ? "--ag" : "--zg";
+  for(const n of [...CK_ORDER.filter(n => !thin(n)), ...Object.keys(shares || {}).filter(thin), "Ab1"]){
+    const p = lv[n], share = (shares || {})[n] ?? null, name = n === "flip" ? flip : n; if(p == null || !isFinite(p)) continue;
+    const at = rows.filter(r => Math.abs(r.p - p) <= tol).sort((a, b) => Math.abs(a.p - p) - Math.abs(b.p - p))[0];
+    if(!at) rows.push({p, names: [name], css: tone(n), tone: tone(n), share, dash: n === "ZG" || n === "flip"});
+    else if(n !== "Ab1"){ at.names.push(name); if(at.share == null && share != null) Object.assign(at, {share, tone: tone(n)}); }
+  }
+  const say = (r, words) => { const t = r.names.map(n => words ? CK_WORDS[n] || n : n === flip ? "flip" : n).join(", "); return t[0].toUpperCase() + t.slice(1); };
+  return rows.sort((a, b) => b.p - a.p).map(r => ({...r, says: [say(r, true), say(r, false)], ...(r.names.every(thin) ? {line: false} : {})}));
+}
+// what stands behind a level, a sentence each, for the pointer: its share, what a wall or a crossing is, since when a level has stood there, its band
+function ckFacts(k, r, bands){
+  const near = ((k.M && k.M.extras) || {}).nearest || {}, since = ckSince(r.p, k), today = ckReplay == null && near.label === "0DTE";
+  return [r.share != null && `${wtPct(r.share)} of ${today ? "the modeled net gamma that expires today" : "the first expiry's modeled net gamma"}, strikes nearby included.`,
+    r.names.includes("CW") && "Call wall: the strike above price with the most call gamma, all expiries.", r.names.includes("PW") && "Put wall: the strike below price with the most put gamma, all expiries.",
+    r.names.includes("ZG") && "Zero gamma: where the modeled gamma of all expiries changes sign, an estimate.", r.names.some(n => /flip$/i.test(n)) && `${k.flip}: where the first expiry's modeled gamma changes sign, an estimate.`,
+    since === null ? "A level has stood here since before the futures reopened." : since ? `A level has stood here since ${tmET(since)} ET.` : "", ckBandTip(bands, r, k.sigma)].filter(Boolean);
+}
+const ckTell = q => { if(q.fold) return `Outside the picture: ${q.fold.map(f => `<b>${num(f.p, 0)}</b> ${esc(f.says[0])}${f.share == null ? "" : " " + wtPct(f.share)}`).join(", ")}`; if(!q.names) return ""; const k = ckState(); return `<b>${num(q.p, 2)}</b> · ${esc(q.says[0])}<br><span class="c-ink3">${ckFacts(k, q, ckReplay == null ? ckBandsOf(k) : null).map(esc).join("<br>")}</span>`; };
+// since when a level has stood at price p without a break (ms), from the day's own readings; null: before the futures reopened, undefined: not known yet
+function ckSince(p, k){
+  const D = drGot[market], asof = Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof); if(!D || !D.steps) return drBad ? null : undefined;
+  const t = ckReplay != null ? ckReplay * 1000 : Date.now(), s = drSince(D.steps, p, t); return s == null ? Math.min(t, asof) : s <= D.a ? null : s;
 }
 // the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
 let ckRpLv = null, ckRpTimer = 0;
@@ -458,6 +475,10 @@ function ckSetMode(m){
   const v = $("cockpitView"); v.classList.toggle("ck-focus", ckMode === "focus"); v.classList.toggle("ck-mc", ckMode === "mc");
   if(page !== "cockpit") setPage("cockpit"); else renderCockpit();
 }
+// one line of a ladder: the names, the bar and the share that the chart draws the level by, the price
+function ckRowHtml(r, note = "", tip = "", cls = ""){
+  return `<div class="ck-row ${r.state}${r.weak ? " weak" : ""}${cls}"${tip ? ` title="${esc(tip)}"` : ""}><span class="ck-n">${ckNames(r)}</span><span class="ck-mid2">${r.share == null ? "" : `<svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${Math.max(2, Math.min(100, 2 * r.share)).toFixed(1)}" height="4" class="${r.tone.slice(2)}"/></svg>`}${note ? `<span class="ck-d">${esc(note)}</span>` : ""}</span><span class="ck-sh">${r.share == null ? "" : wtPct(r.share)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
+}
 // mission control: NQ and ES side by side, each with its regime and the nearest levels
 function ckMission(){
   return ["NQ", "ES"].map(m => {
@@ -465,10 +486,10 @@ function ckMission(){
     if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
     const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = {...(r.session && r.session.levels), ...ckRanks(M)};
     const q = ckNowPx(m, r), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
-    const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
+    const rows = ckRows({lv, shares: levelShares(M), price: px, sigma: sg, flip: flipName(Date.now(), (M.extras || {}).nearest)}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `${esc(q.src)} · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big" data-px="${m}">${q ? ckPxTxt(m, q) : num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"}</b></div>
-      ${rows.map(x => `<div class="ck-row ${x.state}"><span class="ck-n">${esc(x.name)}</span><span></span><b class="ck-p">${num(x.p, 0)}</b></div>`).join("")}
+      ${rows.map(x => ckRowHtml(x)).join("")}
       <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET${emWindow(em) ? " · σ " + emWindow(em) : ""}</span></div>`;
   }).join("");
 }
@@ -483,14 +504,14 @@ function ckClock(c, replay){
   const byK = {}; Object.keys(c.levels_at || {}).filter(n => H.some(h => h.levels[n] != null)).forEach(n => (byK[c.levels_at[n]] = byK[c.levels_at[n]] || []).push(n));
   const names = Object.entries(byK).sort((x, y) => y[0] - x[0]).map(([, ns]) => ns);
   const row = (lab, f, cls = "") => `<tr class="${cls}"><th>${lab}</th>${H.map(h => `<td>${f(h)}</td>`).join("")}</tr>`;
-  return `<div class="ck-clkw"><table class="ck-clkt"><thead><tr><th>${esc(tmET(Date.parse(c.asof)))} ET →</th>${H.map(h => `<th>${esc(tmET(Date.parse(h.t)))}</th>`).join("")}</tr></thead><tbody>`
+  return `<div class="ck-clkw"><table class="ck-clkt"><thead><tr><th>as of ${esc(tmET(Date.parse(c.asof)))} ET</th>${H.map(h => `<th>${esc(tmET(Date.parse(h.t)))}</th>`).join("")}</tr></thead><tbody>`
     + row("Zero gamma", h => num(h.zero_gamma, 0), "lead")
     + row("Call wall", h => num(h.call_wall, 0)) + row("Put wall", h => num(h.put_wall, 0))
     + names.map(ns => row(`${esc(ns.join(" · "))} <i>${num(c.levels_at[ns[0]], 0)}</i>`, h => { const v = h.levels[ns[0]]; return `<span class="${v > 0.05 ? "pos" : v < -0.05 ? "neg" : ""}">${pct(v)}</span>`; })).join("")
     // the hedge flow, + = demand (dealers' purchases): the engine's number is their delta change, the opposite sign, so
     // the clock read -$88M in red beside a positive charm flow on Levels and Bias for the same hour (sweep, 14 Dec 2026)
     + row(`<span title="Modeled dealers' hedge flow from time decay alone: + is demand (their purchases), − is supply (their sales)">Charm flow / h</span>`, h => { const f = h.flow_per_hour == null ? null : -h.flow_per_hour; return `<span class="${f >= 0 ? "pos" : "neg"}">${money(f)}</span>`; })
-    + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}as of ${esc(tmET(Date.parse(c.asof)))} ET · ${H[0].contracts.toLocaleString()} contracts in the first column</div>`;
+    + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}${H[0].contracts.toLocaleString()} contracts in the first column</div>`;
 }
 
 // the level bands (gexsys/bands.py): the 80% range of each level when open interest, IV and the ETF ratio move
@@ -504,55 +525,26 @@ function ckBandFor(bands, r){
   for(const n of r.names){ const v = bands.levels[CK_BAND_KEY[n] || n]; if(v) return v; }
   return null;
 }
-function ckBandLine(bands, r, sigma){
+// in words, for the pointer (28 Dec 2026: a line of it under every level, and a stripe of it on the chart, were too much to read); "" without one
+function ckBandTip(bands, r, sigma){
   const v = ckBandFor(bands, r);
   if(!v) return "";
   const wide = sigma > 0 && v.p90 - v.p10 > 0.5 * sigma, by = Object.entries(v.width_by_group || {});
-  const tip = `80% band from ${bands.draws} draws (model) · as of ${tmET(Date.parse(bands.asof))} ET${v.most ? ` · ${CK_GROUP[v.most] || v.most} moves it most` : ""} · width when only one input moves: `
+  const tip = `80% band ${num(v.p10, 0)}–${num(v.p90, 0)}${wide ? ", a wide one," : ""} from ${bands.draws} draws (model) · as of ${tmET(Date.parse(bands.asof))} ET${v.most ? ` · ${CK_GROUP[v.most] || v.most} moves it most` : ""} · width when only one input moves: `
     + (by.length ? by.map(([g, x]) => `${CK_GROUP[g] || g} ${num(x, 0)} pts`).join(", ") : "none")
     + Object.entries(bands.groups || {}).filter(([, g]) => !g.on).map(([n, g]) => ` · ${CK_GROUP[n] || n} not drawn: ${g.why}`).join("")
     + ckBandHeld(bands.groups && bands.groups.iv);
   // the whole band to one side of its level: every draw moved it that way, mostly the open interest a session adds near the price
   const out = v.point == null ? "" : v.point < v.p10 - 0.01 ? "↑" : v.point > v.p90 + 0.01 ? "↓" : "";
-  const side = out ? `the level sits ${out === "↑" ? "below" : "above"} its own band: ${v.most === "oi" ? "on past sessions open interest near the price grew during the day, and today's shows only tomorrow, so this level may lag" : "the inputs that can move it all move it that way"} · ` : "";
+  const side = out ? ` · the level sits ${out === "↑" ? "below" : "above"} its own band: ${v.most === "oi" ? "on past sessions open interest near the price grew during the day, and today's shows only tomorrow, so this level may lag" : "the inputs that can move it all move it that way"}` : "";
   const nc = v.no_crossing ? ` · no crossing in ${Math.round(v.no_crossing * 100)}% of draws` : "";
-  return `<span class="ck-bd${wide ? " wide" : ""}" title="${esc(side + tip + nc)}">${wide ? "wide" : "band"} ${num(v.p10, 0)}–${num(v.p90, 0)}${out ? " " + out : ""}${nc}</span>`;
+  return tip + side + nc + ".";
 }
 // the share of gamma whose IV the bands held (bands-v3: no strike of its expiry has a quote to draw it from)
 function ckBandHeld(iv){
   if(!iv || !iv.on || iv.held_share == null) return "";
   const p = x => `${Math.round(100 * x)}%`;
   return ` · IV held (not drawn) for ${p(iv.held_share)} of the gamma` + (iv.held_share_nearest != null ? `, ${p(iv.held_share_nearest)} of the nearest expiry's` : "");
-}
-// the chart keeps its clean look: each band is a translucent stripe at the pane's right edge, not more lines
-class BandStripe {
-  constructor(){ this.bands = []; this._view = {zOrder: () => "top", renderer: () => ({draw: t => this.draw(t)})}; }
-  attached(p){ this.series = p.series; this.requestUpdate = p.requestUpdate; }
-  detached(){ this.series = null; }
-  updateAllViews(){}
-  paneViews(){ return [this._view]; }
-  draw(target){
-    if(!this.series || !this.bands.length) return;
-    target.useBitmapCoordinateSpace(sc => {
-      const ctx = sc.context, hr = sc.horizontalPixelRatio, vr = sc.verticalPixelRatio, W = sc.bitmapSize.width;
-      for(const b of this.bands){
-        const y1 = this.series.priceToCoordinate(b.hi), y2 = this.series.priceToCoordinate(b.lo);
-        if(y1 == null || y2 == null) continue;
-        ctx.fillStyle = b.color; ctx.globalAlpha = .35;
-        ctx.fillRect(W - 7 * hr, Math.round(y1 * vr), 5 * hr, Math.max(1, Math.round((y2 - y1) * vr)));
-      }
-      ctx.globalAlpha = 1;
-    });
-  }
-}
-let ckStripe = null;
-function ckBandStripe(bands, rows){
-  const se = CKC.series;
-  if(!se) return;
-  if(!ckStripe || ckStripe.series !== se){ ckStripe = new BandStripe(); CKC.under(ckStripe); }
-  ckStripe.bands = (bands ? rows : []).map(r => { const v = ckBandFor(bands, r);
-    return v && {lo: v.p10, hi: v.p90, color: cssVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg")}; }).filter(Boolean);
-  if(ckStripe.requestUpdate) ckStripe.requestUpdate();
 }
 
 // the replay curtain: covers the chart right of the replay time, with a line at that time
@@ -665,7 +657,7 @@ function ckLiveTip(m){
 }
 // between two drawings only the price's own texts, its mark on the map and the last candle change (every second): nothing else is drawn again,
 // unless the price is now on the other side of a level, zero gamma or the expected range's edge, or a level turned near (ckSide)
-const ckSide = k => { const rows = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
+const ckSide = k => { const rows = ckRows(k), em = k.M && (k.M.extras || {}).expected_move || {}, c = em.anchor_fut ?? em.anchor; return [...rows.map(r => r.p), k.zg, ...(c != null && k.sigma ? [c - k.sigma, c + k.sigma] : [])].filter(p => p != null && p <= k.price).length + rows.map(r => r.state).join(); };
 let ckSideWas = null;
 function ckTick(){
   if(document.hidden || !data) return;
@@ -708,9 +700,8 @@ function ckRender(){
     else if(bars.length && bars[0][0] === 0) { touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv, k.flip), k.sigma); counted = true; }
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
-  let rows = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma, kept);
+  const every = ckRows(k, kept); let rows = every;            // the next level each way: of every level drawn, not of focus's three
   ckSideWas = k.price != null ? ckSide(k) : null;
-  const every = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma);   // the next level each way: of every level drawn, not of focus's three
   if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
@@ -730,28 +721,21 @@ function ckRender(){
     <div class="ck-ro ck-ev"><span class="eyebrow" title="High-impact US releases">Next big US news</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div></div>
     ${ckRoomHtml(every, k, line, from, wait)}`;
   ckRoomFill();
-  // the field ladder
+  // the field ladder: the chart's levels as a list, each with the share it is drawn by
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
   const gAt = p => col && ckView.factor ? col.v[Math.round(((p - ckView.offset) / ckView.factor - col.base) / col.w)] ?? 0 : 0;
-  const mx = Math.max(1e-9, ...rows.map(r => Math.abs(gAt(r.p))));
   const pcol = ckView && ckView.columns && ckView.columns[ckView.columns.length - 2], fresh = col && ckReplay == null && col.t !== ckPulseT && ckPulseT != null && !REDUCED;
   const gPrev = p => pcol ? pcol.v[Math.round(((p - ckView.offset) / ckView.factor - pcol.base) / pcol.w)] ?? 0 : 0;
   if(ckReplay == null) ckPulseT = col ? col.t : ckPulseT;
-  // the weaker ranks stand as one small line between the rows, where they belong by price; focus shows its three in full
-  const weak = ckMode === "focus" ? [] : rows.filter(r => r.weak), main = rows.filter(r => !weak.includes(r)), tone = n => /^C/.test(n) ? "c-pos" : /^P/.test(n) ? "c-neg" : "";
-  const all = k.price != null ? [...main, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : main;
-  const between = (hi, lo) => { const w = weak.filter(r => r.p < hi && r.p >= lo); return w.length ? `<div class="ck-weak">${w.map(r => `<span>${r.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")} ${num(r.p, 0)}</span>`).join("")}</div>` : ""; };
+  const all = k.price != null ? [...rows, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : rows;
   const thin = ckReplay == null ? thinLevels(k.M) : {};     // the latest pass only: a replay has no strengths
   const bands = ckReplay == null ? ckBandsOf(k) : null;      // the bands are the latest pass only, never a past time
-  $("ckLad").innerHTML = all.map((r, i) => {
-    const gap = between(i ? all[i - 1].p : Infinity, r.p) + (i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckView.factor + ckView.offset; if(p < a && p >= b) sum += x; });
-      return `<i class="ck-gap ${sum >= 0 ? "pos" : "neg"} g${Math.min(4, Math.round(Math.abs(sum) / mx * 2))}" title="net gamma between: ${esc(money(sum * 1e6))} per 1%"></i>`; })() : "");
-    if(r.price) return gap + `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><span class="ck-d">${k.priceT ? `<span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span> ET` : ""}</span><b class="ck-p" data-px="${market}">${ckPxTxt(market, k)}</b></div>`;
-    const g = gAt(r.p), wd = Math.max(3, Math.abs(g) / mx * 100);
-    const grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0;
-    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${r.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
-      <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET ` : ""}${r.names.every(n => thin[n]) ? `<span title="${esc(r.names.map(n => thinTip(n, thin[n])).join(" "))}">thin</span>` : ""}</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
-  }).join("") + between(all.length ? all[all.length - 1].p : Infinity, -Infinity) || `<div class="expl">No levels in this reading.</div>`;
+  $("ckLad").innerHTML = all.map(r => {
+    if(r.price) return `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><span class="ck-d">${k.priceT ? `<span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span>` : ""}</span><b class="ck-p" data-px="${market}">${ckPxTxt(market, k)}</b></div>`;
+    const g = gAt(r.p), grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0, few = r.names.every(n => thin[n]);
+    const note = r.broke != null ? `broke ${tmET(Date.parse(ph.open) + r.broke * 60000)} ET` : "", tip = [...ckFacts(k, r, bands), ...(few ? r.names.map(n => thinTip(n, thin[n])) : []), ...(grew ? ["Its gamma grew since the reading before."] : [])];
+    return ckRowHtml(r, note, tip.join("\n"), grew ? " moved" : "");
+  }).join("") || `<div class="expl">No levels in this reading.</div>`;
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
@@ -794,8 +778,10 @@ function ckRender(){
   $("ckChg").innerHTML = ckChanges(chg);
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
-  // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckView && ckView._key === market ? timesWhole(hmAsOf(ckView, "1m", ckReplay == null, liveTail(ckEst(ckShown())), ckTf)) : "";
+  // the chart. Its line says what the candles are and whose levels these are; holes in the candles and the snapshots behind the hover stand in its own hover
+  const est = ckEst(ckShown()), drawn = ckView && ckView._key === market && ckView.candles.length;
+  $("ckChSub").textContent = drawn ? timesWhole(ckChartSays(k, asof, est)) : "";
+  $("ckChSub").title = drawn ? timesWhole(`${hmAsOf(ckView, "1m", ckReplay == null, liveTail(est), ckTf)}. A level's line starts when it came to stand at that price; its width, the percentage and the bar are its share of the first expiry's modeled net gamma.`) : "";
   if(ckHm && ckHm._key === market && window.LightweightCharts && !ckOn()){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
@@ -810,17 +796,15 @@ function ckRender(){
     se.applyOptions({priceLineVisible: ckReplay == null,
       autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)});
     if(CKC.vwSeries) CKC.vwSeries.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : null});
-    // the last draw's level lines go before this draw's: 12 Dec 2026 this line sat inside the comment above, every
-    // refresh added a full set and the price axis filled with P1 / P2 tags (owner, 13 Dec 2026)
-    ckLines.forEach(l => se.removePriceLine(l)); ckLines = []; ckTags = [];
-    if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
-    for(const r of rows){                                    // all of them: one far off is in the picture once the reader zooms out
-      const css = lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg");
-      ckLines.push(se.createPriceLine({price: r.p, color: r.weak ? css.replace(/^rgb\((.*)\)$/, "rgba($1,.55)") : css, lineWidth: r.state === "near" && !r.weak ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: false, title: ""}));
-      ckTags.push({p: r.p, name: r.names.join(" · "), css, weak: r.weak});
-    }
-    ckBandStripe(bands, rows);
+    ckWeights = rows.map(r => ({...r, css: lcVar(r.css), tone: lcVar(r.tone), since: ckSince(r.p, k)}));      // the ladder's own rows: in focus its three
+    drLoad(); CKC.update();                                  // the day's readings: since when each level has stood there
   }
+}
+// the chart's line: how live its candles are, and the time of the levels. "delayed" and an old time are said where they are so
+function ckChartSays(k, asof, est){
+  const c = ckView.candles.at(-1), at = tmET(Math.max(c[0], ckView.last ? ckView.last[0] : 0) * 1000), n = est.filter(x => !x[5]).length, old = ckReplay == null ? overAge(Date.parse(k.s.asof), "levels") : k.rpOld;
+  const cs = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : !est.length ? `delayed, last ${at} ET${(x => x ? ` (${x})` : "")(overAge((c[0] + 60) * 1000, "candles"))}` : n ? "live, partly estimated (faded)" : "live";
+  return `${ckTf} candles, ${cs} · levels of ${asof} ET${old ? ` (${old})` : ""}`;
 }
 // the next level each way by price, and a price map of today. A price within the first-touch
 // distance of a level is at it, so the next one each way counts. The map spans today's expected range (one move each way

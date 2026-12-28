@@ -3,6 +3,7 @@
 A level's place comes from readings five minutes apart, a visit from the one-minute candles, the VWAP's side from the candles that had
 closed. tests/test_browser.py counts the same again in Python from the app's own answers, for a whole made-up day on the page."""
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -29,12 +30,32 @@ class Story(unittest.TestCase):
     def test_it_needs_nothing_of_the_page(self):
         self.assertEqual(re.findall(r"\b(?:document|window|market|data|ckReplay|Date\.now)\b", re.sub(r"//[^\n]*", "", STORY)), [])
 
-    def test_a_level_moved_only_when_two_readings_agree(self):
+    def test_one_odd_reading_is_no_move(self):
         got = self.run_js("""const C = [1000, 1000, 1040, 1000, 1000.1, 1050, 1050, 1050], S = scene({bars: flat(40, 900), steps: C.map((v, i) => step(i * 5, {C1: v}))});
             return [S.moves.map(m => [m.k, m.from, m.to, m.t / M, m.known / M]), S.runs.C1.map(r => [r.v, r.t / M]), drPlace(S, "C1", 12 * M), drPlace(S, "C1", 22 * M), drPlace(S, "C1", 26 * M)]""")
         self.assertEqual(got[0], [["C1", 1000.1, 1050, 25, 30]])      # 1040 stood for one reading; 1000 to 1000.1 is the futures ratio's step
         self.assertEqual(got[1], [[1000.1, 0], [1050, 25]])
         self.assertEqual(got[2:], [1000, 1000.1, 1050])               # the odd reading at minute 10 is never shown as a place
+
+    def test_a_level_that_drifts_is_shown_where_it_is(self):
+        """28 Dec 2026: zero gamma moved a little at every reading, no two agreed, and Director drew it where it had been in the morning."""
+        got = self.run_js("""const Z = [1000, 990, 981, 970, 962, 950, 1010, 941], S = scene({bars: flat(45, 900), steps: Z.map((v, i) => step(i * 5, {ZG: v}))});
+            return Z.map((v, i) => drPlace(S, "ZG", (i * 5 + 1) * M))""")
+        self.assertEqual(got, [1000, 990, 981, 970, 962, 950, 1010, 1010])      # each reading's own, but for the last: nothing says yet that it is no odd one
+
+    def test_a_calculation_counts_once_and_from_its_own_minute(self):
+        """28 Dec 2026, 3:30 AM: "it stood there until 3:35 AM". The steps lie on the five-minute clock, and at night the same calculation stands behind six of them."""
+        at = lambda m: f"1970-01-01T00:{m:02d}:12+00:00"
+        steps = [{"t": m * 60000, "asof": at(0 if m < 30 else 30), "levels": {"C1": 1000 if m < 30 else 1050}, "sigma": 100} for m in range(0, 60, 5)]
+        got = self.run_js(f"""const T = drCalcs({json.dumps(steps)}), S = scene({{bars: flat(70, 900), steps: T}}), again = scene({{bars: flat(70, 900), steps: [...T, {{...T[1], t: 60 * M}}]}});
+            return [T.map(s => s.t / 1000), S.moves, again.moves.map(m => [m.t / 1000, m.known / M])]""")
+        self.assertEqual(got[0], [12, 1812])                          # two calculations, each at the second it was made
+        self.assertEqual(got[1:], [[], [[1812, 60]]])                 # one reading is not a move yet, however long it has stood; the next one makes it one
+
+    def test_since_when_a_level_has_stood_at_a_price(self):
+        got = self.run_js("""const s = [step(0, {C1: 1000}), step(5, {P2: 1000.1, C1: 1050}), step(10, {C1: 1050}), step(15, {C3: 1000}), step(20, {C3: 1000})];
+            return [[1000, 7], [1000, 12], [1000, 40], [1050, 12], [1050, 40], [990, 40]].map(([v, t]) => { const x = drSince(s, v, t * M); return x == null ? null : x / M; })""")
+        self.assertEqual(got, [0, None, 15, 5, None, None])           # under whatever name; gone in one reading: it starts anew
 
     def test_the_apps_own_minute_and_reason_of_a_move(self):
         got = self.run_js("""const S = scene({bars: flat(40, 1000), steps: [0, 5, 10, 15, 20].map(i => step(i, {CW: i < 15 ? 1080 : 1040})),
@@ -135,6 +156,32 @@ class Story(unittest.TestCase):
 
 
 class InThePage(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_words_stand_where_they_cover_nothing(self):
+        """The owner, 28 Dec 2026, of a "was ..." on top of the candles: "you cant even see text"."""
+        rnd, cases = random.Random(9), []
+        box = lambda big: [rnd.uniform(0, 600), rnd.uniform(0, 300), rnd.uniform(4, big), rnd.uniform(4, big)]
+        for _ in range(400):
+            cases.append([rnd.uniform(30, 120), rnd.uniform(14, 40), [box(1)[:2] for _ in range(rnd.randint(1, 8))], [box(90) for _ in range(rnd.randint(0, 25))], 640, 330])
+        fn = "function drSpot(" + DR.split("function drSpot(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        got = json.loads(subprocess.run(["node"], input=fn + f"console.log(JSON.stringify({json.dumps(cases)}.map(c => drSpot(...c))));", capture_output=True, encoding="utf-8", check=True).stdout)
+        held = lambda v, lo, hi: max(lo, min(hi, v))
+        clear = 0
+        for (w, h, spots, full, W, H), (x, y) in zip(cases, got):
+            over = lambda X, Y: sum(max(0, min(X + w, a + c) - max(X, a)) * max(0, min(Y + h, b + d) - max(Y, b)) for a, b, c, d in full)
+            places = [(held(a, 4, W - w - 4), held(b, 2, H - h)) for a, b in spots]
+            self.assertTrue(any(abs(x - a) + abs(y - b) < 1e-9 for a, b in places))      # one of those asked for, whole in the picture
+            free = [p for p in places if over(*p) == 0]
+            if free:
+                clear += 1
+                self.assertAlmostEqual(abs(x - free[0][0]) + abs(y - free[0][1]), 0)
+            else:
+                self.assertAlmostEqual(over(x, y), min(over(*p) for p in places))
+        self.assertGreater(clear, 100)
+
+    def test_no_name_is_blurred(self):
+        self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")
+
     def test_the_chart_loads_only_when_it_is_asked_for(self):
         ck = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
         self.assertIn("if(!ckOn() && !(await needCharts()))", ck)

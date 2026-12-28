@@ -27,7 +27,7 @@ def piece(start, end="\n}"):
 SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
                 + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckLadder("),
+                + [piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), next(l for l in JS.splitlines() if l.startswith("const wtLine")),
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
                    *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
@@ -48,7 +48,7 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
 
     def test_the_page_tests_the_open_levels(self):
         self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv, k.flip), k.sigma)", CK)
-        self.assertIn("ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma, kept)", CK)
+        self.assertIn("const every = ckRows(k, kept); let rows = every;", CK)
         self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
 
 
@@ -81,7 +81,7 @@ class LivePrice(unittest.TestCase):
     def test_the_card_drawn_anew_has_the_ticks_text_at_once(self):
         # 28 Dec 2026: each new drawing showed NQ without its decimals until the next second's tick
         js = SRC + """const data = {}, ckView = null, ckHm = null, ckRpLv = null, curW = () => null, emWindow = () => "", pickP = () => null, ckPhase = () => ({}), flipName = () => "", ckNowPx = ckLive;
-          let market = "NQ"; """ + piece("function ckState(") + """
+          let market = "NQ"; """ + piece("function ckState(") + piece("function levelShares(") + """
           const say = (way, k) => { livePx = {NQ: {price: 28143.25, t: 1, way, k}}; livePxT = Date.now(); return [ckPxTxt("NQ", ckState()), ckPxTxt("NQ", ckLive("NQ"))]; };
           """ + next(l for l in JS.splitlines() if l.startswith("const num = ")) + """
           console.log(JSON.stringify([say("feed", 1), say("bars", 40)]));"""
@@ -193,8 +193,8 @@ class LivePrice(unittest.TestCase):
     def test_the_rest_is_drawn_again_only_when_the_price_changes_side(self):
         k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, lv: {{CW: 7400, PW: 7350}}, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}})'
         got = run(f"[{k(7375)}, {k(7378)}, {k(7372)}, {k(7401)}, {k(7399)}, {k(7421)}]")
-        self.assertEqual(got[0], got[1])                                          # nothing passed: only the price's text changes
-        self.assertEqual(len({got[1], got[2], got[3], got[4], got[5]}), 5)        # under zero gamma, over CW, near CW, over the range
+        self.assertEqual((got[0], got[4]), (got[1], got[1]))                      # nothing passed, at a level or not: only the price's text changes
+        self.assertEqual(len({got[1], got[2], got[3], got[5]}), 4)                # under zero gamma, over CW, over the range
 
     def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
         self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckBar(H, market))", CK)
@@ -274,11 +274,11 @@ class RegimeLine(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Ladder(unittest.TestCase):
     def test_states(self):
-        lv = [["CW", 1300], ["C1", 1110], ["ZG", 1010], ["P1", 960], ["PW", 960], ["P2", 700]]
-        rows = run(f'ckLadder({json.dumps(lv)}, 1000, 100, {{"C1": {{"broke": 45}}}})')
+        k = {"lv": {"CW": 1300, "C1": 1110, "ZG": 1010, "P1": 960, "PW": 960, "P2": 700}, "shares": {"C1": 30, "P1": 12}, "price": 1000, "sigma": 100, "flip": "Flip"}
+        rows = run(f'ckRows({json.dumps(k)}, {{"C1": {{"broke": 45}}}})')
         by = {r["name"]: r for r in rows}
         self.assertEqual([r["name"] for r in rows], ["CW", "C1", "ZG", "P1 · PW", "P2"])     # merged, high to low
-        self.assertEqual(by["ZG"]["state"], "near")                                         # 0.1 sigma
+        self.assertEqual(by["ZG"]["state"], "")                                             # 0.1 sigma: only the price stands out (28 Dec 2026)
         self.assertEqual(by["P1 · PW"]["state"], "")                                         # 0.4 sigma
         self.assertEqual(by["P2"]["state"], "dim")                                           # 3 sigma
         self.assertEqual(by["CW"]["state"], "dim")
@@ -287,10 +287,15 @@ class Ladder(unittest.TestCase):
         self.assertEqual(by["P1 · PW"]["pts"], -40)
 
     def test_edges(self):
-        by = {r["name"]: r for r in run('ckLadder([["A", 1025], ["B", 1200]], 1000, 100, {})')}
-        self.assertEqual(by["A"]["state"], "near")                                           # exactly 0.25 sigma
-        self.assertEqual(by["B"]["state"], "")                                               # exactly 2 sigma: not dim
-        self.assertEqual(run('ckLadder([["A", 1000]], null, 100, {})')[0]["state"], "")      # no price: no state
+        rows = lambda price, **lv: {r["name"]: r for r in run(f'ckRows({json.dumps({"lv": lv, "shares": {}, "price": price, "sigma": 100, "flip": "Flip"})})')}
+        by = rows(1000, CW=1200, C1=1200.5, PW=700)
+        self.assertEqual(by["CW"]["state"], "")                                              # exactly 2 sigma: not dim
+        self.assertEqual(by["C1"]["state"], "dim")
+        self.assertEqual(rows(None, CW=1000)["CW"]["state"], "")                             # no price: no state
+
+    def test_small_type_is_for_what_weighs_little(self):
+        k = {"lv": {"CW": 1300, "C1": 1100, "C2": 1050, "C3": 1020, "P1": 980, "P3": 950, "ZG": 900}, "shares": {"C1": 30, "C2": 9.9, "C3": 10, "P1": 3}, "price": 1000, "sigma": 100, "flip": "Flip"}
+        self.assertEqual({r["name"]: r["weak"] for r in run(f"ckRows({json.dumps(k)})")}, {"CW": False, "C1": False, "C2": True, "C3": False, "P1": True, "P3": True, "ZG": False})
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -329,7 +334,7 @@ class Touches(unittest.TestCase):
 
 
 def room(expr):
-    js = chr(10).join([SRC, piece("function ckRoom("), piece("function ckPlace("), "const lv = (xs, price, sigma) => ckLadder(xs, price, sigma);",
+    js = chr(10).join([SRC, piece("function ckRoom("), piece("function ckPlace("), "const lv = (xs, price, sigma) => ckRows({lv: Object.fromEntries(xs), shares: {}, price, sigma, flip: '0DTE flip'});",
                        "console.log(JSON.stringify(" + expr + "));"])
     return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
 
@@ -344,16 +349,16 @@ class RoomToTheNextLevel(unittest.TestCase):
 
     def test_the_next_levels_each_way_nearest_first(self):
         r = room(f"ckRoom(lv({self.LV}, 28196, 199), 28196, 199, [27951, 28349], [28058, 28257])")
-        self.assertEqual(self.names(r["up"]), ["CW · C1"])
+        self.assertEqual(self.names(r["up"]), ["C1 · CW"])
         self.assertEqual(self.names(r["dn"]), ["C2", "P2", "PW", "P1", "ZG"])
         self.assertEqual([r["up"][0]["pts"], r["dn"][0]["pts"], r["at"]], [70, -11, []])
         self.assertLess(r["lo"], 27951)                               # the whole expected range is on the map
         self.assertGreater(r["hi"], 28349)
-        self.assertEqual(self.names(r["marks"]), ["P1", "PW", "P2", "C2", "CW · C1"])      # zero gamma is off it, not drawn at its edge
+        self.assertEqual(self.names(r["marks"]), ["P1", "PW", "P2", "C2", "C1 · CW"])      # zero gamma is off it, not drawn at its edge
 
     def test_a_price_at_a_level_names_the_one_after_it(self):
         r = room(f"ckRoom(lv({self.LV}, 28186.5, 199), 28186.5, 199, null, null)")          # 1.5 points: under 1% of 199
-        self.assertEqual((self.names(r["at"]), r["dn"][0]["name"], r["up"][0]["name"]), (["C2"], "P2", "CW · C1"))
+        self.assertEqual((self.names(r["at"]), r["dn"][0]["name"], r["up"][0]["name"]), (["C2"], "P2", "C1 · CW"))
         r = room(f"ckRoom(lv({self.LV}, 28187.1, 199), 28187.1, 199, null, null)")          # 2.1 points: past it
         self.assertEqual((r["at"], r["dn"][0]["name"]), ([], "C2"))
 
@@ -411,14 +416,13 @@ class RoomToTheNextLevel(unittest.TestCase):
         r = lambda *xs: [{"price": abs(p), "value": .3 if p < 0 else 9} for p in xs]             # a minus: next to nothing behind it
         k = {"lv": {"CW": 1300, "C1": 1000, "C2": 1040, "ZG": 900, "flip": 950, "Ab1": 1000, "P1": 940, "P2": 980, "PW": 930}, "flip": "Flip",
              "M": {"extras": {"nearest": {"ranked": {"call": r(1000, 1040, 1150, -1120), "put": r(940, 980, 1090, -1095), "abs": r(1000, 1040, 1175)}}}}}
-        got = run(f"(globalThis.num = String, k => [ckRanks(k.M), {{}}].map(more => {{ const L = ckLadder(ckLevels({{...k.lv, ...more}}, k.flip), 1100, 100); const n = r => [r.p, r.names]; "
+        got = run(f"(globalThis.num = String, k => [ckRanks(k.M), {{}}].map(more => {{ const L = ckRows({{lv: {{...k.lv, ...more}}, shares: {{}}, price: 1100, sigma: 100, flip: k.flip}}); const n = r => [r.p, r.names]; "
                   f"return [L.filter(x => x.pts > 0).reverse().map(n), L.filter(x => x.pts < 0).map(n)]; }}))({json.dumps(k)})")
         up, down = got[0]
         self.assertEqual(up, [[1150, ["C3"]], [1300, ["CW"]]])
-        self.assertEqual(down[:3], [[1090, ["P3"]], [1040, ["C2"]], [1000, ["C1", "Ab1"]]])
+        self.assertEqual(down[:3], [[1090, ["P3"]], [1040, ["C2"]], [1000, ["C1"]]])      # Ab1 there has no name of its own
         self.assertEqual([x[0] for x in run(f"(globalThis.num = String, rankedLevels({json.dumps(k['M'])}))")], ["C1", "C2", "C3", "P1", "P2", "P3", "Ab1"])      # Levels near price and the plan
         self.assertEqual(got[1][0], [[1300, ["CW"]]])
-        self.assertIn("const rows = ckLadder(ckLevels(k.lv, k.flip), price, k.sigma)", CK)        # and the pointer's nearest level
 
     def test_the_timeline_says_whose_session_it_is(self):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
@@ -443,7 +447,7 @@ console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger,
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
         self.assertIn('a ? "then none" : "&nbsp;"}</span></div>`; };', JS)      # one level on that side: its price stood lower than the other side's
         self.assertIn("\n  ckRoomFill();\n", CK)
-        self.assertIn("const every = ckLadder(ckLevels(k.lv, k.flip), k.price, k.sigma);", CK)   # every level drawn, not focus's three
+        self.assertIn("ckWeights = rows.map(", CK)             # and the chart draws the ladder's own rows
         for gone in ("ckLineSvg", "function ckStrip("):
             self.assertNotIn(gone, JS)
 
@@ -507,7 +511,10 @@ class Page(unittest.TestCase):
         self.assertIn("heat = !this.cfg.heat || this.cfg.heat();", JS)
         self.assertIn("const A = heat ? hm._atlas : null;", JS)
         self.assertNotIn("heat:", JS.split("const HMC = heatChart(", 1)[1].split(");", 1)[0])
-        self.assertIn("for(const q of [-2, -1, 1, 2])", CK)
+        # by weight, as TradingView's view (owner, 28 Dec 2026): no lines of the chart library's own, no σ grid, no gamma bars
+        self.assertIn("weight: () => ckWeights, tell: q => ckTell(q)", CK)
+        self.assertNotIn("createPriceLine", CK)
+        self.assertEqual(JS.count("new WeightRows("), 1)
 
     def test_replay_resets_on_another_market(self):
         self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)

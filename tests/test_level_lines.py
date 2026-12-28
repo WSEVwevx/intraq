@@ -1,17 +1,22 @@
 """The levels our charts draw are the ones the TradingView indicator draws, and every label stands by its own line.
 
 28 Dec 2026, the owner with both charts side by side: P3, P4 and P6 stood on TradingView and not on the Cockpit, which knew nine names. Which ranks get a
-line is counted here again from the paste, the only thing the indicator has. tests/test_browser.py does the same on the page itself."""
+line is counted here again from the paste, the only thing the indicator has. tests/test_browser.py does the same on the page itself.
+The same day the Cockpit took over the indicator's By weight view: its rules are read here from the indicator's own file."""
 import json
+import math
 import random
+import re
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from gexpro.site import page_js
 from gexsys import export, session
 
 JS = page_js()
+PINE = (Path(__file__).resolve().parents[1] / "pine" / "nq_es_gex_levels.pine").read_text(encoding="utf-8")
 
 
 def piece(start: str, end: str = "\n}\n") -> str:
@@ -65,12 +70,106 @@ class WhatGetsALine(unittest.TestCase):
         self.assertGreater(few, 100)                                  # the rule had something to leave out
         self.assertEqual(session.weaker_ranks({}), {})
 
-    def test_the_nine_come_first_and_give_a_shared_price_its_name(self):
-        rows = run("\n".join([line("const CK_NEAR"), line("const CK_RANK"), line("function ckLevels("), piece("function ckLadder(")])
-                   + """\nconst lv = {regime: "POSITIVE", CW: 120, C1: 110, C2: 104, ZG: 90, flip: 100, Ab1: 96, P1: 96, P2: 92, PW: 96, C3: 115, C4: 110.2, P3: 98};
-                   console.log(JSON.stringify(ckLadder(ckLevels(lv), 101, 10).map(r => [r.names, r.p, r.weak])));""")
-        self.assertEqual(rows, [[["CW"], 120, False], [["C3"], 115, True], [["C1", "C4"], 110, False], [["C2"], 104, False], [["0DTE flip"], 100, False], [["P3"], 98, True],
-                                [["P1", "PW", "Ab1"], 96, False], [["P2"], 92, False], [["ZG"], 90, False]])
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ByWeight(unittest.TestCase):
+    """The rows of the Cockpit's chart and ladder against the indicator's rules: joinRow and fillRows of the Pine file, done again here."""
+    ORDER = re.search(r'for k in array\.from\(("C1", "P1", [^)]*)\)', PINE)[1].replace('"', "").split(", ")
+    MERGE, THIN = (float(re.search(rf"^{name}\s*= ([\d.]+)", PINE, re.M)[1]) for name in ("mergePct", "THIN"))
+    SRC = "\n".join([line("const num = "), line("const THIN"), line("const CK_ORDER"), line("const wtLine"), piece("function ckWeight(")])
+
+    def by_hand(self, lv: dict, shares: dict, price: float) -> list:
+        top, rows = max(shares.values(), default=0), []
+        thin = [n for n in shares if shares[n] < top * self.THIN]
+
+        def join(name, own):
+            near = [r for r in rows if abs(r["p"] - lv[name]) <= price * self.MERGE / 100]
+            if near:
+                r = min(near, key=lambda r: abs(r["p"] - lv[name]))
+                if name != "Ab1":
+                    r["names"].append(name)
+                    if r["share"] is None and own is not None:
+                        r["share"], r["side"] = own, name[0]
+                return
+            rows.append({"p": lv[name], "names": [name], "share": own, "side": name[0], "line": name not in thin})
+        for name in [n for n in self.ORDER if n not in thin] + thin + ["Ab1"]:
+            if lv.get(name) is not None:
+                join(name, shares.get(name))
+        return sorted(rows, key=lambda r: -r["p"])
+
+    def test_the_rows_are_those_of_the_indicator(self):
+        rnd, cases = random.Random(6), []
+        for _ in range(400):
+            price, at = rnd.uniform(5000, 30000), {}
+            for n in [*self.ORDER, "Ab1"]:
+                if rnd.random() < .75:                                # often beside one that stands already, near the edge of joining it
+                    base = rnd.choice(list(at.values())) if at and rnd.random() < .5 else price * (1 + rnd.uniform(-.02, .02))
+                    at[n] = round((base + price * rnd.choice((0, 0, 2e-4, 2.9e-4, 3.2e-4, 5e-4)) * rnd.choice((1, -1))) * 4) / 4
+            shares = {n: round(rnd.choice((.3, 3, 12, 40)) * rnd.random(), 1) for n in at if re.fullmatch("[CP][1-7]", n) and rnd.random() < .95}
+            cases.append((at, {n: shares[n] for n in sorted(shares)}, price))
+        got = run(self.SRC + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(([lv, sh, p]) => ckWeight(lv, sh, p, 'flip'))));")
+        joined = thin = 0
+        for (lv, shares, price), rows in zip(cases, got):
+            want = self.by_hand(lv, shares, price)
+            self.assertEqual([(r["p"], r["names"], r["share"], r.get("line", True)) for r in rows], [(r["p"], r["names"], r["share"], r["line"]) for r in want], (lv, shares, price))
+            for r, w in zip(rows, want):
+                if w["share"] is not None:
+                    self.assertEqual(r["tone"], {"C": "--pos", "P": "--neg"}[w["side"]])
+                self.assertEqual(r["dash"], r["names"][0] in ("ZG", "flip"))
+            joined += sum(len(r["names"]) > 1 for r in rows)
+            thin += sum(r.get("line") is False for r in rows)
+        self.assertGreater(min(joined, thin), 100)
+
+    def test_the_words_and_no_shares(self):
+        rows = run(self.SRC + """\nconsole.log(JSON.stringify(ckWeight({C2: 104, flip: 104.01, P1: 96, PW: 96, ZG: 90, Ab1: 96, CW: 120}, undefined, 101, "0DTE flip")))""")
+        self.assertEqual([r["says"] for r in rows], [["Call wall", "CW"], ["C2, 0DTE flip", "C2, flip"], ["P1, put wall", "P1, PW"], ["Zero gamma", "ZG"]])
+        self.assertTrue(all(r["share"] is None and "line" not in r for r in rows))      # a past time saved without shares: thin lines, no made-up weight
+
+    def test_as_heavy_as_on_tradingview(self):
+        px = re.search(r"math\.max\(1, math\.round\(share / ([\d.]+)\)\)", PINE)[1]
+        big, mid = re.search(r"share >= (\d+) \? \(small \? size\.normal : size\.large\) : share >= (\d+) \?", PINE).groups()
+        self.assertIn('string t = share < 0.5 ? "<1%" : str.tostring(math.round(share)) + "%"', PINE)
+        shares = [None, *(x / 10 for x in range(0, 700, 3))]
+        got = run(line("const wtLine") + f"\nconsole.log(JSON.stringify({json.dumps(shares)}.map(s => [wtLine(s), wtSize(s), s == null ? null : wtPct(s)])));")
+        up = lambda x: math.floor(x + .5)                             # as both languages round
+        for s, g in zip(shares, got):
+            self.assertEqual(g, [1 if s is None else min(8, max(1, up(s / float(px)))), 0 if s is None else 2 if s >= int(big) else 1 if s >= int(mid) else 0,
+                                 None if s is None else "<1%" if s < .5 else f"{up(s)}%"], s)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WhereTheRowsStand(unittest.TestCase):
+    """The By weight column: every level once, each as near to its own height as the others leave it."""
+    SRC = "\n".join([piece("function tagPlaces("), line("const wtLine"), line("const WT_TYPE"), piece("function wtPlaces(")])
+
+    def test_no_row_touches_another_and_none_is_lost_in_silence(self):
+        rnd, cases = random.Random(7), []
+        for _ in range(400):
+            H, fs = rnd.choice((190, 330, 560)), rnd.choice((11, 12, 14))
+            rows = [{"p": 1000 - at, "at": at, "share": rnd.choice((None, rnd.uniform(0, 9), rnd.uniform(0, 60)))} for at in (rnd.uniform(-1.2 * H, 2.2 * H) for _ in range(rnd.randint(1, 19)))]
+            cases.append((sorted(rows, key=lambda r: -r["p"]), H, fs))
+        got = run(self.SRC + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(c => wtPlaces(...c))));")
+        folds = dropped = 0
+        for (rows, H, fs), out in zip(cases, got):
+            self.assertEqual([r["p"] for r in out if "fold" not in r], sorted((r["p"] for r in out if "fold" not in r), reverse=True))
+            for a, b in zip(out, out[1:]):
+                self.assertGreaterEqual(b["y"] - a["y"], (a["h"] + b["h"]) / 2 - 1e-6)
+            self.assertGreaterEqual(out[0]["y"] - out[0]["h"] / 2, -1e-6)
+            self.assertLessEqual(out[-1]["y"] + out[-1]["h"] / 2, H + 1e-6)
+            for side, beyond in ((1, lambda r: r["at"] < 0), (-1, lambda r: r["at"] > H)):
+                far, here = [r["p"] for r in rows if beyond(r)], [r for r in out if r["out"] == side]
+                self.assertLessEqual(len(here), 4)                      # three and the line that names the others: seven had pushed the picture's own levels away
+                named = [r["p"] for r in here if "fold" not in r] + [f["p"] for r in here for f in r.get("fold", [])]
+                self.assertLessEqual(set(named), set(far))
+                folds += any("fold" in r for r in here)
+            seen = {r["p"] for r in out} | {f["p"] for r in out for f in r.get("fold", [])}
+            left = [r for r in rows if r["p"] not in seen]
+            if left:                                                    # only where the column is full, and nothing in the picture before what is outside it
+                dropped += 1
+                self.assertGreater(sum(r["h"] for r in out) + 2.1 * fs, H)
+                if any(0 <= r["at"] <= H for r in left):
+                    self.assertFalse(any(r["out"] for r in out))
+        self.assertGreater(min(folds, dropped), 20)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

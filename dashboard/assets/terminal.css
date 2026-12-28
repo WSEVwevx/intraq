@@ -29,7 +29,6 @@
   /* MOTION: the only durations and curves anything on the site may use (tests/test_site_motion.py).
      fast = hover and press feedback; std = a control or a page changing state; slow = a value or a level that changed.
      ease = movement between two states; ease-out = something arriving. */
-  --glow-near:color-mix(in srgb,var(--zg) 55%,transparent);   /* Cockpit: the ring on a level price is near */
   --holo:color-mix(in srgb,var(--pos) 30%,transparent); --holo-grid:color-mix(in srgb,var(--pos) 5%,transparent); --holo-ink:color-mix(in srgb,var(--pos) 55%,var(--ink));   /* Holo terminal (owner, 9 Dec 2026): hairline frames, reticles, a faint grid */
   --t-fast:90ms; --t-std:160ms; --t-slow:280ms; --ease:cubic-bezier(.2,0,0,1); --ease-out:cubic-bezier(0,0,.2,1);
 }
@@ -49,7 +48,6 @@ a{color:var(--ink2)}
 /* light mode: the same tokens, a paper palette (toggle in the top bar; saved per browser) */
 :root[data-theme="light"] .ui-sw,:root[data-theme="light"]{
   --holo:color-mix(in srgb,var(--pos) 35%,transparent); --holo-grid:color-mix(in srgb,var(--pos) 6%,transparent); --holo-ink:color-mix(in srgb,var(--pos) 70%,var(--ink));
-  --glow-near:color-mix(in srgb,var(--ink3) 60%,transparent);
   --page:oklch(0.972 0.006 85); --panel:oklch(0.995 0.003 85); --panel2:oklch(0.958 0.007 85); --raise:oklch(0.93 0.009 85); --bar:oklch(0.995 0.003 85);
   --line:rgba(15,23,42,.09); --line2:rgba(15,23,42,.15); --line3:rgba(15,23,42,.24);
   --ink:oklch(0.22 0.014 260); --ink2:oklch(0.38 0.016 260); --ink3:oklch(0.48 0.015 260); --ink4:oklch(0.49 0.015 260);
@@ -1134,18 +1132,16 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-map .nm.r0{top:16px}.ck-map .nm.r1{top:159px}.ck-map .pn{top:0;color:var(--ink);font-weight:600}
 .ck-say{display:flex;flex-wrap:wrap;justify-content:center;gap:0 var(--sp-4)}.ck-say .sw{margin-right:var(--sp-1)}
 .ck-main{display:grid;grid-template-columns:var(--ck-lad) minmax(0,1fr) 340px;gap:var(--sp-3)}
-.ck-row{display:grid;grid-template-columns:64px minmax(0,1fr) 76px;align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2);border-radius:var(--r-2);transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+/* the ladder: name, bar and share, price. The bar is drawn to the chart's scale: its whole width is half of all the first expiry's gamma */
+.ck-row{display:grid;grid-template-columns:106px minmax(0,1fr) 34px 66px;align-items:center;gap:var(--sp-2);min-height:32px;padding:0 var(--sp-2);border-radius:var(--r-2)}
+.ck-row.weak{min-height:25px}.ck-row.weak .ck-p{font-size:var(--fs-base);font-weight:500;color:var(--ink2)}.ck-sh{text-align:right;font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}
 .ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
 .ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
 .ck-bar .pos{fill:var(--pos)}.ck-bar .neg{fill:var(--neg)}.ck-d{font-size:var(--fs-sm);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ck-row.near{transform:scale(1.02);background:var(--raise);box-shadow:0 0 0 1px var(--glow-near)}
+.ck-row.ck-px{grid-template-columns:46px minmax(0,1fr) auto;background:var(--raise)}      /* only the price stands out: with four boxes near it none did */
 .ck-row.dim .ck-p,.ck-row.dim .ck-n,.ck-row.dim .ck-n b{color:var(--ink3)}
 .ck-row.broken .ck-p,.ck-row.broken .ck-n,.ck-row.broken .ck-n b{text-decoration:line-through;color:var(--ink3)}
-.ck-weak{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 var(--sp-4);padding:0 var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}.ck-weak b{font-weight:600}      /* the weaker ranks, between the ladder's rows */
 .ck-px .ck-n{font-weight:600;color:var(--ink)}.ck-px .ck-p{font-size:var(--fs-lg)}
-.ck-gap{display:block;height:3px;margin:0 var(--sp-2);border-radius:999px;background:var(--line)}
-.ck-gap.pos.g1{background:color-mix(in srgb,var(--pos) 20%,transparent)}.ck-gap.pos.g2{background:color-mix(in srgb,var(--pos) 40%,transparent)}.ck-gap.pos.g3,.ck-gap.pos.g4{background:color-mix(in srgb,var(--pos) 65%,transparent)}
-.ck-gap.neg.g1{background:color-mix(in srgb,var(--neg) 20%,transparent)}.ck-gap.neg.g2{background:color-mix(in srgb,var(--neg) 40%,transparent)}.ck-gap.neg.g3,.ck-gap.neg.g4{background:color-mix(in srgb,var(--neg) 65%,transparent)}
 .ck-hm{height:clamp(calc(935px - var(--ck-top)),calc(100vh - var(--ck-top)),640px);min-height:0}      /* the first screen ends with the chart */
 /* a low window (a laptop, 768 px): the Cockpit keeps the closer room it had until 27 Dec 2026, so its chart and ladder stay where they were */
 @media(max-height:900px){:root:not([data-ui="rose"]) #cockpitView{--sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --stack:12px; --ck-top:583px}:root:not([data-ui="rose"]) .ck-room{margin-top:var(--sp-2);padding-top:var(--sp-2)}:root:not([data-ui="rose"]) .ck-lad>.head{margin-bottom:var(--sp-1)}}
@@ -1281,7 +1277,7 @@ html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!
 .ui-sw.salmon .pv-c{border-top:3px solid var(--ink);padding-left:0}.ui-sw.salmon .pv-n{font-family:var(--num)}.ui-sw.salmon .pv-h{font-family:var(--head)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
 /* a band with its arrow is wider than its column (NQ at 1366 px: "wide 27,648-27,88..."): it may use the room left of the level's price */
-.ck-bd{display:block;margin-right:-24px;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck.ck-focus .ck-bd{margin-right:0}
+
 .ck-rpt{font-size:var(--fs-xs);color:var(--ink3);font-variant-numeric:tabular-nums;min-width:7ch;text-align:right}
 .ck-off{visibility:hidden}
 .ck-noanchor{overflow-anchor:none}                              /* the Cockpit replay corrects the scroll itself */

@@ -49,7 +49,7 @@ class LevelsAt(unittest.TestCase):
         want = {k: round((v * 1.001 + 1.0) * 4) / 4 for k, v in session.key_levels(self.b).items() if k != "regime"}
         self.assertEqual(got["levels"], want)
         self.assertEqual(set(got["levels"]), {"ZG", "CW", "PW", "C1", "C2", "P1", "Ab1", "flip"})
-        self.assertEqual((got["regime"], got["space"], got["sigma"]), ("NEGATIVE", "futures", 100.0 * 1.001))
+        self.assertEqual((got["regime"], got["space"], got["sigma"], got["shares"]), ("NEGATIVE", "futures", 100.0 * 1.001, {}))      # saved without shares: none made up
 
     def test_the_weaker_ranks_that_get_a_line_come_with_them(self):
         rk = lambda *xs: [{"price": p, "value": 1.0, "share": s} for p, s in xs]
@@ -57,6 +57,7 @@ class LevelsAt(unittest.TestCase):
         s = snap(self.f, t, 20300.0)
         s["extras"]["nearest"]["ranked"] = {"call": rk((20500, .3), (20600, .2), (20700, .1), (20800, .0144)), "put": rk((20100, .1), (20000, .08), (19900, .015)), "abs": []}
         next((self.f / t.strftime("%Y%m%d")).glob(t.strftime("%H%M%S_*.json"))).write_text(json.dumps(s), encoding="utf-8")
+        self.assertEqual(session.levels_at(self.f, t)["shares"], {"C1": 30.0, "C2": 20.0, "C3": 10.0, "P1": 10.0, "P2": 8.0, "P3": 1.5})      # how heavy each one was, for the By weight view
         got = session.levels_at(self.f, t)["levels"]
         self.assertEqual({k: v for k, v in got.items() if k[0] in "CP" and k[1:].isdigit()},
                          {k: round((p * 1.0005 + 1.0) * 4) / 4 for k, p in {"C1": 20500, "C2": 20600, "C3": 20700, "P1": 20100, "P2": 20000, "P3": 19900}.items()})      # C4 holds under a twentieth of C1
@@ -159,7 +160,7 @@ class NothingAfterTheSlider(unittest.TestCase):
         self.assertIn("autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)", JS)
         self.assertNotIn("autoscaleInfoProvider: ckReplay == null ? undefined", JS)
         self.assertIn('ckRpLv.levels && ckRpLv.space === "futures"', JS)                    # index levels never drawn
-        self.assertIn("as of ${esc(tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)))} ET", JS)  # the lens's σ time
+        self.assertIn("asof = Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)", JS)            # since when a level has stood there: by the reading on screen
         self.assertIn("CKC.vwSeries.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : null})", JS)
         self.assertEqual(JS.count("get vwSeries(){ return hmVw; }"), 1)                # not the vwap(on) toggle
 

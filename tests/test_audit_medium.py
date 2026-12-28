@@ -31,7 +31,7 @@ class Charts(unittest.TestCase):
 
     def test_heatmap_day_labels_never_overlap_each_other_or_the_gex_label(self):
         self.assertIn("if(x0 >= 0 && x0 >= labEnd + 8 * hr && x1 <= gexX - 8 * hr){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x1; }", JS)
-        self.assertIn("const gexX = gx0 != null && hm._profile && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;", JS)
+        self.assertIn("const gexX = gx0 != null && hm._profile && !this.cfg.weight && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;", JS)
 
 
 class Heights(unittest.TestCase):
