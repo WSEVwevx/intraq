@@ -124,6 +124,8 @@ tape and the newest candles; no level uses it.
 * Each minute's trades are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\futures\<date>`; a start reads the last two hours back, and
   `tools/verify_live_price.py` recounts every recorded minute from them.
 * When it stops, an estimate from Tradier's QQQ and SPY trades stands in and says so. Data health: "Live futures price".
+* The page gets each trade as it comes in, over a line that stays open (`/api/live`, `gexpro/live_line.py`). A browser holds such a line back from no website,
+  so only a page whose Origin is this very server gets one: LSE's data stays on this PC.
 
 ## Why SPY and QQQ are included
 

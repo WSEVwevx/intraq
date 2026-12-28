@@ -85,6 +85,8 @@ WIDE = 0.001                             # an ETF market wider than 0.1% is not 
 FEED_S, FEED_OFF_S = 10, 120             # how old the feed's last trade may be, in the session and outside it
 SAME = 3e-4                              # LSE's series is the levels' contract (another quarter's was 0.9 to 1.1% away in Dec 2026)
 MIN_ROWS = 30                            # minutes needed before a day's miss is stated
+PACE_S, QUIET_S = 0.016, 1.0             # an open line: a message at most as often as a screen draws, and one a second when nothing trades
+AGAIN_S = 1200                           # ... and how far back its candles go when they are sent again (the free ones end about 11 minutes ago)
 
 
 def mid(e: dict) -> Optional[float]:
@@ -276,6 +278,14 @@ class LivePrice:
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), timezone.utc)
 
+    def _markets(self) -> dict:
+        """{market: its levels' worker}."""
+        return {w.cfg.market: w for k, w in dict(self.workers()).items() if w.cfg.market in ETF and k == f"{w.cfg.market}-TRADIER"}
+
+    def _fit(self, m: str, now: datetime) -> Optional[dict]:
+        f = self.fits.get(m)
+        return f if f and f["day"] == opened(now) else fit([], [], now)
+
     def payload(self, q: Optional[dict] = None) -> dict:
         """q: the request's query; since: the minute of the page's last real candle, so that a page that asks every second is
         sent the few after it and not two hours of them."""
@@ -284,25 +294,65 @@ class LivePrice:
             since = float(((q or {}).get("since") or [0])[0])
         except ValueError:
             since = 0.0
-        for k, w in dict(self.workers()).items():
-            m = w.cfg.market
-            if k == f"{m}-TRADIER" and m in ETF:
-                recent, sc, feed = self.recent(ETF[m]), self.scales.get(m), self.lse.futures(m) if self.lse else None
-                got = price(w.result, recent, now, sc)
-                cs = candles(recent, sc["k"], since) if got.get("way") == "bars" else []
-                f = self.fits.get(m)
-                f = f if f and f["day"] == opened(now) else fit([], [], now)
-                real = fed(feed, f, now)
-                if real:
-                    est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
-                    got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
-                out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
-                if real or cs:
-                    out[m]["candles"] = joined(cs, [b for b in feed["bars"] if b[0] >= opened(now)] if real else [], f["k"] if real else 1.0, since)
-                self.why[m] = got.get("why")
-                if got["price"]:
-                    self.last[m] = got["t"]
+        for m, w in self._markets().items():
+            recent, sc, feed = self.recent(ETF[m]), self.scales.get(m), self.lse.futures(m) if self.lse else None
+            got = price(w.result, recent, now, sc)
+            cs = candles(recent, sc["k"], since) if got.get("way") == "bars" else []
+            f = self._fit(m, now)
+            real = fed(feed, f, now)
+            if real:
+                est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
+                got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
+            out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
+            if real or cs:
+                out[m]["candles"] = joined(cs, [b for b in feed["bars"] if b[0] >= opened(now)] if real else [], f["k"] if real else 1.0, since)
+            self.why[m] = got.get("why")
+            if got["price"]:
+                self.last[m] = got["t"]
         return {"at": now.timestamp(), "markets": out}
+
+    # ------------------------------------------------------------------------------------------- the open line
+    def ticks(self, now: datetime) -> tuple[dict, dict]:
+        """({market: what the price does not say: the factor to the levels' contract, None without the feed or in a minute it did not
+        hear from its start, and the time of the latest calculation}, {market: {"price", "t", "candles": the newest two} or None}).
+        Only the feed's newest: `payload` works out the estimate and two hours of candles too."""
+        marks, out = {}, {}
+        for m, w in self._markets().items():
+            feed = self.lse.futures(m, 2)
+            real = fed(feed, self._fit(m, now), now)
+            live = real and feed["bars"][-1][5]
+            marks[m] = (real["k"] if live else None, ((w.result or {}).get("summary") or {}).get("asof"))
+            out[m] = {"price": real["price"], "t": real["t"], "candles": joined([], [b for b in feed["bars"] if b[5] and b[0] >= opened(now)], real["k"], 0.0)} if live else None
+        return marks, out
+
+    def line(self, page) -> None:
+        """What a page on an open line (gexpro/live_line.py) is sent until it leaves:
+
+          {"at", "from", "markets"}  the whole answer (`page`), its candles from the minute `from` on: first, whenever more than the
+                                     price has changed (`ticks`), once a minute, and once a second while a price is an estimate
+          {"at", "ticks"}            the markets that traded, as they trade
+          {"at"}                     nothing traded for a second, and the price before still counts
+        """
+        said, known, sent, whole, every = -QUIET_S, {}, {}, 0.0, 0.0
+        clock = time.monotonic
+        while not self._stop.is_set() and not page.gone():
+            seen, now = self.lse.wait(-1, 0), self._now()          # the count first: a trade that comes in meanwhile is the next message's
+            marks, new = self.ticks(now)
+            if marks != known or clock() - whole >= every:
+                same = known and {m: k for m, (k, _) in marks.items()} == {m: k for m, (k, _) in known.items()}
+                since = now.timestamp() - AGAIN_S if same else 0.0
+                got = self.page({"since": [since]})[1]
+                page.send(dict(got, **{"from": int(since // 60 + 1) * 60}))
+                said = whole = clock()
+                known, every = marks, 60.0 if all(new.values()) else 1.0 if any(x["price"] for x in got["markets"].values()) else 10.0
+            else:
+                fresh = {m: x for m, x in new.items() if x and x != sent.get(m)}
+                if fresh or clock() - said >= QUIET_S:
+                    page.send({"at": now.timestamp()} | ({"ticks": fresh} if fresh else {}))
+                    said = clock()
+            sent = new
+            self._stop.wait(max(0.0, said + PACE_S - clock()))
+            self.lse.wait(seen, max(0.0, said + QUIET_S - clock()))
 
     def read_futures(self) -> None:
         """Each market's scale from the futures' newest minutes. What earlier answers named is kept: with the bars stopped an
@@ -418,6 +468,9 @@ class LivePrice:
 
     def routes(self) -> dict:
         return {"/api/live-price": self.page}
+
+    def lines(self) -> dict:
+        return {"/api/live": self.line} if self.lse else {}
 
     def start(self) -> None:
         if tradier.why_not_here() or not tradier.enabled():

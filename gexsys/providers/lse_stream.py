@@ -216,6 +216,7 @@ class LiveStream:
         self._cut: set = set()                                       # the minutes the stream did not stand all through
         self._lines: dict = {m: [] for m in FUTURES.values()}        # market: its trades not saved yet
         self._odd: dict = {}                                         # market: a price far from the last, not believed yet
+        self._news, self._count = threading.Condition(), 0           # told at each trade of the futures (wait)
 
     # ------------------------------------------------------------------ readers (any thread)
     def now(self) -> datetime:
@@ -236,14 +237,20 @@ class LiveStream:
             state["reason"] = "no trade received for 5 minutes" if newest else "no trade received yet"
         return ticks, state
 
-    def futures(self, market: str) -> dict:
+    def futures(self, market: str, newest: int = 0) -> dict:
         """NQ's or ES's price at each trade of the last KEEP_S, in LSE's contract: {"bars": [[minute, open, high, low, close, whole]], "last":
         (epoch s, price) or None, "trades": how many in the newest full minute, "since": connected since or None, "why": why not}.
-        whole: the stream stood all through that minute."""
+        whole: the stream stood all through that minute. newest: only so many of the bars."""
         with self._lock:
             bars = self._bars[market]
-            return {"bars": [[*b[:5], b[0] not in self._cut] for b in bars], "last": (bars[-1][6], bars[-1][4]) if bars else None,
+            return {"bars": [[*b[:5], b[0] not in self._cut] for b in bars[-newest:]], "last": (bars[-1][6], bars[-1][4]) if bars else None,
                     "trades": bars[-2][7] if len(bars) > 1 else None, "since": self.futures_since, "why": self.futures_why}
+
+    def wait(self, seen: int, timeout: float) -> int:
+        """The number of futures trades so far, as soon as it is not `seen`, at the latest after `timeout` seconds."""
+        with self._news:
+            self._news.wait_for(lambda: self._count != seen, timeout)
+            return self._count
 
     def health_row(self) -> dict:
         _, st = self.latest()
@@ -508,6 +515,9 @@ class LiveStream:
                 self._cut.add(int(t) // 60 * 60)             # one trade of a minute nobody heard
             self._lines[m].append([int(t * 1000), p, msg.get("volume"), msg.get("bid"), msg.get("ask")])
             self._bar(m, t, p)
+        with self._news:                                     # the lock is free again: who waits reads the candle at once
+            self._count += 1
+            self._news.notify_all()
 
     def _bar(self, m: str, t: float, p: float) -> None:
         """The trade into its minute's candle, by its own time (under the lock). One a moment late does not become the close."""

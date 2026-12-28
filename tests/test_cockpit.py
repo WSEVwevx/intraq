@@ -91,7 +91,8 @@ class LivePrice(unittest.TestCase):
     def test_it_is_asked_every_second_one_question_at_a_time(self):
         # the owner, 27 Dec 2026: candles by the second, at night too (until then: every 2 s, and only from 4 AM ET to the close)
         js = """let now = 1e12, asked = [], reply, page = "cockpit", market = "NQ", ckHm = null, hm = null, hmTf = "5m"; Date.now = () => now;
-          const STATIC = false, data = {}, okJson = async r => r, calcNew = () => false, load = () => 0, fetchFresh = url => { asked.push(url); return reply(); };
+          const STATIC = false, data = {}, okJson = async r => r, calcNew = () => false, load = () => 0, fetchFresh = url => { asked.push(url); return reply(); }, lineOpen = () => 0;
+          let line = false; const lineOn = () => line;
           """ + "\n".join([*[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "let liveOff", "const liveSince")], piece("function hmReach("), piece("function liveClock("), piece("async function loadLivePx(")]) + """
           const say = p => async () => ({markets: {NQ: {price: p}, ES: {price: null}}}), n = [];
           const ask = async s => { now = 1e12 + s * 1000; const p = loadLivePx(); n.push(asked.length); return p; };
@@ -100,11 +101,12 @@ class LivePrice(unittest.TestCase):
             let done; reply = () => new Promise(r => done = r); const slow = ask(2); await ask(3); await ask(4); done({markets: {NQ: {price: 28101}}}); await slow;
             reply = say(null); await ask(5); await ask(14); reply = async () => { throw 1; }; await ask(15); await ask(44); reply = say(28102);
             page = "heatmap"; hm = {_key: "NQ5m", tf: "5m", candles: [[300]], last: [402, 28100]}; await ask(45);
+            line = true; await ask(46);                      // the open line speaks: nothing is asked
             console.log(JSON.stringify({n, asked, price: livePx.NQ.price}));
           })();"""
         got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
         #                              0, 1, 2; 3 and 4 while 2 waits; 5: no price; 14 too soon, 15 fails; 44 too soon, 45
-        self.assertEqual(got["n"], [1, 2, 3, 3, 3, 4, 4, 5, 5, 6])
+        self.assertEqual(got["n"], [1, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6])
         since = [int(u.split("?since=")[1]) for u in got["asked"]]
         self.assertEqual(since, [10 ** 9 - 1200, 359, 359, 359, 359, 119])     # the minutes after the one of the last free trade, and five more for the other market
         self.assertEqual(got["price"], 28102)

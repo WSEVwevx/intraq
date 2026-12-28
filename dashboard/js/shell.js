@@ -349,7 +349,7 @@ function renderTape(){
   $("mqTrack").innerHTML = `<div class="mq-run">${one}</div><div class="mq-run" aria-hidden="true">${one}</div>`;
   $("mqTrack").style.setProperty("--mq-dur", Math.max(40, qs.length * 4.5) + "s");
 }
-// between two of those only NQ's and ES's own words change (every second, with the live price), so the tape runs on
+// between two of those only NQ's and ES's own words change (with the live price), so the tape runs on
 function tapeTick(){
   for(const q of ((quotes && quotes.quotes) || []).map(tapeNow).filter(q => q.live)){
     const x = tapeTxt(q);

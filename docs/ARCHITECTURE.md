@@ -32,6 +32,7 @@ class SomethingComponent:
     def build_static(self, data, state) -> dict:   # write data/something.json for the hosted site
     def sources(self) -> list:             # optional: its outside sources, one Data health row each
     def actions(self) -> dict:             # optional: what a button may ask for (POST), this PC only
+    def lines(self) -> dict:               # optional: {"/api/something": what runs while a page keeps that address open}, this PC only
 ```
 
 - **Handlers** get the query string as a dict of lists (`parse_qs`) and return `(status, body)`. A dict or list is sent as
@@ -60,7 +61,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.cloud_capture.CloudCapture` | none: brings back what the private repository captured while this PC was off | this PC, with Tradier |
 | `gexpro.far_chain.FarChain` | none: expiries past 45 days, saved hourly | this PC, with Tradier |
 | `gexpro.trade_stream.TradeStream` | none: each near trade with its bid and ask, live | this PC, with Tradier |
-| `gexpro.live_price.LivePrice` | `/api/live-price` | this PC, with Tradier |
+| `gexpro.live_price.LivePrice` | `/api/live-price`, `/api/live` (a line that stays open) | this PC, with Tradier |
 | `gexpro.page_errors.PageErrors` | `/api/page-error` (POST): script errors of the page, into the log folder | this PC |
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
