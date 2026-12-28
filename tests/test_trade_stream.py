@@ -400,6 +400,16 @@ class Look(Base):
         self.assertEqual(mids(), [674.95, 675.05, 675.15, 675.15])                       # a trade from before a look comes after it: no step back
         self.assertIn("their bid and ask too, once a second while a page shows that price: 3 times", s.row(s._now())["detail"])
 
+    def test_nor_do_two_in_a_row_and_none_brings_back_an_old_price(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, t0 = ts.TradeStream(Path(tmp), key=lambda: None), 1798437600.0
+            say = lambda i, b, a: s.note("QQQ", {"bid": b, "ask": a}, t0 + i, datetime.fromtimestamp(t0 + i, timezone.utc))
+            for i in range(20):
+                say(i, 700.0, 700.05)
+            for i in (20, 21):
+                self.assertEqual([round(x, 3) for x in say(i, 699.7, 700.05)], [700.025, 700.025])
+            self.assertEqual([round(x, 3) for x in say(900, 709.7, 710.05)], [709.875, 709.875])     # the last sound price is 15 minutes old
+
     def test_a_market_far_wider_than_usual_draws_no_wick(self):
         s = self.night()
         def see(bid, ask):

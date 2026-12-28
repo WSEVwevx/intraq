@@ -203,6 +203,7 @@ class TradeStream:
         self.recent: dict = {s: deque(maxlen=RECENT_S) for s in SHARES}     # (when it came, middle of the market it met, its own time, high, low)
         self.newest: dict = {}                       # symbol: Tradier's time of the last of them, epoch s
         self.widths: dict = {s: deque(maxlen=31) for s in SHARES}           # how wide the last markets were, as a share of the price
+        self.sound: dict = {}                        # symbol: (time, middle) of its last market that was not far wider than usual
         self.quotes: dict = {m: [] for m in MARKETS}  # the looks at the ETFs' bid and ask, not yet on disk
         self.asker = None                            # a TradierProvider for look(), made at start
         self.looks, self.missed, self.missing = 0, 0, 0      # looks since the start, those that failed, and those in a row now
@@ -365,7 +366,10 @@ class TradeStream:
             wide, usual = (tradier._f(e["ask"]) - tradier._f(e["bid"])) / m, self.widths[sym]
             odd = len(usual) > 9 and wide > max(TIGHT, ODD * statistics.median(usual))
             usual.append(wide)
-            x = seen[-1][1] if odd and seen else m
+            if not odd:
+                self.sound[sym] = (t, m)
+            at, x = self.sound.get(sym, (t, m))            # an odd one after another too; never a price from before a hole
+            x = x if t - at <= PAST_S else m
             if seen and int(newest) == int(t):
                 seen[-1] = (came, m, t, max(seen[-1][3], x), min(seen[-1][4], x))
             else:
