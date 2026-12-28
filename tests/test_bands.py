@@ -551,13 +551,13 @@ class LogAndStudies(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    def test_band_line_stripe_and_help(self):
+    def test_a_band_is_told_at_its_level_and_explained(self):
+        """Since 28 Dec 2026 in the words a level shows when pointed at, in the ladder and on the chart: a line of text under each level and a stripe at the chart's edge were too much."""
         js = page_js()
-        self.assertIn("${ckBandLine(bands, r, k.sigma)}", js)
+        self.assertIn('since ? `A level has stood here since ${tmET(since)} ET.` : "", ckBandTip(bands, r, k.sigma)]', js)
         self.assertIn("const bands = ckReplay == null ? ckBandsOf(k) : null;", js)     # never on a replayed time
-        self.assertIn("class BandStripe", js)
-        self.assertIn("    ckBandStripe(bands, rows);", js)                             # after the chart redraws
-        self.assertIn("<p><b>Band</b> (under a level", js)
+        self.assertIn("ckFacts(k, q, ckReplay == null ? ckBandsOf(k) : null)", js)
+        self.assertIn("<p><b>Band</b> (point at a level", js)
 
 
 if __name__ == "__main__":

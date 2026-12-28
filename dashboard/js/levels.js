@@ -495,6 +495,12 @@ function thinLevels(M){
   });
   return out;
 }
+// how much of the first expiry's modeled net gamma stands behind each of its call and put levels, in percent to a tenth, as the paste holds it: {C1: 27.4}.
+// The By weight view draws a level as heavy as that
+function levelShares(M){
+  const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {};
+  return Object.fromEntries([["call", "C"], ["put", "P"]].flatMap(([k, c]) => (rk[k] || []).map((x, i) => [c + (i + 1), x.share])).filter(x => typeof x[1] === "number").map(([n, s]) => [n, Math.round(1000 * s) / 10]));
+}
 const thinTip = (nm, x) => `${nm} holds ${x}'s modeled gamma: too little to lean on, and it can jump to another strike at any reading.`;
 // the first expiry's ranked levels with their prices, those the charts and the indicator draw: C1, C2, P1, P2 and Ab1, and C3 to C7 and P3 to P7 that
 // are not thin. "The next level" is looked up in them, here, in the plan and on the Cockpit: with the first ones alone it said "CW, then none" below C3

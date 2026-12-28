@@ -10,12 +10,20 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 28 Dec 2026
 
 #### Changed
+- Cockpit: the price chart has the TradingView indicator's By weight view. A level is as heavy as its share of the modeled gamma, in its line, the size of its name and
+  a bar with the percentage; levels closer together than 0.03% of the price are one row. The name tags, the gamma bars, the σ lines, the band stripe and the text under
+  each level are gone; point at a level for its share, since when it has stood there and its band. The ladder is the same list, with the same shares. (#449)
+- The time left in the candle stands under the live price, as on TradingView, on the Cockpit's chart, the Heatmap and in Director. (#449)
+- Director: a line is as thick as its level's share of the modeled gamma. (#449)
 - The live price and the newest candles of NQ and ES come from a live feed of the futures themselves, to the second, no longer estimated from QQQ and SPY. 95% of its
   one-minute highs and lows were within 0.75 NQ and 0.25 ES points of the exchange's (the estimate: 2.6 for NQ), closes within 1.25 and 0.5 (8,788 minutes, 15 to
   24 Dec). They are drawn in full colour; when the feed is away the estimate stands in, faded, and says so. There from the 6 PM ET reopen on, Sundays too. On this PC only,
   no level uses it. (#444)
 
 #### Fixed
+- Director: "was 27,000" lay across the candles, and the names of the levels a picture is not about were blurred. No text covers a candle or a name now, and none is blurred. (#449)
+- Director: a level that moves a little at every calculation, as zero gamma and the 0DTE flip do, was drawn where it had stood hours before in half of a day's readings: it
+  only moved when two calculations in a row agreed on the price. And a move had the time of the next five-minute step, not of its calculation. (#449)
 - After a restart the last minutes were dashes with holes between them. The app now reads back the prices it had saved itself. (#444)
 - On a roll date every price changes contract in the same evening as the levels. The running tape and the Screener followed Yahoo's own series, which changed on Monday 14 Dec
   at 11:30 AM ET, three sessions later: until then their NQ and ES were 1% low. (#444)

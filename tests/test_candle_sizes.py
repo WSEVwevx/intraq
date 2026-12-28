@@ -133,13 +133,13 @@ class TimeLeft(unittest.TestCase):
     @staticmethod
     def want(at, size):
         s = math.ceil(size * 60 - at % (size * 60))
-        return f"{s // 60}:{s % 60:02d}"
+        return f"{s // 60:02d}:{s % 60:02d}"                         # as TradingView writes it (the owner, 28 Dec 2026)
 
     def test_it_counts_to_the_end_of_the_candle(self):
         at = [OPEN + x for x in (0, .2, 1, 17.9, 59, 59.5, 60, 299.99, 300, 899.4)]
         got = run("""return at.map(x => { Date.now = () => x * 1000; livePx = {NQ: {price: 1, way: 'feed', t: x}}; livePxT = Date.now(); liveClock(); return [1, 2, 3, 5, 15].map(ckLeft); })""", at=at)
         self.assertEqual(got, [[self.want(x, n) for n in (1, 2, 3, 5, 15)] for x in at])
-        self.assertEqual((got[0][0], got[5][0], got[7][3]), ("1:00", "0:01", "0:01"))      # a new candle starts whole, and it is never 0:00
+        self.assertEqual((got[0][0], got[5][0], got[7][3]), ("01:00", "00:01", "00:01"))      # a new candle starts whole, and it is never 00:00
 
     def test_by_the_feeds_clock_not_this_pcs(self):
         # this PC 2.3 s ahead; each second's newest trade is some tenths old, in one quiet stretch up to 6 seconds

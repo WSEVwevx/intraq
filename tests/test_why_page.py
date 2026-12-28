@@ -106,15 +106,15 @@ class WhyText(unittest.TestCase):
 
     def test_a_band_to_one_side_of_its_level_says_so(self):
         src = "\n".join(["const esc = x => x, num = x => String(Math.round(x)), tmET = () => '1:38 PM', ckBandHeld = () => '', CK_GROUP = {oi: 'OI'};",
-                         "const ckBandFor = (b, r) => b.levels[r];", cut(r"\nfunction ckBandLine\(.*?\n\}\n"),
+                         "const ckBandFor = (b, r) => b.levels[r];", cut(r"\nfunction ckBandTip\(.*?\n\}\n"),
                          "const b = {draws: 400, asof: '2026-12-23T18:38:08Z', levels: {PW: {point: 26642.25, p10: 26844.25, p90: 26965.5, most: 'oi'},"
                          " C1: {point: 27056.5, p10: 27056.5, p90: 27056.5}, P1: {point: 27100, p10: 26844, p90: 26966, most: 'iv'}}};",
-                         "console.log(JSON.stringify(['PW', 'C1', 'P1'].map(r => ckBandLine(b, r, 196))));"])
+                         "console.log(JSON.stringify(['PW', 'C1', 'P1'].map(r => ckBandTip(b, r, 196))));"])
         pw, c1, p1 = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertIn("wide 26844–26966 ↑</span>", pw)
+        self.assertIn("80% band 26844–26966, a wide one, from 400 draws (model)", pw)
         self.assertIn("the level sits below its own band: on past sessions open interest near the price grew", pw)
-        self.assertNotRegex(c1, "[↑↓]|own band")
-        self.assertIn("wide 26844–26966 ↓</span>", p1)
+        self.assertNotRegex(c1, "a wide one|own band")
+        self.assertIn("the level sits above its own band", p1)
         self.assertIn("the inputs that can move it", p1)
 
     def test_a_level_with_next_to_nothing_behind_it_is_thin(self):

@@ -373,7 +373,7 @@ Each level's 80% band: the 10th to 90th percentile of 400 recalculations in whic
 draw recomputes zero gamma, the walls, the nearest expiry's C1, C2, P1, P2, Ab1 and its 0DTE flip with the engine's
 own rules. The bands are computed in the background on this PC, at most every 5 minutes per market and chain, from the
 newest calculation (the OCC path only while the Tradier chain is not fresh: no Tradier calculation in the last
-10 minutes); the Cockpit shows them under each level and as a stripe at the chart's right edge, mapped to futures with
+10 minutes); the Cockpit tells a level's band when it is pointed at, in the ladder or on the chart, mapped to futures with
 the result's own mapping. This section is the definition: `tools/verify_bands.py` regenerates passes from it alone.
 
 **bands-v3 (26 Dec 2026).** The IVs are drawn as the engine now makes them (4b): one price per quoted strike, that of its
@@ -651,8 +651,9 @@ says nothing about whether price reacts at a wall.
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins over ±2.5% of S. The width is the one of 0.5/1/2/2.5/5/10/25/50/100/250 whose number of bins comes nearest to 40 (NDX at 28,000: 50 points, 29 bins; SPX at 7,400: 10 points, 38 bins). Scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
-| "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. |
-| Levels drawn (28 Dec 2026) | The Cockpit's chart and ladder, Director and the Heatmap's right margin draw what the TradingView indicator draws of the first expiry: the walls, zero gamma, the 0DTE flip, C1, C2, P1, P2 and, of C3 to C7 and P3 to P7, each with 5% or more of the strongest one's share as the paste holds it, to a tenth of a percent (`thinLevels`, for a past time `gexsys/session.py` `weaker_ranks`). Ours add Ab1. The next level above and below (Cockpit, the plan, Levels near price) is always one of them. From the third rank down they are drawn thin with small names, and only drawn: What changed, touches, alerts, the 9:30 plan and the grades stay with the nine named ones. `tests/test_level_lines.py` and `tests/test_browser.py` count them again from the paste's own words. |
+| "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. In the Cockpit's ladder the share itself says it since 28 Dec. |
+| Levels drawn (28 Dec 2026) | The Cockpit's chart and ladder, Director and the Heatmap's right margin draw what the TradingView indicator draws of the first expiry: the walls, zero gamma, the 0DTE flip, C1, C2, P1, P2 and, of C3 to C7 and P3 to P7, each with 5% or more of the strongest one's share as the paste holds it, to a tenth of a percent (`thinLevels`, for a past time `gexsys/session.py` `weaker_ranks`). Ours add Ab1. The next level above and below (Cockpit, the plan, Levels near price) is always one of them. From the third rank down they are only drawn: What changed, touches, alerts, the 9:30 plan and the grades stay with the nine named ones. `tests/test_level_lines.py` and `tests/test_browser.py` count them again from the paste's own words. |
+| By weight (Cockpit, 28 Dec 2026) | The indicator's own view and its rules, for the chart, the ladder, the map and the next levels alike (`ckWeight`, `ckRows` in `dashboard/js/cockpit.js`). A row is as heavy as its share, the percentage the paste holds (`level_shares` for a past time; saved without one: a thin line and no number): line 1 px for each 6.5% (1 to 8), larger type from 10% and again from 25%. Levels within 0.03% of the price of each other are one row, at the price and in the colour of the first of C1, P1, call wall, put wall, zero gamma, C2, P2, 0DTE flip, C3 to C7, P3 to P7; its share is the first one's that has one. A rank under 5% of the strongest joins the row at its price, or else is a tick with its name and no line. Ab1 is named only where nothing else stands. `tests/test_level_lines.py` makes the rows again by the rules it reads from the indicator's file, 400 random cases. |
 | Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
 
 ### The heatmap's colours (`gexsys/ladder.py`, `dashboard/js/heatmap.js`, 26 Dec 2026)
@@ -885,8 +886,10 @@ The film in the Cockpit adds no number of its own. It cuts the futures day into 
 from `/api/levels-day`: what `/api/levels-at` answers every 5 minutes from 6 PM ET to the cash close, each reading with its own
 futures mapping, and the day's moves as "What changed" lists them. *em* is the day's expected move.
 
-- **Where a level stood:** its price in the reading of that minute. It counts as moved once two readings in a row agree on the
-  new price; a step under 0.022% is the futures ratio's. The move then has the minute, prices and reason of "What changed".
+- **Where a level stood:** its price in the newest calculation of that minute; a calculation counts once, from the time it was made. It has
+  moved unless the next calculation has it back at the old price (one odd reading is never shown); a step under 0.022% is the futures ratio's.
+  Until 28 Dec 2026 the next one had to agree on the new price, so a level that drifted at every reading was drawn where it had been hours before.
+  The move has the minute, prices and reason of "What changed" where that lists it.
 - **A visit:** candles whose low to high holds the level as it stood in that minute. Candles up to 10 minutes apart are one visit.
 - **The shots:** close at a level from the candle that reached it until 14 minutes without a touch, or 5 when price is more than
   0.13 *em* away; 7 minutes for a move of the call wall, put wall, C1, P1 or zero gamma, when it is over 0.04 *em* and the new
@@ -894,7 +897,9 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
   level moves away.
 - **The picture:** candles of 1 or 5 minutes, as the reader chose (the small pictures: as many minutes as can be seen). It spans the last 32 minutes
   at a level and 46 at a move, with 5-minute candles four times that; between levels the whole scene, or as much of it as fits with 2.4 px for a candle.
-  C3 to C7 and P3 to P7 (section 8, "Levels drawn") are thin lines there and count in the sentence, but cut no shot and have no visits.
+  C3 to C7 and P3 to P7 (section 8, "Levels drawn") count in the sentence, but cut no shot and have no visits. A line is as thick as its level's
+  share of the modeled gamma (section 8, "By weight").
+- **Words on it:** "was ..." and the live price stand where they cover no candle and no name (`drSpot`), and no name is blurred.
 - **VWAP:** the heatmap's, from the candles that have closed. "Above since 10:12 AM" counts from the first close across it that
   no close has undone.
 
@@ -1025,6 +1030,9 @@ most to begin with), allowed to rise by 20 ms an answer.
 *Names at the chart's edge (28 Dec 2026).* The chart library moves labels that would touch away from the middle of the axis, so with a few levels around
 it the live price's stood up to 24 px off its own line. Ours (`tagLayout`) keep it at its height; the others share the room above and below it, each as
 near to its own price as the rest allow (least sum of squares), with a short line back to it. Where there is no room for all, the thin ones go first.
+The time left stands under the live price, as on TradingView. On the Cockpit's chart the levels are the By weight column beside the newest candle instead
+(`WeightRows`, `wtPlaces`): each at its own height as far as the others leave room, none over another. Of more than four outside the picture on one
+side the three heaviest keep their rows and one line names the others.
 
 **Without the feed**, the estimate below stands in, drawn faded and named "live estimate"; it is kept beside the feed in the record. Free futures
 prices are about 10 minutes old; QQQ and SPY trade live on this PC:

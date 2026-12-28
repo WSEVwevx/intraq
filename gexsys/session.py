@@ -55,11 +55,22 @@ def key_levels(s: dict) -> dict:
     return out
 
 
+def _ranks(s: dict) -> dict:
+    n = (s.get("extras") or {}).get("nearest") or {}
+    return n.get("ranked") or n.get("ranked_etf") or {}
+
+
+def level_shares(s: dict) -> dict:
+    """{"C1": 27.4}: how much of the first expiry's modeled net gamma stands behind each call and put level, in percent to a tenth, as the
+    paste holds it. The By weight view draws a level as heavy as that. {} where the ranks were saved without shares."""
+    return {f"{code}{i}": round(100 * x["share"], 1) for side, code in (("call", "C"), ("put", "P"))
+            for i, x in enumerate(_ranks(s).get(side) or [], 1) if isinstance(x.get("share"), (int, float))}
+
+
 def weaker_ranks(s: dict) -> dict:
     """C3 to C7 and P3 to P7 of one summary (index prices), those the pages and the indicator draw beside the watched levels: at
     least THIN of the strongest's modeled gamma, by the shares as the paste holds them (to a tenth of a percent)."""
-    n = (s.get("extras") or {}).get("nearest") or {}
-    rk = n.get("ranked") or n.get("ranked_etf") or {}
+    rk = _ranks(s)
     size = lambda x: round(100 * x["share"], 1) if isinstance(x.get("share"), (int, float)) else abs(x.get("value") or 0)
     top = max((size(x) for side in ("call", "put") for x in (rk.get(side) or [])[:1]), default=0)
     return {f"{code}{i}": _p(x) for side, code in (("call", "C"), ("put", "P"))
@@ -93,6 +104,7 @@ def _light(s: dict) -> dict:
             "mp0": mps[0].get("price") if n.get("label") == "0DTE" and mps else None,
             "why": s.get("why"),                         # gexsys/why.py: what moved each level since the pass before
             "weaker": weaker_ranks(s),                   # prices only: twelve days of them stay in memory
+            "shares": level_shares(s),                   # how heavy each level was then (the By weight view of a past time)
             "extras": {"nearest": {"ranked": trim(n.get("ranked")), "ranked_etf": trim(n.get("ranked_etf")),
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
 
@@ -153,8 +165,8 @@ def _usable(folder: Path, since: datetime, until: Optional[datetime] = None, new
 
 def levels_at(folder: Path, t: datetime, back: timedelta = AT_BACK) -> Optional[dict]:
     """The levels as the newest saved snapshot at or before t had them (never one after t), the watched ones and the weaker ranks
-    that get a line, in futures prices
-    with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
+    that get a line, in futures prices with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime",
+    "levels", "shares" (level_shares), "sigma", "space"};
     None when no usable snapshot was saved in the `back` window before t."""
     snaps = summaries_since(folder, t - back, t)
     return _as_answered(snaps[-1]) if snaps else None
@@ -167,14 +179,15 @@ def _as_answered(s: dict) -> dict:
     fut = (lambda p: round((p * f + o) * 4) / 4) if f is not None else (lambda p: p)
     lv = key_levels(s)
     em = s.get("em_daily")
+    levels = {k: fut(v) for k, v in {**lv, **s.get("weaker", {})}.items() if isinstance(v, (int, float))}
     return {"asof": s["asof"], "regime": lv.pop("regime", None), "space": "futures" if f is not None else "index",
-            "levels": {k: fut(v) for k, v in {**lv, **s.get("weaker", {})}.items() if isinstance(v, (int, float))},
+            "levels": levels, "shares": {k: v for k, v in s.get("shares", {}).items() if k in levels},
             "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
 
 
 def day_steps(snaps: list, start: datetime, close: datetime, now: datetime) -> list:
     """What levels_at answers every 5 minutes on the clock from start to close, and at the close itself, as far as now has
-    come: [{"t" (unix s), "asof", "regime", "levels", "sigma"}]. `snaps` are the saved ones from AT_BACK before start on
+    come: [{"t" (unix s), "asof", "regime", "levels", "shares", "sigma"}]. `snaps` are the saved ones from AT_BACK before start on
     (summaries_since), read once for all of them. A time is left out when no usable snapshot was saved in the AT_BACK before
     it, or the newest of them has no futures mapping."""
     at = [datetime.fromisoformat(s["asof"]) for s in snaps]
