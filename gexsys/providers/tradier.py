@@ -795,33 +795,36 @@ MAX_YAHOO_GAP = 0.03                       # a reading further than this from Tr
 def index_reference(symbol: str, spot_q: dict, now: datetime,
                     yahoo: Optional[Callable[[str], Optional[tuple]]] = None) -> tuple[Optional[float], Optional[datetime], Optional[str]]:
     """(price, its time, note) of an index quote (quote_fields) read at `now`; the levels and the Quant tab's Options
-    panel use the same rule. yahoo(symbol) -> (price, time) is asked only between the close and Tradier posting it."""
+    panel use the same rule. yahoo(symbol) -> (price, time) is asked only outside cash hours while Tradier has no close of its own."""
     spot, spot_t, note = spot_q.get("price"), spot_q.get("time"), None
-    if spot and spot_t is None and marketcal.session_state(now) != "RTH":
+    if spot_t is None and marketcal.session_state(now) != "RTH":
         # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: far from Friday's
         # close and from what NQ futures implied). The levels say "reference is the last close", so
         # use it: today's close when Tradier has one, else the previous close before today's session.
         closed_today = marketcal.last_close(now).astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
         ref = spot_q.get("close") if closed_today else (spot_q.get("close") or spot_q.get("prev"))
         if ref:
-            note = f"{symbol} outside cash hours: the last close {ref:,.2f} (Tradier's derived value {spot:,.2f} not used)"
+            note = (f"{symbol} outside cash hours: the last close {ref:,.2f} "
+                    + (f"(Tradier's derived value {spot:,.2f} not used)" if spot else "(Tradier's quote has no other price)"))
             spot, spot_t = ref, marketcal.last_close(now)
-        elif closed_today:
+        elif closed_today or not spot:
             # Tradier posts NDX's close between 5 and 6 PM ET. Its derived value until then could be well off the
             # close (14, 17 and 21 Dec 2026), and every NQ level with
             # it. Yahoo's ^NDX reading is live (within 2-3 points of the same minute's bar, 398 readings of 17-21 Dec).
             # Its stamp runs on past the bell (5:15:59 PM ET on 21 Dec) while the price stands, so any of that day's will do.
+            # And with no price at all: from Sunday 27 Dec 2026, 8:23 PM ET, on (Tradier had gone over to the new day) every
+            # NDX quote came back empty, and NQ stood on the OCC estimate.
             bell = marketcal.last_close(now)
             try:
                 y = yahoo(symbol) if yahoo else None
             except Exception:                  # noqa: BLE001 - a broken answer is no answer, never a pass without levels
                 y = None
             if y and bell - AT_CLOSE <= y[1] and y[1].astimezone(marketcal.NY).date() == bell.astimezone(marketcal.NY).date() \
-                    and abs(y[0] / spot - 1) <= MAX_YAHOO_GAP:
-                note = (f"{symbol} outside cash hours: Yahoo's close {y[0]:,.2f} until Tradier posts its own "
-                        f"(Tradier's derived value {spot:,.2f} not used)")
+                    and (not spot or abs(y[0] / spot - 1) <= MAX_YAHOO_GAP):
+                note = f"{symbol} outside cash hours: Yahoo's close {y[0]:,.2f} " + (
+                    f"until Tradier posts its own (Tradier's derived value {spot:,.2f} not used)" if spot else "(Tradier's quote is empty)")
                 spot, spot_t = y[0], min(y[1], bell)
-            else:
+            elif spot:
                 note = (f"{symbol} price is Tradier's derived value: the day's close is not posted yet and Yahoo gave none, "
                         "so the levels can be off by up to about 1%")
     if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):

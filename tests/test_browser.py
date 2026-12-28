@@ -130,18 +130,18 @@ class EveryPage(unittest.TestCase):
         size, an "as of" time or the reason a number is missing is never the thing to cut: quant went up by nine on 26 Dec,
         when "Who bought, who sold" began to give its reason, and the Cockpit by 35 on 27 Dec, when Director's headline and sentence
         took the place of the price chart, and by 200 the same day for "Today against the sessions before": over half of its words are the
-        numbers on its axes and its list of 21 days."""
+        numbers on its axes and its list of 21 days. The Indicator page has no limit (the owner, 27 Dec 2026)."""
         cut = {"cockpit": 725, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
-               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "indicator": 139, "health": 546, "settings": 200,
+               "backtest": 428, "quant": 118, "briefings": 677, "news": 370, "health": 546, "settings": 200,
                "past levels": 179}
         b, words = open_page(MAIN), {}
         shut_folds(b)
         for m in ("NQ", "ES"):
             b.js(f"setMarket('{m}'), true")
-            for p in cut:
+            for p in (*cut, "indicator"):
                 look(b, p)
                 words[p] = max(words.get(p, 0), b.js(WORDS))
-        self.assertEqual({p: (n, "limit", round(cut[p] * 1.1)) for p, n in words.items() if n > cut[p] * 1.1}, {})
+        self.assertEqual({p: (n, "limit", round(cut[p] * 1.1)) for p, n in words.items() if p in cut and n > cut[p] * 1.1}, {})
         self.assertEqual([p for p, n in words.items() if n < 40], [])       # an empty page is not a short one
 
     def test_a_folded_card_opens_and_stays_open(self):
