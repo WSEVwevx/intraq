@@ -202,12 +202,13 @@ function drNeed(cx, m, c, W, u){
 let drInks = {};
 const drInk = n => drInks[n] || (drInks[n] = n === "vwap" ? chVw() : /^font/.test(n) ? cssVar("--" + n.slice(5)) : lcVar(n)), drTone = k => drInk({call: "--pos", put: "--neg", mid: "--zg"}[drSide(k)]);
 function drShoot(cx, W, H, c, m, eye, small){
-  const {S, s, t, lv} = m, top = small ? H * .09 : 46, room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
+  const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, top = small ? H * .09 : Math.max(46, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
   const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
   cx.clearRect(0, 0, W, H); cx.fillStyle = P; cx.fillRect(0, 0, W, H);
   const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || l.k !== told && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
   const zg = (all.find(l => l.k === "ZG" || l.also.includes("ZG")) || {}).v;
   if(zg != null && zg > c.p0 && zg < c.p1){ const yz = Math.max(0, Math.min(H, y(zg))); cx.globalAlpha = .055; cx.fillStyle = drInk("--pos"); cx.fillRect(0, 0, W, yz); cx.fillStyle = drInk("--neg"); cx.fillRect(0, yz, W, H - yz); cx.globalAlpha = 1; }
+  cx.save(); if(head){ cx.beginPath(); cx.rect(0, 0, W, H); cx.rect(0, 0, m.clear - 34, head); cx.clip("evenodd"); }      // nothing runs behind the words in the corner of the small window
   if(!small){                                                // round prices as hairlines
     const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(n => n / (c.p1 - c.p0) * room > 62) || 1000; cx.strokeStyle = I3; cx.lineWidth = 1; cx.globalAlpha = .1;
     for(let p = Math.ceil(c.p0 / step) * step; p <= c.p1; p += step){ cx.beginPath(); cx.moveTo(0, y(p)); cx.lineTo(W, y(p)); cx.stroke(); } cx.globalAlpha = 1;
@@ -216,7 +217,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drSame(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
     cx.save(); cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
-  const low = top + room + 14, seen = l => small || y(l.v) > top * .5 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn
+  const low = top + room + 14, seen = l => small || y(l.v) > top - 23 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn
   for(const l of [...(m.more || []), ...L]) if(l.k !== told && seen(l)) line(l, eye[l.k] ?? 0);
   const vw = S.bars.filter(b => b.t < t && b.vw != null && x(b.t + DR_MIN) > -20);      // the VWAP, and dotted on from its last value
   if(vw.length > 1){ cx.save(); if(!small){ cx.beginPath(); cx.rect(0, 0, W, low); cx.clip(); } cx.strokeStyle = drInk("vwap"); cx.lineWidth = small ? 1 : 2; cx.globalAlpha = told ? .5 : .85; cx.lineJoin = "round"; cx.beginPath(); vw.forEach((b, i) => cx[i ? "lineTo" : "moveTo"](x(b.t + DR_MIN), y(b.vw))); cx.stroke();
@@ -237,13 +238,14 @@ function drShoot(cx, W, H, c, m, eye, small){
     if(up && bw > 3) cx.strokeRect(X - bw / 2, a, bw, h); else { cx.fillStyle = up ? I : I3; cx.fillRect(X - bw / 2, a, bw, h); } }
   cx.globalAlpha = 1;
   if(s.kind === "level") for(const h of drSeen(S, t)) if(h.run === s.run){ cx.beginPath(); cx.arc(x(h.t + DR_MIN / 2), y(h.v), 8 * u, 0, 7); cx.lineWidth = 2.6 * u; cx.strokeStyle = P; cx.stroke(); cx.lineWidth = 1.8 * u; cx.strokeStyle = I; cx.stroke(); }
-  if(small) return;
+  cx.restore(); if(small) return;
+  if(head) full.push([0, 0, m.clear - 34, head]);
   const soft = `${drPx("--fs-sm")}px ${sans}`, f = cx.createLinearGradient(0, 0, 0, 34); f.addColorStop(0, P); f.addColorStop(.6, P); f.addColorStop(1, P.replace(/^rgb\(/, "rgba(").replace(/\)$/, ",0)")); cx.fillStyle = f; cx.fillRect(0, 0, W, 34);
   cx.font = soft; cx.fillStyle = I3; cx.textAlign = "center"; cx.textBaseline = "alphabetic";
   const tick = [5, 10, 15, 30, 60, 120, 180].find(q => q * pm > 92) || 240; if(!m.ahead) for(let q = Math.ceil(c.t0 / (tick * DR_MIN)) * tick * DR_MIN; q < c.t1; q += tick * DR_MIN){ const X = x(q); if(X > m.clear && X < W - 34 && q <= t) cx.fillText(drClock(q), X, 14); }
-  for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X, 34); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = X > W * .7 ? "right" : "left"; cx.fillText(`${drClock(e.t)} ${e.title}`, X + (X > W * .7 ? -8 : 8), 44); cx.restore(); }
+  for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; const txt = `${drClock(e.t)} ${e.title}`, end = X > W * .7, Y = head && (end ? X - 8 - cx.measureText(txt).width : X) < m.clear ? top : 34; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = end ? "right" : "left"; cx.fillText(txt, X + (end ? -8 : 8), Y + 10); cx.restore(); }
   // the names at the right end of their lines, moved apart where two would touch
-  const edge = v => Math.max(top, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k], l.v, t)})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
+  const edge = v => Math.max(46, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k], l.v, t)})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
     .filter(l => l.big || seen(l)).sort((a, b) => b.v - a.v);
   const hs = show.map(l => (l.big ? 54 : l.more ? 20 : 25) * u), ys = show.map(l => edge(y(l.v)));
   for(let r = 0; r < 60; r++) for(let i = 0; i < show.length - 1; i++){ const need = (hs[i] + hs[i + 1]) / 2 - (ys[i + 1] - ys[i]); if(need > .1){ const hold = show[i].big ? 0 : show[i + 1].big ? 1 : .5; ys[i] -= need * hold; ys[i + 1] += need * (1 - hold); } }
@@ -268,7 +270,7 @@ function drDraw(m){
   const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, n = m.size = parseInt(drTf, 10), frame = free => drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4); m.left = drLeft(m);
   const least = m.s.kind === "wide" ? .17 : .25, need = drNeed(el.getContext("2d"), m, frame(least), W, drUnit(el.clientHeight)), free = Math.max(least, Math.min(.45, need * 1.12)), aim = {...frame(free), need: Math.min(need, free * .9)}, id = [m.S.id, m.s.kind, m.s.start, n].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
   drAim = drWas && drWas.id === id && !cut && drHolds(drAim, aim, m.t) ? drAim : aim; if(cut || !drCam){ drCam = {...drAim}; drSharp = {}; }
-  const box = $("drPxBox").getBoundingClientRect(), left = el.getBoundingClientRect().left; m.clear = 34 + (box.width && box.right - left); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
+  const box = $("drPxBox").getBoundingClientRect(), at = el.getBoundingClientRect(); m.clear = 34 + (box.width && box.right - at.left); m.head = box.width && box.bottom - at.top; m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
   drWas = {S: m.S, t: m.t, id}; drNow = m; drSoon();
 }
 const drSoon = () => { if(!drRaf){ drThen = performance.now(); drRaf = requestAnimationFrame(drTurn); } };
