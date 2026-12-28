@@ -41,8 +41,11 @@ class SharedHeatChart(unittest.TestCase):
         # Cockpit drew it twice and fetched its chart twice
         fn = lambda n: JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0]
         block = fn("render").split('if(page === "levels"){', 1)[1].split("\n  }\n", 1)[0]
-        for name in ("renderHero", "renderPlan", "renderLevelMap", "renderLadder", "renderChart", "renderMaxPain", "renderStats", "renderExpiry"):
+        for name in ("lvDraw", "renderMaxPain", "renderExpiry"):
             self.assertEqual((fn("render").count(name + "("), block.count(name + "(")), (1, 1), name)
+        for name in ("renderHero", "renderPlan", "renderLevelMap", "renderLadder", "renderChart", "renderStats"):
+            self.assertEqual((fn("render").count(name + "("), fn("lvDraw").count(name + "(")), (0, 1), name)
+        self.assertIn('if(page === "levels" || page === "ladder"){', fn("ckTick"))
         self.assertIn('if(page !== "levels") return;', fn("renderLevelHistory"))
         self.assertIn("  loadLevelHistory();\n", fn("render").split('if(page === "levels"){', 1)[0])          # Bias and Briefings read the record it loads
         self.assertEqual(fn("ckFetch").count("await okJson("), 1)

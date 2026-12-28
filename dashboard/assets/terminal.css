@@ -320,7 +320,7 @@ td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var
 .now{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:7px var(--sp-2)}
 .now:before{content:"";height:1px;background:var(--line3)}
 .now:after{content:"";height:1px;background:var(--line3)}
-.now span{font:700 var(--fs-xs) var(--mono);letter-spacing:.05em;color:var(--page);background:var(--ink);padding:2px 10px;border-radius:var(--r-1)}
+.now>span{font:700 var(--fs-xs) var(--mono);letter-spacing:.05em;color:var(--page);background:var(--ink);padding:2px 10px;border-radius:var(--r-1)}
 
 /* charts */
 .chartwrap{position:relative}

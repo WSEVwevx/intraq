@@ -56,7 +56,7 @@ class Page(unittest.TestCase):
         self.assertIn('lv.zero_dte ? "0DTE in" : "0DTE out (too few trades yet)"', JS)
 
     def test_the_badge_sits_with_the_key_number(self):
-        self.assertIn('<div class="lvh-big">${num(ref)}</div>', JS)
+        self.assertIn('<div class="lvh-big">${pxTxt(w, q)}</div>', JS)
         self.assertIn("${srcBadge(s)}</div>", JS)
 
     def test_no_internal_provider_name_on_screen(self):

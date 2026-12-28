@@ -53,6 +53,13 @@ class Templates(unittest.TestCase):
         self.assertTrue(above.startswith("NQ is above zero gamma (24,600.00); modeled dealer gamma is positive, "
                                          "where hedging tends to lean against moves."), above)
 
+    def test_price_across_zero_gamma_since_the_calculation(self):
+        # the price is the one of now, the regime the last calculation's: never "below zero gamma; gamma is positive" in one breath
+        got = say([{**BASE, "zg": 25510.25, "regime": "POSITIVE", "over": "6:00 PM ET"}])[0]
+        self.assertTrue(got.startswith("NQ is below zero gamma (25,510.25) now; at the last calculation, 6:00 PM ET, it was on the other side, "
+                                       "and modeled dealer gamma was positive. The put wall,"), got)
+        self.assertNotIn("lean", got)
+
     def test_on_a_level_reads_at(self):
         s = say([{**BASE, "zg": 25100.2, "pw": 25099.6}])[0]
         self.assertIn("NQ is at zero gamma (25,100.20)", s)
@@ -85,9 +92,9 @@ class Templates(unittest.TestCase):
 
     def test_the_sides_are_the_tiles_sides_and_no_distance_is_written(self):
         strip = JS.split('$("keyStrip").innerHTML', 1)[0].rsplit("function renderStats", 1)[1]
-        self.assertIn('const away = v => v == null ? "" : num(Math.abs(v - fut), 0) === "0" ? "at the price" : `${v > fut ? "above" : "below"} the price`;', strip)
-        self.assertIn("const fut = L.futures_equiv_of_ref ?? s.ref_price", strip)
-        self.assertIn("const ref = L.futures_equiv_of_ref ?? s.ref_price;", JS)
+        self.assertIn('const away = v => v == null ? "" : num(Math.abs(v - px), 0) === "0" ? "at the price" : `${v > px ? "above" : "below"} the price`;', strip)
+        self.assertIn("const px = oldDay(s.asof) ? fut : pxNow(w).price;", strip)          # the sentence and the tiles: one price, the one of now
+        self.assertIn("rOld = oldDay(s.asof), px = rOld ? ref : q.price;", JS)
         for s in say([BASE, {**BASE, "zg": 25510.25}]):
             self.assertNotRegex(s, r"pts|σ")
 
@@ -95,8 +102,8 @@ class Templates(unittest.TestCase):
 class Placement(unittest.TestCase):
     def test_under_the_price_and_escaped(self):
         hero = JS.split("function renderHero(", 1)[1].split("\n}\n", 1)[0]
-        self.assertIn('<p class="lvh-say" id="lvSay">${esc(stateSentence({m: market, regime: s.regime, ref, zg: zgp,', hero)
-        self.assertIn("cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), past: rOld}))}</p>", hero)
+        self.assertIn('<p class="lvh-say" id="lvSay">${esc(stateSentence({m: market, regime: s.regime, ref: px, zg: zgp,', hero)
+        self.assertIn("cw: lvPrice(L.call_wall), pw: lvPrice(L.put_wall), past: rOld, over}))}</p>", hero)
 
 
 if __name__ == "__main__":
