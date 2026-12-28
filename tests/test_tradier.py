@@ -756,6 +756,17 @@ class Tiers(unittest.TestCase):
                 t0 = time.time()
                 w.step(at)
                 self.assertAlmostEqual(w.next_run - t0, wait, delta=1)
+            # 28 Dec 2026: the pass of 9:00:01 with the night's pace of 30 minutes was back at 9:30:01, on quotes from before the bell
+            w.cfg.refresh.eth_seconds = 1800
+            utc = lambda d, h, m, s: datetime(2026, 12, d, h, m, s, tzinfo=timezone.utc)
+            for at, wait in ((utc(28, 14, 0, 1), 30 * 60 + 39),              # 9:00:01 ET: at 9:30:40
+                             (utc(28, 13, 30, 1), 30 * 60),                  # 8:30:01: as ever
+                             (utc(28, 14, 30, 10), 30),                      # started in those 40 seconds: again when they are over
+                             (utc(28, 14, 30, 40), 300),                     # the first one of the session: from here on its own pace
+                             (utc(25, 14, 0, 1), 3600)):                     # a holiday has no bell
+                t0 = time.time()
+                w.step(at)
+                self.assertAlmostEqual(w.next_run - t0, wait, delta=1, msg=at.isoformat())
 
 
 class LateFake(Fake):
