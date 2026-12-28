@@ -74,6 +74,13 @@ class Served(unittest.TestCase):
     def read(self, ws):
         return json.loads(ws.recv())
 
+    def joined(self, n):
+        """Waits until `n` pages hear of every trade. A page has its first answer a moment before it joins the others."""
+        end = time.time() + 5
+        while len(self.c._ears) != n and time.time() < end:
+            time.sleep(.002)
+        self.assertEqual(len(self.c._ears), n)
+
 
 class TheServersHalf(Served):
     def test_everything_first_then_each_trade_as_it_comes(self):
@@ -192,8 +199,9 @@ class TheServersHalf(Served):
         lines, own = [self.open() for _ in range(3)], self.c.ticks
         for ws in lines:
             self.read(ws)
-        self.c.ticks = lambda now: 1 / 0
+        self.joined(3)                                                                                       # one that joins later hears of a mistake of its own
         with self.assertLogs("gexpro.live_price", "ERROR") as said:
+            self.c.ticks = lambda now: 1 / 0
             self.trade("NQ", 28001, .1)
             for ws in lines:                                                                                 # each page hears that its line is over, and opens another
                 with self.assertRaises(Closed):
