@@ -192,7 +192,7 @@ class Panel(unittest.TestCase):
         for o in uneven:
             if o["option_type"] == "call" and o["strike"] % 10:                  # every other call stands 1 point too high
                 o["bid"], o["ask"] = o["bid"] + 1, o["ask"] + 1
-        got, now = {"chains": {EXP: uneven}}, datetime(2026, 12, 14, 21, 5, tzinfo=timezone.utc)
+        got, now = {"chains": {EXP: uneven}, "spot": F}, datetime(2026, 12, 14, 21, 5, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as tmp:
             day = Path(tmp) / "tradier_raw" / "SPX" / "20261214"
             day.mkdir(parents=True)
@@ -200,7 +200,7 @@ class Panel(unittest.TestCase):
             def row(name):
                 (day / name).write_text("")                                      # a newer file: the panel is made again
                 with mock.patch.object(O, "newest_chain", lambda raw, u: got["chains"] and {
-                        "chains": got["chains"], "expiration": EXP, "spot": F, "spot_at": None, "fetched_at": T0.isoformat()}):
+                        "chains": got["chains"], "expiration": EXP, "spot": got["spot"], "spot_at": None, "fetched_at": T0.isoformat()}):
                     c.options("ES")
                 r = next(x for x in c.sources() if x["name"] == "Quant: options panel")
                 return health.status(r, now), r
@@ -208,8 +208,9 @@ class Panel(unittest.TestCase):
             self.assertIn("no panel for SPX from its newest chain: the parity forward did not fit", row("2.gz")[1]["note"])
             got["chains"] = {EXP: chain()}
             self.assertEqual((row("3.gz")[0], row("4.gz")[1]["note"]), ("ok", None))
-            got["chains"] = None                                                 # no chain at all is one
-            self.assertEqual(row("5.gz")[0], "failing")
+            for i, bad in enumerate(({"chains": None}, {"chains": {EXP: []}}, {"chains": {EXP: chain()}, "spot": None})):
+                got.update(bad)                                                  # no chain at all, one without a row, no index price beside it: that did not work
+                self.assertEqual(row(f"{5 + i}.gz")[0], "failing", bad.keys())
 
 
 if __name__ == "__main__":

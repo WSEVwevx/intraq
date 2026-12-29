@@ -161,6 +161,31 @@ class Build(unittest.TestCase):
                          {((102, 98), 10, True)})
         self.assertEqual([len(after[tf]["candles"]) for tf in H.RANGE], [80, 16, 6])
 
+    def test_a_slow_minute_answer_holds_up_no_bigger_candles(self):
+        t0, go = int(datetime(2026, 12, 29, 1, 0, tzinfo=UTC).timestamp()), threading.Event()
+        def fetch(market, tf):
+            if tf == "1m" and asked.append(tf) is None and len(asked) > 1:
+                go.wait(10)
+            return [[t0 + 60 * int(tf[:-1]) * i, 100, 101, 99, 100, 5] for i in range(8)]
+        asked = []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(H, "fetch_candles", fetch):
+            cache, w = H.HeatmapCache(get_hosted=lambda url: b"{}"), worker(Path(tmp), "NQ-TRADIER")
+            cache.feed = lambda market, since: []
+            cache.get(w, "5m")                                                                       # the first one waits for it: there is none yet
+            self.assertEqual(asked, ["1m"])
+            for k in list(cache._data):
+                cache._data[k] = (time.time() - 100, cache._data[k][1])                              # both are old now, and the source hangs
+            with ThreadPoolExecutor(1) as pool:
+                got = pool.submit(cache.get, w, "5m")
+                try:
+                    self.assertEqual(len(got.result(5)["candles"]), 8)
+                finally:
+                    go.set()
+            for t in threading.enumerate():
+                if t.name.startswith("candles-"):
+                    t.join(5)
+        self.assertEqual(asked, ["1m", "1m"])                                                        # it was asked for all the same, for the next time
+
     def test_a_source_that_fails_is_not_asked_again_by_everybody_who_waited(self):
         asked, w = [], SimpleNamespace(key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ"))
 

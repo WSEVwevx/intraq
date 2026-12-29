@@ -327,8 +327,9 @@ class QuantComponent:
                     res["lse"]["day"] = day
                     res["lse"]["contracts"] = len(ticks)
                 res["chain_saved_at"], res["spot_note"] = c["fetched_at"], c.get("spot_note")
-            # a chain that was read worked, also when its quotes make no panel, as at night they may not: the row says why
-            self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if c else self.options_status["ok"], error=None if c else res["why"])
+            # rows and an index price were there: that worked, also when the quotes make no panel, as at night they may not (the row says why)
+            read = c and c["spot"] and c["chains"].get(c["expiration"])
+            self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if read else self.options_status["ok"], error=None if read else res["why"])
         except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
             res, sig = {"status": "unavailable", "why": f"the options panel failed: {type(e).__name__}: {e}"[:200]}, None
             self.options_status["error"] = res["why"]

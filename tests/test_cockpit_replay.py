@@ -164,6 +164,19 @@ class NothingAfterTheSlider(unittest.TestCase):
         self.assertIn("CKC.vwSeries.applyOptions({autoscaleInfoProvider: own => ckReplay == null ? own() : null})", JS)
         self.assertEqual(JS.count("get vwSeries(){ return hmVw; }"), 1)                # not the vwap(on) toggle
 
+    def test_the_hover_says_which_candles_hold_minutes_of_the_live_feed(self):
+        # the free candles leave out 11:59 PM to 12:08 AM ET (29 Dec 2026): a candle made of such minutes alone is not "in part" from the feed
+        line = piece("    const step = (parseInt(hm.tf, 10)", ': "";')
+        js = "const livePx = {}, market = 'NQ', out = {}, T = 1798520340;\n" + \
+             "for(const [tf, from] of [['1m', 0], ['1m', 60], ['1m', 660], ['2m', -60], ['2m', 60], ['5m', -240], ['5m', 60], ['5m', 360], ['5m', 660], ['15m', 60]]){\n" + \
+             "  const hm = {tf, own: Array.from({length: 10}, (x, i) => T + 60 * i)}, p = {time: T + from};\n" + line + \
+             "\n  out[tf + ' ' + from] = /in part from the live feed/.test(est) ? 'part' : /from the live feed/.test(est) ? 'all' : est; }\n" + \
+             "{ const hm = {tf: '5m'}, p = {time: T};\n" + line + "\n  out.old = est; }\nconsole.log(JSON.stringify(out));"
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"1m 0": "all", "1m 60": "all", "1m 660": "", "2m -60": "part", "2m 60": "all", "5m -240": "part",
+                                                "5m 60": "all", "5m 360": "part", "5m 660": "", "15m 60": "part", "old": ""})
+
 
 if __name__ == "__main__":
     unittest.main()
