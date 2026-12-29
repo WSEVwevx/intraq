@@ -136,8 +136,9 @@ class EveryPage(unittest.TestCase):
         when "Who bought, who sold" began to give its reason, and the Cockpit by 35 on 27 Dec, when Director's headline and sentence
         took the place of the price chart, and by 200 the same day for "Today against the sessions before": over half of its words are the
         numbers on its axes and its list of 21 days. The Indicator page has no limit (the owner, 27 Dec 2026). On 28 Dec the heaviest line took a
-        row of the ladder (Cockpit, 5), a card of its own (Quant, 18) and an alert with two switches (Settings, 20)."""
-        cut = {"cockpit": 730, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+        row of the ladder (Cockpit, 5), a card of its own (Quant, 18) and an alert with two switches (Settings, 20).
+        The Cockpit's by one word the same day: Director's button Record."""
+        cut = {"cockpit": 731, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
                "backtest": 428, "quant": 138, "strategies": 296, "briefings": 677, "news": 370, "health": 546, "settings": 220,
                "past levels": 179}
         b, words = open_page(MAIN), {}

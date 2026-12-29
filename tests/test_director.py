@@ -145,6 +145,20 @@ class Story(unittest.TestCase):
             self.assertTrue(inside)
             self.assertGreaterEqual(round(free, 3), .17 if kind == "wide" else .25)
 
+    def test_the_finish_lines_are_those_of_the_shots_own_visit(self):
+        got = self.run_js("""const v = (price, at, end, more) => ({price, at, end, ...more}), s = {start: 1000e3};
+            const x = {visits: [v(1000, 700, 750), v(1000, 850, null, {heavy: 1}), v(1040, 990, null)], tests: [v(1000, 990, 1200, {names: ["C1"]}), v(1060, 600, 1100, {names: ["CW"]}), v(1080, 600, 900, {names: ["PW"]})]};
+            const f = (...a) => { const r = drFinish(...a); return r && [r.price, r.at, !!r.heavy]; };
+            return [f(x, s, 1000.1), f(x, s, 1060), f(x, s, 1080), f(x, s, 1020), f(null, s, 1000), f({visits: [], tests: [v(1000, 1500, null)]}, s, 1000, 1400e3)]""")
+        self.assertEqual(got[0], [1000, 850, True])                    # still open when the shot began, and a heavy line's before a named level's
+        self.assertEqual(got[1], [1060, 600, False])                   # decided only after the shot began
+        self.assertEqual(got[2:], [None, None, None, None])            # over before it, at another price, no answer, and a visit after the shot
+
+    def test_a_close_shot_holds_both_finish_lines(self):
+        got = self.run_js("""const S = scene({bars: flat(60, 1000), steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]}), t = 25 * M, s = {...drShotAt(S, t), kind: "level", k: "C1"};
+            const see = l => { const f = drFrame(S, s, t, null, null, undefined, undefined, 1, Infinity, l); return f.p0 < 960 && f.p1 > 1015; }; return [see([]), see([960, 1015])]""")
+        self.assertEqual(got, [False, True])
+
     def test_bigger_candles_are_seen_from_further_back(self):
         # the owner, 28 Dec 2026: 1 or 5 minutes. fit: the most minutes a wide shot has room for; the spike at minute 50 counts only where it is in view
         got = self.run_js("""const at = {50: 1100, 500: 1001}, bars = flat(600, 990).map((b, i) => at[i] ? bar(i, 990, at[i], 989, 990) : b), S = scene({z: 1200 * M, bars, steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]});

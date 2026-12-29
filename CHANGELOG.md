@@ -13,6 +13,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Pro strategies, a new page on this PC (PRO in the command bar): price at the heavy lines, the strikes with the most modeled gamma of all expiries. It shows the heaviest
   one, what it is made of and when that ends, each visit of the day with how it ended, and how far the trial is. The Cockpit names the heaviest line on its ladder, chart
   and Telescope; Settings, Alerts has a switch for price reaching it, off until you turn it on. (#468)
+- Director: finish lines. A close shot shows the two prices at which the visit counts as through or as turned, and rings the minute it was decided; the strip says the same.
+  The button Record lists every visit since the reopen, with what the Alpha Ledger and Quant have counted of each level. (#469)
 - Alpha Ledger, Edge tests: a new test, "Price at the heavy lines". It counts from Wed 30 Dec whether price turns at the strikes with the most modeled gamma of all
   expiries more often than at other prices, and whether a trade there would pay after its costs. Until it has 300 visits, about the end of February, only their number is
   shown. A look back at 26 days found no difference. (#467)
