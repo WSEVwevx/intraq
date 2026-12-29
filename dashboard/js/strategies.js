@@ -33,14 +33,20 @@ function renderStrategies(){
   // the day's visits
   const log = lwLog(x);
   $("stTodaySub").textContent = lwCount(x);
-  $("stToday").innerHTML = log.length ? `<table class="qt-tbl st-log"><thead><tr><th>Reached</th><th>Line</th><th>From</th><th>How it ended</th><th>Visit</th></tr></thead><tbody>${log.map(v => `<tr${v.title ? ' class="qt-live"' : ""}><td>${esc(v.time)}</td><td>${num(v.price, 0)}</td><td>${v.from}</td><td>${esc(v.did)}</td><td>${v.n ? lwTh(v.n) : "-"}</td></tr>`).join("")}</tbody></table>` : `<div class="expl">${esc(lwStop(x))}</div>`;
+  $("stToday").innerHTML = log.length ? `<table class="qt-tbl st-log"><thead><tr><th>Reached, ET</th><th>Line</th><th>From</th><th>How it ended</th><th>Visit</th></tr></thead><tbody>${log.map(v => `<tr${v.title ? ' class="qt-live"' : ""}><td>${esc(v.time)}</td><td>${num(v.price, 0)}</td><td>${v.from}</td><td>${esc(v.did)}</td><td>${v.n ? lwTh(v.n) : "-"}</td></tr>`).join("")}</tbody></table>` : `<div class="expl">${esc(lwStop(x))}</div>`;
   // what the picked line is made of
   const m = line && line.made;
   $("stMadeH").textContent = line ? `What ${num(line.price, 0)} is made of` : "What it is made of";
   $("stMadeSub").textContent = line ? `${stSide(line)}, index strike ${m && m.strikes.length > 1 ? `${num(Math.min(...m.strikes), 0)} to ${num(Math.max(...m.strikes), 0)}` : num(line.strike, 0)}` : "";
-  $("stMade").innerHTML = m ? `<div class="st-say">${[lwEnds(line, x) + ".", ...lwMade(line)].map(s => `<p>${esc(s)}</p>`).join("")}</div><table class="qt-tbl"><thead><tr><th>Largest contracts</th><th>Ends</th><th>Calls</th><th>Puts</th><th>Part of it</th><th>Mostly came</th></tr></thead><tbody>${
+  $("stMade").innerHTML = m ? `<div class="st-say">${stSold(line)}${[lwEnds(line, x) + ".", ...lwMade(line)].map(s => `<p>${esc(s)}</p>`).join("")}</div><table class="qt-tbl"><thead><tr><th>Largest contracts</th><th>Ends</th><th>Calls</th><th>Puts</th><th>Part of it</th><th>Mostly came</th></tr></thead><tbody>${
     m.top.map(([root, ends, k, calls, puts, part, came]) => `<tr><td>${esc(root)} ${num(k, k % 1 ? 1 : 0)}</td><td>${lwDay(ends)}, ${etTime(ends)} ET</td><td>${num(calls, 0)}</td><td>${num(puts, 0)}</td><td>${lwPart(part)}</td><td>${esc(lwCameTxt(came))}</td></tr>`).join("")}</tbody></table>`
     : `<div class="expl">${line ? "This calculation did not say what the line is made of." : "No line to look into yet."}</div>`;
+}
+// the fund that sold the line, over a bar of the line: its part, the rest of that contract, and what is left of the ground is everything else
+function stSold(line){
+  const s = lwSold(line); if(!s) return "";
+  const h = lwFund(line), all = line.made.top[0][5], w = v => (100 * v).toFixed(1);
+  return `<svg class="st-part" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="${lwPart(h.part)} of the line is the fund's, ${lwPart(all - h.part)} the rest of that contract"><rect class="${stInk(line)}" width="${w(h.part)}" height="10"/><rect class="${stInk(line)} rest" x="${w(h.part)}" width="${w(all - h.part)}" height="10"/></svg><p><b>${esc(s.title)}</b></p><p>${esc(s.text)}</p>`;
 }
 // the trial: how many visits it has, the trade it tests, and the look back. No result before it has them all
 function stTrialHtml(t, short){

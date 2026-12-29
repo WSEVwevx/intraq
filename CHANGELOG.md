@@ -7,6 +7,15 @@ pull request on GitHub (WSEVwevx/intraq).
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 29 Dec 2026
+
+#### Added
+- Pro strategies and the Cockpit: who sold a heavy line, where a fund says so itself. Six funds publish each day which options they hold. Where one of them holds at
+  least half of a line's largest contract, the line says "sold by" with the fund's name; Pro strategies adds its part of the line as a bar and the date of its list.
+  Most lines have no name, and a name does not say that price turns there. On this PC only. (#473)
+- Director: the heaviest line of all expiries is a level of its own. The camera goes close when price comes to it, the sentence says how the visit ended, and the
+  closing picture and the Record count its visits. (#473)
+
 ### 28 Dec 2026
 
 #### Added

@@ -127,6 +127,18 @@ tape and the newest candles; no level uses it.
 * The page gets each trade as it comes in, over a line that stays open (`/api/live`, `gexpro/live_line.py`). A browser holds such a line back from no website,
   so only a page whose Origin is this very server gets one: LSE's data stays on this PC.
 
+## Funds' daily lists (`feeds/holdings.py`, this PC only, since 29 Dec 2026)
+
+Six funds that trade index options in size publish what they hold: QQQI, SPYI, QQQH and CSHI (NEOS), QYLD and XYLD (Global X). For the few heavy lines
+that one of them made, the seller has a name (METHODOLOGY, "Price at the heavy lines").
+
+* Each list is asked for once a trading day, on the morning after it from 6:00 AM ET, ten seconds apart. Any answer counts as that day's, a refusal or one that
+  breaks off too: it is written down and not tried another way. A site that hangs up without an answer is tried three times that day. After five such days in a
+  row that fund is not asked any more.
+* Every answer is kept byte for byte in `%LOCALAPPDATA%\gexsys\fund_lists\<fund>`. Nothing of the lists leaves this PC: no hosted build, archive, repo or
+  GitHub run.
+* A list says what a fund held at one time of one day. What it traded since is not in it. Data health: "Fund lists".
+
 ## Why SPY and QQQ are included
 
 A lot of the S&P and Nasdaq-100 options positioning sits in the ETFs, not only the indexes. QQQ in

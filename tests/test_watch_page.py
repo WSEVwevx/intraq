@@ -114,7 +114,7 @@ class Words(InNode):
     def test_the_days_list(self):
         x = answer(visits=[visit(at(20, 1, 28), ended="through", end=at(20, 2, 28)), visit(at(2, 52), ended="turned", end=at(2, 59)), visit(at(14, 23))])
         got = self.js("return [lwLog(A[0]).map(v => [v.time, v.did]), lwCount(A[0]), lwCount(A[1]), lwCount(A[2])]", x, answer(), answer(visits=[visit(at(3), ended="turned", end=at(4))]))
-        self.assertEqual(got[0], [["2:23 PM ET", "not decided yet"], ["2:52 AM ET", "turned 2:59 AM ET"], ["Mon 8:01 PM ET", "through Mon 8:02 PM ET"]])
+        self.assertEqual(got[0], [["2:23 PM", "not decided yet"], ["2:52 AM", "turned 2:59 AM"], ["Mon 8:01 PM", "through 8:02 PM"]])
         self.assertEqual(got[1:], ["3 visits: 1 turned, 1 through, 1 not decided", "Price came to none of them yet.", "1 visit: 1 turned, 0 through"])
 
     def test_what_a_line_hangs_on(self):
@@ -134,6 +134,22 @@ class Words(InNode):
         self.assertEqual(got[5][0], "Its largest contract holds both: 2,500 calls and 1,900 puts at NDX 20,800, ending Fri Jan 15.")
         self.assertEqual(got[6], ["Mostly one contract: 2,500 NDX puts at 20,800, ending Fri Jan 15."])
         self.assertEqual(got[7], ["A put line of 10% stands at the same place: they cancel, so it is not watched."])
+
+    def test_who_sold_it(self):
+        def sold(calls=2500, puts=40, side="call", x=None, **o):
+            x = x or answer()
+            x["lines"][0].update(side=side)
+            x["lines"][0]["made"].update(mostly=True, top=[["NDX", iso(9, 30, 15, 1, 2027), 20800, calls, puts, .9, {"kind": "several"}]],
+                                         holder=dict({"fund": "QYLD", "by": "Global X", "did": "sold", "n": 2000, "open": 2500, "part": .72, "list": "2026-12-28", "fits": True, "back": True}, **o))
+            return x
+        for x, title, text in [(sold(), "Sold by QYLD: 2,000 of the 2,500 NDX calls at 20,800", "72% of the line. Ends Fri Jan 15; the fund buys back the day before. Its list of Mon Dec 28. Fits the model."),
+                               (sold(40, 2500, "put", fund="QQQH", did="sold", fits=False, back=False), "Sold by QQQH: 2,000 of the 2,500 NDX puts at 20,800", "72% of the line. Ends Fri Jan 15. Its list of Mon Dec 28. The other way round than the model assumes.")]:
+            got = self.js("return [lwSold(A[0].lines[0]), lwMade(A[0].lines[0])]", x)
+            self.assertEqual(got, [{"title": title, "text": text, "list": "its list of Mon Dec 28"}, ["They came over several sessions."]])      # its contract is told once
+        a = visit(at(2, 52), ended="through", end=at(3, 46))
+        got = self.js("return A[0].flatMap(x => [lwRow(x, false), lwRow(x, true)])", [sold(), sold(x=seen(a)), answer()])
+        self.assertEqual(got, ["all expiries · sold by QYLD", "heaviest line · sold by QYLD", "sold by QYLD · through 3:46 AM ET", "heaviest line · through 3:46 AM ET", "all expiries · 71% of it ends today", "heaviest line · 71% of it ends today"])
+        self.assertEqual(self.js("return [lwSold(A[0].lines[0]), lwSold(null), lwBy(undefined)]", answer()), [None, None, ""])
 
     def test_the_trial_and_the_look_back(self):
         t = answer()["trial"]
@@ -163,6 +179,14 @@ class Words(InNode):
         self.assertEqual([got[5][1], got[6][1]], [[at(3, 40), None], [at(3, 40), "cut"]])                 # nobody knows of a hole while it opens
         self.assertEqual(got[7][0:2], [21300, None])
         self.assertEqual([got[8][1], got[9][1]], [[at(11), None], [at(11), "through"]])
+
+    def test_the_heaviest_lines_price_is_the_one_of_that_time(self):
+        """The futures ratio moves it a little; a replayed ladder that showed the first one stood beside Director's."""
+        n = {"since": at(3), "strike": 21000, "price": 21100.5, "side": "call", "share": .1, "why": "first", "path": [[at(3, 1), 21100.5], [at(9), 21102], [at(12), None], [at(13), 21103.25]]}
+        got = self.js("return A[1].map(t => { const h = lwAt(A[0], t).heaviest; return h && h.price; })", answer(names=[n]), [at(2), at(3), at(3, 1), at(8, 59), at(9), at(12, 30), at(14)])
+        self.assertEqual(got, [None, 21100.5, 21100.5, 21100.5, 21102, None, 21103.25])
+        del n["path"]
+        self.assertEqual(self.js("return [lwPath(A[0].names[0]), lwAt(A[0], A[1]).heaviest.price]", answer(names=[n]), at(14)), [[[at(3), 21100.5]], 21100.5])      # an app of before the restart
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
