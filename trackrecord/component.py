@@ -180,7 +180,10 @@ class TrackRecordComponent:
     def _read(self, path: Path) -> Optional[dict]:
         try:
             return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (FileNotFoundError, ValueError):
+            return None
+        except OSError:
+            files.missed()
             return None
 
     def _missed_why(self, d: date) -> str:

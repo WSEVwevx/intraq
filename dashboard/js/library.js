@@ -186,7 +186,7 @@ async function libHeatmap(){
   try { const r = await fetchFresh(hmUrl()); if(r.ok) d = await r.json(); else why = `the heatmap answered HTTP ${r.status}`; } catch(e) { why = offline(e); }
   if(libHeat.key !== key) return;
   // a failed read keeps the last good figure, whose time is shown, and is tried again at the next refresh
-  if(d) libHeat.data = d; else { libHeat.at = 0; if(!libHeat.data || libHeat.data.why) libHeat.data = {why}; }
+  if(d){ libHeat.data = d; if(d.late) libHeat.at = 0; } else { libHeat.at = 0; if(!libHeat.data || libHeat.data.why) libHeat.data = {why}; }
   drawLive();
 }
 function drawLive(){

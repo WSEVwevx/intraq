@@ -75,6 +75,46 @@ class Requests(unittest.TestCase):
         self.assertEqual(BROWSER.errors, [])
 
 
+class Later(unittest.TestCase):
+    """What comes after the first draw finds its place kept, and an old answer is replaced as soon as the new one is there."""
+
+    def test_the_bias_page_keeps_the_place_of_its_record(self):
+        start()
+        BROWSER.js("setPage('bias'), true")
+        BROWSER.js(QUIET)
+        for width in (1920, 1366, 900):
+            BROWSER.size(width)
+            got = BROWSER.js("""(() => { const was = [trk, trkBad], out = [], see = () => { renderBias(curW());
+                out.push([$("biasCard").getBoundingClientRect().height, $("biasCard").innerText]); };
+              trk = null; trkBad = false; see();
+              const st = {bias: {n: 40, k: 12, rate: 0.3, ci: [0.2, 0.4], baseline: 0.6}, em_close: {k: 25, n: 40}, target_beat: {k: 15, n: 40}};
+              trk = {stats: {[market]: st, ALL: st}}; see(); trk = null; trkBad = true; see(); [trk, trkBad] = was; return out; })()""")
+            (due, first), (came, record), (_, failed) = got
+            self.assertEqual(due, came, width)
+            self.assertIn("Loading its graded record", first)
+            self.assertNotIn("00", first.split("Loading its graded record")[1].split("\n")[0])       # what only fills the line is not shown
+            self.assertIn("No edge so far", record)
+            self.assertIn("did not load", failed)
+        BROWSER.size(1366)
+
+    def test_the_heatmap_asks_again_for_a_chart_that_came_late(self):
+        start()
+        BROWSER.js("setPage('heatmap'), true")
+        BROWSER.js(QUIET)
+        asked = BROWSER.js("""(async () => { const real = window.fetch; let n = 0;
+            window.fetch = (u, o) => !String(u).includes("/api/heatmap") ? real(u, o) : real(u, o).then(r => r.json())
+              .then(d => new Response(JSON.stringify(++n < 2 ? {...d, late: true} : d), {headers: {"Content-Type": "application/json"}}));
+            await loadHeatmap(); const first = [n, !!hm.late];
+            await new Promise(r => setTimeout(r, 4500)); window.fetch = real; return [...first, n, !!hm.late]; })()""")
+        self.assertEqual(asked, [1, True, 2, False])
+
+    def test_the_first_draw_waits_a_moment_for_the_candles(self):
+        """The levels come first since 29 Dec 2026: drawn at once, the Cockpit said that the bars were unavailable, then moved."""
+        code = (Path(__file__).resolve().parents[1] / "dashboard" / "js" / "main.js").read_text(encoding="utf-8")
+        body = code.split("async function load(){", 1)[1]
+        self.assertLess(body.index("await firstRest(); data = got;"), body.index("render(); if(page"))
+
+
 class Colours(unittest.TestCase):
     def test_the_title_bar_and_the_chart_have_their_look_s_colours(self):
         """hexOf keeps one canvas in memory: a canvas of its own for each colour came from the graphics card, 0.3 s at the start. The two

@@ -96,10 +96,72 @@ class AlphaStart(unittest.TestCase):
             code.write_text(text, encoding="utf-8")
             self.ask(self.start(self.tmp, code=[code]))
             self.assertEqual(self.made.call_count, n, text)
-        for text in ("", "nothing\n", "a\nb\nc"):
-            (Path(self.tmp) / "kept" / "alpha-ledger.json").write_text(text, encoding="utf-8")
+        f = Path(self.tmp) / "kept" / "alpha-ledger.json"
+        whole = f.read_text(encoding="utf-8")
+        # damaged, or cut short by a power loss: the page got broken JSON, at every start
+        for n, text in enumerate(("", "nothing\n", "a\nb\nc", whole[:-1], whole[:len(whole) // 2], "\n".join([*whole.split("\n", 2)[:2], "null"])), 5):
+            f.write_text(text, encoding="utf-8")
             self.assertEqual(len(self.ask(self.start(self.tmp, code=[code]))["sessions"]), 2)
-        self.assertEqual(self.made.call_count, 7)
+            self.assertEqual((self.made.call_count, f.read_text(encoding="utf-8")), (n, whole))
+
+    def test_the_warm_up_s_long_rebuild_holds_no_page(self):
+        """A morning's start: the backtest is a day old and its price source slow. A page that asked after the warm-up began waited for it."""
+        first, a = self.ask(self.start(self.tmp)), self.start(self.tmp)
+        go, busy, real = threading.Event(), threading.Event(), self.made.side_effect
+        self.addCleanup(go.set)
+        self.made.side_effect = lambda s: (busy.set(), go.wait(30), dict(real(s), started="the new one"))[2]
+        a._files = lambda have=a._files()[:-1]: (*have, 1234)
+        a._warming = True
+        t = threading.Thread(target=a.warm, daemon=True)
+        t.start()
+        self.assertTrue(busy.wait(10))
+        a._check = lambda: None
+        self.assertEqual(self.ask(a), first)
+        self.assertFalse(go.is_set())
+        go.set()
+        t.join(20)
+        self.assertEqual(self.ask(a)["started"], "the new one")
+
+    def test_the_page_after_a_rebuild_makes_nothing(self):
+        """The rebuilt backtest is a new file behind the answer: the first page after it made the whole answer once more."""
+        a, real, wrote = self.start(self.tmp), self.made.side_effect, []
+        f = a.records["tradier"].dir / "backtest.json"
+
+        def make(s):
+            got = real(s)
+            if not wrote:
+                wrote.append(f.write_text("{}", encoding="utf-8"))
+            return got
+        self.made.side_effect = make
+        a.warm()
+        n = self.made.call_count
+        self.ask(a)
+        self.assertEqual((n, self.made.call_count), (2, 2))
+
+    def test_an_answer_that_lacks_a_file_it_could_not_open_is_not_kept(self):
+        """Held by another program for a moment: the short answer stood at every later start, until a record changed."""
+        for held in ("sessions", "pastes", "minutes"):
+            with self.subTest(held=held), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                Ledger().ledger(tmp, tradier=[ses("2026-12-08")], occ=[])
+                for kind, ending in (("pastes", "txt"), ("minutes", "json")):
+                    (Path(tmp) / "tradier" / kind).mkdir(exist_ok=True)
+                    (Path(tmp) / "tradier" / kind / f"2026-12-08_NQ.{ending}").write_text("{}", encoding="utf-8")
+                real = Path.read_text
+
+                def read(p, *a, **k):
+                    if p.parent.name == held:
+                        raise PermissionError(13, "in use")
+                    return real(p, *a, **k)
+                a = self.start(tmp)
+                with mock.patch.dict(files._KEPT, clear=True), mock.patch.object(Path, "read_text", read):
+                    self.ask(a)
+                self.assertFalse((Path(tmp) / "kept" / "alpha-ledger.json").exists())
+                n = self.made.call_count
+                a.warm()                                                           # and the same run mends it by itself
+                a.warm()
+                self.assertEqual(self.made.call_count, n + 1)
+                self.assertEqual(len(self.ask(a)["sessions"]), 1)
+                self.assertTrue((Path(tmp) / "kept" / "alpha-ledger.json").exists())
 
     def test_asks_at_the_same_moment_share_one(self):
         a, go, got = self.start(self.tmp), threading.Event(), []
@@ -174,8 +236,10 @@ class Waits(unittest.TestCase):
         c._made = lambda worker, tf, key, building: (self.go.wait(10), c._data.__setitem__(key, (H.time.time(), {"built": "new"})), {"built": "new"})[2]
         with mock.patch.object(H, "WAIT_S", 0.01):
             c._data[w.key, "5m"] = (H.time.time() - c.ttl_s - 5, {"built": "before"})
-            self.assertEqual(c.get(w, "5m"), {"built": "before"})
+            self.assertEqual(c.get(w, "5m"), {"built": "before", "late": True})        # so the page asks again at once, not in a minute
             self.go.set()
+            c._asking[w.key, "5m"].join(10)
+            self.assertEqual(c.get(w, "5m"), {"built": "new"})
             c._data[w.key, "1m"] = (H.time.time() - c.ttl_s - H.OLD_S - 5, {"built": "before"})
             self.assertEqual(c.get(w, "1m"), {"built": "new"})
 
@@ -197,6 +261,28 @@ class HealthRows(unittest.TestCase):
         h.components = [part]
         h.start()
         self.assertTrue(looked.wait(10))
+
+    def test_who_waited_takes_the_answer_just_made_unless_it_is_an_old_one(self):
+        """Each made its own in turn: the fourth page waited four times as long."""
+        for share, made in ((60.0, 1), (-60.0, 4)):
+            with self.subTest(share=share):
+                looks, busy, go = [], threading.Event(), threading.Event()
+                self.addCleanup(go.set)
+                h = health.HealthComponent([SimpleNamespace(name="x", sources=lambda: (looks.append(1), busy.set(), go.wait(10))[:0] or [])])
+                with mock.patch.object(health, "SHARE_S", share):
+                    ts = [threading.Thread(target=h.answer) for _ in range(4)]
+                    ts[0].start()
+                    self.assertTrue(busy.wait(10))
+                    real, waiting = h._one, threading.Semaphore(0)
+                    h._one = SimpleNamespace(acquire=lambda blocking=True: real.acquire(blocking) if blocking else (real.acquire(False), waiting.release())[0],
+                                             release=real.release)
+                    [t.start() for t in ts[1:]]
+                    [self.assertTrue(waiting.acquire(timeout=10)) for _ in ts[1:]]     # all three have asked
+                    go.set()
+                    [t.join(10) for t in ts]
+                self.assertEqual(len(looks), made)
+                h.answer()                                                          # and who did not wait gets every row as it is now
+                self.assertEqual(len(looks), made + 1)
 
     def test_the_newest_brief_opens_its_own_day_only_and_a_new_one_is_seen(self):
         with tempfile.TemporaryDirectory() as tmp:

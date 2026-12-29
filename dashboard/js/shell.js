@@ -70,7 +70,7 @@ function setPage(p, part){
   if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
-  if(p === "cockpit"){ CKC.reset(); loadCockpit(); }
+  if(p === "cockpit"){ CKC.reset(); ckComing = loadCockpit(); }
   if(p === "sandbox") sbxOpen();
   if(!NO_MARKET_PAGES.includes(p) && data) render();
   $("explainTab").title = "Explain this page (X)";

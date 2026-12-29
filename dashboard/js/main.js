@@ -6,6 +6,11 @@
 // what the page's head asked for before this code was even here (index.html): the first ask takes that answer
 const first = url => { const p = (window.__first || {})[url]; if(p) delete window.__first[url]; return p ? p.then(r => r || fetchFresh(url)) : fetchFresh(url); };
 
+// the Cockpit's candles and the calendar on their way at the start. The levels come first now, and drawn without them the page said
+// "unavailable" for 0.1 s and then moved down 24 px (29 Dec 2026): the page's first draw waits for them, half a second at most
+let ckComing = null, newsComing = null;
+const firstRest = () => page !== "cockpit" ? null : Promise.race([Promise.allSettled([ckComing, newsComing]), new Promise(r => setTimeout(r, 500))]);
+
 let stamp = null, down = "";            // down: why the last try got no answer, "" once one arrives
 // the newest Tradier pass of each market recounted by independent code (gexpro/passcheck.py, this PC only): asked
 // beside the page's own data, so its chip is there from the first draw; at most twice a minute (it runs every 5)
@@ -37,6 +42,11 @@ async function load(){
       data = await okJson(await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : first(API.all)));
       stamp = st;
       if(none) renderTape();                          // drawn before the calendar came, it could not know that the futures are shut
+      if(none){                                        // the price and the levels in the ticker at once, the page when its rest is here
+        const got = data;
+        renderTicker(); data = null;                   // no data: whatever arrives meanwhile does not draw the page either
+        await firstRest(); data = got;
+      }
     }
     if(data.calendar && data.calendar.sessions) store.set("gex.cal", JSON.stringify({sessions: data.calendar.sessions}));   // the next visit orders Levels by it
     if(pcp) await pcp;
@@ -146,7 +156,7 @@ if(!EMBED && "serviceWorker" in navigator && (location.protocol === "https:" || 
 setPage(EMBED ? EMBED.page : page);
 if(EMBED) embedStart();
 load();
-loadNews();
+newsComing = loadNews();
 loadPosts();
 loadQuotes();
 // coming back to the tab (or waking the laptop) pulls everything at once instead of waiting for the timers

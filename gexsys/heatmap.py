@@ -38,7 +38,8 @@ HOSTED_TTL_S = 600
 AGAIN_S = 30             # after a source that did not answer: until it is asked again
 HOSTED_WAIT_S = 0.3      # a chart waits this long for the hosted copy once its candles are there
 LATE_S = 5               # one made before the first copy came is made again after this
-OLD_S, WAIT_S = 300, 1.0      # an answer up to this much over its minute is shown when a new one takes longer than a second (it was 19 s once, 29 Dec 2026)
+OLD_S, WAIT_S = 60, 1.0       # an answer up to this much over its minute is shown, marked "late", when a new one takes longer than a second (it was
+                              # 19 s once, 29 Dec 2026): the page asks again a few seconds later. Not older: a page opened again waits for the new one
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
 SETTLE_S = 180         # and only this long after its time: both start together, and the backup is saved first. 24 Dec 2026, 1:22 PM
@@ -561,9 +562,11 @@ class HeatmapCache:
                 return got[1]
             building = self._building.setdefault(key, threading.Lock())
         if got and time.time() - got[0] < self.ttl_s + OLD_S:
-            self._once(key, self._made, worker, tf, key, building).join(WAIT_S)
+            t = self._once(key, self._made, worker, tf, key, building)
+            t.join(WAIT_S)
             with self._lock:
-                return self._data[key][1]
+                out = self._data[key][1]
+            return dict(out, late=True) if t.is_alive() and out is got[1] else out
         return self._made(worker, tf, key, building)
 
     def _made(self, worker, tf: str, key: tuple, building) -> dict:

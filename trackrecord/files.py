@@ -22,6 +22,13 @@ _ONE = threading.RLock()
 _ASKED: set = set()                                # the folders whose one file was looked for since this start
 keep: Callable[[], Optional[Path]] = lambda: None  # where those files are: set by the local app (gexpro/components.py)
 FEW = 10                                           # a folder with fewer files needs none
+unread = 0                                         # files and folders that are there and could not be opened, since this start
+
+
+def missed() -> None:
+    """Counts one: held by another program for a moment, say. What was made meanwhile lacks it, so nobody keeps that for the next start."""
+    global unread
+    unread += 1
 
 
 def listing(folder: Path, ending: str) -> tuple:
@@ -29,7 +36,10 @@ def listing(folder: Path, ending: str) -> tuple:
     try:
         with os.scandir(folder) as it:
             return tuple(sorted((e.name, st.st_mtime_ns, st.st_size) for e in it if e.name.endswith(ending) for st in (e.stat(),)))
+    except FileNotFoundError:
+        return ()
     except OSError:
+        missed()
         return ()
 
 
@@ -70,7 +80,10 @@ def texts(folder: Path, ending: str) -> list[tuple[str, str]]:
             if hit is None or hit[:2] != (at, size):
                 try:
                     hit = _KEPT[path] = (at, size, Path(path).read_text(encoding="utf-8"))
-                except (OSError, UnicodeDecodeError):
+                except (FileNotFoundError, UnicodeDecodeError):
+                    continue
+                except OSError:
+                    missed()
                     continue
                 new += 1
             have[name] = hit

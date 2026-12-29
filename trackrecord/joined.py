@@ -106,6 +106,8 @@ class AlphaLedger:
         self._rx: Optional[tuple] = None
         self._kept: dict = {}                        # answer -> (the files it was made from, its JSON text without "now")
         self._making = {name: threading.Lock() for name in ("ledger", "pastes")}      # a second ask waits for the answer under way
+        self._memory = threading.Lock()              # never held while an answer is made
+        self._short: set = set()                     # the answers a file was missing from: the next warm-up makes them again
         self._look: Optional[threading.Thread] = None
         self._rows: tuple = (None, [])               # the session files `sources` last read, and what it takes from them
         # keep(): the folder for the two answers, for the app's next start, or None; code: files outside this folder that they are made by
@@ -127,7 +129,10 @@ class AlphaLedger:
     def _paste(self, row: dict) -> Optional[str]:
         try:
             return self._file(row, "pastes").read_text(encoding="utf-8").strip() or None
+        except FileNotFoundError:
+            return None
         except OSError:
+            files.missed()
             return None
 
     # ---------------------------------------------------------------- the graded record
@@ -137,7 +142,7 @@ class AlphaLedger:
         sig = [(r["session"], r["market"], r["source"], self._file(r, "pastes").exists()) for r in use]
         if self._rx and self._rx[0] == sig:
             return self._rx[1]
-        recs, levels, full = [], {}, []
+        recs, levels, full, unread = [], {}, [], files.unread
         for r in use:
             rec, paste = self._minutes(r), self._paste(r)
             if rec:
@@ -147,7 +152,8 @@ class AlphaLedger:
         out = reactions.summarize(reactions.observations(recs, levels)) if recs else None
         if out:
             out.update(since=min(r["session"] for r in recs), full_since=min(full, default=None))
-        self._rx = (sig, out)
+        if files.unread == unread:                   # else it lacks a day: counted again at the next ask
+            self._rx = (sig, out)
         return out
 
     def by_source(self, rows: list[dict], markets: list[str]) -> list[dict]:
@@ -181,6 +187,9 @@ class AlphaLedger:
         markets = sorted({r["market"] for r in rows})
         main, trad = self.records.get("cboe"), self.records.get("tradier")
         bt = main.backtest() if main else {}
+        paired = trad.paired(trad.sessions()) if trad else None
+        if (paired or {}).get("status") == "unavailable":
+            files.missed()                              # its definition could not be read
 
         def stats(ss):
             out = {m: summarize([s for s in ss if m in ("ALL", s["market"])]) for m in [*markets, "ALL"]}
@@ -195,7 +204,7 @@ class AlphaLedger:
                           "freeze": "levels from the last calculation timestamped before 9:30 AM ET"},
                 "names": {s: NAMES[s] for s in [*self.records, *self.compare]},
                 "slip_rule": wall_slip.definition(), "stats": stats(live), "stats_rebuilt": stats(late), "sources": self.by_source(rows, markets),
-                "paired": trad.paired(trad.sessions()) if trad else None,
+                "paired": paired,
                 "sessions": rows, "backtest": bt, "reactions": self.reaction_stats(rows)}
 
     # ---------------------------------------------------------------- the 9:30 pastes
@@ -249,15 +258,20 @@ class AlphaLedger:
         return hashlib.sha1(repr((self._mark, have[:-1])).encode()).hexdigest()
 
     def _saved(self, name: str, have: tuple) -> Optional[tuple]:
-        """The answer the app's last run left on disk, if it was made from these very files by this very code."""
+        """The answer the app's last run left on disk, if it was made from these very files by this very code and is whole."""
         folder = self.keep() if self.keep else None
         if folder is None:
             return None
         try:
             mark, due, body = (folder / f"alpha-{name}.json").read_text(encoding="utf-8").split("\n", 2)
-            return ((*have[:-1], int(due)), body) if mark == self._name(have) and body else None
+            return ((*have[:-1], int(due)), body) if mark == f"{self._name(have)} {self._sum(due, body)}" else None
         except (OSError, ValueError):
             return None
+
+    @staticmethod
+    def _sum(due, body: str) -> str:
+        """What a file cut short by a power loss no longer matches: it was shown, broken, at every start until a record changed."""
+        return hashlib.sha1(f"{due}\n{body}".encode()).hexdigest()
 
     def _save(self, name: str, have: tuple, body: str) -> None:
         folder = self.keep() if self.keep else None
@@ -267,7 +281,7 @@ class AlphaLedger:
         try:
             folder.mkdir(parents=True, exist_ok=True)
             tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
-            tmp.write_text(f"{self._name(have)}\n{have[-1]}\n{body}", encoding="utf-8")
+            tmp.write_text(f"{self._name(have)} {self._sum(have[-1], body)}\n{have[-1]}\n{body}", encoding="utf-8")
             tmp.replace(f)
         except OSError as e:                         # it is made again at the next start
             log.info("%s could not be written: %s", f.name, e)
@@ -284,20 +298,33 @@ class AlphaLedger:
         self._wake.set()
         return True
 
+    def _hit(self, name: str, have: tuple) -> Optional[tuple]:
+        """The answer in memory; at a start the one on disk, also while the warm-up is making the next (a morning's backtest is due then)."""
+        with self._memory:
+            if name not in self._kept and (hit := self._saved(name, have)):
+                self._kept[name] = hit
+            return self._kept.get(name)
+
     def _answer(self, name: str, make: Callable[[], dict], fresh: bool = False) -> bytes:
         """The answer as JSON text, made again only when a file behind it changed; "now" is the time it was asked for."""
-        hit = self._kept.get(name)
-        if not self._good(hit, self._files(), fresh):
+        def stands(hit, have) -> bool:
+            return not (fresh and name in self._short) and self._good(hit, have, fresh)
+        have = self._files()
+        hit = self._hit(name, have)
+        if not stands(hit, have):
             with self._making[name]:                 # right after a start two pages and the warm-up each made it, beside each other: 8 s
-                have, hit = self._files(), self._kept.get(name)
-                if hit is None:
-                    hit = self._saved(name, have)
-                if not self._good(hit, have, fresh):
+                unread, have = files.unread, self._files()
+                hit = self._hit(name, have)
+                if not stands(hit, have):
                     body = make()
                     body.pop("now")
                     hit = (have, json.dumps(body, default=str))
-                    self._save(name, *hit)
-                self._kept[name] = hit
+                    whole = files.unread == unread   # a day whose file could not be opened just now is missing: shown, never kept
+                    with self._memory:
+                        self._kept[name] = hit
+                        (self._short.discard if whole else self._short.add)(name)
+                    if whole:
+                        self._save(name, *hit)
         return f'{{"now": {json.dumps(self.clock().isoformat())}, {hit[1][1:]}'.encode("utf-8")
 
     def _check(self) -> None:
@@ -321,8 +348,9 @@ class AlphaLedger:
         """Both answers, made here (the reaction counts take seconds from cold, the backtest's daily rebuild too), so the
         first look after a start, a new grade or a new day never waits."""
         try:
-            self._answer("ledger", self.payload, fresh=True)
-            self._answer("pastes", self.pastes_payload, fresh=True)
+            for _ in range(2):                       # a rebuilt backtest is a new file behind both: made again here, not by the next page
+                self._answer("ledger", self.payload, fresh=True)
+                self._answer("pastes", self.pastes_payload, fresh=True)
         except Exception:                            # noqa: BLE001 - the page builds them itself, and shows the failure
             log.exception("the ledger's warm-up failed")
 

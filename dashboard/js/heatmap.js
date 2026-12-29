@@ -38,6 +38,7 @@ function needCharts(){
 const LC_FAIL = "The chart library could not load. Check your connection and refresh.";
 // an answer under way is shared: opening the page asked for the same 528 KB twice (29 Dec 2026)
 const hmAsk = {}, hmGet = url => hmAsk[url] = hmAsk[url] || fetchFresh(url).then(okJson).finally(() => { delete hmAsk[url]; });
+let hmLate = 0, hmTries = 0;             // a chart that says "late" is the last one, its successor under way: asked for again, ten times at most
 async function loadHeatmap(){
   if(!(await needCharts())){ $("hmMsg").textContent = LC_FAIL; $("hmMsg").hidden = false; return; }
   const want = market + hmTf;
@@ -47,6 +48,8 @@ async function loadHeatmap(){
   catch(e){ $("hmMsg").textContent = offline(e); $("hmMsg").hidden = false; return; }
   if(want !== market + hmTf || hm === got) return;         // the market or timeframe changed while loading, or it is drawn already
   hm = got; hm._key = want;                                 // which market and timeframe this data is for
+  clearTimeout(hmLate); hmTries = got.late ? hmTries + 1 : 0;
+  if(got.late && hmTries <= 10) hmLate = setTimeout(() => { if(page === "heatmap") loadHeatmap(); }, 2000);
   renderHeatmap();
 }
 // a level's path through the snapshots without short flickers: median of 7, then a change only

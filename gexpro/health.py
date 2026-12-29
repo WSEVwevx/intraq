@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -20,6 +21,7 @@ from gexsys import marketcal
 log = logging.getLogger("gexpro.health")
 # worst first, for the summary
 ORDER = ["down", "failing", "late", "partial", "waiting", "ok"]
+SHARE_S = 1.0
 
 
 def _when(s: Optional[str]) -> Optional[datetime]:
@@ -77,10 +79,21 @@ class HealthComponent:
     def __init__(self, components):
         self.components = components
         self._one = threading.Lock()                # the first look reads each part's files: a page that asks meanwhile finds them read
+        self._last = (float("-inf"), None)          # the newest answer, and when it was begun
 
     def answer(self) -> dict:
-        with self._one:
-            return collect(self.components)
+        """Every row as it is now. Who had to wait for another's answer takes that one, if it was begun after this ask or a second before
+        it at most: each making its own in turn, the fourth waited four times as long."""
+        asked, waited = time.monotonic(), not self._one.acquire(blocking=False)
+        if waited:
+            self._one.acquire()
+        try:
+            if not waited or self._last[0] < asked - SHARE_S:
+                begun = time.monotonic()
+                self._last = begun, collect(self.components)
+            return self._last[1]
+        finally:
+            self._one.release()
 
     def routes(self) -> dict:
         return {"/api/sources": lambda q: (200, self.answer())}
