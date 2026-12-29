@@ -37,7 +37,8 @@ TICK = 0.25
 
 
 def pine_round(v: float) -> float:
-    return math.floor(v + 0.5)                # Pine's math.round: ties go up; "Whole points" is the default
+    # the script's mapP: to the tick, then to the point ("Whole points" is the default). Pine's rounding: ties go up
+    return math.floor(math.floor(v / TICK + 0.5) * TICK + 0.5)
 
 
 # ---- the indicator's reading of a paste (pine/nq_es_gex_levels.pine, parseOne) ----

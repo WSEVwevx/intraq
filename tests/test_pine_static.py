@@ -527,6 +527,25 @@ class TestByWeight(unittest.TestCase):
             self.assertEqual(pct(share), text)
         # with 90% at one level near the close, the longest bar still ends left of the price scale and the others keep their part of it
         self.assertEqual([len(bar(x, 90)) for x in (90, 45, 9, 1)], [15, 8, 2, 1])
+        # whatever the leader holds, no bar is over 15 blocks, and up to 45% a block is 3% as before
+        for top in range(1, 101):
+            for share in range(0, top + 1):
+                n = max(1, math.floor(share / 1.5 + 0.5))
+                self.assertLessEqual(len(bar(share, top)), 15, f"{share}% beside {top}%")
+                if top <= 45:
+                    self.assertEqual(bar(share, top), "█" * (n // 2) + "▌" * (n % 2), f"{share}% beside {top}%")
+
+    def test_a_price_is_rounded_to_the_tick_and_then_to_the_point(self):
+        # as futPx of the pages (dashboard/js/core.js), whose whole points are made of its ticks: 26,000.40 is 26,000.50, so 26,001
+        pine = SimpleNamespace(round=lambda x: math.floor(x + 0.5), round_to_mintick=lambda x: math.floor(x * 4 + 0.5) / 4)
+        whole, five, exact = (pine_fn("mapP", math=pine, roundStep=s) for s in (1.0, 5.0, 0.0))
+        for index, tick, point in ((26000.40, 26000.5, 26001), (26000.38, 26000.5, 26001), (26000.37, 26000.25, 26000), (26000.62, 26000.5, 26001), (26000.0, 26000.0, 26000)):
+            self.assertEqual((exact(index, 1.0, 0.0), whole(index, 1.0, 0.0)), (tick, point), index)
+        self.assertEqual(five(26002.40, 1.0, 0.0), 26005)
+        for i in range(4000):
+            index, factor = 25000 + i * 0.37, 1 + (i % 97) / 9000
+            site = math.floor(round(index, 2) * factor * 4 + 0.5) / 4
+            self.assertEqual(whole(round(index, 2), factor, 0.0), math.floor(site + 0.5), (index, factor))
 
     def test_a_name_starts_past_its_price(self):
         # both are labels at one spot, the name padded with spaces: in letters of its own size it must clear the price
