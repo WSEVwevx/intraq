@@ -32,6 +32,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -41,6 +42,7 @@ from gexsys.providers.base import ProviderError  # noqa: E402
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
 ROOTS = {"NQ": ("NDX", "NDXP", "QQQ"), "ES": ("SPX", "SPXW", "SPY")}
 BASE = r"\\localhost\C$\Users\justf\AppData\Local\gexsys"
+HELD = timedelta(minutes=20)              # answers read before a pass of the session: longer than the app holds an expiry
 NO_ANSWER = "today's code asks for a chain its saved answers do not hold (made by code with another set of expirations)"
 
 
@@ -99,42 +101,61 @@ def _yahoo_close(saved: dict, sym: str):
 
 
 def run_pass(market: str, calls: dict, starts: list, t0: datetime, clock_at: datetime, store_dir: Path, fwd: dict = None,
-             yahoo=None):
+             yahoo=None, live=None):
     """One pass through the app's own pipeline from the saved answers in [t0, next start): (res, snap, cfg, summary, the
     time of the last answer it read, the raw answers as _raw reads them).
     `fwd`: the live pass's saved `forward`, for the futures price it used overnight; without it none is used, and none is
-    ever asked for (the app would ask Yahoo: a pre-open pass rebuilt without it did, 27 Dec 2026)."""
+    ever asked for (the app would ask Yahoo: a pre-open pass rebuilt without it did, 27 Dec 2026).
+    `live`: a pass's start -> the time the live one had, or None. Given for a pass of the session: the app then holds the later
+    expiries for some minutes, each at the price of the pass that asked for it. Those passes are made before it
+    (gexpro/flow_study.py as_live); alone it asked for all of them at its own price, and every row of a session was a skip
+    that blamed older code (29 Dec 2026)."""
     from unittest import mock
 
+    from gexpro import flow_study
     from gexsys import bands, config as gconfig, pipeline
     from gexsys.providers import tradier
-    from gexsys.providers.tradier_replay import Opener
+    from gexsys.providers.tradier_replay import Opener, key
     from gexsys.storage import SnapshotStore
+    raw, seen = {"quotes": {}, "listed": {}, "dates": set()}, set()
+    i = starts.index(t0)
+    t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
+    cfg, store = gconfig.load(ROOT / "configs" / MARKETS[market][1]), SnapshotStore(str(store_dir))
 
-    class _Kept(Opener):
-        """Keeps the lists and chains this pass was answered with: what the recount reads itself."""
-        def __call__(self, req, timeout=None):
-            r = super().__call__(req, timeout)
+    def kept(ask):
+        """Keeps the lists and chains the passes were answered with: what the recount reads itself."""
+        def answer(req, timeout=None):
+            r, u = ask(req, timeout), urlsplit(req.full_url)
+            seen.add(key(u.path.replace("/v1", "", 1), dict(parse_qsl(u.query))))
             if "/options/" in req.full_url:
                 _raw(raw, r.read(), r.headers.get("Date"))
             return r
-    raw = {"quotes": {}, "listed": {}, "dates": set()}
-    i = starts.index(t0)
-    t1 = starts[i + 1] if i + 1 < len(starts) else datetime.max.replace(tzinfo=timezone.utc)
-    cfg = gconfig.load(ROOT / "configs" / MARKETS[market][1])
-    op = _Kept(calls, t0, t1, faithful=True)
-    p = tradier.TradierProvider(token="replay", opener=op, clock=_clock_at(clock_at), limiter=_NoWait(), yahoo=yahoo)
-    p.sleep = lambda s: None
-    with bands._LOCK:
-        bands._INPUTS.pop((market, "tradier"), None)
-    with mock.patch("gexsys.basis.futures_implied", lambda *a: _night_move(fwd or {})):
-        pipeline.run_once(cfg, p, store=SnapshotStore(str(store_dir)), futures_ref=(None, None))
-    with bands._LOCK:
-        inp = bands._INPUTS.pop((market, "tradier"), None)
+        return answer
+
+    def made(p, span=None):
+        if span:                                          # one of as_live's passes: on its own clock, to the microsecond
+            p.clock, p.yahoo = _clock_at(live(span[0]) or span[0]), yahoo
+            if not seen:
+                p.opener = kept(p.opener)
+        seen.clear()
+        with bands._LOCK:
+            bands._INPUTS.pop((market, "tradier"), None)
+        with mock.patch("gexsys.basis.futures_implied", lambda *a: _night_move(fwd or {})):
+            pipeline.run_once(cfg, p, store=store, futures_ref=(None, None))
+        with bands._LOCK:
+            return bands._INPUTS.pop((market, "tradier"), None)
+    if live:
+        spans = flow_study.held_from(flow_study.chain_times(calls), [*starts[:i + 1], t1], t0, t1)
+        inp = flow_study.as_live(calls, spans, MARKETS[market][0], cfg, live, made)
+    else:
+        p = tradier.TradierProvider(token="replay", opener=kept(Opener(calls, t0, t1, faithful=True)), clock=_clock_at(clock_at),
+                                    limiter=_NoWait(), yahoo=yahoo)
+        p.sleep = lambda s: None
+        inp = made(p)
     if inp is None:
         raise RuntimeError("the replayed pass made no calculation")
     # the last answer this pass itself read (its window also holds answers of other parts, e.g. the tape's timesales)
-    last = max((x[0] for k in op.seen for x in calls[k] if t0 <= x[0] < t1), default=t0)
+    last = max((x[0] for k in seen for x in calls.get(k, ()) if t0 <= x[0] < t1), default=t0)
     return inp["res"], inp["snap"], inp["cfg"], inp["summary"], last, raw
 
 
@@ -248,7 +269,8 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
     good = bad = 0
     for row in rows:
         asof = datetime.fromisoformat(row["asof"])
-        calls, starts = _starts(root / "tradier_raw", sym, asof, since=asof)
+        held = marketcal.session_state(asof) == "RTH"
+        calls, starts = _starts(root / "tradier_raw", sym, asof, since=asof - (HELD if held else timedelta(0)))
         t0 = next((t for t in starts if asof <= t <= asof + timedelta(seconds=30)), None)
         if t0 is None:
             print(f"SKIP {market} {row['asof']}: no saved Tradier answers for this pass")
@@ -259,8 +281,9 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
             continue
         with tempfile.TemporaryDirectory(prefix="verify_bands_") as tmp:
             try:
-                res, snap, cfg, summary, last, raw = run_pass(market, calls, starts, t0, asof, Path(tmp) / "snapshots",
-                                                              saved.get("forward") or {}, _yahoo_close(saved, sym))
+                res, snap, cfg, summary, last, raw = run_pass(
+                    market, calls, starts, t0, asof, Path(tmp) / "snapshots", saved.get("forward") or {}, _yahoo_close(saved, sym),
+                    (lambda t: _live_asof(root / "snapshots", market, t)) if held else None)
             except ProviderError as e:
                 print(f"SKIP {market} {row['asof']}: {NO_ANSWER} ({e})")
                 continue
