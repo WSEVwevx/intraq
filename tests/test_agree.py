@@ -73,6 +73,14 @@ class Agree(unittest.TestCase):
         self.assertTrue(bad(watch, dict(x, pine=x["pine"].replace("P27700", "P27710")))[0])
         self.assertEqual([len(bad(w)[1]) for w in (None, dict(watch, levels_at=1.0))], [1, 1])
 
+    def test_before_the_ledger_has_todays_plan_quants_is_compared_with_the_cockpits(self):
+        x = world()
+        x["ledger"]["sessions"] = []
+        own = lambda: differ(x)
+        self.assertEqual([b for b in own().bad if "Quant" in b], [])
+        x["quant"]["odds"]["asof"] = "2026-12-24T14:00:00+00:00"
+        self.assertTrue([b for b in own().bad if "Quant plan's time, against the Cockpit's" in b])
+
     def test_after_the_close_bias_is_compared_at_the_close_and_its_range_is_the_cockpits(self):
         """24 Dec 2026, 1:03 PM ET: the replay ended at 1:00 PM and the levels moved on; the range was centred on two prices."""
         x, at_ = world(), []

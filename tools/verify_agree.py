@@ -178,6 +178,8 @@ def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: di
         for lv in odds["levels"]:
             k = "AG" if lv["key"] == "Ab1" else lv["key"]                  # the definition's key; the page prints AG
             c.same(f"{m} Quant {k}", lv["price"], x["plan"][k.lower()], 0.005)
+    elif odds.get("status") == "ok" and op and odds.get("session") == day:         # the first half hour: Quant has today's plan before the ledger does
+        c.same(f"{m} Quant plan's time, against the Cockpit's", odds["asof"], op["asof"])
 
 
 def then_side(c: Compare, m: str, w: dict, briefs: dict, at) -> None:
