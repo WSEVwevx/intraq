@@ -58,19 +58,20 @@ function setPage(p, part){
   $("density").hidden = $("phaseLab").hidden = p !== "levels";
   document.querySelectorAll("#botbar [data-p]").forEach(b => b.dataset.p === p ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("explain").classList.contains("open") && openExplain(pageHelp(p));
-  if(p === "briefings"){ loadBriefings(); if(data) loadLevelHistory(); }
-  if(p === "news"){ renderNews(); loadMacro(); }
-  if(p === "indicator") loadIndicator();
+  if(p === "briefings") pageLoad(p, loadBriefings(), data && loadLevelHistory());
+  if(p === "news"){ renderNews(); pageLoad(p, loadMacro()); }
+  if(p === "indicator") pageLoad(p, loadIndicator());
   if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") pageLoad(p, loadTrack());
-  if(p === "quant"){ pageLoad(p, loadQuant()); lwOpen(); }
+  if(p === "quant") pageLoad(p, loadQuant(), lwOpen());
   if(p === "strategies") pageLoad(p, lwOpen());
-  if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
-  if(p === "screener") loadScreener();
-  if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
-  if(p === "cockpit"){ CKC.reset(); ckComing = loadCockpit(); }
+  if(p === "health") { if(sources) renderSources(); pageLoad(p, sources ? loadSources() && null : loadSources(), loadMathCheck(), loadAbout()); }      // the list from the start of the page stands at once
+  if(p === "screener") pageLoad(p, loadScreener());
+  if(p === "bias") pageLoad(p, loadLedger(), loadLevelHistory());
+  if(p === "heatmap" && window.__hmOpen) pageLoad(p, window.__hmOpen());
+  if(p === "cockpit"){ CKC.reset(); ckComing = loadCockpit(); pageLoad(p, ckComing); }
   if(p === "sandbox") sbxOpen();
   if(!NO_MARKET_PAGES.includes(p) && data) render();
   $("explainTab").title = "Explain this page (X)";

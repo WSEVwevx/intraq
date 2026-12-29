@@ -195,10 +195,37 @@ class _AllText:
         return text.encode("utf-8")
 
 
+_SAVED: dict = {}                              # a worker's folder -> (its newest day's and that one's time, what was found in it)
+
+
 def _last_saved(w) -> Optional[str]:
     """When the worker's own source last gave a usable chain, from its saved history (a fresh process, such as each
-    hosted build, has no memory of it)."""
+    hosted build, has no memory of it). In the newest day first, which is looked in again only once a file came or went:
+    until the first levels after a start, each look at Data health listed all days of four histories, 0.5 s each beside
+    the calculations (29 Dec 2026)."""
     try:
+        base = Path(w.store.root) / w.key
+        day = base / max(os.listdir(base))
+        at, had = os.stat(day).st_mtime_ns, _SAVED.get(base)
+        if had and had[0] == (day, at):
+            return had[1]
+        sure = True
+        for name in sorted(os.listdir(day), reverse=True):
+            if name.endswith(".json") and not name.endswith(".chain.json"):
+                try:
+                    s = json.loads((day / name).read_text(encoding="utf-8"))
+                except OSError:                    # held by another program for a moment: looked at again next time
+                    sure = False
+                    continue
+                except ValueError:
+                    continue
+                if s.get("status") != "UNAVAILABLE":
+                    if sure:
+                        _SAVED[base] = (day, at), s.get("asof")
+                    return s.get("asof")
+    except (AttributeError, TypeError, ValueError, OSError):
+        pass
+    try:                                           # nothing usable that day: the days before it
         s = w.store.latest(w.key, usable=True)
     except (AttributeError, OSError):
         return None

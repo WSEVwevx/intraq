@@ -15,14 +15,18 @@ endpoints (or data/*.json files on the hosted site).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
 from briefings.component import BriefingsComponent
 from feeds.component import FeedsComponent
-from gexsys import basis, kept, marketcal, publish
+from gexsys import atomic, basis, kept, marketcal, publish
 from gexsys.component import GexComponent
 from gexsys.helper import once
 from gexsys.providers import lse, lse_stream
@@ -54,6 +58,7 @@ from .page_errors import PageErrors
 from .flow_study import FlowStudy
 from .ghosts import Ghosts
 from .holders import Holders
+from . import ledger as ledger_code
 from .ledger import Ledger
 from .level_days import LevelDays
 from .record_backup import RecordBackup
@@ -164,6 +169,53 @@ def default_components(gex_configs) -> list:
             *dev, AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 
+class LocalLedger(Ledger):
+    """The ledger, with what it counted of finished days kept for the app's next start: reading 20 of its files again held up the
+    first Data health by 0.7 s (29 Dec 2026). A day is counted again when its file or the code that counts is another. A file that could
+    not be opened for a moment gives a day without any levels: such a day is never kept, and counted again at the next look."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._one = threading.Lock()
+        self._counted: dict = {}                   # key -> {finished day: [its file's time and size when it was counted, the count]}
+        self._code = hashlib.sha1(b"".join(Path(m.__file__).read_bytes() for m in (ledger_code, publish, marketcal))).hexdigest()
+
+    def _files(self, key: str) -> dict:
+        return {name[:10]: [at, size] for name, at, size in record_files.listing(self.base / key, ".jsonl")}
+
+    def earlier_gaps(self, key: str, now: datetime, n: int = 5) -> list:
+        with self._one:
+            return super().earlier_gaps(key, now, n) if kept.FOLDER is None else self._with_kept(key, now, n)
+
+    def _with_kept(self, key: str, now: datetime, n: int) -> list:
+        had, f = self.__dict__.setdefault("_gaps", {}), kept.FOLDER / f"ledger-gaps-{key}.json"
+        if key not in self._counted:
+            try:
+                old, files = json.loads(f.read_text(encoding="utf-8")), self._files(key)
+                self._counted[key] = {d: [at, int(k)] for d, (at, k) in old["days"].items() if old["code"] == self._code and files.get(d) == at}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):       # none, or damaged: counted again
+                self._counted[key] = {}
+            had.update({(key, date.fromisoformat(d)): k for d, (_, k) in self._counted[key].items()})
+        before, began = set(had), time.time_ns()
+        out = super().earlier_gaps(key, now, n)
+        new = [x for x in set(had) - before if x[0] == key]
+        if new:
+            files = self._files(key)
+            sure = {str(d): [files[str(d)], had[key, d]] for _, d in new
+                    if files.get(str(d), [began])[0] < began and had[key, d] < len(ledger_code.slots(d, self.cfg))}
+            for _, d in new:
+                if str(d) in files and str(d) not in sure:
+                    del had[key, d]
+            if not sure:
+                return out
+            self._counted[key].update(sure)
+            try:
+                atomic.write_text(f, json.dumps({"code": self._code, "days": self._counted[key]}))
+            except OSError:
+                pass
+        return out
+
+
 def ledger_component(gex, cloud: CloudCapture) -> Ledger:
     """The levels ledger on this PC (gexpro/ledger.py): every worker's folder, the shown ones marked; Tradier rows wait
     for a cloud pull after their slot (a capture made while the PC was off belongs in them); finished Tradier days
@@ -180,7 +232,7 @@ def ledger_component(gex, cloud: CloudCapture) -> Ledger:
         return not key.endswith("-TRADIER") or not cloud.started or bool(last) and \
             datetime.fromisoformat(last) >= max(slot, cloud.started_at or slot)
 
-    led = Ledger(base / "snapshots", base / "ledger", keys, ready=ready)
+    led = LocalLedger(base / "snapshots", base / "ledger", keys, ready=ready)
     if tradier_series_on():
         led.backup = RecordBackup(base / "ledger", state_path=base / "ledger_backup.json", branch="ledger",
                                   readme=LEDGER_README, select=led.closed, replace=lambda *a: False,

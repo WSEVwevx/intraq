@@ -147,5 +147,6 @@ function lwShown(m){
   if(m === market && page === "cockpit") renderCockpit();
   if(m === market && page === "strategies") renderStrategies();
   if(m === market && page === "quant") qtTrial();
+  if(m === market) settle();
   alertsTurn();
 }

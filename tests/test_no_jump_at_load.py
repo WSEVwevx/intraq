@@ -8,7 +8,8 @@ Each cause found is held here:
 5. the level history chart was an empty 150 px svg before its 230 px drawing.
 Sweep of 7 Dec 2026 at 1366 px (Levels 0.60, Track record 0.48 on a click, Backtesting 0.03 -> 0 each):
 6. the heights were released 0.9 s after a page switch, before a slow Track record load: the page collapsed, then
-   regrew. A page's own loads now hold its heights until they land;
+   regrew. A page's own loads now hold its heights until they land, and since 29 Dec 2026 they go in the frame that
+   draws the page, not 0.9 s later (tests/test_still_pages.py looks at it in a browser);
 7. Level history saved its height with the table still empty (345 px for 2,034): it shows a loading line until then;
 8. the page bar above Levels wraps to two rows once its chips fill in: it keeps its Levels height."""
 import re
@@ -58,15 +59,19 @@ class NoJumpAtLoad(unittest.TestCase):
         self.assertIn('data-m="NQ">NQ</button><button role="tab" aria-selected="false" data-m="ES">ES</button></div>', HTML)
 
     def test_a_page_keeps_its_heights_until_its_own_loads_land(self):
-        self.assertIn("if(!v || loading[page]) return;", JS)
-        self.assertIn('Promise.allSettled(loads).then(() => { loading[p]--; if(page === p) settle(); });', JS)
+        self.assertIn("if(!v || early[page] || !data && ", JS)
+        self.assertIn("Promise.allSettled(loads).then(() => { loading[p]--; stand(); });", JS)
+        self.assertIn("if(loading[page] || !data) return;                     // what a page is without an answer is not remembered", JS)
+        self.assertIn('if(p === "quant") pageLoad(p, loadQuant(), lwOpen());', JS)
+        for p in ("screener", "bias", "news", "indicator", "health", "briefings", "heatmap"):                         # every page that asks for something of its own
+            self.assertRegex(JS, r'if\(p === "%s"[^\n]*pageLoad\(p, ' % p)
         self.assertIn('if(p === "track") pageLoad(p, loadTrack());', JS)
         self.assertIn('if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));', JS)
         self.assertIn("try { trk = await trkGet(); }", JS)                                  # one record, one request
         self.assertIn("const trkGet = () => trkAsk = trkAsk || fetchFresh(API.track).then(okJson)", JS)
 
     def test_empty_cards_show_a_loading_line_so_their_height_is_not_saved(self):
-        # settle() skips a card with a visible .skeleton; every load path replaces it (an error included)
+        # drawnCards() leaves out a card with a visible .skeleton; every load path replaces it (an error included)
         self.assertIn('id="lhTable"><div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div></div>', HTML)
         self.assertIn('$("lhTable").innerHTML = `<div class="expl">Level history unavailable: ', JS)
         self.assertIn('id="stKpis"><div class="skeleton">Loading</div></div>', HTML)

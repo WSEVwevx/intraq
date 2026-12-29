@@ -365,7 +365,7 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None, 
     that still looks for the times without one."""
     cols = []
     for day in sorted(folder.glob("????????")):
-        if day.is_dir() and day.name >= since.strftime("%Y%m%d"):
+        if day.name >= since.strftime("%Y%m%d") and day.is_dir():       # the name first: asking the disk for each older day took 0.2 s at a start
             cols += [dict(c) for t, p, c in _day_columns(day) if t >= since and (not provider or p == provider)]
     cols.sort(key=lambda c: c["t"])
     return _thin(cols) if thin else cols

@@ -3,7 +3,7 @@
 let quant = null, quantPrev = {};
 const quantWhy = e => e.said ? e.said.replace(/^Unavailable: /, "") : offline(e);      // the service's own reason, else what went wrong
 async function loadQuant(){
-  loadFlow();
+  const flow = loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
   const want = market;
   // the other market's odds and dollars must not stand under this one's name while its own are on their way
@@ -15,6 +15,7 @@ async function loadQuant(){
   quant = got; quant._market = want;
   $("quantView").classList.remove("qt-wait");
   renderQuant();
+  await flow;                                              // the page stands when both are in (pageLoad)
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
 // Who bought, who sold (gexpro/flow_study.py, studies/positioning_v2.json): this PC only

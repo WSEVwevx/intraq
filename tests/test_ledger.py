@@ -468,6 +468,39 @@ class Writer(unittest.TestCase):
             self.assertEqual(after.earlier_gaps("NQ-TRADIER", after._now()), [(D, 4)])
             self.assertIn(f"in the last 5 finished sessions: NQ {marketcal.day_text(D)} 4.", after.sources()[0]["detail"])
 
+    def test_what_was_counted_waits_for_the_next_start(self):
+        """29 Dec 2026: the first Data health after a start read 20 finished days again, 0.7 s beside the calculations."""
+        from gexpro import components
+        from gexsys import kept
+        self.day_of_passes()
+        self.writer(et(D, 17, 10)).run_once()
+        now, f, read = et(D + timedelta(days=1), 10, 0), L.day_file(self.base, "NQ-TRADIER", D), []
+        real = L.read_rows
+
+        def start():
+            read.clear()
+            led = components.LocalLedger(self.root, self.base, lambda: [("NQ", "NQ-TRADIER", "primary")])
+            return led.earlier_gaps("NQ-TRADIER", now), led.earlier_gaps("NQ-TRADIER", now), len(read)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(L, "LIVE_FROM", D), \
+                mock.patch.object(L, "read_rows", lambda p: read.append(p) or real(p)):
+            self.assertEqual(start(), ([(D, 4)], [(D, 4)], 1))
+            with mock.patch.object(kept, "FOLDER", Path(tmp)):
+                self.assertEqual(start(), ([(D, 4)], [(D, 4)], 1))
+                self.assertEqual(start(), ([(D, 4)], [(D, 4)], 0))              # as the last run left it
+                was = f.read_bytes()
+                f.write_bytes(b"\n".join(was.splitlines()[:-1]) + b"\n")        # another file: counted again
+                got = start()
+                self.assertEqual((got[0], got[2]), ([(D, 5)], 1))
+                for harm in ("{", '{"code": "x", "days": {}}', "[]"):
+                    (Path(tmp) / "ledger-gaps-NQ-TRADIER.json").write_text(harm, encoding="utf-8")
+                    self.assertEqual(start()[::2], ([(D, 5)], 1))
+                (Path(tmp) / "ledger-gaps-NQ-TRADIER.json").unlink()            # its file held by another program at the first look: not kept
+                led = components.LocalLedger(self.root, self.base, lambda: [("NQ", "NQ-TRADIER", "primary")])
+                with mock.patch.object(L, "read_rows", lambda p: []):           # what it gives for a file it cannot open
+                    self.assertEqual(led.earlier_gaps("NQ-TRADIER", now), [(D, len(L.slots(D, led.cfg)))])
+                self.assertEqual(start()[0], [(D, 5)])
+                self.assertEqual(led.earlier_gaps("NQ-TRADIER", now), [(D, 5)])
+
 
 class PrivateCopy(unittest.TestCase):
     class Api:

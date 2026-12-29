@@ -371,7 +371,7 @@ function renderHeatmap(){
 // both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque
 // replay curtain (the new theme's background) then stood out as a block
 window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); if(data && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };
-window.__hmOpen = () => { HMC.grow(); HMC.reset(); if(data) loadHeatmap(); };      // the chart from before at the price of now, until its new data is here
+window.__hmOpen = () => { HMC.grow(); HMC.reset(); if(!hm) renderHeatmap(); if(data) return loadHeatmap(); };      // the chart from before at the price of now, until its new data is here
 $("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); HMC.update(); });
 $("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); HMC.vwap(hmShowVw); });
 $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; store.set("gex.hmlv", hmShowLv ? "1" : "0"); renderHeatmap(); });

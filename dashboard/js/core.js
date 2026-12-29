@@ -114,9 +114,10 @@ heights();
 const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "screenerView", "biasView"];
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (every page re-measured 2026-12-23 at 1366 and 660 px, NQ, folds closed; the Cockpit 2026-12-29), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[281,0,585,585,585,585,315,276,576,332,332,397],screenerView:[372,372,129,642],biasView:[224,588,354,224],trackView:[338,639,706,301,394,52,720,312,395,322],backtestView:[239,419,640,640,235,475,109,166,520],briefingsView:[139,0,538,412],newsView:[530,594,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[623,280,226],settingsView:[425,260,121,110],quantView:[188,253,195,192,327,428,52,52,52],strategiesView:[246,246,427,427,179]},
+const DEFAULT_H = {wide: {sandboxView:[61],levelsView:[661,661,399,649,375,551,375,131,131,131,978],ladderView:[186,1167,258,895,417],heatmapView:[756],cockpitView:[281,0,585,585,585,585,315,276,576,332,332,397],screenerView:[384,384,141,686],biasView:[224,588,354,224],trackView:[386,695,738,325,398,60,732,332,380,346],backtestView:[259,571,745,745,492,475,109,166,520],briefingsView:[139,0,538,412],newsView:[554,741,951],indicatorView:[280,280,280,69,50],libraryView:[196,760,1523],glossaryView:[6320],healthView:[864,337,348],settingsView:[425,260,121,110],quantView:[207,269,167,204,339,444,60,60,60],strategiesView:[246,246,427,427,179]},
   narrow: {sandboxView:[102],levelsView:[616,538,427,609,367,543,367,123,118,111,993],ladderView:[196,1217,887,887,390],heatmapView:[849],cockpitView:[550,0,577,611,487,487,307,314,852,324,199,399],screenerView:[285,364,208,689],biasView:[314,630,474,286],trackView:[531,982,492,272,328,79,719,384,368,430],backtestView:[398,264,530,610,244,526,109,166,600],briefingsView:[190,0,564,404],newsView:[762,593,663],indicatorView:[182,207,190,61,42],libraryView:[341,1050,1652],glossaryView:[12412],healthView:[891,419,273],settingsView:[470,449,113,138],quantView:[290,404,205,272,516,455,44,44,71],strategiesView:[212,205,442,419,202]}};
 if(innerWidth < 1296) Object.assign(DEFAULT_H.wide.cockpitView, innerWidth > 1100 ? [380] : {0: 380, 3: 619, 4: 495, 5: 495});      // the Cockpit's banner has two rows of numbers there, and under 1101 px the chart stands before the ladder
+if(innerWidth < 1181 || innerWidth > 1680) DEFAULT_H.wide.cockpitView[8] = innerWidth > 1680 ? 513 : 844;      // Today against the sessions before: its two drawings under each other, or all in one row
 if(STATIC) DEFAULT_H.wide.backtestView[1] = 262;           // Sample needed: the three studies on this PC's Tradier record are not on the hosted site
 if(STATIC){ DEFAULT_H.wide.cockpitView[8] = 124; DEFAULT_H.narrow.cockpitView[8] = 116; }      // Today against the sessions before: one sentence there
 // each card's place in the page as written: the key for its height even after the Levels order moves it
@@ -125,6 +126,7 @@ function reserve(){
   if(EMBED) return;
   const usual = DEFAULT_H[innerWidth < 700 ? "narrow" : "wide"], part = OWN_H[wornH()] || 1;
   document.querySelectorAll("[id$=View] .card, [data-reserve]").forEach(c => {      // [data-reserve]: the banner keeps its last height
+    if(c.matches(".ck-lad,.ck-chart,.hm-card")) return;     // as high as the window lets them be (terminal.css), with or without their data
     const v = c.closest("[id$=View]"), h = cardH[cardKey(c)] || (v ? Math.round(((usual[v.id] || [])[c.dataset.ci] || 0) * part) : 0);
     c.style.minHeight = h ? h + "px" : "";
   });
@@ -132,27 +134,44 @@ function reserve(){
 reserve();
 document.body.classList.add("first");                       // cards fade in once, on the first paint only
 setTimeout(() => document.body.classList.remove("first"), 600);
-let settleT = 0;
 const loosen = c => { c.style.minHeight = ""; };          // a card drawn anew takes the height it needs
-// a page's own loads in flight: its cards keep their reserved heights until the data lands, then are measured (a slow
-// Track record load released them at 0.9 s and the page collapsed and regrew, sweep 7 Dec 2026)
-const loading = {};
+// A page stands in one go: nothing on it moves afterwards. While its own loads are in flight its cards keep their reserved heights; each lets go of
+// its own in the very frame that draws it. (They all let go 0.9 s after a page had opened: under a height that did not fit, the page moved then. 29 Dec 2026.)
+// Opened for the first time in this window, when those heights are only the usual ones, the page is not shown before its loads are in: 0.8 s at most,
+// then its loading lines are. An answer later than that, or none at all, holds nothing but the card that says it is loading.
+const loading = {}, early = {}, stood = new Set(["cockpit", "heatmap"]);      // the Cockpit has its own wait (.booting, main.js), the Heatmap a frame of one height
 function pageLoad(p, ...loads){
+  const v = $(p + "View"), me = early[p] = {}, drawn = () => { if(page === p) settle(); if(TILE) tileTell({}); };
+  const stand = () => { if(early[p] === me){ delete early[p]; stood.add(p); v.classList.remove("coming"); } drawn(); };
   loading[p] = (loading[p] || 0) + 1;
-  Promise.allSettled(loads).then(() => { loading[p]--; if(page === p) settle(); });
+  if(!EMBED && !stood.has(p)) v.classList.add("coming");
+  v.querySelectorAll(".waits").forEach(e => e.remove());   // the page was left while an answer was under way
+  setTimeout(stand, EMBED ? 3000 : 800);                   // a tile of the Sandbox is unseen for longer (sbxShow)
+  loads.forEach(l => Promise.resolve(l).then(drawn, drawn));
+  Promise.allSettled(loads).then(() => { loading[p]--; stand(); });
 }
-function settle(){                                           // after a page has drawn: remember its cards' real heights
+let settleT = 0, settleF = 0;
+// a card whose answer is still under way and that has nothing in it yet keeps its height and gets a loading line: let go, it closed up to its title and grew again
+const waits = c => { const parts = [...c.querySelectorAll("[id]")].filter(e => !e.closest(".head"));
+  const on = !!(loading[page] && c.matches("[style*=min-height]") && parts.length && parts.every(e => /^-?$/.test(e.textContent.trim()) && !e.querySelector("svg *, canvas"))), line = c.querySelector(":scope>.waits");
+  if(on && !line) c.insertAdjacentHTML("beforeend", `<div class="skeleton waits">Loading</div>`); else if(!on && line) line.remove();
+  return on; };
+// the cards of the open page that are drawn: none in the first 0.8 s of its loads, none that still shows a loading line; without the levels, only on the pages that do not need them
+function drawnCards(){
+  const v = document.querySelector("[id$=View]:not([hidden])");
+  if(!v || early[page] || !data && ![...NO_MARKET_PAGES, "quant", "strategies", "settings"].includes(page)) return [];
+  // the page bar is two rows high on Levels once its chips fill in: its height is kept for Levels only
+  return [...v.querySelectorAll(".card"), ...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent && (e.id !== "pagebar" || page === "levels"))]
+    .filter(c => !waits(c) && ![...c.querySelectorAll(".skeleton")].some(k => k.offsetParent));
+}
+function settle(){                                           // after a page has drawn: let its cards go before that is painted, then remember their real heights
+  if(!settleF) settleF = requestAnimationFrame(() => { settleF = 0; if(document.querySelector("[id$=View]:not([hidden]) .card[style*=min-height], [data-reserve][style*=min-height]")) drawnCards().forEach(loosen); });
   clearTimeout(settleT);
   settleT = setTimeout(() => {
-    const v = document.querySelector("[id$=View]:not([hidden])");
-    if(!v || loading[page]) return;
-    // the page bar is two rows high on Levels once its chips fill in: its height is kept for Levels only
-    [...v.querySelectorAll(".card"), ...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent && (e.id !== "pagebar" || page === "levels"))].forEach(c => {
-      if([...c.querySelectorAll(".skeleton")].some(k => k.offsetParent)) return;     // still loading: keep the reservation
-      loosen(c);
-      if(c.matches(".fold:not(.open)")) return;            // closed: only its title shows (terminal.css), nothing to remember
-      cardH[cardKey(c)] = Math.round(c.getBoundingClientRect().height);
-    });
+    const cards = drawnCards(); if(!cards.length) return;
+    cards.forEach(loosen);                                 // a window behind another one draws no frames
+    if(loading[page] || !data) return;                     // what a page is without an answer is not remembered
+    cards.filter(c => !c.matches(".fold:not(.open)")).forEach(c => { cardH[cardKey(c)] = Math.round(c.getBoundingClientRect().height); });    // closed: only its title shows (terminal.css), nothing to remember
     store.set(HKEY, JSON.stringify(cardH));
   }, 900);
 }

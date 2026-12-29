@@ -219,6 +219,7 @@ a{color:var(--ink2)}
 .booting .area{visibility:hidden}
 /* the top bar's text arrives after the first paint: room for the usual widest clock and paste date, so nothing beside them moves */
 @media(min-width:1181px){.topbar .clock{min-width:272px}#copyAll{min-width:296px}.pagebar{min-height:50px}}
+@media(min-width:701px) and (max-width:1180px){#copyAll{min-width:240px}}      /* the paste's time comes later: the buttons beside it stay */
 #lhChart{height:230px}   /* the height renderLevelHistoryChart draws (H): an empty svg is 150 px, and the legend under it jumped */         /* a component's own display never shows what the page hid */
 .seg{display:flex;background:var(--panel2);border:0;border-radius:var(--r-2);padding:3px;gap:2px}
 .seg button{background:none;border:0;padding:var(--sp-1) 14px;border-radius:var(--r-2);color:var(--ink3);font:700 var(--fs-sm) var(--mono);letter-spacing:.05em}
@@ -406,6 +407,7 @@ body.stale-data :is(.lvh-big,.lvh-say,.lvh-mid,#keyStrip .v){color:var(--ink3)}
 .skeleton{font-size:0;color:transparent;min-height:66px;margin-top:10px;border-radius:var(--r-2);background:
   linear-gradient(var(--raise),var(--raise)) 0 0/38% 24px no-repeat,linear-gradient(var(--raise),var(--raise)) 0 36px/74% 10px no-repeat,
   linear-gradient(var(--raise),var(--raise)) 0 56px/58% 10px no-repeat}
+.waits{margin-bottom:-76px}      /* put into a card that waits (core.js): the card keeps its reserved height, whatever that is */
 .skeleton.sk-line{display:inline-block;vertical-align:middle;width:16ch;max-width:100%;min-height:1em;margin:0;background:var(--raise)}
 /* a card with nothing to show: what is missing and what happens next (empty), or what failed and what the site is doing (err) */
 .state{display:grid;grid-template-columns:8px minmax(0,1fr);gap:0 10px;align-items:start;padding:10px 0;font-size:var(--fs-base);line-height:1.5;color:var(--ink2)}
@@ -417,6 +419,8 @@ body.stale-data :is(#levelsView,#ladderView,#biasView,#heatmapView) .card :is(.e
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes moved{from{background:color-mix(in srgb,var(--pos) 24%,transparent)}to{background:color-mix(in srgb,var(--pos) 0%,transparent)}}
 .view-enter{animation:fade-in var(--t-std) var(--ease-out)}
+/* a page opened for the first time, until its loads are in, 0.8 s at most (core.js pageLoad) */
+.coming{visibility:hidden;animation:none}
 body.first .card{animation:fade-in var(--t-slow) var(--ease-out)}
 .moved{animation:moved var(--t-slow) var(--ease-out)}
 .delta{margin-left:var(--sp-2);font:600 var(--fs-xs) var(--mono);color:var(--ink2);white-space:nowrap}
@@ -927,7 +931,9 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 /* ---------------------------------------------------------------- GEX heatmap */
 .hm-card .head{flex-wrap:wrap;gap:10px}
 /* as on the Cockpit's chart: the words wrap in their own box, so that a longer line never sends the last control to a row of its own */
-@media(min-width:1200px){.hm-card>.head{flex-wrap:nowrap}.hm-card>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}.hm-card>.head :is(.filters,.hm-ctl){flex:none;flex-wrap:nowrap}.hm-card>.head .spacer{display:none}}
+@media(min-width:1350px){.hm-card>.head{flex-wrap:nowrap}.hm-card>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}.hm-card>.head :is(.filters,.hm-ctl){flex:none;flex-wrap:nowrap}.hm-card>.head .spacer{display:none}}
+/* less wide, a line of their own under the controls, there before the words are: beside them they took three to five lines, and the chart moved down as they came */
+@media(max-width:1349px){.hm-card>.head .sub{order:1;flex:1 0 100%;min-height:1lh}}@media(max-width:1299px){.hm-card>.head .sub{min-height:2lh}}@media(max-width:1099px){.hm-card>.head .spacer{flex:1 0 100%}}
 .hm-ctl{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--ink3)}
 .hm-ctl input[type=range]{width:90px;accent-color:var(--pos)}
 .hm-ctl input[type=checkbox]{accent-color:var(--pos)}
@@ -1445,6 +1451,7 @@ button.st-row{cursor:pointer}button.st-row:hover{background:var(--panel2)}button
 .sbx-fit,.sbx-x,.sbx-size{display:none}
 .sbx-grid.editing .sbx-tile.fill .sbx-fit{display:none}
 .sbx-body{position:relative;flex:1;min-height:0}
+.sbx-first{position:absolute;padding:var(--sp-4)}      /* over the place of the first tiles, which are not shown yet */
 .sbx-body iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
 .sbx-sk{position:absolute;inset:var(--sp-4);border-radius:var(--r-2)}
 .sbx-tile.ready .sbx-sk{display:none}

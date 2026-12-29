@@ -71,7 +71,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `trackrecord.joined.AlphaLedger` | `/api/alpha-ledger`, `/api/alpha-pastes` | everywhere: the records above read as one |
 | `gexpro.ghosts.Ghosts` | `/api/ghosts` | this PC: the sessions before today, each in the move its own plan had priced |
 | `gexpro.level_days.LevelDays` | `/api/level-days` | this PC: the record of a level and a day, put together from the records above and the Edge tests at each request; keeps nothing |
-| `gexpro.ledger.Ledger` | `/api/ledger` | everywhere: the levels at every half-hour, kept for good |
+| `gexpro.ledger.Ledger`, here as `gexpro.components.LocalLedger` | `/api/ledger` | everywhere: the levels at every half-hour, kept for good; the second keeps the counts of finished days for the next start |
 | `gexpro.flow_study.FlowStudy` | `/api/flow` | this PC, with Tradier |
 | `gexpro.vixspx.VixSpxComponent` | none: writes the chart of the VIX against the S&P 500 | GitHub |
 | `gexpro.quant.QuantComponent` | `/api/quant` | this PC |

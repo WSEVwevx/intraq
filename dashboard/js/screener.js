@@ -24,7 +24,7 @@ async function loadScreener(){
   // an old page served while the app builds a new one behind it: ask again shortly
   if(got && got.refreshing && !scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 4000);
   if(!(scr && scr.stocks && scr.stocks.length)){
-    if(got) document.querySelectorAll("#screenerView .skeleton").forEach(e => { e.className = "expl"; e.textContent = "Unavailable: Yahoo gave no stock prices. Retrying by itself."; });
+    if(got) document.querySelectorAll("#screenerView .skeleton:not(.waits)").forEach(e => { e.className = "expl"; e.textContent = "Unavailable: Yahoo gave no stock prices. Retrying by itself."; });
     if(!scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 5000);
     return;
   }

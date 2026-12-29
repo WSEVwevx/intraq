@@ -343,7 +343,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
       </section>
       <section class="card mt-3" id="briefNews" hidden data-card="briefings.headlines"><div class="head"><h2>Headlines from the biggest days</h2></div><div id="briefNewsList"></div></section>
       <div class="bgrid" id="briefMarkets"></div>
-      <div class="bgrid" id="briefSides">
+      <div class="bgrid" id="briefSides" hidden>
         <section class="card" data-card="briefings.calendar" data-card-title="Briefing calendar"><div id="briefCal"></div></section>
         <section class="card" data-card="briefings.posts"><div class="head"><h2 id="briefPostsTitle">Market-moving posts</h2></div><div id="briefPosts"></div></section>
       </div>
@@ -609,6 +609,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
             <button role="menuitem" type="button" data-a="import">Import from text</button>
           </div></div>
       </section>
+      <div class="sbx-first" id="sbxFirst" hidden><span class="skeleton sk-line">Loading the cards</span></div>
       <div class="sbx-grid" id="sbxGrid"></div>
       <div class="sbx-empty" id="sbxEmpty" hidden>
         <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 6h12v16H6zM22 6h12v8H22zM22 18h12v16H22zM6 26h12v8H6z"/></svg>
