@@ -11,7 +11,8 @@ Written from docs/METHODOLOGY.md (4e, "Second-order exposures", "Reaction counts
            first saved pass at or after each ET time.
   counts   the free 5-minute futures candles this PC keeps (quant/contract-bars-<M>.json) and the levels saved with each
            calculation: the newest counts (snapshots/stats-<M>-TRADIER.json) and the candle they begin at, the app's answer, and the
-           counts in every paste kept of the last --pastes ledger days that says when they were made ("counted").
+           counts in every paste kept of the last --pastes ledger days that says when they were made ("counted"). Levels saved in
+           another contract's prices than the candles of their time are not used (other_contract).
 
 Tolerances, written down on 29 Dec 2026 before the first run on real data:
   formulas          the closed form and the differences of the price: 1e-5 of the sum without its signs. The steps are 0.2% of a
@@ -47,6 +48,7 @@ import gzip
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import urllib.request
@@ -316,9 +318,16 @@ def levels_of(s: dict) -> dict:
     return {k: v for k, v in got.items() if v is not None}
 
 
+def other_contract(m: dict, at: datetime) -> bool:
+    """This mapping's words name a contract (NQZ6, NQH27) that is not the calendar's at that time, whose candles are kept: until
+    18 Dec 2026, 9:30 AM ET the levels stayed in December's prices, 1% under March's candles."""
+    named = re.search(r"\b(NQ|ES)([HMUZ])\d?(\d)\b", m.get("futures_ref_mode") or "")
+    return bool(named) and "".join(named.groups()) != marketcal.chart_contract(named[1], at)
+
+
 def saved_levels(folder: Path, since: datetime) -> list:
     """[(its time, when its file was here, {level: futures price})] of every usable calculation saved since, oldest first, each priced
-    by the futures mapping saved with it; without one no levels."""
+    by the futures mapping saved with it; without one no levels. Those in another contract's prices are left out."""
     out = []
     for day in sorted(d for d in os.listdir(folder) if d.isdigit() and d >= f"{since.astimezone(UTC):%Y%m%d}"):
         for e in os.scandir(folder / day):
@@ -326,11 +335,11 @@ def saved_levels(folder: Path, since: datetime) -> list:
                 continue
             try:
                 s = json.loads(Path(e.path).read_text(encoding="utf-8"))
-                t, m = datetime.fromisoformat(s["asof"]).timestamp(), s.get("futures_map") or {}
+                at, m = datetime.fromisoformat(s["asof"]), s.get("futures_map") or {}
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if s.get("status") != "UNAVAILABLE":
-                out.append((t, e.stat().st_mtime, {k: v * m["factor"] + (m.get("offset") or 0.0) for k, v in levels_of(s).items()} if m.get("factor") else {}))
+            if s.get("status") != "UNAVAILABLE" and not other_contract(m, at):
+                out.append((at.timestamp(), e.stat().st_mtime, {k: v * m["factor"] + (m.get("offset") or 0.0) for k, v in levels_of(s).items()} if m.get("factor") else {}))
     return sorted(out, key=lambda x: x[0])
 
 

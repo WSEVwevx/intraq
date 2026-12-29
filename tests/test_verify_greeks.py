@@ -251,6 +251,18 @@ class Reactions(unittest.TestCase):
         self.assertEqual([G.begins(bars, old, x) for x in (at - 60, at - 59)], [self.T0 + 300, None])       # the first candle has none before it
         self.assertEqual(G.begins(bars, [(self.T0 + 301, 0, {})], at), self.T0 + 600)
 
+    def test_levels_in_another_contracts_prices_are_not_used(self):
+        """29 Dec 2026: the app counted levels of 17 Dec in December's prices on March's candles, and this recount did the same."""
+        z6, h27 = "carry-model fair value for ESZ6 (r 4.00%, dividend 1.15%)", "measured ESH27.CME / ^GSPC basis (15-minute median to Dec 18, 9:40 AM ET)"
+        said = [(et(2026, 12, 8, 10), z6, 1), (et(2026, 12, 17, 10), z6, 0), (et(2026, 12, 18, 9, 20), z6, 0), (et(2026, 12, 18, 9, 30), "measured ES=F / ^GSPC basis", 1),
+                (et(2026, 12, 18, 9, 45), h27, 1), (et(2026, 12, 18, 9, 50), None, 1), (et(2027, 3, 11, 10), h27, 0)]
+        with tempfile.TemporaryDirectory() as tmp:
+            for t, words, _ in said:
+                path = Path(tmp) / f"{t.astimezone(G.UTC):%Y%m%d}" / f"{t.astimezone(G.UTC):%H%M%S}.json"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(json.dumps({"asof": t.isoformat(), "status": "OK", "call_wall": {"price": 100.0}, "futures_map": {"factor": 1.0, "futures_ref_mode": words}}))
+            self.assertEqual([x[0] for x in G.saved_levels(Path(tmp), said[0][0])], [t.timestamp() for t, _, used in said if used])
+
     def test_a_candle_after_the_count_is_not_in_it(self):
         bars = self.bars(self.UP, (101.0, 100.01, 100.5), *[self.FAR] * 5, (99.0, 98.0, 98.0), *[self.FAR] * 20)
         self.assertTrue(self.count(bars, at=self.T0 + 6 * 300)["CW"][0][1])

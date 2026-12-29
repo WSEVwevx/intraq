@@ -334,6 +334,37 @@ class TestSession(unittest.TestCase):
             w.candles_fn = mock.Mock(side_effect=OSError("offline"))
             self.assertEqual(again(now), {})
 
+    def test_a_level_in_another_contracts_prices_is_not_counted_on_these_candles(self):
+        """Until 18 Dec 2026, 9:30 AM ET the levels stayed in December's prices, 1% under March's candles, which are the kept ones: the
+        first count over 12 days (29 Dec) took touches at prices no level had."""
+        dec, mar = datetime(2026, 12, 17, 10, 0, tzinfo=NY), datetime(2026, 12, 18, 9, 30, tzinfo=NY)
+        said = {dec: {"factor": 1.0, "futures_ref_mode": "carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%); market price differs by a few points"},
+                mar: {"factor": 1.01, "futures_ref_mode": "measured NQ=F / ^NDX basis (15-minute median to Dec 18, 9:20 AM ET)"}}
+        candles = [[int(t.timestamp()) + 300 * i, 99, h, 98, 98.5, 1] for t in (dec, mar) for i, h in enumerate([99, 99, 101.5] + [99] * 12)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            for t, m in said.items():
+                st.save("NQ-T", dict(snap(t + timedelta(seconds=20)), futures_map=m))            # C1 at 100: 100 in December's prices, 101 in March's
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: candles)
+            got = MarketWorker._stats(w, st.root / "NQ-T", mar + timedelta(hours=3), 1.01, 0.0)
+        self.assertEqual((got["stats"]["C1"]["n"], got["since"]), (1, mar.timestamp() + 300))
+
+    def test_a_damaged_side_file_costs_the_counts_and_not_the_levels(self):
+        """The counts are made inside the calculation of the levels: until 29 Dec 2026 what they raised ended it."""
+        good = [[int(T0.timestamp() + 300 * i), 98, 98, 97, 97.5, 1] for i in range(20)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            st.save("NQ-T", snap(T0 - timedelta(seconds=1)))
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: good)
+            count = lambda: MarketWorker._stats(w, st.root / "NQ-T", T0 + timedelta(hours=3), 1.0, 0.0)
+            for text in ("null", "[]", '"x"', '{"at": null, "since": 1}', '{"at": 12'):
+                (st.root / "stats-NQ-T.json").write_text(text, encoding="utf-8")
+                self.assertEqual(count()["since"], good[1][0], text)                             # made again
+            for bad in ({"a": 1}, [*good[:3], None, *good[4:]], [[1], [2], [3]]):
+                (st.root / "stats-NQ-T.json").unlink(missing_ok=True)
+                w.candles_fn = lambda m: bad
+                self.assertEqual(count(), {})
+
 
 class TestEarlierPlans(unittest.TestCase):
     """The paste's HO: the 9:30 plan of each of the last few sessions, as the indicator's earlier 9:30 levels need it."""

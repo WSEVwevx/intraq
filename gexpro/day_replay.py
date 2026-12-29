@@ -255,7 +255,9 @@ class Prices:
         off = int(datetime.fromtimestamp(bars[-1][0], NY).utcoffset().total_seconds())
         meta["gmtoffset"], daily = off, q.get("interval") == "1d"
         step = {"1m": 60, "5m": 300, "15m": 900}.get(q.get("interval", ""), 60)
-        first = float(q["period1"]) if "period1" in q else now - int(q.get("range", "1d")[:-1] or 1) * 7 / 5 * 86400 - 86400
+        span = q.get("range", "1d")
+        days = int(span[:-2]) * 30 if span.endswith("mo") else int(span[:-1] or 1) * 7 / 5
+        first = float(q["period1"]) if "period1" in q else now - days * 86400 - 86400
         rows: dict = {}
         for t, o, h, low, c, *v in bars:
             if t < first:

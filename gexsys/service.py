@@ -267,25 +267,28 @@ class MarketWorker(threading.Thread):
     def _stats(self, folder: Path, now: datetime, f: float, o: float) -> dict:
         """The reaction counts on the levels of the last 12 days, made again at most hourly (kept beside the snapshots, so hosted builds
         share them): {"at": when, "since": the first candle they look at, both unix seconds, "stats": session.reaction_stats}, {}
-        without candles. A file without "since" is from before 29 Dec 2026, when they covered the source's five dates only."""
+        when they cannot be made: they never cost the calculation its levels. A calculation in another contract's prices than the
+        candles' is left out. A file without "since" is from before 29 Dec 2026, when they covered the source's five dates only."""
+        from .heatmap import _elsewhere
         cache = self.store.root / f"stats-{self.key}.json"
         try:
             c = json.loads(cache.read_text(encoding="utf-8"))
             if 0 <= now.timestamp() - c["at"] < 3600 and "since" in c:
                 return c
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             pass
         if not self.candles_fn:
             return {}
         try:
             candles = self.candles_fn(self.cfg.market)
+            snaps = [s for s in session.summaries_since(folder, now - timedelta(days=12))
+                     if not _elsewhere(s.get("futures_map") or {}, datetime.fromisoformat(s["asof"]))]
+            first = datetime.fromisoformat(snaps[0]["asof"]).timestamp() if snaps else math.inf
+            made = {"at": now.timestamp(), "since": next((c[0] for c in candles[1:] if c[0] >= first), None),
+                    "stats": session.reaction_stats(snaps, candles, f, o)}
         except Exception as e:
-            log.info("reaction stats: no candles for %s: %s", self.key, e)
+            log.info("reaction stats: none for %s: %s: %s", self.key, type(e).__name__, e)
             return {}
-        snaps = session.summaries_since(folder, now - timedelta(days=12))
-        first = datetime.fromisoformat(snaps[0]["asof"]).timestamp() if snaps else math.inf
-        made = {"at": now.timestamp(), "since": next((c[0] for c in candles[1:] if c[0] >= first), None),
-                "stats": session.reaction_stats(snaps, candles, f, o)}
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(made), encoding="utf-8")

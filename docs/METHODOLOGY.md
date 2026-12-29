@@ -717,7 +717,9 @@ How often price came to C1, P1, Ab1, the 0DTE flip, zero gamma and the two walls
 * **Prices:** the free 5-minute futures candles, day and night, that this PC keeps (`quant/contract-bars-<M>.json`), with the source's newest
   answer over them. The hosted build keeps none and asks for a month.
 * **The level** at a candle is the one of the newest calculation saved before the candle began, in futures with the mapping saved with it.
-  The calculations of the last 12 days count; Director says from which day on there were candles too.
+  The calculations of the last 12 days count (the hosted site keeps 7 days of them); Director says from which day on there were
+  candles too. One in another contract's prices than the candles of its time is left out: until 18 Dec 2026, 9:30 AM ET the levels
+  stayed in December's prices, 1% under March's candles.
 * **A touch:** the candle's range comes within 0.02% of the level, 6 candles or more after the last touch of the same level name.
 * **Held:** none of the next 12 candles closes more than 0.05% beyond the level, seen from the side of the close before the touch. With
   fewer than 6 candles after it a touch is not counted yet.
