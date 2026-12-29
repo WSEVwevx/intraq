@@ -10,7 +10,7 @@ level as a *modeled concentration of option gamma*.
 
 | Label | Meaning |
 |---|---|
-| RT | real-time value. On this PC only: Tradier's live option quotes and QQQ / SPY trades, and each option trade on LSE's stream. No free source gives real-time futures prices or open interest |
+| RT | real-time value. On this PC only: Tradier's live option quotes and QQQ / SPY trades, and on LSE's stream each option trade and, since 28 Dec 2026, NQ's and ES's price (item 12 below). No free source gives real-time open interest |
 | DL / DELAYED | exchange-delayed quote |
 | EOD | end-of-day value. **Open interest is always EOD**: trading during the day does not change it. A close's open interest reaches the levels at about 6:30 AM ET the next trading day on Tradier's chain, between about 9:30 and 11:00 PM ET that evening on the OCC estimate. Until then they rest on the close before it. |
 | PROV | Greek/IV computed by the vendor (LSE, this PC only; cross-checked against our own IV solve) |

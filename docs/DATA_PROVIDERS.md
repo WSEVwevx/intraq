@@ -107,7 +107,7 @@ and LSE's IV.
 
 * Each strike's vol comes from today's trades, 0DTE included (METHODOLOGY section 4d-2). When the stream is down or a
   fit is stale, the previous session's smile is used, then the VIX-family curve.
-* Each minute's changed contracts are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\stream\<date>` for 10 days;
+* Each minute's changed contracts are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\stream\<date>`, for good;
   a restart in session reloads them, and `tools/verify_livevol.py` recounts any saved minute independently.
 * The stream makes no HTTP calls. Its bytes are counted per month and it stops at 80% of the quota.
 * Like the rest of LSE's data it never leaves this PC: no hosted build, archive, repo or GitHub run.

@@ -16,7 +16,7 @@ and every 10 minutes while it runs, this component:
 
 What it never does: change a session the track record already holds (a day marked missed stays missed), rebuild a day
 with no morning save (it stays missed, with that reason), or ask LSE for anything after the morning in question.
-LSE may correct its history, so a rebuilt day can differ from what was knowable live (docs/MAP.md says so)."""
+LSE may correct its history, so a rebuilt day can differ from what was knowable live."""
 from __future__ import annotations
 
 import json
