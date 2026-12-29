@@ -84,7 +84,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 `python -m gexpro serve` takes the address first, so a window can open at once and a second copy stops there. Then it starts
 in two steps (`gexpro/server.py` `serve`):
 
-1. what the first screen asks for (`START_FIRST`: levels, feeds, about, the recount, the live price, the level watch, the dashboard). It shows
+1. what the first screen asks for (`START_FIRST`: levels, feeds, about, the recount, the live price, the level watch, the page's errors, the dashboard). It shows
    the last saved levels, with their time, until the first calculation is through;
 2. everything else, in the order above: the catch-up first, so a morning it rebuilds is there when the records look for it.
 
@@ -96,6 +96,31 @@ second, low-priority process (`gexsys/helper.py`): same functions, same numbers,
 **What is kept between starts.** Reading weeks of saved calculations took seconds. `gexsys/kept.py` writes down what the
 chart and the session readers took from them, one file per day in the data folder's `kept`; each entry is checked against
 its snapshot, and each file against the version of the code that wrote it.
+
+## What is kept on this PC
+
+The folders that matter in `%LOCALAPPDATA%\gexsys`; `HOLDS` in `gexpro/dev.py` says which have a copy elsewhere. `{M}`
+is NQ or ES. Raw answers, graded files and the ledger are never rewritten; "for good" means never deleted either.
+
+| Folder | Holds | Written by |
+|---|---|---|
+| `snapshots/{M}-{SOURCE}/` | every calculation, one JSON each; Tradier's and the OCC + LSE estimate's for good, the others 12 days | `gexsys/storage.py` |
+| `tradier_raw/`, `tradier_compact/` | every Tradier answer byte for byte, and its small copy, for good | `gexsys/providers/tradier_raw.py`, `gexpro/tradier_archive.py` |
+| `tradier_raw_far/` | the expiries past 45 days, about hourly | `gexpro/far_chain.py` |
+| `tradier_raw_stream/` | each near option trade with its bid and ask, a file a minute; QQQ's and SPY's trades | `gexpro/trade_stream.py` |
+| `tradier_raw_cloud/`, `tradier_raw_cloud_far/` | what the private repository captured while this PC was off; not archived again | `gexpro/cloud_capture.py` |
+| `lse/stream/`, `lse/futures/` | LSE's option trades and its NQ and ES trades, by minute, for good | `gexsys/providers/lse_stream.py` |
+| `occ_cache/raw/<UTC day>/` | each distinct open-interest and vol file, gzipped | `gexsys/providers/occ.py` |
+| `fund_lists/` | the six funds' daily lists | `feeds/holdings.py` |
+| `ledger/{M}-{SOURCE}/{day}.jsonl`, `ledger/pastes/` | the levels at every half-hour, and each paste as published | `gexpro/ledger.py` |
+| `trackrecord*/` | plans, grades, saved minutes: a folder for each record | `trackrecord/` |
+| `registered/`, `flow/`, `bands/`, `quant/` | what the registered studies, the flow study, the level bands and the Quant page saved | their modules |
+| `live_price/{day}.jsonl` | the live price, a row a minute, and its miss | `gexpro/live_price.py` |
+| `briefings/` | the last 40 daily briefings, and the weekly recaps for good; no copy elsewhere | `briefings/component.py` |
+| `mathcheck.json`, `passcheck.json` | the last check and the history of earlier ones, which cannot be made again | `gexpro/mathcheck.py`, `gexpro/passcheck.py` |
+| `sessionlog/` | what the running app said through a session, when the recorder was on; no copy elsewhere | `tools/session_watch.py` |
+| `kept/`, `studies-joined.json` | answers written down so that a start or a page need not wait: can be made again | their modules |
+| `logs/` | `gexpro.log`, `window.log`, `page-errors.jsonl` | `gexpro/about.py`, `gexpro/window.py`, `gexpro/page_errors.py` |
 
 ## The website
 

@@ -66,8 +66,9 @@ first source).
 * **A level is as heavy as its share of the modeled gamma**: the first expiry's, strikes nearby included, the same shares as on
   the website. Its line is one pixel thick for every 6.5% (50% is 8 px, 20% is 3 px, anything small 1 px), its price is larger
   from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 3% (for more when one level
-  holds over 45%, so that its bar stays left of the price scale). You see which line
-  holds something before you read a number.
+  holds over 45%, so that its bar stays left of the price scale). A name too long to leave the bar its room is written shorter:
+  first without what price did at the heaviest line, then in letters (`C1, CW, HV`); after that all bars get shorter. The
+  hover text has all of it. You see which line holds something before you read a number.
 * **The price comes first, in the level's colour, then who stands there**: `29,900 Call wall, C2`. Two levels within 0.03% of
   each other are one line with both names. Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
   colour of the side whose gamma it counts, so a put wall on a call level has a blue bar. Hover any of it for the exact

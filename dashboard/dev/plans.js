@@ -98,7 +98,7 @@ const opened = {                                     // the looks opened in this
 };
 const PAGE = {cockpit: "Cockpit", sandbox: "Sandbox", levels: "Levels", ladder: "Live table", heatmap: "Heatmap", screener: "Screener", bias: "Bias", track: "Alpha Ledger", quant: "Quant", briefings: "Briefings", news: "News",
   indicator: "Indicator", library: "Library", glossary: "Glossary", health: "Data health", settings: "Settings"};
-const KINDS = [["", "All", () => true], ...Object.entries(PAGE).map(([id, name]) => [id, name, x => !x.skin && !x.mine && x.page === id]), ["skin", "The whole app", x => x.skin || x.mine], ["popup", "Small windows", x => x.popup]];
+const KINDS = [["", "All", () => true], ...Object.entries(PAGE).map(([id, name]) => [id, name, x => !x.skin && !x.mine && !x.whole && x.page === id]), ["skin", "The whole app", x => x.skin || x.mine || x.whole], ["popup", "Small windows", x => x.popup]];
 function drawWall(all){                             // by what the owner said to each, the newest first; only those for one page when that is picked
   const kinds = KINDS.map(([id, name, of]) => [id, name, all.filter(of)]).filter(([, , l]) => l.length), shown = (kinds.find(([id]) => id === only) || kinds[0])[2];
   const own = x => { const t = (x.tokens || {})[tone] || {}; return `<span class="pic own" style="background:${esc(t["--page"] || "var(--page)")};color:${esc(t["--ink"] || "var(--ink)")}">28,000</span>`; };
