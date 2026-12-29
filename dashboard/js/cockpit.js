@@ -758,7 +758,8 @@ function ckGoMove(px){
   const now = on ? ckGoAt : px; if(now != null){ el.setAttribute("aria-valuenow", Math.round(now)); el.setAttribute("aria-valuetext", t || ckGoSay(G, now, null, [])); }
 }
 // its place grew or shrank after it was drawn (letters that load late, a tile pulled wider): drawn again
-const ckGoSee = new ResizeObserver(() => { const el = $("ckGo"); if(ckGoNow && el && el.clientWidth && Math.abs(el.clientWidth - ckGoNow.W) > 1) ckGoFill(); });
+const ckNewFit = () => { const n = $("ckNew"); if(n) n.classList.toggle("cut", n.scrollHeight > n.clientHeight + 4); };      // the newest line of What changed: "…" when a move has no room
+const ckGoSee = new ResizeObserver(() => { ckNewFit(); const el = $("ckGo"); if(ckGoNow && el && el.clientWidth && Math.abs(el.clientWidth - ckGoNow.W) > 1) ckGoFill(); });
 // the pointer reads the curve; with the keys (IF in the search bar, or Tab) the arrows walk along it, Shift five steps at once, Escape ends it
 let ckGoKeys = false;                                        // the price pointed at came from the keys: the mouse elsewhere leaves it alone
 const ckGoTo = (p, keys = false) => { const G = ckGoNow; ckGoAt = p == null || !G ? null : Math.min(G.hi, Math.max(G.lo, p)); ckGoKeys = keys && ckGoAt != null; ckGoMove(ckGoPx); };
@@ -918,10 +919,13 @@ function ckRender(){
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay), since: k.S.since, at: ckReplay * 1000} : k.S;
   $("ckChg").innerHTML = ckChanges(chg && k.hx ? {...chg, changes: [...(chg.changes || []), ...lwPassed(k.hx).map(n => ({t: new Date(n.t).toISOString(), what: "heavy", frm: n.frm, to: n.to, says: n.why}))]} : chg);
-  // its newest line stands in the first screen too: the card is under the chart. The time and the moves; the reasons are in the card and in the line's own hover.
-  // "Not confirmed" comes before the moves there, so the line's end can never cut it off
-  const first = $("ckChg").firstElementChild, nw = $("ckNew"); nw.innerHTML = `<span class="eyebrow">What changed</span>${first.innerHTML}`; nw.title = first.innerText;
-  const at1 = nw.querySelector(".ck-ct"); if(at1) at1.after(...nw.querySelectorAll(".dim .ck-cw")); nw.querySelectorAll(".ck-chg .ck-cw").forEach(e => e.remove());
+  // its newest line stands in the first screen too: the card is under the chart. The time, the moves and how often each went back and forth; the reasons are in the
+  // card and in the line's own hover. "Not confirmed" comes before the moves there, so it is never the part without room
+  const first = $("ckChg").firstElementChild, nw = $("ckNew"), at1 = first.querySelector(".ck-ct"); nw.innerHTML = `<span class="eyebrow">What changed</span>${at1 ? first.innerHTML : first.outerHTML}`;
+  nw.title = at1 ? [at1.textContent, ...[...first.querySelectorAll(".ck-chg")].map(c => [...c.children].map(e => e.textContent).join(" "))].join("\n") : first.textContent;
+  if(at1) nw.querySelector(".ck-ct").after(...nw.querySelectorAll(".dim .ck-cw"));
+  nw.querySelectorAll(".ck-chg .ck-cw").forEach(e => { const n = e.querySelector(".chg-n"), x = n && /^\d+×/.exec(n.textContent); if(x) e.replaceWith(Object.assign(document.createElement("span"), {className: "ck-x", textContent: x[0]})); else e.remove(); });
+  ckNewFit(); ckGoSee.observe(nw);
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart. Its line says what the candles are and whose levels these are; holes in the candles and the snapshots behind the hover stand in its own hover
@@ -1020,7 +1024,7 @@ function ckFieldDraw(el, m){
 }
 function ckRoomHtml(rows, k, line, from, loading){
   ckRoomNow = null;
-  const foot = say => `<div class="ck-foot"><div class="ck-new" id="ckNew"></div>${say}</div>`;
+  const foot = say => `${say}<div class="ck-new" id="ckNew"></div>`;
   if(k.price == null || !k.sigma) return `<div class="ck-wide expl">Next levels unavailable: ${k.price == null ? "no price yet" : "no expected move in this calculation"}.</div>${foot("")}`;
   const em = k.M && (k.M.extras || {}).expected_move || {}, c = ckReplay == null ? em.anchor_fut ?? em.anchor : null, range = c != null ? [c - k.sigma, c + k.sigma] : null;
   const real = from != null && !loading ? ckView.candles.filter(x => x[0] >= from) : [], est = real.length ? ckEst(ckHm) : [], cs = [...real, ...est];

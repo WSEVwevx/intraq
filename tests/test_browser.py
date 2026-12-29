@@ -415,6 +415,13 @@ class ChartFirst(unittest.TestCase):
         ladder: r(on('.ck-lad')).top - bar, bar: Math.min(...[...document.querySelectorAll('.ck-row .ck-bar')].map(e => e.clientWidth)), side: document.documentElement.scrollWidth - innerWidth + Math.max(0, on('.area').scrollWidth - on('.area').clientWidth),
         news: [n.top >= 0 && n.bottom <= innerHeight && n.height >= 12, ckNew.innerText, ...[ckNew, ckChg.firstElementChild].map(x => [...x.querySelectorAll('.ck-ct, .ck-chg b, .ck-chg .m')].map(e => e.textContent))]}; })()"""
 
+    # five moves of one reading, one of them for the third time: what the newest line shows of them, and the words of the regime's curve
+    FIVE = """(() => { const S = curW().result.session, was = S.changes, un = S.unconfirmed, t = curW().result.summary.asof, at = n => new Date(Date.parse(t) - n * 6e4).toISOString();
+      S.unconfirmed = []; S.changes = [["C1", 20158, 20208], ["C2", 20108, 20158], ["P1", 20057, 19956], ["P2", 19956, 20057], ["CW", 20158, 20208]].map(([what, frm, to]) => ({t, what, frm, to}));
+      S.changes.unshift({t: at(20), what: "C1", frm: 20158, to: 20208}, {t: at(10), what: "C1", frm: 20208, to: 20158}); renderCockpit();
+      const q = ckNew.getBoundingClientRect(), whole = [...ckNew.querySelectorAll('.ck-chg')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= q.right + 1 && r.bottom <= q.bottom + 1; }).length;
+      const out = [whole, ckNew.classList.contains('cut'), (ckNew.querySelector('.ck-x') || {}).textContent, ckNew.title.split('\\n').length, document.getElementById('ckGo').textContent]; S.changes = was; S.unconfirmed = un; renderCockpit(); return out; })()"""
+
     def test_the_chart_fills_the_first_screen(self):
         b, slack = open_page(at_11()), 0 if os.name == "nt" else 40            # GitHub's letters are wider: a line there can wrap
         self.addCleanup(b.js, "ckSetView('director'), true")
@@ -428,18 +435,23 @@ class ChartFirst(unittest.TestCase):
                 at, where = b.js(self.AT), (w, m, view)
                 self.assertGreaterEqual(at["share"], share, where)
                 self.assertGreaterEqual(min(h, at["bottom"]) - at["top"], seen - slack, where)
-                self.assertLess(abs(at["says"] - at["top"]), (60 if w == 900 else 30) + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; at 900 px the page bar has two rows or three
+                self.assertLess(abs(at["says"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place
                 if w == 1920:
                     self.assertLessEqual(at["bottom"], h + slack, where)
                 if w == 900:
                     self.assertLess(at["top"], at["ladder"], where)
-                self.assertGreaterEqual(at["bar"], 24, where)                     # the ladder's share bars: gone at 300 px, and no check of cut-off words sees it
+                self.assertGreaterEqual(at["bar"], 40, where)                     # the ladder's share bars: gone in a card of 300 px, and no check of cut-off words sees it
                 self.assertLessEqual(at["side"], 0, where)
                 shown, line, first, card = at["news"]
                 self.assertTrue(shown, where)                                    # what just changed, with its time, is the card's own newest line
                 self.assertTrue(line.lower().startswith("what changed"), line)
                 self.assertEqual(first, card, where)
                 self.assertGreaterEqual(len(first), 3, where)
+                if view == "director" and os.name == "nt":                        # every move whole, never a price cut in half; and the curve keeps both its words
+                    whole, cut, times, lines, curve = b.js(self.FIVE)
+                    self.assertEqual([whole, cut, times, lines], [5, False, "3×", 6], where)
+                    self.assertIn("follows", curve, where)
+                    self.assertIn("leans", curve, where)
         self.assertEqual(b.errors, [])
 
 

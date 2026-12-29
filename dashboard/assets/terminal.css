@@ -7,7 +7,7 @@
   --fs-xs:10.5px; --fs-sm:11.5px; --fs-base:12.5px; --fs-md:13.5px; --fs-lg:15px; --fs-xl:17px; --fs-x2:22px; --fs-x3:34px;   /* the type scale: every font size is one of these (old sizes between two steps took the lower one) */
   --sp-1:4px; --sp-2:8px; --sp-3:16px; --sp-4:20px; --sp-5:24px; --sp-6:28px; --sp-7:36px; --sp-8:44px;   /* spacing: a 4 px grid. From the third step on 4 px more since 27 Dec 2026: the owner asked for a little more room between and inside the blocks */
   --stack:var(--sp-3); --row:8px;                      /* between cards that follow each other; above and below the text of a table's or a ladder's row */
-  --ck-lad:320px; --ck-top:513px; --ck-min:352px;                      /* Cockpit: the ladder's column (narrower and its share bars vanish); where the chart begins and 8 px, so the first screen ends with it (tests/test_browser.py measures it) */
+  --ck-lad:320px; --ck-top:516px; --ck-min:352px;                      /* Cockpit: the ladder's column (narrower and its share bars vanish); where the chart begins and 8 px, so the first screen ends with it (tests/test_browser.py measures it) */
   --r-1:4px; --r-2:7px; --r-3:12px;                     /* radius: small controls and tags / buttons and inputs / cards */
   --page:oklch(0.165 0.012 260); --panel:oklch(0.2 0.014 260); --panel2:oklch(0.235 0.015 260); --raise:oklch(0.275 0.016 260); --bar:oklch(0.165 0.012 260);   /* surfaces: page < card < raised */
   --line:rgba(var(--fg-rgb),.06); --line2:rgba(var(--fg-rgb),.11); --line3:rgba(var(--fg-rgb),.18);
@@ -65,7 +65,7 @@ a{color:var(--ink2)}
    ground, their navy as the ink, the same violet and pink as deep as 4.5:1 on every surface needs (tests/test_design_tokens.py) */
 .ui-sw.rose,:root[data-ui="rose"]{
   --fs-xs:9.45px; --fs-sm:10.35px; --fs-base:11.25px; --fs-md:12.15px; --fs-lg:13.5px; --fs-xl:15.3px; --fs-x2:19.8px; --fs-x3:30.6px;
-  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px; --stack:0px; --row:7px; --ck-lad:320px; --ck-top:448px;
+  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:10px; --sp-6:12px; --sp-7:16px; --sp-8:20px; --stack:0px; --row:7px; --ck-lad:320px; --ck-top:454px;
   --sans:"Consolas",sans-serif; --mono:"Trebuchet MS",monospace; --num:"Trebuchet MS",monospace;
 }
 :root:not([data-theme="light"]) .ui-sw.rose,:root[data-ui="rose"]:not([data-theme="light"]){
@@ -81,7 +81,7 @@ a{color:var(--ink2)}
    no grid, no running tape; its few rules stand with the other looks' (LOOKS) */
 .ui-sw.quiet,:root[data-ui="quiet"]{
   --fs-xs:11.5px; --fs-sm:12.5px; --fs-base:13.5px; --fs-md:14px; --fs-lg:16px;
-  --mono:var(--sans); --mq:0px; --holo:rgba(var(--fg-rgb),0); --holo-grid:rgba(var(--fg-rgb),0); --holo-ink:var(--ink); --ck-top:507px;
+  --mono:var(--sans); --mq:0px; --holo:rgba(var(--fg-rgb),0); --holo-grid:rgba(var(--fg-rgb),0); --holo-ink:var(--ink); --ck-top:510px;
 }
 /* BLUEPRINT (owner, 27 Dec 2026): a sheet on the drafting table. White ink on Prussian blue over squared paper; by day the master drawing, blue ink on
    film. Bahnschrift, the lettering of engineering drawings, for every title */
@@ -103,7 +103,7 @@ a{color:var(--ink2)}
 /* SALMON (owner, 27 Dec 2026): printed like a financial newspaper. Pink paper, headlines in a book face, a black rule over each story instead of a box;
    at night the late edition, cream on warm black. Puts are red here (hueWord), and "bad" is plum so the two stay apart */
 .ui-sw.salmon,:root[data-ui="salmon"]{
-  --fs-xl:19px; --head:"Sitka Heading","Sitka Banner",Cambria,Georgia,serif; --num:Cambria,Georgia,serif; --mono:var(--sans); --r-1:0px; --r-2:0px; --r-3:0px; --card-shadow:none; --holo-grid:rgba(var(--fg-rgb),0); --ck-top:522px;
+  --fs-xl:19px; --head:"Sitka Heading","Sitka Banner",Cambria,Georgia,serif; --num:Cambria,Georgia,serif; --mono:var(--sans); --r-1:0px; --r-2:0px; --r-3:0px; --card-shadow:none; --holo-grid:rgba(var(--fg-rgb),0); --ck-top:523px;
 }
 :root:not([data-theme="light"]) .ui-sw.salmon,:root[data-ui="salmon"]:not([data-theme="light"]){
   --page:#171412; --panel:#171412; --panel2:#26211d; --raise:#352e29; --bar:#171412; --sunk:#1d1916; --sunk2:#141110; --fg-rgb:244,232,218;
@@ -1097,7 +1097,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 :root[data-ui="blueprint"] main .card>.head{border-bottom:1px solid var(--line3);margin:calc(var(--sp-4)*-1) calc(var(--sp-5)*-1) var(--sp-3);padding:0 var(--sp-3) 0 0;min-height:32px;background:color-mix(in srgb,var(--page) 82%,transparent)}
 :root[data-ui="blueprint"] main .card.ck-chart>.head{margin-right:0}      /* its buttons end before the tabs on the card's edge */
 :root[data-ui="blueprint"] main .card>.head>h2:first-child{align-self:stretch;min-height:32px;display:flex;align-items:center;padding:0 var(--sp-4);border-right:1px solid var(--line3)}
-:root[data-ui="blueprint"] main .card>.head>:not(h2):last-child{padding:3px 0 3px var(--sp-3)}
+:root[data-ui="blueprint"] main .card>.head>:not(h2,.btn):last-child{padding:3px 0 3px var(--sp-3)}
 :root[data-ui="blueprint"] main :is(.card>.head h2,.eyebrow){font-family:var(--num);font-weight:400;letter-spacing:.02em;text-transform:none;color:var(--ink)}
 :root[data-ui="blueprint"] main .card>.head h2{font-size:var(--fs-lg)}:root[data-ui="blueprint"] main .eyebrow{font-size:var(--fs-base);color:var(--ink2)}
 :root[data-ui="salmon"] *{text-shadow:none!important;font-variant-numeric:lining-nums tabular-nums}
@@ -1110,11 +1110,11 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-ban{container:ban/inline-size;padding-block:var(--sp-2)}
 .ck-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3) var(--sp-6)}      /* fixed columns: a price that ticks moves nothing beside it */
 .ck-nums .ck-big{white-space:nowrap}
-@container ban (min-width:1000px){.ck-nums{grid-template-columns:3.17fr .82fr 1.56fr 1.26fr 1.4fr 1.29fr}}
-@container ban (min-width:1400px){.ck-nums{grid-template-columns:5.6fr 1.25fr 2.7fr 1.65fr 1.85fr 1.9fr}}
-@container ban (max-width:1399px){.ck-nums .ck-big,.ck-side .ck-big{font-size:var(--fs-x2)}.ck-ses .ck-mid{font-size:var(--fs-md)}}
-/* two rows of three: the regime, zero gamma and the price; the range, the session and the news */
-@container ban (max-width:999px){.ck-nums{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense}.ck-nums>.ck-ro{grid-column:span 4}.ck-nums>:is(:nth-child(2),:nth-child(4)){grid-column:span 3}.ck-nums>.ck-reg{grid-column:span 6}}
+@container ban (min-width:1000px){.ck-nums{grid-template-columns:3.34fr .78fr 1.71fr 1.26fr 1.3fr 1.29fr;column-gap:var(--sp-5)}}
+@container ban (min-width:1400px){.ck-nums{grid-template-columns:5.6fr 1.25fr 2.7fr 1.65fr 1.85fr 1.9fr;column-gap:var(--sp-6)}}
+@container ban (max-width:1399px){.ck-nums .ck-big,.ck-side .ck-big{font-size:var(--fs-x2)}.ck-ses .ck-mid{font-size:var(--fs-md);line-height:1.35}}
+/* two rows: the regime, its curve wide enough for its words and prices, and zero gamma; the range, the price, the session and the news */
+@container ban (max-width:999px){.ck-nums{grid-template-columns:minmax(min-content,1.7fr) 1.2fr 1.4fr 1.35fr}.ck-nums>.ck-reg{grid-column:span 3}}
 /* the regime with the small curve beside it: the modeled gamma if price stood there. The line under both is the regime's own, or what the curve says at the price pointed at */
 .ck-nums .ck-reg{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:var(--sp-4);align-content:start}.ck-reg .ck-tag{grid-column:1/-1;min-height:2lh}
 .ck-go{grid-column:2;grid-row:1/3;position:relative;min-height:48px;cursor:crosshair;border-radius:var(--r-1)}.ck-go svg{position:absolute;inset:0;display:block;overflow:visible}.ck-go:focus-visible{outline:2px solid var(--em);outline-offset:3px}
@@ -1124,15 +1124,16 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-go .t path{stroke:var(--ink3);stroke-dasharray:2 2}.ck-go .t circle{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}
 /* a narrow banner (a half-width Sandbox tile): the regime has a line of its own and the session the room of two, so no word lies over a number; a range
    too long for wide letters goes on after its dash */
-@container ban (max-width:599px){.ck-nums{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}.ck-nums>.ck-ro:nth-child(n){grid-column:auto}.ck-nums .ck-big{white-space:normal}.ck-nums>.ck-reg:nth-child(n){grid-column:1/-1}.ck-nums>.ck-ses:nth-child(n){grid-column:span 2}.ck-nums .ck-ev{margin-left:0;text-align:left}}
+@container ban (max-width:599px){.ck-nums{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}.ck-nums .ck-big{white-space:normal}.ck-nums>.ck-reg{grid-column:1/-1}.ck-nums>.ck-ses{grid-column:span 2}.ck-nums .ck-ev{margin-left:0;text-align:left}}
 @container ban (max-width:440px){.ck-nums{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-auto-flow:dense}}
 .sg{font-style:normal;text-transform:none}.ck-ro{display:flex;flex-direction:column;min-width:0}.ck-big.dim{color:var(--ink3)}.ck-ev{margin-left:auto;text-align:right}
 .ck-big{font-family:var(--num);font-size:var(--fs-x3);font-weight:400;line-height:1.15}.ck-big.pos{color:var(--pos)}.ck-big.neg{color:var(--neg)}
 .ck-mid{font-size:var(--fs-lg);font-weight:500}.ck-tag{font-size:var(--fs-sm);color:var(--ink3)}
-.ck-ban .ck-tag{font-size:var(--fs-xs)}.ck-wide{flex-basis:100%;min-width:0}
+.ck-ban .ck-tag{font-size:var(--fs-xs);line-height:1.35}.ck-wide{flex-basis:100%;min-width:0}
 /* the room to the next level each way: below on the left, above on the right, a price map of today between them */
-.ck-room{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:0 var(--sp-5);align-items:center;margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
-@container ban (max-width:1399px){.ck-room{grid-template-columns:150px minmax(0,1fr) 150px}}@container ban (max-width:999px){.ck-room{grid-template-columns:132px minmax(0,1fr) 132px;column-gap:var(--sp-4)}.ck-room .ck-side .ck-tag{white-space:normal}}
+.ck-room{--side:clamp(150px,16.2cqi,190px);display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);gap:0 var(--sp-5);align-items:center;margin-top:var(--sp-1);padding-top:var(--sp-1);border-top:1px solid var(--line)}
+/* a narrow banner: the next levels stand over each other as their prices do, and the map has the width of both, so its names keep apart */
+@container ban (min-width:600px) and (max-width:999px){.ck-room{grid-template-columns:140px minmax(0,1fr)}.ck-map{grid-column:2;grid-row:1/3}.ck-room>.ck-side.ck-ro{grid-column:1;text-align:left}.ck-room>.above{grid-row:1}.ck-room .ck-side .ck-tag{white-space:normal}}
 @container ban (max-width:599px){.ck-room{grid-template-columns:1fr 1fr}.ck-map{grid-column:1/-1;grid-row:2}}
 .ck-side.above{text-align:right}.ck-side .ck-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck-side .ck-tag b{font-weight:650}
 .ck-map{position:relative;height:146px;font-size:var(--fs-xs)}.ck-map i,.ck-map span,.ck-map .fld{position:absolute}
@@ -1146,13 +1147,16 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-map .cur{top:46px;height:63px;width:1px;background:var(--ink3)}.ck-map .rd{left:0;top:0;line-height:13px;color:var(--ink2);white-space:nowrap}.ck-map .rd.r{left:auto;right:0}
 .ck-map .nm,.ck-map .pn{transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:13px;color:var(--ink2);font-family:var(--mono)}
 .ck-map .nm.r0{top:16px}.ck-map .nm.r1{top:119px}.ck-map .pn{top:0;color:var(--ink);font-weight:600}
-/* the banner's last line: the newest line of What changed, with its time (the card itself stands under the chart), and what the map's colours are */
-.ck-foot{display:flex;align-items:baseline;gap:0 var(--sp-5);min-height:16px}@container ban (max-width:999px){.ck-foot{flex-wrap:wrap}.ck-foot .ck-new{flex-basis:100%}}
-.ck-new{flex:1 1 0;min-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-sm);color:var(--ink2)}.ck-new :is(div,.ck-ct,.ck-cw){display:inline}.ck-new br{display:none}.ck-new :is(.eyebrow,.ck-ct,b,.m,.ck-cw){margin-right:var(--sp-2)}.ck-new .ck-chg+.ck-chg{margin-left:var(--sp-2)}
+/* the banner's last lines: what the map's colours are, and the newest line of What changed with its time (the card itself stands under the chart). Its room is kept: one
+   line, two in a narrow banner. A move that has no room is left out whole and "…" says so: a price is never cut in half */
+.ck-new{--n:1;position:relative;display:flex;flex-wrap:wrap;gap:0 var(--sp-2);height:calc(var(--n)*17px);padding-right:var(--sp-4);overflow:hidden;font-size:var(--fs-sm);line-height:17px;color:var(--ink2)}
+.ck-new>div:not(.expl){display:contents}.ck-new div.ck-chg{display:flex;gap:var(--sp-2);margin:0 var(--sp-1) 0 0;white-space:nowrap}.ck-new>.expl{flex:1 1 0;margin:0;font-size:inherit;line-height:inherit}.ck-new :is(.eyebrow,.ck-ct,.ck-cw){line-height:inherit;white-space:nowrap}.ck-new br{display:none}
+.ck-new.cut::after{content:"…";position:absolute;right:0;bottom:0}
+@container ban (max-width:899px){.ck-new{--n:2}}@container ban (max-width:599px){.ck-new{--n:4}}@container ban (max-width:440px){.ck-new{--n:5}}
 .ck-say{display:flex;flex-wrap:wrap;gap:0 var(--sp-4)}.ck-say .sw{margin-right:var(--sp-1)}
 .ck-main{display:grid;grid-template-columns:var(--ck-lad) minmax(0,1fr);gap:var(--sp-2)}
 /* the ladder: name, bar and share, price. The bar is drawn to the chart's scale: its whole width is half of all the first expiry's gamma */
-.ck-row{display:grid;grid-template-columns:106px minmax(0,1fr) 34px 66px;align-items:center;gap:var(--sp-2);min-height:30px;padding:0 var(--sp-2);border-radius:var(--r-2)}
+.ck-row{display:grid;grid-template-columns:100px minmax(0,1fr) 30px 58px;align-items:center;gap:var(--sp-2);min-height:30px;padding:0 var(--sp-2);border-radius:var(--r-2)}
 .ck-row.weak{min-height:24px}.ck-row.weak .ck-p{font-size:var(--fs-base);font-weight:500;color:var(--ink2)}.ck-sh{text-align:right;font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}
 .ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
 .ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
@@ -1166,7 +1170,8 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 /* the closer room the Cockpit had until 27 Dec 2026, and a little closer: the height goes to its chart (owner, 29 Dec 2026) */
 .ck-lad>.head{margin-bottom:var(--sp-1)}.ck-chart>.head{margin-bottom:var(--sp-2);padding-bottom:var(--sp-1)}:root:not([data-ui="rose"]) #cockpitView{--sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --stack:var(--sp-2)}
 .term:has(#cockpitView:not([hidden])) .pagebar{gap:var(--sp-2);min-height:0;padding:var(--sp-1) 0;margin-bottom:var(--sp-2)}
-@media(min-width:1181px) and (max-width:1499px){.term:has(#cockpitView:not([hidden])) .pagebar{flex-wrap:nowrap}.term:has(#cockpitView:not([hidden])) .pagebar h1{min-width:0}.term:has(#cockpitView:not([hidden])) .pagebar .chip{font-size:var(--fs-xs);padding:0 var(--sp-2)}}      /* one row */
+@media(min-width:1181px) and (max-width:1499px){.term:has(#cockpitView:not([hidden])) .pagebar{flex-wrap:nowrap}.term:has(#cockpitView:not([hidden])) .pagebar h1{min-width:0;flex:none}.term:has(#cockpitView:not([hidden])) .pagebar .chip{font-size:var(--fs-xs);padding:0 var(--sp-2)}}      /* one row */
+@media(max-width:1000px){.term:has(#cockpitView:not([hidden])) .pagebar{min-height:86px}}      /* two rows of chips under the name, from the start */
 .ck-zones{display:grid;gap:var(--sp-2)}
 .term:has(#cockpitView:not([hidden])) .chip-ev{display:none}   /* the banner has the next release */
 .ck-zones>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);border:1px solid var(--line2);font-size:var(--fs-base)}
@@ -1235,11 +1240,11 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 @container gho (max-width:899px){.gho-g{grid-template-columns:minmax(0,1fr) 248px}.gho-w{grid-column:1/-1}.gho-w .gho-v{height:230px}.gho-h{font-size:var(--fs-xl)}.gho-n{min-height:4.5em}}
 @container gho (max-width:519px){.gho-g{grid-template-columns:minmax(0,1fr)}}
 /* what changed: one block per reading, each move with its reason under it */
-.ck-cg{display:grid;grid-template-columns:62px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-base)}.ck-cg:first-child{border-top:0}
-.ck-chgc #ckChg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:0 var(--sp-6);align-content:start}.ck-chgc #ckChg>:not(.ck-cg){grid-column:1/-1}
+.ck-cg{display:grid;grid-template-columns:62px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--line);font-size:var(--fs-base);break-inside:avoid}.ck-cg:last-child{border-bottom:0}
+.ck-chgc #ckChg{columns:360px;column-gap:var(--sp-6)}      /* the readings flow down one column and on into the next */
 .ck-ct{color:var(--ink3);font-size:var(--fs-sm);line-height:1.35}.ck-chg{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 var(--sp-2)}.ck-chg+.ck-chg{margin-top:var(--sp-1)}.ck-chg b{font-weight:600}
 .ck-cw{grid-column:1/-1;color:var(--ink3);font-size:var(--fs-sm)}
-.ck-chgc{grid-column:1/-1}.ck-chgc #ckChg{height:240px;overflow-y:auto;scrollbar-gutter:stable}
+.ck-chgc{grid-column:1/-1}.ck-chgb{height:240px;overflow-y:auto;scrollbar-gutter:stable}
 .ck-mcw{display:none}
 .ck.ck-mc .ck-mcw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
 .ck.ck-mc>:not(.ck-mcw):not(.ck-badge){display:none}
@@ -1252,7 +1257,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .ck-swap button:hover,.ck-swap [aria-selected="true"]{background:var(--raise);color:var(--ink)}
 #tePic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 /* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */
-.ck-chart>.head{flex-wrap:nowrap}.ck-chart>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}@media(min-width:1500px){.ck-chart>.head .sub{min-height:0}}.ck-chart>.head .filters{flex:none;flex-wrap:nowrap}
+.ck-chart>.head{flex-wrap:nowrap}.ck-chart>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}@media(min-width:1500px){.ck-chart>.head .sub{min-height:0}}@media(max-width:1000px){.ck-chart>.head .sub{min-height:3lh}}.ck-chart>.head .filters{flex:none;flex-wrap:nowrap}
 .dr{display:flex;flex-direction:column}.ck-chart>.head .btn{flex:none}
 .dr-set{position:relative;flex:none;overflow:hidden;border-radius:var(--r-2)}.ck.ck-focus .dr-set{height:640px}
 #drFilm{position:absolute;inset:0;width:100%;height:100%}
@@ -1280,7 +1285,8 @@ html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!
 .ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
 @media(max-width:1499px){.ck-d{font-size:var(--fs-xs)}}
 /* one column: the chart comes first, then the ladder */
-@media(max-width:1100px){:root:not(.embed){--ck-top:677px; --ck-min:400px}.ck-main,.ck.ck-focus .ck-main,.ck-low{grid-template-columns:minmax(0,1fr)}.ck-lad{order:1}.ck-chgc{order:2}.ck-ev{margin-left:0;text-align:left}}
+@media(max-width:1295px){:root:not(.embed){--ck-top:680px}}      /* the banner has two rows of numbers */
+@media(max-width:1100px){:root:not(.embed){--ck-min:400px}.ck-main,.ck.ck-focus .ck-main,.ck-low{grid-template-columns:minmax(0,1fr)}.ck-lad{order:1}.ck-chgc{order:2}.ck-ev{margin-left:0;text-align:left}}
 /* SETTINGS: one choice per row, each a radio button with a small swatch of the look */
 .ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(300px,22%),1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
