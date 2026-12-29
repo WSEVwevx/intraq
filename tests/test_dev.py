@@ -1,5 +1,5 @@
 """The developer dashboard's own answers (gexpro/dev.py): times, the log, the folders, the owner's marks, and who may ask.
-The pages themselves open in a real browser in tests/test_browser.py (DeveloperDashboard)."""
+The pages themselves open in a real browser in tests/test_browser_dev.py and tests/test_browser_dev_looks.py."""
 import json
 import logging
 import os
@@ -20,7 +20,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from gexpro import dev, server
+from gexpro import covers, dev, server
 from gexpro.site import page_files
 from gexsys.logfmt import UtcFormatter
 from tests.util import chart_js, cockpit_js
@@ -130,18 +130,12 @@ class Count(Folder):
                 t.join(5)
         got = self.dev.counts()
         self.assertEqual((got["counting"], got["code"], got["data"]), (False, [], []))
-        self.assertEqual(made, [("gexpro.dev:count_code", (str(ROOT),)), ("gexpro.dev:count_data", (str(self.dir / "data"),))])       # the quick one first
-
-    def test_the_tests_of_a_file_are_those_that_load_it_or_name_it(self):
-        names = ["gexsys/levels.py", "gexsys/__init__.py", "dashboard/js/news.js", "docs/MAP.md", "tests/test_a.py", "tests/test_b.py"]
-        got = dev.tests_of(names, {"tests/test_a.py": "from gexsys import levels\nPAGE = 'js/news.js'\n", "tests/test_b.py": "import gexsys.levels\nopen('docs/MAP.md')\n",
-                                   "tests/test_c.py": "this is not Python: gexsys.levels"})
-        self.assertEqual(got, {"gexsys/levels.py": ["a", "b", "c"], "gexsys/__init__.py": ["a"], "dashboard/js/news.js": ["a"], "docs/MAP.md": ["b"]})
+        self.assertEqual(made, [("gexpro.dev:count_code", (str(ROOT), False)), ("gexpro.dev:count_code", (str(ROOT),)), ("gexpro.dev:count_data", (str(self.dir / "data"),))])       # the quick one first
 
     def test_a_test_that_reads_a_page_in_parts_belongs_to_each_part(self):
         names = [f"dashboard/js/{f.name}" for f in page_files()]
         for reader, text in {"cockpit_js": cockpit_js(), "chart_js": chart_js()}.items():
-            got = dev.tests_of(names, {"tests/test_a.py": f"from tests.util import {reader}\n"})
+            got = covers.tests_of(names, {"tests/test_a.py": f"from tests.util import {reader}\n"})
             self.assertEqual("".join((ROOT / n).read_text(encoding="utf-8") for n in names if n in got), text)
 
     def test_the_changelog_as_rows(self):

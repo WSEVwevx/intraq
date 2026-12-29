@@ -7,6 +7,8 @@ after every close. [docs/MAP.md](../docs/MAP.md#tools) has one line on every fil
 
 | Command | Does |
 |---|---|
+| `python tools/where.py zero gamma` | where a thing lives: the code, the page that draws it, its address, its section in docs/, its tests |
+| `python tools/run_tests.py --for` | runs the tests that cover what you changed, and says why each; `--for <files>` those files', `--near` only the nearest, for a first look |
 | `python tools/run_tests.py cockpit engine` | runs those test files; without names, all of them side by side |
 | `python tools/merge_deploy.py 123` | merges pull request 123, waits for the tests on `main`, deploys the hosted copy, confirms the commit |
 | `python tools/check.py` | everything: tests, linters, every recount. `--help` lists the steps, `--only=math,bands` runs some, `--quick` leaves out the live ones |

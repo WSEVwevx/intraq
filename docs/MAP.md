@@ -158,6 +158,7 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 | `gexpro/dev.py` | `/api/dev/versions`, the pages at any commit at `/dev/was/<commit>/` (`Versions`) |
 | `gexpro/dev.py` | `/api/dev/replay` (`Replays`: a saved day beside the app), `/api/dev/tests` (`TestRuns`: a file's tests by a click) |
 | `gexpro/dev.py` | POST `/api/dev/mark` `/api/dev/idea` `/api/dev/skin`: the owner's marks, ideas and looks in `notes/` |
+| `gexpro/covers.py` | which tests cover which file, read from the code: for `run_tests.py --for`, `tools/where.py`, the Code tab of `/dev` |
 | `gexpro/about.py` | the version (`gexpro/__init__.py`), `/api/about`, POST `/api/about/open-folder`, hosted `about.json`, data folder, `backup`, `restore` |
 | `gexpro/passcheck.py` | the "Recounted" chip: the newest Tradier pass recounted every 5 minutes, route `/api/passcheck`; local only |
 | `gexpro/mathcheck.py` | the Math check card: every recount step after each close, `/api/mathcheck`, POST `/api/mathcheck/run`; local only |
@@ -317,6 +318,8 @@ All append-only: never rewrite them.
 | `tools/demo.py` | the app on a made-up day, for a first look (`tests/replay_fixture.py`, `gexpro/day_replay.py --made-up`) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/run_tests.py` | the whole suite side by side (GitHub's `tests` check), or the files named: `python tools/run_tests.py cockpit level_map` |
+| `tools/run_tests.py` | `--for <files>`: only the tests that cover them, and why each; `--for` alone: what differs from main; `--near`: the nearest |
+| `tools/where.py` | where a thing lives (a word, a card's title, a label a script writes, an address): code, page, route, docs, tests |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
@@ -358,7 +361,8 @@ All append-only: never rewrite them.
 
 ## Tests (`tests/`)
 `python tools/run_tests.py`, or `python -m unittest discover -s tests` for one process. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
-(`contract`, `chain`), `tests/browser.py` (a real Chrome or Edge), `tests/replay_fixture.py` (a made-up day for replay mode) and
+(`contract`, `chain`), `tests/browser.py` (a real Chrome or Edge), `tests/replay_fixture.py` (a made-up day for replay mode),
+`tests/browser_day.py` (both, for every `test_browser_*.py`) and
 `tests/page_look.py` (what each page must show; `python -m tests.page_look` writes its list again). Fixtures: `tests/fixtures/`,
 `tests/data/`. Tests never touch the network: hosted fetches
 raise under unittest (`gexsys/hosted.py` `offline_in_tests`).

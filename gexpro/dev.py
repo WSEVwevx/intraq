@@ -21,7 +21,6 @@ The page is dashboard/dev/. The designs it shows are single files in notes/looks
 repository, so a new one needs no release."""
 from __future__ import annotations
 
-import ast
 import ctypes
 import io
 import json
@@ -40,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from gexpro import covers
 from gexsys import atomic, marketcal
 from gexsys.helper import here
 
@@ -271,30 +271,6 @@ def count_data(data: str) -> dict:
             "data": [dict(_weigh(e.path), name=e.name) for e in os.scandir(data) if e.is_dir()] if os.path.isdir(data) else []}
 
 
-READERS = {"tests.util.cockpit_js": ("price", "cockpit"), "tests.util.chart_js": ("chart", "heatmap")}     # a test's reader of the page's code: the files it reads
-
-
-def tests_of(names: list[str], tests: dict[str, str]) -> dict[str, list[str]]:
-    """{file: the tests that load it or name it}, from the text of each test."""
-    modules = {n[:-3].replace("/", ".").removesuffix(".__init__"): n for n in names if n.endswith(".py")}
-    pages = {n.rsplit("/", 1)[1]: n for n in names if n.startswith("dashboard/") and n.endswith((".js", ".css"))}
-    known, out = set(names), {}
-    for test, text in tests.items():
-        said = set(re.findall(r"[\w./-]*\w", text))
-        try:
-            for x in ast.walk(ast.parse(text)):
-                if isinstance(x, (ast.Import, ast.ImportFrom)):
-                    at = getattr(x, "module", None)
-                    said |= {f"{at}.{a.name}" if at else a.name for a in x.names} | ({at} if at else set())
-        except SyntaxError:
-            pass
-        read = {r for s in said for r in READERS.get(s, ())}
-        said |= {p for p in pages if p.endswith(".js") and (p[:-3] in read or p.split("-")[0] in read)}
-        for n in {modules.get(s) or pages.get(s.rsplit("/", 1)[-1]) or s for s in said} & known - {test}:
-            out.setdefault(n, []).append(test.rsplit("/", 1)[1][5:-3])
-    return {n: sorted(t) for n, t in out.items()}
-
-
 def changelog(text: str) -> list[dict]:
     """CHANGELOG.md as rows, the newest first: the day or the version, the kind of change, its words."""
     rows, at, kind = [], "", ""
@@ -310,9 +286,10 @@ def changelog(text: str) -> list[dict]:
     return rows
 
 
-def count_code(root: str) -> dict:
-    """The code: files, lines and the tests of each, the newest changes, the changelog, and what docs/MAP.md says each file owns."""
-    here_, files, tests = Path(root), [], {}
+def count_code(root: str, covering: bool = True) -> dict:
+    """The code: files, lines and the tests of each, the newest changes, the changelog, and what docs/MAP.md says each file owns.
+    Without `covering` the tests of a file are None, not known yet: they take most of the time."""
+    here_, files, tests, pages = Path(root), [], {}, {}
     tracked = _git(here_, "ls-files").splitlines() or \
         [f.relative_to(here_).as_posix() for at in CODE for f in (here_ / at).rglob("*") if f.is_file() and "__pycache__" not in f.parts]
     for name in tracked:                                     # without git (a downloaded copy): the folders as they are
@@ -323,9 +300,12 @@ def count_code(root: str) -> dict:
         files.append({"path": name, "bytes": len(body), "lines": 0 if b"\0" in body[:4096] else body.count(b"\n")})
         if re.fullmatch(r"tests/test_\w+\.py", name):
             tests[name] = body.decode("utf-8", "replace")
-    covered = tests_of([f["path"] for f in files], tests)
-    for f in files:
-        f["tests"] = covered.get(f["path"], [])
+        elif covers.PAGE.fullmatch(name):
+            pages[name] = body.decode("utf-8", "replace")
+    with covers.kept():
+        covered = covers.tests_of([f["path"] for f in files], tests, pages) if covering else {}
+    for f in files:                                          # its own tests: those that look through whole folders would stand at every file
+        f["tests"] = sorted(t for t, why in covered.get(f["path"], {}).items() if why not in covers.WIDE) if covering else None
     merged, by = [], {f["path"]: f for f in files}
     for part in _git(here_, "log", "--no-merges", "--name-only", "--pretty=%x01%h%x09%aI%x09%s").split("\x01")[1:]:
         head, *names = part.splitlines()
@@ -619,7 +599,9 @@ class DevComponent:
         """The last count at once; a new one behind it when that is older than an hour or there is none yet."""
         if (self._counted is None or time.monotonic() - self._counted_at > COUNT_FOR) and self._counting.acquire(blocking=False):
             def count() -> None:
-                try:                                         # the code takes a second or two, the folders ten
+                try:                                         # the files take a second or two, their tests and the folders ten
+                    if self._counted is None:                # half the page waits for the files: they come without their tests first
+                        self._counted = self.call("gexpro.dev:count_code", str(ROOT), False)
                     self._counted = {**(self._counted or {}), **self.call("gexpro.dev:count_code", str(ROOT))}
                     self._counted = {**self._counted, **self.call("gexpro.dev:count_data", str(self.data()))}
                     self._counted_at = time.monotonic()

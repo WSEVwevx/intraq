@@ -2,7 +2,9 @@
 import contextlib
 import importlib.util
 import io
+import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -47,6 +49,17 @@ class Runner(unittest.TestCase):
         self.assertIn("still running after 3 s: stopped", out)
         self.assertIn("FAILED: test_stuck\n", out)
 
+    def test_what_a_stopped_file_started_is_stopped_too(self):
+        # 29 Dec 2026: seven replay servers of ended page tests were still running
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R, "LIMIT_S", 4):
+            beat = Path(d) / "beat"
+            child = f"import time\nwhile True:\n    open({str(beat)!r}, 'a').write('x')\n    time.sleep(.05)"
+            self.go({"stuck": f"import subprocess, sys, time\n{HEAD}subprocess.Popen([sys.executable, '-c', {child!r}])\n        time.sleep(60)\n"})
+            n = beat.stat().st_size
+            time.sleep(.5)
+            self.assertGreater(n, 0)
+            self.assertEqual(beat.stat().st_size, n)
+
     def test_names_pick_files_and_an_unknown_name_fails(self):
         two = {"a": HEAD + "pass\n", "b": HEAD + "self.fail('no')\n"}
         self.assertEqual(self.go(two, "a")[0], 0)
@@ -68,6 +81,70 @@ class Runner(unittest.TestCase):
             self.assertEqual(R.main(["-j", "4"], Path(d)), 0)
         self.assertEqual(seen["test_performance"], ["test_performance"])
         self.assertEqual(len(seen), 4)
+
+    def test_only_a_few_browsers_at_once(self):
+        now, most, ran, last = [], [0], [], threading.Event()
+
+        def run(m, tests):
+            now.append(m)
+            most[0] = max(most[0], sum(x.startswith("test_browser_") for x in now))
+            if m == "test_b":
+                last.set()
+            waited.append(last.wait(20) if m.startswith("test_browser_") else True)     # the others do not wait for a browser: test_b runs while they do
+            now.remove(m)
+            ran.append(m)
+            return m, 1, True, "", 0.0
+        waited = []
+        mods = [f"test_browser_{i}" for i in range(7)] + ["test_a", "test_b"]
+        with mock.patch.object(R, "run_file", run):
+            done = R.side_by_side(mods, Path("."), 12)
+        self.assertEqual((sorted(ran), len(done), most[0]), (sorted(mods), 9, 3))
+        self.assertTrue(all(waited))
+
+    def test_a_file_with_a_browser_goes_before_the_others(self):
+        """At idle priority beside fifteen others a page was starved, and its test said broken (29 Dec 2026: 2 of 2 runs)."""
+        got = {}
+
+        def run(cmd, **kw):
+            got[cmd[-1]] = kw["creationflags"]
+            return mock.Mock(returncode=0, **{"communicate.return_value": ("", "Ran 1 test in 1 s")})
+        with mock.patch.object(R.subprocess, "Popen", run), mock.patch.object(R, "BELOW", 0x4000):
+            R.run_file("test_browser_a", Path("tests")), R.run_file("test_b", Path("tests"))
+        self.assertEqual(got, {"test_browser_a.py": 0x4000, "test_b.py": 0})
+        have = {p.stem for p in (ROOT / "tests").glob("test_*.py")}
+        self.assertEqual([m for m in R.FIRST if m not in have], [])
+
+    def test_for_a_file_only_the_tests_that_cover_it(self):
+        made = {"a": "import mod\n" + HEAD + "pass\n", "b": HEAD + "self.fail('no')\n"}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            for n, text in {"tools/mod.py": "X = 1\n", "alone.txt": "", **{f"tests/test_{n}.py": t.replace("import mod", "import sys; sys.path.insert(0, 'tools'); import mod") for n, t in made.items()}}.items():
+                (root / n).parent.mkdir(exist_ok=True)
+                (root / n).write_text(text, encoding="utf-8")
+            for asked, code, said in ((["tools/mod.py"], 0, "1 test files cover 1 file:\n  tools/mod.py: 1 loads it: a\n1 tests in 1 files"), (["tests/test_b.py"], 1, "FAILED: test_b"),
+                                      (["alone.txt"], 0, "0 test files cover 1 file:\n  alone.txt: no test covers it"), (["gone.py"], 1, "no such file: ")):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(R.main(["--for", *(str(root / x) for x in asked)], root / "tests"), code, asked)
+                self.assertIn(said, out.getvalue())
+
+    def test_near_leaves_out_the_far_ones_and_says_so(self):
+        why = {"x.py": {"b": "uses f, 4 steps away", "c": "uses f", "a": "loads it"}}
+        with mock.patch("gexpro.covers.changed", lambda root: ("start", ["x.py"])), mock.patch("gexpro.covers.pick", lambda *a: why):
+            self.assertEqual(R.covering([])[0], ["a", "c", "b"])                 # the nearest first
+            got, said = R.covering([], near=True)
+        self.assertEqual(got, ["a", "c"])
+        self.assertIn("--near leaves out 1 of them, more than 2 steps away", said[-1])
+
+    def test_a_file_this_pc_cannot_run_is_named_and_not_failed_but_never_on_github(self):
+        skips = "import unittest\ndef setUpModule():\n    raise unittest.SkipTest('no browser')\n" + HEAD.partition("import unittest\n")[2] + "pass\n"
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            code, out = self.go({"a": skips})
+            self.assertEqual(code, 0, out)
+            self.assertIn("Not run here, they say why: test_a", out)
+            os.environ["GITHUB_ACTIONS"] = "true"
+            self.assertEqual(self.go({"a": skips})[0], 1)
 
     def test_nothing_to_run_is_not_a_pass(self):
         self.assertEqual(self.go({})[0], 1)

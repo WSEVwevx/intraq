@@ -1,7 +1,7 @@
 """The levels our charts draw are the ones the TradingView indicator draws, and every label stands by its own line.
 
 28 Dec 2026, the owner with both charts side by side: P3, P4 and P6 stood on TradingView and not on the Cockpit, which knew nine names. Which ranks get a
-line is counted here again from the paste, the only thing the indicator has. tests/test_browser.py does the same on the page itself.
+line is counted here again from the paste, the only thing the indicator has. tests/test_browser_day.py does the same on the page itself.
 The same day the Cockpit took over the indicator's By weight view: its rules are read here from the indicator's own file."""
 import json
 import math

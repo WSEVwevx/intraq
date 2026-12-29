@@ -1,7 +1,7 @@
 """Director (dashboard/js/director.js), the Cockpit's film of the day: what it cuts its shots from, run in node on made-up numbers.
 
 A level's place comes from readings five minutes apart, a visit from the one-minute candles, the VWAP's side from the candles that had
-closed. tests/test_browser.py counts the same again in Python from the app's own answers, for a whole made-up day on the page."""
+closed. tests/test_browser_day.py counts the same again in Python from the app's own answers, for a whole made-up day on the page."""
 import json
 import random
 import re

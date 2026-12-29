@@ -39,9 +39,9 @@ function byWords(words){                            // [heading, [[where it lead
 function askWords(text, words){                     // the words in the box as a request: the page they name, the files the project map has for them, their tests and last changes
   const f = S.files, page = viewsOf().filter(v => named(v, words)).map(v => v.row), has = r => words.filter(w => (r.where + " " + r.what).toLowerCase().includes(w)).length;
   const most = Math.max(0, ...f.map.map(has)), rows = [...new Set([...page, ...f.map.filter(r => most && has(r) === most)])].slice(0, 5);
-  const code = f.code.filter(c => rows.some(r => r.where.includes("`" + c.path + "`"))), tests = [...new Set(code.flatMap(c => c.tests))], lately = [...new Set(code.flatMap(c => c.last))].sort((a, b) => a - b).slice(0, 5);
+  const code = f.code.filter(c => rows.some(r => r.where.includes("`" + c.path + "`"))), tests = [...new Set(code.flatMap(c => c.tests || []))], lately = [...new Set(code.flatMap(c => c.last))].sort((a, b) => a - b).slice(0, 5);
   return `${text[0].toUpperCase() + text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}\n\n` + (rows.length ? `Where it probably is, by docs/MAP.md:\n${rows.map(r => `- ${r.where}: ${r.what.length > 260 ? r.what.slice(0, 260) + "…" : r.what}`).join("\n")}` : "docs/MAP.md has no line for these words: find the file first.")
-    + (tests.length && tests.length < 13 ? `\nIts tests: python tools/run_tests.py ${tests.join(" ")}` : "") + (lately.length ? `\nChanged there last: ${lately.map(i => `${f.commits[i].commit} ${f.commits[i].subject.slice(0, 100)}`).join("; ")}` : "");
+    + (tests.length ? `\nIts tests: python tools/run_tests.py ${tests.length < 13 ? tests.join(" ") : `--for ${code.map(c => c.path).join(" ")}`}` : "") + (lately.length ? `\nChanged there last: ${lately.map(i => `${f.commits[i].commit} ${f.commits[i].subject.slice(0, 100)}`).join("; ")}` : "");
 }
 const UNITS = {K: [1e3], M: [1e6], B: [1e9], "%": [.01, 1], "": [1]};
 function asNumber(text){                            // "28,309", "$7.66B", "51%": the value, and how far from it still reads the same

@@ -79,12 +79,15 @@ Words the code uses:
 
 ## Change something
 
+`python tools/where.py zero gamma` (or a card's title, or `/api/quant`) says where a thing lives: code, page, address, docs, tests.
+
 1. **Branch.** Work in a worktree, never in the folder the running app is served from:
    `git worktree add -b my-change ../my-change origin/main`.
 2. **Change it, with a test.** A bug gets a test that fails without the fix. A number gets a unit test; a formula also
    gets an independent recount ([how](../tests/README.md)).
 3. **Run what covers it.** `python tools/run_tests.py cockpit level_map` runs `tests/test_cockpit.py` and
    `tests/test_level_map.py`; without names it runs everything, side by side. `python -m pyflakes <files>` for Python.
+   `python tools/run_tests.py --for` finds and runs the tests that cover what you changed (`--for <files>`: those files).
 4. **Look at it** in a browser, if a page changed: NQ and ES; dark and light at 1920, 1366 and 900 px if the layout did.
 5. **Write it down.** A line in `CHANGELOG.md` under the day's date, the row in `docs/MAP.md` for a new file, the
    document that describes it.

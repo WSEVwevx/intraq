@@ -80,7 +80,7 @@ console.log(JSON.stringify(out));"""])
         self.assertIn('redraw: () => renderHeatmap()', JS)        # the Heatmap tab's chart redraws the whole tab
 
     def test_the_first_view_keeps_its_span(self):
-        # the first load showed the library's default zoom (~155 bars) instead of "2 days"; in a browser: tests/test_browser.py, a chart stands still
+        # the first load showed the library's default zoom (~155 bars) instead of "2 days"; in a browser: tests/test_browser_cards.py, a chart stands still
         self.assertIn("hmRaf = requestAnimationFrame(() => { if(hmSpanAt && !hmUser && !hmReset && hmAgain++ < 5) frame(); }); });", JS)
 
     def test_backup_volume_is_unavailable_not_zero(self):

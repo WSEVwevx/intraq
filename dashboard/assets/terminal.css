@@ -7,7 +7,7 @@
   --fs-xs:10.5px; --fs-sm:11.5px; --fs-base:12.5px; --fs-md:13.5px; --fs-lg:15px; --fs-xl:17px; --fs-x2:22px; --fs-x3:34px;   /* the type scale: every font size is one of these (old sizes between two steps took the lower one) */
   --sp-1:4px; --sp-2:8px; --sp-3:16px; --sp-4:20px; --sp-5:24px; --sp-6:28px; --sp-7:36px; --sp-8:44px;   /* spacing: a 4 px grid. From the third step on 4 px more since 27 Dec 2026: the owner asked for a little more room between and inside the blocks */
   --stack:var(--sp-3); --row:8px;                      /* between cards that follow each other; above and below the text of a table's or a ladder's row */
-  --ck-lad:320px; --ck-top:516px; --ck-min:352px;                      /* Cockpit: the ladder's column (narrower and its share bars vanish); where the chart begins and 8 px, so the first screen ends with it (tests/test_browser.py measures it) */
+  --ck-lad:320px; --ck-top:516px; --ck-min:352px;                      /* Cockpit: the ladder's column (narrower and its share bars vanish); where the chart begins and 8 px, so the first screen ends with it (tests/test_browser_day.py measures it) */
   --r-1:4px; --r-2:7px; --r-3:12px;                     /* radius: small controls and tags / buttons and inputs / cards */
   --page:oklch(0.165 0.012 260); --panel:oklch(0.2 0.014 260); --panel2:oklch(0.235 0.015 260); --raise:oklch(0.275 0.016 260); --bar:oklch(0.165 0.012 260);   /* surfaces: page < card < raised */
   --line:rgba(var(--fg-rgb),.06); --line2:rgba(var(--fg-rgb),.11); --line3:rgba(var(--fg-rgb),.18);

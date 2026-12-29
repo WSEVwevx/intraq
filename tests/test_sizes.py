@@ -22,7 +22,6 @@ OVER = {
     "gexsys/providers/tradier.py": (60, "uncut"),
     "gexsys/bands.py": (49, "uncut"),
     "gexpro/cloud_capture.py": (57, "uncut"),
-    "tests/test_browser.py": (102, "browser"),
     "tests/test_tradier.py": (65, "cases"),
     "tests/test_verify_tradier.py": (55, "cases"),
     "tests/test_verify_bands.py": (49, "cases"),

@@ -133,7 +133,7 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
   no close has undone.
 
 The limits (0.13 *em*, 14 minutes and the others) were picked by eye on two days in December: they choose pictures, not levels.
-`tests/test_browser.py` counts the pictures and the sentence again from the app's own answers.
+`tests/test_browser_day.py` counts the pictures and the sentence again from the app's own answers.
 
 ### Price at the heavy lines (`gexpro/visits.py`, `gexsys/heavy.py`, 28 Dec 2026, this PC only)
 

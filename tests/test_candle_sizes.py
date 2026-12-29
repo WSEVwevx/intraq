@@ -1,6 +1,6 @@
 """Candles of 2, 3, 5 and 15 minutes in the Cockpit, and the time left in one (the owner, 28 Dec 2026), run in node on made-up minutes.
 
-What the page makes of the 1-minute candles is counted again here, in Python, from the same minutes. tests/test_browser.py does the same for
+What the page makes of the 1-minute candles is counted again here, in Python, from the same minutes. tests/test_browser_day.py does the same for
 what the chart holds once it is drawn."""
 import json
 import math
