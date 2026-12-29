@@ -11,6 +11,11 @@ PACKAGES = ["gexsys", "feeds", "briefings", "trackrecord", "gexpro"]
 
 
 class Map(unittest.TestCase):
+    def test_every_line_is_short(self):
+        # a search for a word gives the owner of a thing, not a story (29 Dec 2026: 104 long rows held 34 of its 50 KB)
+        long = [f"{n}: {line[:60]}... {len(line)}" for n, line in enumerate(MAP.splitlines(), 1) if len(line) > 160]
+        self.assertEqual(long, [], "at most 160 characters a line: how a thing works stands in its file's docstring or ARCHITECTURE.md")
+
     def test_every_path_it_names_exists(self):
         paths = set(re.findall(r"`((?:[\w.-]+/)+[\w.-]*)`", MAP))
         paths = {p for p in paths if not re.search(r"[{}<>*]|%|~", p) and not p.startswith(("http", "/api"))

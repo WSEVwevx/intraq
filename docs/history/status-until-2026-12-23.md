@@ -1,7 +1,7 @@
 # Feature status until 23 Dec 2026
 
 What stood in docs/STATUS.md until 26 Dec 2026, unchanged: the six claims of version 1.0 and every older table.
-What works now is in [STATUS.md](../STATUS.md).
+What works now: Data health and Math check in the app. What is not proven: [LIMITATIONS.md](../LIMITATIONS.md).
 
 ## INTRAQ 1.0: the six claims (docs/decisions/005-gex-pro-1.0.md), as of 29 Nov 2026
 
