@@ -250,7 +250,8 @@ All append-only: never rewrite them.
 | `tools/band_studies.py` | the level-band studies (band_width v3 on bands-v3 rows, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
 | `tools/verify_golden.py` | the golden case recounted from docs/METHODOLOGY.md alone (no app code): writes `tests/fixtures/golden/expected.json`, which `tests/test_golden.py` holds the engine to (1e-9) |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
-| `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
+| `tools/verify_greeks.py` | independent recount of vanna, charm and the charm clock from the saved raw responses, and of the reaction counts from the saved candles and levels (`tools/check.py` step greeks) |
+| `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py` (`--check greeks`: `verify_greeks.py`), pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
 | `tools/demo.py` | the app on a made-up day, for a first look: writes the browser tests' day (`tests/replay_fixture.py`) and plays it with `gexpro/day_replay.py --made-up` |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/run_tests.py` | the whole suite with its files side by side (GitHub's `tests` check), or only the files named: `python tools/run_tests.py cockpit level_map` |

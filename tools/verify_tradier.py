@@ -573,14 +573,15 @@ def drawn(ks, said: dict, cap: dict) -> dict:
     return out
 
 
-def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None = None) -> dict:
+def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None = None, heads: list | None = None) -> dict:
     """The forward path (docs/METHODOLOGY.md 4a to 4b, the rules of 26 and 27 Dec 2026). Every index and ETF expiry is priced with
     Black-76 on its own forward F, from its own calls and puts; c = F / the price those quotes were made at is what the
     forward is per point of the index, whatever the price. One volatility per strike and expiry, from its out-of-the-money
     option. The reference: today's forward, else the nearest one carried back; while these options do not trade, the
-    index's close, or where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file."""
+    index's close, or where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file.
+    heads: calls_of(folder), when it was read before. "use" is every contract counted, for tools/verify_greeks.py."""
     index, roots, etf = MARKETS[market]
-    heads = calls_of(folder)
+    heads = calls_of(folder) if heads is None else heads
     qf, chains = pass_files(folder, asof, heads)
     if qf is None:
         raise LookupError(f"no saved quotes call within 5 s of {asof.isoformat()}")
@@ -734,10 +735,10 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
         return n if abs(n - k) <= tol else round(k, 2)
     calls, puts, net = {}, {}, 0.0
     for x in use:
-        v = expo(x, ref)
+        v, x["slot"] = expo(x, ref), strike_of(x["k"])
         net += v
         d = calls if x["call"] else puts
-        d[strike_of(x["k"])] = d.get(strike_of(x["k"]), 0.0) + v
+        d[x["slot"]] = d.get(x["slot"], 0.0) + v
     split = votes([(x["call"], x["exp"].astimezone(marketcal.NY).date() == asof.astimezone(marketcal.NY).date(), x["sym"] != index,
                     abs(expo(x, ref))) for x in use])
     sides, cw, pw = by_side(calls, puts, ref)
@@ -747,7 +748,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": kinds["nearest strike"],
-            "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
+            "use": use, "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
             "forwards": {(k[0], k[1].isoformat()): x for k, x in fitted.items()},
             "basket": [e.astimezone(marketcal.NY).date().isoformat() for e in sorted({x["exp"] for x in rows})], "move": move_left(use, ref, asof),
             "trades": hedge_trades(use, ref, asof),

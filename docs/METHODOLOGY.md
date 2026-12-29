@@ -16,7 +16,7 @@ Contents
 5. [Adding up](#5-aggregation)
 6. [Which expirations count](#6-expiration-basket)
 7. [Zero gamma](#7-zero-gamma-estimate)
-8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [the heatmap's colours](#the-heatmaps-colours-gexsysladderpy-dashboardjsheatmapjs-26-dec-2026), [vanna and charm](#second-order-exposures-extrasgreek_exposures),
+8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [the heatmap's colours](#the-heatmaps-colours-gexsysladderpy-dashboardjsheatmapjs-26-dec-2026), [vanna and charm](#second-order-exposures-extrasgreek_exposures), [reaction counts](#reaction-counts-gexsyssessionpy-reaction_stats),
    [in futures contracts](#futures-contract-translation-website-and-indicator-panel), [daily bias](#daily-bias-gexsysbiaspy-website-bias-tab)
 9. [Regime](#9-regime)
 10. [What changed](#10-snapshot-changes), [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026), and [price at the heavy lines](#price-at-the-heavy-lines-gexprovisitspy-gexsysheavypy-28-dec-2026-this-pc-only)
@@ -360,7 +360,7 @@ interest, positioning sign and the price it was priced at (sticky strike, as `ga
   * On the forward path the rates the carry implies are used: r = -ln DF / T, q = r - ln c_T / T. DF x c_T = e^(-qT) is
     then exactly the delta factor of an option on F = c_T x S.
 * **Futures:** prices map with the same mapping as the other live levels.
-* **Proof:** `tests/test_clock.py`.
+* **Proof:** `tests/test_clock.py`; recounted from the raw answers by `tools/verify_greeks.py` (check.py step greeks).
   * At h = now every row's gamma and exposure equal the engine's, bit for bit, and zero gamma and the net equal the
     calculation's.
   * Charm matches a finite difference of delta in time (relative 1e-4) for BSM, Black-76 and the forward path.
@@ -700,12 +700,28 @@ gross GEX is reported.
 | On a 1% fall, on a 1% rise (since 27 Dec 2026) | −(D(0.99·S, 0) − D(S, 0))·S, −(D(1.01·S, 0) − D(S, 0))·S, with D(p, h) = Σ sᵢ·OIᵢ·Mᵢ·DF·c·N(d1) at the price p, h later: F = c·p on the contract's own c and DF (4a; without them (rate − q)·T and the rate), its own IV, T − h left, at least a minute | what dealers buy (+) or sell (−) over the whole move, IVs and time standing still |
 | Charm to the close (since 27 Dec 2026) | −(D(S, h) − D(S, 0))·S, h = the time from now to the next cash close; not in its last 15 minutes | what they buy or sell until then because time passes, the price and the IVs standing still |
 
-Both Greeks are validated against central finite differences of delta (`tests/test_pricing.py`).
+Both use the set rate and the set yield of the contract's own product, not its expiry's own forward (4a).
+Both Greeks are validated against central finite differences of delta (`tests/test_pricing.py`), and the totals recounted from
+Tradier's raw answers by `tools/verify_greeks.py`: a closed form, and differences of its own option price.
 Both, like net GEX "per 1% move", are rates at this moment, not forecasts: an option with hours left cannot keep its
 charm for a day, and gamma changes over a 1% move, sometimes its sign. The Levels page therefore shows the last two rows
 (`extras.hedge_trades`), in futures contracts: until 27 Dec 2026 it showed the two rates as if they held for the whole 1%
 and the whole day. A made-up case: a call 0.5% above the price, 6.5 hours left, 15% vol. Its
 delta is 0.11 and its charm -0.43 a day, but it can lose no more than the 0.11.
+
+### Reaction counts (`gexsys/session.py` `reaction_stats`)
+
+How often price came to C1, P1, Ab1, the 0DTE flip, zero gamma and the two walls, and what it did in the hour after: the paste's `S`
+(level:touches:held:median bounce) and Director's line under a level. A count of the past without a comparison, so no proof of anything.
+
+* **Prices:** the free 5-minute futures candles, day and night, as far as Yahoo's `range=5d` goes back: the last five dates with candles.
+* **The level** at a candle is the one of the newest calculation saved before the candle began, in futures with the mapping saved with it.
+* **A touch:** the candle's range comes within 0.02% of the level, 6 candles or more after the last touch of the same level name.
+* **Held:** none of the next 12 candles closes more than 0.05% beyond the level, seen from the side of the close before the touch. With
+  fewer than 6 candles after it a touch is not counted yet.
+* **Bounce:** how far those candles went back from the level at most, futures points; the median over the held touches.
+
+Counted at most once an hour. Recounted, with every kept paste's, by `tools/verify_greeks.py`.
 
 ### Futures-contract translation (website and indicator panel)
 
