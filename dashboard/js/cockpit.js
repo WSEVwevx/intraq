@@ -524,7 +524,7 @@ function ckChanges(S){
   for(const c of [...un.map(c => ({...c, one: true})), ...ch]) at.length && at[at.length - 1][0].t === c.t ? at[at.length - 1].push(c) : at.push([c]);
   const row = c => `<div class="ck-chg${c.one ? " dim" : ""}"${whyText(c) ? ` title="${esc(whyText(c))}"` : ""}><b class="${/^C/.test(c.what) ? "c-pos" : /^P/.test(c.what) ? "c-neg" : ""}">${esc(name(c))}</b><span class="m">${chgPair(c)}</span>`;
   return at.map(g => { const say = g.map(c => c.one ? chgOnce(c) : c.says ?? whyShort(c));
-    return `<div class="ck-cg"><span class="ck-ct m">${esc(when(Date.parse(g[0].t))).replace(/^([A-Z][a-z]{2}) (?=\d+:)/, "$1<br>")}</span><div>${g.map((c, i) => row(c)       // moves in a row for the same reason say it once
+    return `<div class="ck-cg"><span class="ck-ct m">${esc(when(Date.parse(g[0].t))).replace(/^([A-Z][a-z]{2}) (?=\d+:)/, "$1 <br>")}</span><div>${g.map((c, i) => row(c)       // moves in a row for the same reason say it once
       + (say[i] && say[i + 1] !== say[i] || c.n > 1 || c.since ? `<span class="ck-cw">${say[i + 1] !== say[i] ? esc(say[i]) : ""}${chgTimes(c)}</span>` : "") + "</div>").join("")}</div></div>`; }).join("")
     + (ch.some(c => c.what !== "regime" && c.what !== "heavy" && !whyShort(c)) ? `<div class="chg-why-na">Where a move shows no reason, the app had just started or had no earlier value to compare with.</div>` : "")
     + (at.length ? "" : early ? `<div class="expl">Level moves are listed from ${esc(wdTime(Date.parse(S.since)))} ET on: none for the time shown.</div>`
@@ -918,6 +918,10 @@ function ckRender(){
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay), since: k.S.since, at: ckReplay * 1000} : k.S;
   $("ckChg").innerHTML = ckChanges(chg && k.hx ? {...chg, changes: [...(chg.changes || []), ...lwPassed(k.hx).map(n => ({t: new Date(n.t).toISOString(), what: "heavy", frm: n.frm, to: n.to, says: n.why}))]} : chg);
+  // its newest line stands in the first screen too: the card is under the chart. The time and the moves; the reasons are in the card and in the line's own hover.
+  // "Not confirmed" comes before the moves there, so the line's end can never cut it off
+  const first = $("ckChg").firstElementChild, nw = $("ckNew"); nw.innerHTML = `<span class="eyebrow">What changed</span>${first.innerHTML}`; nw.title = first.innerText;
+  const at1 = nw.querySelector(".ck-ct"); if(at1) at1.after(...nw.querySelectorAll(".dim .ck-cw")); nw.querySelectorAll(".ck-chg .ck-cw").forEach(e => e.remove());
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart. Its line says what the candles are and whose levels these are; holes in the candles and the snapshots behind the hover stand in its own hover
@@ -998,7 +1002,7 @@ const ckFld = {cv: null, key: "", h: new Map(), raf: 0};
 function ckFieldDraw(el, m){
   const F = m.field, cv = ckFld.cv || (ckFld.cv = Object.assign(document.createElement("canvas"), {className: "fld"}));
   cancelAnimationFrame(ckFld.raf); el.prepend(cv);
-  const W = el.clientWidth || 800, HT = cv.clientHeight || 100, R = window.devicePixelRatio || 1, g = cv.getContext("2d");
+  const W = el.clientWidth || 800, HT = cv.clientHeight || 60, R = window.devicePixelRatio || 1, g = cv.getContext("2d");
   cv.width = Math.round(W * R); cv.height = Math.round(HT * R);
   const X = p => (p - m.lo) / (m.hi - m.lo) * W, tone = {pos: cssVar("--pos"), neg: cssVar("--neg")}, a = (c, x) => c + Math.round(x * 255).toString(16).padStart(2, "0");
   const to = new Map(F.bars.map(b => [b.j, b.v / F.max])), key = market + "|" + F.id, was = ckFld.key === key ? new Map(ckFld.h) : to, ms = ckDrag ? 0 : parseFloat(cssVar("--t-slow")) || 0;
@@ -1016,7 +1020,8 @@ function ckFieldDraw(el, m){
 }
 function ckRoomHtml(rows, k, line, from, loading){
   ckRoomNow = null;
-  if(k.price == null || !k.sigma) return `<div class="ck-wide expl">Next levels unavailable: ${k.price == null ? "no price yet" : "no expected move in this calculation"}.</div>`;
+  const foot = say => `<div class="ck-foot"><div class="ck-new" id="ckNew"></div>${say}</div>`;
+  if(k.price == null || !k.sigma) return `<div class="ck-wide expl">Next levels unavailable: ${k.price == null ? "no price yet" : "no expected move in this calculation"}.</div>${foot("")}`;
   const em = k.M && (k.M.extras || {}).expected_move || {}, c = ckReplay == null ? em.anchor_fut ?? em.anchor : null, range = c != null ? [c - k.sigma, c + k.sigma] : null;
   const real = from != null && !loading ? ckView.candles.filter(x => x[0] >= from) : [], est = real.length ? ckEst(ckHm) : [], cs = [...real, ...est];
   const hole = ckHole(real, est);
@@ -1035,7 +1040,7 @@ function ckRoomHtml(rows, k, line, from, loading){
     loading ? "" : line.length < 2 ? "<span>zero-gamma crossings unavailable: fewer than two readings</span>"
       : flips.length ? `<span title="${line.length} readings">crossed zero gamma ${flips.length}×, last ${esc(tmET(flips[flips.length - 1][0] * 1000))} ET</span>` : ""];
   const tell = r => r ? `${r.name} ${num(r.p, 0)}` : "none";
-  return `<div class="ck-wide ck-room">${side(m.dn, "below")}<div class="ck-mapw"><div class="ck-map" id="ckMap" role="img" aria-label="${esc(`${market} ${num(k.price, 0)}. Next level above: ${tell(m.up[0])}. Next level below: ${tell(m.dn[0])}.`)}"></div><div class="ck-tag ck-say">${say.join("")}</div></div>${side(m.up, "above")}</div>`;
+  return `<div class="ck-wide ck-room">${side(m.dn, "below")}<div class="ck-map" id="ckMap" role="img" aria-label="${esc(`${market} ${num(k.price, 0)}. Next level above: ${tell(m.up[0])}. Next level below: ${tell(m.dn[0])}.`)}"></div>${side(m.up, "above")}</div>${foot(`<div class="ck-tag ck-say">${say.join("")}</div>`)}`;
 }
 // where the price stands on the map, px, what is said of it and where, never cut at an edge
 function ckRoomPx(m){

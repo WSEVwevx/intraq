@@ -16,6 +16,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Director: the heaviest line of all expiries is a level of its own. The camera goes close when price comes to it, the sentence says how the visit ended, and the
   closing picture and the Record count its visits. (#473)
 
+#### Changed
+- Cockpit: a bigger chart. On a 1920 x 1080 screen Director, the price chart and Telescope take a third of the screen instead of a fifth and end inside it; on a laptop
+  nearly twice as much of the chart is in view, and in a narrow window it comes before the ladder. The regime card, the page bar, the ladder and the gaps are a little
+  smaller, and no number or word is gone. What changed stands under the chart at its full width; its newest line, with its time, is in the regime card.
+- Developer dashboard, Looks: "The whole app" also lists the drawings that are for every page.
+
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
   visits and the bigger candles count them too. (#474, #475)
