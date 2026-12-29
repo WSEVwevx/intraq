@@ -348,7 +348,7 @@ function drSay(m, k){
     return [`${drDay(t)} closed at ${drWhole(ref)}`, `${met.length ? `Price came to ${drList(met.slice(0, 5).map(([q, c]) => `${drThe(q, t)} ${drTimes(c)}`))}.` : heavy ? "" : "Price came to no level."}${heavy} It opened at ${drWhole(S.bars[0].o)}${vw && vw.side ? ` and closed ${vw.side > 0 ? "above" : "below"} VWAP` : ""}.`.trim()];
   }
   const head = on ? `At ${drThe(on.k, t)} ${drWhole(on.v)}` : up && dn ? `Between ${drThe(dn.k, t)} and ${drThe(up.k, t)}` : up ? `Below ${drThe(up.k, t)}` : dn ? `Above ${drThe(dn.k, t)}` : "No levels in this reading", last = Math.max(...seen.map(v => v.at.at(-1)), met ? met.t : 0), ev = m.live && drEvents().find(e => e.t > t && e.t < t + 60 * DR_MIN);
-  const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : !on && last > 0 ? `At no level since ${drClock(last + DR_MIN)}. ` : "";
+  const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : !on && last > 0 && last + DR_MIN <= t ? `At no level since ${drClock(last + DR_MIN)}. ` : "";      // while the minute of its last touch runs, price may still be there
   return [esc(head), `${ev ? `${esc(ev.title)} at ${drClock(ev.t)}. ` : ""}${first}${both && both + "."}${s.ahead ? "" : vwap}${mood}`];
 }
 const drWhen = s => s.move ? (s.move.said || s.move).t : s.start + 1;      // a picture's time: a move's own minute, as its sentence and What changed tell it

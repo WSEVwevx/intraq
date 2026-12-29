@@ -82,6 +82,12 @@ class DailyHistory:
             atomic.write_text(self.path(sym), json.dumps(cur, separators=(",", ":")))
         self.error, self.last_ok = None, now.isoformat()
 
+    def good(self, now: datetime) -> Optional[str]:
+        """When the history was last right: this run's own look, else, after a start, the files', if they hold every finished session. Until 29 Dec 2026
+        Data health said "no good copy yet" beside the copy that Quant was using, until the next close."""
+        got, end = self.summary().values(), last_complete_day(now).isoformat()
+        return self.last_ok or (min(v["at"] for v in got) if all(v["at"] and v["last"] == end for v in got) else None)
+
     def summary(self) -> dict:
         out = {}
         for sym in SYMBOLS:
@@ -91,7 +97,8 @@ class DailyHistory:
             except OSError:
                 have = None
             if have is None or self._told.get(sym, (None,))[0] != have:
-                d = self.load(sym)["days"]
-                self._told[sym] = have, {"n": len(d), "first": d[0][0] if d else None, "last": d[-1][0] if d else None}
+                j = self.load(sym)
+                d = j["days"]
+                self._told[sym] = have, {"n": len(d), "first": d[0][0] if d else None, "last": d[-1][0] if d else None, "at": j.get("fetched_at")}
             out[sym] = dict(self._told[sym][1])
         return out

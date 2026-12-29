@@ -482,7 +482,7 @@ class QuantComponent:
         h = self.history.summary()
         hist = "; ".join(f"{k} {v['n']} days to {v['last']}" for k, v in h.items() if v["n"]) or "nothing yet"
         rows = [{"name": "Quant: daily index history", "provider": "Tradier /markets/history (your key, this PC only)",
-                 "pages": ["quant"], "last_ok": self.history.last_ok, "error": self.history.error, "fresh_h": 96,
+                 "pages": ["quant"], "last_ok": self.history.good(datetime.now(timezone.utc)), "error": self.history.error, "fresh_h": 96,
                  "detail": hist + ". Fetched after each close, only the days not held yet; GARCH and the variance "
                                   "premium use it"}]
         for m, st in sorted(self.bars_status.items()):

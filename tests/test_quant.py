@@ -325,6 +325,21 @@ class History(unittest.TestCase):
             h.refresh(datetime(2026, 12, 12, 15, tzinfo=UTC))
             self.assertIn("no Tradier key", h.error)
 
+    def test_after_a_start_the_copys_own_time_counts(self):
+        """29 Dec 2026: Data health said "no good copy yet" beside the copy that Quant was using, from a start in the session until the next close."""
+        class P:
+            def history(self, sym, start, end):
+                return [{"date": d, "open": 1, "high": 2, "low": 0.5, "close": 1.5} for d in ("2026-12-10", "2026-12-11")]
+        with tempfile.TemporaryDirectory() as tmp:
+            sat, mon = datetime(2026, 12, 12, 15, tzinfo=UTC), datetime(2026, 12, 14, 18, tzinfo=UTC)
+            old = DailyHistory(Path(tmp), lambda: P(), lambda n: False)
+            self.assertIsNone(old.good(sat))                                        # no copy at all
+            old.refresh(sat)
+            h = DailyHistory(Path(tmp), lambda: P(), lambda n: True)               # a start on Monday in the session: nothing is fetched
+            h.refresh(mon)
+            self.assertEqual((h.last_ok, h.good(mon)), (None, sat.isoformat()))
+            self.assertIsNone(h.good(mon + timedelta(days=1)))                      # Monday's day is missing by then
+
 
 class TradierHistory(unittest.TestCase):
     def setUp(self):

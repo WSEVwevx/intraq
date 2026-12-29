@@ -99,9 +99,10 @@ CODE = {
     "configs": "the settings of each market",
     ".github": "what runs on GitHub's servers",
 }
-# what a message means, the first that fits: (part of it, the meaning, "fine": nothing to do | "watched": Data health says whether
-# it still fails | "look": somebody has to)
+# what a message means, the first that fits: (part of it or of its error's last line, the meaning, "fine": nothing to do | "watched": Data
+# health says whether it still fails | "look": somebody has to)
 MEANS = (
+    ("MemoryError", "The PC had no memory left for a moment, so this piece was left out once. Too much ran beside INTRAQ.", "watched"),
     ("the PC may sleep again", "Normal. No session is near, so INTRAQ stops keeping the PC awake.", "fine"),
     ("keeping the PC awake", "Normal. INTRAQ keeps the PC awake around a session.", "fine"),
     ("outside the session: stopping", "Normal. The last window was closed with no session near, so the app closed itself.", "fine"),
@@ -113,6 +114,7 @@ MEANS = (
     ("tick calls failed in a row", "Tradier refused or was slow during the nightly trade record. It goes on later that night.", "watched"),
     ("page error on", "A page's own code failed. The message names the file and line.", "look"),
     ("tradier archive", "The nightly copy to the private repo failed. It tries again by itself.", "watched"),
+    ("trade stream: Closed", "The line of the live option trades dropped. INTRAQ connects again by itself.", "watched"),
     ("refresh failed for", "A calculation failed. The last good levels stay on screen and it tries again.", "watched"),
     ("Too Many Requests", "The site asked INTRAQ to slow down. It waits and asks again.", "fine"),
     *((part, "The site did not answer in time, or the network dropped for a moment. It asks again by itself.", "fine")
@@ -207,7 +209,8 @@ def read_log(folder: Path, days: int, now: datetime) -> list[dict]:
             e["days"][day] = e["days"].get(day, 0) + 1
             e.update(n=e["n"] + 1, last=t, msg=msg[:400], trace=(r.get("exc") or e["trace"] or "")[-3000:] or None)
     for e in rows.values():
-        e["means"], e["is"] = next(((words, what) for part, words, what in MEANS if part in e["msg"]), (None, "look"))
+        said = e["msg"] + "\n" + (e["trace"] or "").rstrip().split("\n")[-1]
+        e["means"], e["is"] = next(((words, what) for part, words, what in MEANS if part in said), (None, "look"))
     return sorted(rows.values(), key=lambda e: e["last"], reverse=True)
 
 

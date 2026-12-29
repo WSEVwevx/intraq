@@ -90,11 +90,17 @@ class Log(Folder):
         self.assertEqual(sum(r["n"] for r in dev.read_log(self.dir, 60, NOW)), 5)
         self.assertEqual(dev.read_log(self.dir / "nowhere", 14, NOW), [])
 
+    def test_a_full_memory_explains_whatever_failed(self):
+        full = "Traceback (most recent call last):\n  File \"x.py\"\nnumpy._core._exceptions._ArrayMemoryError: Unable to allocate 6.28 MiB\n"      # 29 Dec 2026, 6:30 AM ET
+        self.write("gexpro.log", (1, "ERROR", "charm clock failed", full), (2, "ERROR", "the ledger is on fire", "MemoryError in a comment\nValueError: no"), (3, "WARNING", "trade stream: Closed: connection closed", None))
+        self.assertEqual([(r["msg"][:5], r["is"], (r["means"] or "")[:30]) for r in dev.read_log(self.dir, 14, NOW)],
+                         [("charm", "watched", "The PC had no memory left for "), ("the l", "look", ""), ("trade", "watched", "The line of the live option tr")])
+
     def test_every_explained_message_is_still_one_the_app_writes(self):
         said = "\n".join(f.read_text(encoding="utf-8") for d in ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")
                          for f in (ROOT / d).rglob("*.py") if f.name != "dev.py")
-        others = {"Too Many Requests", "Service Unavailable", "Service Temporarily Unavailable", "timed out", "WinError 100"}      # a site's or Windows' own words
-        written = {"ALERT {": "ALERT %s", "using trumpstruth.org archive": "using %s"}
+        others = {"Too Many Requests", "Service Unavailable", "Service Temporarily Unavailable", "timed out", "WinError 100", "MemoryError"}      # a site's, Windows' or Python's own words
+        written = {"ALERT {": "ALERT %s", "using trumpstruth.org archive": "using %s", "trade stream: Closed": "trade stream: %s"}
         gone = [p for p, _, _ in dev.MEANS if p not in others and written.get(p, p) not in said]
         self.assertEqual(gone, [], "reworded in the code: change it in gexpro/dev.py MEANS too")
         self.assertEqual({what for _, _, what in dev.MEANS}, {"fine", "watched", "look"})

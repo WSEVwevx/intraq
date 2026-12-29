@@ -30,6 +30,12 @@ function lwAfter(x){
   return !a.heaviest ? `${when} no line of weight is left` : lwNear(x, a.heaviest.strike, h.strike) ? `${when} it stays the heaviest, with ${wtPct(100 * a.heaviest.share)}`
     : `${when} ${num(a.heaviest.price, 0)} is the heaviest, with ${wtPct(100 * a.heaviest.share)}`;
 }
+// the name stays until another line has been a tenth heavier for 10 minutes: meanwhile that one can have the larger share, and the card says which (29 Dec 2026: "the
+// heaviest line" stood over a table with a heavier one, and only the help said why). Nothing watched, nothing passes on: no word then
+function lwMore(x){
+  const h = !x.stopped && x.heaviest, b = h && x.lines.filter(l => !(l.across && l.across.cancels)).reduce((a, l) => !a || l.share > a.share ? l : a, null);
+  return b && !lwNear(x, b.strike, h.strike) && b.share > h.share && wtPct(100 * b.share) !== wtPct(100 * h.share) ? `${num(b.price, 0)} holds more now, ${wtPct(100 * b.share)}: it takes the name once it has been a tenth heavier for 10 minutes` : "";
+}
 // the second line of the Cockpit's row, 41 characters at most. joined: a level with a name stands at that price, and the row is its row
 function lwRow(x, joined){
   const s = x.stopped, v = lwVisit(x);
@@ -90,6 +96,9 @@ const LW_WHY = {expired: "its options expired", gone: "the one before is no heav
 const lwPassed = x => (x.names || []).flatMap((n, i, all) => !i || n.why === "beside" ? [] : [{t: n.since * 1000, frm: all[i - 1].price, to: n.price, why: LW_WHY[n.why] || ""}]);
 // where a line stood while it had the name: [from when (epoch s), its price], the first and each change of the futures ratio's
 const lwPath = n => n.path || [[n.since, n.price]];
+// the futures trade in quarters, so a line's price is one, as every other level's is (futPx): until 29 Dec 2026 one of .46 read a point lower here than in the bar on top
+const lwTicks = x => { const at = p => p == null ? p : Math.round(p * 4) / 4, q = o => o && {...o, price: at(o.price), ...(o.path ? {path: o.path.map(([t, p]) => [t, at(p)])} : {})};
+  return {...x, heaviest: q(x.heaviest), after: x.after && {...x.after, heaviest: q(x.after.heaviest)}, ...Object.fromEntries(["lines", "visits", "tests", "names"].filter(k => x[k]).map(k => [k, x[k].map(q)]))}; };
 // the answer as it stood at an earlier time t (epoch s), for the Cockpit's replay: a visit once it had begun, its end once that was known, the name of then. What the
 // lines were made of is not kept, nor how the watch stood
 function lwAt(x, t){
@@ -127,7 +136,7 @@ async function lwAsk(m, day){
   const key = m + day, had = lwGot[key] || {};
   try {
     const r = await fetchFresh(`/api/level-watch?market=${m}${day ? "&day=" + day : ""}`), none = r.status === 404;
-    lwGot[key] = none ? {none, at: Date.now()} : {x: await okJson(r), at: Date.now(), px: lwFeed(m), n: (had.n || 0) + 1};
+    lwGot[key] = none ? {none, at: Date.now()} : {x: lwTicks(await okJson(r)), at: Date.now(), px: lwFeed(m), n: (had.n || 0) + 1};
   } catch(e){ lwGot[key] = {...had, at: Date.now(), bad: offline(e)}; }
 }
 // a page that shows it opens: what is here already at once, then the newest

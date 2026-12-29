@@ -85,6 +85,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   "0%". In the Sandbox the levels stand in futures prices as soon as the page has them. A day missing in the Vol desk or in Levels through the day is named, with why. (#478)
 - Edge tests: a rule that has its trades no longer says it needs one more session. Data health, Patch bay: the two fund lists have their wires. Pro strategies: its cards fit
   half of the Sandbox on a laptop. (#478)
+- Math check: a clock of this PC that runs fast no longer makes it call right live prices wrong; it names the minutes in which the feed stood still. (#479)
+- Director: "At no level since" never names a minute that is still to come. Data health, Patch bay: the providers' names have room again. (#479)
+- One number for one thing on every page: the heavy lines' prices are rounded to the futures' quarter point like every other level (a line could read a point lower on Pro strategies than in the bar on top), and Levels counts its changes as its list and the Cockpit show them. (#479)
+- Pro strategies says which line holds more just now while another one still has the name. Data health: the daily index history says from when its copy is, also right after a start. (#479)
 
 ### 28 Dec 2026
 

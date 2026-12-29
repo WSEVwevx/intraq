@@ -38,6 +38,10 @@ class PatchBay(unittest.TestCase):
         b.js("document.querySelector('#hlBoard [data-n=\"Yahoo Finance\"]').click()")
         lost = dict(b.js("[...document.querySelectorAll('#hlBoard .lost')].map(e => [e.dataset.n, +e.querySelector('small').textContent.match(/\\d+/)[0]])"))
         self.assertEqual(lost, {p: len(names) for (who, p), names in want.items() if who == "Yahoo Finance"})
+        # 29 Dec 2026: with the 19th provider a row was 29.5 px high and its two lines of words 32.7
+        room = b.js("(() => { const c = document.querySelector('#hlBoard .hb-c'), last = c.lastElementChild; while(c.children.length < 24) c.append(last.cloneNode(true));"
+                    " return Math.min(...[...c.children].map(e => e.getBoundingClientRect().height - e.querySelector('span').getBoundingClientRect().height)); })()")
+        self.assertGreater(room, 2)
         b.js("document.querySelector('#hlWays [data-v=list]').click()")
         self.assertEqual(b.errors, [])
 

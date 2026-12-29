@@ -352,6 +352,12 @@ class InThePage(unittest.TestCase):
         self.assertEqual(got[:2], [["At C3 1020", "P1 1000 below, C1 1040 above."]] * 2)
         self.assertEqual([x[0] for x in got[2:]], ["Between P1 and C3", "Between C3 and C1"])      # two minutes after the last touch
         self.assertTrue(got[2][1].startswith("At no level since "))
+        # 29 Dec 2026: price left a level within the minute that still ran, and the sentence said "since" the minute to come. While that minute runs nobody knows: no word
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = false, market = "NQ", lv = {C1: 1040, P1: 1000};
+        const S = scene({bars: flat(49, 1010).map((b, i) => i === 48 ? bar(i, 1010, 1041, 1009, 1020) : b), steps: [step(0, lv), step(5, lv)]});
+        console.log(JSON.stringify([...[48.5, 49.5, 53].map(t => drSay({S, s: {kind: "wide"}, t: t * M, price: 1020}, {})[1].split(". ")[0]), drClock(48.5 * M), drClock(49 * M)]));""")      # the page's clock drops the seconds, this one does not
+        self.assertEqual(got[:3], ["P1 1000 below, C1 1040 above."] + [f"At no level since {got[4]}"] * 2)
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):
