@@ -143,6 +143,12 @@ class Story(unittest.TestCase):
         self.assertEqual(got[3], [["C3", 1055, 31], ["P4", 970, 10]])   # the ladder's own reading, one price of it new
         self.assertEqual(got[4:], [0, 0])
 
+    def test_a_weaker_rank_beside_a_level_is_that_level_as_on_the_ladder(self):
+        """29 Dec 2026: Director drew P3 a hair from the flip, while the ladder and TradingView showed both as one level."""
+        got = self.run_js("""const see = lv => drMore(scene({bars: flat(9, 5010), steps: [step(0, lv)]}), 3 * M).map(x => [x.k, x.v]);
+            return [see({flip: 5000, P3: 4998.6, P4: 4990}), see({flip: 5000, P3: 4998.4})]""")
+        self.assertEqual(got, [[["P4", 4990]], [["P3", 4998.4]]])
+
     def test_which_side_of_the_vwap_and_since_when(self):
         got = self.run_js("""const S = {bars: [[10, 11], [12, 11], [13, 11], [11, 11], [10, 11], [9, null]].map(([c, vw], i) => bar(i, c, c, c, c, vw))};
             return [1, 2, 3, 4, 5, 6].map(m => drVwap(S, m * M)).map(v => v && [v.v, v.side, v.since && v.since / M])""")
@@ -316,6 +322,32 @@ class InThePage(unittest.TestCase):
         const stats = {C1: {n: 9, held: 5}}, since = Date.parse("2026-12-18T02:30:00Z") / 1000;
         console.log(JSON.stringify([say({stats, stats_since: since}), say({stats}), say({stats: {}, stats_since: since})]));""")
         self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches, every touch counted.", "", ""])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_reason_for_no_clear_regime_and_what_a_visit_counts(self):
+        """Until 29 Dec 2026 the small window gave one reason for every unclear regime, "the two readings disagree", which was never the reason; and a visit was
+        "the first since the reopen" at a price that had been met before, when no level stood there."""
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 990), steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]});
+        const mood = (regime, why) => drSay({S, s: {kind: "wide"}, t: 50 * M, price: 990, regime, why}, {})[1].split(". ").at(-1);
+        const visit = k => drSay({S, s: {kind: "level", k, run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {[k]: 1000}, fin: {from: "below", at: 600, n: 1, ended: "turned", end: 660}}, {})[1].split(". ")[0];
+        console.log(JSON.stringify([mood("INDETERMINATE", "calls counted 20% less would turn it"), mood("INDETERMINATE", ""), mood("POSITIVE", "holds unless calls count 30% less"), visit("C1"), visit("heavy")]));""")
+        self.assertEqual(got[:3], ["No clear regime: calls counted 20% less would turn it.", "No clear regime: the model cannot name a side safely.", "Positive gamma: modeled hedging leans against moves."])
+        self.assertTrue(got[3].endswith(", the first visit as a level since the reopen") and got[4].endswith(", the first visit as a heavy line since the reopen"), got[3:])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_at_a_level_without_a_shot_the_headline_stands_still(self):
+        """29 Dec 2026: at C3 the headline said "Between C2 and C3" and "Between C3 and C4" by turns, with every tick."""
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = false, market = "NQ", lv = {C1: 1040, C3: 1020, P1: 1000};
+        const S = scene({bars: flat(60, 1010).map((b, i) => i === 48 ? bar(i, 1010, 1021, 1009, 1019) : b), steps: [step(0, lv), step(5, lv)]});
+        const say = (t, price) => drSay({S, s: {kind: "wide"}, t: t * M, price, more: drMore(S, t * M)}, {});
+        console.log(JSON.stringify([say(49, 1019.9), say(49, 1020.1), say(52, 1019.9), say(52, 1020.1)]));""")
+        self.assertEqual(got[:2], [["At C3 1020", "P1 1000 below, C1 1040 above."]] * 2)
+        self.assertEqual([x[0] for x in got[2:]], ["Between P1 and C3", "Between C3 and C1"])      # two minutes after the last touch
+        self.assertTrue(got[2][1].startswith("At no level since "))
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):

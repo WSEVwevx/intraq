@@ -50,7 +50,7 @@ const lwTh = n => ["", "first", "second", "third", "fourth", "fifth", "sixth"][n
 function lwStory(x){
   const v = lwVisit(x), stop = lwStop(x), end = x.stopped && x.stopped.why === "over"; if(!x.heaviest) return {title: "-", lines: [stop].filter(Boolean)};
   if(!v) return {title: "Not reached", lines: [(lwSeen(x) ?? 0) >= .95 ? "Price has not come to it since the futures reopened." : "Price has not come to it in the minutes watched.", stop].filter(Boolean)};
-  const from = `from ${v.from}${v.n ? `, the ${lwTh(v.n)} time that day` : ""}`, mins = Math.round((v.end - v.at) / 60);
+  const from = `from ${v.from}${v.n ? `, the ${lwTh(v.n)} time that day as a heavy line` : ""}`, mins = Math.round((v.end - v.at) / 60);
   if(!v.ended) return {title: `Reached ${lwT(v.at)}`, lines: [`${drUp(from)}. ${end ? "Not decided by the end of the day." : "Not decided yet."}`, `Counts as turned at ${num(v.turned, 0)}, as through at ${num(v.through, 0)}.`, stop].filter(Boolean)};
   if(v.ended === "cut") return {title: "Not decided", lines: [`Reached ${lwT(v.at)}, ${from}. No price after ${lwT(v.end + 60)}.`, stop].filter(Boolean)};
   return {title: `${v.ended === "turned" ? "Turned" : "Went through"} ${lwT(v.end)}`, lines: [mins ? `Reached ${lwT(v.at)}, ${lwN(mins, "minute")} before, ${from}.` : `Reached and passed in one minute, ${from}.`, stop].filter(Boolean)};

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from . import backtest, files, reactions, tradier_series, wall_slip, weeks
+from .component import NY
 from .score import MIN_SAMPLE, summarize
 from .smile_series import CREDIT
 from .tradier_series import rebuilt
@@ -117,7 +118,13 @@ class AlphaLedger:
 
     # ---------------------------------------------------------------- the pick
     def rows(self) -> list[dict]:
-        return choose({src: rec.sessions() for src, rec in self.records.items()})
+        return [r for r in choose({src: rec.sessions() for src, rec in self.records.items()}) if r["source"] or not self._awaited(r)]
+
+    def _awaited(self, gap: dict) -> bool:
+        """Whether today's gap may still be filled: a record that waits for its inputs (`defer`: the Tradier record for the morning's cloud captures) has
+        said nothing of today yet. The others have by 10:00 AM ET, and the page called every day "no plan" until about 10:10."""
+        d = date.fromisoformat(gap["session"])
+        return d == self.clock().astimezone(NY).date() and any(getattr(r, "defer", None) and not r._path(d, gap["market"]).exists() for r in self.records.values())
 
     def _file(self, row: dict, kind: str) -> Path:
         rec, d = self.records[row["source"]], date.fromisoformat(row["session"])

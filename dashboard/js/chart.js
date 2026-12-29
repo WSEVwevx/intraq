@@ -109,7 +109,7 @@ function hmColors(){
   const g = chartSet.grid, gl = a => ({visible: true, color: `rgba(${cssVar("--fg-rgb")},${a})`});
   return {layout: {background: {type: "solid", color: chBg()}, textColor: lcVar("--ink3"), fontFamily: cssVar("--mono"), fontSize: parseFloat(cssVar("--fs-xs")) || 10.5},
     grid: {vertLines: g === "lines" ? gl(.05) : {visible: false}, horzLines: g === "off" ? {visible: false} : gl(g === "lines" ? .06 : .035)},
-    rightPriceScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`}, timeScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`, timeVisible: true, secondsVisible: false},
+    rightPriceScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`, entireTextOnly: true}, timeScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`, timeVisible: true, secondsVisible: false},
     crosshair: {mode: 0, vertLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}, horzLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}}};
 }
 // one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
@@ -218,7 +218,7 @@ function heatChart(el, tip, msg, cfg){
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
       hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
       hmCandles.attachPrimitive(hmTags = new AxisTags(tags));
-      if(cfg.weight) hmCandles.attachPrimitive(hmWords = new WeightRows(weights, hmEdge, () => cfg.until()));
+      if(cfg.weight){ hmCandles.attachPrimitive(hmWords = new WeightRows(weights, hmEdge, () => cfg.until())); hmPrim.column = W => hmWords.place(W).x0; }
       hmChart.subscribeCrosshairMove(hmHover);
       // the library measures its box a frame late, and the price axis takes its width from labels drawn after the view was set: each cut the
       // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once

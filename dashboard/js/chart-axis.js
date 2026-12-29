@@ -41,12 +41,12 @@ function tagPlaces(at, h, lo, hi){
   return pools.flatMap(([sum, n]) => Array(n).fill(sum / n)).map((z, i) => Math.max(lo, Math.min(end, z)) + by[i]);
 }
 // the labels of an axis H px high, each with its place y: the pinned one (the live price) at its own height, the others above and below it. under: how much
-// lower the pinned one reaches, for the clock under the price. Those that find no room are left out, the weak ones first and the farthest first
-function tagLayout(tags, h, H){
+// lower the pinned one reaches, for the clock under the price. top: where the places begin. Those that find no room are left out, the weak ones first and the farthest first
+function tagLayout(tags, h, H, top = 0){
   const on = tags.filter(q => q.at >= 0 && q.at <= H).sort((a, b) => a.at - b.at), pin = on.find(q => q.pin), under = pin && pin.under || 0, P = pin ? Math.max(h / 2, Math.min(H - h / 2 - under, pin.at)) : null;
   const put = (list, lo, hi) => { const room = Math.max(0, Math.floor((hi - lo) / h + 1e-9) + 1), far = q => P == null ? 0 : Math.abs(q.at - P);
     const kept = new Set([...list].sort((a, b) => !!a.weak - !!b.weak || far(a) - far(b)).slice(0, room)), l = list.filter(q => kept.has(q)), y = tagPlaces(l.map(q => q.at), h, lo, hi); return l.map((q, i) => ({...q, y: y[i]})); };
-  if(!pin) return put(on, h / 2, H - h / 2);
+  if(!pin) return put(on, top + h / 2, H - h / 2);
   return [...put(on.filter(q => q !== pin && q.at < pin.at), h / 2, P - h), {...pin, y: P}, ...put(on.filter(q => q !== pin && q.at >= pin.at), P + h + under, H - h / 2)];
 }
 // names and prices at the chart's right edge. The library's own labels make way from the middle of the axis outward: with a few levels about it the live
@@ -108,9 +108,14 @@ class WeightRows {
   detached(){ this.series = null; }
   updateAllViews(){}
   paneViews(){ return this._views; }
-  // x0: where the column begins, x1: where the lines end. On a past time the column follows the curtain while there is room for it
+  // x0: where the column begins, end: where the last candle ends. On a past time the column follows the curtain while there is room for it
+  place(W){
+    const fs = this.chart.options().layout.fontSize, t = this.until(), end = this.edge(t ?? Infinity), room = this.room(W, fs);
+    return {fs, room, end, x0: t != null && end != null ? Math.max(0, Math.min(W - room, end + 26)) : W - room};
+  }
+  // x1: where the lines end
   layout(W, H){
-    const fs = this.chart.options().layout.fontSize, t = this.until(), end = this.edge(t ?? Infinity), room = this.room(W, fs), x0 = t != null && end != null ? Math.max(0, Math.min(W - room, end + 26)) : W - room;
+    const {fs, room, end, x0} = this.place(W);
     return {fs, room, x0, x1: Math.min((end ?? W) + 4, x0 - 20), rows: wtPlaces(this.levels().map(q => ({...q, at: this.series.priceToCoordinate(q.p)})).filter(q => q.at != null).sort((a, b) => b.p - a.p), H, fs)};
   }
   draw(target, paint){ if(this.series) target.useMediaCoordinateSpace(({context: cx, mediaSize: {width: W, height: H}}) => { cx.save(); paint.call(this, cx, this.layout(W, H), W); cx.restore(); }); }

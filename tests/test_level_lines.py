@@ -223,6 +223,16 @@ class WhereTheLabelsStand(unittest.TestCase):
                     if fits(m):
                         self.assertGreater(cost(m), cost({}) - 1e-9)
 
+    def test_no_name_stands_over_the_words_on_top(self):
+        """29 Dec 2026: "GEX Tue 10:32 AM" ran under the name of the highest level on the Heatmap."""
+        got = run(piece("function tagPlaces(") + piece("function tagLayout(") + "\nconsole.log(JSON.stringify([0, 20].map(top => tagLayout([3, 9, 60].map(at => ({at: Math.max(top, at)})), 16, 385, top).map(q => q.y))));")
+        self.assertEqual(got, [[8, 24, 60], [28, 44, 60]])
+
+    def test_a_days_label_keeps_clear_of_the_names(self):
+        """29 Dec 2026: "Tue Dec 29 open" ran under the names of the price chart from the bell until after 10 AM ET."""
+        got = run(line("const openAt = ") + "\nconsole.log(JSON.stringify([[100, 50, 4, 300, -Infinity], [250, 50, 4, 300, 160], [250, 50, 4, 300, 190], [30, 50, 4, 60, -Infinity], [310, 50, 4, 300, 0]].map(a => openAt(...a))));")
+        self.assertEqual(got, [104, 196, None, None, None])      # right of its line; left of it; the label before in the way; past the edge; the line under the names
+
     def test_one_alone_keeps_its_own_place(self):
         self.assertEqual([[q["at"], q["y"]] for q in self.layouts([[{"name": "a", "at": 50}, {"name": "b", "at": 70}, {"name": "c", "at": 78}, {"name": "d", "at": 400}]])[0]], [[50, 50], [70, 66], [78, 82]])
 

@@ -163,6 +163,9 @@ function hmAtlas(hm, pos, neg, maxA){
 }
 // bar time at or before t (columns snap to the candle they fall in)
 function hmSnap(times, t){ let lo = 0, hi = times.length - 1; if(hi < 0 || t < times[0]) return null; while(lo < hi){ const m = (lo + hi + 1) >> 1; times[m] <= t ? lo = m : hi = m - 1; } return times[lo]; }
+// where a day's label begins: right of its line at X, or left of it where the names or the GEX label (`clear`) begin too soon, as in the first half hour of a
+// session; null where neither has room. w: its width, last: where the label before it ends
+const openAt = (X, w, gap, clear, last) => { const x = X + gap + w <= clear - 2 * gap ? X + gap : X - gap - w; return X < clear && x >= Math.max(0, last + 2 * gap) ? x : null; };
 class HeatPrimitive {
   constructor(cfg){ this.cfg = cfg; this.says = []; const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); this._views = [view("bottom", t => this.draw(t)), view("top", t => this.names(t))]; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
@@ -235,16 +238,15 @@ class HeatPrimitive {
       ctx.font = `600 ${fs}px ${cssVar("--mono") || "monospace"}`;
       ctx.fillStyle = ctx.strokeStyle = `rgba(${cssVar("--fg-rgb")},.28)`;
       ctx.lineWidth = Math.max(1, Math.round(vr)); ctx.setLineDash([3 * hr, 4 * hr]);
-      // a day's label is drawn only where it clears the previous one and the GEX label on the right (phones, 2 days)
       const gx0 = lastX == null ? null : lastX + bar * 2;        // where the GEX label goes, when it is drawn (below)
-      const gexX = gx0 != null && hm._profile && !this.cfg.weight && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;
+      const gexX = this.column ? this.column(W / hr) * hr : gx0 != null && hm._profile && !this.cfg.weight && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;
       let labEnd = -Infinity;
       for(const [t, lbl] of hm._opens || []){
         const x = ts.timeToCoordinate(t); if(x == null) continue;
         const X = Math.round(x * hr) + .5;
         ctx.beginPath(); ctx.moveTo(X, fs + 6 * vr); ctx.lineTo(X, Hpx); ctx.stroke();
-        const txt = lbl + " open", x0 = X + 4 * hr, x1 = x0 + ctx.measureText(txt).width;
-        if(x0 >= 0 && x0 >= labEnd + 8 * hr && x1 <= gexX - 8 * hr){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x1; }
+        const txt = lbl + " open", w = ctx.measureText(txt).width, x0 = openAt(X, w, 4 * hr, gexX, labEnd);
+        if(x0 != null){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x0 + w; }
       }
       ctx.setLineDash([]);
       // the latest GEX profile and today's key levels, in the space right of the last candle
@@ -268,10 +270,10 @@ class HeatPrimitive {
         const pt = new Date(P.t * 1000);       // the profile's own time: after a source outage it is not "now"
         ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
         const low = Hpx - fs * 1.5 * (hm._tags || []).filter(t => this.series.priceToCoordinate(t.p) * vr > Hpx).length;      // clear of the names of what lies below the picture
-        if(this.cfg.showLv()) for(const m of tagLayout((hm._marks || []).map(m => { const at = (this.series.priceToCoordinate(m.p) ?? -1) * vr; return {...m, own: at, at: at > Hpx ? -1 : Math.min(at, low)}; }), fs * 1.15, low)){
+        if(this.cfg.showLv()) for(const m of tagLayout((hm._marks || []).map(m => { const at = (this.series.priceToCoordinate(m.p) ?? -1) * vr; return {...m, own: at, at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.15, low, lab)){
           const Y = Math.round(m.own) + .5;
           ctx.globalAlpha = m.weak ? .7 : 1; ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round((m.weak ? 1 : 1.5) * vr));
-          ctx.beginPath(); ctx.moveTo(Math.round(px0 * hr), Y); ctx.lineTo(Math.round((px0 + pw * .54) * hr), Y); ctx.stroke();
+          if(Y >= lab){ ctx.beginPath(); ctx.moveTo(Math.round(px0 * hr), Y); ctx.lineTo(Math.round((px0 + pw * .54) * hr), Y); ctx.stroke(); }      // nor a line through it
           this.says.push({label: m.label, col: m.col, weak: m.weak, font: ctx.font, fs, x: Math.round((px0 + pw * .56) * hr), y: m.y + fs * .35});
         }
         ctx.globalAlpha = 1;

@@ -39,8 +39,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Pages stand still: opened for the first time, a page shows once its numbers are in, after 0.3 s at the latest with a loading line where one is missing, and what stands does
   not move when the rest comes. The Sandbox shows each card where it stays, the first row first. (#478)
 - Data health answers sooner in the first minute after a start. (#478)
-- In the first minute after a start the page says that the first calculation is running and from when the levels on show are. It said that the data source had failed. (#478)
-- Developers: `python tools/where.py <word>` says where a thing lives, the labels that scripts write included; `python tools/run_tests.py --for` runs only the tests that cover a change, the nearest first; the browser tests are seven files, and a test that is stopped leaves no server or browser running. (#478)
+- Developers: `/change` (.claude/skills/change) is the one way from a task to the running app, in 35 lines, and CONTRIBUTING no longer repeats it. (#478)
+- Developers: `python tools/where.py <word>` says where a thing lives, the labels that scripts write and the rule behind a word like "held" included. `python tools/run_tests.py
+  --for` runs only the tests that cover a change, the nearest first. The browser tests are seven files, and a test that is stopped leaves no server or browser running. (#478)
 - Quant shows today's plan from the open on. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour. (#478)
 - Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
 - Code and documents: the two largest page files and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no word of the math
@@ -65,6 +66,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - A long calculation that never answers is ended after 30 minutes, and a call of git after two, instead of stopping its part of the app for good. (#478)
 - `git pull` in the app's folder no longer fails with "refusing to merge unrelated histories". About compares with GitHub in the first hour after the PC starts, too. (#478)
 - Backup: no longer stops half way when the running app replaces a file meanwhile. (#478)
+- Director: its small window, Play and past scenes give the real reason for "No clear regime"; they always said that two readings disagree. A visit counts "as a level since the
+  reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level, and a weak level right beside another is that one, as
+  on the ladder. (#478)
+- Alpha Ledger: today is no longer "no plan" in the minutes before its plan is frozen, and Data health does not turn amber for it. (#478)
+- Price chart and Heatmap: the day's name, the profile's time and the axis no longer run under a level's name or half out of the picture. (#478)
+- The first minute after a start: the page says that the first calculation is running and from when its levels are, not that the data source failed. (#478)
 
 ### 28 Dec 2026
 
