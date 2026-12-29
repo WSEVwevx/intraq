@@ -1,7 +1,7 @@
 {
  "session": "2026-12-29",
  "market": "ES",
- "status": "pending",
+ "status": "graded",
  "plan": {
   "session": "2026-12-29",
   "market": "ES",
@@ -30,5 +30,40 @@
   "ratio": 1.008345932,
   "chain": "occ+vix"
  },
- "outcome": null
+ "outcome": {
+  "open": 7406.85,
+  "high": 7418.03,
+  "low": 7376.74,
+  "close": 7393.4,
+  "source": "Yahoo ^GSPC daily",
+  "move": -25.57,
+  "move_em": -0.53,
+  "range_em": 0.855,
+  "em_close": true,
+  "em_range": true,
+  "em_up_break": false,
+  "em_down_break": false,
+  "cw": {
+   "level": 7450.0,
+   "dist_em": 0.643,
+   "touched": false,
+   "closed_beyond": false,
+   "held": false
+  },
+  "pw": {
+   "level": 7400.0,
+   "dist_em": 0.393,
+   "touched": true,
+   "closed_beyond": true,
+   "held": false
+  },
+  "zg": {
+   "open_side": "above",
+   "crossed": false
+  },
+  "bias_hit": true,
+  "target_beat": true,
+  "magnet": true
+ },
+ "graded_at": "2026-12-29T22:03:37.311499+00:00"
 }
