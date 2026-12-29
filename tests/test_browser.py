@@ -1192,7 +1192,7 @@ class DeveloperDashboard(unittest.TestCase):
         named = json.loads(b.js("JSON.stringify(Object.fromEntries([...document.querySelector('.stage iframe').contentDocument.querySelectorAll('[data-card]')].map(c => [c.dataset.card, drawnBy(c).map(x => x.name)])))"))
         self.assertGreater(len(named), 70)
         self.assertEqual([c for c, by in named.items() if not by], ["indicator.install"])         # fixed words: no code draws it
-        for card, by in {"cockpit.changes": ["ckRender", "ckChanges"], "cockpit.chart": ["CKC", "heatChart"], "bias.regime-strip": ["renderLedger"], "levels.changes": ["renderPlan", "chgFold"]}.items():
+        for card, by in {"cockpit.changes": ["ckRender", "ckChanges", "lwPassed"], "cockpit.chart": ["CKC", "heatChart"], "bias.regime-strip": ["renderLedger"], "levels.changes": ["renderPlan", "chgFold"]}.items():
             self.assertEqual(named[card], by)
         self.assertRegex(b.js("document.getElementById('spot').innerText"), r"(?s)^Level map.*renderLevelMap\s+levels\.js, line \d+")
         b.js("document.getElementById('wish').value = 'Bigger names. Two lines are fine.', document.getElementById('wish').dispatchEvent(new Event('input'))")
