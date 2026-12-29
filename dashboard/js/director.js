@@ -3,7 +3,7 @@
 // moved it. Every shot stays below as a picture. The buttons along the card's edge put the price chart or Telescope there (ckSetView).
 
 // ---------- Director: the story, cut from what was known in each minute (nothing of the page in here: tests/test_director.py runs it in node)
-const DR_MIN = 60e3, DR_KEYS = {CW: ["Call wall", "call"], PW: ["Put wall", "put"], C1: ["C1", "call"], P1: ["P1", "put"], ZG: ["Zero gamma", "mid"], C2: ["C2", "call"], P2: ["P2", "put"], flip: ["Flip", "mid"], Ab1: ["Ab1", "mid"]};      // of two at one price the first gives it its colour
+const DR_MIN = 60e3, DR_KEYS = {CW: ["Call wall", "call"], PW: ["Put wall", "put"], C1: ["C1", "call"], P1: ["P1", "put"], ZG: ["Zero gamma", "mid"], C2: ["C2", "call"], P2: ["P2", "put"], flip: ["Flip", "mid"], Ab1: ["Ab1", "mid"], heavy: ["Heaviest line", "all"]};      // of two at one price the first gives it its colour
 const DR_WATCH = new Set(["CW", "PW", "C1", "P1", "ZG"]);         // the levels whose moves are worth a shot
 const drAt = (list, t) => { let lo = 0, hi = list.length; while(lo < hi){ const m = lo + hi >> 1; list[m].t <= t ? lo = m + 1 : hi = m; } return list[lo - 1]; };      // the last one at or before t
 const drSame = (a, b) => a != null && b != null && Math.abs(a - b) <= a * 2.2e-4;      // a smaller step is the futures ratio's, not the level's
@@ -28,6 +28,13 @@ function drRuns(steps){
     });
   }
   return {runs, moves: moves.sort((a, b) => a.t - b.t)};
+}
+// where the heaviest line of all expiries stood, from the level watch's list of the lines that had the name (paths: [[when, price], ...] of each, epoch s): a run for each
+function drNamed(paths, a, z){
+  return paths.flatMap((path, i) => {
+    const at = path.map(([t, v]) => [t * 1000, v]).filter(p => p[0] < z), was = at.findLast(p => p[0] <= a), pts = [...(was ? [[a, was[1]]] : []), ...at.filter(p => p[0] > a)], next = paths[i + 1];
+    return !pts.length || next && next[0][0] * 1000 <= a ? [] : [{v: pts.at(-1)[1], t: pts[0][0], pts}];
+  });
 }
 const drPlace = (S, k, t) => { const run = drAt(S.runs[k] || [], t); if(!run) return null; let v = run.pts[0][1]; for(const p of run.pts){ if(p[0] > t) break; v = p[1]; } return v; };
 // the levels at t, one for each price. lv: a reading's own levels, for the picture that shows now or a replayed minute (the ladder's)
@@ -82,7 +89,7 @@ function drShots(S){
     const met = S.visits.filter(v => v.t < t && t - v.t <= 5 * DR_MIN && !seen.has(v) && here(v.k) && drAt(S.runs[v.k], t) === v.run).at(-1);
     const moved = S.moves.filter(m => m.known <= t && t - m.known <= 5 * DR_MIN && m.t > S.a + DR_MIN && !seen.has(m) && DR_WATCH.has(m.k) && here(m.k)
       && (Math.abs(m.to - b.c) < em * .6 || Math.abs(m.from - b.c) < em * .3) && Math.abs(m.to - m.from) > em * .04).at(-1);
-    const lost = cur.kind === "level" && drAt(S.runs[cur.k], t) !== cur.run, held = at => cur.kind !== "wide" && !lost && at - cur.start < 4 * DR_MIN;
+    const lost = cur.kind === "level" && (drAt(S.runs[cur.k], t) !== cur.run || drPlace(S, cur.k, t) == null), held = at => cur.kind !== "wide" && !lost && at - cur.start < 4 * DR_MIN;
     if(met && cur.kind === "level" && cur.run === met.run) seen.add(met);      // the same level again: the shot goes on
     else if(met && !held(b.t)){ seen.add(met); cut("level", b.t, {k: met.k, run: met.run}); }
     else if(moved && !held(t)){ seen.add(moved); goes(moved, t); }
@@ -101,13 +108,13 @@ function drFinish(x, s, v, till = Infinity){
   const a = s.start / 1000, ok = q => drSame(q.price, v) && q.at * 1000 < till && (q.at >= a - 180 || q.end == null || q.end >= a);
   return x && (x.visits.findLast(ok) || x.tests.findLast(ok)) || null;
 }
-// one scene. o: {id, kind: "night" | "day", a, z (its start and end, ms), done, bars, steps, moves: the app's own list, em}
+// one scene. o: {id, kind: "night" | "day", a, z (its start and end, ms), done, bars, steps, moves: the app's own list, em, named: of the heaviest line (drNamed)}
 function drScene(o){
   const before = o.steps.findLast(s => s.t <= o.a), steps = [...(before ? [{...before, t: o.a}] : []), ...o.steps.filter(s => s.t > o.a && s.t < o.z)];      // at the close the first expiry is gone: that reading is the next session's
   const S = {...o, steps, em: (steps.find(s => s.sigma) || {}).sigma || o.em || (o.bars.length ? o.bars[0].o * .009 : 1), ...drRuns(steps)};
   for(const m of S.moves) m.said = (o.moves || []).filter(c => c.what === m.k && !c.since && c.t > m.t - 10 * DR_MIN && c.t <= m.t + DR_MIN && drSame(c.to, m.to)).sort((x, y) => y.t - x.t)[0];      // the app's own record of it: its minute, its prices and why (one with `since` is a drift over several readings, no step)
   for(const m of S.moves) if(m.said) S.runs[m.k].find(r => r.t === m.t).t = Math.max(m.said.t, S.a);      // so it stands there from that minute on, not from the next reading
-  S.visits = drVisits(S); S.shots = drShots(S);
+  S.runs.heavy = drNamed(o.named || [], S.a, S.z); S.visits = drVisits(S); S.shots = drShots(S);
   return S;
 }
 // the VWAP at t, which side of it price closed on last, and since when it has: from the candles that had closed by then
@@ -146,7 +153,7 @@ const drHolds = (a, b, t) => a && b.lo > a.p0 && b.hi < a.p1 && a.t1 - t > (b.t1
 
 // ---------- Director: the picture, the words and the row of pictures
 const drUp = x => x[0].toUpperCase() + x.slice(1), drWhole = v => num(v, 0), drSide = k => (DR_KEYS[k] || [k, k[0] === "C" ? "call" : "put"])[1], drSmooth = () => !REDUCED;
-const drName = (k, t) => k === "flip" ? flipName(t) : (DR_KEYS[k] || [k])[0], drThe = (k, t) => ({CW: "the call wall", PW: "the put wall", ZG: "zero gamma", flip: `the ${flipName(t)}`})[k] || k;
+const drName = (k, t) => k === "flip" ? flipName(t) : (DR_KEYS[k] || [k])[0], drThe = (k, t) => ({CW: "the call wall", PW: "the put wall", ZG: "zero gamma", flip: `the ${flipName(t)}`, heavy: "the heaviest line"})[k] || k;
 const drClock = t => tmET.f ? tmET.f.format(new Date(t)) : etTime(t), drDay = t => new Date(t).toLocaleDateString("en-US", {...ET, weekday: "long"});
 let drGot = {}, drBad = "", drOwn = null, drScenesNow = [], drCut = {}, drNow = null, drPlaying = 0;      // drOwn: a time of its own (ms; Infinity: the look ahead), else the page's replay, else now
 // the futures day's levels in one answer: every five minutes from 6 PM ET the evening before, and the list of moves
@@ -165,9 +172,9 @@ function drScenes(k){
   const D = drGot[market], H = ckHm && ckHm._key === market ? ckHm : null; if(!D || !D.steps || !H || !H._times) return [];
   const now = Date.now(), P = drGot[market + D.prev], vw = H._vw || (H._vw = new Map(hmVwap(H.candles, H._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value])));
   const bars = (a, z) => [...H.candles.map(c => [c, 1]), ...ckEst(H).map(c => [c, c[5]])].filter(([c]) => c[0] * 1000 >= a && c[0] * 1000 < z).map(([c, own]) => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !own && !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
-  const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, key = [d.at, b.length, e.h, e.l, z, now >= z].join();
+  const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, named = ((drWatch(d) || {}).names || []).map(lwPath), key = [d.at, b.length, e.h, e.l, z, now >= z, named.length, named.flat().length].join();
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
-    return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, steps: d.steps, moves: d.moves, em: k.sigma}), key}; };
+    return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, steps: d.steps, moves: d.moves, em: k.sigma, named}), key}; };
   const out = [];
   if(now < D.open && !STATIC){ if(P && P.steps){ out.push(make(P, "day")); if(!lwGot[market + P.day]) lwLoad(market, P.day); } else drLoad(D.prev); }
   const rung = now >= D.open && bars(D.open, D.z).length;      // until the session's first candle is in, the night goes on: at the bell the free ones are ten minutes behind
@@ -204,8 +211,8 @@ let drSeat = [0, 0];
 const drSeats = t => [...new Set([drSeat[1] === t ? drSeat[0] : 0, 0, 1, 2, 3, 4])];
 // the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the first that has one
 const drShare = (m, l) => { const own = m.shares || {}, k = [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] : null; };
-// a level's name as the picture writes it, and the size of its words: they grow with the picture
-const drTag = (ks, v, t) => `${ks.slice(0, 3).map(k => drName(k, t)).join(", ")}  ${drWhole(v)}`, drUnit = H => Math.max(.8, Math.min(1.25, H / 700)), drFont = (big, u) => `400 ${Math.round((big ? 34 : 18) * u)}px ${drInk("font-num")}`;
+// a level's name as the picture writes it (that it is the heaviest line too, the sentence says), and the size of its words: they grow with the picture
+const drTag = (ks, v, t) => `${ks.filter((k, i) => !i || k !== "heavy").slice(0, 3).map(k => drName(k, t)).join(", ")}  ${drWhole(v)}`, drUnit = H => Math.max(.8, Math.min(1.25, H / 700)), drFont = (big, u) => `400 ${Math.round((big ? 34 : 18) * u)}px ${drInk("font-num")}`;
 // the share of its width the picture c has to keep clear right of the price: the widest name of a level in it, and the price's own dot beside that
 function drNeed(cx, m, c, W, u){
   const told = m.s.kind === "wide" ? null : m.s.k, tv = told && (m.lv && m.lv[told] != null ? m.lv[told] : drPlace(m.S, told, m.t)), wide = (txt, big) => { cx.font = drFont(big, u); return cx.measureText(txt).width; };
@@ -214,7 +221,7 @@ function drNeed(cx, m, c, W, u){
 }
 // one picture: the same painter for the big screen and the small ones. eye: how much each level counts, 0 to 1
 let drInks = {};
-const drInk = n => drInks[n] || (drInks[n] = n === "vwap" ? chVw() : /^font/.test(n) ? cssVar("--" + n.slice(5)) : lcVar(n)), drTone = k => drInk({call: "--pos", put: "--neg", mid: "--zg"}[drSide(k)]);
+const drInk = n => drInks[n] || (drInks[n] = n === "vwap" ? chVw() : /^font/.test(n) ? cssVar("--" + n.slice(5)) : lcVar(n)), drTone = k => drInk({call: "--pos", put: "--neg", mid: "--zg", all: "--ink2"}[drSide(k)]);
 function drShoot(cx, W, H, c, m, eye, small){
   const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, top = small ? H * .09 : Math.max(46, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
   const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
@@ -312,21 +319,28 @@ function drWhy(mv){                                          // what moved it, i
   const w = mv.said ? whyShort(mv.said) : ""; if(!w || w === "reason unavailable") return "";
   return /^(price|the first)|expired$/.test(w) ? ` ${drUp(w)}.` : /^in two/.test(w) ? ` It went ${w}.` : /^its rank/.test(w) ? " Its rank changed, not its own gamma." : ` What moved it: ${w}.`;
 }
+// what price did at the heaviest line in this scene until t, by the level watch's own count
+function drHeaviest(x, a, t){
+  const v = x ? x.visits.filter(v => v.title && v.at * 1000 >= a && v.at * 1000 < t) : [], n = w => v.filter(q => q.ended === w).length, rest = v.length - n("turned") - n("through"); if(!v.length) return "";
+  const did = [["turned", n("turned")], ["went through", n("through")]].filter(q => q[1]).map(([w, c]) => v.length > 1 ? `${w} ${drTimes(c)}` : w);
+  return ` Price came to the heaviest line ${drTimes(v.length)}${did.length ? `: it ${drList(did)}` : ""}${rest ? `, ${v.length > 1 ? rest + " " : ""}not decided` : ""}.`;
+}
 // the headline and the sentence under it
 function drSay(m, k){
   const {S, s, t} = m, more = m.more || [], L = [...drLevels(S, t, m.lv), ...more], ref = m.price, up = L.filter(l => l.v > ref).sort((a, b) => a.v - b.v)[0], dn = L.filter(l => l.v <= ref).sort((a, b) => b.v - a.v)[0];
-  const name = q => `<b class="${{call: "c-pos", put: "c-neg", mid: "c-zg"}[drSide(q)]}">${esc(drUp(drThe(q, t)))}</b>`, both = `${dn ? `${drUp(drThe(dn.k, t))} ${drWhole(dn.v)} below` : ""}${up && dn ? ", " : ""}${up ? `${dn ? drThe(up.k, t) : drUp(drThe(up.k, t))} ${drWhole(up.v)} above` : ""}`;
+  const name = q => `<b class="${{call: "c-pos", put: "c-neg", mid: "c-zg", all: ""}[drSide(q)]}">${esc(drUp(drThe(q, t)))}</b>`, both = `${dn ? `${drUp(drThe(dn.k, t))} ${drWhole(dn.v)} below` : ""}${up && dn ? ", " : ""}${up ? `${dn ? drThe(up.k, t) : drUp(drThe(up.k, t))} ${drWhole(up.v)} above` : ""}`;
   const mood = EMBED || drOwn != null ? ` ${{POSITIVE: "Positive gamma", NEGATIVE: "Negative gamma"}[m.regime] || "No clear regime"}: ${drMeans(m.regime)}.` : "", seen = drSeen(S, t);      // where nothing beside it tells the regime of the time shown
   const vw = drVwap(S, t), side = vw && (m.live ? Math.sign(ref - vw.v) : vw.side), over = side > 0 ? "above" : "below", vwap = side ? ` ${market} ${side !== vw.side ? `is ${over} VWAP` : `has been ${over} VWAP ${vw.since ? "since " + drClock(vw.since) : S.kind === "night" ? "since the reopen" : "all session"}`}.` : "";
   if(s.kind === "level"){
-    const v = seen.filter(v => v.run === s.run).at(-1), at = m.lv && m.lv[s.k] != null ? m.lv[s.k] : drPlace(S, s.k, t), rec = m.live && ((k.S || {}).stats || {})[s.k], f = m.fin, held = rec && rec.n ? ` In the last 12 days it held for an hour at ${rec.held} of ${rec.n} touches.` : "";
-    if(f) return [`${name(s.k)} ${drWhole(at)}`, `${market} came ${f.from === "below" ? "up" : "down"} to it at ${drClock(f.at * 1000)}${f.n ? `, the ${drTh(f.n)} visit since the reopen` : ""}. ${f.ended === "turned" ? `It turned at ${drClock(f.end * 1000)}` : f.ended === "through" ? `It went through at ${drClock(f.end * 1000)}` : f.ended === "cut" ? "Not decided: the prices stopped" : `Counts as through at ${drWhole(f.through)}, as turned at ${drWhole(f.turned)}`}.${held}`];
-    return [`${name(s.k)} ${drWhole(at)}`, v ? `${market} came ${v.up ? "up" : "down"} to it at ${drClock(v.t)}, ${v.n > 1 ? `the ${drTh(v.n)} time at this price` : s.run.t > S.a + DR_MIN ? `the first time since it moved there at ${drClock(s.run.t)}` : S.kind === "night" ? "the first time since the reopen" : "the first time today"}, and is ${ref > at ? "above" : "below"} it now.${held}` : both + "."];
+    const v = seen.filter(v => v.run === s.run).at(-1), at = m.lv && m.lv[s.k] != null ? m.lv[s.k] : drPlace(S, s.k, t), rec = m.live && ((k.S || {}).stats || {})[s.k], f = m.fin, held = rec && rec.n ? ` In the last 12 days it held for an hour at ${rec.held} of ${rec.n} touches.` : "", too = L.some(l => l.k === s.k && l.also.includes("heavy")) ? " It is the heaviest line of all expiries too." : "";
+    if(f) return [`${name(s.k)} ${drWhole(at)}`, `${market} came ${f.from === "below" ? "up" : "down"} to it at ${drClock(f.at * 1000)}${f.n ? `, the ${drTh(f.n)} visit since the reopen` : ""}. ${f.ended === "turned" ? `It turned at ${drClock(f.end * 1000)}` : f.ended === "through" ? `It went through at ${drClock(f.end * 1000)}` : f.ended === "cut" ? "Not decided: the prices stopped" : `Counts as through at ${drWhole(f.through)}, as turned at ${drWhole(f.turned)}`}.${too}${held}`];
+    return [`${name(s.k)} ${drWhole(at)}`, v ? `${market} came ${v.up ? "up" : "down"} to it at ${drClock(v.t)}, ${v.n > 1 ? `the ${drTh(v.n)} time at this price` : s.run.t > S.a + DR_MIN ? `the first time since it ${s.k === "heavy" ? "got the name" : "moved there"} at ${drClock(s.run.t)}` : S.kind === "night" ? "the first time since the reopen" : "the first time today"}, and is ${ref > at ? "above" : "below"} it now.${too}${held}` : both + "."];
   }
   if(s.kind === "move") return [`${name(s.k)} moved to ${drWhole(m.lv && m.lv[s.k] != null ? m.lv[s.k] : s.move.said ? s.move.said.to : drPlace(S, s.k, t))}`, `It stood at ${drWhole(s.move.said ? s.move.said.frm : s.move.from)} until ${drClock(s.move.said ? s.move.said.t : s.move.t)}.${esc(drWhy(s.move))}`];
   if(s.close){
-    const n = {}; for(const v of seen) if(drLevels(S, v.t + DR_MIN).some(l => l.k === v.k)) n[v.k] = (n[v.k] || 0) + 1;
-    const met = Object.entries(n).sort((a, b) => b[1] - a[1]); return [`${drDay(t)} closed at ${drWhole(ref)}`, `${met.length ? `Price came to ${drList(met.slice(0, 5).map(([q, c]) => `${drThe(q, t)} ${drTimes(c)}`))}.` : "Price came to no level."} It opened at ${drWhole(S.bars[0].o)}${vw && vw.side ? ` and closed ${vw.side > 0 ? "above" : "below"} VWAP` : ""}.`];
+    const n = {}; for(const v of seen) if(v.k !== "heavy" && drLevels(S, v.t + DR_MIN).some(l => l.k === v.k)) n[v.k] = (n[v.k] || 0) + 1;
+    const met = Object.entries(n).sort((a, b) => b[1] - a[1]), x = drWatch(S), heavy = drHeaviest(x && lwAt(x, t / 1000), S.a, t);      // a visit decided after the close is still open in this picture
+    return [`${drDay(t)} closed at ${drWhole(ref)}`, `${met.length ? `Price came to ${drList(met.slice(0, 5).map(([q, c]) => `${drThe(q, t)} ${drTimes(c)}`))}.` : heavy ? "" : "Price came to no level."}${heavy} It opened at ${drWhole(S.bars[0].o)}${vw && vw.side ? ` and closed ${vw.side > 0 ? "above" : "below"} VWAP` : ""}.`.trim()];
   }
   const head = up && dn ? `Between ${drThe(dn.k, t)} and ${drThe(up.k, t)}` : up ? `Below ${drThe(up.k, t)}` : dn ? `Above ${drThe(dn.k, t)}` : "No levels in this reading", met = more.flatMap(l => S.bars.filter(b => b.t < t && b.t >= l.since && b.l <= l.v && b.h >= l.v).slice(-1).map(b => ({k: l.k, t: b.t}))).sort((a, b) => a.t - b.t).at(-1), last = Math.max(...seen.map(v => v.at.at(-1)), met ? met.t : 0), ev = m.live && drEvents().find(e => e.t > t && e.t < t + 60 * DR_MIN);
   const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : met && t - met.t <= 2 * DR_MIN ? `At ${met.k} now. ` : last > 0 ? `At no level since ${drClock(last + DR_MIN)}. ` : "";
@@ -355,7 +369,9 @@ let drRecOn = false;
 const drQ = {};                                              // {market: Quant's answer, or {why}}
 function drRecHtml(x, trk, q, mk){
   const pc = (a, b) => b ? `${a} of ${b} <span class="qt-dim">${Math.round(100 * a / b)}%</span>` : "-", R = trk && trk.reactions && trk.reactions.types ? trk.reactions : null, T = ((((q || {}).odds || {}).record || {}).types) || {}, D = (q || {}).day || {}, P = D.persist || {};
-  const seen = x ? [...x.tests].reverse().map(v => `<tr><td>${lwT(v.at)}</td><td>${esc(v.names.map(n => drUp(drThe(n, v.at * 1000).replace("the ", ""))).join(", "))}</td><td>${num(v.price, 0)}</td><td>${v.from}</td><td>${esc(v.ended ? lwDid(v) : "not decided")}</td></tr>`).join("") : "";
+  const heavy = x ? x.visits.filter(v => v.title) : [], one = (a, b) => a.at === b.at && drSame(a.price, b.price);
+  const all = x ? [...x.tests.map(v => heavy.some(h => one(h, v)) ? {...v, names: [...v.names, "heavy"]} : v), ...heavy.filter(h => !x.tests.some(v => one(h, v))).map(h => ({...h, names: ["heavy"]}))].sort((a, b) => b.at - a.at) : [];
+  const seen = all.map(v => `<tr><td>${lwT(v.at)}</td><td>${esc(v.names.map(n => drUp(drThe(n, v.at * 1000).replace("the ", ""))).join(", "))}</td><td>${num(v.price, 0)}</td><td>${v.from}</td><td>${esc(v.ended ? lwDid(v) : "not decided")}</td></tr>`).join("");
   const rows = [["ZG", "zg"], ["CW", "cw"], ["PW", "pw"], ["Ab1", "ag"]].map(([k, id]) => { const h = R && (R.types.find(t => t.type === id) || {h: {}}).h["60"], b = h && h.bounce, t = T[k] || {}, p = P[k] || {};
     return `<tr><td>${esc(DR_KEYS[k][0])}</td><td>${b ? pc(b.k, b.n) : "-"}</td><td>${b && b.random != null ? `${Math.round(100 * b.random)}%` : "-"}</td><td>${pc(t.held, t.hold_n)}</td><td>${pc(p.stayed, p.steps)}</td></tr>`; }).join("");
   const none = R && ["zg", "cw", "pw", "ag"].every(id => { const h = (R.types.find(t => t.type === id) || {h: {}}).h["60"]; return !h || ["none", "few"].includes(h.verdict); });

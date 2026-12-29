@@ -51,6 +51,7 @@ from .trade_stream import TradeStream
 from .page_errors import PageErrors
 from .flow_study import FlowStudy
 from .ghosts import Ghosts
+from .holders import Holders
 from .ledger import Ledger
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
@@ -142,7 +143,9 @@ def default_components(gex_configs) -> list:
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
         # what price does at the heavy lines and at the levels with a name, by one rule for every page, and that rule's trial (owner, 28 Dec 2026)
-        far.append(LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled))
+        # and which fund says in its own daily list that it sold a line (owner, 29 Dec 2026)
+        funds = Holders(tradier_root(gex.configs))
+        far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds]
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark

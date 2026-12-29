@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DR = (ROOT / "dashboard" / "js" / "director.js").read_text(encoding="utf-8")
+DR, WATCH = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js"))
 STORY = DR.split("// ---------- Director: the story", 1)[1].split("\n", 1)[1].split("// ---------- Director: the picture", 1)[0]
 HELP = """
 const M = 60e3, bar = (i, o, h, l, c, vw) => ({t: i * M, o, h, l, c, vw}), flat = (n, p, from = 0) => Array.from({length: n}, (_, i) => bar(from + i, p, p + 1, p - 1, p));
@@ -114,6 +114,22 @@ class Story(unittest.TestCase):
             return [drLevels(S, 3 * M), drLevels(S, 3 * M, {C1: 1010, PW: 990})]""")
         self.assertEqual(got[0], [{"k": "CW", "v": 1040, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])
         self.assertEqual(got[1], [{"k": "PW", "v": 990, "also": []}, {"k": "C1", "v": 1010, "also": []}])      # now: the ladder's own reading
+
+    def test_the_heaviest_line_of_all_expiries_has_shots_of_its_own(self):
+        """The owner's plan of 28 Dec 2026. Where it stands comes from the level watch's list of the lines that had the name, in epoch seconds."""
+        got = self.run_js("""const bars = flat(90, 990).map((b, i) => [20, 60].includes(i) ? bar(i, 990, 1001, 989, 990) : i === 40 ? bar(i, 990, 991, 974, 990) : b), at = (m, v) => [m * 60, v];
+            const S = scene({bars, steps: [step(0, {C1: 1100}), step(5, {C1: 1100})], named: [[at(-90, 940)], [at(-60, 999.8), at(-30, 1000), at(25, 1000.1)], [at(35, 975)], [at(50, 1000)]]});
+            const one = scene({bars, steps: [step(0, {C1: 1000}), step(5, {C1: 1000})], named: [[at(-60, 1000)]]});
+            return [told(S), S.runs.heavy.map(r => [r.v, r.pts.map(p => [p[0] / M, p[1]])]), [10, 30, 36, 55].map(m => drPlace(S, "heavy", m * M)), told(one).filter(s => s[1] === "heavy"), drLevels(one, 30 * M)]""")
+        self.assertEqual([s for s in got[0] if s[0] == "level"], [["level", "heavy", 20, 34], ["level", "heavy", 40, 45], ["level", "heavy", 60, 74]])
+        self.assertEqual(got[1], [[1000.1, [[0, 1000], [25, 1000.1]]], [975, [[35, 975]]], [1000, [[50, 1000]]]])      # one that had lost the name before the scene is not in it
+        self.assertEqual(got[2], [1000, 1000.1, 975, 1000])           # each minute's own, never a later one
+        self.assertEqual(got[3:], [[], [{"k": "C1", "v": 1000, "also": ["heavy"]}]])      # where a level with a name stands the shot is that level's
+
+    def test_a_line_that_lost_the_name_to_none_leaves_the_picture(self):
+        got = self.run_js("""const bars = flat(60, 990).map((b, i) => i >= 20 && i < 30 ? bar(i, 990, 1001, 989, 990) : b), S = scene({bars, steps: [step(0, {C1: 1100}), step(5, {C1: 1100})], named: [[[0, 1000], [25 * 60, null]]]});
+            return [told(S), drPlace(S, "heavy", 24 * M), drPlace(S, "heavy", 26 * M), drLevels(S, 26 * M).map(l => l.k), told(scene({bars, steps: [step(0, {C1: 1100})]})).length]""")
+        self.assertEqual(got, [[["wide", "", 0, 20], ["level", "heavy", 20, 25], ["wide", "", 25, None]], 1000, None, ["C1"], 1])      # and a copy without the watch has no such shot
 
     def test_the_weaker_ranks_are_in_the_picture_without_a_shot_of_their_own(self):
         got = self.run_js("""const lv = i => ({C1: 1040, C3: i < 20 ? 1020 : 1030, C4: i < 20 ? 1030 : 1020, P3: 1040.1, P4: i < 10 ? 960 : 970});
@@ -260,6 +276,31 @@ class InThePage(unittest.TestCase):
         self.assertEqual(got[1], ["C1  1040", "Put wall  957"])                # P2 at 930 and the VWAP have neither line nor name
         self.assertEqual(got[2], ["rect", 0, 0, 800, 288])
         self.assertTrue(got[3])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_heaviest_line_has_its_own_colour_and_no_place_in_another_ones_name(self):
+        words = "const drTh = " + DR.split("const drTh = ", 1)[1].split("\n", 1)[0] + "\nfunction drHeaviest(" + DR.split("function drHeaviest(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        got = self.painted(words + """const flipName = () => "flip", v = (at, ended, title = true) => ({at, ended, title});
+        const say = (list, t = 1e9) => drHeaviest({visits: list}, 0, t);
+        console.log(JSON.stringify([drTag(["heavy"], 1000, 0), drTag(["C1", "heavy"], 1000, 0), drTag(["CW", "C1", "heavy"], 1000, 0), drThe("heavy"), drSide("heavy"),
+          say([]), say([v(1, "turned", false)]), say([v(1, "turned")]), say([v(1, null)]), say([v(1, "turned"), v(2, "through"), v(3, "turned"), v(4, "cut")]), say([v(1, "through"), v(2, "through")], 2000), drHeaviest(null, 0, 1)]));""")
+        self.assertEqual(got[:5], ["Heaviest line  1000", "C1  1000", "Call wall, C1  1000", "the heaviest line", "all"])
+        self.assertEqual(got[5:], ["", "", " Price came to the heaviest line once: it turned.", " Price came to the heaviest line once, not decided.",
+                                   " Price came to the heaviest line 4 times: it turned twice and went through once, 1 not decided.", " Price came to the heaviest line once: it went through.", ""])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_closing_sentence_when_only_the_heaviest_line_was_reached(self):
+        """It said that price came to no level, and in the next breath that it came to the heaviest line; and it knew an end that came after the close."""
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "function drHeaviest(", "\n}\n") + piece(DR, "function drSay(", "\n}\n") + piece(WATCH, "const lwPath = ", "\n") + piece(WATCH, "function lwAt(", "\n}\n") + """
+        let x = null; const lwOf = () => x, lwNear = (x, a, b) => Math.abs(a - b) < 5, flipName = () => "flip", ET = {timeZone: "America/New_York"}, EMBED = false, market = "NQ";
+        const bars = flat(390, 990).map((b, i) => i === 380 ? bar(i, 990, 1001, 989, 990) : b), end = 390 * M;
+        const say = (levels, named, visits) => { const S = scene({bars, z: end, done: true, steps: [step(0, levels), step(5, levels)], named}); x = visits && {visits, tests: [], names: []};
+          return drSay({S, s: {kind: "wide", close: true}, t: end, price: 990}, {})[1].replace(/ and closed.*/, "."); };
+        const v = (end, ended) => ({title: true, strike: 1000, at: 380 * 60, end: end * 60, ended}), heavy = [[[0, 1000]]], far = {C1: 1100, P1: 900};
+        console.log(JSON.stringify([say(far, heavy, [v(389, "turned")]), say(far, heavy, [v(410, "turned")]), say(far, [], null), say({C1: 1000}, heavy, [v(389, "turned")])]));""")
+        self.assertEqual(got, ["Price came to the heaviest line once: it turned. It opened at 990.", "Price came to the heaviest line once, not decided. It opened at 990.",
+                               "Price came to no level. It opened at 990.", "Price came to C1 once. Price came to the heaviest line once: it turned. It opened at 990."])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):

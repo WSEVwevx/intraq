@@ -10,7 +10,7 @@ const lwNear = (x, a, b) => Math.abs(a - b) < x.band || drSame(a, b);      // tw
 const lwN = (n, one, many = one + "s") => `${num(n, 0)} ${n === 1 ? one : many}`;
 const lwVisit = x => x && x.heaviest && x.heaviest.visit != null ? x.visits[x.heaviest.visit] : null;      // the newest visit to the place of the heaviest line
 const lwLine = x => x && x.heaviest && x.lines.find(l => l.title) || null;
-const lwDid = v => !v.ended ? `reached ${lwT(v.at)}` : v.ended === "cut" ? `no price after ${lwT(v.end + 60)}` : `${v.ended} ${lwT(v.end)}`;
+const lwDid = (v, t = lwT) => !v.ended ? `reached ${t(v.at)}` : v.ended === "cut" ? `no price after ${t(v.end + 60)}` : `${v.ended} ${t(v.end)}`;
 const lwPart = p => p >= .995 ? "all" : `${Math.round(p * 100)}%`;
 // when most of the line ends. brief: for a row or an alert, and only when it is half of it or more
 function lwEnds(line, x, brief){
@@ -34,7 +34,8 @@ function lwAfter(x){
 function lwRow(x, joined){
   const s = x.stopped, v = lwVisit(x);
   if(s && s.since && s.why !== "over" && s.why !== "closed") return `${s.why === "levels" ? "not watched" : "no price"} since ${lwT(s.since)}`;
-  return [joined ? "heaviest line" : "all expiries", v ? lwDid(v) : lwEnds(lwLine(x), x, true)].filter(Boolean).join(" · ");
+  const by = lwBy(lwLine(x));
+  return [joined ? "heaviest line" : v && by || "all expiries", v ? lwDid(v) : by || lwEnds(lwLine(x), x, true)].filter(Boolean).join(" · ");
 }
 const lwLast = (x, line) => x.visits.findLast(v => lwNear(x, v.strike, line.strike));      // the newest visit to a line's place
 // how much of the day was watched: the minutes with a price and levels, of those since the futures reopened
@@ -55,18 +56,26 @@ function lwStory(x){
   return {title: `${v.ended === "turned" ? "Turned" : "Went through"} ${lwT(v.end)}`, lines: [mins ? `Reached ${lwT(v.at)}, ${lwN(mins, "minute")} before, ${from}.` : `Reached and passed in one minute, ${from}.`, stop].filter(Boolean)};
 }
 // every visit of the day, the newest first
-const lwLog = x => [...x.visits].reverse().map(v => ({...v, time: lwT(v.at), did: v.ended ? lwDid(v) : x.stopped && x.stopped.why === "over" ? "not decided by the end" : "not decided yet"}));
+const lwLog = x => [...x.visits].reverse().map(v => ({...v, time: tmET(v.at * 1000), did: v.ended ? lwDid(v, s => etTime(s * 1000)) : x.stopped && x.stopped.why === "over" ? "not decided by the end" : "not decided yet"}));
 function lwCount(x){
   const n = w => x.visits.filter(v => v.ended === w).length, rest = x.visits.length - n("turned") - n("through");
   return !x.visits.length ? "Price came to none of them yet." : `${lwN(x.visits.length, "visit")}: ${n("turned")} turned, ${n("through")} through${rest ? `, ${rest} not decided` : ""}`;
+}
+// who sold a line, for the few where a fund says so in its own daily list (gexpro/holders.py). The list's date goes with the name wherever there is room for it
+const lwFund = line => (line && line.made && line.made.holder) || null;
+const lwBy = line => (h => h ? `${h.did} by ${h.fund}` : "")(lwFund(line));
+function lwSold(line){
+  const h = lwFund(line), t = h && line.made.top[0]; if(!h) return null;
+  return {title: `${drUp(lwBy(line))}: ${num(h.n, 0)} of the ${num(h.open, 0)} ${t[0]} ${line.side === "call" ? "calls" : "puts"} at ${num(t[2], 0)}`, list: `its list of ${expDay(h.list)}`,
+    text: `${lwPart(h.part)} of the line. Ends ${lwDay(t[1])}${h.back ? "; the fund buys back the day before" : ""}. Its list of ${expDay(h.list)}. ${h.fits ? "Fits the model" : "The other way round than the model assumes"}.`};
 }
 // what a line hangs on, a sentence each: only what the saved open interest says. top: [root, settles, strike, calls, puts, part, came]
 function lwMade(line){
   const m = line && line.made, t = m && m.top[0]; if(!t) return [];
   const [root, at, k, calls, puts, , came] = t, big = Math.max(calls, puts), kind = calls >= puts ? "calls" : "puts", out = [];
   if(Math.min(calls, puts) > big / 2) out.push(`Its largest contract holds both: ${num(calls, 0)} calls and ${num(puts, 0)} puts at ${root} ${num(k, 0)}, ending ${lwDay(at)}.`);
-  else if(m.mostly) out.push(`Mostly one contract: ${num(big, 0)} ${root} ${kind} at ${num(k, 0)}, ending ${lwDay(at)}.`);
-  if(out.length && came) out.push(lwCame(came));
+  else if(m.mostly && !m.holder) out.push(`Mostly one contract: ${num(big, 0)} ${root} ${kind} at ${num(k, 0)}, ending ${lwDay(at)}.`);
+  if((out.length || m.holder) && came) out.push(lwCame(came));
   const c = line.across; if(c && c.cancels) out.push(`A ${line.side === "call" ? "put" : "call"} line of ${wtPct(100 * c.share)} stands at the same place: they cancel, so it is not watched.`);
   return out;
 }
@@ -79,13 +88,15 @@ const lwLook = t => { const l = t && t.look_back; const of = ([a, b]) => `${a} o
 // each time the name passed on that day, for What changed. A hop to the strike beside it is the same place
 const LW_WHY = {expired: "its options expired", gone: "the one before is no heavy line any more", heavier: "a tenth heavier for 10 minutes"};
 const lwPassed = x => (x.names || []).flatMap((n, i, all) => !i || n.why === "beside" ? [] : [{t: n.since * 1000, frm: all[i - 1].price, to: n.price, why: LW_WHY[n.why] || ""}]);
+// where a line stood while it had the name: [from when (epoch s), its price], the first and each change of the futures ratio's
+const lwPath = n => n.path || [[n.since, n.price]];
 // the answer as it stood at an earlier time t (epoch s), for the Cockpit's replay: a visit once it had begun, its end once that was known, the name of then. What the
 // lines were made of is not kept, nor how the watch stood
 function lwAt(x, t){
   const cut = v => { const known = v.ended && (v.ended === "cut" ? v.end + 16 * 60 : v.end) < t; return known ? v : {...v, ended: null, end: null, far: null}; };
-  const visits = x.visits.filter(v => v.at < t).map(cut), n = (x.names || []).findLast(n => n.since <= t), i = n ? visits.findLastIndex(v => lwNear(x, v.strike, n.strike)) : -1;
+  const visits = x.visits.filter(v => v.at < t).map(cut), n = (x.names || []).findLast(n => n.since <= t), i = n ? visits.findLastIndex(v => lwNear(x, v.strike, n.strike)) : -1, p = n && lwPath(n).findLast(p => p[0] <= t), price = p ? p[1] : n && n.price;      // null: no line had the name just then
   return {...x, asof: t, live: false, stopped: null, next: [], lines: [], after: null, visits, tests: x.tests.filter(v => v.at < t).map(cut), names: (x.names || []).filter(n => n.since <= t),
-    heaviest: n ? {strike: n.strike, price: n.price, since: n.since, side: n.side, share: n.share, after: null, visit: i < 0 ? null : i} : null};
+    heaviest: price == null ? null : {strike: n.strike, price, since: n.since, side: n.side, share: n.share, after: null, visit: i < 0 ? null : i}};
 }
 // what the alert says of an answer: the visits that began at the heaviest line, each place and side once a night and once a session, and how one of those
 // ended, without a sound. Only what the live feed decided, two minutes old at most. now: ms; seen: what was told before {key: when}; rth: is that time in the session

@@ -902,6 +902,8 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
   moved unless the next calculation has it back at the old price (one odd reading is never shown); a step under 0.022% is the futures ratio's.
   Until 28 Dec 2026 the next one had to agree on the new price, so a level that drifted at every reading was drawn where it had been hours before.
   The move has the minute, prices and reason of "What changed" where that lists it.
+- **The heaviest line** of all expirations is one of its levels since 29 Dec 2026: each line that had the name stands where it stood in that minute, from the
+  level watch's `names`, and gets a shot where no other level has its price. The closing sentence counts its visits by the level watch's rule (below).
 - **A visit:** candles whose low to high holds the level as it stood in that minute. Candles up to 10 minutes apart are one visit.
 - **The shots:** close at a level from the candle that reached it until 14 minutes without a touch, or 5 when price is more than
   0.13 *em* away; 7 minutes for a move of the call wall, put wall, C1, P1 or zero gamma, when it is over 0.04 *em* and the new
@@ -945,7 +947,15 @@ day's one held expected move (section 8), in futures points.
   contracts or more counts as far as it has not been closed since; when it is six tenths of what is open now, its session is named. If that much
   was open before the first saved session (1 Dec 2026, for QQQ and SPY 7 Dec), that is said instead; else it came over several sessions. Strikes of
   the same expiration that rose by the same number, within 1%, in that session are named too: probably one spread. Whose the options are, or
-  whether they are one trade, is not in the files.
+  whether they are one trade, is not in these files.
+- **Who sold it** (`feeds/holdings.py`, `gexpro/holders.py`, since 29 Dec 2026). Six funds publish each day which options they hold: QQQI, SPYI, QQQH and
+  CSHI (NEOS), QYLD and XYLD (Global X). A line gets a fund's name when two things are so: its largest contract makes at least half of the line's own
+  side, and the fund holds at least half of the open contracts and not more than all of them. Root, settlement day, strike and call or put must be the
+  same. A list counts when it is at most two trading days old and no later than the next trading day's (NEOS dates its list for the day ahead). Of
+  several funds the one with the most is named. *Its part of the line* = the contract's part × its contracts / the open interest. *Fits the model*: it
+  sold the calls or bought the puts, which goes with the side the levels assume for dealers (who took the other side is not published); the other way
+  round is said too. QYLD's prospectus has it buy the old call back on the day before it settles, and that is said beside its name. A name changes no
+  level, share or sign. Recount: `tools/verify_holders.py`.
 
 `/api/level-watch` counts all this from the day's saved calculations and minutes each time it is asked, and remembers nothing: a restart or a
 second window gives the same answer. The levels with a name are counted by the same rule beside the heavy lines.

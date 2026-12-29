@@ -265,6 +265,15 @@ class Answer(unittest.TestCase):
         self.w._came["NDX"]["to"] = "2026-12-23"                                                     # the files stopped: what is open now is not in them
         self.assertEqual({y["made"]["top"][0][6] and 1 for y in self.ask()["lines"]}, {None})
 
+    def test_the_fund_that_says_it_sold_its_largest_contract(self):
+        far, asked = "2027-01-15T14:30:00+00:00", []
+        part = lambda k, n=900: {"price": k, "strikes": [k], "own": 100, "against": 0, "ends": [far, .8], "top": [["NDX", far, k, n, 0, .8], ["NDX", far, k + 10, 5, 0, .1]]}
+        save(self.root / "snapshots", et(29, 10, 20), calls=((27000, .2), (27100, .15)), puts=((26800, .1),), heavy={"next": far, "after": {"call": [], "put": []}, "call": [part(27000), part(27100, 800)], "put": [None]})
+        self.assertEqual({y["made"] and y["made"]["holder"] for y in self.ask()["lines"]}, {None})      # an app without the lists: nobody is named
+        self.w.holder = lambda top, side, d: asked.append((top, side, d)) or ({"fund": "ABCD"} if top[3] == 900 else None)
+        self.assertEqual({y["strike"]: y["made"] and y["made"]["holder"] for y in self.ask()["lines"]}, {27000: {"fund": "ABCD"}, 27100: None, 26800: None})
+        self.assertEqual(asked, [(["NDX", far, 27000, 900, 0, .8], "call", date(2026, 12, 29)), (["NDX", far, 27100, 800, 0, .8], "call", date(2026, 12, 29))])
+
     def test_every_line_that_had_the_name(self):
         for m in (20, 24, 28):
             save(self.root / "snapshots", et(29, 10, m), calls=((27000, .1), (27200, .2)))
@@ -273,6 +282,16 @@ class Answer(unittest.TestCase):
         self.assertEqual([(n["strike"], n["price"], n["side"], n["share"], n["why"], n["since"]) for n in x["names"]],
                          [(27000, 27000.0, "call", .2, "first", et(29, 9, 46).timestamp()), (27200, 27200.0, "call", .2, "heavier", et(29, 10, 31).timestamp())])
         self.assertEqual((x["heaviest"]["strike"], x["heaviest"]["since"]), (27200, et(29, 10, 31).timestamp()))
+
+    def test_its_price_each_time_the_futures_ratio_moved_it(self):
+        for m, off in ((20, 1.5), (24, 1.5), (28, -2.0)):
+            save(self.root / "snapshots", et(29, 10, m), calls=((27000, .2),))
+            f = sorted((self.root / "snapshots" / "NQ-TRADIER").rglob("*.json"))[-1]
+            s = json.loads(f.read_text(encoding="utf-8")); s["futures_map"]["offset"] = off; f.write_text(json.dumps(s), encoding="utf-8")
+        self.now = et(29, 10, 40)
+        n, = self.ask()["names"]
+        self.assertEqual((n["price"], [p for _, p in n["path"]]), (27000.0, [27000.0, 27001.5, 26998.0]))      # the same price twice is written once
+        self.assertEqual([round(t - et(29, 10).timestamp()) for t, _ in n["path"][1:]], [21 * 60, 29 * 60])       # from the minute after it was saved, as every level here
 
     def test_the_trial_is_told_by_its_count_alone(self):
         x = self.ask()["trial"]

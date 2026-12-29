@@ -77,8 +77,9 @@ class Day:
         self.tests = V.through_day(done, self.named)
         self.covered = sum(V.counting(self.force, self.starts, b[0]) is not None for b in done)
 
-    def told(self, open_: Sequence, live: bool, now: float, came: Optional[dict] = None) -> dict:
-        """What the page is told. open_: the minutes that can still change, on a copy: they leave nothing behind. came: arrivals.table."""
+    def told(self, open_: Sequence, live: bool, now: float, came: Optional[dict] = None, holder: Optional[Callable] = None) -> dict:
+        """What the page is told. open_: the minutes that can still change, on a copy: they leave nothing behind. came: arrivals.table. holder:
+        holders.Holders.of."""
         w, x = self.lines.copy(), self.tests.copy()
         for b in open_:
             w.minute(b, V.counting(self.force, self.starts, b[0]))
@@ -95,7 +96,7 @@ class Day:
         if new:
             title, mine = new[4]["title"], self._mine(new[4])
             head = mine or title and next((y for y in new[4]["own"] if abs(y[0] - title) < self.band), None)      # cancelled now, it still has the name
-            out["lines"] = [self._line(y, own, new[4], own is head, came or {}) for y, own in zip(new[4]["ten"], new[4]["own"])]
+            out["lines"] = [self._line(y, own, new[4], own is head, came or {}, holder) for y, own in zip(new[4]["ten"], new[4]["own"])]
             v = title and V.newest_at(w.visits, title, self.band)
             out["heaviest"] = title and {"strike": title, "price": _two(title * new[4]["f"] + new[4]["o"]), "since": new[4]["since"],
                                          "side": mine and mine[3], "share": mine and mine[2], "after": mine and mine[6], "visit": w.visits.index(v) if v else None}
@@ -113,17 +114,21 @@ class Day:
         return x["title"] and heavy.pile(x["title"], x["own"], self.band)
 
     def _names(self) -> list:
-        """Each line that had the name "the heaviest" that day, from when on and why."""
+        """Each line that had the name "the heaviest" that day, from when on and why. path: its price from each time on that it changed: the futures
+        ratio moves it a little; None once no line has the name."""
         out: list = []
-        for _, c in self.force:
+        for t, c in self.force:
             x = c[4]
+            price = _two(x["title"] * x["f"] + x["o"]) if x["title"] else None
             if x["title"] and (not out or out[-1]["since"] != x["since"]):
                 mine = self._mine(x)
-                out.append({"since": x["since"], "strike": x["title"], "price": _two(x["title"] * x["f"] + x["o"]), "side": mine and mine[3],
-                            "share": mine and mine[2], "why": x["why"]})
+                out.append({"since": x["since"], "strike": x["title"], "price": price, "side": mine and mine[3],
+                            "share": mine and mine[2], "why": x["why"], "path": []})
+            if out and (not out[-1]["path"] or out[-1]["path"][-1][1] != price):
+                out[-1]["path"].append([t, price])
         return out
 
-    def _line(self, y: Sequence, own: Sequence, x: dict, title: bool, came: dict) -> dict:
+    def _line(self, y: Sequence, own: Sequence, x: dict, title: bool, came: dict, holder: Optional[Callable]) -> dict:
         """One of the ten. own: the same at its own strike. The named line stands at the strike of the name, up to a band from its own; whether another
         takes it away goes by their own strikes, here as in the rule."""
         k, p, share, side, rank, _, after = y
@@ -131,13 +136,15 @@ class Day:
         return {"strike": k, "price": _two(p), "share": share, "side": side, "rank": rank, "after": after, "title": title,
                 "across": across and {"strike": next(z[0] for z, o in zip(x["ten"], x["own"]) if o is across), "share": across[2],
                                       "cancels": heavy.cancelled(own, x["own"], self.band)},
-                "made": made and self._made(made, side, came)}
+                "made": made and self._made(made, side, came, holder)}
 
-    def _made(self, made: dict, side: str, came: dict) -> dict:
-        """What a line is made of, whether one contract is most of it ("mostly"), and when the open interest of its largest ones came."""
+    def _made(self, made: dict, side: str, came: dict, holder: Optional[Callable]) -> dict:
+        """What a line is made of, whether one contract is most of it ("mostly"), which fund says that it holds that one, and when the open interest
+        of its largest ones came."""
         day = lambda t: datetime.fromisoformat(t).astimezone(marketcal.NY).date()
         _, settles, _, _, _, part = made["top"][0]
         return {**{x: made[x] for x in ("strikes", "own", "against", "ends")}, "mostly": part >= MOSTLY and day(settles) >= marketcal.sessions_ahead(self.d, LEFT + 1)[-1],
+                "holder": holder and holder(made["top"][0], side, self.d),
                 "top": [[root, t, k, calls, puts, p, self._came(came, root, day(t), "C" if side == "call" else "P", k)] for root, t, k, calls, puts, p in made["top"]]}
 
     def _came(self, came: dict, root: str, expires: date, right: str, strike: float) -> Optional[dict]:
@@ -165,10 +172,11 @@ class LevelWatch:
     name = "level_watch"
 
     def __init__(self, base: Path, workers: Callable[[], dict], heat, live=None, pulled: Callable[[], Optional[datetime]] = lambda: None,
-                 clock: Callable[[], float] = time.time, archived: Callable[[date], dict] = T.archived):
+                 clock: Callable[[], float] = time.time, archived: Callable[[date], dict] = T.archived, holder: Optional[Callable] = None):
         """workers: the levels' workers by key; heat: gexsys/heatmap.HeatmapCache (free 1-minute candles); live: LivePrice, or None; pulled(): when
-        the last fetch of the cloud's captures that ended well began; archived(day): the trial's minutes."""
+        the last fetch of the cloud's captures that ended well began; archived(day): the trial's minutes; holder: holders.Holders.of."""
         self.base, self.workers, self.heat, self.live, self.pulled, self.clock, self.archived = Path(base), workers, heat, live, pulled, clock, archived
+        self.holder = holder
         self._days: dict = {}                    # (market, day): (what it was counted from, its Day)
         self._calcs: dict = {}                   # (market, day): (when they were read, the calculations)
         self._one: dict = {m: threading.Lock() for m in T.MARKETS}
@@ -208,7 +216,7 @@ class LevelWatch:
                 had = self._days[m, d] = (key, Day(m, d, calcs, done, now.timestamp(), self._parts(w, calcs)))
                 for old in sorted(self._days, key=lambda k: k[1])[:-DAYS] if len(self._days) > 2 * DAYS else []:      # the other market's too: it may do the same now
                     self._days.pop(old, None)
-        return 200, dict(had[1].told(open_, live, now.timestamp(), self._came), trial=self.trial(now))
+        return 200, dict(had[1].told(open_, live, now.timestamp(), self._came, self.holder), trial=self.trial(now))
 
     def _read(self, w, m: str, d: date, now: datetime) -> list:
         """The day's calculations, looked for again once a minute and as soon as the worker has a newer one."""

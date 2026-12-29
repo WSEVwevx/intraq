@@ -109,7 +109,8 @@ level as a *modeled concentration of option gamma*.
 - **Heavy lines: no edge found.** A look back at 26 days found that price turned at the strikes with the most modeled gamma about as often as
   at other prices. The trial from 30 Dec 2026 on needs 300 visits, about two months. If 23 in 100 turn there instead of 15 it would most
   likely show; a trade at the line pays only from about 25 in 100, and that would show only from about 33. With this PC off NQ has no heavy line from the evening until 9:20 AM ET.
-  Whose options make a line is not known, and that a large holder would make price turn there is not shown.
+  Whose options make a line is public only where one of six funds says so in its own list: for one or two NQ lines at a time, seldom for ES. Such a list is a
+  day old, and that a large holder would make price turn at a line is not shown.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
   type gathers about one touch every few sessions; most types need 30+ sessions for 15 touches. The free 1-minute
   source keeps about 30 days, so a session whose bars were not saved in time is left out for good. Levels are

@@ -63,6 +63,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.trade_stream.TradeStream` | none: each near trade with its bid and ask, live | this PC, with Tradier |
 | `gexpro.live_price.LivePrice` | `/api/live-price`, `/api/live` (a line that stays open) | this PC, with Tradier |
 | `gexpro.level_watch.LevelWatch` | `/api/level-watch` | this PC, with Tradier |
+| `gexpro.holders.Holders` | none: which fund sold a heavy line, for the level watch | this PC, with Tradier |
 | `gexpro.page_errors.PageErrors` | `/api/page-error` (POST): script errors of the page, into the log folder | this PC |
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
