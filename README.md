@@ -4,7 +4,7 @@ Modeled gamma-exposure levels for NQ and ES futures day traders: where price may
 what just changed. INTRAQ reads the options chains (SPX and SPY for ES, NDX and QQQ for NQ), works out the levels, shows
 them on its own site and hands them to TradingView as one paste. It never places an order and does not predict.
 
-![The Cockpit on a made-up day: regime, zero gamma, expected range, a map of today's levels, the ladder, and Director between them and what changed](docs/img/cockpit.png)
+![The Cockpit on a made-up day: regime, zero gamma, expected range, a map of today's levels, the newest change, the ladder and Director](docs/img/cockpit.png)
 
 *The Cockpit, playing a made-up day from the project's own tests. No real quote is in the picture.*
 
