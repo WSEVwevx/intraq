@@ -77,7 +77,7 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 | `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider, no network (`tools/replay_recount.py`, the flow test) |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`) |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
-| `gexsys/providers/occ.py` | the free chain: OCC open interest + VIX-family vol per expiry + Yahoo prices; raw files kept in `%LOCALAPPDATA%/gexsys/occ_cache/raw/` |
+| `gexsys/providers/occ.py` | the free chain: OCC open interest + VIX-family vol + Yahoo prices; files kept in `%LOCALAPPDATA%/gexsys/occ_cache/raw/` |
 | `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
 | `gexsys/replay.py` | historical replay of the calculations |
