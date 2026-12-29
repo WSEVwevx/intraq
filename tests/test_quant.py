@@ -717,7 +717,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v16.json", "quant-v16"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v17.json", "quant-v17"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -760,7 +760,7 @@ class Page(unittest.TestCase):
         self.assertEqual(v15["edge"]["band_width"], {"file": "studies/band_width/v3.json", "min_n": 40})
         self.assertEqual(json.loads((ROOT / "studies" / "band_width" / "v3.json").read_text(encoding="utf-8"))["statistics"]["min_n"], 40)
         # v16 only says which moves the Vol desk counts
-        v16 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v16 = json.loads((ROOT / "studies" / "quant" / "v16.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v16 if v16[k] != v15.get(k)}, {"version", "written", "changes", "vol", "options"})
         self.assertEqual({k for k in v16["options"] if v16["options"][k] != v15["options"].get(k)}, {"spot_check"})       # an example's words
         self.assertEqual({k for k in v16["vol"] if v16["vol"][k] != v15["vol"].get(k)}, {"implied"})

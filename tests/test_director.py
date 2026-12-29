@@ -10,6 +10,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.util import cockpit_js
+
 ROOT = Path(__file__).resolve().parents[1]
 DR, WATCH = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js"))
 STORY = DR.split("// ---------- Director: the story", 1)[1].split("\n", 1)[1].split("// ---------- Director: the picture", 1)[0]
@@ -340,7 +342,7 @@ class InThePage(unittest.TestCase):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")
 
     def test_the_chart_loads_only_when_it_is_asked_for(self):
-        ck = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
+        ck = cockpit_js()
         self.assertIn('if(ckScreen === "chart" && !(await needCharts()))', ck)
         self.assertIn('window.LightweightCharts && ckScreen === "chart"){', ck)
 

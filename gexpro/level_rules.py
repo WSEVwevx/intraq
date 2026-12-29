@@ -92,18 +92,19 @@ RULES = {
             "dashboard/js/director.js": "Director's record: Bounced, 60 min later",
         },
         "copies": {
-            "dashboard/js/cockpit.js:ckTouches": "the rule \"page\": the page needs it before the session's minutes are saved",
+            "dashboard/js/cockpit-ladder.js:ckTouches": "the rule \"page\": the page needs it before the session's minutes are saved",
             "tools/verify_alpha.py:my_touch": "recount",
         },
     },
     "page": {
         "words": "The rule \"first\" at 15 minutes, on the page while the session runs: the first touch, then bounce, break or stall, and "
                  "\"pending\" until 15 minutes are over.",
-        "fn": "dashboard/js/cockpit.js:ckTouches", "decided": "2026-12-09", "version": None,
+        "fn": "dashboard/js/cockpit-ladder.js:ckTouches", "decided": "2026-12-09", "version": None,
         "constants": {"CK_TOUCH": 0.01, "CK_MOVE": 0.25, "CK_HZ": 15},
         "prices": "the futures' 1-minute candles on the page; the levels of the open in futures prices",
         "kind": "live",
-        "used_by": {"dashboard/js/cockpit.js": "Cockpit's day and level list, only where the level watch (\"visit\") has no answer"},
+        "used_by": {"dashboard/js/cockpit-ladder.js": "the rule itself",
+                    "dashboard/js/cockpit.js": "Cockpit's day and level list, only where the level watch (\"visit\") has no answer"},
         "copies": {},
     },
     "slip": {
@@ -207,6 +208,7 @@ RULES = {
         "kind": "shown",
         "used_by": {
             "gexsys/quant/day.py": "Quant, Levels through the day: touched from each half hour on",
+            "gexsys/quant/trials.py": "the same with the measured day's clock, for its running test",
             "gexpro/quant.py": "Quant: makes the panels from the graded sessions",
             "gexpro/level_days.py": "the record of a level and day: touched and held for the model",
             "dashboard/js/quant.js": "Quant, Level odds: how often each level was touched and held",

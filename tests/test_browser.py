@@ -929,7 +929,7 @@ class DeveloperDashboard(unittest.TestCase):
     """dashboard/dev on the made-up day. A replay has no recounts and no edge tests: their tab has to say so, not break."""
     TAB = "document.getElementById('tab')"
     # what git says differs between computers, and GitHub's has no history: here the folder as it stands, against itself
-    SAME = """(() => { const same = {rows: [{commit: 'now', before: 'now', at: Date.now() / 1000, pr: null, title: 'The same twice', files: ['js/cockpit.js']}], coming: [], repo: ''};
+    SAME = """(() => { const same = {rows: [{commit: 'now', before: 'now', at: Date.now() / 1000, pr: null, title: 'The same twice', files: ['js/cockpit-ladder.js']}], coming: [], repo: ''};
       Object.defineProperty(S, 'versions', {get: () => same, set(){}}); })(), true"""
 
     def tab(self, name: str):
@@ -1123,7 +1123,11 @@ class DeveloperDashboard(unittest.TestCase):
     def test_two_versions_lie_on_each_other_and_only_what_differs_is_named(self):
         b = BROWSER
         b.open(MAIN.url + "/dev?was#now")
-        b.js(self.SAME + ", location.hash = 'was'")
+        opens = {"js/cockpit.js": ["cockpit", "Cockpit"], "js/cockpit-ladder.js": ["cockpit", "Cockpit"], "js/chart.js": ["cockpit", "The chart"], "js/chart-axis.js": ["cockpit", "The chart"],
+                 "js/price.js": ["cockpit", "The price"], "js/heatmap.js": ["heatmap", "Heatmap"], "js/levels.js": ["levels", "Levels"], "js/live-table.js": ["", "Live-table"], "js/core.js": ["", "Shared code"],
+                 "assets/library.js": ["", "The library"], "js/chart.js js/cockpit-map.js js/cockpit.js js/levels.js": ["cockpit", "The chart, cockpit, levels"], "js/chart.js js/levels.js": ["levels", "The chart, levels"]}
+        self.assertEqual(json.loads(b.js(f"JSON.stringify(Object.fromEntries({json.dumps(list(opens))}.map(k => [k, [wasPage({{files: k.split(' ')}}), wasParts({{files: k.split(' ')}})]])))")), opens)
+        b.js(self.SAME + ", WAS.page = 'levels', location.hash = 'was'")          # a change to a part of the Cockpit opens at the Cockpit
         b.wait("Object.values(WAS.found).some(f => f.why || f.pages.slice(0, 4).every(p => p.n !== null)) && WAS.looks > 0", 45, "the first four pages of both compared")
         self.assertEqual(json.loads(b.js("JSON.stringify(Object.values(WAS.found).map(f => [f.why || '', f.pages.slice(0, 4).map(p => [p.id, p.n])]))")),
                          [["", [["levels", 0], ["ladder", 0], ["heatmap", 0], ["cockpit", 0]]]])                # the same code on the same numbers

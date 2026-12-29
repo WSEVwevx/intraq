@@ -579,7 +579,8 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
     forward is per point of the index, whatever the price. One volatility per strike and expiry, from its out-of-the-money
     option. The reference: today's forward, else the nearest one carried back; while these options do not trade, the
     index's close, or where the futures are: the saved pass's (`app`) futures price / basis, both Yahoo's and in no Tradier file.
-    heads: calls_of(folder), when it was read before. "use" is every contract counted, for tools/verify_greeks.py."""
+    heads: calls_of(folder), when it was read before. "use" is every contract counted, for tools/verify_greeks.py; "rows" also
+    those without open interest, for the smiles of tools/verify_zero_causes.py."""
     index, roots, etf = MARKETS[market]
     heads = calls_of(folder) if heads is None else heads
     qf, chains = pass_files(folder, asof, heads)
@@ -748,7 +749,7 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
     return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": kinds["nearest strike"],
-            "use": use, "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
+            "use": use, "rows": rows, "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
             "forwards": {(k[0], k[1].isoformat()): x for k, x in fitted.items()},
             "basket": [e.astimezone(marketcal.NY).date().isoformat() for e in sorted({x["exp"] for x in rows})], "move": move_left(use, ref, asof),
             "trades": hedge_trades(use, ref, asof),

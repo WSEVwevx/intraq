@@ -70,7 +70,7 @@ HOLDS = {
     "lse": ("LSE option trades", "only here: LSE data stays on this PC"),
     "occ_cache": ("open interest files from OCC", "public GitHub repo has its own"),
     "briefings": ("the written briefings", "only here, until you run the backup"),
-    "registered": ("the trials' closed days and the finished studies", "only here, until you run the backup"),
+    "registered": ("the trials' closed days, a running test's hourly chances and the finished studies", "only here, until you run the backup"),
     "fund_lists": ("what six funds say they hold, a list a trading day", "only here: the lists stay on this PC"),
     "flow": ("who bought, who sold: the test's rows", "made again from the trades"),
     "bands": ("how far each level could sit off, per calculation", "only here, until you run the backup"),
@@ -271,6 +271,9 @@ def count_data(data: str) -> dict:
             "data": [dict(_weigh(e.path), name=e.name) for e in os.scandir(data) if e.is_dir()] if os.path.isdir(data) else []}
 
 
+READERS = {"tests.util.cockpit_js": ("price", "cockpit"), "tests.util.chart_js": ("chart", "heatmap")}     # a test's reader of the page's code: the files it reads
+
+
 def tests_of(names: list[str], tests: dict[str, str]) -> dict[str, list[str]]:
     """{file: the tests that load it or name it}, from the text of each test."""
     modules = {n[:-3].replace("/", ".").removesuffix(".__init__"): n for n in names if n.endswith(".py")}
@@ -285,6 +288,8 @@ def tests_of(names: list[str], tests: dict[str, str]) -> dict[str, list[str]]:
                     said |= {f"{at}.{a.name}" if at else a.name for a in x.names} | ({at} if at else set())
         except SyntaxError:
             pass
+        read = {r for s in said for r in READERS.get(s, ())}
+        said |= {p for p in pages if p.endswith(".js") and (p[:-3] in read or p.split("-")[0] in read)}
         for n in {modules.get(s) or pages.get(s.rsplit("/", 1)[-1]) or s for s in said} & known - {test}:
             out.setdefault(n, []).append(test.rsplit("/", 1)[1][5:-3])
     return {n: sorted(t) for n, t in out.items()}

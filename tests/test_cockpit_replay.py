@@ -1,5 +1,5 @@
 """The Cockpit's replay slider: nothing after the slider's time is drawn or used, and every level is the one the
-newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/js/cockpit.js)."""
+newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/js/cockpit-replay.js)."""
 import json
 import shutil
 import subprocess

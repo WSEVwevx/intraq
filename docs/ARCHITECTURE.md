@@ -60,6 +60,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.tradier_tape.TradierTape` | none: every trade of the day, each night | this PC, with Tradier |
 | `gexpro.cloud_capture.CloudCapture` | none: brings back what the private repository captured while this PC was off | this PC, with Tradier |
 | `gexpro.far_chain.FarChain` | none: expiries past 45 days, saved hourly | this PC, with Tradier |
+| `gexpro.zero_causes.ZeroCauses` | `/api/zero-causes` | this PC, with Tradier: zero gamma with one assumption changed at a time, at most every half hour |
 | `gexpro.trade_stream.TradeStream` | none: each near trade with its bid and ask, live | this PC, with Tradier |
 | `gexpro.live_price.LivePrice` | `/api/live-price`, `/api/live` (a line that stays open) | this PC, with Tradier |
 | `gexpro.level_watch.LevelWatch` | `/api/level-watch` | this PC, with Tradier |
@@ -124,7 +125,7 @@ record, is in it. An older zip restores as before; a file that is there is never
 | `trackrecord-occ-public/` | the same of the free estimate, a copy of what GitHub writes | `trackrecord/occ_series.py` | Alpha Ledger; the Tradier record sets itself beside it | as GitHub has it | no: copied again |
 | `trackrecord-smile/` | the same of the OCC + LSE estimate | `trackrecord/smile_series.py` | Alpha Ledger (comparison), Quant where the Ledger has no plan | as above | yes |
 | `trackrecord-occ/` | the free estimate's record as this PC wrote it until 4 Dec 2026 | nobody now | Quant where the others have no plan | never | yes |
-| `registered/` | the closed days of a running trial, `heavy_lines_v1/{day}.json`, and a study's one saved result | `gexpro/heavy_trial.py`, `gexpro/registered.py` | Edge tests, Pro strategies | never | yes |
+| `registered/` | the closed days of a running trial, `heavy_lines_v1/{day}.json`; a study's one saved result; `close_odds_v17/{M}.jsonl`, the two chances of a close past each level, kept on the hour for their test | `gexpro/heavy_trial.py`, `gexpro/registered.py`, `gexpro/quant.py` | Edge tests, Pro strategies | never; the last one grows | yes |
 | `bands/{M}-{chain}/{day}.jsonl` | a line for each calculation: how far each level could sit off. `resid-{M}.json`: the last days' difference between the two chains | `gexsys/bands.py` | Quant and the band study count its days | grows; `resid` each time | yes |
 | `briefings/` | `{day}-{asia or nyam}.json`, the last 40; `{day}-weekly.json` and the grades, `scores.jsonl`, for good | `briefings/component.py` | Briefings | never; the grades grow | yes |
 | `tradier_raw/{index}/{day}/{time}.gz` | every Tradier answer byte for byte | `gexsys/providers/tradier_raw.py` | the nightly trades, who bought, Quant, every recount | never | no: in the private repository each night |
@@ -201,7 +202,7 @@ the window, skips what is no calculation, and reads each one once. These have th
 |---|---|
 | `dashboard/index.html` | the markup of every page |
 | `dashboard/assets/terminal.css` | the look: tokens for colour, type and spacing first |
-| `dashboard/js/*.js` | the behaviour: one file per page, plus the shared ones (`core.js`, `clock.js`, `shell.js`, `help.js`, `alerts.js`), loaded in order as plain scripts, `main.js` last |
+| `dashboard/js/*.js` | the behaviour: one file per page (the Cockpit's in parts, `cockpit-*.js`), plus the shared ones (`core.js`, `price.js`, `clock.js`, `shell.js`, `help.js`, `alerts.js`, `chart.js`, `chart-axis.js`), loaded in order as plain scripts, `main.js` last |
 | `dashboard/assets/library.js` | the Library's lessons and the Glossary: content only (`forHelp` ties each "?" to its lesson) |
 | `dashboard/dev/` | the developer dashboard |
 

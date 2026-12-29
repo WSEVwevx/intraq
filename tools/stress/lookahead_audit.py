@@ -239,7 +239,7 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
     from datetime import timezone
     from gexpro import catchup, ledger
     from gexpro.quant import ARCHIVE, ARCHIVE_SYM
-    from gexsys.quant import day
+    from gexsys.quant import day, trials
     folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
     keys = sorted(p for p in folder.glob("*-*") if p.is_dir() and p.name.split("-")[0] in ARCHIVE_SYM) \
         if folder.is_dir() else []
@@ -250,6 +250,13 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
     arc = catchup.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
     now = datetime.now(timezone.utc)
     out, n_days, n_slots = [], 0, 0
+    for sym in ARCHIVE_SYM.values():                         # the measured clock of v17's test: only earlier sessions move it
+        shapes = {f.split("/")[1]: g for f, b in arc.items() if f.endswith(f"/{sym}-1m.json")
+                  and (g := trials.shape([x for x in json.loads(b)["bars"] if None not in x[:5]], date.fromisoformat(f.split("/")[1])))}
+        for d in shapes:
+            later = {x: (px, [q * (j + 1) for j, q in enumerate(sq)]) if x >= d else (px, sq) for x, (px, sq) in shapes.items()}
+            if trials.clock(later, d) != trials.clock(shapes, d):
+                out.append(f"L17 {sym} {d}: the day's clock changed when its own and later days changed")
     for k in keys:
         m = k.name.split("-")[0]
         for f in sorted(k.glob("*.jsonl")):

@@ -21,7 +21,9 @@ from pathlib import Path
 from unittest import mock
 
 from gexpro import dev, server
+from gexpro.site import page_files
 from gexsys.logfmt import UtcFormatter
+from tests.util import chart_js, cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 26, 9, 0, tzinfo=timezone.utc)
@@ -135,6 +137,12 @@ class Count(Folder):
         got = dev.tests_of(names, {"tests/test_a.py": "from gexsys import levels\nPAGE = 'js/news.js'\n", "tests/test_b.py": "import gexsys.levels\nopen('docs/MAP.md')\n",
                                    "tests/test_c.py": "this is not Python: gexsys.levels"})
         self.assertEqual(got, {"gexsys/levels.py": ["a", "b", "c"], "gexsys/__init__.py": ["a"], "dashboard/js/news.js": ["a"], "docs/MAP.md": ["b"]})
+
+    def test_a_test_that_reads_a_page_in_parts_belongs_to_each_part(self):
+        names = [f"dashboard/js/{f.name}" for f in page_files()]
+        for reader, text in {"cockpit_js": cockpit_js(), "chart_js": chart_js()}.items():
+            got = dev.tests_of(names, {"tests/test_a.py": f"from tests.util import {reader}\n"})
+            self.assertEqual("".join((ROOT / n).read_text(encoding="utf-8") for n in names if n in got), text)
 
     def test_the_changelog_as_rows(self):
         self.assertEqual(dev.changelog("# Changelog\n\n## [Unreleased]\n\n### 26 Dec 2026\n\n#### Fixed\n- One thing,\n  over two lines. (#4)\n- Another. (#5)\n\n## [1.0] - 2026-11-29\n\n### Added\n- The first.\n"),

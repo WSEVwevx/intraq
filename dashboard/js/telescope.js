@@ -54,7 +54,7 @@ function teMarks({at, slot}, mins, must, wide){
 // ---------- Telescope: the picture
 let teNow = null, teSpanWas = null, teAt = null, teTo = null, teLive = false, teRaf = 0, teThen = 0, tePt = null, teLeftWas = "";      // teNow: the picture's parts; teAt, teTo: the running candle as drawn and as it is; teLive: it is a live one; tePt: the pointer
 const teOn = () => page === "cockpit" && ckScreen === "telescope", teHot = () => $("tePic").getContext("2d");
-// the level lines, the column of names and the price's tag are the price chart's own painters (heatmap.js), standing on this picture instead of its library
+// the level lines, the column of names and the price's tag are the price chart's own painters (chart-axis.js), standing on this picture instead of its library
 const teChart = {options: () => ({layout: {fontSize: teNow.fs, fontFamily: teNow.font}}), paneSize: () => ({width: teNow.W, height: teNow.H})}, teOver = {chart: teChart, series: {priceToCoordinate: p => teNow.y(p)}, requestUpdate: () => teSoon()};
 const teRoom = (W, fs) => Math.min(wtRoom(W, fs), 18 * fs);      // no bars beside the shares: the candles need the room, and the lines say how heavy a level is
 const teRows = new WeightRows(() => teNow.rows, t => teX(teNow, t), () => null, teRoom), teTag = new AxisTags(() => teNow.tags()); teRows.attached(teOver); teTag.attached(teOver);

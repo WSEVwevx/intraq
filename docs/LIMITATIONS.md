@@ -31,7 +31,8 @@ level as a *modeled concentration of option gamma*.
    the line through their neighbours, and while the options do not trade the last quotes stand. The OCC estimate has one
    volatility per expiry at the money and no quotes at all.
 4. **Sticky-strike profile.** Zero gamma assumes IV per strike stays fixed as price moves, and
-   ignores time decay across the grid.
+   ignores time decay across the grid. The "?" of the line under the Levels page's key levels says where it would be if
+   volatility moved with price, on this PC (METHODOLOGY section 7).
 5. **American exercise (SPY/QQQ).** The European formula is an approximation, for their gamma and for the forward read from
    their calls and puts. A test bounds the error near ATM.
 6. **Proxy mapping.** Index and ETF options are not ES/NQ futures options. Basis drifts with rates

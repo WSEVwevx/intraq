@@ -102,7 +102,7 @@ class TestOfflineCopy(unittest.TestCase):
         sw = (Path(__file__).resolve().parent.parent / "dashboard" / "sw.js").read_text(encoding="utf-8")
         self.assertIn("c.put(url.origin + url.pathname, copy)", sw)
         self.assertIn("caches.match(req, {ignoreSearch: true})", sw)
-        self.assertIn('const CACHE = "gexpro-v3";', sw)                       # renamed: clears the copies older versions left
+        self.assertIn('const CACHE = "gexpro-v4";', sw)                       # renamed: clears the copies older versions left
 
 
 class TestScriptNames(unittest.TestCase):

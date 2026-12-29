@@ -200,6 +200,53 @@ function renderChart(w, s, L, ref, px = ref){
   svg.onmouseleave = () => { tip.classList.remove("on"); };
 }
 
+// ---------- Levels page: what zero gamma hangs on (gexpro/zero_causes.py, this PC only)
+// One line under the key levels: zero gamma if calls or puts counted a quarter less, and any other assumption that takes it past those
+// two prices. All of them stand behind its "?" (zcAll).
+const ZC_IF = {sign: "if calls or puts count a quarter less", vol: "if volatility moves with price", far: "with the expiries past 45 days"};
+const zcGot = {};                    // market -> {at: when it was asked, ans: the last answer}
+function zcLoad(m){
+  const g = zcGot[m] || (zcGot[m] = {at: 0, ans: null});
+  if(STATIC || Date.now() - g.at < (g.ans && g.ans.working ? 8e3 : 60e3)) return;
+  g.at = Date.now();
+  fetchFresh(`/api/zero-causes?market=${m}`).then(async r => { const a = await r.json(); g.ans = r.ok ? a : {why: r.status === 404 ? "it needs Tradier's option quotes" : a.why}; })
+    .catch(() => { g.ans = g.ans || {why: "INTRAQ gave no answer"}; }).then(() => { if(page === "levels" && market === m && data) zcDraw(curW()); });
+}
+function zcSay(a, chain, fut){
+  const no = why => `What zero gamma hangs on: unavailable, ${esc(why)}.`;
+  if(chain !== "tradier") return no("it needs Tradier's option quotes");
+  if(!a) return "";
+  const at = a.asof ? refWhen(a.asof) : "";
+  if(a.status !== "ok") return no((a.why || "no answer") + (at ? ` (${at})` : ""));
+  const [pair, ...rest] = a.causes, two = pair.zeros.filter(z => z != null), one = two.length === 1;
+  const lo = !two.length || one && two[0] > a.zero_gamma ? -Infinity : Math.min(...two), hi = !two.length || one && two[0] <= a.zero_gamma ? Infinity : Math.max(...two);
+  const shown = [pair, ...rest.filter(c => c.zeros.some(z => z == null ? two.length === 2 : z < lo || z > hi))];
+  const parts = shown.map((c, i) => `<${i ? "i" : "b"}>${zcPx(c, fut)}</${i ? "i" : "b"}> ${ZC_IF[c.key]}${c.key === "far" ? zcFarAt(a) : ""}`);
+  return `<span title="${esc(`Counted from the levels of ${at}, with zero gamma at ${num(fut(a.zero_gamma), 0)}`)}">Zero gamma: ${parts.join(", ")}.</span>`
+    + (shown.some(c => c.zeros.includes(null)) ? "" : " Between these prices modeled gamma can be positive or negative.") + ` <span class="c-ink3">Estimate, ${at}</span>`;
+}
+function zcPx(c, fut){
+  const z = c.zeros.filter(x => x != null).sort((x, y) => x - y).map(x => num(fut(x), 0)), none = "none near price";
+  return !z.length ? none : z.length < c.zeros.length ? `${z[0]} or ${none}` : z[0] === z.at(-1) ? z[0] : `${z[0]} to ${z.at(-1)}`;
+}
+const zcFarAt = a => ` (their quotes: ${refWhen(a.far.asof)})`;          // a sweep of theirs can be days older than the levels
+const zcFut = w => { const mp = w.result.mapped && w.result.mapped.mapping; return z => mp ? futPx(z, mp.factor, mp.offset) : z; };
+// every price of the last answer, for the "?" of the line
+function zcAll(w){
+  const a = (zcGot[w.market] || {}).ans, fut = zcFut(w);
+  if(w.result.summary.chain !== "tradier" || !a || a.status !== "ok") return zcSay(a, w.result.summary.chain, fut).replace(/<[^>]+>/g, "") || "No answer yet";
+  const say = {sign: "Calls or puts count a quarter less", vol: "Volatility moves with price", far: "With the expiries past 45 days"};
+  return [`Zero gamma as counted, ${refWhen(a.asof)}: ${num(fut(a.zero_gamma), 0)}`, ...a.causes.map(c => `${say[c.key]}${c.key === "far" ? zcFarAt(a) : ""}: ${zcPx(c, fut)}`),
+    ...(a.far && a.far.why ? [`${say.far}: unavailable, ${a.far.why}`] : [])].join("\n");
+}
+function zcDraw(w){
+  $("zcRow").hidden = STATIC;
+  if(STATIC) return;
+  const g = zcGot[w.market];
+  $("zcLine").innerHTML = zcSay(g && g.ans, w.result.summary.chain, zcFut(w));
+  zcLoad(w.market);
+}
+
 const POINT_VALUE = {NQ: 20, MNQ: 2, ES: 50, MES: 5};        // $ per index point per futures contract
 function renderStats(w, s, L, X){
   const r = X.ratios || {}, em = X.expected_move || {}, g = X.greeks || {}, d = w.result.delta, f = w.result.mapped ? w.result.mapped.mapping.factor : 1;
@@ -433,6 +480,7 @@ function lvDraw(w){
   renderLadder(L, X, q.price, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
   renderChart(w, s, L, ref, q.price);
   renderStats(w, s, L, X);
+  zcDraw(w);
   lvWas = {at: performance.now(), px: q.price, calc: q.calc, sides: lvSides(w, q.price)};
 }
 function lvMove(){

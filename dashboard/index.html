@@ -118,6 +118,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
       <!-- the 5-second answer: price and its time, the regime, the key levels, the plan beside the level map -->
       <section class="lv-head" id="lvHead" data-reserve><div class="eyebrow">Price</div><div class="skeleton">Loading</div></section>
       <section class="stats keys" id="keyStrip" data-help="ladder"></section>
+      <section class="zc" id="zcRow" data-help="zero_causes" hidden><p id="zcLine"></p></section>
       <section class="grid2 plan-row eq" id="planRow">
         <div class="card" data-help="plan" data-card="levels.plan" data-card-title="Today's plan"><div id="planCard"><div class="skeleton">Loading</div></div></div>
         <div class="card lv-map-card" data-help="level_map" data-card="levels.level-map"><div class="head"><h2>Level map</h2><span class="sub" id="lvMapSub"></span></div><div class="lv-map" id="lvMap"><div class="skeleton">Loading</div></div></div>
@@ -687,9 +688,10 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
 <div class="al-box" id="alBox"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="assets/library.js"></script>
-<!-- the page's code, one file per page; what each holds: the first lines of the file, or docs/MAP.md. The order matters: while it
+<!-- the page's code, one file per page, or a few of one name; what each holds: the first lines of the file, or docs/MAP.md. The order matters: while it
      loads, a file may use only what an earlier one made. main.js is last and starts the page. -->
 <script src="js/core.js"></script>
+<script src="js/price.js"></script>
 <script src="js/clock.js"></script>
 <script src="js/shell.js"></script>
 <script src="js/help.js"></script>
@@ -698,7 +700,15 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
 <script src="js/levels.js"></script>
 <script src="js/bias.js"></script>
 <script src="js/live-table.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/chart-axis.js"></script>
 <script src="js/heatmap.js"></script>
+<script src="js/cockpit-ladder.js"></script>
+<script src="js/cockpit-chart.js"></script>
+<script src="js/cockpit-replay.js"></script>
+<script src="js/cockpit-regime.js"></script>
+<script src="js/cockpit-changes.js"></script>
+<script src="js/cockpit-map.js"></script>
 <script src="js/cockpit.js"></script>
 <script src="js/director.js"></script>
 <script src="js/telescope.js"></script>

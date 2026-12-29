@@ -42,12 +42,14 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
-| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v16.json`) |
+| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v17.json`) |
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile, the straddle's Greeks, a one-day Taylor P&L, the parity gap; local only |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute returns, the Bayes switch chance after a big print |
 | `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
+| `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level, from every strike's IV |
+| `gexsys/quant/trials.py` | Quant tab: the arithmetic of its two registered tests: the day's clock, closes beyond |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far levels move each half-hour, touch odds against what happened |
 | `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
@@ -183,13 +185,14 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 | `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl`; this PC only |
 | `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (`slots`, `night_slots`), the capture run in the PRIVATE repo intraq-data |
 | `gexpro/cloud_capture.py` | the `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, this PC's pull (`pull`, `cloud_seal`), the Actions minutes |
+| `gexpro/zero_causes.py` | what zero gamma hangs on, route `/api/zero-causes`: one assumption changed at a time (Levels page `zcSay`); local only |
 | `gexpro/ghosts.py` | "Today against the sessions before", route `/api/ghosts`: up to 21 sessions, each with its priced move; local only |
 | `gexpro/flow_study.py` | who bought, who sold (`studies/positioning_v2.json`), route `/api/flow`; the dealer-sign test; local only |
 | `gexpro/record_backup.py` | copies the Tradier record and the levels ledger to the PRIVATE repo (branches `track-record-tradier`, `ledger`) |
 | `gexpro/ledger.py` | the levels ledger: every level at each half-hour, one row per slot, append-only, each paste kept as published |
 | `gexpro/ledger.py` | its readers (`view`): route `/api/ledger`, hosted `data/ledger-{M}.json`, the Bias page's Regime by half-hour |
 | `gexpro/tradier_tape.py` | Tradier's trade tape: each night every trade of each contract that traded, checked against the chain's volume; local only |
-| `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`) |
+| `gexpro/catchup.py` | the catch-up of a morning slept through (`rebuilt`); `run_git`, `fetch`, `read_branch`: the app's git, apart from `git pull` |
 | `gexpro/studies.py` | Alpha Ledger, Edge tests: route `/api/studies`, hosted `studies.json`; Edge lab "first verdict around" dates |
 | `gexpro/quant.py` | the Quant tab: route `/api/quant`, a pass a minute, local app only (Tradier data); 5-minute bars kept on this PC |
 | `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
@@ -206,17 +209,26 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 
 ## Website (`dashboard/`)
 One page and no build step. `dashboard/index.html` is the markup, `dashboard/assets/terminal.css` the look (tokens at the top),
-`dashboard/js/` the code, one file per page, `dashboard/assets/library.js` the course text, `dashboard/sw.js` the offline cache.
+`dashboard/js/` the code, one file per page (the Cockpit's in parts), `dashboard/assets/library.js` the course text, `dashboard/sw.js` the offline cache.
 index.html loads the code in a fixed order: the shared files, the pages, then `main.js`, which starts everything.
 
 | Shared file | Holds |
 |---|---|
 | `dashboard/js/core.js` | text and numbers (`esc`, `num`), where data comes from (`const API`, `STATIC`), card heights (`DEFAULT_H`), toasts, copying |
+| `dashboard/js/price.js` | the price now and its text (`ckNowPx`, `pxRef`, `pxTxt`), the live price and its open line, `tmET`, time left (`ckLeft`) |
 | `dashboard/js/clock.js` | New York time, the session's phase (`sessionPhase`), too old (`overAge`), the words for a source (`srcText`) |
 | `dashboard/js/shell.js` | the pages (`PAGES`, `setPage`), ticker, market tape, look and theme (`setUi`, `setTheme`), command line (`COMMANDS`), keyboard |
 | `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
 | `dashboard/js/alerts.js` | sound and pop-up alerts: what holds now (`alertEvents`), what is told of it (`alSay`) |
 | `dashboard/js/watch.js` | the level watch's words (`lwRow`, `lwStory`, `lwAlerts`); the one place that asks `/api/level-watch` (`lwLoad`) |
+| `dashboard/js/chart.js` | the candle chart of Heatmap and Cockpit (`heatChart`), its library (`needCharts`), theme colours (`cssVar`), `tipAt` |
+| `dashboard/js/chart-axis.js` | a chart's axes: New York time, names and prices at the right edge, the By weight column |
+| `dashboard/js/cockpit-ladder.js` | the Cockpit's levels: rows, weight, bands, first touches, mission control |
+| `dashboard/js/cockpit-chart.js` | the Cockpit's price chart: candle size, its line, the three views' switch |
+| `dashboard/js/cockpit-replay.js` | the Cockpit's timeline and the day's replay |
+| `dashboard/js/cockpit-regime.js` | the Cockpit's gauges, expected range, charm clock, the curve if price goes there |
+| `dashboard/js/cockpit-changes.js` | What changed, for Cockpit and Levels |
+| `dashboard/js/cockpit-map.js` | the Cockpit's price map of today with the gamma field |
 | `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), frame (`drFrame`), painter (`drShoot`), words (`drSay`) |
 | `dashboard/js/telescope.js` | Telescope, the third view there: 1, 5 and 15-minute candles in one picture (`teLens`, `teCut`, `tePaint`) |
 | `dashboard/js/ghosts.js` | Today against the sessions before: its numbers (`ghoPath`, `ghoState`), words (`ghoSays`), drawing (`ghoPlot`) |
@@ -256,15 +268,17 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 
 | Part of a page | Where |
 |---|---|
-| the list that chart, ladder, map and next levels share | `dashboard/js/cockpit.js`: `ckRows`, `ckWeight` (By weight) |
-| the gamma strip, the timeline, the moves with their reasons | `dashboard/js/cockpit.js`: `ckField`, `ckRibbon`, `ckChanges` |
-| the curve beside the regime, if price goes there | `dashboard/js/cockpit.js`: `ckGo`, `ckGoSay` |
-| chart, Director or Telescope; candle size, time left, weaker ranks | `dashboard/js/cockpit.js`: `ckSetView`, `ckSetTf`, `ckLeft`, `ckRanks` |
-| the live price on the page: the bar on top, the last candle | `dashboard/js/cockpit.js`: `ckLive`, `ckTick`, `ckEst`, `estBars` |
-| the open line to `/api/live` | `dashboard/js/cockpit.js`: `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
-| the chart Cockpit and Heatmap share, VWAP, bigger candles | `dashboard/js/heatmap.js`: `heatChart`, `hmVwap`, `hmGroup`, `onWay` |
-| the names and prices at a chart's right edge | `dashboard/js/heatmap.js`: `AxisTags`, `tagLayout`, `WeightRows`, `wtPlaces` |
-| the Sandbox's requests, its share of the open line | `dashboard/js/sandbox.js`: `sbxFetch`; `dashboard/js/cockpit.js`: `lineEars` |
+| the list that chart, ladder, map and next levels share | `dashboard/js/cockpit-ladder.js`: `ckRows`, `ckWeight` (By weight) |
+| the gamma strip | `dashboard/js/cockpit-map.js`: `ckField` |
+| the timeline, the moves with their reasons | `dashboard/js/cockpit-replay.js`: `ckRibbon`; `dashboard/js/cockpit-changes.js`: `ckChanges` |
+| the curve beside the regime, if price goes there | `dashboard/js/cockpit-regime.js`: `ckGo`, `ckGoSay` |
+| chart, Director or Telescope; candle size | `dashboard/js/cockpit-chart.js`: `ckSetView`, `ckSetTf` |
+| the weaker ranks | `dashboard/js/cockpit-ladder.js`: `ckRanks` |
+| the live price on the page: the bar on top, the last candle | `dashboard/js/price.js`: `ckLive`, `ckEst`, `estBars`; `dashboard/js/cockpit.js`: `ckTick` |
+| the open line to `/api/live` | `dashboard/js/price.js`: `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
+| the chart Cockpit and Heatmap share, VWAP, bigger candles | `dashboard/js/chart.js`: `heatChart`, `hmVwap`, `hmGroup`, `onWay` |
+| the names and prices at a chart's right edge | `dashboard/js/chart-axis.js`: `AxisTags`, `tagLayout`, `WeightRows`, `wtPlaces` |
+| the Sandbox's requests, its share of the open line | `dashboard/js/sandbox.js`: `sbxFetch`; `dashboard/js/price.js`: `lineEars` |
 
 ## TradingView
 `pine/nq_es_gex_levels.pine`: the indicator (changes need no owner OK since 7 Dec 2026, but are compiled in
@@ -320,6 +334,7 @@ All append-only: never rewrite them.
 | `tools/verify_em.py` | recount of the session's, the week's and the month's expected move (check.py step em) |
 | `tools/verify_bias.py` | recount of the Daily Bias, live and the last 3 days' snapshots (check.py step bias) |
 | `tools/verify_gauges.py` | recount of the Cockpit gauges and the banner's zero gamma, against the page's own code (check.py step gauges) |
+| `tools/verify_zero_causes.py` | recount of `/api/zero-causes` from Tradier's saved answers and METHODOLOGY's section 7 (check.py step zerocauses) |
 | `tools/verify_ghosts.py` | recount of `/api/ghosts` and the page's own numbers beside it (check.py step ghosts) |
 | `tools/bands_recount.py` | the bands recount itself, from docs/METHODOLOGY.md 4f alone, never `gexsys/bands.py` (`recount`, `compare`) |
 | `tools/verify_bands.py` | the newest level bands recounted; `--replay newest --at last` for a saved session (check.py step bands) |

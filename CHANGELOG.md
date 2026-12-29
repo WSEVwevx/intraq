@@ -15,6 +15,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   Most lines have no name, and a name does not say that price turns there. On this PC only. (#473)
 - Director: the heaviest line of all expiries is a level of its own. The camera goes close when price comes to it, the sentence says how the visit ended, and the
   closing picture and the Record count its visits. (#473)
+- Quant, Level odds: in the cash session each level also has the chance that the index closes past it, as today's own options price it, read from every strike's volatility.
+  The chance to touch is never shown below it. A price of risk, not a forecast. It is recounted a second way, from the prices of call and put spreads. Two tests were
+  written down before their first session: this chance against the one made with a single volatility, and a measured day's clock against the even one. (#478)
+- Levels: one line says where zero gamma would be if calls or puts counted a quarter less; between those prices modeled gamma can be positive or negative. Its "?" adds
+  volatility that moves with price and the expiries past 45 days, with the time of their quotes. On this PC only, at most every half hour; no level changes. (#478)
+- Alpha Ledger, Quant, Director and Edge tests: where two pages count a wall apart, the page says why, in a sum you can add up. On this PC only. (#478)
 
 #### Changed
 - Cockpit: a bigger chart. On a 1920 x 1080 screen Director, the price chart and Telescope take a third of the screen instead of a fifth and end inside it; on a laptop
@@ -26,6 +32,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Faster start: the price shows sooner, the Alpha Ledger opens at once after a restart, also while the morning's backtest is rebuilt, and no page asks for the same data
   twice. (#477)
 - Math check: vanna, charm, the charm clock and the counts of how often a level held have their own recount now, with code that shares nothing with the app's. (#477)
+- One name for one count: "Held at the close, if touched" for the close, "turned price back" for the first touch within the hour. Director's "Bounced within 60 min" now says
+  what it is: the price 60 minutes later. Quant's Edge lab shows each wall with its own sample and its unit, and the bias call names the plans it counts. (#478)
+- The check that all pages agree counts too: touches, holds and bias on every page, recounted from the Alpha Ledger's sessions. (#478)
+- Backup: takes the level bands' log and the briefings too. (#478)
+- Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
+- Code and documents: the two largest page files and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no word of the math
+  changed. (#478)
 
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
@@ -39,6 +52,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   live levels do not wait for it. (#477)
 - TradingView paste and Director: how often a level held is counted on the candles this PC keeps, over 12 days instead of five dates, and only where level and candles are
   of the same futures contract. Director says from which day on. (#477)
+- Alpha Ledger: a day without a record gives the real reason. 14, 23, 24 and 28 Dec said the app had no usable calculation, while estimates were there that this record does
+  not grade. Saved days keep their words. (#478)
+- Replay and the designs on the developer dashboard: levels of 11 to 18 Dec no longer stand in the prices of the expired December contract; they are given in index prices or
+  left out, and the answer says so. No saved level or count changes. (#478)
+- A long calculation that never answers is ended after 30 minutes, and a call of git after two, instead of stopping its part of the app for good. (#478)
+- `git pull` in the app's folder no longer fails with "refusing to merge unrelated histories". About compares with GitHub in the first hour after the PC starts, too. (#478)
+- Backup: no longer stops half way when the running app replaces a file meanwhile. (#478)
 
 ### 28 Dec 2026
 

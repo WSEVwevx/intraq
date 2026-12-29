@@ -42,8 +42,8 @@ class CharmSign(unittest.TestCase):
     def test_the_clock_row_shows_the_trade(self):
         src = ('const ET = {timeZone: "America/New_York"}; const etDay = d => d.toLocaleDateString("en-US", ET);'
                'const esc = x => String(x); const num = (x, d=2) => x == null || !isFinite(x) ? "-" : Number(x).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});'
-               + block("const money = x =>", "\n") + "\n" + block("const tmET = ms =>", "\nconst ckSg") + "\n"
-               + block("function ckClock(c, replay){", "\n// the level bands")
+               + block("const money = x =>", "\n") + "\n" + block("const tmET = ms =>", "\n};") + "\n};\n"
+               + block("function ckClock(c, replay){", "\n}\n") + "\n}"
                + '\nconst h = {t: "2026-12-14T15:00:00Z", contracts: 10, zero_gamma: 1, call_wall: 2, put_wall: 0, levels: {P1: -0.001}};'
                + '\nconst c = {status: "ok", asof: "2026-12-14T07:30:00Z", levels_at: {P1: 26507}, horizons: [{...h, flow_per_hour: -88.4e6}, {...h, flow_per_hour: 1.5e6}]};'
                + "\nconsole.log(JSON.stringify(ckClock(c, false)))")

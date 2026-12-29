@@ -26,6 +26,7 @@ number and both values. They read only.
 | `verify_agree.py` | that every page, paste and brief shows the same levels, and that pages counting the same thing agree or say why not |
 | `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |
 | `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` | what its name says |
+| `verify_zero_causes.py` | the Levels page's line on what zero gamma hangs on, from Tradier's saved answers and the written formula |
 | `verify_ghosts.py` | the Cockpit's "Today against the sessions before" |
 | `verify_track.py`, `verify_alpha.py`, `verify_edge.py`, `verify_ledger.py`, `verify_registered.py`, `verify_heavy.py`, `verify_holders.py` | the record: plans, grades, the joined Alpha Ledger, the Edge tests' tables, the half-hour ledger, the registered studies, the heavy lines' trial, who sold a heavy line |
 | `verify_golden.py` | the golden case the engine's tests are held to |

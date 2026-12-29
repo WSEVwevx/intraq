@@ -9,7 +9,7 @@ from pathlib import Path
 from gexpro import components
 
 ROOT = Path(__file__).resolve().parents[1]
-NOW = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *(ROOT / d / "README.md" for d in ("tests", "tools", "studies"))]
+NOW = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "docs/methodology").glob("*.md")), *(ROOT / d / "README.md" for d in ("tests", "tools", "studies"))]
 PAST = [*sorted((ROOT / "docs/decisions").glob("*.md")), *sorted((ROOT / "docs/history").glob("*.md")), ROOT / "CHANGELOG.md"]
 
 

@@ -22,6 +22,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   bias      the Daily Bias, live and the last 3 days' snapshots
   gauges    the Cockpit gauges against the page's own code
   ghosts    the Cockpit's sessions before today, from the saved plans and minutes
+  zerocauses  what zero gamma hangs on, from the saved answers of its pass
   bands     the level bands, the newest row per market redrawn (or the newest saved session's last pass replayed)
   heavy     the trial of the heavy lines: every closed day counted again, and the rule on made-up days
   holders   who sold a heavy line, from the six funds' own lists as this PC keeps them (no request), and on made-up ones
@@ -72,6 +73,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Daily Bias", "bias"),
           ("Cockpit gauges", "gauges"),
           ("Today against the sessions before", "ghosts"),
+          ("What zero gamma hangs on", "zerocauses"),
           ("Level bands", "bands"),
           ("Registered studies (made-up sessions)", "registered"),
           ("Heavy lines' trial", "heavy"),

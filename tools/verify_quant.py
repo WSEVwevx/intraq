@@ -23,6 +23,14 @@ history (<root>/quant/history-<SYM>.json) and the records' session files. Recomp
            short expiry's forward as the weighted median of K + (C - P)/DF; the straddle's price, Greeks by finite
            differences and the Taylor P&L (relative 1e-6 for the IVs, the solver's own tolerance, and the delta;
            1e-4 for the finite-difference gamma; 1e-9 for the rest)
+  close    "Closes beyond" (gexsys/quant/close_odds.py): the slope of the call price taken by a small step in the strike, its
+           volatilities by this file's bisection and their slope by the normal equations: on the Options panel's chain (1e-6), and
+           each hour kept for the test on the newest session, from the raw answer behind it (the forward 0.02 points, chances 5e-4)
+  spreads  "Closes beyond" without a volatility: the price of a call or put spread around the strike over its width, from the raw
+           answer behind three saved passes of the newest finished session, NQ and ES (--days=2026-12-23,2026-12-28: five passes of each
+           of these days; --show: every comparison); and the limits that no pair of strikes may be traded against. Tolerances above two_sided
+  clock    the measured clock and both scores of v17's day.clock_test, every session with bars, from the words of v17
+  tests    the sessions the two registered tests of v17 have so far (gexsys/quant/trials.py): a count, no result before its look
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -136,13 +144,329 @@ def tab_ledger(b: Path, m: str) -> list:
                                         ("occ", rec("trackrecord-occ-public"))], close_dt).rows(), m)
 
 
+def read_lines(p: Path) -> list:
+    try:
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except OSError:
+        return []
+
+
+def archive_bars(sym: str) -> dict:
+    """{day: its index 1-minute bars} of the archive branch, over the days the measured clock may read."""
+    import subprocess
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True).stdout
+    names = [x for x in git("ls-tree", "-r", "--name-only", "origin/archive", "days/").decode().split() if x.endswith(f"/{sym}-1m.json")]
+    return {x.split("/")[1]: [y for y in json.loads(git("show", f"origin/archive:{x}"))["bars"] if None not in y[:5]] for x in names}
+
+
+def raw_chain(read, folder: Path, at: datetime, und: str, day: str) -> list:
+    """The first saved answer for und's options of `day` from the pass that began at `at`."""
+    names = sorted(f for f in folder.glob(f"{at:%H}*.gz") if f"{at:%H%M%S}" <= f.name[:6] <= f"{at + timedelta(seconds=90):%H%M%S}")
+    for f in names:
+        h, body = read(f)
+        prm = h.get("params") or {}
+        if h.get("path") == "/markets/options/chains" and prm.get("symbol") == und and prm.get("expiration") == day and h.get("status") == 200:
+            body = body if body is not None else read(f.parent / h["same_as"])[1]
+            got = (json.loads(body).get("options") or {}).get("option") or []
+            return got if isinstance(got, list) else [got]
+    return []
+
+
+def my_call(f, k, s):
+    """The undiscounted call with a whole log deviation s."""
+    d = math.log(f / k) / s + s / 2
+    nd = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
+    return f * nd(d) - k * nd(d - s)
+
+
+def my_quotes(options, f, df, t) -> list:
+    """[(strike, volatility)] of the out-of-the-money options whose half spread is worth at most 5 points of volatility."""
+    out = []
+    for k, call, bid, ask, tq in sorted(options):
+        if call != (k >= f):
+            continue
+        want = (bid + ask) / 2 / df + (0 if call else f - k)                 # the call it stands for (parity)
+        lo, hi = 1e-4, 5.0
+        for _ in range(100):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if my_call(f, k, mid * math.sqrt(tq)) < want else (lo, mid)
+        per = (my_call(f, k, (lo + 1e-5) * math.sqrt(tq)) - my_call(f, k, (lo - 1e-5) * math.sqrt(tq))) / 2e-5 if lo > 2e-5 else 0
+        if per > 0 and lo < 4.999 and (ask - bid) / 2 / df <= 0.05 * per:
+            out.append((k, lo))
+    return out
+
+
+def my_vol(quotes, k) -> tuple:
+    """The volatility on the line between the two quoted strikes around k, and those two."""
+    a, b = max(x for x in quotes if x[0] <= k), min(x for x in quotes if x[0] >= k)
+    return (a[1] if a[0] == b[0] else a[1] + (b[1] - a[1]) * (k - a[0]) / (b[0] - a[0])), a, b
+
+
+def my_above(quotes, f, t, k):
+    """The chance of a close above k as the fall of the call's price over a small step in the strike, the volatility going on along
+    the least-squares line's slope; None past the quotes or with strikes too far apart."""
+    lo, hi = [x[0] for x in quotes if x[0] < k], [x[0] for x in quotes if x[0] > k]
+    if not lo or not hi:
+        return None
+    move = f * my_vol(quotes, f)[0] * math.sqrt(t)
+    w = max([move / 2] + [k - lo[-2], hi[1] - k]) if len(lo) > 1 and len(hi) > 1 else math.inf
+    if w > 1.5 * move:
+        return None
+    use = [(x - k, v) for x, v in quotes if abs(x - k) <= w]
+    n, sx, sy = len(use), sum(x for x, _ in use), sum(v for _, v in use)
+    slope = (n * sum(x * v for x, v in use) - sx * sy) / (n * sum(x * x for x, _ in use) - sx * sx)
+    v0, e = my_vol(quotes, k)[0], k * 1e-6
+    call = lambda x: my_call(f, x, (v0 + slope * (x - k)) * math.sqrt(t))
+    return (call(k - e) - call(k + e)) / (2 * e)
+
+
+def my_forward(mids, root, df, near) -> float:
+    """The weighted median of K + (C - P)/DF over the strikes within 2%, by one over the squared spreads."""
+    from gexsys.parity import quote_check                            # which quotes count (a list of limits, no arithmetic)
+    legs = sorted((k + ((d["call"]["bid"] + d["call"]["ask"]) - (d["put"]["bid"] + d["put"]["ask"])) / 2 / df,
+                   1 / ((d["call"]["ask"] - d["call"]["bid"]) ** 2 + (d["put"]["ask"] - d["put"]["bid"]) ** 2))
+                  for k, d in mids.items() if "call" in d and "put" in d and abs(k / near - 1) <= 0.02
+                  and all(quote_check(root, d[s].get("bid"), d[s].get("ask")) is None for s in ("call", "put")))
+    half, acc = sum(w for _, w in legs) / 2, 0.0
+    for v, w in legs:
+        acc += w
+        if acc >= half:
+            return v
+    return math.nan
+
+
+# ---- "Closes beyond" without any volatility, and the day's clock: written by a second person from docs/METHODOLOGY.md 13 and v17's
+# words, not from the code. Tolerances fixed 29 Dec 2026, before the first run on saved quotes.
+#
+# A call spread K1 / K2 pays 1 above K2, 0 below K1 per point between them: its undiscounted price over K2 - K1 is the average chance of
+# a close above x for x from K1 to K2. A put spread says the same of a close below (put-call parity), so 1 less it. No volatility, no
+# forward, no time left. What it may differ by from the card, in points of chance:
+#   room   half the two legs' bid-ask widths over K2 - K1: every price inside both quotes stays within it
+#   line   0.5 for the card's straight line through several quotes, as in LIMITS. The average over a stretch is not the chance in its middle,
+#          so the card is averaged over the same stretch first (over_stretch). Until the repair of 29 Dec 2026 it was not, and an allowance
+#          for the shape of the density (about 1 point) stood here instead; changed after that first run's results, before this one's
+#   flat   0.1 for the discount of a few hours, 3e-5, and the prices' last digit
+# A check whose tolerance comes to over 5 points says too little: it is counted apart, never as a match.
+# Single checks cannot see a small lean, so the mean of (recount - card) over the chances from 5% to 95%, all passes of a market: at most
+# 1 point, from 10 of them on (room is random in sign).
+# LIMITS  no pair of strikes on one side of K may be tradable against the card: sold spreads above K cost at least the lower limit, bought
+#         ones below K at most the upper; 0.5 of a point for the card's straight line through several quotes.
+REACH, FLAT, SAYS, LEAN, LIMITS = 0.35, 0.001, 0.05, 0.01, 0.005
+
+
+def two_sided(rows, root: str) -> dict:
+    """{"call" / "put": {strike: (bid, ask)}} of one root's raw rows with an ask not under the bid."""
+    out = {"call": {}, "put": {}}
+    for o in rows:
+        if o.get("root_symbol") == root and (o.get("ask") or 0) > 0 and (o.get("bid") or 0) <= o["ask"]:
+            out[o["option_type"]][float(o["strike"])] = (o.get("bid") or 0.0, o["ask"])
+    return out
+
+
+def middle(q: dict) -> tuple:
+    """(the price the close is centred on, one move), from the cheapest straddle: a normal's mean distance from its middle is 0.798 sigma."""
+    mid = lambda s, k: sum(q[s][k]) / 2
+    k = min((k for k in q["call"] if k in q["put"] and q["call"][k][0] > 0 and q["put"][k][0] > 0), key=lambda k: mid("call", k) + mid("put", k))
+    c, p = mid("call", k), mid("put", k)
+    return k + c - p, (c + p) * math.sqrt(math.pi / 2)
+
+
+def at_strike(q: dict, k: float, move: float):
+    """(chance of a close above the strike k, room, d) by the spread k - d / k + d, d the nearest to REACH of a move that both sides quote;
+    of the call's and the put's the one with less room."""
+    best = None
+    for s, sign in (("call", 1), ("put", -1)):
+        ks = {x for x, (b, _) in q[s].items() if b > 0}
+        d = min((x - k for x in ks if 0.5 * REACH * move <= x - k <= 2 * REACH * move and 2 * k - x in ks),
+                key=lambda d: abs(d - REACH * move), default=None)
+        if d is None:
+            continue
+        (b1, a1), (b2, a2) = q[s][k - d], q[s][k + d]
+        p = sign * ((a1 + b1) - (a2 + b2)) / 2 / (2 * d)
+        got = (p if s == "call" else 1 - p, ((a1 - b1) + (a2 - b2)) / 2 / (2 * d), d)
+        best = got if best is None or got[1] < best[1] else best
+    return best
+
+
+def by_spreads(q: dict, k: float, move: float):
+    """(chance of a close above k, tolerance, [(share, from, to)] the stretches it is the average over): at the strikes on either side of k, and
+    the line between them; None when no spread fits."""
+    ks = sorted(set(q["call"]) | set(q["put"]))
+    lo = next(((x, g) for x in reversed(ks) if k - REACH * move <= x <= k and (g := at_strike(q, x, move))), None)
+    hi = next(((x, g) for x in ks if k <= x <= k + REACH * move and (g := at_strike(q, x, move))), None)
+    if not lo or not hi:
+        return None
+    gap = hi[0] - lo[0]
+    w = (k - lo[0]) / gap if gap else 0.0
+    mix = lambda i: lo[1][i] * (1 - w) + hi[1][i] * w
+    return mix(0), mix(1) + LIMITS + FLAT, [(q_, x - d, x + d) for q_, (x, (_, _, d)) in ((1 - w, lo), (w, hi)) if q_]
+
+
+def over_stretch(chance, stretches):
+    """The average of chance(x) over by_spreads' stretches (Simpson, eight steps); None where it has none."""
+    out = 0.0
+    for share, a, b in stretches:
+        got = [chance(a + (b - a) * i / 8) for i in range(9)]
+        if None in got:
+            return None
+        out += share * sum(x * y for x, y in zip(got, (1, 4, 2, 4, 2, 4, 2, 4, 1))) / 24
+    return out
+
+
+def limits(q: dict, k: float) -> tuple:
+    """The least and the most chance of a close above k that no pair of quoted strikes can be traded against; k itself counts as a strike
+    bid at nothing. Out-of-the-money options only (changed after the first runs, the tolerances were not): an in-the-money quote is a copy
+    that can be off the rest: a call spread can say more at least than the put spread of the same strikes at most."""
+    lo, hi, f = 0.0, 1.0, middle(q)[0]
+    for s in ("call", "put"):
+        near = sorted([(x, b, a) for x, (b, a) in q[s].items() if x != k and (x >= f) == (s == "call")]
+                      + [(k, *(q[s].get(k, (0.0, math.inf)) if (k >= f) == (s == "call") else (0.0, math.inf)))])
+        for i, (x1, b1, a1) in enumerate(near):
+            for x2, b2, a2 in near[i + 1:]:
+                least, most = ((b1 - a2) / (x2 - x1), (a1 - b2) / (x2 - x1)) if s == "call" else (1 - (a2 - b1) / (x2 - x1), 1 - (b2 - a1) / (x2 - x1))
+                if x2 <= k:
+                    hi = min(hi, most)
+                elif x1 >= k:
+                    lo = max(lo, least)
+    return lo, hi
+
+
+def by_adding_up(price: float, k: float, s: float, steps: int = 4000) -> float:
+    """One volatility: the chance of a close above k as the lognormal density added up (Simpson) from k to 12 moves above the price."""
+    a, b = math.log(k / price), 12 * s
+    if a >= b:
+        return 0.0
+    a = max(a, -12 * s)
+    f = lambda x: math.exp(-((x + s * s / 2) / s) ** 2 / 2) / (s * math.sqrt(2 * math.pi))
+    h = (b - a) / steps
+    return h / 3 * (f(a) + f(b) + sum((4 if i % 2 else 2) * f(a + i * h) for i in range(1, steps)))
+
+
+def saved_pass(root: Path, m: str, und: str, day: str, at: str, tmp: Path):
+    """The levels' pass that began at or after `at` ET of a finished day, rebuilt by the app from its saved answers: (why.Pass, its start).
+    Only the answers of its neighbourhood are copied out: reading the whole day takes minutes."""
+    import gzip
+    import shutil
+    from gexsys import why
+    from gexsys.providers.tradier_replay import load
+    from tools.verify_bands import run_pass
+    src, out = root / "tradier_raw" / und / day.replace("-", ""), tmp / f"{m}{at}"
+    if not src.is_dir():
+        return None
+    out.mkdir()
+    t = datetime.fromisoformat(f"{day}T{at[:2]}:{at[2:]}")
+    a, z = f"{t - timedelta(minutes=6):%H%M%S}", f"{t + timedelta(minutes=2):%H%M%S}"
+    files = sorted((e.name, e.stat().st_size) for e in os.scandir(src) if e.name.endswith(".gz") and e.name[:6] <= z)
+    lists = [x for x, size in files if x[:6] < a and 380 <= size <= 520][-400:]          # the lists of expiries, asked a few times a day
+    for x in lists + [x for x, _ in files if x[:6] >= a]:
+        shutil.copy(src / x, out / x)
+        ref = json.loads(gzip.decompress((out / x).read_bytes()).partition(b"\n")[0]).get("same_as")
+        if ref and not (out / ref).exists():
+            shutil.copy(src / ref, out / ref)
+    calls, starts = load(out)
+    starts = sorted(x for x, s in starts if s.split(",")[0] == und)
+    t0 = next((x for x in starts if x >= t.replace(tzinfo=NY)), None)
+    if t0 is None:
+        return None
+    res, snap, cfg, summary, *_ = run_pass(m, calls, starts, t0, t0, out / "snapshots")
+    return why.Pass(summary["asof"], res.spot, res.rows, snap, cfg, None, {}), t0
+
+
+def day_steps(bars, day: str):
+    """v17 "day.clock": ([price at the 79 five-minute boundaries], [each slot's part of the session's squared log returns], their sum), or
+    None for a session left out."""
+    from gexsys import marketcal                                     # the calendar only
+    d = date.fromisoformat(day)
+    op, cl = marketcal.rth_open_dt(d).timestamp(), marketcal.rth_close_dt(d).timestamp()
+    if cl - op != 78 * 300:
+        return None
+    inside = sorted(x for x in bars if op <= x[0] < cl)
+    px = [next((x[1] for x in inside if x[0] == op), None)]
+    for i in range(1, 79):
+        ended = [x for x in inside if op + 300 * (i - 1) <= x[0] + 60 <= op + 300 * i]
+        px.append(ended[-1][4] if ended else None)
+    if px[0] is None or px[78] is None or px.count(None) > 4:
+        return None
+    sq, have = [0.0] * 78, [i for i, p in enumerate(px) if p is not None]
+    for i, j in zip(have, have[1:]):
+        for k in range(i, j):
+            sq[k] = math.log(px[j] / px[i]) ** 2 / (j - i)
+    return px, [x / sum(sq) for x in sq], sum(sq)
+
+
+def day_scores(day: str, all_steps: dict, rows, bars):
+    """v17 "day.clock_test": (x, y) of one market's session, or None when it does not count."""
+    from gexsys import marketcal
+    mine, before = all_steps.get(day), [all_steps[d][1] for d in sorted(all_steps) if d < day and all_steps[d]][-60:]
+    if not mine or len(before) < 10:
+        return None
+    op, cl = (f(date.fromisoformat(day)).timestamp() for f in (marketcal.rth_open_dt, marketcal.rth_close_dt))
+    calc = {datetime.fromisoformat(r["slot"]).timestamp(): r["calc"] for r in rows if r.get("calc")}
+    v, end, xs, brier = math.sqrt(mine[2]), mine[0][78], [], []
+    phi = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
+    for t in [op + 900] + [op + 1800 * k for k in range(1, 13)]:
+        done = round((t - op) / 300)
+        left = {"even": (cl - t) / (cl - op), "own": 1 - sum(sum(x[:done]) for x in before) / len(before)}
+        ended = [x for x in bars if x[0] + 60 <= t and t - x[0] - 60 <= 300]
+        if not ended:
+            continue
+        S = max(ended)[4]
+        L = {k: -math.log(v * math.sqrt(w)) - (math.log(end / S) / (v * math.sqrt(w))) ** 2 / 2 for k, w in left.items()}
+        xs.append(L["own"] - L["even"])
+        c = calc.get(t) or {}
+        em, ref = (c.get("em") or {}).get("daily_points"), c.get("ref")
+        after = [x for x in bars if t <= x[0] < cl]
+        if not em or not ref or not after:
+            continue
+        lo, hi, prices = min([S] + [x[3] for x in after]), max([S] + [x[2] for x in after]), []
+        for nm in ("zero_gamma", "call_wall", "put_wall", "abs_gamma"):
+            H = next((x["index"] for x in c.get("levels") or [] if x.get("name") == nm and (x.get("index") or 0) > 0), None)
+            if H is None or H == S or H in prices:
+                continue
+            prices.append(H)
+            p = {}
+            for k, w in left.items():
+                s, up = 0.78 * em / ref * math.sqrt(w), 1 if H > S else -1
+                z = up * math.log(H / S)
+                p[k] = min(1.0, phi((-z - up * s * s / 2) / s) + S / H * phi((-z + up * s * s / 2) / s))
+            brier.append((p["own"] - (lo <= H <= hi)) ** 2 - (p["even"] - (lo <= H <= hi)) ** 2)
+    return (sum(xs) / len(xs), sum(brier) / len(brier)) if xs and brier else None
+
+
+def close_scores(rows, close: float):
+    """v17 "odds.close_test": x of one market's session, or None with fewer than 4 hours that hold a chance."""
+    diff, hours = [], 0
+    for r in rows:
+        seen = {}
+        if r.get("formula") != 1:                                            # another formula's chances: another test
+            continue
+        for x in r["levels"]:
+            if x["p"] is not None:
+                seen.setdefault(x["price"], x)
+        hours += bool(seen)
+        for k, x in seen.items():
+            y = close > k if x["side"] == "above" else close < k
+            diff.append((x["p"] - y) ** 2 - (x["flat"] - y) ** 2)
+    return sum(diff) / len(diff) if hours >= 4 else None
+
+
+def my_range(xs, share: float) -> tuple:
+    """The range of the mean over whole sessions drawn with replacement, 10,000 draws of this file's own."""
+    import random
+    r = random.Random(7)
+    got = sorted(sum(r.choice(xs) for _ in xs) / len(xs) for _ in range(10000))
+    return got[int(10000 * (1 - share) / 2)], got[int(10000 * (1 + share) / 2)]
+
+
 def main() -> int:
     from gexsys import marketcal                                     # the calendar only: which days trade
+    from gexsys.quant import close_odds as close_mod, trials
     from gexsys.bias import rest_of_day
     from gexsys.quant import desk, garch, odds
     from gexpro.quant import read_sessions
     b = base()
-    q = Path(sys.argv[1]) if len(sys.argv) > 1 else b / "quant"          # optional: another Quant folder (records stay the app's)
+    asked = [x for x in sys.argv[1:] if not x.startswith("--")]
+    q = Path(asked[0]) if asked else b / "quant"                         # optional: another Quant folder (records stay the app's)
     if not (q / "contract-bars-NQ.json").exists():
         print("SKIP no saved Quant files on this PC yet")
         return 0
@@ -443,12 +767,137 @@ def main() -> int:
         for nm, sg in (("up", 1), ("down", -1)):
             check(f"{und} Taylor {nm}", A_["delta"] * sg * dF_ + A_["gamma"] * dF_ ** 2 / 2 + A_["theta"], P_["taylor"][nm]["taylor"])
             check(f"{und} repricing {nm}", 100 * (S_(F_ + sg * dF_, T_ - 1 / 365) - S_(F_, T_)), P_["taylor"][nm]["exact"])
+        # closes beyond: seven strikes across two moves of this chain's forward
+        quoted = [(k, s == "call", o["bid"], o["ask"], T_) for k, d in mids.items() for s, o in d.items() if o["ask"] > o["bid"] > 0]
+        curve_, near_ = close_mod.curve(quoted, F_, D_, T_), my_quotes(quoted, F_, D_, T_)
+        for z_ in (-2, -1, -0.5, 0.1, 0.5, 1, 2) if curve_ else ():
+            K_ = F_ * math.exp(z_ * my_vol(near_, F_)[0] * math.sqrt(T_))
+            got_, mine = close_mod._above(curve_, K_)[0], my_above(near_, F_, T_, K_)
+            if got_ is not None or mine is not None:
+                check(f"{und} close above {K_:.0f}", mine, got_, 1e-6)
+        if curve_:
+            K_ = F_ * 1.2
+            check(f"{und} the most the asks allow above {K_:.0f}", min(a_ / D_ / (K_ - k) for k, c, _, a_, _ in quoted if c and k >= F_ and k in dict(near_)), close_mod.most(curve_, K_))
+    # closes beyond against the prices of the spreads themselves (the tolerances are written above two_sided)
+    from gexsys.providers import tradier_raw
+    leans, tally = {"NQ": [], "ES": []}, {"by a spread": 0, "too wide to say": 0, "within the limits": 0, "largest gap": 0.0, "none on the card": 0}
+
+    def beside(m, name, raw, move, k, above, chance):
+        """above: the card's chance at k; chance(x): the same way of working it out at any price x."""
+        got, exact = by_spreads(raw, k, move), above
+        mean = over_stretch(chance, got[2]) if got else None
+        if mean is None:
+            got = None
+        else:
+            above += mean - chance(k)                                        # the card over the spread's own stretch
+        if "--show" in sys.argv:                                             # every comparison, on this PC's screen only
+            lo, hi = limits(raw, k)
+            print(f"{m} {name} {k:.2f}: card {exact:.4f}, over the stretch {above:.4f}, spread {got[0]:.4f} within {got[1]:.4f}, " if got else f"{m} {name} {k:.2f}: card {exact:.4f}, no spread, ",
+                  f"limits {lo:.4f} to {hi:.4f}, one volatility {by_adding_up(middle(raw)[0], k, move / middle(raw)[0]):.4f}", sep="")
+        if got is None or got[1] > SAYS:
+            tally["too wide to say"] += 1
+        else:
+            check(f"{m} {name} close above {k:.2f} by a spread {got[0]:.4f}, card {above:.4f}, within {got[1]:.4f}", abs(got[0] - above) <= got[1], True)
+            tally["by a spread"] += 1
+            tally["largest gap"] = max(tally["largest gap"], abs(got[0] - above))
+            if SAYS <= above <= 1 - SAYS:
+                leans[m].append(got[0] - above)
+        lo, hi = limits(raw, k)
+        if lo <= hi:                                                         # quotes that contradict each other limit nothing
+            check(f"{m} {name} close above {k:.2f}: card {exact:.4f} in {lo:.4f} to {hi:.4f}", lo - LIMITS <= exact <= hi + LIMITS, True)
+            tally["within the limits"] += 1
+
+    import tempfile
+    given = next((x[7:].split(",") for x in sys.argv if x.startswith("--days=")), None)         # e.g. --days=2026-12-23,2026-12-28
+    folder_ = b / "tradier_raw" / "NDX"
+    past = sorted(f"{x.name[:4]}-{x.name[4:6]}-{x.name[6:]}" for x in folder_.iterdir() if x.name.isdigit()) if folder_.is_dir() else []
+    past = [x for x in past if marketcal.is_trading_day(date.fromisoformat(x)) and close_of(x) + 1800 < now.timestamp()][-1:]
+    for m, und, root_ in (("NQ", "NDX", "NDXP"), ("ES", "SPX", "SPXW")):
+        for day_ in given or past:
+            for at_ in ("1000", "1130", "1300", "1430", "1530") if given else ("1030", "1245", "1500"):
+                with tempfile.TemporaryDirectory(prefix="verify_quant_") as tmp:
+                    got = saved_pass(b, m, und, day_, at_, Path(tmp))
+                if got is None or got[1].timestamp() > close_of(day_):
+                    print(f"no saved pass: {m} {day_} {at_} ET")
+                    continue
+                p_, t0 = got
+                raw_ = two_sided(raw_chain(tradier_raw.read, b / "tradier_raw" / und / day_.replace("-", ""), t0.astimezone(NY), und, day_), root_)
+                f_, move = middle(raw_)
+                curve_ = close_mod.of_pass(p_, marketcal.rth_close_dt(date.fromisoformat(day_)))
+                name = f"{day_} {at_}"
+                check(f"{m} {name} has a curve", curve_ is not None, True)
+                if curve_ is None:
+                    continue
+                chance_ = lambda x, c=curve_: close_mod._above(c, x)[0]
+                for z_ in (-2.5, -2, -1.5, -1, -0.6, -0.3, 0.05, 0.3, 0.6, 1, 1.5, 2, 2.5):
+                    K_ = round(f_ + z_ * move, 2)
+                    a_ = close_mod.above(curve_, K_)[0]
+                    if a_ is None:
+                        tally["none on the card"] += 1
+                    else:
+                        beside(m, name, raw_, move, K_, a_, chance_)
+                # the plan's own levels, through the card's last step: the side, the bound and the chance with one volatility
+                plan = next((x["plan"] for x in my_ledger(b, m, marketcal.is_trading_day) if x["session"] == day_), None)
+                at_plan = {k: plan[k] for k in ("zg", "cw", "pw", "ag") if plan.get(k)} if plan else {}
+                s_ = move / f_
+                o_ = close_mod.add({"status": "ok", "mode": "live", "session": day_, "ref": plan["ref"] if plan else f_, "price": f_, "s": s_,
+                                    "levels": [{"key": k, "price": v} for k, v in at_plan.items()]}, p_, t0)
+                for x in o_["levels"]:
+                    k, c_ = x["price"], x["close"]
+                    up = k > plan["ref"]
+                    check(f"{m} {name} {x['key']} side", c_["side"] == ("above" if up else "below"), True)
+                    one = by_adding_up(f_, k, s_)
+                    check(f"{m} {name} {x['key']} one volatility", one if up else 1 - one, c_["flat"], 1e-7)
+                    if c_["p"] is not None:
+                        beside(m, f"{name} {x['key']}", raw_, move, k, c_["p"] if up else 1 - c_["p"], chance_)
+                    else:
+                        tally["none on the card"] += 1
+                        lo, hi = limits(raw_, k) if up else tuple(1 - y for y in reversed(limits(raw_, k)))
+                        check(f"{m} {name} {x['key']} no number: a reason or a bound", bool(c_["why"] or c_["under"] or c_["over"]), True)
+                        check(f"{m} {name} {x['key']} under 1% as the quotes have it", not c_["under"] or hi <= 0.01, True)
+                        check(f"{m} {name} {x['key']} over 99% as the quotes have it", not c_["over"] or lo >= 0.99, True)
+    # closes beyond: the hours kept for the test on the newest session, from the raw answer of the same pass
+    kept_rows = {}
+    for m, und, root_ in (("NQ", "NDX", "NDXP"), ("ES", "SPX", "SPXW")):
+        for r_ in read_lines(b / "registered" / "close_odds_v17" / f"{m}.jsonl"):
+            kept_rows.setdefault(m, {}).setdefault(r_["session"], []).append(r_)
+        for r_ in kept_rows[m][max(kept_rows[m])] if m in kept_rows else ():
+            at_ = datetime.fromisoformat(r_["asof"]).astimezone(NY)
+            check(f"{m} {r_['slot'][:16]} quotes and index price of the hour or later", min(at_, datetime.fromisoformat(r_["price_asof"])) >= datetime.fromisoformat(r_["slot"]), True)
+            rows_ = raw_chain(tradier_raw.read, b / "tradier_raw" / und / f"{at_:%Y%m%d}", at_, und, r_["session"])
+            if not rows_:
+                continue                                                     # its raw answer is not on this PC
+            T_ = (close_of(r_["session"]) - at_.timestamp()) / (365 * 86400)
+            D_ = math.exp(-0.04 * T_)                                        # hours: the rate moves the forward by less than its tolerance
+            mids = {}
+            for o in rows_:
+                if o.get("root_symbol") == root_:
+                    mids.setdefault(float(o["strike"]), {})[o["option_type"]] = o
+            F_ = my_forward(mids, root_, D_, r_["forward"])
+            check(f"{m} {r_['slot'][:16]} forward", abs(F_ - r_["forward"]) <= 0.02, True)
+            quoted = [(k, s == "call", o.get("bid"), o.get("ask"), T_) for k, d in mids.items() for s, o in d.items() if (o.get("ask") or 0) > (o.get("bid") or 0) > 0]
+            near_ = my_quotes(quoted, F_, D_, T_)
+            raw_ = two_sided(rows_, root_)
+            for x in r_["levels"]:
+                if x["p"] is not None:
+                    beside(m, f"{r_['slot'][:16]} {x['key']}", raw_, middle(raw_)[1], x["price"], x["p"] if x["side"] == "above" else 1 - x["p"],
+                           lambda x_, n_=near_, f_=F_, t_=T_: my_above(n_, f_, t_, x_))
+                    up_ = my_above(near_, F_, T_, x["price"])
+                    mine = up_ if x["side"] == "above" else 1 - up_
+                    check(f"{m} {r_['slot'][:16]} {x['key']} close {x['side']}", abs(mine - x["p"]) <= 5e-4, True)
+                u_ = (math.log(r_["price"] / x["price"]) - r_["s"] ** 2 / 2) / r_["s"]
+                check(f"{m} {r_['slot'][:16]} {x['key']} one volatility", 0.5 * math.erfc((-u_ if x["side"] == "above" else u_) / math.sqrt(2)), x["flat"])
+    for m, xs in leans.items():
+        if len(xs) >= 10:
+            check(f"{m} lean of {len(xs)} chances by spreads {sum(xs) / len(xs):+.4f}", abs(sum(xs) / len(xs)) <= LEAN, True)
+    print("closes beyond by spreads: " + ", ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}" for k, v in tally.items()))
     # day: Levels through the day, with this file's own reading and arithmetic (gexsys/quant/day.py is the claim)
     import subprocess
     from gexsys import marketcal as cal                              # the calendar only: the open and the close
     from gexsys.quant import day as day_mod
     names = (("ZG", "zero_gamma"), ("CW", "call_wall"), ("PW", "put_wall"), ("Ab1", "abs_gamma"))
     phi = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
+    days_of = {}
     for m, sym, tol_pts in (("NQ", "NDX", 25.0), ("ES", "GSPC", 5.0)):
         folder = next((b / "ledger" / f"{m}-{src}" for src in ("TRADIER", "OCCLSE") if (b / "ledger" / f"{m}-{src}").is_dir()), None)
         if folder is None:
@@ -468,6 +917,7 @@ def main() -> int:
                 except ValueError:
                     pass
             days.append({"day": f.stem, "rows": rows, "bars": json.loads(got.stdout)["bars"]})
+        days_of[m] = days
         claim = day_mod.record(days, m)
         if claim.get("status") != "ok":
             continue
@@ -546,6 +996,50 @@ def main() -> int:
                 check(f"{m} day {lab} Brier", sum((p - h) ** 2 for p, h in cell) / len(cell), got.get("brier"))
         check(f"{m} day all levels", len(every), claim["all"]["n"])
         check(f"{m} day all touched", sum(h for _, h in every), claim["all"]["touched"])
+    # the two registered tests of v17: how many sessions they have, and a result only at its look
+    x_, y_, z_ = {"NQ": {}, "ES": {}}, {"NQ": {}, "ES": {}}, {"NQ": {}, "ES": {}}
+    mine_x, mine_z, own = {"NQ": {}, "ES": {}}, {"NQ": {}, "ES": {}}, 0
+    for m, sym, arc_sym in (("NQ", "NDX", "NDX"), ("ES", "SPX", "GSPC")):
+        arc = archive_bars(arc_sym)
+        shapes = {d: g for d, bars in arc.items() if (g := trials.shape(bars, date.fromisoformat(d)))}
+        steps_of = {d: g for d, bars in arc.items() if (g := day_steps(bars, d))}
+        check(f"{m} clock: the same sessions have a measured day", sorted(steps_of) == sorted(shapes), True)
+        for d in sorted(set(steps_of) & set(shapes)):
+            check(f"{m} clock {d}: its slots' squared returns", max(abs(x * steps_of[d][2] - y) for x, y in zip(steps_of[d][1], shapes[d][1])) <= 1e-15, True)
+        for dd in days_of.get(m, []):
+            got, mine = trials.clock_session(dd["day"], shapes, dd["rows"], dd["bars"]), day_scores(dd["day"], steps_of, dd["rows"], dd["bars"])
+            new = dd["day"] > "2026-12-29"
+            # a session of the test is compared without a figure in the message: its result stays unread until a look
+            check(f"{m} clock {dd['day']} counts", mine is not None, got is not None)
+            if mine and got:
+                own += 1
+                check(f"{m} clock {dd['day']} log score and Brier" + ("" if new else f": {mine} vs {got}"), all(same(x, y) for x, y in zip(mine, got)), True)
+            if mine and new:
+                mine_x[m][dd["day"]] = mine[0]
+            if got and new:
+                x_[m][dd["day"]], y_[m][dd["day"]] = got
+        closes = dict(hist.get(sym, []))
+        for d, rows in kept_rows.get(m, {}).items():
+            if d > trials.WRITTEN and d in closes and trials.full(date.fromisoformat(d)):
+                got, mine = trials.close_session(rows, closes[d]), close_scores(rows, closes[d])
+                check(f"{m} closes beyond {d}: the session's score", (mine is None) == (got is None) and (mine is None or same(mine, got)), True)
+                if mine is not None:
+                    mine_z[m][d] = mine
+                if got is not None:
+                    z_[m][d] = got
+    for test, share, mine, got in ((trials.CLOCK, 0.975, mine_x, trials.both(x_["NQ"], x_["ES"])), (trials.CLOSE, 0.9833, mine_z, trials.both(z_["NQ"], z_["ES"]))):
+        both = [(mine["NQ"][d] + mine["ES"][d]) / 2 for d in sorted(set(mine["NQ"]) & set(mine["ES"]))]
+        check("a test's sessions, both markets as one", len(both) == len(got) and all(same(x, y) for x, y in zip(both, got)), True)
+        # the range on made-up sessions, by other draws: each end within a quarter of the mean's standard error (5 errors of 10,000 draws)
+        import random
+        rnd = random.Random(1)
+        xs = [rnd.gauss(0.01, 0.05) for _ in range(test["looks"][0])]
+        mean = sum(xs) / len(xs)
+        se = math.sqrt(sum((x - mean) ** 2 for x in xs)) / len(xs)
+        check("a test's range on made-up sessions", all(abs(x - y) <= se / 4 for x, y in zip(my_range(xs, share), trials.spread(xs, test))), True)
+    print(f"the clock's scores: {own} sessions of a market recounted")
+    print(trials.answer("test of the day's clock", trials.both(x_["NQ"], x_["ES"]), trials.CLOCK, trials.both(y_["NQ"], y_["ES"])))
+    print(trials.answer("test of closes beyond", trials.both(z_["NQ"], z_["ES"]), trials.CLOSE))
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

@@ -1,4 +1,4 @@
-"""The Cockpit tab (dashboard/js/cockpit.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
+"""The Cockpit tab (dashboard/js/cockpit*.js and price.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
 
 The regime line is the one new number: (close of the last candle that had closed by a snapshot - that snapshot's
 zero gamma in futures) / today's sigma. The first-touch rule is the track record's (trackrecord/reactions.py react),
@@ -13,11 +13,12 @@ from pathlib import Path
 
 from trackrecord import reactions
 from gexpro.site import page_js
+from tests.util import cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-CK = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
+CK = cockpit_js()
 
 
 def piece(start, end="\n}"):

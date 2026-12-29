@@ -24,6 +24,8 @@ Inputs, per market:
             memory once read; the branch is read again, in its own thread (a slow git never holds up the pass), when
             a finished day lacks either index's bars (at most every DAY_FETCH_S) and every DAY_REFRESH_S. The record is
             recomputed only when its inputs change.
+  close     "Closes beyond" (gexsys/quant/close_odds.py) from the shown worker's newest pass, held in memory (gexsys/why.py); on
+            the hour from 10 AM to 3 PM ET both chances are kept in <root>/registered/close_odds_v17/<M>.jsonl (in the backup) for its test
 """
 from __future__ import annotations
 
@@ -37,11 +39,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, freshness, heatmap, marketcal, session_move
+from gexsys import atomic, freshness, heatmap, marketcal, session_move, why
 from gexsys.bias import rest_of_day
 from gexsys.heatmap import kept_bars, merge_bars
 from gexsys.helper import here
-from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
+from gexsys.quant import close_odds, day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
@@ -51,11 +53,11 @@ from . import level_days
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v16.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v17.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v16"
+VERSION = "quant-v17"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -138,6 +140,8 @@ class QuantComponent:
         self._arc_thread: Optional[threading.Thread] = None
         self.arc_status: dict = {"ok": None, "error": None}
         self._day: dict = {}                 # market -> (input signature, record)
+        self._kept: dict = {}                # market -> the last hour whose two chances of a close were kept
+        self._unkept: dict = {}              # market -> why the newest hour could not be written
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -257,6 +261,25 @@ class QuantComponent:
             self._day[market] = got
         return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)))
 
+    def keep_close(self, market: str, o: dict, now: datetime) -> None:
+        """The first pass of an hour with both chances of a close beyond each level, one row a line (close_odds.row). A file that cannot
+        be written costs the test an hour, never the page: the next pass tries again, Data health says it."""
+        at = close_odds.slot(now)
+        row = close_odds.row(o, at) if at and self._kept.get(market) != at else None
+        if not row:
+            return
+        p = self.root / "registered" / "close_odds_v17" / f"{market}.jsonl"
+        try:
+            if not any(r.get("slot") == row["slot"] for r in ledger.read_rows(p)):      # a restart within the hour keeps the first
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with p.open("a", encoding="utf-8", newline="\n") as f:
+                    f.write(json.dumps(row, separators=(",", ":")) + "\n")
+        except OSError as e:
+            self._unkept[market] = f"{market}'s chances of {marketcal.clock(at)} ET could not be saved for the test ({type(e).__name__})"
+            return
+        self._kept[market] = at
+        self._unkept.pop(market, None)
+
     def recount(self) -> None:
         """The band and pin studies' sessions (slow: every snapshot is read), in their own thread."""
         try:
@@ -375,16 +398,19 @@ class QuantComponent:
         index_now = {"price": s.get("ref_price"), "asof": s.get("ref_time") or s.get("asof")} if s.get("ref_price") else None
         left = rest_of_day(s, now.astimezone(marketcal.NY).date())     # 1 sigma to today's close, index points
         rest = {"points": left, "price": s.get("ref_price"), "asof": s.get("asof")} if left else None
+        o = odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest)
+        o = close_odds.add(o, why.latest(next((k for k, x in self.workers().items() if x is w), "")), now)
+        self.keep_close(market, o, now)
         sym = INDEX[market]
         f = self.fit(sym)
         vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
                             self.history.closes("VIX"), self.history.closes("SPX"))
-        lab, chances = self.edge_lab(market, registered), odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest)
+        lab = self.edge_lab(market, registered)
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "move": self.move(market, sessions, record, now, index_now),
-                "odds": dict(chances, source=sessions[-1].get("source") if sessions else None),
-                "ledger": self.ledger_counts(rows, market, chances.get("session")) if record == "alpha" else None,
+                "odds": dict(o, source=sessions[-1].get("source") if sessions else None),
+                "ledger": self.ledger_counts(rows, market, o.get("session")) if record == "alpha" else None,
                 "day": self.through_day(market, w, now),
                 "edge": dict(lab, record=own),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
@@ -476,5 +502,6 @@ class QuantComponent:
                                 or "nothing read yet") + ". Levels through the day reads them; read again every 6 h"})
         rows.append({"name": "Quant: calculation pass", "provider": "this PC", "pages": ["quant"],
                      "last_ok": self.pass_status["ok"], "error": self.pass_status["error"], "fresh_h": 0.1,
+                     "note": "; ".join(self._unkept.values()) or None,
                      "detail": f"once a minute; last pass {self.pass_status['seconds']} s of CPU"})
         return rows

@@ -29,6 +29,8 @@
              (tools/verify_gauges.py)
   ghosts     the Cockpit's "Today against the sessions before" counted again from the saved plans and minutes, against the
              server's answer and the page's own code run in node (tools/verify_ghosts.py; SKIP without saved sessions)
+  zerocauses what zero gamma hangs on, counted again from Tradier's saved answers and the written formula (tools/verify_zero_causes.py);
+             SKIP without the app
   bands      the newest level-band row per market redrawn with independent code (tools/verify_bands.py); with no
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   registered the registered studies' rules against the verifier's own code, on made-up sessions
@@ -242,6 +244,14 @@ def em():
     return (None, "SKIP " + out) if not ok and "NOTHING TO CHECK" in out else (ok, out)
 
 
+def zerocauses():
+    """What zero gamma hangs on, recounted (tools/verify_zero_causes.py). The answers name their pass; its raw data is in this app's own
+    folder (the UNC path, as for the ledger)."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    where = ["--base", str(base)] if not os.environ.get("GITHUB_ACTIONS") and base.is_dir() else []
+    return skippable(["tools/verify_zero_causes.py", *where], "ALL MATCH")
+
+
 def bands():
     """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
@@ -304,6 +314,7 @@ def main() -> int:
                   ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
                   ("ghosts", lambda: skippable(["tools/verify_ghosts.py"], "ALL MATCH")),
+                  ("zerocauses", zerocauses),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
                   ("heavy", lambda: run(["tools/verify_heavy.py"], "ALL MATCH")),

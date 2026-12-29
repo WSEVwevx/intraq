@@ -60,6 +60,7 @@ from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
 from .tradier_tape import TradierTape, refused
 from .vixspx import VixSpxComponent
+from .zero_causes import ZeroCauses
 
 
 class Component(Protocol):
@@ -143,6 +144,8 @@ def default_components(gex_configs) -> list:
     far = [FarChain(tradier_root(gex.configs), {c.source: c.engine.max_dte for c in gex.configs})] if tradier_series_on() else []
     # every option trade near the money with its own bid and ask, live; no level reads them yet (owner, 22 Dec 2026)
     if tradier_series_on():
+        # what zero gamma hangs on: the newest calculation counted again with one assumption changed at a time (29 Dec 2026)
+        far.append(ZeroCauses(tradier_root(gex.configs), lambda chain=far[0]: chain.state))
         far.append(TradeStream(tradier_root(gex.configs)))
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
