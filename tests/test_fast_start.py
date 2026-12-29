@@ -248,7 +248,11 @@ class Waits(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(hosted, "SHARED", copy), mock.patch.object(archive, "ROW_WAIT_S", 0.01):
             a = archive.ArchiveComponent.__new__(archive.ArchiveComponent)
             a.__dict__.update(state=None, store=Path(tmp))
-            row = a.sources()[0]
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                self.assertEqual(a.sources(), [])               # a build never asks for its own copy: nothing is being read
+            with mock.patch.dict(os.environ):
+                os.environ.pop("GITHUB_ACTIONS", None)
+                row = a.sources()[0]
         self.assertIn("being read", row["note"])
         self.assertFalse(self.go.is_set())
 

@@ -35,6 +35,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
@@ -336,7 +337,6 @@ SNAPSHOT_KEYS = {"NQ": "NQ-OCC", "ES": "ES-OCC"}       # the hosted build's work
 
 
 def _git(*a: str, inp: Optional[bytes] = None, env: Optional[dict] = None, check: bool = True) -> str:
-    import os
     import subprocess
     p = subprocess.run(["git", *a], input=inp, capture_output=True, env=None if env is None else {**os.environ, **env})
     if check and p.returncode:
@@ -356,7 +356,6 @@ def _exists(obj: str) -> bool:
 def run(state: Path, now: Optional[datetime] = None, push: bool = True, get: Callable[[str], bytes] = _get) -> dict:
     """Fetch the archive branch's file list (trees only), add the due days, push, and save the summary the site reads
     (state/archive-index.json). Never changes a file the branch already has: a day is only ever added whole."""
-    import os
     import tempfile
     os.environ["GEX_NO_LSE"] = "1"          # the archive is public: LSE data is local only (gexsys/providers/lse.py refuses)
     now = now or datetime.now(timezone.utc)
@@ -477,7 +476,6 @@ class ArchiveComponent:
 
     def _hosted_index(self, wait: Optional[float] = None) -> Optional[dict]:
         """The local app: the hosted build's index (the archive step runs only on GitHub), marked as such."""
-        import os
         if os.environ.get("GITHUB_ACTIONS"):            # the hosted build never reads its own published copy
             return None
         from gexsys import hosted
@@ -506,6 +504,6 @@ class ArchiveComponent:
             return [health_row(load_index(self.state))]
         from gexsys import hosted
         idx = self._hosted_index(wait=ROW_WAIT_S)
-        if idx is None and not hosted.SHARED.read("archive.json"):
+        if idx is None and not os.environ.get("GITHUB_ACTIONS") and not hosted.SHARED.read("archive.json"):
             return [dict(health_row(None), note="the hosted build's index is being read")]
         return [health_row(idx)] if idx else []
