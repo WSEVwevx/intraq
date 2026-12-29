@@ -313,7 +313,7 @@ class InThePage(unittest.TestCase):
         const say = session => drSay({S, s: {kind: "level", k: "C1", run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {C1: 1000}, live: true}, {S: session})[1].split(".").slice(1).join(".");
         const stats = {C1: {n: 9, held: 5}}, since = Date.parse("2026-12-18T02:30:00Z") / 1000;
         console.log(JSON.stringify([say({stats, stats_since: since}), say({stats}), say({stats: {}, stats_since: since})]));""")
-        self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches.", "", ""])
+        self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches, every touch counted.", "", ""])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):

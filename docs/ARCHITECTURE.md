@@ -69,6 +69,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
 | `trackrecord.joined.AlphaLedger` | `/api/alpha-ledger`, `/api/alpha-pastes` | everywhere: the records above read as one |
 | `gexpro.ghosts.Ghosts` | `/api/ghosts` | this PC: the sessions before today, each in the move its own plan had priced |
+| `gexpro.level_days.LevelDays` | `/api/level-days` | this PC: the record of a level and a day, put together from the records above and the Edge tests at each request; keeps nothing |
 | `gexpro.ledger.Ledger` | `/api/ledger` | everywhere: the levels at every half-hour, kept for good |
 | `gexpro.flow_study.FlowStudy` | `/api/flow` | this PC, with Tradier |
 | `gexpro.vixspx.VixSpxComponent` | none: writes the chart of the VIX against the S&P 500 | GitHub |
@@ -99,28 +100,100 @@ its snapshot, and each file against the version of the code that wrote it.
 
 ## What is kept on this PC
 
-The folders that matter in `%LOCALAPPDATA%\gexsys`; `HOLDS` in `gexpro/dev.py` says which have a copy elsewhere. `{M}`
-is NQ or ES. Raw answers, graded files and the ledger are never rewritten; "for good" means never deleted either.
+Everything lies in one folder, `%LOCALAPPDATA%\gexsys`. Each store has the writer named here; `gexpro/cloud_capture.py` alone adds
+to those of others, what the private repository captured while this PC was off (`snapshots/`, `ledger/`, `trackrecord-tradier/`).
+Whoever needs the data reads it there or asks that writer. A new store needs a row here and, a folder, a line in `HOLDS` (`gexpro/dev.py`, the Data tab of `/dev`):
+`tests/test_data_map.py` fails without them, but it does not see a new folder inside a store or a file that fits a
+row's pattern (`studies-{series}.json`): those are added by hand. `{M}` is NQ or ES, `{day}` the trading day.
 
-| Folder | Holds | Written by |
+**Written again?** "never": a file, once whole, stays as it is; "grows": lines are only added. **Backup** is
+`python -m gexpro backup` (`BACKED_UP` in `gexpro/about.py`): what cannot be made again. A zip is made to be taken to another
+drive, so what may not leave this PC is not in it: LSE's own prices (`lse/`, and `live_price/`, whose rows have been the price of
+LSE's feed since 28 Dec 2026) and the funds' own lists. What is worked out from LSE's data, the estimate's levels, bands and
+record, is in it. An older zip restores as before; a file that is there is never replaced.
+
+### Folders
+
+| Folder, and one file of it | Holds | Written by | Read by | Written again? | Backup |
+|---|---|---|---|---|---|
+| `snapshots/{M}-{SOURCE}/{UTC day}/{time}.json` | one calculation, whole; Tradier's and the OCC + LSE estimate's for good, the others 12 days. Beside them the newest result (`last_good_…`), the newest paste (`published_…`) and the 12-day touch counts (`stats-…`) of each source | `gexsys/storage.py`, `gexsys/service.py` | charts, Bias, Cockpit, every record: see the last table | never; the three kinds beside them each time | yes |
+| `ledger/{M}-{SOURCE}/{day}.jsonl` | a line for each half-hour: the levels then | `gexpro/ledger.py` | the paste's history, Quant, Edge tests | grows | yes; Tradier's also in the private repository |
+| `ledger/pastes/{M}/{day}.jsonl` | each paste as published | `gexpro/ledger.py` | the paste's history | grows | yes |
+| `trackrecord-tradier/` | this PC's record. `sessions/{day}_{M}.json` the plan and its grade, `pastes/` the plan's paste, `minutes/` the session's 1-minute prices, `history.csv` all grades as a table | `trackrecord/tradier_series.py` | Alpha Ledger, Edge tests, Quant, the briefs | the plan never, its grade once; the table each time | yes; also in the private repository |
+| `trackrecord/` | the same of the first, public record, which ended 20 Nov 2026; `backtest.json` and `reach.json` are made again | `trackrecord/component.py` | Alpha Ledger, the briefs | as above; a grade once more when the official close was another | yes; also in the public repository |
+| `trackrecord-occ-public/` | the same of the free estimate, a copy of what GitHub writes | `trackrecord/occ_series.py` | Alpha Ledger; the Tradier record sets itself beside it | as GitHub has it | no: copied again |
+| `trackrecord-smile/` | the same of the OCC + LSE estimate | `trackrecord/smile_series.py` | Alpha Ledger (comparison), Quant where the Ledger has no plan | as above | yes |
+| `trackrecord-occ/` | the free estimate's record as this PC wrote it until 4 Dec 2026 | nobody now | Quant where the others have no plan | never | yes |
+| `registered/` | the closed days of a running trial, `heavy_lines_v1/{day}.json`, and a study's one saved result | `gexpro/heavy_trial.py`, `gexpro/registered.py` | Edge tests, Pro strategies | never | yes |
+| `bands/{M}-{chain}/{day}.jsonl` | a line for each calculation: how far each level could sit off. `resid-{M}.json`: the last days' difference between the two chains | `gexsys/bands.py` | Quant and the band study count its days | grows; `resid` each time | yes |
+| `briefings/` | `{day}-{asia or nyam}.json`, the last 40; `{day}-weekly.json` and the grades, `scores.jsonl`, for good | `briefings/component.py` | Briefings | never; the grades grow | yes |
+| `tradier_raw/{index}/{day}/{time}.gz` | every Tradier answer byte for byte | `gexsys/providers/tradier_raw.py` | the nightly trades, who bought, Quant, every recount | never | no: in the private repository each night |
+| `tradier_raw_far/` | the same of the expiries past 45 days, about hourly | `gexpro/far_chain.py` | only the archive | never | no: private repository |
+| `tradier_raw_stream/` | each near option trade with its bid and ask, a file a minute; QQQ's and SPY's trades | `gexpro/trade_stream.py` | the count of who bought and the live price, after a start | never | no: private repository |
+| `tradier_raw_cloud/`, `tradier_raw_cloud_far/` | what the private repository captured while this PC was off | `gexpro/cloud_capture.py` | the first: the nightly trades; the second: nobody yet | never | no: they came from there |
+| `tradier_compact/` | the archived days of `tradier_raw/`, `tradier_raw_far/` and `tradier_raw_stream/`, packed small | `gexpro/tradier_archive.py` | nobody in the app: kept for studies | never | no: private repository |
+| `tradier_archive_staging/` | a day on its way there, empty in between | `gexpro/tradier_archive.py` | the same | each time | no |
+| `flow/` | who bought, who sold: `v2/` and `pass/` a session of the test (its first version's beside them), `today/` the page's count, `stream/` its trades counted | `gexpro/flow_study.py`, `gexpro/trade_stream.py` | Quant | `v2/` never, the others each time | no: counted again from the answers |
+| `lse/` | LSE's answers: `chains/`, `stream/{day}/` its option trades and `futures/{day}/` its NQ and ES trades by minute, for good; `calls-…`, `landing.json` and `stream-…` count what was asked | `gexsys/providers/lse.py`, `gexsys/providers/lse_stream.py` | the estimate, Quant's options panel, the live price after a start | the trades never | no: may not leave this PC |
+| `live_price/{day}.jsonl` | the live futures price, a row a minute, for its daily miss | `gexpro/live_price.py` | Data health | grows | no: LSE's prices |
+| `fund_lists/{fund}/{UTC time}.csv` | the six funds' daily lists; `state.json` when each was asked | `feeds/holdings.py` | the level watch (who sold a line) | never; the state each time | no: this PC only |
+| `occ_cache/raw/{UTC day}/` | each distinct open-interest and vol file, gzipped; beside `raw/` the newest | `gexsys/providers/occ.py` | the estimate, the bands, when open interest came | never; the newest each time | no: the public repository has its own |
+| `quant/` | 5-minute futures bars a contract (`contract-bars-{M}.json`), daily history, today's range so far | `gexpro/quant.py`, `gexsys/quant/history.py` | Quant, the 12-day touch counts | each time | no: loaded again |
+| `kept/` | what the readers took from a day of calculations, and the Alpha Ledger's two answers, so that a start need not wait | `gexsys/kept.py`, `trackrecord/joined.py`, `trackrecord/files.py` | the same | each time | no: made again |
+| `logs/` | `gexpro.log`, `window.log`, `page-errors.jsonl` | `gexpro/about.py`, `gexpro/window.py`, `gexpro/page_errors.py` | the Log tab of `/dev` | grows | no |
+| `window/` | the app window's browser profile | `gexpro/window.py` | Edge | each time | no |
+| `sessionlog/{day}.jsonl` | what the running app said through a session, when the recorder was on | `tools/session_watch.py` | the same tool | grows | no: a check, not data |
+| `verify_smile/`, `studies/` | what a recount and an older study of the estimate were run on, LSE's prices among it; only there once the tool was run | `tools/verify_smile.py`, `tools/stress/occ_lse_accuracy.py` | the same tools | never | no: may not leave this PC |
+| `backups/` | the zips, when no other folder is given | `gexpro/about.py` | `python -m gexpro restore` | never | no |
+
+### Single files
+
+All are written again each time. The first two hold checks that cannot be made again and are in no backup; without any of the others
+the app fetches, counts or starts afresh.
+
+| File | Holds | Written by |
 |---|---|---|
-| `snapshots/{M}-{SOURCE}/` | every calculation, one JSON each; Tradier's and the OCC + LSE estimate's for good, the others 12 days | `gexsys/storage.py` |
-| `tradier_raw/`, `tradier_compact/` | every Tradier answer byte for byte, and its small copy, for good | `gexsys/providers/tradier_raw.py`, `gexpro/tradier_archive.py` |
-| `tradier_raw_far/` | the expiries past 45 days, about hourly | `gexpro/far_chain.py` |
-| `tradier_raw_stream/` | each near option trade with its bid and ask, a file a minute; QQQ's and SPY's trades | `gexpro/trade_stream.py` |
-| `tradier_raw_cloud/`, `tradier_raw_cloud_far/` | what the private repository captured while this PC was off; not archived again | `gexpro/cloud_capture.py` |
-| `lse/stream/`, `lse/futures/` | LSE's option trades and its NQ and ES trades, by minute, for good | `gexsys/providers/lse_stream.py` |
-| `occ_cache/raw/<UTC day>/` | each distinct open-interest and vol file, gzipped | `gexsys/providers/occ.py` |
-| `fund_lists/` | the six funds' daily lists | `feeds/holdings.py` |
-| `ledger/{M}-{SOURCE}/{day}.jsonl`, `ledger/pastes/` | the levels at every half-hour, and each paste as published | `gexpro/ledger.py` |
-| `trackrecord*/` | plans, grades, saved minutes: a folder for each record | `trackrecord/` |
-| `registered/`, `flow/`, `bands/`, `quant/` | what the registered studies, the flow study, the level bands and the Quant page saved | their modules |
-| `live_price/{day}.jsonl` | the live price, a row a minute, and its miss | `gexpro/live_price.py` |
-| `briefings/` | the last 40 daily briefings, and the weekly recaps for good; no copy elsewhere | `briefings/component.py` |
-| `mathcheck.json`, `passcheck.json` | the last check and the history of earlier ones, which cannot be made again | `gexpro/mathcheck.py`, `gexpro/passcheck.py` |
-| `sessionlog/` | what the running app said through a session, when the recorder was on; no copy elsewhere | `tools/session_watch.py` |
-| `kept/`, `studies-joined.json` | answers written down so that a start or a page need not wait: can be made again | their modules |
-| `logs/` | `gexpro.log`, `window.log`, `page-errors.jsonl` | `gexpro/about.py`, `gexpro/window.py`, `gexpro/page_errors.py` |
+| `mathcheck.json` | the last math check and up to 400 earlier ones | `gexpro/mathcheck.py` |
+| `passcheck.json` | the last recount of a calculation and the 2,000 before it | `gexpro/passcheck.py` |
+| `studies-{series}.json`, `studies.json` | the Edge tests' answer; Quant and the level badge read `studies-joined.json`. `studies-joined-levels.json` holds the same run's rows, one per level and session, for `gexpro/level_days.py` and Quant. `studies.json` and `studies-tradier.json` are left from before 22 Dec 2026 | `gexpro/studies.py` |
+| `arrivals.json` | when the open interest of each contract came, from `occ_cache/raw/` | `gexsys/arrivals.py` |
+| `tradier_tape.json`, `tradier_archive.json`, `trade_stream.json`, `far_chain.json`, `cloud_capture.json` | how far each of these is: days fetched, uploaded, checked | the module of that name in `gexpro/` |
+| `record_backup.json`, `ledger_backup.json` | what of the record and of the ledger is in the private repository | `gexpro/record_backup.py` |
+| `last_backup.json` | when and where the last zip was made | `gexpro/about.py` |
+| `macro-{part}.json` | the newest answer of each source of Macro | `feeds/macro.py` |
+| `drivers.json`, `positioning.json` | the Screener's page, the weekly positioning | `feeds/drivers.py`, `feeds/positioning.py` |
+| `ff_calendar.json`, `truth_posts.json` | the calendar, the posts | `feeds/forexfactory.py`, `feeds/truthsocial.py` |
+| `gexpro.ico` | the desktop shortcut's picture | `tools/make_shortcut.py` |
+
+### Only in the hosted build
+
+GitHub's build keeps the same stores in its `state` folder, and besides them these.
+
+| Store | Holds | Written by |
+|---|---|---|
+| `calendar/` | the calendar as fetched, for the archive | `feeds/forexfactory.py` |
+| `archive-index.json`, `archive-manifests.json`, `archive-ledger.json` | what the public `archive` branch holds | `gexpro/archive.py`, `gexpro/ledger.py` |
+| `trackrecord-cache/`, `trackrecord-occ-cache/` | the records' backtests | `trackrecord/component.py`, `trackrecord/occ_series.py` |
+
+### Who walks the saved calculations itself
+
+New code reads `snapshots/` through `gexsys/session.py` `saved` with a `gexsys/kept.py` `Reader`: it opens a file only when its name is in
+the window, skips what is no calculation, and reads each one once. These have their own walk, for a reason:
+
+| Walk | Why |
+|---|---|
+| `gexsys/storage.py` `latest` | the engine's own: the newest usable calculation, from the back, stops at the first |
+| `gexsys/session.py` `_session_snapshot` | the plan and the close: from the back, stops at the first that fits |
+| `gexsys/session_move.py` `_newest_first` | the day's expected move, from the back; part of the levels, guarded by tests that are running |
+| `gexsys/heatmap.py` `_day_columns` | whole days for the chart, each kept as one file in `kept/` |
+| `gexsys/bands.py` `_snapshots` | names first, opens only the ones it draws from; input of band_width v3 |
+| `gexpro/context.py` `_saved` | stops at the first; reading all kept the Alpha Ledger waiting 35 s |
+| `gexpro/ledger.py` `calcs` | names only, its callers open one; input of level_overshoot v1 |
+| `gexpro/flow_study.py` `saved_between` | the calculations of a few minutes, Tradier's only; input of positioning_v2 |
+| `gexpro/registered.py` `labels_of` | the regime on screen at set minutes; input of the regime studies |
+| `gexpro/passcheck.py` `newest` | only the newest name, every 30 seconds |
+| `gexpro/cloud_capture.py` `own_within` | names only: whether this PC has its own calculation of that minute |
+| `gexpro/archive.py` `candidates` | the hosted build's archive |
 
 ## The website
 

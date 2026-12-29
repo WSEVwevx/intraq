@@ -497,7 +497,7 @@ function planHere(ref, C1, P1, F){
 }
 // the outer zones' edges: C1 and P1, or the flip when C1 sits below it (P1 above it), so no two zones overlap
 const planEdges = (C1, P1, F) => [F == null || C1 > F ? C1 : F, F == null || P1 < F ? P1 : F];
-// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that held (a reject), from the
+// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that turned price back, from the
 // level_reaction v2 study the Alpha Ledger's Edge tests show (every session, all sources; the tip names the last one);
 // counts only until HIT_MIN touches, then the share too. Nothing is computed here: the study's own counts.
 const HIT_MIN = 15;
@@ -523,8 +523,9 @@ function hitText(market, name){
   if(!o) return null;
   const n = (o.reject || 0) + (o.break || 0) + (o.stall || 0), sn = row.sessions;
   const thru = H.data_through ? ", through " + new Date(H.data_through + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "";
-  const txt = !n ? "no touch yet" : `held ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
-  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET held` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${((planHit.series || {}).name || "track record")}${thru}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. A count, not a forecast.`};
+  const txt = !n ? "no touch yet" : `turned ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
+  const all = planHit.series || {}, late = H.rebuilt ? `; ${H.rebuilt} of ${H.sessions} sessions are rebuilt days` : "";
+  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET turned price back within 60 minutes` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${all.name || "track record"}${thru}${late}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. Only when price came to it during the session, not when it had jumped over it before the open. A count, not a forecast.`};
 }
 // a ranked C / P level with next to nothing behind it: under 5% of the first expiry's strongest one. By early afternoon the
 // other side of a one-sided 0DTE book can be that thin: on the afternoon of 23 Dec 2026 NQ's P1 held next to nothing beside C1 and

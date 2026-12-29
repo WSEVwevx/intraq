@@ -357,10 +357,14 @@ def compute(series: str = "main") -> dict:
     st = Q.run(R.join(sessions, bars), {n: json.loads(p.read_bytes()) for n, p in STRAT_DEFS.items()}, R.tries())
     out = payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st, series_id=series)
     used = Counter(source[(s["session"], s["market"])] for s in sessions)
-    out["series"].update(rebuilt=rebuilt_count(files, sessions), sources=dict(used), names={k: joined.NAMES[k] for k in used})
+    for m, x in out["markets"].items():
+        x["rebuilt"] = rebuilt_count(files, [s for s in sessions if s["market"] == m])
+    out["series"].update(rebuilt=sum(x["rebuilt"] for x in out["markets"].values()), sources=dict(used), names={k: joined.NAMES[k] for k in used})
     if series in WITH_TRADIER:                       # any half-hour: the levels ledger is this PC's Tradier levels only
         out["slots"] = SL.run([s for s in sessions if source[(s["session"], s["market"])] == "tradier"], SL.rows_reader(ledger_dir()))
         with_slot_edges(out)
+    # what gexpro/level_days.py reads: every real level of every session as the study judged it; _current saves it beside the result
+    out["levels"] = [dict({k: v for k, v in r.items() if k != "excursions"}, source=source[(r["session"], r["market"])]) for r in real]
     if series == "joined":
         if out.get("pooled"):
             out["pooled"]["clean"] = clean_pooled(L.load(files=files, at_plan=True), tradier_dir().parent)
@@ -436,25 +440,34 @@ def rebuilt_count(files: dict[str, bytes], sessions: list[dict]) -> int:
     return n
 
 
-def _saved(state: Path, series: str) -> Path:
+def saved_file(state: Path, series: str) -> Path:
     return state / ("studies.json" if series == "main" else f"studies-{series}.json")
+
+
+def levels_file(state: Path, series: str) -> Path:
+    """The level reaction's own rows of the saved result, {"key", "rows"}: a file of its own, because Quant and every page read the
+    result itself again and again. Both belong together while their keys are the same."""
+    return state / f"studies-{series}-levels.json"
+
+
+def read_saved(f: Path) -> Optional[dict]:
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def current(state: Path, series: str = "main") -> dict:
     """The saved result when its key still matches, else a fresh run (a failure keeps the last good one, flagged)."""
-    f = _saved(state, series)
     with _locks.setdefault(series, threading.Lock()):           # a request waits for a run in progress, never a second one
-        return _current(f, series)
+        return _current(saved_file(state, series), levels_file(state, series), series)
 
 
-def _current(f: Path, series: str) -> dict:
-    try:
-        old = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        old = None
+def _current(f: Path, rows: Path, series: str) -> dict:
+    old = read_saved(f)
     try:
         k = key(series)
-        if old and old.get("key") == k and not old.get("error"):
+        if old and old.get("key") == k and not old.get("error") and (read_saved(rows) or {}).get("key") == k:
             return old
         res = dict(compute(series), key=k)
     except Exception as e:                                       # keep the last good result, and say why it is old
@@ -462,6 +475,11 @@ def _current(f: Path, series: str) -> dict:
         msg = f"{type(e).__name__}: {e}"[:300]
         return dict(old, error=msg) if old else {"unavailable": f"the studies could not run: {msg}"}
     f.parent.mkdir(parents=True, exist_ok=True)
+    levels = res.pop("levels", [])
+    try:
+        atomic.write_text(rows, json.dumps({"key": k, "rows": levels}))       # first: until the result follows, the keys differ
+    except OSError:                                              # the result is saved all the same; without its rows the next check runs again
+        log.exception("the Edge tests' rows could not be saved")
     atomic.write_text(f, json.dumps(res))
     return res
 
@@ -481,7 +499,7 @@ class StudiesComponent:
     def answer(self) -> dict:
         """The saved result at once, with "checking" while a check for newer sessions or code runs behind it (the page asks again):
         after a restart the first visitor waited 15 seconds (24 Dec 2026). Only the very first run ever is waited for."""
-        f = _saved(self.state, self.series)
+        f = saved_file(self.state, self.series)
         try:
             old = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):

@@ -1,4 +1,5 @@
-"""Every page shows the Cockpit's levels: tools/verify_agree.py finds a page that does not, and Quant prints futures prices."""
+"""Every page shows the Cockpit's levels and one count under one name: tools/verify_agree.py finds a page that does not, and Quant
+prints futures prices."""
 import copy
 import json
 import re
@@ -9,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from tools import verify_agree as va
+from gexpro import level_days
 from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +136,188 @@ class Agree(unittest.TestCase):
         x = world()
         x["ledger"]["sessions"] = []
         self.assertEqual(differ(x).left, ["NQ plan: the Alpha Ledger has not frozen 2026-10-27 yet"])
+
+
+def day(session, high, low, close, bias, call=None, put=None, crossed=False, hit=None, market="NQ", rebuilt=False, **levels):
+    """A made-up session planned at 1,000 with an expected move of 100: call and put are the walls' grades by hand, (touched, held)."""
+    wall = lambda x: x and {"touched": x[0], "held": x[1]}
+    return {"session": session, "market": market, "source": "tradier", "status": "graded", "rebuilt": rebuilt, "graded_at": f"{session}T21:15:00+00:00",
+            "plan": {"ref": 1000.0, "em": 100.0, "cw": 1050.0, "pw": 950.0, "zg": 990.0, "ag": 1050.0, "bias": bias, **levels},
+            "outcome": {"high": high, "low": low, "close": close, "cw": wall(call), "pw": wall(put), "zg": {"crossed": crossed}, "bias_hit": hit}}
+
+
+NO, HELD, BROKE = (False, False), (True, True), (True, False)
+
+
+def counts():
+    """Six live days of NQ, one for each way two pages can count apart, a rebuilt one and one of ES. Every total below was counted by hand."""
+    rows = [day("2026-10-30", 1060.0, 999.0, 1055.0, "Bullish", BROKE, NO, hit=True, rebuilt=True),
+            day("2026-11-02", 1052.0, 980.0, 1040.0, "Bullish", HELD, NO, True, True),                 # both pages: reached and held
+            day("2026-11-03", 1046.0, 1001.0, 1030.0, "Bearish", HELD, NO, hit=False),                 # 4 points short of the wall
+            day("2026-11-04", 1030.0, 994.0, 1020.0, "Neutral", None, NO, cw=995.0),                   # the wall already past the plan's price
+            day("2026-11-05", 1060.0, 1020.0, 1055.0, "Neutral", BROKE, NO, zg=1010.0),                # the gap at the open passed zero gamma
+            day("2026-11-06", 1051.0, 1000.0, 1050.0, "Bullish", HELD, NO, hit=True),                  # closed exactly on the wall
+            day("2026-11-09", 1010.0, 948.0, 960.0, "Bearish", NO, HELD, True, True),                  # the day Quant shows
+            day("2026-11-09", 1010.0, 940.0, 945.0, "Bullish", NO, BROKE, True, False, "ES"),
+            {"session": "2026-11-10", "market": "NQ", "status": "missed", "plan": None, "outcome": None}]
+    kn = lambda k, n: {"k": k, "n": n}
+
+    def stats(n, cw, pw, walls, zg, bias):
+        return {"sessions": n, "call_wall": {"touched": kn(*cw[0]), "held": kn(*cw[1])}, "put_wall": {"touched": kn(*pw[0]), "held": kn(*pw[1])},
+                "walls_held": kn(*walls), "zg_crossed": kn(*zg), "bias": kn(*bias)}
+    late = stats(1, ((1, 1), (0, 1)), ((0, 1), (0, 0)), (0, 1), (0, 1), (1, 1))
+    ledger = {"rules": {"touch_em": 0.05}, "sessions": rows, "stats_rebuilt": {"NQ": late, "ALL": copy.deepcopy(late)},
+              "stats": {"NQ": stats(6, ((4, 5), (3, 4)), ((1, 6), (1, 1)), (4, 5), (2, 6), (3, 4)),
+                        "ES": stats(1, ((0, 1), (0, 0)), ((1, 1), (0, 1)), (0, 1), (1, 1), (0, 1)),
+                        "ALL": stats(7, ((4, 6), (3, 4)), ((2, 7), (1, 2)), (4, 6), (3, 7), (3, 5))},
+              "sources": [{"id": "smile", "name": "OCC + LSE vols", "own": {"NQ": {"bias": kn(1, 1)}}}]}
+    kind = lambda n, touched, held: {"n": n, "touched": touched, "held": held, "hold_n": touched}
+    wall = lambda k, n: {"key": k, "status": "none", "n": n, "sessions": 40, "rate": .4, "baseline": .3, "difference": .1, "interval": [-.1, .3], "p_value": .4}
+    test = lambda k, n, back: {"type": k, "touches": n, "sessions": 40, "reject": .4, "baseline": .3, "difference": .1, "interval": [-.1, .3], "p_value": .4,
+                               "outcomes": {"reject": back, "break": n - back - 1, "stall": 1}}
+    quant = {"record": "alpha", "asof": "2026-11-10T12:00:00+00:00",
+             "odds": {"status": "ok", "session": "2026-11-09", "record": {"sessions": 5, "types": {
+                 "CW": kind(5, 4, 2), "PW": kind(5, 0, 0), "ZG": kind(5, 2, 1), "Ab1": kind(5, 3, 1)}}},
+             "edge": {"record": "trackrecord-smile", "studies_at": "2026-11-10T11:00:00+00:00", "rows": [{"key": "bias", "k": 1, "n": 2}, wall("cw", 20), wall("pw", 25)]}}
+    own = [day("2026-11-05", 1010.0, 990.0, 1005.0, "Bullish"), day("2026-11-06", 1010.0, 990.0, 1005.0, "Bearish"), day("2026-11-09", 1010.0, 990.0, 1005.0, "Neutral"),
+           dict(day("2026-11-04", 1010.0, 990.0, 1005.0, "Bullish"), graded_at="2026-11-10T12:00:20+00:00")]                       # graded after Quant's last pass
+    return {"ledger": ledger, "quant": quant, "record": {"sessions": own, "stats_rebuilt": {"NQ": {"bias": kn(0, 1)}}},
+            "studies": {"computed_at": "2026-11-10T11:00:00+00:00", "markets": {"NQ": {"level_reaction": [test("CW", 20, 8), test("PW", 25, 10)]}}}}
+
+
+def recorded():
+    """counts() with the app's own record of those days (gexpro/level_days.py): what the Edge tests and Past levels say of them is made up."""
+    x = counts()
+    live = [s for s in x["ledger"]["sessions"] if s["market"] == "NQ"]
+    hour = {("2026-10-30", "CW"): ("touch", "reject"), ("2026-11-02", "CW"): ("touch", "reject"), ("2026-11-04", "CW"): ("touch", "break"), ("2026-11-05", "CW"): ("gap_through", None),
+            ("2026-11-06", "CW"): ("touch", "reject"), ("2026-11-09", "CW"): ("touch", "stall"), ("2026-11-09", "PW"): ("at_open", None), ("2026-11-02", "C1"): ("touch", "reject")}
+    hours = [{"session": s["session"], "market": "NQ", "source": "tradier", "type": k, "level": 1050.0, "minute": 30 if (got := hour.get((s["session"], k), ("untouched", None)))[1] else None,
+              "cat": got[0], "outcome": got[1], "dependent": (s["session"], k) == ("2026-11-06", "CW")} for s in live if s["plan"] for k in ("CW", "PW", "ZG", "C1")]
+    first = lambda name, at: {"name": name, "index": 1050.0, "price": 1050.0, "level": 1050.0, "touch": {"at": at, "out": {"5": "bounce"} if at else {}}}
+    pastes = [{"session": "2026-11-02", "market": "NQ", "source": "tradier", "ratio": 1.0, "levels": [first("CW", 30), first("PW", None), first("C1", 5)]}]
+    test = lambda k, *ends: {"type": k, "touches": sum(ends), "sessions": 7, "reject": None, "outcomes": dict(zip(("reject", "break", "stall"), ends))}
+    at = x["studies"]["computed_at"]
+    x["studies"]["markets"]["NQ"].update(sessions=7, level_reaction=[test("ZG", 0, 0, 0), test("CW", 2, 1, 1), test("PW", 0, 0, 0), test("C1", 1, 0, 0)])
+    for r, t in zip(x["quant"]["edge"]["rows"][1:], x["studies"]["markets"]["NQ"]["level_reaction"][1:3]):
+        r.update({a: t.get(b) for a, b in (("n", "touches"), ("sessions", "sessions"), ("rate", "reject"), ("baseline", "baseline"), ("difference", "difference"), ("interval", "interval"), ("p_value", "p_value"))})
+    rec = level_days.build(live, pastes, hours)
+    said = level_days.counts(rec, "NQ", level_days.shown(rec, "NQ"))
+    x["quant"]["ledger"], x["pastes"] = said, {"pastes": pastes}
+    x["rec"] = {"counts": copy.deepcopy(said), "studies_at": at, "why": None, "days": rec["days"], "rows": rec["rows"]}
+    return x
+
+
+def apart(x):
+    c = va.Compare()
+    va.ledger_counts(c, x["ledger"])
+    va.quant_counts(c, "NQ", x["ledger"], x["quant"])
+    va.edge_counts(c, "NQ", x["ledger"], x["quant"], x["studies"], x["record"])
+    if "rec" in x:
+        va.record_side(c, "NQ", x["ledger"], x["quant"], x["studies"], x["pastes"], x["rec"])
+    return c
+
+
+class Counts(unittest.TestCase):
+    def test_pages_that_count_apart_say_why(self):
+        c = apart(counts())
+        self.assertEqual((c.bad, c.left), ([], ["NQ why the counts differ, in Quant's words: Quant has no counts of the Alpha Ledger's beside its own"]))      # recorded() has them
+        self.assertGreater(c.n, 90)
+        self.assertEqual(c.why, [
+            "NQ call wall held: Alpha Ledger 3 of 4, Quant 2 of 4: missed by 5% of the expected move or less +1 (held +1), "
+            "already past the plan's price -1 (held -1), closed exactly on it +0 (held +1)",
+            "NQ put wall held: Alpha Ledger 1 of 1, Quant 0 of 0: the day Quant shows +1 (held +1)",
+            "NQ zero gamma traded through: Alpha Ledger 2, Quant 2: only the opening gap passed it -1, the day Quant shows +1",
+            "NQ bias right: Alpha Ledger 3 of 4 (the live plans of every chain), Edge lab 1 of 2 (the OCC + LSE vols plans only, rebuilt days too)"])
+
+    def test_a_planted_wrong_count_is_named(self):
+        for path, wrong, name in (
+                (("ledger", "stats", "NQ", "call_wall", "held", "k"), 4, "Alpha Ledger NQ, call wall held"),
+                (("ledger", "stats", "NQ", "call_wall", "touched", "k"), 5, "NQ call wall, touches on the Alpha Ledger"),
+                (("ledger", "stats", "ALL", "put_wall", "touched", "n"), 6, "Alpha Ledger NQ and ES, put wall touched"),
+                (("ledger", "stats", "ES", "walls_held", "k"), 1, "Alpha Ledger ES, walls held"),
+                (("ledger", "stats", "NQ", "zg_crossed", "k"), 3, "NQ zero gamma, touches on the Alpha Ledger"),
+                (("ledger", "stats", "NQ", "bias", "k"), 2, "Alpha Ledger NQ, bias right"),
+                (("ledger", "stats_rebuilt", "NQ", "bias", "k"), 0, "Alpha Ledger NQ, rebuilt, bias right"),
+                (("ledger", "rules", "touch_em"), .1, "how near is a touch"),
+                (("ledger", "sessions", 1, "outcome", "cw", "held"), False, "NQ 2026-11-02 call wall held"),
+                (("ledger", "sessions", 3, "outcome", "cw"), {"touched": True, "held": True}, "NQ 2026-11-04 call wall touched"),
+                (("ledger", "sessions", 5, "outcome", "bias_hit"), None, "NQ 2026-11-06 bias right"),
+                (("ledger", "sessions", 6, "outcome", "zg", "crossed"), False, "NQ 2026-11-09 zero gamma traded through"),
+                (("ledger", "sources", 0, "own", "NQ", "bias", "k"), 0, "NQ bias right on the OCC + LSE vols chain"),
+                (("quant", "odds", "record", "types", "CW", "held"), 3, "Quant and Director, call wall held"),
+                (("quant", "odds", "record", "types", "PW", "touched"), 1, "Quant and Director, put wall touched"),
+                (("quant", "odds", "record", "types", "Ab1", "touched"), 4, "Quant and Director, AG touched"),
+                (("quant", "odds", "record", "sessions"), 6, "Quant's record, sessions"),
+                (("quant", "edge", "rows", 0, "k"), 2, "Edge lab, bias right"),
+                (("quant", "edge", "rows", 1, "n"), 19, "Edge lab CW, first touches"),
+                (("quant", "edge", "rows", 2, "interval"), [-.1, .2], "Edge lab PW, 95% range"),
+                (("quant", "edge", "studies_at"), "2026-11-09T11:00:00+00:00", "when the tests were counted"),
+                (("studies", "markets", "NQ", "level_reaction", 0, "outcomes", "reject"), 9, "Edge tests CW, the outcomes the badge")):
+            x = at = counts()
+            for k in path[:-1]:
+                at = at[k]
+            at[path[-1]] = wrong
+            self.assertTrue(any(name in b for b in apart(x).bad), (path, apart(x).bad))
+
+    def test_the_record_of_a_level_and_day_is_its_pages_own(self):
+        """The app's own record of the made-up days against this file's rules: every way a wall can count on one page only."""
+        x = recorded()
+        walls = x["rec"]["counts"]["walls"]
+        self.assertEqual({k: v for k, v in walls["CW"]["close_to_hour"].items() if v},                       # by hand, from the rows of recorded()
+                         {"not_in_minutes": -1, "past_plan": 1, "jumped": -1, "same_price": -1, "only_minutes": 1, "rebuilt": 1})
+        self.assertEqual((walls["CW"]["close"]["n"], walls["CW"]["hour"]), (4, {"n": 4, "reject": 2, "break": 1, "stall": 1}))
+        self.assertEqual((walls["PW"]["close"]["n"], walls["PW"]["close_to_hour"]["at_open"], walls["PW"]["hour"]["n"]), (1, -1, 0))
+        self.assertEqual({k: v for k, v in walls["CW"]["close_to_day"].items() if v != {"k": 0, "n": 0}},
+                         {"near": {"k": -1, "n": -1}, "past_plan": {"k": 1, "n": 1}, "on_level": {"k": -1, "n": 0}})
+        self.assertEqual(walls["PW"]["close_to_day"]["shown"], {"k": -1, "n": -1})
+        c = apart(x)
+        self.assertEqual((c.bad, c.left), ([], []))
+
+    def test_a_planted_wrong_result_in_the_record_is_named(self):
+        def row(key, session):
+            return lambda x: next(r for r in x["rec"]["rows"] if (r["key"], r["session"]) == (key, session))
+        note, wall = lambda x: x["quant"]["ledger"], lambda x: x["quant"]["ledger"]["walls"]["CW"]
+        for of, key, wrong, name in (
+                (row("CW", "2026-11-03"), "close", {"touched": False, "held": None}, "2026-11-03 record of the call wall, at the close"),
+                (row("CW", "2026-11-03"), "day", {"touched": True, "held": True}, "2026-11-03 record of the call wall, for the model"),
+                (row("ZG", "2026-11-05"), "crossed", True, "2026-11-05 record of the zero gamma, traded through"),
+                (row("AG", "2026-11-02"), "day", None, "2026-11-02 record of the AG, for the model"),
+                (row("CW", "2026-10-30"), "rebuilt", False, "2026-10-30 record of the call wall, rebuilt or live"),
+                (row("C1", "2026-11-02"), "first", {"at": 6, "out": {}}, "2026-11-02 record of C1, first touch"),
+                (row("all:C1", "2026-11-02"), "hour", None, "record of all:C1, the Edge tests' touches"),
+                (lambda x: row("CW", "2026-11-04")(x)["hour"], "out", "reject", "record of CW, the Edge tests' touches: reject"),
+                (lambda x: x["rec"]["counts"]["walls"]["CW"]["close_to_hour"], "jumped", 0, "Edge tests' note on the call wall, the sum"),
+                (lambda x: x["rec"]["counts"]["walls"]["PW"]["close_to_hour"], "jumped", -1, "Edge tests' note on the put wall, jumped"),
+                (lambda x: x["rec"]["counts"]["walls"]["CW"]["hour"], "n", 5, "Edge tests' note on the call wall, their count"),
+                (wall, "close", {"k": 4, "n": 4}, "Quant's note on the call wall, Alpha Ledger's count"),
+                (wall, "day", {"k": 3, "n": 4}, "Quant's note on the call wall, its own count"),
+                (lambda x: wall(x)["close_to_day"], "near", {"k": 0, "n": -1}, "Quant's note on the call wall, missed by 5%"),
+                (lambda x: note(x)["bias"], "live", {"k": 2, "n": 4}, "Quant's note on the bias, live"),
+                (lambda x: note(x)["sessions"], "rebuilt", 2, "Quant's note, rebuilt sessions")):
+            x = recorded()
+            x["quant"]["ledger"] = copy.deepcopy(x["quant"]["ledger"])
+            of(x)[key] = wrong
+            self.assertTrue(any(name in b for b in apart(x).bad), (name, apart(x).bad))
+
+    def test_the_record_of_another_moment_is_left_out(self):
+        for change, said in ((lambda x: x["quant"]["ledger"].update(before="2026-11-06"), "Quant's last pass was before the newest day or run of the tests"),
+                             (lambda x: x["quant"].update(ledger=None), "Quant has none"),
+                             (lambda x: x["rec"].update(studies_at="2026-11-10T10:00:00+00:00"), "the tests were just counted again"),
+                             (lambda x: x["studies"]["markets"]["NQ"].update(sessions=8), "1 of their sessions have another plan"),
+                             (lambda x: x.update(rec=None), "no answer")):
+            x = recorded()
+            x["quant"]["ledger"] = copy.deepcopy(x["quant"]["ledger"])
+            change(x)
+            c = apart(x)
+            self.assertEqual(c.bad, [])
+            self.assertTrue(any(said in line for line in c.left), (said, c.left))
+
+    def test_what_cannot_be_compared_now_is_left_out_not_passed(self):
+        x = counts()
+        x["studies"]["computed_at"] = "2026-11-10T11:59:50+00:00"                  # counted again 10 seconds before Quant's last pass
+        self.assertEqual((apart(x).bad, len(apart(x).left)), ([], 2))
+        x.update(quant=None, record=None)                                          # the hosted copy
+        self.assertEqual((apart(x).bad, len(apart(x).left)), ([], 3))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

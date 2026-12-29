@@ -14,6 +14,8 @@ Inputs, per market:
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
   studies   the Edge tests' saved result (<state>/studies-joined.json; never recomputed here) and the band and pin
             studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
+  ledger    why this page's wall counts and Alpha Ledger's differ (gexpro/level_days.py counts): from the same plans as `odds`
+            and the Edge tests' saved rows; null without the Alpha Ledger
   index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
             pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
   day       Levels through the day (gexsys/quant/day.py): the levels ledger's day files of the shown worker
@@ -44,6 +46,7 @@ from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 from . import ledger
+from . import level_days
 from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
@@ -356,6 +359,12 @@ class QuantComponent:
         got = desk.session_move(sessions, now, index_now)
         return dict(got, record=record) if got else None
 
+    def ledger_counts(self, rows: list, market: str, before: Optional[str]) -> dict:
+        """The walls' counts of Alpha Ledger, of this page and of the Edge tests, and what lies between them. From this pass's own
+        plans, so it always fits the record shown beside it; without the Edge tests' part while their rows are being made."""
+        hours = level_days.study_rows(self.state, self.studies_cached) if self.state else None
+        return level_days.counts(level_days.build([r for r in rows if r["market"] == market], hours=hours), market, before)
+
     def compute(self, market: str, w, now: datetime, rows: list = ()) -> dict:
         bars = self.bars(market, now)
         registered, own = read_sessions(self.record_dirs, market)
@@ -370,13 +379,14 @@ class QuantComponent:
         f = self.fit(sym)
         vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
                             self.history.closes("VIX"), self.history.closes("SPX"))
+        lab, chances = self.edge_lab(market, registered), odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest)
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "move": self.move(market, sessions, record, now, index_now),
-                "odds": dict(odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
-                             source=sessions[-1].get("source") if sessions else None),
+                "odds": dict(chances, source=sessions[-1].get("source") if sessions else None),
+                "ledger": self.ledger_counts(rows, market, chances.get("session")) if record == "alpha" else None,
                 "day": self.through_day(market, w, now),
-                "edge": dict(self.edge_lab(market, registered), record=own),
+                "edge": dict(lab, record=own),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
                 "options": self.options(market),
                 "history": self.history.summary()}

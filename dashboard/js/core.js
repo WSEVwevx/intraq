@@ -54,7 +54,7 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
 const API = STATIC ? {all: "data/all.json", news: "data/news.json", macro: "data/macro.json", hedging: "data/hedging.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/alpha-ledger.json", quotes: "data/quotes.json", sources: "data/sources.json", pastes: "data/alpha-pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", macro: "/api/macro", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/alpha-ledger", quotes: "/api/quotes", sources: "/api/sources", pastes: "/api/alpha-pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
+                   : {all: "/api/all", news: "/api/news", macro: "/api/macro", hedging: "/api/hedging", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/alpha-ledger", quotes: "/api/quotes", sources: "/api/sources", pastes: "/api/alpha-pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant", days: "/api/level-days"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's

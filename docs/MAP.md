@@ -173,6 +173,8 @@ settings keep their names. The repositories are `intraq` and `intraq-data` (were
 | `gexpro/live_price.py` | the live futures price: the futures' own feed (`fit`, `fed`), else an estimate from QQQ or SPY; live candles (`candles`) |
 | `gexpro/live_price.py` | routes `/api/live` (the open line, `ticks`) and `/api/live-price` (asked once a second); its daily miss; local only |
 | `gexpro/visits.py` | the one rule for what price did at a line: came to it, turned, went through |
+| `gexpro/level_rules.py` | the register: every rule for what price did at a level, its numbers, who uses it, its copies and why |
+| `gexpro/level_days.py` | every result of a level on a day in one row, route `/api/level-days`; why two pages count a wall apart (`counts`); local only |
 | `gexpro/level_watch.py` | the level watch, route `/api/level-watch`: today's visits to the heavy lines and the named levels; local only |
 | `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v1.json`): each day's first visits, one test at 300 visits |
 | `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`); when a day's lists are out (`day_out`); this PC only |
@@ -242,7 +244,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | Screener | `screenerView` | `dashboard/js/screener.js` | `/api/screener` (feeds) |
 | Bias | `biasView` | `dashboard/js/bias.js` | `/api/all`, `/api/bias-history` (gexsys/timeline.py), `/api/ledger` (the regime by half-hour) |
 | Alpha Ledger: Live record | `trackView` | `dashboard/js/ledger.js` (the parts: `LEDGER_PARTS` in shell.js) | `/api/alpha-ledger` |
-| Alpha Ledger: Edge tests, Past levels | `backtestView` | `dashboard/js/ledger.js` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
+| Alpha Ledger: Edge tests, Past levels | `backtestView` | `dashboard/js/ledger.js` | `/api/studies`, `/api/archive`, `/api/alpha-pastes`, `/api/level-days` |
 | Quant | `quantView` | `dashboard/js/quant.js` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
 | Pro strategies | `strategiesView` | `dashboard/js/strategies.js`, words in `dashboard/js/watch.js` | `/api/level-watch` (this PC only) |
 | Briefings | `briefingsView` | `dashboard/js/briefings.js` | `/api/briefings` |
@@ -314,7 +316,7 @@ All append-only: never rewrite them.
 | `tools/verify_alpha.py` | recount of the Alpha Ledger: plans, grades, walls, past pastes |
 | `tools/verify_heavy.py` | recount of the heavy lines and their trial |
 | `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
-| `tools/verify_agree.py` | every page, paste and brief shows the Cockpit's levels, value by value (check.py step agree) |
+| `tools/verify_agree.py` | every page shows the Cockpit's levels, and every touch, hold and bias count its sessions give (check.py step agree) |
 | `tools/verify_em.py` | recount of the session's, the week's and the month's expected move (check.py step em) |
 | `tools/verify_bias.py` | recount of the Daily Bias, live and the last 3 days' snapshots (check.py step bias) |
 | `tools/verify_gauges.py` | recount of the Cockpit gauges and the banner's zero gamma, against the page's own code (check.py step gauges) |

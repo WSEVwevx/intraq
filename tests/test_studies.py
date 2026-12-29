@@ -214,6 +214,37 @@ class TestCache(unittest.TestCase):
                 got = ST.current(st)
                 self.assertEqual((got["n"], got["key"], got["error"]), (1, "k1", "OSError: git down"))
             self.assertEqual(json.loads((st / "studies.json").read_text())["key"], "k1")   # the failure is not saved
+
+    def test_the_levels_rows_have_a_file_of_their_own_with_the_same_key(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ST, "key", return_value="k1"), \
+                mock.patch.object(ST, "compute", side_effect=lambda s: {"n": 1, "levels": [{"type": "CW"}]}) as c:
+            st, rows = Path(tmp), ST.levels_file(Path(tmp), "joined")
+            self.assertEqual(ST.current(st, "joined"), {"n": 1, "key": "k1"})                 # the page's file does not carry them
+            self.assertEqual(json.loads(ST.saved_file(st, "joined").read_text()), {"n": 1, "key": "k1"})
+            self.assertEqual(json.loads(rows.read_text()), {"key": "k1", "rows": [{"type": "CW"}]})
+            rows.unlink()                                                                 # an older copy put back: made again
+            ST.current(st, "joined")
+            self.assertEqual((c.call_count, rows.exists()), (2, True))
+            ST.current(st, "joined")
+            self.assertEqual(c.call_count, 2)
+
+    def test_the_result_is_saved_when_its_rows_cannot_be(self):
+        real = ST.atomic.write_text
+
+        def locked(f, text):
+            if f.name.endswith("-levels.json"):
+                raise PermissionError("in use")
+            real(f, text)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ST, "key", return_value="k1"), \
+                mock.patch.object(ST, "compute", side_effect=lambda s: {"n": 1, "levels": []}) as c:
+            st = Path(tmp)
+            with mock.patch.object(ST.atomic, "write_text", side_effect=locked), self.assertLogs(ST.log, "ERROR"):
+                self.assertEqual(ST.current(st, "joined"), {"n": 1, "key": "k1"})
+            self.assertEqual(json.loads(ST.saved_file(st, "joined").read_text()), {"n": 1, "key": "k1"})
+            ST.current(st, "joined")                                                     # the next check makes the rows
+            self.assertEqual((c.call_count, ST.levels_file(st, "joined").exists()), (2, True))
+
+    def test_a_failed_first_run_says_so(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(ST, "key", side_effect=OSError("no git")):
                 self.assertEqual(ST.current(Path(tmp)), {"unavailable": "the studies could not run: OSError: no git"})

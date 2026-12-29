@@ -70,7 +70,7 @@ class Warm(unittest.TestCase):
             return {}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(studies, "current", current):
             c = studies.StudiesComponent(Path(tmp), tradier=True)
-            studies._saved(Path(tmp), "joined").write_text('{"computed_at": "x"}', encoding="utf-8")
+            studies.saved_file(Path(tmp), "joined").write_text('{"computed_at": "x"}', encoding="utf-8")
             self.assertEqual(c.answer(), {"computed_at": "x", "checking": True})
             self.assertEqual(c.answer(), {"computed_at": "x", "checking": True})        # still running: not started twice
             go.set()

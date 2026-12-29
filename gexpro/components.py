@@ -55,6 +55,7 @@ from .flow_study import FlowStudy
 from .ghosts import Ghosts
 from .holders import Holders
 from .ledger import Ledger
+from .level_days import LevelDays
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
 from .tradier_tape import TradierTape, refused
@@ -152,9 +153,11 @@ def default_components(gex_configs) -> list:
         far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds]
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
+    # every result of a level on a day in one row: why Alpha Ledger, Quant and the Edge tests count a wall apart (29 Dec 2026)
+    days = [] if os.environ.get("GITHUB_ACTIONS") else [LevelDays(alpha.rows, lambda: alpha.routes()["/api/alpha-pastes"]({}), st.state, st.series)]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark
     dev = [] if os.environ.get("GITHUB_ACTIONS") else [DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", call=once)]
-    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, Ghosts(alpha.records), *led, *flowst, *vix, quant, math, *pc,
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *far, *trad, alpha, Ghosts(alpha.records), *days, *led, *flowst, *vix, quant, math, *pc,
             *dev, AboutComponent(), HealthComponent([gex, feeds, briefings, alpha, arc, st, catch, *occ, tarc, tape, cloud, *far, *trad[:1], *led, *flowst, *vix, quant, math, *pc])]
 
 

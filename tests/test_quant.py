@@ -637,14 +637,34 @@ class Edge(unittest.TestCase):
     def test_wall_rows_from_the_saved_studies(self):
         self.assertEqual(edge.wall_rows(None, "NQ")[0]["status"], "unavailable")
         st = {"markets": {"NQ": {"verdict": {"edge": ["level CW: more rejections than random levels"]}, "data_through": "2026-12-11",
+                                 # the nearest level type is no wall: P2, 15 of 100 sessions. Neither wall shows its numbers
                                  "needs": [{"study": "level_reaction", "have": 15, "need": 100, "paused_since": "2026-11-20"}],
-                                 "level_reaction": [{"type": "CW", "touches": 40, "reject": 0.7, "baseline": 0.5, "difference": 0.2,
+                                 "level_reaction": [{"type": "CW", "sessions": 52, "outcomes": {"reject": 28, "break": 12, "stall": 0}, "touches": 40, "reject": 0.7, "baseline": 0.5, "difference": 0.2,
                                                      "interval": [0.05, 0.35], "p_value": 0.01, "sessions_needed_80pct": 30},
                                                     {"type": "PW", "touches": 3, "small": True}]}}}
         cw, pw = edge.wall_rows(st, "NQ")
-        self.assertEqual((cw["verdict"], cw["n"], cw["have_sessions"], cw["need_sessions"], cw["paused_since"]),
-                         ("edge", 40, 15, 100, "2026-11-20"))
-        self.assertEqual(pw["verdict"], "too few (3)")
+        self.assertEqual((cw["verdict"], cw["k"], cw["n"], cw["have_sessions"], cw["need_sessions"], cw["unit"], cw["paused_since"]),
+                         ("edge", 28, 40, 52, 30, "sessions", "2026-11-20"))
+        self.assertEqual((pw["verdict"], pw["n"], pw["needed"], pw["have_sessions"], pw["need_sessions"], pw["unit"]),
+                         ("too few (3)", 3, 20, None, None, "touches"))
+        self.assertEqual((cw["name"], pw["name"]), ("CW turns price back (first touch)", "PW turns price back (first touch)"))
+        own = json.loads((ROOT / "studies" / "level_reaction" / "v2.json").read_text(encoding="utf-8"))["statistics"]["min_n"]
+        self.assertEqual(edge.WALL_MIN_N, own)
+        st["markets"]["NQ"]["level_reaction"][0].update(difference=0.0, sessions_needed_80pct=None)      # tested, and no number of sessions to name
+        cw = edge.wall_rows(st, "NQ")[0]
+        self.assertEqual((cw["n"], [cw.get(k) for k in ("needed", "need_sessions", "min_n")]), (40, [None] * 3))
+
+    def test_quants_answer_says_why_its_wall_counts_differ(self):
+        def sess(n, **more):
+            return {"session": f"2026-12-{n:02d}", "market": "NQ", "status": "graded", "source": "tradier", "rebuilt": False, **more,
+                    "plan": {"ref": 20000.0, "em": 200.0, "cw": 20200.0}, "outcome": {"high": 20250.0, "low": 19950.0, "close": 20100.0,
+                                                                                    "bias_hit": None, "cw": {"touched": True, "held": True}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, state=Path(tmp))
+            got = c.ledger_counts([sess(9), sess(10), sess(10, market="ES")], "NQ", "2026-12-10")
+            w = got["walls"]["CW"]
+            self.assertEqual((w["close"], w["day"], w["close_to_day"]["shown"], w["hour"]),
+                             ({"k": 2, "n": 2}, {"k": 1, "n": 1}, {"k": -1, "n": -1}, None))          # the Edge tests' rows are not there: never waited for
 
     def test_signals_and_the_definition(self):
         out = edge.system_signals("NQ", [], None, {("NQ", "tradier"): ["2026-12-10"] * 40}, {}, EDGE, 9)

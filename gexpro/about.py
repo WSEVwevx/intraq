@@ -1,6 +1,7 @@
 """About INTRAQ (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
 
-  python -m gexpro backup [--out DIR]     zips the snapshots, every track record, the levels ledger and the trials' closed days
+  python -m gexpro backup [--out DIR]     zips the snapshots, every track record, the levels ledger, the trials' closed days, the
+                                          bands' log and the briefings (BACKED_UP)
   python -m gexpro restore FILE.zip       puts them back; a file that already exists is never overwritten (graded
                                           track-record files stay as they are), so a restore only fills gaps
 
@@ -29,7 +30,9 @@ from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")      # loaded at the start; the pages are read from the folder each time
-BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered")
+# what cannot be made again. Never `lse` or `live_price`: LSE's own prices do not leave this PC, and a backup is
+# made to be taken elsewhere. docs/ARCHITECTURE.md "What is kept on this PC" says of every store whether it is here, and why not
+BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered", "bands", "briefings")
 OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
 LAST = "last_backup.json"
 LOG_BYTES, LOG_KEEP = 10 * 1024 * 1024, 5
@@ -81,8 +84,11 @@ def backup(out: Optional[Path] = None, src: Optional[Path] = None, now: Optional
                 z.write(p, name)
             elif p.is_dir():
                 for f in sorted(p.rglob("*")):
-                    if f.is_file():
-                        z.write(f, f.relative_to(src).as_posix())
+                    if f.is_file() and f.suffix != ".tmp":           # one that is being written has its own name until it is whole
+                        try:
+                            z.write(f, f.relative_to(src).as_posix())
+                        except FileNotFoundError:                    # the running app took it away since the folder was listed: an
+                            continue                                 # estimate older than 12 days, the 41st newest briefing
     atomic.write_text(src / LAST, json.dumps({"at": (now or datetime.now(timezone.utc)).isoformat(), "file": str(path.resolve())}))
     return path
 

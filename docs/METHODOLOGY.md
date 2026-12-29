@@ -1275,6 +1275,13 @@ Their files are never rewritten or merged. The ledger reads them and uses one pl
    Rebuilt: frozen later, from data saved before the open;
 2. then the source: Cboe full chain, Tradier chain, OCC estimate.
 
+**One record of a level and a day (29 Dec 2026).** Three rules ask three things of a wall: the Alpha Ledger's grade (came within 5% of
+the expected move, then the close), Quant's (reached from the plan's price, a gap included, then the close) and the Edge tests'
+(reached in the session, then turned within 60 minutes). `gexpro/level_days.py` puts their results side by side, one row per level and
+session, judges nothing again, and counts the days on which they part. Where two pages differ, the page prints the sum in words
+(`wallSum` in `dashboard/js/ledger.js`): "CW on Alpha Ledger: 9 of 21, it already counts today" (made-up numbers), or part by part. Every rule, its numbers and
+its copies: `gexpro/level_rules.py`.
+
 **One plan on every page (24 Dec 2026).** The Cockpit's plan, its first touches, the alerts, the paste's `O` field, Quant's
 odds and this ledger all read the same calculation: the last one before 9:30 AM ET from the evening before or later
 (`gexsys/session.py` `plan_window`, `open_levels`), priced in futures at the ratio frozen at the open. `tools/verify_agree.py`
@@ -1381,7 +1388,7 @@ first on 220 made-up sessions, because the record is still too short for most ta
 plan's futures ratio belong to two contracts. The four tests that wait for their sessions are recounted on made-up ones by
 `tools/verify_registered.py`.
 
-**Each level's hit rate (Levels page, Levels near price).** Beside zero gamma and the walls, the levels-vs-random study's own first-touch counts for that market: "held r of n", where r is the
+**Each level's hit rate (Levels page, Levels near price).** Beside zero gamma and the walls, the levels-vs-random study's own first-touch counts for that market: "turned r of n" ("held" until 29 Dec 2026: held is the Alpha Ledger's word, for the close), where r is the
 rejects and n the counted touches (reject + break + stall, as v2 defines them). Both sites read the Alpha
 Ledger's joined sessions (above; the public site without Tradier's): the tip names the last session counted. Below 15
 touches only the counts are shown; from 15 the share too (`HIT_MIN` in
@@ -1480,7 +1487,8 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   else "no edge found". Rows: the plan's bias call against 50% (minimum 30); CW and PW from the level-reaction study
   with its own verdict; band width and pin as sessions collected against 40, graded once each reaches its own minimum (pin: 40
   sessions; band width: 40 graded touches in each width group).
-  The ring is sessions collected against sessions needed: the minimum, or the 80%-power sample for the effect named
+  The ring is what is collected against what is needed: the minimum, or the 80%-power sample for the effect named (a wall: its
+  touches against 20, then its own sessions; until 29 Dec 2026 both walls showed those of the level type nearest to done)
   (bias: 60% against 50% needs 323 at N = 9, 398 at today's N = 33, at the verdict's Sidak level). The chance at least one
   result is luck is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
 * **Edge lab strategies (hypothetical).** Four rules, each written in `studies/rules/<name>_v1.json` before its

@@ -108,6 +108,11 @@ class Backup(unittest.TestCase):
         (self.src / "trackrecord-tradier/sessions/a.json").write_text("{}", encoding="utf-8")
         (self.src / "registered/heavy_lines_v1").mkdir(parents=True)             # the closed days of a trial, written once
         (self.src / "registered/heavy_lines_v1/2026-12-30.json").write_text("{}", encoding="utf-8")
+        for name in ("bands/NQ-tradier/20261230.jsonl", "bands/resid-NQ.json", "briefings/2026-12-28-nyam.json", "briefings/scores.jsonl"):
+            (self.src / name).parent.mkdir(parents=True, exist_ok=True)          # only here, and never made again
+            (self.src / name).write_text("{}\n", encoding="utf-8")
+        (self.src / "live_price").mkdir()
+        (self.src / "live_price/2026-12-28.jsonl").write_text("{}\n", encoding="utf-8")   # LSE's own prices: never in a backup
         (self.src / "lse").mkdir()
         (self.src / "lse/key-cache.json").write_text("secret-ish", encoding="utf-8")   # never in a backup
 
@@ -115,8 +120,25 @@ class Backup(unittest.TestCase):
         z = A.backup(self.tmp / "out", self.src, now=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc))
         self.assertEqual(z.name, "gexpro-backup-20261129-020000Z.zip")
         names = sorted(zipfile.ZipFile(z).namelist())
-        self.assertEqual(names, ["registered/heavy_lines_v1/2026-12-30.json", "snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json",
+        self.assertEqual(names, ["bands/NQ-tradier/20261230.jsonl", "bands/resid-NQ.json", "briefings/2026-12-28-nyam.json", "briefings/scores.jsonl",
+                                 "registered/heavy_lines_v1/2026-12-30.json", "snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json",
                                  "trackrecord/history.csv"])
+
+    def test_a_backup_beside_the_running_app(self):
+        """It writes a file under another name first, and deletes old estimates and briefings: either ended the backup half way."""
+        (self.src / "snapshots/NQ-OCC/20261127/b.json.12.34.tmp").write_text("{", encoding="utf-8")
+        gone, write = "2026-12-28-nyam.json", zipfile.ZipFile.write
+
+        def pruned(z, f, *a):
+            if f.name == gone:
+                f.unlink()                                                         # between the listing and its turn
+            return write(z, f, *a)
+        with mock.patch.object(zipfile.ZipFile, "write", pruned):
+            z = zipfile.ZipFile(A.backup(self.tmp / "out", self.src))
+        self.addCleanup(z.close)
+        self.assertIsNone(z.testzip())
+        self.assertEqual(len(z.namelist()), 7)
+        self.assertFalse([n for n in z.namelist() if n.endswith((".tmp", gone))])
 
     def test_the_about_card_knows_the_last_backup(self):
         self.assertIsNone(A.last_backup(self.src))                                 # never made: the card says so
@@ -127,19 +149,23 @@ class Backup(unittest.TestCase):
 
     def test_an_older_backup_still_restores(self):
         old = self.tmp / "old.zip"
+        names = ["studies.json", "studies/a.json",                                 # until 22 Dec 2026; the others until 29 Dec, before bands and briefings
+                 *(f"{x}/a.json" for x in ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered"))]
         with zipfile.ZipFile(old, "w") as z:
-            z.writestr("studies.json", "{}")
-        self.assertEqual(A.restore(old, self.tmp / "dest3"), {"restored": 1, "kept": 0})
+            for n in names:
+                z.writestr(n, "{}")
+        self.assertEqual(A.restore(old, self.tmp / "dest3"), {"restored": 9, "kept": 0})
+        self.assertEqual(sorted(f.relative_to(self.tmp / "dest3").as_posix() for f in (self.tmp / "dest3").rglob("*") if f.is_file()), sorted(names))
 
     def test_restore_fills_gaps_and_never_overwrites(self):
         z = A.backup(self.tmp / "out", self.src)
         dest = self.tmp / "dest"
         (dest / "trackrecord").mkdir(parents=True)
         (dest / "trackrecord/history.csv").write_text("graded, keep me\n", encoding="utf-8")
-        self.assertEqual(A.restore(z, dest), {"restored": 3, "kept": 1})
+        self.assertEqual(A.restore(z, dest), {"restored": 7, "kept": 1})
         self.assertEqual((dest / "trackrecord/history.csv").read_text(encoding="utf-8"), "graded, keep me\n")
         self.assertEqual((dest / "snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
-        self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 4})
+        self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 8})
 
     def test_the_commands_reach_them(self):
         # `backup --out` and `restore` crashed before they got here: another command of the same function imported Path
@@ -152,7 +178,7 @@ class Backup(unittest.TestCase):
         self.assertEqual((self.tmp / "new pc/snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
 
     def test_restore_refuses_a_foreign_or_escaping_zip(self):
-        for name in ("../evil.txt", "lse/key.json", "snapshots/../../evil.txt"):
+        for name in ("../evil.txt", "lse/key.json", "live_price/2026-12-28.jsonl", "snapshots/../../evil.txt"):
             bad = self.tmp / "bad.zip"
             with zipfile.ZipFile(bad, "w") as z:
                 z.writestr(name, "x")

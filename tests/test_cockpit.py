@@ -334,6 +334,32 @@ class Touches(unittest.TestCase):
         got = run(f"ckTouches({json.dumps(bars)}, 1000, [[\"C1\", 1010]], 100, 390)")
         self.assertEqual(got["C1"], {"minute": 1, "side": 1, "out": "pending", "broke": None})
 
+    def both(self, bars, level):
+        """(minute, out) of the first touch by the page's rule and by the record's; the open is at 1,000 and one move is 100 points."""
+        js = run(f"ckTouches({json.dumps(bars)}, 1000, [['C1', {level}]], 100, 390)").get("C1")
+        py = reactions.react({"ratio": 1.0, "em": 100.0, "index_open": 1000.0, "bars": bars, "close_min": 390}, level)
+        return js and (js["minute"], js["out"]), (py["minute"], py["out"].get(15)) if py and py["touched"] else None
+
+    def test_a_touch_exactly_at_the_tolerance(self):
+        day = lambda high, low: [[m, high if m == 5 else 1000, low if m == 5 else 1000, 1000] for m in range(390)]
+        self.assertEqual(self.both(day(1009, 1000), 1010), ((5, "bounce"),) * 2)               # 1% of the move is 1 point
+        self.assertEqual(self.both(day(1008.99, 1000), 1010), (None, None))
+        self.assertEqual(self.both(day(1000, 991), 990), ((5, "bounce"),) * 2)
+        self.assertEqual(self.both(day(1000, 991.01), 990), (None, None))
+        self.assertEqual(self.both(day(1009, 991), 1001), (None, None))                        # a level that close to the open has no side
+
+    def test_a_touch_too_late_for_15_minutes_is_not_judged(self):
+        day = lambda at: [[m, 1010 if m == at else 1000, 1000, 1000] for m in range(390)]
+        self.assertEqual(self.both(day(374), 1010), ((374, "bounce"),) * 2)
+        self.assertEqual(self.both(day(375), 1010), ((375, None),) * 2)                        # its 15 minutes would end at the close
+        self.assertIsNone(run(f"ckTouches({json.dumps(day(375))}, 1000, [['C1', 1010]], 100, 390)")["C1"]["broke"])
+
+    def test_a_missing_minute_takes_the_close_before_it(self):
+        # touched in minute 5, past the level in 19, back under it from 21 on: minute 20, which decides, was never saved
+        bars = [[m, 1010, 1000, 1030 if m == 19 else 1000] for m in range(5, 390) if m != 20]
+        self.assertEqual(self.both([[0, 1000, 1000, 1000], *bars], 1010), ((5, "break"),) * 2)
+        self.assertEqual(self.both([[0, 1000, 1000, 1000], *bars[:15], [20, 1010, 1000, 1000], *bars[15:]], 1010), ((5, "bounce"),) * 2)
+
 
 def room(expr):
     js = chr(10).join([SRC, piece("function ckRoom("), piece("function ckPlace("), "const lv = (xs, price, sigma) => ckRows({lv: Object.fromEntries(xs), shares: {}, price, sigma, flip: '0DTE flip'});",

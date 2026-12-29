@@ -23,7 +23,7 @@ number and both values. They read only.
 | `verify_tradier.py`, `replay_recount.py` | the levels, from Tradier's raw answers |
 | `verify_greeks.py` | vanna, charm, the charm clock and the reaction counts, from the raw answers and the saved candles and levels |
 | `verify_math.py`, `verify_smile.py`, `verify_livevol.py` | the levels on the free path, from OCC, Yahoo and LSE |
-| `verify_agree.py` | that every page, paste and brief shows the same levels |
+| `verify_agree.py` | that every page, paste and brief shows the same levels, and that pages counting the same thing agree or say why not |
 | `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |
 | `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` | what its name says |
 | `verify_ghosts.py` | the Cockpit's "Today against the sessions before" |
