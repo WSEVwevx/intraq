@@ -725,6 +725,11 @@ class ANightPass(unittest.TestCase):
                 "extras": {"expected_move": {"anchor": 20010.0, "anchor_kind": "previous close"}}}
         self.assertEqual(V._yahoo_close(live, "NDX")("NDX"), (20060.5, datetime(2026, 12, 23, 16, 2, 1, tzinfo=timezone.utc), 20010.0))
 
+    def test_a_pass_is_rebuilt_with_the_answers_it_still_held(self):
+        # in the session a later expiry is asked again only after minutes, and one that does not answer keeps its last batch longer still (29 Dec 2026: 4 of 4 rows did not recount)
+        from gexsys.providers import tradier
+        self.assertGreater(V.HELD.total_seconds(), max(tradier.FAR_S, tradier.FAR_KEEP_S) + tradier.TIER_RTH_S)
+
     def test_a_saved_reference_that_is_not_its_futures_price_fails(self):
         with self.assertRaises(ValueError):
             V._night_move(dict(self.FWD, reference=19800.0))

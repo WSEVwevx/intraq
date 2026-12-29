@@ -70,6 +70,17 @@ class OneRecord(unittest.TestCase):
         self.assertIn('kpi("Sessions graded live"', JS)
         self.assertIn("Rebuilt, counted apart: ", JS)
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_sessions_points_start_where_its_sigma_does(self):
+        # since 28 Dec 2026 σ counts from the last cash close; the points beside it still came from the plan's price, once with the other sign (29 Dec 2026)
+        rows = [{"plan": {"ref": 98, "em_anchor": 100}, "outcome": {"close": 99, "move": 1, "move_em": -.5}}, {"plan": {"ref": 98}, "outcome": {"close": 99}},
+                {"plan": {"ref": 98}, "outcome": None}, {"plan": None, "outcome": {"close": 99}}, {"plan": {"ref": 98}, "outcome": {"close": None}}]
+        src = "\n".join(next(x for x in JS.splitlines() if x.startswith(s)) for s in ("const bandMid = ", "const lgMove = "))
+        got = subprocess.run(["node", "-e", f"{src}\nconsole.log(JSON.stringify({json.dumps(rows)}.map(lgMove)))"], capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertEqual(json.loads(got), [-1, 1, None, None, None])
+        self.assertIn('o.move_em >= 0 ? "c-good" : "c-bad"', JS)
+        self.assertNotRegex(JS, r"\bo\.move\b")
+
     def test_a_day_of_the_strip_opens_its_levels(self):
         self.assertIn("b.onclick = () => showPastes(b.dataset.d)", JS)
         self.assertIn(".al-c.in{background:var(--pos)}.al-c.out{background:var(--warn)}", CSS)

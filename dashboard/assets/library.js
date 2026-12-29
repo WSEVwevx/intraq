@@ -20,7 +20,7 @@ window.GEX_LIBRARY = (() => {
       <line x1="40" y1="80" x2="${W - 10}" y2="80" stroke="var(--line2)" stroke-dasharray="3 3"/>
       <polyline fill="none" stroke="var(--pos)" stroke-width="2.5" points="40,100 220,100 400,20"/>
       <line x1="220" y1="20" x2="220" y2="${H - 30}" stroke="var(--zg)" stroke-dasharray="4 3"/><text x="224" y="${H - 36}">strike 100</text>
-      <text x="80" y="116" style="fill:var(--neg)">lose only the premium</text><text x="290" y="44" style="fill:var(--pos)">gain as price rises</text></svg>`,
+      <text x="80" y="116" style="fill:var(--neg)">lose only the premium</text><text x="228" y="34" style="fill:var(--pos)">gain as price rises</text></svg>`,
     payoff_put: () => `<svg viewBox="0 0 ${W} ${H}">${axes("price at expiration →", "profit")}
       <line x1="40" y1="80" x2="${W - 10}" y2="80" stroke="var(--line2)" stroke-dasharray="3 3"/>
       <polyline fill="none" stroke="var(--neg)" stroke-width="2.5" points="40,20 220,100 400,100"/>
@@ -369,7 +369,7 @@ window.GEX_LIBRARY = (() => {
     ["Negative Gamma Zone", "From P1 up to the gamma flip: put-dominated gamma, so modeled hedging follows moves.", "gamma-zones", "Indicator levels", "Hover box zone context, orange zone column"],
     ["Negative Gamma Extension Zone", "From P1 down to the next put level.", "gamma-zones", "Indicator levels", "Hover box zone context"],
     ["Strength bar", "The ▬▬▬ bar beside a tag: the level's share of gamma relative to the strongest level shown.", "ranked-levels", "Indicator levels", "Indicator tags"],
-    ["0DTE zero gamma / walls", "Zero gamma, call wall and put wall from today's expiring options only.", "zero-dte", "Indicator levels", "0D ZG / 0D CW / 0D PW tags"],
+    ["0DTE zero gamma (0DTE flip) / walls", "Zero gamma, call wall and put wall from today's expiring options only.", "zero-dte", "Indicator levels", "0D ZG / 0D CW / 0D PW tags"],
     // ---- volatility
     ["Implied volatility (IV)", "The market's forecast of how much price will move, backed out of option prices, as an annual %.", "implied-volatility", "Volatility", "Levels page stats, IV bands"],
     ["ATM IV", "Implied volatility at the money: the average of the call and the put at the strike nearest price. What the IV bands use.", "implied-volatility", "Volatility", "IV band hover, Levels page"],
@@ -386,7 +386,7 @@ window.GEX_LIBRARY = (() => {
     ["Mapping (factor)", "Converting an index level to a futures price: index level × futures/index ratio. The indicator uses the live ratio on your chart.", "index-etf-futures", "Futures & data", "Indicator panel 'Mapping'"],
     ["Reference price", "The price every level is measured against: the futures equivalent of the index's last price.", "index-etf-futures", "Futures & data", "Levels page"],
     ["RTH / Globex", "Regular trading hours (9:30 AM-4:00 PM ET cash session) vs the overnight futures session.", "limits", "Futures & data", "Clock, status"],
-    ["Delayed data", "Open interest is the previous close's, all day. On this PC the Tradier chain's quotes are real-time and each IV is solved from its own quote; the public site uses OCC open interest with the VIX family's daily closes. Futures prices come from Yahoo, delayed.", "limits", "Futures & data", "Status chips"],
+    ["Delayed data", "Open interest is the previous close's, all day. On this PC the Tradier chain's quotes are real-time and each IV is solved from its own quote; the public site uses OCC open interest with the VIX family's daily closes. The futures price is live on this PC while the futures trade; otherwise, and on the public site, it is Yahoo's, delayed.", "limits", "Futures & data", "Status chips"],
     // ---- site and paste
     ["Paste (levels payload)", "The text you copy from the website into the indicator's settings. Pine can't download data, so the levels change when you paste a new one.", "indicator-setup", "Site & indicator", "Copy for TradingView, Indicator page"],
     ["Scheduled paste", "A fresh paste is published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, and at once when its format changes.", "indicator-setup", "Site & indicator", "'Next paste' chip"],

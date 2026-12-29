@@ -203,6 +203,11 @@ class Desk(unittest.TestCase):
         v = desk.vol_desk(ss, bars, datetime(2026, 12, 12, tzinfo=UTC), None, None, None, [], [])
         self.assertEqual(([w["session"] for w in v["windows"]], v["n"], v["left_out"], v["live"]), (["2026-12-09", "2026-12-10", "2026-12-11"], 3, 1, None))
         self.assertAlmostEqual(v["mean_diff"], sum(w["implied"] - w["realized"] for w in v["windows"]) / 3, places=12)
+        self.assertEqual(v["no_bars"], [])
+        gap = [b for b in bars if not marketcal.rth_open_dt(days[2]).timestamp() <= b[0] < marketcal.rth_close_dt(days[2]).timestamp()]      # the bars of a whole cash session are missing
+        got = desk.vol_desk(ss, gap, datetime(2026, 12, 12, tzinfo=UTC), None, None, None, [], [])
+        self.assertEqual(([w["session"] for w in got["windows"]], [x["session"] for x in got["no_bars"]]), (["2026-12-09", "2026-12-11"], ["2026-12-10"]))      # between two rows: says why it is not there
+        self.assertRegex(got["no_bars"][0]["why"], r"^bars cover \d+ of \d+ five-minute steps$")
         self.assertEqual([desk.whole_session({"em": year(h), "ref": 100.0, "em_iv": 0.3}) for h in (3.6, 19.75, 20.6)], [False, False, True])   # a half day: 21
         self.assertFalse(desk.whole_session({"em": 2.0, "ref": 100.0}))                                       # says nothing: not counted
         at = datetime(2026, 12, 11, 17, tzinfo=UTC)                                                             # in the session: no "now" row either

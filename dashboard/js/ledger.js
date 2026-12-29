@@ -43,9 +43,9 @@ function pasteDay(p){
   const did = {bounce: ["good", "bounced"], break: ["warn", "broke"], stall: ["", "stalled"]};
   const touch = t => { if(!t) return "-"; if(t.at === "open") return "at the open"; if(t.at == null) return `<span class="dim">not reached</span>`;
     const [cls, word] = did[(t.out || {})["15"]] || ["dim", "too late to judge"]; return `${openAt(t.at)} <span class="${cls}">${word}</span>`; };
-  const tone = n => n[0] === "C" ? "c-pos" : n[0] === "P" ? "c-neg" : "", reg = (p.regime || "").toLowerCase();
+  const tone = n => n[0] === "C" ? "c-pos" : n[0] === "P" ? "c-neg" : "";
   return `<div class="pd-mkt"><div class="pd-top"><b>${esc(p.market)}</b><span class="trk-tag ml-0">${esc(pasteNames[p.source] || p.source)}</span>${p.rebuilt ? `<span class="trk-tag ml-0" title="Frozen after the open, from data saved before it">rebuilt</span>` : ""}<span class="spacer"></span><button class="btn ghost sm" type="button" data-m="${esc(p.market)}">Copy ${esc(p.market)}</button></div>
-    <div class="sub">${esc([reg && `${reg} gamma`, p.em_close == null ? "not graded yet" : `closed ${p.em_close ? "inside" : "outside"} the band, ${signed(p.move_em, 2)}σ`].filter(Boolean).join(" · "))}</div>
+    <div class="sub">${esc([p.regime && regWord(p.regime), p.em_close == null ? "not graded yet" : `closed ${p.em_close ? "inside" : "outside"} the band, ${signed(p.move_em, 2)}σ`].filter(Boolean).join(" · "))}</div>
     <table class="trk-table pd-table"><tr><th>Level</th><th>Futures</th><th>Index</th><th title="When price first traded to the level, and where it was 15 minutes later">First touch, 15 min later</th></tr>${list.map(l => l.open
       ? `<tr class="pd-open"><td>9:30 open</td><td class="m">${num(l.price, 2)}</td><td class="m">${num(l.index, 2)}</td><td></td></tr>`
       : `<tr><td>${l.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")}</td><td class="m">${l.price == null ? "-" : num(l.price, 2)}</td><td class="m">${num(l.index, 2)}</td><td>${touch(l.touch)}</td></tr>`).join("")}</table>
@@ -203,6 +203,8 @@ addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backt
 let studies = null, stM = (EMBED && EMBED.m) || store.get("gex.stm") || "NQ",
     stSlot = store.get("gex.stslot") || "09:30";
 let stAgain = null, stDays = {};              // stDays: each market's counts of its walls (/api/level-days, on this PC only)
+// a session's move in points, from where its σ counts too: the last cash close, for plans before 28 Dec 2026 their own price
+const lgMove = s => s.plan && s.outcome && s.outcome.close != null ? Math.round(100 * (s.outcome.close - bandMid(s.plan))) / 100 : null;
 async function loadStudies(){
   try { studies = await okJson(await fetchFresh(API.studies)); }
   catch(e){ studies = {unavailable: offline(e)}; }
@@ -304,14 +306,14 @@ function renderStudies(){
     $("stLvl").innerHTML = (rows.length ? lvHead + rows.map(r => lvRow(r, false)).join("") + `</table>` : `<div class="dim">No session has a ${hm12(stSlot)} row in the levels ledger yet.</div>`)
       + `<div class="expl">The same test from the ${hm12(stSlot)} calculation: its levels, mapped with that day's 9:30 ratio; distance and side from the price just before ${hm12(stSlot)}; bars from then to the close. `
       + `A level already traded earlier that day is set aside (${set} here). ${esc(studyLvs(polish(V.text || "no proven edge yet"))).replace(/^./, c => c.toUpperCase())}${V.tested ? `, after Benjamini-Hochberg across ${V.tested} tested half-hours × levels` : ""}. `
-      + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w)}: ${ds.join(", ")}.`).join("")}</div>`;
+      + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w.replace(/^no (\d\d:\d\d) slot/, (_, t) => `no ${hm12(t)} reading`))}: ${ds.join(", ")}.`).join("")}</div>`;
   } else {
   $("stLvlSub").textContent = `${SLs.length ? "from 9:30 AM ET · " : ""}${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
   const P = X.pooled, pts = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(100 * v), 0)}`;
   // the test named before its first session (pooled_v1.json): new sessions only, run once
   const clean = c => !c ? "" : !c.result ? ` The clean test uses only sessions from ${sday(c.from)} on and runs once, at ${c.need} touches: ${c.touches} so far.`
-    : ` Clean test, ${c.result.touches} touches on ${c.result.days} days from ${sday(c.from)}: ${pts(c.result.difference)} points, 95% range ${pts(c.result.interval[0])} to ${pts(c.result.interval[1])}, <b>${c.result.interval[0] > 0 ? "passed" : "no edge found"}</b>.`;
-  const all = !P || !P.touches ? "" : `<div class="lv-all"><div class="big">${pts(P.difference)}<span>points against random levels</span></div>${ciBar(P.difference, P.interval, 0, -.3, .3)}</div><p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.${clean(P.clean)}</p>`;
+    : ` Clean test, ${c.result.touches} touches on ${c.result.days} days from ${sday(c.from)}: ${pts(c.result.difference)} percentage points, 95% range ${pts(c.result.interval[0])} to ${pts(c.result.interval[1])}, <b>${c.result.interval[0] > 0 ? "passed" : "no edge found"}</b>.`;
+  const all = !P || !P.touches ? "" : `<div class="lv-all"><div class="big">${pts(P.difference)}<span>percentage points against random levels</span></div>${ciBar(P.difference, P.interval, 0, -.3, .3)}</div><p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} percentage points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.${clean(P.clean)}</p>`;
   // the walls' touches here against Alpha Ledger's: only while both answers are of one run of the tests
   const sum = ["CW", "PW"].filter(w => { const W = ((stDays[stM] || {}).walls || {})[w], r = M.level_reaction.find(x => x.type === w); return W && W.hour && r && W.hour.n === r.touches; })
     .map(w => esc(wallSum(stDays[stM], "hour", [w]))).filter(Boolean).join("<br>");
@@ -388,7 +390,7 @@ function renderTrack(){
   $("trkKpis").innerHTML =
     kpi("Sessions graded live", num(n, 0), firstLive ? `${esc(sday(firstLive))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${ciBar(emc.rate, emc.ci, emc.expected)}${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
-    + kpi("Walls held at the close, if touched", pct(wh.rate), wh.n ? `${ciBar(wh.rate, wh.ci, wh.baseline && wh.baseline.rate)}${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
+    + kpi("Walls held at the close", pct(wh.rate), wh.n ? `${ciBar(wh.rate, wh.ci, wh.baseline && wh.baseline.rate)}${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${ciBar(bi.rate, bi.ci, bi.baseline)}${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const R = (trk.stats_rebuilt || {})[trkM] || {}, re = R.em_close || {}, pend = trk.sessions.filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM));
   $("trkAsof").textContent = `newest grade ${lastGraded ? dayName(lastGraded) : "none yet"} · checked ${new Date(trk.now).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET`;
@@ -454,7 +456,7 @@ function renderTrack(){
     const rb = s.rebuilt ? `<span class="trk-tag" title="Frozen later from saved snapshots; the data is timestamped ${esc(new Date(p.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET, before the open">rebuilt</span>` : "";
     const fix = s.correction ? `<span class="trk-tag" title="Graded first on the 3:59 PM minute bar (${esc(num(s.correction.recorded, 2))}), which misses the closing print. Shown here on the official close, ${esc(num(s.correction.official, 2))}. The original grade stays in the public record.">corrected</span>` : "";
     return `<tr>${dayTd}<td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
-      <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
+      <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move_em >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
       <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw, (s.past_wall || {}).cw) : "-"}</td><td>${o ? wall(o.pw, (s.past_wall || {}).pw) : "-"}</td><td>${!o ? "-" : o.bias_hit == null && p.bias === "Neutral" ? `<span class="dim" title="A Neutral plan calls no direction, so it is not graded">not graded</span>` : yes(o.bias_hit, "right", "wrong")}</td>${srcTd(s)}<td>${tail}${rb}${fix}</td></tr>`;
   }).join("")}</table>` : `<div>${stateHtml("empty", "No sessions yet", "A session is added when its plan is frozen before the 9:30 AM ET open, and graded after the close.")}</div>`;
   renderBacktest();
@@ -482,7 +484,7 @@ function renderTrackMoves(ss){
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = g;
   svg.onmousemove = e => {
     const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left - pl) / bw))), s = rows[i], o = s.outcome;
-    tip.innerHTML = `<b>${esc(dayName(s.session))} · ${esc(s.market)}</b><br>Move ${signed(o.move, 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
+    tip.innerHTML = `<b>${esc(dayName(s.session))} · ${esc(s.market)}</b><br>Move ${signed(lgMove(s), 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
     tipAt(tip, Math.min(pl + i * bw + 12, W - 230), 14);
   };
   svg.onmouseleave = () => { tip.classList.remove("on"); };
@@ -520,7 +522,7 @@ function renderTrackSplit(ss){
 function trackCsv(ss){
   const q = v => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   const head = ["session", "market", "status", "regime", "bias", "confidence", "ref", "expected_move", "open", "high", "low", "close", "move_pts", "move_sigma", "closed_in_band", "bias_right", "option_chain", "rebuilt"];
-  const rows = ss.map(s => { const p = s.plan || {}, o = s.outcome || {}; return [s.session, s.market, s.status, p.regime, p.bias, p.confidence, p.ref, p.em, o.open, o.high, o.low, o.close, o.move, o.move_em, o.em_close, o.bias_hit, s.source, s.rebuilt].map(q).join(","); });
+  const rows = ss.map(s => { const p = s.plan || {}, o = s.outcome || {}; return [s.session, s.market, s.status, p.regime, p.bias, p.confidence, p.ref, p.em, o.open, o.high, o.low, o.close, lgMove(s), o.move_em, o.em_close, o.bias_hit, s.source, s.rebuilt].map(q).join(","); });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([[head.join(","), ...rows].join("\n") + "\n"], {type: "text/csv"}));
   a.download = `intraq-alpha-ledger-${trkM}.csv`; a.click(); URL.revokeObjectURL(a.href);

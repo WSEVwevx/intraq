@@ -162,6 +162,28 @@ class Feed(unittest.TestCase):
         c = lp.LivePrice(Path("."), lambda: {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), result=None, provider=tradier)}, lambda s: [])
         self.assertAlmostEqual(c._ahead(), 7.2)
 
+    def test_a_slow_answer_is_not_taken_for_a_fast_clock(self):
+        """The Date is compared once an answer has come whole: one of 25 s on a right clock made a dead feed count as live for 34 s (29 Dec 2026)."""
+        t, one = [T0.timestamp()], SimpleNamespace(clock_offset_s=-0.4)
+        c = lp.LivePrice(Path("."), lambda: {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), result=None, provider=SimpleNamespace(primary=one))}, lambda s: [], clock=lambda: t[0])
+        def say(after, offset):
+            t[0] += after
+            one.clock_offset_s = offset
+            return round(c._ahead(), 6)
+        self.assertEqual([say(0, -0.4), say(60, -25.4), say(60, -5.4), say(60, -0.6)], [0, 0, 0, 0])
+        self.assertEqual([say(3700, -8.2), say(60, -30.0), say(60, -8.0)], [7.2, 7.2, 7.0])      # a clock that does run ahead: an hour later the old answers are gone
+        self.assertEqual(say(3700, -45.0), 20.0)                                             # alone and slow: never more than this
+        self.assertEqual(say(-30, -0.4), 0)                                                  # the clock was set right
+
+    def test_every_answer_with_a_price_takes_the_clocks_lead_off(self):
+        tradier = SimpleNamespace(primary=SimpleNamespace(clock_offset_s=-8.2))
+        t = T0.timestamp()
+        feed = SimpleNamespace(futures=lambda m, n=0: {"last": (t - 11, 28000.25), "bars": [[int(t - 11) // 60 * 60, 28000.0, 28001.0, 27999.0, 28000.25, True]]})
+        make = lambda p: lp.LivePrice(Path("."), lambda: {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), result=None, provider=p)}, lambda s: [], clock=lambda: t, lse=feed)
+        c, right = make(tradier), make(None)                                                 # the second one's clock is right: that trade is 11 s old
+        self.assertEqual((c.payload()["markets"]["NQ"]["price"], right.payload()["markets"]["NQ"]["price"]), (28000.25, None))
+        self.assertEqual((c.ticks(T0)[1]["NQ"]["price"], right.ticks(T0)[1]["NQ"]), (28000.25, None))
+
     def test_its_contract_is_measured_each_minute(self):
         a = int(et(22, 9, 30).timestamp())
         mine, theirs = self.bars(a, 40, 28000.0), lambda k, n=40, a=a: [(a + 60 * (i + 1), 28000.0 * k) for i in range(n)]

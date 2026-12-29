@@ -35,7 +35,7 @@ import logging
 import math
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -259,7 +259,12 @@ class QuantComponent:
                              market)
             got = (sig, rec)
             self._day[market] = got
-        return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)))
+        unsaved, d = [], date.fromisoformat(max(done)) if done else None      # trading days between the first and the last without a row
+        while d and d.isoformat() > min(done):
+            d = marketcal.previous_trading_day(d)
+            if d.isoformat() not in done:
+                unsaved.append(d.isoformat())
+        return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)), unsaved=unsaved[::-1])
 
     def keep_close(self, market: str, o: dict, now: datetime) -> None:
         """The first pass of an hour with both chances of a close beyond each level, one row a line (close_odds.row). A file that cannot

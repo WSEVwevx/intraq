@@ -41,6 +41,13 @@ class TestNeeds(unittest.TestCase):
         self.assertEqual(n[0]["est_date"], ST.trading_days_after("2026-11-18", 74))
         self.assertFalse(n[2]["reached"])
 
+    def test_a_rule_with_its_trades_needs_no_more_sessions(self):
+        # until 29 Dec 2026 a rule that had its answer could still ask for more sessions, by today's rate of touches
+        rows, tests = [lab_row("ZG", 4)], [split("regime", POSITIVE=1, NEGATIVE=17)]
+        need = lambda trades: ST.needs("NQ", rows, tests, 41, 1.2, 41, "2026-11-18", D_RULES, oos_trades=trades)[2]
+        self.assertEqual([(x["have"], x["need"], x["reached"]) for x in (need(29), need(30))], [(41, 45, False), (41, 41, True)])
+        self.assertEqual(ST.needs("NQ", rows, tests, 41, 3.0, 41, "2026-11-18", D_RULES, oos_trades=30)[2]["need"], 30)      # never more than it was
+
     def test_nothing_touched_and_reached(self):
         n = ST.needs("NQ", [lab_row("ZG", 0)], [split("regime", POSITIVE=0, NEGATIVE=3)], 3, None, 0, "2026-11-18", D_RULES)
         self.assertEqual([x["need"] for x in n], [None, None, None])

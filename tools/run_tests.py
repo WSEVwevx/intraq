@@ -106,6 +106,8 @@ def run_file(module: str, tests: Path) -> tuple[str, int, bool, str, float]:
         except subprocess.TimeoutExpired:
             late = True
             end(p)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(30)                                   # Windows lets go of its folder a moment later
         except BaseException:                                # the runner itself is ended: nothing of it stays behind
             end(p)
             raise

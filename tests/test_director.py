@@ -380,6 +380,8 @@ class InThePage(unittest.TestCase):
         console.log(JSON.stringify([{start: 600}, {start: 600, move: {t: 500}}, {start: 600, move: {t: 500, said: {t: 480}}}].map(drWhen)));''')
         self.assertEqual(got, [601, 500, 480])
         self.assertIn("drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}", DR)
+        self.assertIn(".sort((a, b) => drWhen(a.s) - drWhen(b.s) || a.s.start - b.s.start)", DR)       # the row runs in the order of those times
+        self.assertIn('new Date(drWhen(x.s)).toLocaleDateString("en-US", {...ET, weekday: "short"})', DR)      # Monday's move, its picture begun after midnight: "Mon 11:30 PM"
 
     def test_no_name_is_blurred(self):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")

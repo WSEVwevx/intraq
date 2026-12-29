@@ -86,7 +86,7 @@ def whole_session(plan: dict) -> bool:
 def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now: Optional[dict],
              fit: Optional[dict], index_close: Optional[float], vix: Sequence, spx: Sequence) -> dict:
     now_ts = now.timestamp()
-    done, live, left_out = [], None, 0
+    done, live, left_out, no_bars = [], None, 0, []
     for s in sessions:
         p = s.get("plan")
         if not p or not p.get("em") or not p.get("ref") or not p.get("asof"):
@@ -99,13 +99,17 @@ def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now:
                     done.append(w)
                 else:
                     left_out += 1
+            elif w and whole_session(p):
+                no_bars.append({"session": p["session"], "why": w["why"]})
         elif _ts(p["asof"]) < now_ts and whole_session(p):
             w = window(p, bars, now_ts)
             if w and w["status"] == "ok":
                 w["elapsed"] = w["steps"] / open_steps(int(w["from"]), int(close))
                 live = w
     done.sort(key=lambda x: x["session"])
-    out = {"windows": done[-RECENT:], "n": len(done), "left_out": left_out, "live": live}
+    shown = done[-RECENT:]
+    out = {"windows": shown, "n": len(done), "left_out": left_out, "live": live,      # a day missing between the rows shown says why
+           "no_bars": sorted((x for x in no_bars if shown and x["session"] > shown[0]["session"]), key=lambda x: x["session"])}
     if done:
         diffs = [w["diff"] for w in done]
         out["mean_diff"] = sum(diffs) / len(diffs)

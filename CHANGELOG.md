@@ -78,7 +78,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Words and places, page by page: Bias gives the model's own reason for a day without a clear regime; the Field ladder's "?" tells this PC's rule for a level struck through;
   a picture in Director's strip carries the minute its level moved; the last chip of the Live table says OTHER, since most of its expirations lie between the days shown; the
   hedging tiles on Levels say "(model)" in their titles; the bar no longer gets a second row for a moment, and in Replay the badge leaves the time readable. (#478)
-- Cockpit: after the session timeline was dragged, one click on "Back to live" or on a mark is enough; the first one was lost. (#478)
+- Cockpit: after the session timeline was dragged, one click on "Back to live" or on a mark is enough; the first one was lost. The bar of a middle-sized window no longer
+  covers the word REPLAY. (#478)
+- Alpha Ledger: a session's move in points starts at the last cash close, as its σ does. Since 28 Dec the two could show opposite signs. The saved grades are as they were. (#478)
+- Quant, Level odds: the model's average over the record says "Record: model said" and no longer reads as today's chance, and a chance under one percent is "<1%", never
+  "0%". In the Sandbox the levels stand in futures prices as soon as the page has them. A day missing in the Vol desk or in Levels through the day is named, with why. (#478)
+- Edge tests: a rule that has its trades no longer says it needs one more session. Data health, Patch bay: the two fund lists have their wires. Pro strategies: its cards fit
+  half of the Sandbox on a laptop. (#478)
 
 ### 28 Dec 2026
 

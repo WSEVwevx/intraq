@@ -216,6 +216,10 @@ class Reader(unittest.TestCase):
             with (folder / "2026-12-16.jsonl").open("a") as f:               # a changed day file is counted again
                 f.write(json.dumps(row(at(11, 30), (20000, 20100, 19900, 19900))) + "\n")
             self.assertEqual(c.through_day("NQ", w, after17)["rows_used"], 4)
+            self.assertEqual(got["unsaved"], [])
+            (folder / "2026-12-22.jsonl").write_text(json.dumps(row(at(10, 0, date(2026, 12, 22)), (1, 2, 3, 4))) + "\n")
+            late = c.through_day("NQ", w, marketcal.rth_close_dt(date(2026, 12, 22)) + timedelta(minutes=5))
+            self.assertEqual(late["unsaved"], ["2026-12-18", "2026-12-21"])      # two sessions without a row between days that have one: named, the weekend is not
             names = [x["name"] for x in c.sources()]
             self.assertIn("Quant: index 1-minute bars", names)
             self.assertEqual(c.through_day("ES", type("X", (), {})(), after17)["status"], "unavailable")

@@ -64,7 +64,7 @@ ROLE = {"Call wall": "largest call gamma strike", "Put wall": "largest put gamma
         "Zero gamma": None, "Abs gamma": "most total gamma (calls and puts)"}
 BASE = {"band": 0.6827, "regime_range": 0.5, "wall_holds": 0.5}
 LABEL = {"band": "Close inside the expected range", "regime_range": "Regime called the range (wide or narrow)",
-         "level_reach": "A key level was reached", "wall_holds": "A key wall held when touched"}
+         "level_reach": "A key level was reached", "wall_holds": "A key wall held at the close, if touched"}
 
 
 def _f(p) -> str:
@@ -128,7 +128,7 @@ def at_futures(m: dict, session: date, now: datetime) -> dict:
 def regime_block(m: dict, graded: list, record_name: Optional[str] = None) -> dict:
     regime, zg, em = m.get("regime"), m.get("zero_gamma"), (m.get("em") or {}).get("daily")
     sig = None if zg is None or not em else (m["price"] - zg) / em
-    line = f"{m['market']} {_f(m['price'])} {'has' if regime == 'INDETERMINATE' else 'is in'} {REGIME.get(regime, 'no clear regime')}"
+    line = f"{m['market']} {_f(round(m['price'] * 4) / 4)} {'has' if regime == 'INDETERMINATE' else 'is in'} {REGIME.get(regime, 'no clear regime')}"
     if sig is not None:
         line += f", {'above' if sig >= 0 else 'below'} zero gamma {_f(zg)}"
     elif zg is None:

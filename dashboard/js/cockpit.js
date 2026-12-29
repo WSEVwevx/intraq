@@ -188,7 +188,7 @@ function ckRender(){
       <span class="sub">${fr ? `calculated ${tmET(Date.parse(k.S.open.asof))} ET, graded in the Alpha Ledger` : `latest reading, ${asof} ET`}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
   // replay badge, gauges, the ribbon, what changed, mission control
-  $("ckBadge").hidden = ckReplay == null; if(ckReplay != null) $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`;
+  $("ckBadge").hidden = ckReplay == null; if(ckReplay != null){ $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`; $("ckBadge").style.top = $("pagebar").offsetHeight + 4 + "px"; }      // under the page's bar, however many rows its chips take
   $("ckGau").innerHTML = ckReplay != null ? `<div class="expl">Gauges show the latest calculation; they are not saved for past times.</div>`
     : ckGauges(k.s).map(g => ckGaugeHtml(g)).join("") + ckVixGauge();
   $("ckGauSub").textContent = ckReplay == null ? `as of ${asof} ET${ph.old ? ` (${ph.old})` : ""}` : "";

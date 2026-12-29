@@ -8,6 +8,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from briefings import morning
 from gexpro import level_days
 
 JS = {f: (Path(__file__).resolve().parents[1] / "dashboard" / "js" / f"{f}.js").read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -33,7 +34,7 @@ class Names(unittest.TestCase):
         o = {"status": "ok", "mode": "final", "session": "2026-03-04", "nearest": "CW", "ref": 100, "sigma_points": 2, "em": 2, "alpha": alpha,
              "levels": [{"key": "Ab1", "name": "largest |gamma| strike", "price": 99, "p": .5, "p_plan": .5}], "first_hit": {"lower": "Ab1", "upper": "CW", "p_upper": .4},
              "record": {"sessions": sessions, "first": "2026-03-02", "last": "2026-03-03", "roll_week_sessions": 0, "types": {"Ab1": one}, "all": one}}
-        src = "".join(piece("quant", s, "\n") for s in ("const QT_NOW = ", "const qtPc = ", "const qtCi = ", "const qtCn = ", "const qtTouch = "))
+        src = "".join(piece("quant", s, "\n") for s in ("const QT_NOW = ", "const qtPc = ", "const qtLt1 = ", "const qtCi = ", "const qtCn = ", "const qtTouch = "))
         return node("const qtFut = () => null, qtWhen = x => x, etTime = x => x;\n" + src + piece("quant", "function qtOdds(O, L){")
                     + f"console.log(JSON.stringify(qtOdds({json.dumps(o)})));")
 
@@ -154,9 +155,11 @@ class Names(unittest.TestCase):
 
 class Words(unittest.TestCase):
     def test_the_ledgers_rows_have_the_shared_name(self):
-        for row in ("Call wall", "Put wall", "Walls"):
+        for row in ("Call wall", "Put wall"):
             self.assertIn(f'"{row} {HELD[0].lower()}{HELD[1:]}"', JS["ledger"])
+        self.assertRegex(JS["ledger"], r'kpi\("Walls held at the close", .*\$\{wh\.k\} of \$\{wh\.n\} touches')      # the headline: one line at 1366 px, and "if touched" is the line under it
         self.assertNotRegex(JS["ledger"], "held when touched")
+        self.assertTrue(morning.LABEL["wall_holds"].endswith(f" {HELD[0].lower()}{HELD[1:]}"))                # the briefs' score too
 
     def test_turned_back_is_not_called_held(self):
         for f in ("quant", "ledger", "levels"):

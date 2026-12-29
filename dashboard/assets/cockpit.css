@@ -97,7 +97,6 @@
 .ck-rib-ctl{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-2)}
 .ck-badge{position:sticky;top:42px;z-index:4;width:fit-content;margin:0 auto var(--sp-2);padding:var(--sp-1) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-1);background:var(--panel);color:var(--warn);font-family:var(--mono);font-size:var(--fs-sm);letter-spacing:.12em}
 .ck-badge[hidden]{display:none}
-@media(max-width:1000px){.ck-badge{top:90px}}      /* under the page's bar, one row high or two: over it lay the time of the last calculation */
 .ck-low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
 .ck-lad{display:flex;flex-direction:column}#ckLad{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}   /* the rows fill the height beside the chart */
 /* today against the sessions before (js/ghosts.js): its way and its range on one clock, and every session's range beside them on the same scale */

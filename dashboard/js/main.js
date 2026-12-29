@@ -129,6 +129,7 @@ function render(){
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
   if(page === "strategies") renderStrategies();
+  if(page === "quant" && quant && quant._market === market){ renderQuant(); qtTrial(); }          // its levels stand in the futures' prices of this answer; a Sandbox tile often had its own first (29 Dec 2026)
   if(page === "library"){ drawLive(); if(libLesson === "heatmap") libHeatmap(); }
   if(page === "cockpit"){ const load = !(ckHm && ckHm._key === market) && ckAsked !== market; if(load) CKC.reset(); renderCockpit(); if(load) loadCockpit(); }
   if(page === "heatmap" && HMC.key !== market + hmTf){ HMC.reset(); loadHeatmap(); }

@@ -83,6 +83,7 @@ ETF_PRE_S = 60                           # there, how old its trade may be at a 
 PAIRS, PAIRS_MIN, PAIRS_S = 10, 3, 2400  # the futures minutes a scale is taken from, the fewest, and their greatest age
 WIDE = 0.001                             # an ETF market wider than 0.1% is not a price
 FEED_S, FEED_OFF_S = 10, 120             # how old the feed's last trade may be, in the session and outside it
+LEAD_OF_S, LEAD_MAX = 3600, 20.0         # this PC's clock: its lead is the least an hour's answers of Tradier say, and never taken for more than this
 SAME = 3e-4                              # LSE's series is the levels' contract (another quarter's was 0.9 to 1.1% away in Dec 2026)
 MIN_ROWS = 30                            # minutes needed before a day's miss is stated
 PACE_S, QUIET_S = 0.016, 1.0             # an open line: a message at most as often as a screen draws, and one a second when nothing trades
@@ -175,9 +176,10 @@ def fit(points: list, bars: list, now: datetime) -> Optional[dict]:
 
 
 def ahead(offsets: list) -> float:
-    """How many seconds this PC's clock runs ahead, the least it can be. offsets: the Date of Tradier's newest answers minus this PC's clock then
-    (TradierProvider.clock_offset_s); a Date has whole seconds only, so up to one of them is its own."""
-    return max(0.0, min((-o - 1.0 for o in offsets if o is not None), default=0.0))
+    """How many seconds this PC's clock runs ahead, the least it can be. offsets: the Date of Tradier's answers minus this PC's clock once each had come
+    whole (TradierProvider.clock_offset_s). A Date has whole seconds only, so up to one of them is its own; and a slow answer looks like a fast clock
+    (30 s for one meant a dead feed counted as live for half a minute), so the smallest of several is the clock's."""
+    return min(LEAD_MAX, max(0.0, min((-o - 1.0 for o in offsets if o is not None), default=0.0)))
 
 
 def fed(feed: Optional[dict], f: Optional[dict], now: datetime, lead: float = 0.0) -> Optional[dict]:
@@ -280,6 +282,7 @@ class LivePrice:
         self.started = False
         self.last: dict = {}                      # market: epoch s of its newest price
         self.why: dict = {}
+        self.offsets: dict = {}                   # the clock offset of an answer of the last hour: when it was first seen (`_ahead`)
         self._grade: tuple = (None, None)
         self._stop = threading.Event()
         self._one, self._ears, self._speaks = threading.Lock(), [], False      # the open lines: (page, its `_talk`, set when it is over), and whether `_speak` runs
@@ -292,7 +295,9 @@ class LivePrice:
         return {w.cfg.market: w for k, w in dict(self.workers()).items() if w.cfg.market in ETF and k == f"{w.cfg.market}-TRADIER"}
 
     def _ahead(self) -> float:
-        return ahead([getattr(getattr(getattr(w, "provider", None), "primary", None), "clock_offset_s", None) for w in self._markets().values()])
+        t, new = self.clock(), {getattr(getattr(getattr(w, "provider", None), "primary", None), "clock_offset_s", None) for w in self._markets().values()}
+        self.offsets = {o: t for o in new if o is not None} | {o: at for o, at in self.offsets.items() if 0 <= t - at < LEAD_OF_S}
+        return ahead(list(self.offsets))
 
     def _fit(self, m: str, now: datetime) -> Optional[dict]:
         f = self.fits.get(m)

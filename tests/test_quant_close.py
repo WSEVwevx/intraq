@@ -468,7 +468,7 @@ class Recount(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_the_card_names_it_and_says_what_it_is_not(self):
         js = (ROOT / "dashboard" / "js" / "quant.js").read_text(encoding="utf-8")
-        for text in ('<th class="qt-past">Chance to close past it</th>', "priced by today's options at", "not a forecast", "with one volatility for every strike", '"&lt;1%"',
+        for text in ('<th class="qt-past">Chance to close past it</th>', '<th class="qt-atplan">Record: model said</th>', "priced by today's options at", "not a forecast", "with one volatility for every strike", '"&lt;1%"',
                      '<span class="qt-dim nw">close ${c.side}</span>'):                # "30% close below": never a bare "30% below", which reads as a distance
             self.assertIn(text, js)
         h = (ROOT / "dashboard" / "js" / "help.js").read_text(encoding="utf-8")
@@ -481,10 +481,10 @@ class Page(unittest.TestCase):
         line = lambda s: next(x for x in js.splitlines() if x.startswith(s))
         cases = [{"p": 0.002, "close": {"p": 0.012}}, {"p": 0.001, "close": {"p": 0.008}}, {"p": 0.3, "close": {"p": 0.12}},
                  {"p": 0.3, "close": {"p": None}}, {"p": 0.3}, {"p": None, "touched": True, "close": {"p": 0.4}}]
-        src = "const num = (v, d) => v.toFixed(d);\n" + line("const qtPc") + "\n" + line("const qtTouch") + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(qtTouch)))"
+        src = "const num = (v, d) => v.toFixed(d);\n" + line("const qtPc") + "\n" + line("const qtLt1") + "\n" + line("const qtTouch") + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(qtTouch)))"
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertRegex(got[0], ">at least 1%</span>$")
-        self.assertEqual(got[1:], ["0%", "30%", "30%", "30%", "-"])
+        self.assertEqual(got[1:], ["&lt;1%", "30%", "30%", "30%", "-"])                      # a model never says never: no "0%" beside a "<1%" to close there
         self.assertIn("qtK(\"odds\", `Nearest level · ${esc(qtKey(nl.key))}`, qtTouch(nl)", js)      # the tile on top says the same as the row
 
 

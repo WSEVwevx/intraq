@@ -2,6 +2,7 @@
 import ast
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = {"gexsys", "feeds", "briefings", "trackrecord", "gexpro"}
@@ -39,6 +40,15 @@ class TestBoundaries(unittest.TestCase):
                 self.assertTrue(hasattr(c, attr), f"{type(c).__name__} lacks {attr}")
         routes = collect_routes(comps)                     # raises if two components claim one path
         self.assertTrue({"/api/all", "/api/indicator", "/api/news", "/api/posts", "/api/briefings", "/api/trackrecord"} <= set(routes))
+
+    def test_quant_is_given_todays_plan_from_the_open_on(self):
+        # without it Quant shows the session before until the record writes today's plan down, about half an hour after the open (29 Dec 2026)
+        from gexpro.components import default_components
+        from trackrecord.joined import AlphaLedger
+        quant = next(c for c in default_components([]) if c.name == "quant")
+        with mock.patch.object(AlphaLedger, "rows", return_value=[]) as rows:
+            quant.ledger()
+        self.assertEqual(rows.call_args.kwargs, {"today": True})
 
 
 if __name__ == "__main__":

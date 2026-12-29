@@ -15,7 +15,7 @@ def setUpModule():
 
 
 class PatchBay(unittest.TestCase):
-    NAMED = {"GitHub": ("github", "git:", "hosted site", "archive branch", "this site's own"), "Tradier": ("tradier",), "Yahoo Finance": ("yahoo",), "London Strategic Edge": ("london strategic",),
+    NAMED = {"NEOS": ("neos",), "Global X": ("global x",), "GitHub": ("github", "git:", "hosted site", "archive branch", "this site's own"), "Tradier": ("tradier",), "Yahoo Finance": ("yahoo",), "London Strategic Edge": ("london strategic",),
              "Truth Social": ("truth social",), "ForexFactory": ("forexfactory",), "CFTC": ("cftc",)}
 
     def test_every_wire_is_a_source_the_app_names(self):
@@ -244,6 +244,27 @@ class Numbers(unittest.TestCase):
             self.assertEqual(got, columns)
         b.size(1366)
 
+    def test_the_quant_tiles_are_drawn_again_with_the_levels_answer(self):
+        """A Sandbox tile often had Quant's own answer first and kept the index's prices for a minute: the futures' come with the levels (29 Dec 2026)."""
+        b = open_page(MAIN)
+        go(b, "quant")
+        b.js("(() => { const was = quant; quant = {status: 'unavailable', why: 'first', _market: market}; renderQuant(); quant.why = 'second'; render(); window._first = $('qtHero').textContent;"
+             " quant._market = 'other'; quant.why = 'third'; render(); window._then = $('qtHero').textContent; quant = was; renderQuant(); })(), true")
+        self.assertEqual((b.js("_first"), b.js("_then")), ("second", "second"))       # the other market's answer waits for its own
+        self.assertEqual(b.errors, [])
+
+    def test_the_ten_lines_fit_a_half_width_tile(self):
+        b = open_page(MAIN)
+        for w in (543, 440, 360):                                                    # half of the Sandbox at 1366 px: they were 81 px wider than the tile
+            b.size(w, 700)
+            b.open(MAIN.url + "?embed=strategies.lines&m=NQ")
+            b.wait(STARTED, what="the first numbers")
+            got = b.js("""(() => { const row = `<button type="button" class="st-row"><b class="st-p">20,500</b><span>calls</span><svg class="ck-bar" viewBox="0 0 100 4"></svg><span class="st-sh">12%</span>
+                <span>Wed Dec 23, 50%</span><span>through Dec 22 10:00 AM ET</span></button>`; $("stLines").innerHTML = row; const d = document.scrollingElement, box = $("stLines").getBoundingClientRect();
+                return [d.scrollWidth - d.clientWidth, [...document.querySelectorAll("#stLines .st-row > *")].filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > box.right + 1).map(e => e.textContent)]; })()""")
+            self.assertEqual(got, [0, []], w)
+        b.size(1366)
+
     def test_a_sandbox_tile_shows_the_same_number_as_its_page(self):
         # a card is added for both markets: each tile against its own market's page (reading whichever tile drew first
         # compared ES with NQ when ES won, 24 Dec 2026)
@@ -290,6 +311,24 @@ class HandsOn(unittest.TestCase):
         mouse("mousePressed", x + w / 2, y)
         mouse("mouseReleased", x + w / 2, y)
         b.wait("ckReplay == null", 3, "live again after one click")
+
+    def test_the_page_bar_never_covers_the_word_replay(self):
+        """Between 1001 and 1180 px the bar's chips take two rows, and past levels stood there unmarked once the page was scrolled (29 Dec 2026)."""
+        b = open_page(MAIN)
+        b.js("setPage('cockpit'), true")
+        b.wait("!!document.getElementById('ckRp')", what="the timeline")
+        b.js("(() => { ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit(); })(), true")
+        for w in (1366, 1050, 1001, 900):
+            b.size(w, 768)
+            b.wait(f"innerWidth === {w}", what="the new width")
+            got = b.js("""(async () => { const el = $("pagebar"), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); let s = el.parentElement; while(!/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+                window.dispatchEvent(new Event("resize")); await frame(); s.scrollTop = 260; await frame(); const bar = el.getBoundingClientRect(), badge = $("ckBadge").getBoundingClientRect(), was = s.scrollTop; s.scrollTop = 0;
+                return {scrolled: was > 100, words: $("ckBadge").textContent.startsWith("REPLAY"), room: Math.round(badge.top - bar.bottom), tall: Math.round(bar.height)}; })()""")
+            self.assertEqual((got["scrolled"], got["words"]), (True, True), (w, got))
+            self.assertTrue(0 <= got["room"] <= 8, (w, got))
+        b.size(1366)
+        b.js("(() => { ckReplay = null; renderCockpit(); })(), true")
+        self.assertEqual(b.errors, [])
 
     def test_the_keyboard_opens_pages_and_switches_market_and_theme(self):
         b = open_page(MAIN)

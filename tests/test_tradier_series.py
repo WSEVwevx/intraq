@@ -136,6 +136,9 @@ class Series(unittest.TestCase):
             self.assertEqual(c.coming(), [])                                       # the record has it now
             at[0] = utc(21, 1)
             self.assertEqual(c.coming(), [])
+            for f in (Path(tmp) / "sessions").glob("*.json"):
+                f.unlink()                                                         # never written down: after the close it is no plan of today's any more
+            self.assertEqual(c.coming(), [])
 
     def test_a_late_pc_freeze_is_rebuilt_and_before_the_record_existed_backfilled(self):
         with tempfile.TemporaryDirectory() as tmp:

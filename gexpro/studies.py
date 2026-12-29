@@ -224,8 +224,9 @@ def need_row(study: str, have: int, need: Optional[int], last: str, basis: str, 
 
 def needs(m: str, lab_rows: list[dict], split_tests: list[dict], sessions: int, touches_per_session: Optional[float],
           rule_sessions: int, last: str, d_rules: dict, now: Optional[datetime] = None,
-          series: Optional[dict] = None) -> list[dict]:
-    """`rule_sessions`: the sessions the rule tester can use (track-record sessions with 1-minute bars). `now`: the
+          series: Optional[dict] = None, oos_trades: int = 0) -> list[dict]:
+    """`rule_sessions`: the sessions the rule tester can use (track-record sessions with 1-minute bars). `oos_trades`: the
+    trades it has made on them; with enough of them it has its answer, whatever today's rate of touches says. `now`: the
     build time; with `series` ({"graded_through", "reason"}) a stopped series gets "paused" instead of a date."""
     lvl = [(math.ceil(20 * r["all"]["sessions"] / r["all"]["touches"]) - r["all"]["sessions"], r) for r in lab_rows
            if r["all"]["touches"]]
@@ -245,6 +246,8 @@ def needs(m: str, lab_rows: list[dict], split_tests: list[dict], sessions: int, 
                         else "every split has an empty group", now, series))
     k0, oos = d_rules["walk_forward"]["min_train_sessions"], d_rules["min_oos_trades"]
     n = k0 + math.ceil(oos / touches_per_session) if touches_per_session else None
+    if n is not None and oos_trades >= oos:
+        n = min(n, rule_sessions)
     out.append(need_row("rules", rule_sessions, n, last,
                         f"sessions with 1-minute futures bars: {k0} to train + {oos} trades at {touches_per_session:.2f} "
                         f"touches per session (best case)"
@@ -314,7 +317,7 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
                        "splits_registered": len(tests), "splits_tested": sum(t["status"] == "tested" for t in tests),
                        "oos_trades": rm.get("oos_trades", 0), "oos_needed": d_rules["min_oos_trades"]},
             "needs": needs(m, rows, tests, len(ss), touches / len(ss) if ss and touches else None,
-                           rm.get("sessions", 0), last, d_rules, now, (series or {}).get(m)) if last else [],
+                           rm.get("sessions", 0), last, d_rules, now, (series or {}).get(m), rm.get("oos_trades", 0)) if last else [],
             "level_reaction": lab_rows,
             "splits": [{k: t[k] for k in ("split", "status", "groups", "unavailable", "p_value", "survives", "verdict",
                                            "named_events") if k in t} for t in tests],

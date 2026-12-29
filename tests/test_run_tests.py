@@ -20,7 +20,7 @@ HEAD = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n   
 
 class Runner(unittest.TestCase):
     def go(self, files, *names):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:          # what a stopped file started may hold it a moment longer
             tests = Path(d) / "tests"
             tests.mkdir()
             for n, body in files.items():
