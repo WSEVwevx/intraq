@@ -20,7 +20,6 @@ series' pastes carry C1 and P1 only."""
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -57,7 +56,7 @@ class ArchiveBranch:
         self.cwd, self.ref = cwd, ref
 
     def _git(self, *a: str) -> bytes:
-        r = subprocess.run(["git", *a], cwd=self.cwd, capture_output=True, timeout=120)
+        r = catchup.call(["git", *a], self.cwd, 120)
         if r.returncode != 0:
             raise OSError(r.stderr.decode("utf-8", "replace").strip()[:300] or f"git {a[0]} failed")
         return r.stdout

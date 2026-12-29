@@ -113,7 +113,7 @@ class TrackRecordComponent:
         # days whose every market has its plan (or "missed") and its paste on disk: nothing left to freeze, so tick
         # skips their pre-open read (it re-read every snapshot of 11 days on each page load: 2.3 s, 8 Dec 2026)
         self._frozen: set = set()
-        self._coming: tuple = (None, [])               # (day, its plans before they are written down): coming()
+        self._coming: tuple = (None, [])               # the day, and its plans before they are written down
         # how often price reaches a level this far away (the NY AM brief), cached beside the backtest: the main
         # record's only (use_reach), so the other series do not each keep a copy
         self.reach: Optional[reach.Reach] = None

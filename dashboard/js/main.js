@@ -105,6 +105,8 @@ function render(){
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip chip-ev" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : noCal() ? `<span class="chip chip-ev" title="${esc(news.error)}"><i class="dot warn"></i>Calendar unavailable</span>` : ""; })()}`;
   $("banner").innerHTML = down ? downBanner() : !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
+    // the first minute after a start: nothing failed, the levels of the run before stand until the first calculation is done
+    : h.restored && !h.holds_latest ? `<div class="banner">INTRAQ has just started: these are its last saved levels, from ${oldDay(s.asof) ? esc(oldDay(s.asof)) + ", " : ""}${esc(tmET(Date.parse(s.asof)))} ET. The first calculation is running and takes about a minute.</div>`
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
     // kept on purpose (the source gave nothing usable since: _accept): still old, but the refresh is not what is behind

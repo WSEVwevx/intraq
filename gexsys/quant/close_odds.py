@@ -140,7 +140,8 @@ def add(o: dict, p, now: datetime) -> dict:
     c = of_pass(p, end) if age is not None and age <= odds.STALE_S else None
     got = {k: above(c, k) if c else (None, NO_QUOTES) for k in sorted({x["price"] for x in o["levels"]})}
     held = [k for k in got if got[k][0] is not None]
-    wrong = {k for a, b in zip(held, held[1:]) if got[b][0] > got[a][0] for k in (a, b)}      # the wrong way round: neither is known
+    room = {k: _above(c, k)[1] for k in held}
+    wrong = {k for a, b in zip(held, held[1:]) if got[b][0] - got[a][0] > room[a] + room[b] for k in (a, b)}      # the wrong way round by more than their quotes leave open: neither is known
     got.update((k, (None, CLASH)) for k in wrong)
     levels = []
     for x in o["levels"]:

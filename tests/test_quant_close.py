@@ -10,6 +10,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexpro.quant import QuantComponent
 from gexsys import marketcal, parity, why as levels_why
@@ -214,7 +215,7 @@ class Beside(unittest.TestCase):
         self.assertNotIn("close", co.add(before, pass_of(self.AT), OPEN - timedelta(hours=1)))
 
     def test_two_levels_the_wrong_way_round_are_both_unavailable(self):
-        """Never a higher level with the larger chance of a close above it."""
+        """Never a higher level whose chance of a close above it is larger by more than the quotes leave open."""
         real = co.above
         co.above = lambda c, k: ({19900.0: 0.6, 20100.0: 0.3, 20200.0: 0.31}[k], None)
         try:
@@ -223,6 +224,18 @@ class Beside(unittest.TestCase):
             co.above = real
         self.assertEqual([(got[k]["p"], got[k]["why"]) for k in ("ZG", "CW")], [(None, co.CLASH)] * 2)
         self.assertAlmostEqual(got["PW"]["p"], 0.4)
+
+    def test_a_rise_within_the_quotes_own_room_is_a_step_of_the_price_not_a_contradiction(self):
+        """v17's words, odds.close. Until 29 Dec 2026 any rise between two levels took both chances away and blamed the quotes."""
+        c, o, real = co.of_pass(pass_of(self.AT), CLOSE), live(self.AT), co.above
+        a, b = sorted(x["price"] for x in o["levels"])[-2:]
+        room = co._above(c, a)[1] + co._above(c, b)[1]
+        self.assertGreater(room, 0)
+        for part, stands in ((0.5, True), (0.99, True), (1.01, False)):
+            with self.subTest(part), mock.patch.object(co, "above", lambda c_, k: (0.3 + part * room, None) if k == b else (0.3, None) if k == a else real(c_, k)):
+                got = {x["price"]: x["close"] for x in co.add(o, pass_of(self.AT), self.AT)["levels"]}
+                self.assertEqual([got[k]["why"] for k in (a, b)], [None if stands else co.CLASH] * 2)
+                self.assertEqual([got[k]["p"] is not None for k in (a, b)], [stands] * 2)
 
 
 class OwnMarket(unittest.TestCase):

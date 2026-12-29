@@ -4,8 +4,10 @@ two real git folders: whatever the app fetches in the middle of a pull, the pull
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,6 +98,27 @@ class APullMeetsTheAppsFetch(unittest.TestCase):
             studies.key()
         self.assertEqual({a for a, _ in asked}, {"fetch", "ls-tree", "cat-file", "rev-parse"})
         self.assertEqual([a for a, t in asked if not t], [])
+
+    def test_the_limit_ends_the_wait_for_a_github_that_takes_the_call_and_stays_silent(self):
+        """Until 29 Dec 2026 it did not on Windows: the git that talks to the network outlived the one that was ended, and held its pipes."""
+        with socket.create_server(("127.0.0.1", 0)) as silent:
+            calls = []
+            self.addCleanup(lambda: [c.close() for c in calls])
+            threading.Thread(target=lambda: [calls.append(silent.accept()[0]) for _ in range(9)], daemon=True).start()
+            self.git(self.pc, "remote", "set-url", "origin", f"http://127.0.0.1:{silent.getsockname()[1]}/x")
+            said = []
+
+            def ask():
+                catchup.fetch("raw", cwd=self.pc, timeout=2)                     # the copy on this disk stands
+                said.append("fetched")
+                try:
+                    catchup.git("ls-remote", "origin", cwd=self.pc, timeout=2)
+                except subprocess.TimeoutExpired:
+                    said.append("no answer")
+            t = threading.Thread(target=ask, daemon=True)
+            t.start()
+            t.join(30)
+            self.assertEqual((said, bool(calls)), (["fetched", "no answer"], True))      # the server has not hung up yet
 
     def test_a_git_that_does_not_know_the_option_still_fetches(self):
         def old(args, **kw):

@@ -39,6 +39,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Pages stand still: opened for the first time, a page shows once its numbers are in, after 0.3 s at the latest with a loading line where one is missing, and what stands does
   not move when the rest comes. The Sandbox shows each card where it stays, the first row first. (#478)
 - Data health answers sooner in the first minute after a start. (#478)
+- In the first minute after a start the page says that the first calculation is running and from when the levels on show are. It said that the data source had failed. (#478)
 - Developers: `python tools/where.py <word>` says where a thing lives, the labels that scripts write included; `python tools/run_tests.py --for` runs only the tests that cover a change, the nearest first; the browser tests are seven files, and a test that is stopped leaves no server or browser running. (#478)
 - Quant shows today's plan from the open on. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour. (#478)
 - Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
