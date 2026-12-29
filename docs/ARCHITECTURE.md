@@ -202,7 +202,7 @@ the window, skips what is no calculation, and reads each one once. These have th
 | File | Holds |
 |---|---|
 | `dashboard/index.html` | the markup of every page |
-| `dashboard/assets/terminal.css` | the look: tokens for colour, type and spacing first |
+| `dashboard/assets/*.css` | the look in seven files, loaded in this order: `terminal` (tokens for colour, type and spacing, the frame), `cards`, `levels`, `tables`, `adapt` (narrow windows, notes, each look), `cockpit`, `desk` (Settings, Quant, Pro strategies, Sandbox). Of two rules as strong, the later one wins |
 | `dashboard/js/*.js` | the behaviour: one file per page (the Cockpit's in parts, `cockpit-*.js`), plus the shared ones (`core.js`, `price.js`, `clock.js`, `shell.js`, `help.js`, `alerts.js`, `chart.js`, `chart-axis.js`), loaded in order as plain scripts, `main.js` last |
 | `dashboard/assets/library.js` | the Library's lessons and the Glossary: content only (`forHelp` ties each "?" to its lesson) |
 | `dashboard/dev/` | the developer dashboard |

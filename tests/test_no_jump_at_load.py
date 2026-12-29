@@ -15,11 +15,11 @@ Sweep of 7 Dec 2026 at 1366 px (Levels 0.60, Track record 0.48 on a click, Backt
 import re
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 

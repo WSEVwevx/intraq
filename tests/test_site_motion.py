@@ -6,10 +6,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 DASH = Path(__file__).resolve().parent.parent / "dashboard"
-CSS = (DASH / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 JS = page_js()
 HTML = (DASH / "index.html").read_text(encoding="utf-8")
 TICKER = "animation:mq var(--mq-dur,80s) linear infinite"      # the one exception: the scrolling ticker is content, not an effect

@@ -208,7 +208,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 `__init__.py` files hold only the package docstring.
 
 ## Website (`dashboard/`)
-One page and no build step. `dashboard/index.html` is the markup, `dashboard/assets/terminal.css` the look (tokens at the top),
+One page and no build step. `dashboard/index.html` is the markup, `dashboard/assets/*.css` the look (tokens: `terminal.css`; its parts: ARCHITECTURE),
 `dashboard/js/` the code, one file per page (the Cockpit's in parts), `dashboard/assets/library.js` the course text, `dashboard/sw.js` the offline cache.
 index.html loads the code in a fixed order: the shared files, the pages, then `main.js`, which starts everything.
 

@@ -11,7 +11,6 @@ LIMIT = {".js": 40, ".css": 40, ".html": 40, ".py": 45, ".md": 25}       # KB, b
 RECOUNT = 65
 # over the limit on 29 Dec 2026: {file: (its own limit in KB, what it is)}. The list only gets shorter
 OVER = {
-    "dashboard/assets/terminal.css": (166, "looks"),
     "dashboard/index.html": (67, "markup"),
     "dashboard/assets/library.js": (71, "lessons"),
     "dashboard/js/help.js": (97, "words"),

@@ -45,8 +45,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Quant shows today's plan from the open on, the one the Cockpit has. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour.
   The check that all pages agree reports a Quant that is a session behind. (#478)
 - Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
-- Code and documents: the two largest page files and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no word of the math
-  changed. (#478)
+- Code and documents: the two largest page files, the style file and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no
+  word of the math changed. (#478)
 
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's

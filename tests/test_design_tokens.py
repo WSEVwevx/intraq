@@ -3,10 +3,10 @@ import math
 import re
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 TOKEN_BLOCKS = re.compile(r':root(\[data-ui="\w+"\])?(\[data-theme="light"\]|:not\(\[data-theme="light"\]\))?\{[^}]*\}')
 RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the token blocks: the site's two and those of the looks
 BLOCK = {m.group(0).split("{")[0]: m.group(0) for m in reversed(list(TOKEN_BLOCKS.finditer(CSS)))}      # by selector; the first of each
@@ -185,7 +185,7 @@ class DesignTokens(unittest.TestCase):
 class NarrowTables(unittest.TestCase):
     def test_the_logs_and_the_screener_fit_their_card_from_821_to_1180_px(self):
         # 7 Dec 2026: at 900 px Level history, Every session, the Screener table and the expiry strip scrolled sideways
-        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         rule = next(l for l in css.splitlines() if l.startswith("@media(min-width:821px) and (max-width:1180px){.trk-log table"))
         for part in (".trk-log table,.scr-wrap table{min-width:0}", "white-space:normal", ".ld-strip{flex-wrap:wrap}"):
             self.assertIn(part, rule)

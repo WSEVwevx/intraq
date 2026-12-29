@@ -14,11 +14,11 @@ function sameAnswer(url){                           // what the copies ask for (
 const wasAll = () => [...S.versions.coming, ...S.versions.rows];
 const wasTwo = r => [r.before, WAS.to === "now" && !r.branch ? "now" : r.commit];
 const wasKey = r => [...(r.file ? [r.id, WAS.moment] : wasTwo(r)), mkt, tone].join("/");
-const WAS_PART = {"index.html": "the page itself", "assets/terminal.css": "colours and layout", "assets/app.js": "the code of all pages", "assets/library.js": "the library", "js/core.js": "shared code", "js/price.js": "the price", "js/chart.js": "the chart", "js/chart-axis.js": "the chart", "js/main.js": "the start", "js/shell.js": "the menu"};
+const WAS_PART = {"index.html": "the page itself", "assets/app.js": "the code of all pages", "assets/library.js": "the library", "js/core.js": "shared code", "js/price.js": "the price", "js/chart.js": "the chart", "js/chart-axis.js": "the chart", "js/main.js": "the start", "js/shell.js": "the menu"};
 const wasOf = f => (/^js\/(cockpit(?=-)|.+(?=\.js$))/.exec(f) || [])[1];         // the file's own name; the Cockpit's parts (cockpit-ladder.js) are the Cockpit
 const wasPage = r => r.files.map(wasOf).find(p => PAGE[p]) || (r.files.some(f => /^js\/(chart|price)\b/.test(f)) ? "cockpit" : "");     // the page to open a change at; what several pages share: the Cockpit
 function wasParts(r){
-  const all = [...new Set(r.files.map(f => WAS_PART[f] || wasOf(f)).filter(Boolean))], s = all.slice(0, 5).join(", ") + (all.length > 5 ? ` and ${all.length - 5} more` : "");
+  const all = [...new Set(r.files.map(f => WAS_PART[f] || (/^assets\/\w+\.css$/.test(f) ? "colours and layout" : wasOf(f))).filter(Boolean))], s = all.slice(0, 5).join(", ") + (all.length > 5 ? ` and ${all.length - 5} more` : "");
   return s ? s[0].toUpperCase() + s.slice(1) : "Icons and libraries";
 }
 const wasDay = d => d === day(Date.now()) ? "Today" : d === day(Date.now() - 864e5) ? "Yesterday" : new Date(d + "T12:00Z").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"});

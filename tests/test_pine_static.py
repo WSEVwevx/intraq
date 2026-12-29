@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from gexpro.site import page_css
 from gexsys.export import pine_payload
 
 PINE = (Path(__file__).resolve().parent.parent / "pine" / "nq_es_gex_levels.pine").read_text(encoding="utf-8")
@@ -211,7 +212,7 @@ class TestPineStatic(unittest.TestCase):
     def test_colours_are_the_website_s(self):
         # one visual system: each default colour, and its light-chart shade, is the website's token for that level
         import re as _re
-        css = (Path(__file__).resolve().parent.parent / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         dark = dict(_re.findall(r"--(\w+):(#[0-9a-fA-F]{6})", css.split(":root{")[1].split("}")[0]))
         light = dict(_re.findall(r"--(\w+):(#[0-9a-fA-F]{6})", css.split(':root[data-theme="light"]{')[1].split("}")[0]))
         for var, token in (("cZG", "zg"), ("cPos", "pos"), ("cNeg", "neg"), ("cAG", "ag"), ("cVol", "vol"), ("cOI", "oi"), ("cMP", "mp"), ("cEM", "em")):

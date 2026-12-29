@@ -29,6 +29,12 @@ def page_js() -> str:
     return "".join(f.read_text(encoding="utf-8") for f in page_files())
 
 
+def page_css() -> str:
+    """The page's looks as one text, in the order index.html loads them: of two rules as strong, the later one wins."""
+    html = (DASHBOARD / "index.html").read_text(encoding="utf-8")
+    return "".join((DASHBOARD / s).read_text(encoding="utf-8") for s in re.findall(r'<link rel="stylesheet" href="(assets/[\w.-]+\.css)"', html))
+
+
 def build(components, out: str | Path, state: str | Path) -> dict:
     import os
     os.environ["GEX_NO_LSE"] = "1"          # the public site: LSE data is local only (gexsys/providers/lse.py refuses)

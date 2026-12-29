@@ -3,7 +3,7 @@
 
 A test covers a file when it
   names it      imports it, reads it by its path, says its path, or looks through its folder for files of its kind;
-  asserts it    for the page's code, which most tests read as one text (gexpro/site.py page_js): it says a function, an id or a text that is
+  asserts it    for the page's code and looks, which most tests read as one text (gexpro/site.py page_js, page_css): it says a function, an id or a text that is
                 in this file and in few others, it says a text that the change adds or takes out (a test that forbids "cboe" says a word that no
                 page file has), or it looks at the page's code as a whole;
   reaches it    Python only: code the test uses uses the changed function, any number of steps away (Reach).
@@ -24,7 +24,7 @@ from typing import Callable, Iterable, NamedTuple, Optional
 ROOT = Path(__file__).resolve().parents[1]
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 TEST = re.compile(r"tests/(test_\w+)\.py")
-PAGE = re.compile(r"dashboard/((js|dev)/.+\.(js|css|html)|index\.html|assets/(terminal\.css|library\.js))")
+PAGE = re.compile(r"dashboard/((js|dev)/.+\.(js|css|html)|index\.html|assets/(\w+\.css|library\.js))")
 DEV = "dashboard/dev/"                                       # the developer dashboard: a page of its own, at /dev
 WORD = re.compile(r"[A-Za-z_$][\w$]*(?:-[\w$]+)*")
 FEW = 3                                                      # a word in more page files than this says nothing about any one of them
@@ -279,7 +279,7 @@ class _Whole:
     def __init__(self, tree: ast.AST):
         nodes = list(ast.walk(tree))
         self.given: dict[str, list[ast.AST]] = {}            # {name: what it is given: a value, what a loop goes through, a call's arguments}
-        self.names, self.texts, self.patterns = {"page_js"}, set(), set()
+        self.names, self.texts, self.patterns = {"page_js", "page_css"}, set(), set()
         calls: dict[str, list[ast.AST]] = {}
         for x in nodes:
             if isinstance(x, ast.Call):
@@ -363,7 +363,7 @@ def _finds(pattern: str, text: str) -> bool:
 def page_tests(tests: dict[str, str], pages: dict[str, str], only: Optional[set[str]] = None, changes: Optional[dict[str, Change]] = None) -> dict[str, dict[str, str]]:
     """{page file: {test: why}}, from what each test that reads the page's code, or drives it in a browser, really says. A page file that no
     test says anything about gets every one of them. `only`: the page files asked for; `changes`: what was done to them."""
-    readers = {TEST.fullmatch(t)[1][5:]: x for t, x in tests.items() if re.search(r"page_js|page_files|tests import browser_day", x)}
+    readers = {TEST.fullmatch(t)[1][5:]: x for t, x in tests.items() if re.search(r"page_js|page_css|page_files|tests import browser_day", x)}
     has: dict[str, set[str]] = {}                            # {id of an element: the page files that name it}
     makes: dict[str, set[str]] = {}
     for f, t in pages.items():

@@ -2,10 +2,9 @@
 
 The Heatmap tab must keep its own settings: its span, its levels and VWAP toggles, and a full redraw after a resize.
 """
-import pathlib
 import re
 import unittest
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 JS = page_js()
 
@@ -34,7 +33,7 @@ class SharedHeatChart(unittest.TestCase):
             self.assertLess(fn(name).index(hold), fn(name).index(ask), name)
         self.assertLess(fn("renderHeatmap").index("hm._key !== market + hmTf"), fn("renderHeatmap").index("HMC.draw()"))
         self.assertIn('el.classList.remove("hm-wait");', fn("heatChart"))
-        css = (pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         self.assertIn(".hm-wait>:not(.hm-msg){visibility:hidden}", css)
 
     def test_a_page_draws_only_itself(self):

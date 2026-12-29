@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
@@ -74,7 +74,7 @@ class NowButton(unittest.TestCase):
         src = f"let rp = {{}}; {word}\nconst out = []; for(const b of [null, {{session: {{live: true}}}}, {{session: {{live: false}}}}]){{ rp = {{b}}; out.push(rpWord()); }} console.log(JSON.stringify(out));"
         got = subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8", check=True).stdout
         self.assertEqual(json.loads(got), ["Latest", "Live", "Latest"])
-        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         self.assertIn(".rp-live:not(.off)[aria-pressed=true] i{background:var(--good)}", css)
         self.assertIn('class="rp-live off" id="rpLive"', (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
 

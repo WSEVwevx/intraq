@@ -7,11 +7,11 @@ from pathlib import Path
 
 from gexsys import clock as K, engine, extras
 from gexsys.providers.synthetic import make_chain
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 
 
 def node(src: str):
@@ -87,7 +87,7 @@ class Dated(unittest.TestCase):
 class LastHeading(unittest.TestCase):
     def test_it_is_left_only_over_words(self):
         # 24 Dec 2026: "Close", "Bias right" and "Avg |move|" stood to the left of their right-aligned numbers
-        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         self.assertEqual(css.count(".trk-table th:last-child{"), 0)
         self.assertIn(".trk-table:has(td:is(.trk-mean,.ta-l):last-child) th:last-child{text-align:left}", css)
 
