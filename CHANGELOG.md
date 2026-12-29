@@ -20,6 +20,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
   visits and the bigger candles count them too. (#474, #475)
 - Data health: a night's option quotes that make no Quant panel no longer count as a failed source. The row says why there is none. (#474, #475)
+- Quant, "Who bought, who sold", on this PC: the dealer-sign test can count sessions again. It works a day's 11:00 AM ET calculation out a second time from the saved
+  quotes and counts the day only when both give the same net gamma. Since the change of 27 Dec they did not: the second one gave every later expiry the price of 11:00,
+  while the app keeps some of them for a few minutes, at the price of then. 28 Dec stays out of the test, by name. The second calculation now runs beside the app, so the
+  live levels do not wait for it.
 
 ### 28 Dec 2026
 
