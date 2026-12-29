@@ -6,10 +6,12 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import session
 from gexsys.export import add_tokens, parse_payload
 from gexsys.marketcal import NY
+from gexsys.service import MarketWorker
 from gexsys.storage import SnapshotStore
 
 
@@ -308,6 +310,60 @@ class TestSession(unittest.TestCase):
         s = dict(snap(T0 - timedelta(hours=1)), futures_map={"factor": 1.0, "offset": 0.0})
         self.assertEqual(session.reaction_stats([s], candles, 1.01)["C1"]["n"], 1)          # its own: 100 was touched
         self.assertNotIn("C1", session.reaction_stats([dict(s, futures_map=None)], candles, 1.01))   # none saved: now's, 101
+
+    def test_the_counts_go_back_twelve_days_and_say_so(self):
+        """Until 29 Dec 2026 they were made on the source's answer of five dates while Director said "in the last 12 days"."""
+        now, t = T0 + timedelta(days=12), T0.timestamp()
+        candles = [[int(t + 300 * i), 98, h, 97, 97.5, 1] for i, h in enumerate([98, 100.01] + [98] * 12)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st, asked = SnapshotStore(tmp), []
+            for s in (snap(T0 - timedelta(seconds=1), c1=98.0), snap(T0 + timedelta(seconds=200))):       # the first is a second too old
+                st.save("NQ-T", s)
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: asked.append(m) or candles)
+            got = MarketWorker._stats(w, st.root / "NQ-T", now, 1.0, 0.0)
+            self.assertEqual((got["at"], got["since"], got["stats"]["C1"]["n"]), (now.timestamp(), t + 300, 1))
+            again = lambda at: MarketWorker._stats(w, st.root / "NQ-T", at, 1.0, 0.0)
+            self.assertEqual(again(now + timedelta(minutes=59)), got)
+            self.assertEqual(asked, ["NQ"])
+            self.assertEqual(again(now + timedelta(minutes=61))["stats"], {})                             # no calculation left in the 12 days before
+            file = st.root / "stats-NQ-T.json"
+            file.write_text(json.dumps({"at": now.timestamp(), "stats": {"C1": {"n": 99, "held": 1, "bounce": 1.0}}}), encoding="utf-8")
+            self.assertEqual(again(now), got)                                                             # an older version's file: made again
+            self.assertEqual(json.loads(file.read_text(encoding="utf-8")), got)
+            file.unlink()
+            w.candles_fn = mock.Mock(side_effect=OSError("offline"))
+            self.assertEqual(again(now), {})
+
+    def test_a_level_in_another_contracts_prices_is_not_counted_on_these_candles(self):
+        """Until 18 Dec 2026, 9:30 AM ET the levels stayed in December's prices, 1% under March's candles, which are the kept ones: the
+        first count over 12 days (29 Dec) took touches at prices no level had."""
+        dec, mar = datetime(2026, 12, 17, 10, 0, tzinfo=NY), datetime(2026, 12, 18, 9, 30, tzinfo=NY)
+        said = {dec: {"factor": 1.0, "futures_ref_mode": "carry-model fair value for NQZ6 (r 4.00%, dividend 0.70%); market price differs by a few points"},
+                mar: {"factor": 1.01, "futures_ref_mode": "measured NQ=F / ^NDX basis (15-minute median to Dec 18, 9:20 AM ET)"}}
+        candles = [[int(t.timestamp()) + 300 * i, 99, h, 98, 98.5, 1] for t in (dec, mar) for i, h in enumerate([99, 99, 101.5] + [99] * 12)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            for t, m in said.items():
+                st.save("NQ-T", dict(snap(t + timedelta(seconds=20)), futures_map=m))            # C1 at 100: 100 in December's prices, 101 in March's
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: candles)
+            got = MarketWorker._stats(w, st.root / "NQ-T", mar + timedelta(hours=3), 1.01, 0.0)
+        self.assertEqual((got["stats"]["C1"]["n"], got["since"]), (1, mar.timestamp() + 300))
+
+    def test_a_damaged_side_file_costs_the_counts_and_not_the_levels(self):
+        """The counts are made inside the calculation of the levels: until 29 Dec 2026 what they raised ended it."""
+        good = [[int(T0.timestamp() + 300 * i), 98, 98, 97, 97.5, 1] for i in range(20)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            st.save("NQ-T", snap(T0 - timedelta(seconds=1)))
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: good)
+            count = lambda: MarketWorker._stats(w, st.root / "NQ-T", T0 + timedelta(hours=3), 1.0, 0.0)
+            for text in ("null", "[]", '"x"', '{"at": null, "since": 1}', '{"at": 12'):
+                (st.root / "stats-NQ-T.json").write_text(text, encoding="utf-8")
+                self.assertEqual(count()["since"], good[1][0], text)                             # made again
+            for bad in ({"a": 1}, [*good[:3], None, *good[4:]], [[1], [2], [3]]):
+                (st.root / "stats-NQ-T.json").unlink(missing_ok=True)
+                w.candles_fn = lambda m: bad
+                self.assertEqual(count(), {})
 
 
 class TestEarlierPlans(unittest.TestCase):

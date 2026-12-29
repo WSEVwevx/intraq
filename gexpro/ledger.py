@@ -268,7 +268,7 @@ def _token(payload: str, key: str) -> Optional[str]:
 
 
 def payloads(snapshots: Path, market: str) -> dict[str, dict]:
-    """{slot "YYYY-MM-DD HH:MM" ET: {"text", "published_at", "prov", "calc_asof"}} from the publisher's files (each
+    """{slot "YYYY-MM-DD HH:MM" ET: {"text", "published_at", "prov", "calc_asof", "counted"}} from the publisher's files (each
     keeps only its latest paste: the ledger copies it before the next slot replaces it)."""
     out = {}
     for f in sorted(snapshots.glob(f"published_{market}-*.json")):
@@ -276,7 +276,7 @@ def payloads(snapshots: Path, market: str) -> dict[str, dict]:
             p = json.loads(f.read_text(encoding="utf-8"))
             text = p["payload"]
             ts = _token(text, "ts")
-            out[p["slot_et"]] = {"text": text, "published_at": p.get("published_at"), "prov": _token(text, "prov"),
+            out[p["slot_et"]] = {"text": text, "published_at": p.get("published_at"), "prov": _token(text, "prov"), "counted": p.get("counted"),
                                  "calc_asof": datetime.fromtimestamp(int(ts) / 1000, timezone.utc).isoformat() if ts else None}
         except (OSError, ValueError, KeyError, TypeError):
             continue

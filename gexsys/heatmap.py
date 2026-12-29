@@ -192,6 +192,40 @@ def contract_bars(market: str, tf: str, held: list, now: datetime, fetch=_fetch)
     return bars if of(bars[0]) == sym else [b for b in bars if of(b) == sym]
 
 
+def merge_bars(old: list, new: list, now_ts: float) -> list:
+    """Every bar by its open time, as the newest fetch has it: Yahoo goes on filling a bar after the next one has begun
+    (741 of the 1,856 NQ bars kept at first sight from 14 to 23 Dec 2026 were unfinished, closes up to 100 points off).
+    Yahoo's futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even
+    when its 5 minutes are over: it is not kept (the next fetch brings it)."""
+    have = {b[0]: b for b in old}
+    for b in new[:-1]:
+        if b[0] + 300 <= now_ts:
+            have[b[0]] = b
+    return [have[k] for k in sorted(have)]
+
+
+def kept_bars(root: Path, market: str) -> Path:
+    """The file of every such bar this PC has seen: written by the Quant tab (gexpro/quant.py), read by the reaction counts too."""
+    return Path(root) / "quant" / f"contract-bars-{market}.json"
+
+
+def counted_bars(root: Path, market: str, now: datetime, fetch=_fetch) -> list:
+    """The 5-minute candles the reaction counts are made on (service.py _stats): the kept ones with the source's answer of now over them.
+    The answer alone goes back five dates, and in the first hours of 29 Dec 2026 it lacked the evening's last hour: the call wall's
+    touches there were in no count. Without a kept file (the hosted build) a month is asked for (contract_bars)."""
+    try:
+        held = json.loads(kept_bars(root, market).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        held = []
+    try:
+        return merge_bars(held, contract_bars(market, "5m", held, now, fetch), now.timestamp())
+    except Exception as e:                   # noqa: BLE001 - the kept ones still serve
+        if not held:
+            raise
+        log.info("reaction counts %s: the kept candles alone (%s: %s)", market, type(e).__name__, e)
+        return held
+
+
 # market -> why the levels' contract's candles were not usable when Yahoo's continuous NQ=F / ES=F last stood in for
 # them (it rolls on its own day, so in a roll week it can be the other contract); None once the contract's bars are back
 STOOD_IN: dict = {}
