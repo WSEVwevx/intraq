@@ -142,7 +142,9 @@ function ckWire(){
       $("ckTip").classList.remove("on");
       if(!ckRpRaf) ckRpRaf = requestAnimationFrame(() => { ckRpRaf = 0; ckDrag = true; renderCockpit(); ckDrag = false; }); };
     rp.onchange = full;
-    rp.onblur = () => renderCockpit();
+    // the slider lost the focus to a button or a mark of this timeline: drawn again now, it would be gone before its click arrived (29 Dec 2026).
+    // The click draws the Cockpit itself
+    rp.onblur = e => { if(!(e.relatedTarget && e.relatedTarget.closest(".ck-tl, .ck-rib-ctl"))) renderCockpit(); };
     // ← → step a minute (the slider's own step); Shift steps 15 minutes; End is live
     rp.onkeydown = e => { if(!e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
       e.preventDefault(); rp.value = Math.max(+rp.min, Math.min(+rp.max, +rp.value + (e.key === "ArrowRight" ? 900 : -900))); rp.oninput(); full(); };

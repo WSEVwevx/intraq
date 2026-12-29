@@ -229,6 +229,21 @@ class Numbers(unittest.TestCase):
         self.assertGreater(rows[1], rows[0])                                           # another row is marked
         self.assertEqual(b.errors, [])
 
+    def test_the_level_odds_keep_six_columns_in_a_narrow_tile(self):
+        """A tile is 327 px wide in a window of 900: with the seventh its last column was out of sight, in the session and after it (until 29 Dec 2026)."""
+        b = open_page(MAIN)
+        b.size(327, 700)
+        b.open(MAIN.url + "?embed=quant.odds&m=NQ")
+        b.wait(STARTED, what="the first numbers")
+        for mode, columns in (("live", ["Level", "9:30 AM plan", "Now", "Touch by close model", "Record: touched", "Held at the close, if touched"]),
+                              ("final", ["Level", "9:30 AM plan", "Plan's chance model", "Session", "Record: touched", "Held at the close, if touched"])):
+            got = b.js("""(mode => { const was = quant, keys = ["C2", "C1", "CW", "ZG", "PW", "P1", "P2", "Ab1"], rec = {n: 40, rate: .35, ci: [.2, .5], model: .4, hold_n: 14, hold_rate: .6, hold_ci: [.3, .8]};
+                quant = {status: "ok", market: "NQ", index: "NDX", odds: {status: "ok", mode, session: "2026-12-22", ref: 20088, em: 160, sigma_points: 90, left: .6, price: 20090, nearest: "CW", close: {asof: data.now}, record: {sessions: 40, types: Object.fromEntries(keys.map(k => [k, rec])), all: rec},
+                  levels: keys.map((key, i) => ({key, name: key, price: 20300 - 40 * i, p: .27, close: {p: .23, flat: .31, side: "above"}}))}};
+                renderQuant(); const got = [...document.querySelector("#qtOdds table").rows[0].cells].filter(c => c.offsetWidth).map(c => c.textContent.trim()); quant = was; return got; })('%s')""" % mode)
+            self.assertEqual(got, columns)
+        b.size(1366)
+
     def test_a_sandbox_tile_shows_the_same_number_as_its_page(self):
         # a card is added for both markets: each tile against its own market's page (reading whichever tile drew first
         # compared ES with NQ when ES won, 24 Dec 2026)
@@ -254,6 +269,27 @@ class HandsOn(unittest.TestCase):
         for kind in ("keyDown", "keyUp"):
             b.call("Input.dispatchKeyEvent", type=kind, key=key, code=code or key, **({"text": text or key} if kind == "keyDown" and len(text or key) == 1 else {}),
                    **({"windowsVirtualKeyCode": 13} if key == "Enter" else {}))
+
+    def test_one_click_brings_the_dragged_timeline_back_to_live(self):
+        """The slider lost the focus to the button, was drawn anew, and the button was gone before its click came (until 29 Dec 2026)."""
+        b = open_page(MAIN)
+        b.js("setPage('cockpit'), true")
+        b.wait("!!document.getElementById('ckRp')", what="the timeline")
+        b.js("document.getElementById('ckRp').scrollIntoView({block: 'center'}), true")
+        box = lambda i: b.js(f"(() => {{ const r = document.getElementById('{i}').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; }})()")
+
+        def mouse(kind: str, x: float, y: float) -> None:
+            b.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+        x, y, w = box("ckRp")
+        mouse("mousePressed", x + w - 9, y)
+        for part in (0.9, 0.7, 0.5):
+            mouse("mouseMoved", x + w * part, y)
+        mouse("mouseReleased", x + w * 0.5, y)
+        b.wait("ckReplay != null", what="the past")
+        x, y, w = box("ckLive")
+        mouse("mousePressed", x + w / 2, y)
+        mouse("mouseReleased", x + w / 2, y)
+        b.wait("ckReplay == null", 3, "live again after one click")
 
     def test_the_keyboard_opens_pages_and_switches_market_and_theme(self):
         b = open_page(MAIN)

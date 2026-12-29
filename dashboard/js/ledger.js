@@ -206,7 +206,9 @@ let stAgain = null, stDays = {};              // stDays: each market's counts of
 async function loadStudies(){
   try { studies = await okJson(await fetchFresh(API.studies)); }
   catch(e){ studies = {unavailable: offline(e)}; }
-  if(API.days) stDays = Object.fromEntries(await Promise.all(Object.keys(studies.markets || {}).map(m => fetchFresh(`${API.days}?market=${m}&only=counts`).then(okJson).then(d => [m, d.counts], () => [m, null]))));
+  // the counts are one line of the page: it waits 1.5 s for them, no longer, and is drawn again when they come later
+  const days = API.days && Promise.all(Object.keys(studies.markets || {}).map(m => fetchFresh(`${API.days}?market=${m}&only=counts`).then(okJson).then(d => [m, d.counts], () => [m, null]))).then(got => { stDays = Object.fromEntries(got); });
+  if(days && await Promise.race([days, new Promise(r => setTimeout(r, 1500, "late"))]) === "late") days.then(() => { if(page === "backtest") renderStudies(); });
   renderStudies();
   clearTimeout(stAgain);                       // the saved result came at once; the check for a newer one is still running
   if(studies.checking) stAgain = setTimeout(() => { if(page === "backtest") loadStudies(); }, 4000);

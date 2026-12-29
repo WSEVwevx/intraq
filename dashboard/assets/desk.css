@@ -32,7 +32,7 @@
 .al-pop{pointer-events:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-1) var(--sp-3);background:var(--raise);color:var(--ink);border:1px solid var(--line3);border-left:3px solid var(--warn);border-radius:var(--r-2);padding:var(--sp-3) var(--sp-4);box-shadow:0 8px 24px var(--shadow);width:300px;font-size:var(--fs-sm)}
 .al-pop b{font-size:var(--fs-md)}.al-pop span{grid-column:1;color:var(--ink2)}.al-pop.m{width:360px;font-size:var(--fs-base)}.al-pop.m b{font-size:var(--fs-lg)}.al-pop.l{width:460px;font-size:var(--fs-md)}.al-pop.l b{font-size:var(--fs-x2)}
 .al-x{grid-column:2;grid-row:1;background:none;border:0;color:var(--ink3);font-size:var(--fs-lg);line-height:1;cursor:pointer}.al-x:hover{color:var(--ink)}
-.bv-rec{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}.bv-rec.c-warn{color:var(--warn)}
+.bv-rec{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}.bv-rec.c-warn{color:var(--warn)}.bv-due{position:relative}.bv-due .sk-line{position:absolute;left:0;top:.2em}
 /* Quant desk (notes/prompts/quant.md §8): key numbers first; glow and motion only in the Holo look, never while idle */
 .card.fold:not(.open)>:not(.head){display:none!important}.card.fold:not(.open){min-height:0!important}.card.fold:not(.open)>.head{margin-bottom:0;padding-bottom:0;border-bottom:0}
 .card.fold>.head h2{cursor:pointer}.foldbtn{flex:none;width:20px;height:20px;padding:0;border:0;background:none;color:var(--ink2);font:600 var(--fs-md)/1 var(--mono);cursor:pointer}
@@ -94,7 +94,7 @@ button.st-row{cursor:pointer}button.st-row:hover{background:var(--panel2)}button
 .qt-smk{display:inline-block;width:14px;height:0;border-top:2px solid var(--holo-ink);vertical-align:middle;margin-right:var(--sp-1)}.qt-smk.trd{border-top:2px dashed var(--ink3)}.qt-smk.lse{width:3px;height:9px;border:0;background:var(--warn)}
 .qt-otbl th{white-space:normal;vertical-align:bottom}@media(max-width:1360px){.qt-otbl{font-size:var(--fs-xs)}.qt-otbl .qt-nm{display:none}.qt-otbl td .qt-dim{display:block}.qt-otbl td{white-space:normal}}
 .nw{white-space:nowrap}
-@media(max-width:480px){.qt-otbl td .qt-nm{display:none}.qt-otbl .nw{white-space:normal}.qt-otbl th,.qt-otbl td{padding-left:2px;padding-right:2px}.qt-past{display:none}}      /* a Sandbox tile at 900 px: the codes, without their names */
+@media(max-width:480px){.qt-otbl td .qt-nm{display:none}.qt-otbl .nw{white-space:normal}.qt-otbl th,.qt-otbl td{padding-left:2px;padding-right:2px}.qt-past,.qt-atplan{display:none}}      /* a Sandbox tile at 900 px: the codes, without their names and the two columns that can wait */
 
 /* Regime by half-hour (Bias): one cell per paste slot of the last five ledger days, from the levels ledger */
 .lg{display:grid;gap:var(--sp-1);margin-top:var(--sp-2)}

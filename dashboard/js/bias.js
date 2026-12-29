@@ -21,12 +21,12 @@ function biasRecord(){
   const proven = !below && Array.isArray(bi.ci) && bi.baseline != null && bi.ci[0] > bi.baseline;
   return {below, proven, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
 }
-// while the record is on its way its place is kept: the page moved down 23 px when it came (29 Dec 2026). The words are as long as the
-// record's, so they take the same lines at every width; what only fills the line is not shown and not read out
+// while the record is on its way its place is kept: the page moved down 23 px when it came (29 Dec 2026). The record's own sentence keeps it,
+// so it takes the same lines at every width and in every font; it is not shown and not read out, the waiting mark lies over it
 const biasHold = t => `<span class="ck-off" aria-hidden="true">${t}</span>`;
 const biasDue = () => !(trk && trk.stats) && !trkBad;
 const biasWait = () => trk && trk.stats ? "" : trkBad ? `<div class="bv-rec">Its graded record did not load. It is asked for again with the next update.</div>`
-  : `<div class="bv-rec"><span class="skeleton sk-line">Loading its graded record</span>${biasHold(" right 00% (00 of 00 calls, 95% range 00%\u201300%) \u00b7 always picking the more common direction: 00%")}</div>`;
+  : `<div class="bv-rec bv-due"><span class="skeleton sk-line">Loading its graded record</span>${biasHold("No edge so far: right 00% (00 of 00 calls, 95% range 00%\u201300%) \u00b7 always picking the more common direction: 00%")}</div>`;
 function renderBias(w){
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
