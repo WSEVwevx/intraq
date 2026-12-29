@@ -1,6 +1,7 @@
 """gexsys/helper.py: long calculations in a process of their own. Same answers, and nothing is lost when that process fails."""
 import os
 import subprocess
+import time
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
@@ -45,6 +46,20 @@ class HelperProcess(unittest.TestCase):
         with self.assertLogs("gexsys.helper", "WARNING"):
             self.assertEqual(self.h.call("builtins:len", [lambda: None]), 1)
         self.assertEqual(self.h.call("builtins:len", "abcd"), 4)
+
+    def test_one_that_never_answers_is_ended_and_its_caller_is_told(self):
+        # once() read the answer without a limit: a helper that hung stopped its caller's thread for good
+        pid, p = self.h.call("os:getpid"), self.h._p
+        with mock.patch.object(helper, "LIMIT_S", 1.0), mock.patch.object(helper, "here") as own:
+            t = time.monotonic()
+            with self.assertRaisesRegex(TimeoutError, "time:sleep: no answer within"):
+                self.h.call("time:sleep", 60)
+            self.assertLess(time.monotonic() - t, 30)
+            with self.assertRaises(TimeoutError):
+                helper.once("time:sleep", 60)
+        own.assert_not_called()                                         # not tried again in the app, where it would hang as well
+        self.assertIsNotNone(p.poll())
+        self.assertNotIn(self.h.call("os:getpid"), (pid, os.getpid()))
 
     def test_once_leaves_no_process(self):
         with mock.patch.object(helper.Helper, "close", autospec=True, side_effect=helper.Helper.close) as closed:

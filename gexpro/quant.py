@@ -46,8 +46,8 @@ from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 from . import ledger
+from . import catchup
 from . import level_days
-from . import reaction_lab
 
 log = logging.getLogger("gexpro.quant")
 
@@ -132,7 +132,7 @@ class QuantComponent:
         self.options_status: dict = {"ok": None, "error": None, "detail": None}
         self.studies_cached: Optional[dict] = None         # the last studies file read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
-        self.archive = archive or (lambda want: reaction_lab.read_branch(ARCHIVE, want))
+        self.archive = archive or (lambda want: catchup.read_branch(ARCHIVE, want))
         self._arc: dict = {}                 # index symbol -> {day: 1-minute bars}
         self._arc_at = -1e18                 # monotonic time of the last archive read
         self._arc_thread: Optional[threading.Thread] = None

@@ -10,7 +10,8 @@ long. The same function in a second process of low priority gives the same numbe
 
 A helper does one thing at a time, in the order asked, and keeps its process between calls (what the function's module keeps in
 memory stays there). The process ends by itself when the app does: its input closes. When it cannot be started or dies, the
-work is done here instead: slower, never missing."""
+work is done here instead: slower, never missing. One that gives no answer within LIMIT_S is ended and the caller gets a
+TimeoutError, as any error of the function itself: done here, the same work could hang the app's own thread too."""
 from __future__ import annotations
 
 import importlib
@@ -25,6 +26,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
+LIMIT_S = 1800                   # every calculation given to a helper takes seconds to a few minutes, on a busy PC some more
 
 
 def here(name: str, *args):
@@ -44,19 +46,30 @@ class Helper:
                                 creationflags=quiet)
 
     def call(self, name: str, *args):
-        """As `here`, but worked out in the other process. The function's own error is raised here, with its text."""
+        """As `here`, but worked out in the other process. The function's own error is raised here, with its text; TimeoutError when
+        no answer came within LIMIT_S."""
         with self._lock:
+            late, limit = threading.Event(), None
             try:
                 if self._p is None or self._p.poll() is not None:
                     self._end()
                     self._p = self._start()
+                limit = threading.Timer(LIMIT_S, lambda p: (late.set(), p.kill()), (self._p,))     # its end ends the wait below
+                limit.daemon = True
+                limit.start()
                 pickle.dump((name, args), self._p.stdin, protocol=5)
                 self._p.stdin.flush()
                 done, got = pickle.load(self._p.stdout)
             except (OSError, EOFError, pickle.PickleError, TypeError, AttributeError) as e:
+                if late.is_set():
+                    self._end()
+                    raise TimeoutError(f"{name}: no answer within {LIMIT_S / 60:g} minutes, its process was ended") from None
                 log.warning("%s: no answer from its own process (%s: %s); done in the app's", name, type(e).__name__, e)
                 self._end()
                 done = None
+            finally:
+                if limit:
+                    limit.cancel()
         if done is None:
             return here(name, *args)
         if not done:

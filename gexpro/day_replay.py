@@ -207,7 +207,7 @@ def saved_bars(day, folder: Optional[Path]) -> dict:
                         raw = (folder / d.isoformat() / f"{name}-1m.json").read_bytes()
                     else:
                         raw = subprocess.run(["git", "show", f"origin/archive:days/{d}/{name}-1m.json"], cwd=ROOT,
-                                             capture_output=True, check=True).stdout
+                                             capture_output=True, check=True, timeout=120).stdout
                     out[name] += json.loads(raw)["bars"]
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                     continue

@@ -354,7 +354,7 @@ function ckRpWant(t){
     try { got = await (await fetch(`/api/levels-at?market=${encodeURIComponent(mk)}&t=${t}`)).json(); }
     catch(e){ got = {unavailable: offline(e)}; failed = true; }
     if(!got.levels && !got.unavailable){ got = {unavailable: got.error || "no answer from this PC"}; failed = true; }
-    else if(got.levels && got.space !== "futures") got = {unavailable: "the snapshot saved by then has no futures mapping"};
+    else if(got.levels && got.space !== "futures") got = {unavailable: got.note || "the snapshot saved by then has no futures mapping"};
     // a failure is shown, and asked again at a render 15 s later (an answer, even "unavailable", is kept for the minute)
     const a = {...got, t, market: mk, got: Date.now(), retry: failed ? Date.now() + 15000 : 0};
     if(!failed){ ckRpSeen.set(mk + "|" + t, a); if(ckRpSeen.size > CK_RP_MAX) ckRpSeen.delete(ckRpSeen.keys().next().value); }

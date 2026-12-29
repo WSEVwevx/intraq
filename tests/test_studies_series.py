@@ -26,7 +26,7 @@ class Folder(unittest.TestCase):
 
     def test_the_series_picks_its_source(self):
         with mock.patch.object(ST, "read_folder", return_value={"a": b"1"}) as rf, \
-                mock.patch.object(ST.L, "read_branch", return_value={"b": b"2"}) as rb:
+                mock.patch.object(ST, "read_branch", return_value={"b": b"2"}) as rb:
             self.assertEqual(ST.record_files("tradier"), {"a": b"1"})
             self.assertEqual(ST.record_files("main"), {"b": b"2"})
             rf.assert_called_once()
@@ -60,7 +60,7 @@ class Route(unittest.TestCase):
         ses = lambda d, m="NQ": json.dumps({"session": d, "market": m, "status": "graded", "plan": {"asof": "x"}}).encode()
         public = {"sessions/2026-11-18_NQ.json": ses("2026-11-18"), "occ/sessions/2026-12-08_NQ.json": ses("2026-12-08"),
                   "occ/sessions/2026-11-25_NQ.json": ses("2026-11-25")}
-        with mock.patch.object(ST.L, "read_branch", return_value=public), \
+        with mock.patch.object(ST, "read_branch", return_value=public), \
                 mock.patch.object(ST, "read_folder", return_value={"sessions/2026-12-08_NQ.json": ses("2026-12-08")}) as rf:
             self.assertEqual(ST.read_series("joined-public")[1], {("2026-11-18", "NQ"): "cboe", ("2026-11-25", "NQ"): "occ", ("2026-12-08", "NQ"): "occ"})
             rf.assert_not_called()

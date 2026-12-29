@@ -189,15 +189,15 @@ class TrackRecordComponent:
     def _missed_why(self, d: date) -> str:
         """Why session d has no plan. Defect 17 (1 Dec): every missed day said the same, while the usual cause (the app
         not running before the open: the PC off, asleep or signed out) is known to the app itself."""
-        why = "no INTRAQ calculation from before this session's open was saved"
+        why = "no calculation this record can grade was saved before this session's open"
         if os.environ.get("GITHUB_ACTIONS"):          # each hosted build starts fresh: its start time says nothing
             return why
         up = self.up_since.astimezone(NY)
         if up <= datetime.combine(d, OPEN, NY):
-            return why + " (the app was running but had no usable calculation before 9:30 AM ET)"
-        if up.date() == d:
-            return why + f": the app started at {up.strftime('%I:%M %p').lstrip('0')} ET, after the open (before that the PC was off, asleep or signed out, or the app was closed)"
-        return why + f": the app was not running that day (it started {up:%d %b} {up.strftime('%I:%M %p').lstrip('0')} ET)"
+            return why + " (the app had started by then; the PC may have been asleep)"
+        # only this start is known: an earlier run of the day may have been restarted since
+        at = f"{'' if up.date() == d else f'{up:%d %b} '}{up.strftime('%I:%M %p').lstrip('0')} ET"
+        return why + f" (the app last started {at}, after the open)"
 
     def sessions(self) -> list[dict]:
         out = []

@@ -20,7 +20,7 @@ class Fetch(unittest.TestCase):
         calls = []
         def run(args, **kw):
             calls.append(args[1])
-            return SimpleNamespace(stdout="abc\n")
+            return SimpleNamespace(stdout="abc\n", returncode=0)
         with mock.patch.object(studies.subprocess, "run", run), mock.patch.dict(studies._fetched, {"at": None}):
             k1, k2 = studies.key(), studies.key()
             self.assertEqual(calls.count("fetch"), 1)
@@ -87,14 +87,15 @@ class Warm(unittest.TestCase):
             self.assertEqual(studies.StudiesComponent(Path(tmp), tradier=True).answer(), {"fresh": "joined"})
 
     def test_a_fetch_that_hangs_ends_and_the_copy_here_is_read(self):
-        from gexpro import reaction_lab
-        def run(args, **kw):
-            if args[1] == "fetch":
-                self.assertEqual(kw["timeout"], reaction_lab.FETCH_S)
-                raise reaction_lab.subprocess.TimeoutExpired(args, kw["timeout"])
-            return SimpleNamespace(stdout=b"" if args[1] == "ls-tree" else b"")
-        with mock.patch.object(reaction_lab.subprocess, "run", run):
-            self.assertEqual(reaction_lab.read_branch(), {})
+        from gexpro import catchup, reaction_lab
+        for part in (reaction_lab, catchup):
+            def run(args, **kw):
+                if args[1] == "fetch":
+                    self.assertEqual(kw["timeout"], 30)
+                    raise part.subprocess.TimeoutExpired(args, kw["timeout"])
+                return SimpleNamespace(stdout=b"", returncode=0)
+            with mock.patch.object(part.subprocess, "run", run):
+                self.assertEqual(part.read_branch(), {})
 
     def test_the_loop_runs_every_warm_interval(self):
         self.assertEqual(studies.WARM_EVERY_S, 300)

@@ -224,10 +224,11 @@ class Waits(unittest.TestCase):
         self.assertFalse(self.go.is_set())
 
     def test_two_asks_fetch_the_hosted_copy_once(self):
-        asked = []
-        c = H.HeatmapCache(get_hosted=lambda url: (asked.append(url), self.go.wait(30), b"{}")[2])
+        asked, begun = [], threading.Event()
+        c = H.HeatmapCache(get_hosted=lambda url: (asked.append(url), begun.set(), self.go.wait(30), b"{}")[3])
         with mock.patch.object(H, "HOSTED_WAIT_S", 0.01):
             c._hosted_soon("NQ", "5m")(), c._hosted_soon("NQ", "5m")()
+        begun.wait(10)                                       # on a busy PC the first ask's thread can start after both answers
         self.assertEqual(len(asked), 1)
 
     def test_a_chart_over_its_minute_is_shown_while_the_next_is_made_and_never_an_old_one(self):

@@ -617,11 +617,11 @@ def closed_days(bad, base):
 
 
 def saved_days(bad, base, first, last):
-    from gexpro import heavy_trial as engine
+    from gexpro import catchup, heavy_trial as engine
     from gexsys import heavy
     mine, left = [], {}
     for d in (first + timedelta(days=n) for n in range((last - first).days + 1)):
-        minutes = engine.archived(d) if mc.is_trading_day(d) else {}
+        minutes = engine.archived(d, catchup.read_branch) if mc.is_trading_day(d) else {}
         for m in COST if mc.is_trading_day(d) else ():
             folder, bars = base / "snapshots" / f"{m}-TRADIER", minutes.get(m) or []
             (theirs, move), y = heavy.day(folder, d), market_day(folder, m, d, bars, stamped=False)

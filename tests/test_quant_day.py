@@ -7,7 +7,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from gexpro import reaction_lab
+from gexpro import catchup
 from gexpro.quant import DAY_FETCH_S, QuantComponent
 from gexsys import marketcal
 from gexsys.quant import day, odds
@@ -248,11 +248,11 @@ class Audit(unittest.TestCase):
         self.folder = Path(self.tmp.name)
         (self.folder / "NQ-TRADIER").mkdir()
         (self.folder / "NQ-TRADIER" / "2026-12-16.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ROWS))
-        self._read = reaction_lab.read_branch
-        reaction_lab.read_branch = lambda branch, want=None: {"days/2026-12-16/NDX-1m.json": json.dumps({"bars": BARS}).encode()}
+        self._read = catchup.read_branch
+        catchup.read_branch = lambda branch, want=None: {"days/2026-12-16/NDX-1m.json": json.dumps({"bars": BARS}).encode()}
 
     def tearDown(self):
-        reaction_lab.read_branch = self._read
+        catchup.read_branch = self._read
         self.tmp.cleanup()
 
     def test_clean_days_pass_and_a_faulty_ledger_day_is_named(self):

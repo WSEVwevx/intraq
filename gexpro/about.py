@@ -15,7 +15,6 @@ import json
 import logging
 import logging.handlers
 import os
-import subprocess
 import threading
 import time
 import zipfile
@@ -27,6 +26,7 @@ from gexsys import atomic
 from gexsys.logfmt import UtcFormatter
 
 from . import __version__
+from .catchup import run_git
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")      # loaded at the start; the pages are read from the folder each time
@@ -124,7 +124,7 @@ def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
 
 
 def git(*a: str) -> str:
-    r = subprocess.run(["git", *a], cwd=ROOT, capture_output=True, timeout=60)
+    r = run_git(*a, cwd=ROOT, timeout=60)
     return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
 
 
@@ -135,7 +135,7 @@ class AboutComponent:
 
     def __init__(self, git_fn=git, opener=None):
         self.git, self.opener = git_fn, opener or (lambda p: os.startfile(p))      # noqa: S606 (Windows only)
-        self._fetched = 0.0
+        self._fetched = float("-inf")                    # the clock counts from this PC's start: 0 held the first look back for an hour
         self._behind: tuple = (None, None)               # (counted at, commits behind)
         self._restart: tuple = (None, None)              # (counted at, commits not running)
         self._lock = threading.Lock()

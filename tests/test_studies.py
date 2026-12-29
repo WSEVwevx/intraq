@@ -197,7 +197,7 @@ class TestPayload(unittest.TestCase):
                          ["level ZG: fewer rejections than random levels"])
 
     def test_a_failed_vol_download_is_not_a_result(self):
-        with mock.patch("trackrecord.prices.vol_index", return_value={}),              mock.patch.object(ST.L, "read_branch", return_value={}), mock.patch.object(ST.L, "load", return_value=[]), mock.patch.object(ST.L, "run", return_value={"levels": []}),              mock.patch.object(ST.L, "baseline", return_value=[]), mock.patch.object(ST.S, "read_archive", return_value=({}, {})):
+        with mock.patch("trackrecord.prices.vol_index", return_value={}),              mock.patch.object(ST, "read_branch", return_value={}), mock.patch.object(ST.L, "load", return_value=[]), mock.patch.object(ST.L, "run", return_value={"levels": []}),              mock.patch.object(ST.L, "baseline", return_value=[]), mock.patch.object(ST.S, "read_archive", return_value=({}, {})):
             with self.assertRaisesRegex(RuntimeError, "VIX / VXN"):
                 ST.compute()
 

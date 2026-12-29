@@ -23,6 +23,7 @@ from gexsys import marketcal
 
 from . import reaction_lab as L
 from . import uncertainty
+from .catchup import read_branch
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "studies" / "splits" / "v1.json"
@@ -230,7 +231,7 @@ def run(sessions: list[dict], c: dict[tuple[str, str], Counts], closes: dict[str
 
 def read_archive(files: Optional[dict] = None) -> tuple[dict[str, dict], dict[str, dict[str, float]]]:
     """({date: calendar copy}, {market: {date: 0DTE share}}) from the archive branch."""
-    files = L.read_branch(ARCHIVE, lambda f: f.endswith(("/calendar.json", "/NQ-open.json", "/ES-open.json"))) \
+    files = read_branch(ARCHIVE, lambda f: f.endswith(("/calendar.json", "/NQ-open.json", "/ES-open.json"))) \
         if files is None else files
     cals, shares = {}, {m: {} for m in MARKETS}
     for f, b in files.items():
@@ -250,7 +251,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="gexpro.splits")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
-    sessions = L.load()
+    sessions = L.load(files=read_branch())
     rules = L.definition()[0]["rules"]
     real = [r for s in sessions for r in L.session_levels(s, rules)]
     rand = L.baseline(sessions, real, rules, L.DRAWS, L.SEED)

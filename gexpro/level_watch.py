@@ -25,6 +25,7 @@ from gexsys import arrivals, heatmap, heavy, kept, marketcal, session, session_m
 
 from . import heavy_trial as T
 from . import visits as V
+from .catchup import read_branch
 
 log = logging.getLogger("gexpro.level_watch")
 FREE_S = 660                             # the newest free candle is whole this long after its minute began
@@ -172,7 +173,7 @@ class LevelWatch:
     name = "level_watch"
 
     def __init__(self, base: Path, workers: Callable[[], dict], heat, live=None, pulled: Callable[[], Optional[datetime]] = lambda: None,
-                 clock: Callable[[], float] = time.time, archived: Callable[[date], dict] = T.archived, holder: Optional[Callable] = None):
+                 clock: Callable[[], float] = time.time, archived: Callable[[date], dict] = lambda d: T.archived(d, read_branch), holder: Optional[Callable] = None):
         """workers: the levels' workers by key; heat: gexsys/heatmap.HeatmapCache (free 1-minute candles); live: LivePrice, or None; pulled(): when
         the last fetch of the cloud's captures that ended well began; archived(day): the trial's minutes; holder: holders.Holders.of."""
         self.base, self.workers, self.heat, self.live, self.pulled, self.clock, self.archived = Path(base), workers, heat, live, pulled, clock, archived

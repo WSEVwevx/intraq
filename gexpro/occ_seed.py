@@ -176,9 +176,8 @@ def entries(configs, have: set[str], now: Optional[datetime] = None, arc=None) -
 # ---------------------------------------------------------------- the local copy (read-only)
 def copy_branch(dest: Path, branch: str = "track-record", prefix: str = "occ/", read=None) -> dict:
     """Copy the public record's occ/ folder from git (a fetch, then one read) into dest, this PC's read-only mirror.
-    Returns {"files", "changed", "newest"}. read: reaction_lab.read_branch's stand-in, for tests."""
-    from . import reaction_lab
-    got = (read or reaction_lab.read_branch)(f"origin/{branch}", want=lambda f: f.startswith(prefix))
+    Returns {"files", "changed", "newest"}. read: catchup.read_branch's stand-in, for tests."""
+    got = (read or catchup.read_branch)(f"origin/{branch}", want=lambda f: f.startswith(prefix))
     if not got:
         raise OSError(f"no {prefix} files on {branch} (fetch failed, or the record has not been written yet)")
     changed = 0

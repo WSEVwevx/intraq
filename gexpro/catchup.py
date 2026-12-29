@@ -44,12 +44,45 @@ FIRST_LOOK_S = 20.0                      # with every morning here, the first fe
 LOCK_WAIT_S = 2.0                        # two fetches of one branch at once: the later one waits and asks again
 
 
+def run_git(*a: str, cwd: Path = ROOT, timeout: float = 120) -> subprocess.CompletedProcess:
+    """git in the app's folder. A fetch leaves the file FETCH_HEAD alone: it is the one `git pull` reads what to merge from, and a
+    pull that met a fetch of a data branch in that second said "refusing to merge unrelated histories" (Dec 2026)."""
+    quiet = ("--no-write-fetch-head",) if a[0] == "fetch" else ()
+    r = subprocess.run(["git", a[0], *quiet, *a[1:]], cwd=cwd, capture_output=True, timeout=timeout)
+    if quiet and r.returncode == 129:                # git's answer to an option it does not know: older than 2.29 (Oct 2020)
+        r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, timeout=timeout)
+    return r
+
+
+def fetch(*branches: str, cwd: Path = ROOT, timeout: float = 30) -> None:
+    """The branches' newest commits from GitHub, or after `timeout` seconds without an answer the copy already on this disk."""
+    try:
+        run_git("fetch", "-q", "origin", *branches, cwd=cwd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def read_branch(branch: str = "origin/track-record", want: Optional[Callable[[str], bool]] = None, cwd: Path = ROOT) -> dict[str, bytes]:
+    """{path: bytes} of a remote branch's files, as reaction_lab.read_branch gives them (that file is a registered count's own and
+    stays as it is), after a fetch that leaves FETCH_HEAD alone."""
+    fetch(branch.split("/", 1)[1], cwd=cwd)
+    want = want or (lambda f: f.startswith(("sessions/", "minutes/", "pastes/")))
+    paths = [f for f in run_git("ls-tree", "-r", "--name-only", branch, cwd=cwd).stdout.decode().split() if want(f)]
+    out, buf = {}, subprocess.run(["git", "cat-file", "--batch"], cwd=cwd, capture_output=True, timeout=120,
+                                  input="".join(f"{branch}:{f}\n" for f in paths).encode()).stdout
+    for f in paths:                                     # each answer: "<sha> blob <size>\n<bytes>\n"
+        head, buf = buf.split(b"\n", 1)
+        size = int(head.split()[2])
+        out[f], buf = buf[:size], buf[size + 1:]
+    return out
+
+
 def git(*a: str, cwd: Path = ROOT, timeout: float = 120) -> str:
-    r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, timeout=timeout)
+    r = run_git(*a, cwd=cwd, timeout=timeout)
     if a[0] == "fetch" and r.returncode != 0 and b"cannot lock ref" in r.stderr:
         # the studies or another part of the app fetched the same branch in that second (23 Dec 2026): the next try finds it done
         time.sleep(LOCK_WAIT_S)
-        r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, timeout=timeout)
+        r = run_git(*a, cwd=cwd, timeout=timeout)
     if r.returncode != 0:
         raise OSError(r.stderr.decode("utf-8", "replace").strip()[:300] or f"git {a[0]} failed")
     return r.stdout.decode("utf-8", "replace")

@@ -55,6 +55,7 @@ from . import registered as G
 from . import rules as R
 from . import slot_study as SL
 from . import splits as S
+from .catchup import fetch, read_branch
 
 log = logging.getLogger("gexpro.studies")
 CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py", "registered.py", "visits.py", "heavy_trial.py"]
@@ -103,7 +104,7 @@ def read_folder(folder: Path) -> dict[str, bytes]:
 
 def record_files(series: str = "main") -> dict[str, bytes]:
     want = lambda f: f == "history.csv" or f.startswith(("sessions/", "minutes/", "pastes/"))
-    return read_folder(tradier_dir()) if series == "tradier" else L.read_branch(want=want)
+    return read_folder(tradier_dir()) if series == "tradier" else read_branch(want=want)
 
 
 def read_series(series: str) -> tuple[dict[str, bytes], dict]:
@@ -113,7 +114,7 @@ def read_series(series: str) -> tuple[dict[str, bytes], dict]:
         src = "tradier" if series == "tradier" else "cboe"
         return files, {tuple(f[len("sessions/"):-len(".json")].split("_", 1)): src for f in files if f.startswith("sessions/")}
     want = lambda f: f.removeprefix("occ/").startswith(("sessions/", "minutes/", "pastes/"))
-    public = L.read_branch(want=want)                    # one git process for both public records
+    public = read_branch(want=want)                    # one git process for both public records
     recs = {"cboe": {f: b for f, b in public.items() if not f.startswith("occ/")},
             "occ": {f[len("occ/"):]: b for f, b in public.items() if f.startswith("occ/")}}
     if series == "joined":
@@ -124,10 +125,10 @@ def read_series(series: str) -> tuple[dict[str, bytes], dict]:
 def key(series: str = "main") -> str:
     """Branch heads (or the Tradier record's files), the build's own commit (any code the studies call), definitions
     and study code: any change recomputes."""
-    git = lambda *a: subprocess.run(["git", *a], cwd=L.ROOT, capture_output=True, text=True).stdout.strip()
+    git = lambda *a: subprocess.run(["git", *a], cwd=L.ROOT, capture_output=True, text=True, timeout=120).stdout.strip()
     if _fetched["at"] is None or time.monotonic() - _fetched["at"] >= FETCH_EVERY_S:
         _fetched["at"] = time.monotonic()
-        L.fetch("track-record", "archive")
+        fetch("track-record", "archive")
     h = hashlib.sha256(series.encode())
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
