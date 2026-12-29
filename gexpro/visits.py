@@ -24,9 +24,11 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from math import ceil, floor
-from typing import Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
-from gexsys.heavy import KNOWN_S, in_force  # noqa: F401  (from when a calculation counts: the paste for TradingView goes by it too)
+from gexsys import heavy
+
+KNOWN_S, in_force = heavy.KNOWN_S, heavy.in_force               # from when a calculation counts: the paste for TradingView goes by it too
 
 FAR, AT, BACK, PAST = 0.10, 0.01, 0.25, 0.05
 OLD_S, SAME, HOLE = 40 * 60, 0.00022, 15         # HOLE: the free minutes lack ten every night, from 11:59 PM ET on
