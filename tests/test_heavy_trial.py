@@ -144,10 +144,56 @@ class ClosingADay(unittest.TestCase):
 
     def test_after_a_week_it_closes_with_what_there_is(self):
         late = datetime(2027, 1, 6, 17, 0, tzinfo=NY)
-        self.assertEqual(self.close(late - timedelta(minutes=1), {"ES": self.bars}, pulled=None), [])
-        self.assertEqual(self.close(late, {"ES": self.bars}, pulled=None), [self.first])          # the next day has its own week
+        self.assertEqual(self.close(late - timedelta(minutes=1), {"ES": self.bars}), [])
+        self.assertEqual(self.close(late, {"ES": self.bars}, pulled=None), [])                    # back after a week off: first the cloud's captures
+        self.assertEqual(self.close(late, {"ES": self.bars}, pulled=late - timedelta(days=7, minutes=5)), [])
+        self.assertEqual(self.close(late, {"ES": self.bars}), [self.first])                       # the next day has its own week
         x = T.closed(self.root)[0]["markets"]
         self.assertEqual((x["NQ"]["why"], x["NQ"]["heavy"], x["ES"]["why"], len(x["ES"]["heavy"])), ("no minutes", [], None, 1))
+
+    def test_a_calculation_that_does_not_say_when_it_was_saved_is_not_used(self):
+        """28 Dec 2026: one asked for at 1:30 AM and worked out at 5:17 AM, the PC had slept, counted from 1:31 AM on."""
+        for f in (self.root / "snapshots" / "NQ-TRADIER").rglob("*.json"):
+            s = json.loads(f.read_text(encoding="utf-8"))
+            del s["saved"]
+            f.write_text(json.dumps(s), encoding="utf-8")
+        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
+        x = T.closed(self.root)[0]["markets"]
+        self.assertEqual((x["NQ"]["why"], x["NQ"]["heavy"], x["ES"]["why"], len(x["ES"]["heavy"])), ("no calculation", [], None, 1))
+        self.assertEqual(len(heavy.day(self.root / "snapshots" / "NQ-TRADIER", self.first)[0]), 1)              # the pages still show it
+
+    def test_files_that_are_none_of_ours_do_not_stop_it(self):
+        folder = next((self.root / "snapshots" / "NQ-TRADIER").iterdir())
+        for i, text in enumerate(("null", "[]", '{"asof": "2026-12-30T14:46:00+00:00", "chain": "tradier", "ref_price": 1, "futures_map": {"factor": 1}, "extras": {"expected_move": {"daily_points": 1}}, "ranked": {"call": [null]}}')):
+            (folder / f"14460{i}_000000.json").write_text(text, encoding="utf-8")
+        s = json.loads((f := next(folder.glob("1445*.json"))).read_text(encoding="utf-8"))
+        f.write_text(json.dumps(dict(s, heavy={"call": [{"top": []}]})), encoding="utf-8")                      # a line with an empty list of contracts
+        self.assertEqual(self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}), [self.first])
+        x = T.closed(self.root)[0]["markets"]["NQ"]
+        self.assertEqual((x["why"], len(x["calculations"]), [v["part"] for v in x["heavy"]]), (None, 1, [None]))
+
+    def test_a_damaged_day_is_counted_again_and_a_closed_one_never(self):
+        now, both, f = datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}, T.folder(self.root) / "2026-12-30.json"
+        self.close(now, both)
+        first = json.loads(f.read_text(encoding="utf-8"))
+        f.write_bytes(bytes(40))                                                       # a power loss leaves a file of zero bytes
+        self.assertEqual(self.close(now, both), [self.first])
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8")), first)
+        self.assertTrue(f.with_name("2026-12-30.json.broken").exists())
+        with mock.patch.object(T, "due", side_effect=[self.first, None]):              # a second copy of the app, a moment later and with less
+            self.assertEqual(self.close(now, {"NQ": [], "ES": []}), [])
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8")), first)
+
+    def test_days_of_another_definition_are_not_added_up(self):
+        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
+        with mock.patch.object(T, "DEFINED", "another"), self.assertRaisesRegex(ValueError, "2026-12-30 was closed under another definition"):
+            T.closed(self.root)
+
+    def test_minutes_outside_the_day_are_not_counted(self):
+        before = path(datetime(2026, 12, 29, 17, 50, tzinfo=NY), (27025, 27040), (26999, 27026))
+        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": before + self.bars, "ES": self.bars})
+        x = T.closed(self.root)[0]["markets"]["NQ"]
+        self.assertEqual((x["minutes"], x["minutes_sha256"]), (3, T.digest(before + self.bars)))
 
     def test_in_order_and_with_a_reason_for_a_day_without(self):
         now = datetime(2027, 1, 4, 18, tzinfo=NY)
@@ -202,7 +248,12 @@ class TheSample(unittest.TestCase):
         self.assertEqual((r["pass"], r["turns"]["heavy"], r["turns"]["ordinary"], r["turns"]["statistic"], r["turns"]["interval"]), (True, [150, 300], [30, 300], .4, [.4, .4]))
         self.assertEqual((r["pays"]["trades"], r["pays"]["won"], r["pays"]["not_filled"], r["pays"]["statistic"]), (270, 120, 30, (12 - 5) / 9))
         self.assertEqual((r["turns"]["p"], r["days"], r["first_day"], r["last_day"]), (1 / 201, 30, "d000", "d029"))
-        self.assertEqual(T.says(r), "Turns more often than other prices: yes. Price turned at 150 of 300 heavy lines, at 30 of 300 other prices. Pays after costs: yes, +0.78 of the risk a trade.")
+        self.assertEqual(T.says(r), "Price turned at heavy lines more often than at other prices, and a trade there paid after costs in this sample. "
+                                    "Price turned at 150 of 300 heavy lines, at 30 of 300 other prices; the mean trade: +0.78 of the risk.")
+        but = lambda turns, pays, top=.1: T.says(dict(r, turns=dict(r["turns"], **{"pass": turns}, interval=[-.2, top]), pays=dict(r["pays"], **{"pass": pays}))).split(" Price turned at")[0]
+        read = json.loads(T.DEFINITION.read_text(encoding="utf-8"))["reading"]
+        for said in (but(True, False), but(False, True), but(False, False), but(False, False, -.05)):
+            self.assertIn(said, read)                                                  # word for word what was registered
 
     def test_no_difference_is_an_answer(self):
         rnd = random.Random(5)
@@ -211,8 +262,7 @@ class TheSample(unittest.TestCase):
         r = T.test(days, reps=1000)
         self.assertFalse(r["pass"])
         self.assertGreater(r["turns"]["p"], .05)
-        self.assertTrue(T.says(r).startswith("No difference to other prices found. Price turned at"))
-        self.assertTrue(T.says(r).endswith("Pays after costs: not shown."))
+        self.assertTrue(T.says(r).startswith("No difference found. A difference of 8 in 100"))
 
     def test_the_draws_are_whole_days_by_the_seed_it_names(self):
         days = [made_day(0, [("turned", 3.0)], ["through"]), made_day(1, [("through", -1.0)], ["turned"]), made_day(2, [("through", -1.0)], ["through"])]
@@ -235,6 +285,7 @@ class TheDefinition(unittest.TestCase):
     def test_the_code_has_its_numbers(self):
         d = json.loads(T.DEFINITION.read_text(encoding="utf-8"))
         self.assertEqual((d["study"], d["version"]), ("heavy_lines", 1))
+        self.assertEqual(T.DEFINED, "bf4ff6ada3ea8dacd978c3bea361aecf7ece6e4d107a5545578ae6e07f3ba15a")      # its first day began on 29 Dec 2026, 6 PM ET: never changed since
         self.assertGreater(marketcal.globex_day(T.START)[0].date(), date.fromisoformat(d["written"][:10]))      # written before the first day it counts
         self.assertIn(f"The first day is {T.START:%A, %d %b %Y}", d["day"])
         for seed in T.SEEDS:

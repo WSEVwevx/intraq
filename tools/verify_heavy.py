@@ -105,8 +105,8 @@ def held_move(folder, d):
     return median(got) if got else None
 
 
-def calculations(folder, m, d):
-    """The calculations that can be used for day d, by their own time."""
+def calculations(folder, m, d, stamped):
+    """The calculations that can be used for day d, by their own time. stamped: only those that say when they were saved."""
     start, end = mc.globex_day(d)
     own, out = mc.chart_contract(m, start), []
     for _, f in saved_files(folder, start - timedelta(minutes=40), end):
@@ -118,6 +118,8 @@ def calculations(folder, m, d):
             continue
         at, name = stamp(s["asof"]), re.search(rf"\b{m}([HMUZ])\d?(\d)\b", fm.get("futures_ref_mode") or "")
         if not start.timestamp() - 2400 <= at <= end.timestamp() or name and m + name[1] + name[2] != own:
+            continue
+        if stamped and not s.get("saved"):                                                          # nobody can say since when it could be known
             continue
         lines, band = [], band_width(s["ref_price"])
         for kind in ("call", "put"):
@@ -298,10 +300,10 @@ def ordinary_visits(bars, now, move, band):
     return out
 
 
-def market_day(folder, m, d, bars, only=None):
+def market_day(folder, m, d, bars, only=None, stamped=True):
     """One market's day by the definition, in the words of the engine's file. only: the calculations to keep, when a file names them."""
     lo, hi = (t.timestamp() for t in mc.globex_day(d))
-    bars, found = [b for b in bars if lo <= b[0] < hi], calculations(folder, m, d)
+    bars, found = [b for b in bars if lo <= b[0] < hi], calculations(folder, m, d, stamped)
     used = [c for c in found if only is None or c["at"] in only]
     move = (held_move(folder, d) or next((c["names"] for c in used if c["names"]), None)) if used else None
     band = used[0]["band"] if used else 0
@@ -487,7 +489,7 @@ class Made:
              "ranked": ranked, "extras": {"expected_move": em}, "futures_map": fm}
         if rng.random() < 0.8:
             s["heavy"] = heavy if rng.random() < 0.9 else dict(heavy, after=None)
-        if rng.random() < 0.3:
+        if rng.random() < 0.9:
             s["saved"] = iso(at + rng.choice([5, 30, 59, 60, 61, 300, 900, 2400, 2500, 10000, rng.uniform(0, 4000)]))
         wrong = [{"status": "UNAVAILABLE"}, {"chain": "occ+lse"}, {"ref_price": None}, {"futures_map": None}, {"extras": {"expected_move": None}},
                  {"futures_map": dict(fm, futures_ref_mode=f"measured {self.m}{rng.choice('HMUZ')}2{rng.choice('678')}.CME / basis (made up)")}]
@@ -622,7 +624,7 @@ def saved_days(bad, base, first, last):
         minutes = engine.archived(d) if mc.is_trading_day(d) else {}
         for m in COST if mc.is_trading_day(d) else ():
             folder, bars = base / "snapshots" / f"{m}-TRADIER", minutes.get(m) or []
-            (theirs, move), y = heavy.day(folder, d), market_day(folder, m, d, bars)
+            (theirs, move), y = heavy.day(folder, d), market_day(folder, m, d, bars, stamped=False)
             differ(bad, f"{d} {m}", {"calculations": len(y["calculations"]), "move": y["move"]}, {"calculations": len(theirs), "move": move})
             why = "no calculation" if not theirs else "no held move" if move != "held" else "no minutes of the levels' contract" if not bars else None
             if why:
