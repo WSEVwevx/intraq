@@ -117,8 +117,13 @@ class AlphaLedger:
         self._stop, self._wake, self._warming = threading.Event(), threading.Event(), False
 
     # ---------------------------------------------------------------- the pick
-    def rows(self) -> list[dict]:
-        return [r for r in choose({src: rec.sessions() for src, rec in self.records.items()}) if r["source"] or not self._awaited(r)]
+    def rows(self, today: bool = False) -> list[dict]:
+        """today: with the running session's plans that the Tradier record has not written down yet, picked as they will be then. Quant showed the session
+        before until about 10:10 AM ET, in the busiest half hour (29 Dec 2026)."""
+        rec = self.records.get("tradier")
+        coming = rec.coming() if today and rec else []               # asked first: a plan written down between the two reads is there twice, never missing
+        have = {src: [*(coming if src == "tradier" else []), *r.sessions()] for src, r in self.records.items()}
+        return [r for r in choose(have) if r["source"] or not self._awaited(r)]
 
     def _awaited(self, gap: dict) -> bool:
         """Whether today's gap may still be filled: a record that waits for its inputs (`defer`: the Tradier record for the morning's cloud captures) has

@@ -137,7 +137,7 @@ def heavy_side(c: Compare, m: str, r: dict, watch: dict | None) -> None:
         c.same(f"{m} heaviest line is one of the ten", next((x["price"] for x in watch["lines"] if x["title"]), None), watch["heaviest"]["price"])
 
 
-def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: dict | None, close: datetime | None) -> None:
+def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: dict | None, close: datetime | None, open_: datetime | None = None) -> None:
     op = (r.get("session") or {}).get("open")
     day = datetime.fromisoformat(r["summary"]["asof"]).astimezone(NY).date().isoformat()
     row = next((x for x in ledger.get("sessions") or [] if x["session"] == day and x["market"] == m), None)
@@ -171,6 +171,9 @@ def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: di
                 if x["plan"].get(k.lower()) is not None:
                     c.same(f"{m} {p['session']} saved paste {k}", t.get(k.lower()), x["plan"][k.lower()], 0.01)
     odds = (quant or {}).get("odds") or {}
+    if op and open_ and odds.get("status") == "ok" and datetime.fromisoformat(op["asof"]) >= open_ - timedelta(minutes=10) \
+            and datetime.fromisoformat(quant["asof"]) >= open_ + timedelta(minutes=2):               # an older plan waits for the 9:20 AM capture, on Quant alone
+        c.same(f"{m} Quant's session, against the Cockpit's plan", odds["session"], day)
     x = next((x for x in ledger.get("sessions") or [] if (x["session"], x["market"]) == (odds.get("session"), m)), None)
     if odds.get("status") == "ok" and x and x.get("plan"):
         c.same(f"{m} Quant plan's time", odds["asof"], x["plan"]["asof"])
@@ -490,8 +493,8 @@ def main() -> int:
             r = w["result"]
         now_side(c, m, r, other, heat, hist, at)
         heavy_side(c, m, r, maybe(f"/api/level-watch?market={m}"))      # none without Tradier, or when the app has just started
-        end = (hist.get("session") or {}).get("close")            # the session's own close, an early one included
-        plan_side(c, m, r, ledger, pastes, quant, datetime.fromisoformat(end) if end else None)
+        start, end = ((hist.get("session") or {}).get(k) for k in ("open", "close"))            # the session's own, an early close included
+        plan_side(c, m, r, ledger, pastes, quant, datetime.fromisoformat(end) if end else None, datetime.fromisoformat(start) if start else None)
         then_side(c, m, w, briefs, at)
     for x in c.left:
         print("  left out:", x)

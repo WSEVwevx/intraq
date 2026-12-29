@@ -114,6 +114,8 @@ function lwAlerts(x, now, seen, rth){
 }
 
 // ---------- asking for it
+// why the last answer failed, to stand in a sentence: offline() begins it with "Unavailable: " and ends it with a full stop
+const lwBad = g => (g.bad || "").replace(/^Unavailable: /, "").replace(/\.+$/, "");
 // {market, or market + day: {x: the newest answer, at: when it came (ms), px: the live price then, n: how many came, none: this PC has no full chain, bad: why the last one failed}}
 let lwGot = {};
 const lwBusy = {};                                           // the questions under way

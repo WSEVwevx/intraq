@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from gexpro import components
+from gexpro.cloud_capture import CloudCapture
 from gexpro.context import pre_open
 from gexpro.record_backup import BRANCH, RecordBackup, blob_sha, may_replace
 from trackrecord.score import make_plan
@@ -109,17 +110,25 @@ class Series(unittest.TestCase):
             self.assertEqual(c.payload()["counts"], {"cloud": 0, "pc": 1, "rebuilt": 0, "backfilled": 0, "missed": 4})   # 8-11 Dec: no data, after SINCE
 
     def test_todays_plan_is_there_from_the_open_and_is_the_one_written_down_later(self):
-        """Quant shows it until the record has it (29 Dec 2026)."""
+        """Quant shows it until the record has it (29 Dec 2026). With the app's own reason to wait: a pull half an hour after the open is still to come."""
         with tempfile.TemporaryDirectory() as tmp:
-            at, wait = [utc(14, 29)], [True]
-            c = TradierTrackRecord(pre_open=lambda d: {"NQ": inp(), "ES": None} if d == D else {}, is_trading_day=lambda d: d.weekday() < 5,
-                                   session_close=lambda d: datetime(d.year, d.month, d.day, 21, tzinfo=UTC), store_dir=Path(tmp), clock=lambda: at[0], defer=lambda d: wait[0])
+            at, asof = [utc(14, 29)], ["2026-12-14T14:20:00+00:00"]
+            cloud = CloudCapture(Path(tmp) / "cloud", dict, gh=object())
+            cloud.started, cloud.started_at, cloud.state = True, utc(13, 0), {"last_ok": utc(14, 28).isoformat()}
+            c = TradierTrackRecord(pre_open=lambda d: {"NQ": dict(inp(), asof=asof[0]), "ES": None} if d == D else {}, is_trading_day=lambda d: d.weekday() < 5,
+                                   session_close=lambda d: datetime(d.year, d.month, d.day, 21, tzinfo=UTC), store_dir=Path(tmp), clock=lambda: at[0], defer=lambda d: components.tradier_defer(cloud, d, at[0]))
             self.assertEqual(c.coming(), [])                                       # before the open
             at[0] = utc(14, 31)
-            self.assertEqual(c.coming(), [])                                       # its inputs may still come
-            wait[0] = False
+            self.assertTrue(c.defer(D), "the record itself writes nothing yet")
             got = c.coming()
             self.assertEqual([(s["session"], s["market"], s["status"], s["outcome"]) for s in got], [(D.isoformat(), "NQ", "pending", None)])
+            asof[0] = "2026-12-14T13:50:00+00:00"                                 # only an older one so far: the 9:20 AM capture may still come
+            self.assertEqual(c.coming(), [])
+            cloud.state["last_ok"] = utc(15, 1).isoformat()                        # it did not
+            at[0] = utc(15, 2)
+            self.assertEqual([s["plan"]["asof"] for s in c.coming()], [asof[0]])
+            asof[0] = "2026-12-14T14:20:00+00:00"
+            self.assertEqual([s["plan"]["asof"] for s in c.coming()], [asof[0]], "never the answer of an ask before")
             self.assertFalse((Path(tmp) / "sessions").exists(), "nothing is written")
             at[0] = utc(15, 5)
             c.tick()

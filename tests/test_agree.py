@@ -81,6 +81,19 @@ class Agree(unittest.TestCase):
         x["quant"]["odds"]["asof"] = "2026-12-24T14:00:00+00:00"
         self.assertTrue([b for b in own().bad if "Quant plan's time, against the Cockpit's" in b])
 
+    def test_quant_with_the_session_before_is_found_once_the_plan_can_change_no_more(self):
+        """29 Dec 2026: 2,504 values agreed at 9:45 AM ET with Quant one session behind, each page true to its own plan."""
+        x, open_ = world(), CLOSE.replace(hour=9, minute=30)
+        x["quant"]["odds"]["session"] = "2026-10-26"
+        def behind(plan_at, pass_at):
+            c = va.Compare()
+            x["r"]["session"]["open"]["asof"], x["quant"]["asof"] = plan_at, pass_at
+            va.plan_side(c, "NQ", x["r"], x["ledger"], x["pastes"], x["quant"], CLOSE, open_)
+            return [b for b in c.bad if "Quant's session" in b]
+        self.assertTrue(behind(PLAN_AT, "2026-10-27T09:45:00-04:00"))
+        self.assertEqual(behind(PLAN_AT, "2026-10-27T09:30:40-04:00"), [])                         # its first pass after the open is a minute away
+        self.assertEqual(behind("2026-10-27T08:50:00-04:00", "2026-10-27T09:45:00-04:00"), [])     # the 9:20 AM capture may still come
+
     def test_after_the_close_bias_is_compared_at_the_close_and_its_range_is_the_cockpits(self):
         """24 Dec 2026, 1:03 PM ET: the replay ended at 1:00 PM and the levels moved on; the range was centred on two prices."""
         x, at_ = world(), []

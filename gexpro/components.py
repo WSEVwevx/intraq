@@ -140,7 +140,7 @@ def default_components(gex_configs) -> list:
         if tradier_series_on() else []
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
-    quant = quant_component(gex, st.state, alpha.rows, trad[0].coming if trad else None)            # the Quant tab: local app only (it reads Tradier data, which stays here)
+    quant = quant_component(gex, st.state, lambda: alpha.rows(today=True))            # the Quant tab: local app only (it reads Tradier data, which stays here)
     # the math check: every independent recount after each cash close (owner, 18 Dec 2026: at least once a week)
     math = MathCheckComponent(base=tradier_root(gex.configs))
     # the Levels chip: the newest Tradier pass of each market recounted by independent code every 5 minutes in the session
@@ -319,7 +319,7 @@ def tradier_readiness(cloud: CloudCapture, now: datetime | None = None) -> str:
             f"capture; {pc}; {cl}")
 
 
-def quant_component(gex, state=None, ledger=None, coming=None) -> QuantComponent:
+def quant_component(gex, state=None, ledger=None) -> QuantComponent:
     """Plans from the Alpha Ledger (`ledger`), else the smile record, else the OCC record; daily history through the Tradier client (its raw store keeps
     every response, archived with the rest); quiet in the same hours as the other Tradier background work."""
     from gexsys.providers import tradier, tradier_raw
@@ -338,7 +338,7 @@ def quant_component(gex, state=None, ledger=None, coming=None) -> QuantComponent
             made["p"] = tradier.TradierProvider(raw=tradier_raw.RawStore(base / "tradier_raw"))
         return made["p"]
     return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider, move_dir=tradier_dir(),
-                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state, ledger=ledger, call=once, coming=coming)
+                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state, ledger=ledger, call=once)
 
 
 record_files.keep = lambda: kept.FOLDER        # beside what the readers of the snapshots keep: None but in the running app

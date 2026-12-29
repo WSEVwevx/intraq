@@ -246,17 +246,13 @@ class Desk(unittest.TestCase):
         new = {"session": "2026-12-24", "market": "NQ", "status": "pending", "outcome": None,
                "plan": {"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": 197.0, "cw": 28000.0, "em_def": "close_v1", "em_anchor": 27750.0}}
         with tempfile.TemporaryDirectory() as tmp:
-            have, at = [old], datetime(2026, 12, 24, 14, 35, tzinfo=UTC)
-            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, ledger=lambda: have, coming=lambda: [new])
-            rows = c.with_today(c.ledger())
-            self.assertEqual([(r["session"], r["source"], r["rebuilt"]) for r in rows], [("2026-12-24", "tradier", False), ("2026-12-23", "tradier", False)])
-            sessions = ledger_sessions(rows, "NQ")
+            at = datetime(2026, 12, 24, 14, 35, tzinfo=UTC)
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, move_dir=Path(tmp) / "none")
+            sessions = ledger_sessions([dict(new, source="tradier", rebuilt=False, coming=True), old], "NQ")      # as AlphaLedger.rows(today=True) gives them
             got = odds.level_odds(sessions, at, {"price": 27810.0, "asof": at.isoformat()}, None)
             self.assertEqual((got["session"], got["mode"], got["levels"][0]["price"]), ("2026-12-24", "live", 28000.0))
             m = c.move("NQ", sessions, "alpha", at, {"price": 27947.0, "asof": "x"})
             self.assertEqual((m["em"], m["record"], m["sigma"]), (197.0, "one move", 1.0))          # from the last close, as the Cockpit has it
-            have.insert(0, dict(new, source="tradier", rebuilt=False))                             # written down now: the record's own row, once
-            self.assertEqual(c.with_today(c.ledger()), have)
 
     def test_session_move_final_and_live(self):
         s = [{"plan": self.plan("2026-12-11", "2026-12-11T06:00:00+00:00", ref=100, em=4),

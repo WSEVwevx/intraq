@@ -110,13 +110,12 @@ class QuantComponent:
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
                  archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None,
-                 ledger: Optional[Callable[[], list]] = None, call: Callable = here, coming: Optional[Callable[[], list]] = None):
+                 ledger: Optional[Callable[[], list]] = None, call: Callable = here):
         self.workers = workers
         self.call = call                                 # where the slow counts are made: here, or in another process
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
-        self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py choose), one a session
-        self.coming = coming                             # today's plans until the Tradier record has them (its coming())
+        self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py rows), one a session, today's from the open on
         self.move_dir = move_dir                         # the Tradier plans: the session's move the Cockpit shows
         self.local = local
         self.fetch = fetch
@@ -419,13 +418,6 @@ class QuantComponent:
                 "options": self.options(market),
                 "history": self.history.summary()}
 
-    def with_today(self, rows: list) -> list:
-        """The ledger's rows and, from the open until the record writes them down about half an hour later, today's plans: the page
-        showed the session before until about 10:05 AM ET, in the busiest half hour (29 Dec 2026)."""
-        have = {(r["session"], r["market"]) for r in rows if r.get("plan")}
-        return [dict(s, source="tradier", rebuilt=False, coming=True) for s in (self.coming() if self.coming else [])
-                if (s["session"], s["market"]) not in have] + list(rows)
-
     def tick(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
         t0 = time.thread_time()                        # this pass only: process_time counted every thread of the app
@@ -434,7 +426,7 @@ class QuantComponent:
         except Exception as e:                         # noqa: BLE001
             self.history.error = f"{type(e).__name__}: {e}"[:200]
         try:
-            rows = self.with_today(self.ledger() if self.ledger else [])
+            rows = self.ledger() if self.ledger else []
             for w in primary(list(self.workers().values())):
                 m = w.cfg.market
                 if m in INDEX:

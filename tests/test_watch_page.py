@@ -53,6 +53,19 @@ def seen(v, **o):
     return dict(x, heaviest=dict(x["heaviest"], visit=len(x["visits"]) - 1))
 
 
+class Reason(unittest.TestCase):
+    def test_a_reason_stands_in_a_sentence_once(self):
+        """All five cards of Pro strategies said "Unavailable: Unavailable: INTRAQ has just started ... by itself.." (found 29 Dec 2026)."""
+        fn = "const lwBad = " + SRC.split("const lwBad = ", 1)[1].split("\n", 1)[0]
+        whys = ["Unavailable: INTRAQ has just started and this part is not ready yet. Retrying by itself.", "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). Retrying by itself.", None]
+        got = subprocess.run(["node"], input=f"{fn}\nconsole.log(JSON.stringify({json.dumps(whys)}.map(bad => lwBad({{bad}}))));", capture_output=True, encoding="utf-8")
+        self.assertEqual(json.loads(got.stdout), ["INTRAQ has just started and this part is not ready yet. Retrying by itself",
+                                                  "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). Retrying by itself", ""])
+        page = (ROOT / "strategies.js").read_text(encoding="utf-8")
+        self.assertEqual(page.count("lwBad(g)"), 2)
+        self.assertNotIn("${g.bad}", page)
+
+
 class InNode(unittest.TestCase):
     def js(self, body, *args):
         code = HELP + WORDS + "\nconst A = " + json.dumps(args) + ";\nconsole.log(JSON.stringify((() => {" + body + "})()));"

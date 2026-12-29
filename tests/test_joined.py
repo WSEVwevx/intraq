@@ -124,6 +124,19 @@ class Ledger(unittest.TestCase):
             a.records["tradier"]._path(date(2026, 12, 9), "NQ").write_text(json.dumps(missed("2026-12-09", "no capture")), encoding="utf-8")
             self.assertEqual(gaps(), [("2026-12-09", "no capture"), ("2026-12-08", "stopped")])         # its word is the one that counts
 
+    def test_todays_plan_is_picked_before_it_is_written_down_as_it_will_be_then(self):
+        """29 Dec 2026: Quant went from the session before to the OCC estimate's plan of today and only then to the Tradier one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.ledger(tmp, tradier=[ses("2026-12-07")], occ=[ses("2026-12-07"), ses("2026-12-08", status="pending", cw=27100.0)])
+            rec, plan = a.records["tradier"], ses("2026-12-08", status="pending")
+            rec.coming = lambda: [dict(plan, coming=True)]
+            pick = lambda **kw: [(r["session"], r["source"], r["rebuilt"], bool(r.get("coming"))) for r in a.rows(**kw)]
+            before = ("2026-12-07", "tradier", False, False)
+            self.assertEqual(pick(), [("2026-12-08", "occ", False, False), before], "the graded record holds what is written down")
+            self.assertEqual(pick(today=True), [("2026-12-08", "tradier", False, True), before])
+            rec._path(date(2026, 12, 8), "NQ").write_text(json.dumps(plan), encoding="utf-8")             # written down after it was asked for: there once
+            self.assertEqual(pick(today=True), [("2026-12-08", "tradier", False, False), before])
+
     def test_the_records_are_never_written(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = self.ledger(tmp, cboe=[ses("2026-11-18")], occ=[ses("2026-12-08")])

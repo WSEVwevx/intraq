@@ -18,9 +18,10 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +71,9 @@ def covering(asked: list[str], root: Path = ROOT, near: bool = False) -> tuple[l
     return [t for t in tests if t not in left], [f"{len(tests)} test files cover {len(names)} file{'s' if len(names) > 1 else ''}:", *said[:12], *more]
 
 
+RUNNING: set[subprocess.Popen] = set()
+
+
 def end(p: subprocess.Popen) -> None:
     """The process and all it started: the server and the browser of a page test would run on, half a GB each (29 Dec 2026: seven were left)."""
     with contextlib.suppress(OSError):
@@ -83,17 +87,24 @@ def end(p: subprocess.Popen) -> None:
 def run_file(module: str, tests: Path) -> tuple[str, int, bool, str, float]:
     """(module, tests run, passed, its output, seconds). A file that runs no test has not passed, unless it says that this PC cannot run it
     (no browser, no numpy); on GitHub nothing may be left out like that."""
-    t0 = time.time()
-    p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"], creationflags=BELOW if module.startswith("test_browser_") else 0,
-                         cwd=tests.parent, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt")
-    try:
-        out, err = p.communicate(timeout=LIMIT_S)
-    except subprocess.TimeoutExpired:
-        end(p)
-        return module, 0, False, f"{''.join(p.communicate())}\nstill running after {LIMIT_S} s: stopped", time.time() - t0
-    except BaseException:                                    # the runner itself is ended: nothing of it stays behind
-        end(p)
-        raise
+    t0, late = time.time(), False
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:       # files, not pipes: a program it left running holds a pipe open, and that wait has no end
+        p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"], creationflags=BELOW if module.startswith("test_browser_") else 0,
+                             cwd=tests.parent, stdout=fo, stderr=fe, start_new_session=os.name != "nt")
+        RUNNING.add(p)
+        try:
+            p.wait(LIMIT_S)
+        except subprocess.TimeoutExpired:
+            late = True
+            end(p)
+        except BaseException:                                # the runner itself is ended: nothing of it stays behind
+            end(p)
+            raise
+        finally:
+            RUNNING.discard(p)
+        out, err = (f.seek(0) or f.read().decode("utf-8", "replace").replace("\r\n", "\n") for f in (fo, fe))
+    if late:
+        return module, 0, False, f"{out}{err}\nstill running after {LIMIT_S} s: stopped", time.time() - t0
     m = RAN.search(err)
     n = int(m.group(1)) if m else 0
     whole = SKIPPED.search(err) and not os.environ.get("GITHUB_ACTIONS")
@@ -120,8 +131,21 @@ def side_by_side(mods: list[str], tests: Path, j: int) -> list[tuple]:
                 browsers[0] -= shows(m)
                 lock.notify_all()
     with ThreadPoolExecutor(max(1, j)) as ex:
-        for w in [ex.submit(worker) for _ in range(max(1, j))]:
-            w.result()                                       # an error of the runner itself is not lost
+        runs = left = {ex.submit(worker) for _ in range(max(1, j))}
+        try:
+            while left:                                      # half a second at a time: Windows hears Ctrl+C between two waits only
+                ready, left = wait(left, 0.5, FIRST_EXCEPTION)
+                for w in ready:
+                    w.result()                               # an error of the runner itself is not lost
+        except BaseException:                                # no further file is begun, and those under way are ended
+            with lock:
+                todo.clear()
+                lock.notify_all()
+            while True:
+                for p in list(RUNNING):
+                    end(p)
+                if not wait(runs, 0.5).not_done:
+                    raise
     return done
 
 

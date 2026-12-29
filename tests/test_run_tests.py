@@ -60,6 +60,36 @@ class Runner(unittest.TestCase):
             self.assertGreater(n, 0)
             self.assertEqual(beat.stat().st_size, n)
 
+    def test_a_program_a_file_left_running_holds_nobody_up(self):
+        """Its starter has ended, so no list of children has it, and it kept the pipe open: the limit had no end of its own (29 Dec 2026)."""
+        orphan = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(25)'], cwd=sys.prefix)"
+        start = f"import subprocess, sys, time\n{HEAD}subprocess.run([sys.executable, '-c', {orphan!r}])\n"
+        t = time.time()
+        with mock.patch.object(R, "LIMIT_S", 8):
+            code, out = self.go({"left": start, "stuck": start + "        time.sleep(60)\n"})
+        self.assertLess(time.time() - t, 20)
+        self.assertEqual((code, out.count("FAILED: "), "still running after 8 s: stopped" in out), (1, 1, True))
+        self.assertIn("FAILED: test_stuck\n", out)
+
+    def test_ctrl_c_ends_the_run(self):
+        """It went on through every file that was left (29 Dec 2026)."""
+        with tempfile.TemporaryDirectory() as d:
+            body = f"import time\n{HEAD}open({d!r} + '/began', 'a').write('x')\n        time.sleep(30)\n"
+            real, first = R.wait, [True]
+
+            def wait(*a, **kw):
+                if first.pop() if first else False:
+                    while not (Path(d) / "began").exists():
+                        time.sleep(.05)
+                    raise KeyboardInterrupt
+                return real(*a, **kw)
+            t = time.time()
+            with mock.patch.object(R, "wait", wait), self.assertRaises(KeyboardInterrupt):
+                self.go({n: body for n in "abcdefgh"}, "-j", "2")
+            self.assertLess(time.time() - t, 25)
+            self.assertLessEqual(len((Path(d) / "began").read_text()), 2)
+        self.assertEqual(R.RUNNING, set())
+
     def test_names_pick_files_and_an_unknown_name_fails(self):
         two = {"a": HEAD + "pass\n", "b": HEAD + "self.fail('no')\n"}
         self.assertEqual(self.go(two, "a")[0], 0)
@@ -107,7 +137,8 @@ class Runner(unittest.TestCase):
 
         def run(cmd, **kw):
             got[cmd[-1]] = kw["creationflags"]
-            return mock.Mock(returncode=0, **{"communicate.return_value": ("", "Ran 1 test in 1 s")})
+            kw["stderr"].write(b"Ran 1 test in 1 s")
+            return mock.Mock(returncode=0)
         with mock.patch.object(R.subprocess, "Popen", run), mock.patch.object(R, "BELOW", 0x4000):
             R.run_file("test_browser_a", Path("tests")), R.run_file("test_b", Path("tests"))
         self.assertEqual(got, {"test_browser_a.py": 0x4000, "test_b.py": 0})

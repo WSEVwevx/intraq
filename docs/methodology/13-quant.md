@@ -36,7 +36,8 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **VIX premium.** VIX at a close against `100 sqrt(252 mean r^2)` of the S&P 500's next 21 daily log returns, the
   last 504 completed windows (overlapping: about 24 independent). Tradier has no VXN, so NQ shows the S&P 500's.
 * **Level odds.** The frozen plan's ZG, CW, PW and Ab1 as the chance of being reached before the close (from the open until the record
-  writes that plan down, about 10:00 AM ET, the same plan through the same function: `trackrecord/component.py` `coming`): first
+  writes that plan down, about 10:00 AM ET, the same plan through the same functions: `trackrecord/tradier_series.py` `coming`; the session before only while the
+  9:20 AM capture is still on its way): first
   passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window (times
   0.78 for a plan marked `em_def` close_v1, from 28 Dec 2026 on; older plans keep their whole move, though NQ's already
   counted from the last close: by 9:20 AM ET the night's part of the move is behind; the open-to-close move's 68.27% point

@@ -42,7 +42,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Developers: `/change` (.claude/skills/change) is the one way from a task to the running app, in 35 lines, and CONTRIBUTING no longer repeats it. (#478)
 - Developers: `python tools/where.py <word>` says where a thing lives, the labels that scripts write and the rule behind a word like "held" included. `python tools/run_tests.py
   --for` runs only the tests that cover a change, the nearest first. The browser tests are seven files, and a test that is stopped leaves no server or browser running. (#478)
-- Quant shows today's plan from the open on. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour. (#478)
+- Quant shows today's plan from the open on, the one the Cockpit has. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour.
+  The check that all pages agree reports a Quant that is a session behind. (#478)
 - Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
 - Code and documents: the two largest page files and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no word of the math
   changed. (#478)
