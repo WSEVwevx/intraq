@@ -2,6 +2,7 @@
 socket (the DevTools protocol, on this computer only). GitHub's runner has Chrome; this PC has Edge and Chrome."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -67,8 +68,9 @@ class Browser:
 
     def __init__(self, exe: str, width: int = 1366, height: int = 900):
         for old in Path(tempfile.gettempdir()).glob("intraq-browser-*"):         # profiles of runs that were cut off
-            if time.time() - old.stat().st_mtime > 86400:
-                shutil.rmtree(old, ignore_errors=True)
+            with contextlib.suppress(OSError):                                   # another run's browser removes its own at this moment
+                if time.time() - old.stat().st_mtime > 86400:
+                    shutil.rmtree(old, ignore_errors=True)
         self.dir = tempfile.TemporaryDirectory(prefix="intraq-browser-", ignore_cleanup_errors=True)
         args = [exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.dir.name}", "--no-first-run",
                 "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--disable-sync",
