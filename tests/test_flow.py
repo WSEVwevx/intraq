@@ -1,17 +1,26 @@
 """Who bought, who sold: the live count and the adjusted GEX on a synthetic chain by hand, the walls equal to the engine's rule, the measures on fixtures with a known answer,
 the bootstrap reproducible, nothing public (studies/positioning_v2.json)."""
+import io
 import json
+import math
+import os
 import tempfile
+import threading
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from gexsys import engine, levels, marketcal
-from gexsys.providers import tradier_raw
+from gexsys import config, engine, levels, marketcal
+from gexsys.helper import here, once
+from gexsys.models import OptionType
+from gexsys.normalize import normalize
+from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.synthetic import make_chain
+from gexsys.storage import SnapshotStore
 from gexpro import flow_study as F
+from tools.replay_recount import Kept
 
 START = F.START                                    # the study's own; the tests below play December days before it
 
@@ -244,6 +253,22 @@ class Component(unittest.TestCase):
             self.assertEqual(c.payload()["waiting_for_tape"], ["2026-12-14"])
 
 
+    def test_the_app_leaves_the_rebuild_to_another_process_unless_the_code_on_the_disk_has_changed(self):
+        """That process would rebuild the day with other code than the one that made its snapshots."""
+        c = F.FlowStudy(Path("."), Path("."), lambda: {})
+        self.assertIs(c.call, here)
+        c.start()
+        c.stop()
+        self.assertIs(c.call, once)
+        c.call = lambda *asked: asked
+        with mock.patch.object(F, "capture_pass", return_value="the app's own") as own:
+            self.assertEqual(c.capture("NQ"), ("gexpro.flow_study:capture_pass", "NQ"))
+            own.assert_not_called()
+            with mock.patch.object(F, "RULES", "of the code at the start"):
+                self.assertEqual(c.capture("NQ"), "the app's own")
+            own.assert_called_once_with("NQ")
+
+
 class LateTape(unittest.TestCase):
     """14 Dec 2026's trades were fetched on 18 and 19 Dec; the study read the folders of 14 to 17 Dec only and saved
     "0% of near-term volume classified" for good."""
@@ -394,19 +419,105 @@ class RebuildClock(unittest.TestCase):
 
         class Prov:
             def __init__(self, **kw):
-                seen["clock"] = kw["clock"]()
+                self.clock = kw["clock"]
 
             def fetch_snapshot(self, *a):
+                seen["clock"] = self.clock()
                 raise RuntimeError("stop here")
 
-        cut = datetime(2026, 12, 14, 16, 0, tzinfo=timezone.utc)
+        cut, cfg = datetime(2026, 12, 14, 16, 0, tzinfo=timezone.utc), NS(max_dte=45, include_0dte=True)
         with mock.patch.object(F, "load", return_value=({}, [(t0, "NDX,x"), (t1, "NDX,x")])), \
                 mock.patch.object(F.tradier, "TradierProvider", Prov):
-            res, why, span = F.pass_at(Path("."), "NDX", cut, None, when=lambda t: asof if t == t0 else None)
+            res, why, span = F.pass_at(Path("."), "NDX", cut, cfg, when=lambda t: asof if t == t0 else None)
             self.assertEqual((res, span, seen["clock"]), (None, (t0, t1), asof.timestamp()))
             self.assertIn("could not be rebuilt", why)
-            F.pass_at(Path("."), "NDX", cut, None)                                # no saved snapshot: its first response
+            F.pass_at(Path("."), "NDX", cut, cfg)                                 # no saved snapshot: its first response
             self.assertEqual(seen["clock"], t0.timestamp())
+
+
+class HeldExpiries(unittest.TestCase):
+    """The app asks for a few of the later expiries on each pass and holds the others at the price of the pass that asked for them (since
+    27 Dec 2026). Rebuilt alone, the 11:00 AM ET pass gave all of them its own price: NQ and ES were refused on 28 Dec 2026. Here the app's
+    own provider makes a morning of made-up prices, saved as the app saves it."""
+    DAY, OUT = date(2026, 12, 7), (0, 1, 3, 8, 9, 10, 11, 14, 15, 16, 17)      # days to the expiries: eight of them are later ones
+    NAMES = {"NDX": 20000.0, "QQQ": 487.0}
+
+    def served(self, clock, lost):
+        """Tradier's answers at the made-up price of that minute; lost(minute, symbol, days out): one that never comes."""
+        price = lambda sym: round(self.NAMES[sym] * (1 + 0.004 * math.sin(clock[0].minute / 3.0)), 2)
+        ms = lambda: int(clock[0].timestamp() * 1000)
+
+        def opener(req, timeout=None):
+            path, _, q = req.full_url.partition("?")
+            q = dict(x.split("=") for x in q.split("&"))
+            if path.endswith("/quotes"):
+                body = {"quotes": {"quote": [{"symbol": s, "last": price(s), "prevclose": price(s), "trade_date": ms()} for s in self.NAMES]}}
+            elif path.endswith("/expirations"):
+                body = {"expirations": {"date": [(self.DAY + timedelta(days=n)).isoformat() for n in self.OUT]}}
+            else:
+                n = (date.fromisoformat(q["expiration"]) - self.DAY).days
+                if lost(clock[0].minute, q["symbol"], n):
+                    raise ConnectionResetError("made up")
+                body = {"options": {"option": [
+                    {"symbol": c.symbol, "root_symbol": c.root, "option_type": "call" if c.option_type == OptionType.CALL else "put", "strike": c.strike,
+                     "expiration_date": q["expiration"], "contract_size": 100, "bid": round(c.bid, 2), "ask": round(c.ask, 2),
+                     "volume": 1, "open_interest": int(c.open_interest) * (3 if c.option_type == OptionType.CALL else 2), "bid_date": ms()}
+                    for c in make_chain(q["symbol"], price(q["symbol"]), clock[0], (n,), 16).contracts]}}
+            return io.BytesIO(json.dumps(body).encode())
+        return opener
+
+    def rebuilt(self, lost=lambda minute, sym, n: False, restart=0, call=here, at_once=1, late=0):
+        """The study's own look, at 11:14, at a morning's passes from 10:48 to 11:01 AM ET. restart: the minute the app starts anew; at_once:
+        chains asked for together; late: seconds the 10:57 pass starts late."""
+        clean = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GEX_NO_LSE")}
+        cfg = config.load(F.ROOT / "configs" / "free_nq.json").engine
+        with mock.patch.dict(os.environ, clean, clear=True), tempfile.TemporaryDirectory() as tmp:
+            raw, store, clock, p = Path(tmp) / "tradier_raw", SnapshotStore(str(Path(tmp) / "snapshots")), [None], None
+            for t in (datetime(2026, 12, 7, 15, 48, 2, 250000, tzinfo=timezone.utc) + timedelta(minutes=i, seconds=late * (i == 9)) for i in range(14)):
+                clock[0] = t
+                if p is None or t.minute == restart:
+                    p = tradier.TradierProvider(token="not-a-key", opener=self.served(clock, lost), clock=lambda: clock[0].timestamp(),
+                                                limiter=NS(wait=lambda: None), raw=Kept(raw))
+                    p.sleep, p.at_once = lambda s: None, at_once
+                p.raw.at = t + timedelta(milliseconds=482)          # its first answer is saved half a second after the pass took its clock
+                try:
+                    snap = normalize(p.fetch_snapshot("NDX", cfg.max_dte, cfg.include_0dte))
+                except tradier.ProviderUnavailable:
+                    continue                                        # no levels, no snapshot
+                net = engine.compute(snap, cfg, t).totals["net"] if t.minute == 58 else 0.0        # the others only lend their time
+                store.save("NQ-TRADIER", {"asof": t.isoformat(), "chain": "tradier", "net": net})
+            c = F.FlowStudy(Path(tmp), store.root, lambda: {}, clock=lambda: datetime(2026, 12, 7, 16, 14, tzinfo=timezone.utc))
+            c.call = call
+            with mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in a rebuild")):
+                self.assertEqual(c.run_once(flow_part=False), ["pass/2026-12-07_NQ.json", "pass/2026-12-07_ES.json"], c.error)
+            got = json.loads((c.dir / "pass" / "2026-12-07_NQ.json").read_text(encoding="utf-8"))
+        self.assertIsNone(got["why"])
+        self.assertEqual((got["asof"], got["net"]), ("2026-12-07T15:58:02.250000+00:00", got["saved_net"]))         # not one bit off
+        return {r[0].partition("2612")[0] for r in got["rows"]}
+
+    def test_a_pass_is_rebuilt_with_what_it_held_from_the_passes_before_it(self):
+        self.assertEqual(self.rebuilt(call=once), {"NDXP", "QQQ"})                 # in a process of its own, as in the app
+
+    def test_an_expiry_left_unanswered_stays_as_it_was_held(self):
+        """Last answered at 10:51 (NDX) and 10:49 AM (QQQ): at 10:58 the app has asked again in vain, and holds those batches and their price."""
+        self.rebuilt(lost=lambda minute, sym, n: minute in range(52, 60) and (sym, n) in (("NDX", 14), ("QQQ", 9)))
+
+    def test_an_etf_left_unanswered_is_left_out(self):
+        self.assertEqual(self.rebuilt(lost=lambda minute, sym, n: minute == 58 and (sym, n) == ("QQQ", 0)), {"NDXP"})
+
+    def test_a_pass_that_lost_a_near_expiry_lends_nothing(self):
+        """Later ones, asked for together with it, were answered and saved at 10:57, but the pass failed on tomorrow's: the app kept none."""
+        later = threading.Event()
+
+        def lost(minute, sym, n):
+            if (minute, sym) != (57, "NDX") or n not in (1, 8, 9, 10, 11, 14, 15, 16, 17):
+                return False
+            return later.wait(10) if n == 1 else later.set()       # not before a later one is on its way
+        self.rebuilt(lost, at_once=11, late=30)
+        self.assertTrue(later.is_set())
+
+    def test_an_app_started_minutes_before_holds_only_its_own(self):
+        self.rebuilt(restart=56)
 
 
 class Days(unittest.TestCase):

@@ -8,8 +8,8 @@ other side.
            pass's contracts (gexsys/why.py keeps it). Shown beside the assumed gamma; no level or regime uses it.
   the test, for each session whose tape is final (gexpro/tradier_tape.py), per market:
   1. the 11:00 AM ET pass: the last calculation pass that ends at or before 11:00, rebuilt from the saved responses
-     through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's within 1e-9
-     relative, else the session is excluded and named;
+     through the Tradier provider and gexsys/engine.py compute, after the passes whose later expiries it still held; its
+     net must equal the saved snapshot's within 1e-9 relative, else the session is excluded and named;
   2. N_c = customers' buys - sells from the open to 11:00, in index contracts (a QQQ or SPY contract is 1 / ETF ratio);
   3. GEX_adj = GEX_OI + sum (-N_c) x gamma_c x multiplier_c x scale, and walls from the engine's own rule on each;
   4. the afternoon from the index quotes saved with each pass, 11:00 to the close (index points).
@@ -29,9 +29,11 @@ import threading
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import parse_qsl, urlsplit
 
 from gexsys import atomic, config as gconfig, engine, levels, marketcal, why as why_moved
-from gexsys.models import OptionType
+from gexsys.helper import here, once
+from gexsys.models import ChainSnapshot, OptionType
 from gexsys.normalize import normalize
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.tradier_replay import Opener, load
@@ -55,6 +57,14 @@ SETTLE = timedelta(minutes=2)         # after the close the stream's last minute
 def definition() -> tuple[dict, str]:
     raw = DEFINITION.read_bytes()
     return json.loads(raw), hashlib.sha256(raw).hexdigest()[:12]
+
+
+def rules() -> str:
+    """A mark of the code on the disk that makes a calculation, and of this study's."""
+    return hashlib.sha256(b"".join(f.read_bytes() for f in (*sorted((ROOT / "gexsys").rglob("*.py")), Path(__file__)))).hexdigest()
+
+
+RULES = rules()                       # of the code that runs, not of files changed since
 
 
 # ---------------------------------------------------------------- reading the saved responses
@@ -155,7 +165,8 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     """(result, why, (start, end)): the last pass whose next pass starts at or before the cutoff (so every response
     of it was fetched before the cutoff), rebuilt through the provider and the engine, dated when(start) if given (the
     saved snapshot's as-of time: the live pass took its clock just before its first response, and a rebuild dated at
-    that response, 0.8 s later, gave a net 6e-7 off, so every session would have failed the 1e-9 check; 12 Dec 2026)."""
+    that response, 0.8 s later, gave a net 6e-7 off, so every session would have failed the 1e-9 check; 12 Dec 2026).
+    The passes whose expiries it still held are made before it (as_live)."""
     until, since = cutoff.astimezone(marketcal.NY).strftime("%H%M%S"), cutoff - 3 * MAX_PASS_AGE
     calls, starts = load(folder, until=until, since=since)
     st = sorted(t for t, s in starts if s.split(",")[0] == under)
@@ -164,13 +175,11 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     if not ok:
         return None, "no complete calculation pass was saved between 10:55 and 11:00 AM ET", None
     t0, t1 = ok[-1]
-    if t0 < since:                             # a pass that ran long: its answers were not all kept
-        calls, _ = load(folder, until=until)
-    at = when(t0) or t0
-    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1), clock=at.timestamp,
-                                limiter=type("L", (), {"wait": lambda self: None})())
+    spans = held_from(chain_times(calls), st, t0, t1)
+    if spans[0][0] < since:                    # a pass that ran long: the answers were not all kept
+        calls, _ = load(folder, until=until, since=spans[0][0])
     try:
-        snap = p.fetch_snapshot(under, cfg.max_dte, cfg.include_0dte)
+        snap = as_live(calls, spans, under, cfg, when)
     except Exception as e:                 # noqa: BLE001 - named, never hidden
         return None, f"the 11:00 AM ET pass could not be rebuilt: {type(e).__name__}", (t0, t1)
     snap = normalize(snap)                     # as gexsys/pipeline.py run_once, before the engine
@@ -180,39 +189,89 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
     return res, "", (t0, t1)
 
 
-def saved_asof(snap_root: Path, market: str, t0: datetime) -> Optional[datetime]:
-    """The as-of time of the saved Tradier snapshot of the pass whose first response was saved at t0: the latest
-    as-of from 30 s before t0 to 1 s after (passes in the session are about a minute apart)."""
-    best = None
-    for day in sorted({(t0 - timedelta(seconds=30)).astimezone(timezone.utc).date(), t0.astimezone(timezone.utc).date()}):
-        folder = snap_root / f"{market}-TRADIER" / day.strftime("%Y%m%d")
+def chain_times(calls: dict) -> dict:
+    """{(symbol, expiration): [when each good answer for its options was saved]} of load()'s calls."""
+    out = {}
+    for k, answers in calls.items():
+        path, _, params = k.partition("?")
+        if path == "/markets/options/chains":
+            p = dict(parse_qsl(params))
+            out[p["symbol"], p["expiration"]] = [x[0] for x in answers if x[3] in (None, 200)]
+    return out
+
+
+def held_from(times: dict, st: list, t0: datetime, t1: datetime) -> list[tuple]:
+    """[(start, end)] of the pass from t0 to t1 and of those before it, back to the one that asked for the oldest expiry it still held."""
+    last = [max((t for t in v if t < t1), default=t0) for v in times.values()]
+    oldest = min((t for t in last if t > t0 - timedelta(seconds=tradier.FAR_KEEP_S)), default=t0)
+    return [(a, b) for a, b in zip(st, st[1:]) if oldest < b <= t1]
+
+
+def as_live(calls: dict, spans: list, under: str, cfg, when: Callable) -> ChainSnapshot:
+    """The chain of the last of these passes, made after the others on one provider. The app asks for a few of the later expiries on
+    each pass and holds the rest, each at the price of the pass that asked for it (since 27 Dec 2026). Made alone, the pass asked for
+    all of them and gave them its own price: 28 Dec 2026 was refused for NQ and ES. So each pass here asks again for exactly those that
+    the live one got an answer for; left to the provider's own turns, which begin with the first pass here, it would ask for others.
+    One that lost an expiry up to NEAR_DTE days out fails here too: the app kept none of the later ones it had asked for with it."""
+    times, now = chain_times(calls), {}
+
+    def got(of: tuple) -> bool:
+        return any(now["span"][0] <= t < now["span"][1] for t in times.get(of, ()))
+
+    def near(d: str) -> bool:
+        return (date.fromisoformat(d) - datetime.fromtimestamp(now["at"], marketcal.NY).date()).days <= tradier.NEAR_DTE
+
+    def answer(req, timeout=None):
+        q = dict(parse_qsl(urlsplit(req.full_url).query))
+        of = q.get("symbol"), q.get("expiration")
+        if of[1] and not got(of) and (of in p._far or now["span"] == spans[-1] or near(of[1])):
+            raise OSError("no answer was saved")           # nor had the app one: it kept what it held, or did without the ETF
+        return Opener(calls, *now["span"])(req, timeout)
+
+    p = tradier.TradierProvider(token="replay", opener=answer, clock=lambda: now["at"],
+                                limiter=type("L", (), {"wait": lambda self: None})())
+    p.retry_wait_s = ()                                    # nothing to wait for: all the answers there are, are saved
+    p._early = lambda sym, _: {d for s, d in times if s == sym and got((s, d))}
+    for span in spans:
+        now.update(span=span, at=(when(span[0]) or span[0]).timestamp())
+        try:
+            snap = p.fetch_snapshot(under, cfg.max_dte, cfg.include_0dte)
+        except Exception:                                  # noqa: BLE001 - one of the others failed, as it did live: the check on the net decides
+            if span == spans[-1]:
+                raise
+    return snap
+
+
+def saved_between(snap_root: Path, market: str, lo: datetime, hi: datetime) -> list[tuple[datetime, dict]]:
+    """[(as of, the calculation)] of the calculations on Tradier's chain saved as of lo to hi, oldest first. A file is named by that time in
+    UTC (gexsys/storage.py): only these are read, not the whole day for every pass."""
+    a, b = (f"{x.astimezone(timezone.utc):%Y%m%d%H%M%S_%f}" for x in (lo, hi))
+    out = []
+    for day in sorted({a[:8], b[:8]}):
+        folder = snap_root / f"{market}-TRADIER" / day
         for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
-            if f.name.endswith(".chain.json"):
+            if f.name.endswith(".chain.json") or not a <= day + f.name[:13] <= b:
                 continue
             try:
                 s = json.loads(f.read_text(encoding="utf-8"))
-                a = datetime.fromisoformat(s["asof"])
+                t = datetime.fromisoformat(s["asof"])
             except (OSError, ValueError, KeyError):
                 continue
-            if s.get("chain") == "tradier" and not s.get("backup") and \
-                    t0 - timedelta(seconds=30) <= a <= t0 + timedelta(seconds=1) and (best is None or a > best):
-                best = a
-    return best
+            if s.get("chain") == "tradier" and not s.get("backup"):
+                out.append((t, s))
+    return out
+
+
+def saved_asof(snap_root: Path, market: str, t0: datetime) -> Optional[datetime]:
+    """The as-of time of the saved Tradier snapshot of the pass whose first response was saved at t0: the latest
+    as-of from 30 s before t0 to 1 s after (passes in the session are about a minute apart)."""
+    return max((t for t, _ in saved_between(snap_root, market, t0 - timedelta(seconds=30), t0 + timedelta(seconds=1))), default=None)
 
 
 def saved_pass(snap_root: Path, market: str, asof: datetime) -> tuple[Optional[float], Optional[float]]:
     """(net, the session's expected move) of the saved Tradier snapshot of the same pass (same asof, within 1 s)."""
-    folder = snap_root / f"{market}-TRADIER" / asof.astimezone(timezone.utc).strftime("%Y%m%d")
-    for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
-        if f.name.endswith(".chain.json"):
-            continue
-        try:
-            s = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if s.get("chain") == "tradier" and not s.get("backup") and s.get("asof") and \
-                abs(datetime.fromisoformat(s["asof"]).timestamp() - asof.timestamp()) <= 1.0:
-            return s.get("net"), ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
+    for _, s in saved_between(snap_root, market, asof - timedelta(seconds=1), asof + timedelta(seconds=1)):
+        return s.get("net"), ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
     return None, None
 
 
@@ -537,6 +596,7 @@ class FlowStudy:
         self.results = self.dir / "v2"
         self.tape_state = tape_state
         self.clock = clock
+        self.call: Callable = here                  # where part 1 is worked out; once(), in a process of its own, when the app runs
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.error: Optional[str] = None
@@ -596,7 +656,7 @@ class FlowStudy:
                     for m, under, _ in MARKETS:
                         f = self.dir / "pass" / f"{d.isoformat()}_{m}.json"
                         if not f.exists():
-                            p = capture_pass(self.raw_root, self.snap_root, d, m, under, cfgs[m])
+                            p = self.capture(self.raw_root, self.snap_root, d, m, under, cfgs[m])
                             p["computed_at"] = self.clock().isoformat()
                             f.parent.mkdir(parents=True, exist_ok=True)
                             atomic.write_text(f, json.dumps(p, separators=(",", ":")))
@@ -626,6 +686,11 @@ class FlowStudy:
                 log.exception("flow study")
                 self.error = f"{type(e).__name__}: {str(e)[:200]}"
         return done
+
+    def capture(self, *what) -> dict:
+        """capture_pass, in the running app in a process of its own: no levels pass waits for it. That process reads its code from the disk. Once
+        that has changed since the app started, the app does it: the definition wants the code that made the day's snapshots."""
+        return (self.call if rules() == RULES else here)("gexpro.flow_study:capture_pass", *what)
 
     def rows(self) -> list[dict]:
         out = []
@@ -701,6 +766,8 @@ class FlowStudy:
         return self._lock.locked()
 
     def start(self) -> None:
+        self.call = once
+
         def loop():
             due = self.clock() + timedelta(seconds=120)
             while not self._stop.wait(60):
