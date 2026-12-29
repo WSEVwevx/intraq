@@ -1,5 +1,6 @@
 """Heatmap data: candle parsing, the per-snapshot heat profile, and columns read back from saved snapshots."""
 import json
+import random
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,52 @@ class TestHeatmap(unittest.TestCase):
         self.assertEqual(heatmap.fill_from_minutes(five, 300, lambda: []), five)
         shut = [[at(16, 55, 28), 10, 12, 9, 11, 50], [at(18, 0, 28), 13, 14, 12, 13, 60]]
         self.assertEqual(heatmap.fill_from_minutes(shut, 300, lambda: self.fail("asked for nothing")), shut)      # the daily break is no hole
+
+    def test_minutes_left_out_come_from_this_pcs_feed(self):
+        # the night to 29 Dec 2026: Yahoo had no minute from 11:59 PM to 12:08 AM ET, this PC's own feed heard them all (made-up prices)
+        at = lambda h, mi, d=28: int(datetime(2026, 12, d, h, mi, tzinfo=marketcal.NY).timestamp())
+        bar = lambda t, p, last=5: [t, p, p + 2, p - 2, p + 1, last]
+        free = [bar(at(16, 59), 990), bar(at(18, 0), 991), bar(at(23, 57), 1000), bar(at(23, 58), 1001), bar(at(0, 2, 29), 1004), bar(at(0, 3, 29), 1005)]
+        heard = {t: bar(t, 1003 + i / 10, True) for i, t in enumerate(range(at(23, 58), at(0, 5, 29), 60))} | {at(22, 0): bar(at(22, 0), 1000, True)}
+        heard[at(23, 58)][4], heard[at(0, 2, 29)][4] = 1002.2, 1004.8                                           # beside the hole the two agree to a tick or so
+        heard[at(0, 0, 29)][5] = False                                                                          # the stream broke off in this one
+        asked = []
+        def feed(since):
+            asked.append(since)
+            return sorted(heard.values())
+        mine = [at(23, 59), at(0, 1, 29)]
+        got, own = heatmap.with_feed(free, feed)
+        self.assertEqual((own, asked), (mine, [at(23, 58)]))                                                    # not in the daily break, nor in the hours without a candle
+        self.assertEqual(got, sorted(free + [[*heard[t][:5], 0] for t in mine]))                                # what Yahoo gave stays, and theirs have no volume
+        self.assertEqual(heatmap.with_feed(free[2:4], lambda since: self.fail("asked for nothing")), (free[2:4], []))
+        heard[at(23, 58)][4] = 1012.0                                                                           # another contract's prices, 1% off
+        self.assertEqual(heatmap.with_feed(free, feed), (free, []))
+        self.assertEqual(heatmap.with_feed(free, lambda since: [heard[at(0, 1, 29)]]), (free, []))              # heard neither minute beside it: nobody can say
+
+    def test_a_bar_with_such_a_minute_is_made_of_all_of_its_minutes(self):
+        rng, t0 = random.Random(29), int(datetime(2026, 12, 28, 23, 30, tzinfo=marketcal.NY).timestamp())
+        full, p = {}, 1000.0
+        for i in range(75):
+            o, p = p, p + rng.uniform(-3, 3)
+            full[t0 + 60 * i] = [o, max(o, p) + rng.random(), min(o, p) - rng.random(), p, rng.randint(1, 9)]
+        def bars(ones, step):
+            out = {}
+            for t, (o, h, low, c, v) in sorted(ones.items()):
+                b = out.setdefault(t - t % step, [o, h, low, c, 0])
+                b[1:] = [max(b[1], h), min(b[2], low), c, b[4] + v]
+            return [[t, *b] for t, b in sorted(out.items())]
+        gone = set(range(t0 + 29 * 60, t0 + 39 * 60, 60))
+        yahoo = {t: b for t, b in full.items() if t not in gone}
+        ones, own = heatmap.with_feed(bars(yahoo, 60), lambda since: [[t, *b[:4], True] for t, b in full.items()])
+        self.assertEqual(own, sorted(gone))
+        whole = {t: [*b[:4], 0 if t in gone else b[4]] for t, b in full.items()}
+        self.assertEqual(ones, bars(whole, 60))
+        for step in (300, 900):
+            self.assertNotEqual(bars(yahoo, step), bars(whole, step))
+            self.assertEqual(heatmap.fill_from_minutes(bars(yahoo, step), step, lambda: ones, own), bars(whole, step))
+            early = [c for c in ones if c[0] < t0 + 40 * 60]                                                    # minutes asked for before the bar was over: it stays as Yahoo gave it
+            cut = heatmap.fill_from_minutes(bars(yahoo, step), step, lambda: early, own)
+            self.assertEqual([c for c in cut if c[0] + step > t0 + 40 * 60], [c for c in bars(yahoo, step) if c[0] + step > t0 + 40 * 60])
 
     def test_bad_open_fixed(self):
         # the real 2026-10-30 15:00 ET NQ 5m bar: Yahoo's open (= high) was a stale 29562, the market ~28240

@@ -2,11 +2,16 @@
 exactly - the forward, the IVs, the parity gaps, the straddle's Greeks and the one-day Taylor P&L - and LSE's trades
 are matched only when they are older than the quotes. Hypothetical: no position is ever taken."""
 import math
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
 
 from gexsys import marketcal, parity, pricing
 from gexsys.quant import options as O
+from gexpro import health
+from gexpro.quant import QuantComponent
 from gexpro.site import page_js
 
 T0 = datetime(2026, 12, 14, 21, 0, tzinfo=timezone.utc)                 # 4:00 pm ET, Monday
@@ -180,6 +185,31 @@ class Panel(unittest.TestCase):
         near = "2026-12-15"                                              # 1 day after the quotes: kept only if >= 1 day
         self.assertEqual(O.pick_expiry(["2026-12-14", near, EXP], "SPXW", T0), near)
         self.assertEqual(O.pick_expiry(["2026-12-14", near, EXP], "SPXW", T0 + timedelta(minutes=1)), EXP)
+
+    def test_quotes_that_make_no_panel_are_no_failed_source(self):
+        # 29 Dec 2026: with one chain of the night whose quotes fit no forward, Data health stood red for half an hour and nothing was broken
+        uneven = chain()
+        for o in uneven:
+            if o["option_type"] == "call" and o["strike"] % 10:                  # every other call stands 1 point too high
+                o["bid"], o["ask"] = o["bid"] + 1, o["ask"] + 1
+        got, now = {"chains": {EXP: uneven}}, datetime(2026, 12, 14, 21, 5, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "tradier_raw" / "SPX" / "20261214"
+            day.mkdir(parents=True)
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, lse_dir=Path(tmp))
+            def row(name):
+                (day / name).write_text("")                                      # a newer file: the panel is made again
+                with mock.patch.object(O, "newest_chain", lambda raw, u: got["chains"] and {
+                        "chains": got["chains"], "expiration": EXP, "spot": F, "spot_at": None, "fetched_at": T0.isoformat()}):
+                    c.options("ES")
+                r = next(x for x in c.sources() if x["name"] == "Quant: options panel")
+                return health.status(r, now), r
+            self.assertEqual(row("1.gz")[0], "partial")
+            self.assertIn("no panel for SPX from its newest chain: the parity forward did not fit", row("2.gz")[1]["note"])
+            got["chains"] = {EXP: chain()}
+            self.assertEqual((row("3.gz")[0], row("4.gz")[1]["note"]), ("ok", None))
+            got["chains"] = None                                                 # no chain at all is one
+            self.assertEqual(row("5.gz")[0], "failing")
 
 
 if __name__ == "__main__":

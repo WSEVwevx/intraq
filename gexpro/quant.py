@@ -327,8 +327,8 @@ class QuantComponent:
                     res["lse"]["day"] = day
                     res["lse"]["contracts"] = len(ticks)
                 res["chain_saved_at"], res["spot_note"] = c["fetched_at"], c.get("spot_note")
-            self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if res["status"] == "ok" else self.options_status["ok"],
-                                       error=None if res["status"] == "ok" else res.get("why"))
+            # a chain that was read worked, also when its quotes make no panel, as at night they may not: the row says why
+            self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if c else self.options_status["ok"], error=None if c else res["why"])
         except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
             res, sig = {"status": "unavailable", "why": f"the options panel failed: {type(e).__name__}: {e}"[:200]}, None
             self.options_status["error"] = res["why"]
@@ -463,8 +463,9 @@ class QuantComponent:
         det = "; ".join(f"{u} chain saved {et(r.get('chain_saved_at'))}, quotes {et(r['quotes_at'])}, "
                         f"LSE trades on {r['lse']['matched']} of {r['lse']['of']} strikes" if r.get("status") == "ok"
                         else f"{u}: {r.get('why')}" for u, r in sorted(got.items())) or "not run yet"
+        none = "; ".join(f"no panel for {u} from its newest chain: {r.get('why')}" for u, r in sorted(got.items()) if r.get("status") != "ok")
         rows.append({"name": "Quant: options panel", "provider": "saved Tradier chain passes + LSE stream minutes (this PC only)",
-                     "pages": ["quant"], "last_ok": self.options_status["ok"], "error": self.options_status["error"],
+                     "pages": ["quant"], "last_ok": self.options_status["ok"], "error": self.options_status["error"], "note": none or None,
                      "fresh_h": 96, "detail": det + ". Read from what the app already saved: no extra call"})
         with self._lock:
             held = {s: sorted(b) for s, b in self._arc.items() if b}
