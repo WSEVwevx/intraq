@@ -52,6 +52,25 @@ def differ(x, close=CLOSE):
 
 
 class Agree(unittest.TestCase):
+    def test_the_heavy_lines_are_the_calculations_own(self):
+        x = world()["r"]
+        x["summary"]["ranked"] = {"call": [{"price": 28010.0, "share": .10}, {"price": 27900.0, "share": .05}], "put": [{"price": 27700.0, "share": .02}]}
+        x["pine"] = "R=C28010:10.0,C27900:5.0,P27700:2.0,A28010:9.0;END"
+        line = lambda k, share, side, rank, title=False: {"strike": k, "price": round(k * F, 2), "share": share, "side": side, "rank": rank, "title": title}
+        watch = {"levels_at": datetime.fromisoformat(AT).timestamp() + .4, "band": 40, "heaviest": {"price": round(27980 * F, 2)},
+                 "lines": [line(27980.0, .10, "call", 1, True), line(27900.0, .05, "call", 2), line(27700.0, .02, "put", 1)]}     # the name stayed 30 points off
+        def bad(w, r=x):
+            c = va.Compare()
+            va.heavy_side(c, "NQ", r, w)
+            return c.bad, c.left
+        self.assertEqual(bad(watch), ([], []))
+        for i, change in ((0, {"strike": 27960.0}), (1, {"strike": 27890.0}), (1, {"share": .06}), (2, {"price": 27700.0}), (0, {"title": False})):
+            other = copy.deepcopy(watch)
+            other["lines"][i].update(change)
+            self.assertTrue(bad(other)[0], change)
+        self.assertTrue(bad(watch, dict(x, pine=x["pine"].replace("P27700", "P27710")))[0])
+        self.assertEqual([len(bad(w)[1]) for w in (None, dict(watch, levels_at=1.0))], [1, 1])
+
     def test_after_the_close_bias_is_compared_at_the_close_and_its_range_is_the_cockpits(self):
         """24 Dec 2026, 1:03 PM ET: the replay ended at 1:00 PM and the levels moved on; the range was centred on two prices."""
         x, at_ = world(), []

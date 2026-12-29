@@ -43,16 +43,16 @@ function renderStrategies(){
     : `<div class="expl">${line ? "This calculation did not say what the line is made of." : "No line to look into yet."}</div>`;
 }
 // the trial: how many visits it has, the trade it tests, and the look back. No result before it has them all
-function stTrialHtml(t){
+function stTrialHtml(t, short){
   if(!t || t.error) return `<div class="expl">${t ? esc(lwTrial(t)) + "." : "Unavailable: the app gave no count."}</div>`;
   const done = Math.min(1, t.have / t.need);
   return `<b class="st-big">${t.last ? t.have : 0}<small> of ${t.need} visits</small></b><svg class="st-bar" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="${t.have} of ${t.need} visits"><rect width="${(100 * done).toFixed(1)}" height="4"/></svg>
-    <span>${esc(t.result ? lwTrial(t) : t.last ? "On trial. No result before it has them all." : `${lwTrial(t)}. No result before it has them all.`)}</span><span>${esc([lwLook(t), t.look_back ? "No difference found." : ""].filter(Boolean).join(" "))}</span>`;
+    <span>${esc(t.result ? lwTrial(t) : t.last ? "On trial. No result before it has them all." : `${lwTrial(t)}. No result before it has them all.`)}</span>${short ? "" : `<span>${esc([lwLook(t), t.look_back ? "No difference found." : ""].filter(Boolean).join(" "))}</span>`}`;
 }
 // the same count on Quant
 function qtTrial(){
   const g = lwGot[market] || {}, why = stWhy(g); $("qtHeavyCard").hidden = STATIC;
-  if(g.x) $("qtHeavy").innerHTML = stTrialHtml(g.x.trial); else if(why) $("qtHeavy").innerHTML = `<div class="qt-na">Unavailable: ${esc(why)}.</div>`;
+  if(g.x) $("qtHeavy").innerHTML = stTrialHtml(g.x.trial, true); else if(why) $("qtHeavy").innerHTML = `<div class="qt-na">Unavailable: ${esc(why)}.</div>`;
 }
 const stPx = () => { const w = curW(), r = w && w.result; return ckLive(market) || (r ? ckNowPx(market, r) : null); };
 let stAt = null;                                             // above which line price stands in the list
