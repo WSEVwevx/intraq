@@ -1,6 +1,6 @@
 """About INTRAQ (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
 
-  python -m gexpro backup [--out DIR]     zips the snapshots, every track record and the levels ledger to a dated file
+  python -m gexpro backup [--out DIR]     zips the snapshots, every track record, the levels ledger and the trials' closed days
   python -m gexpro restore FILE.zip       puts them back; a file that already exists is never overwritten (graded
                                           track-record files stay as they are), so a restore only fills gaps
 
@@ -29,7 +29,7 @@ from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")      # loaded at the start; the pages are read from the folder each time
-BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger")
+BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered")
 OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
 LAST = "last_backup.json"
 LOG_BYTES, LOG_KEEP = 10 * 1024 * 1024, 5

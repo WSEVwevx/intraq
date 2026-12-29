@@ -62,7 +62,8 @@ log = logging.getLogger(__name__)
 URL = "wss://data-ws.londonstrategicedge.com"
 ROOTS = ("NDXP", "NDX", "QQQ", "SPXW", "SPX", "SPY")
 FUTURES = {"NASDAQ100.F": "NQ", "SP500.F": "ES"}
-KEEP_S = 7200                           # how long the futures' 1-minute candles stay in memory
+KEEP_S = 7200                           # how far back `futures` gives the 1-minute candles
+DAY_S = 50 * 3600                       # how long they stay in memory: a futures day with a holiday in it lasts 47 hours
 SILENT_S = 60
 EARLY_S = 90                            # connected this long before the futures' evening open
 PING_INTERVAL = 25
@@ -243,8 +244,14 @@ class LiveStream:
         whole: the stream stood all through that minute. newest: only so many of the bars."""
         with self._lock:
             bars = self._bars[market]
-            return {"bars": [[*b[:5], b[0] not in self._cut] for b in bars[-newest:]], "last": (bars[-1][6], bars[-1][4]) if bars else None,
+            near = bars[-newest:] if newest else [b for b in bars[-(KEEP_S // 60 + 1):] if b[0] >= bars[-1][0] - KEEP_S]
+            return {"bars": [[*b[:5], b[0] not in self._cut] for b in near], "last": (bars[-1][6], bars[-1][4]) if bars else None,
                     "trades": bars[-2][7] if len(bars) > 1 else None, "since": self.futures_since, "why": self.futures_why}
+
+    def minutes(self, market: str, since: float) -> list:
+        """[[minute, open, high, low, close, whole]] of every minute there is from `since` (epoch s) on: a futures day at most."""
+        with self._lock:
+            return [[*b[:5], b[0] not in self._cut] for b in self._bars[market] if b[0] >= since]
 
     @property
     def count(self) -> int:
@@ -305,7 +312,6 @@ class LiveStream:
                     return self
                 self._stop.clear()
                 self.reseed(self.now())
-                self.reseed_futures(self.now())
                 self._thread = threading.Thread(target=self.run, name="lse-stream", daemon=True)
                 self._thread.start()
         return self
@@ -338,6 +344,10 @@ class LiveStream:
             self.connected_since = None
 
     def run(self) -> None:
+        try:                                                 # up to 1.6 s late in a day, so here and not in start(): the pages open meanwhile
+            self.reseed_futures(self.now())
+        except Exception:                                    # noqa: BLE001 - without them the free candles have those minutes
+            log.exception("the futures' saved minutes could not be read back")
         backoff = 5.0
         while not self._stop.is_set():
             try:
@@ -531,7 +541,7 @@ class LiveStream:
         if b is None:
             bars.append([k, p, p, p, p, t, t, 1])
             bars.sort(key=lambda x: x[0])
-            while bars[0][0] < bars[-1][0] - KEEP_S:
+            while bars[0][0] < bars[-1][0] - DAY_S:
                 bars.pop(0)
             self._cut = {x for x in self._cut if x >= bars[0][0]}
             return
@@ -574,18 +584,25 @@ class LiveStream:
                 self._lines = {m: (lines[m] + self._lines[m])[-200000:] for m in lines}
 
     def reseed_futures(self, now: datetime) -> int:
-        """After a start, the futures' trades of the last KEEP_S as this PC saved them. Returns how many."""
-        lo, n, before = (now - timedelta(seconds=KEEP_S)).astimezone(marketcal.NY), 0, None
-        days = sorted({lo.date(), now.astimezone(marketcal.NY).date()})
+        """After a start, the futures' trades as this PC saved them, of the futures day on show (marketcal.shown_day) and of the last KEEP_S.
+        Returns how many. A whole day is some 1,100 files, 1.5 s."""
+        lo = min(marketcal.globex_day(marketcal.shown_day(now))[0], now - timedelta(seconds=KEEP_S)).astimezone(marketcal.NY)
+        got, n, before = [], 0, None
+        for d in sorted(d for d in (self.cache / "futures").glob("????-??-??") if f"{lo:%Y-%m-%d}" <= d.name <= f"{now.astimezone(marketcal.NY):%Y-%m-%d}"):
+            for f in sorted(d.glob("*.json.gz")):
+                if f"{d.name}{f.name[:6]}" >= f"{lo:%Y-%m-%d%H%M%S}":
+                    try:
+                        with gzip.open(f, "rt", encoding="utf-8") as fh:
+                            rec = json.load(fh)
+                        got.append((*(int(datetime.fromisoformat(rec[k]).timestamp()) for k in ("saved_at", "since")), rec))
+                    except (OSError, ValueError, KeyError, TypeError, EOFError):
+                        got.append(None)                 # its minutes are missing: neither end of the hole is whole
         with self._lock:
-            for f in (f for d in days for f in sorted((self.cache / "futures" / f"{d}").glob("*.json.gz")) if f"{d}{f.name[:6]}" >= f"{lo:%Y-%m-%d%H%M%S}"):
-                try:
-                    with gzip.open(f, "rt", encoding="utf-8") as fh:
-                        rec = json.load(fh)
-                    at, since = (int(datetime.fromisoformat(rec[k]).timestamp()) for k in ("saved_at", "since"))
-                except (OSError, ValueError, KeyError, TypeError, EOFError):
-                    before = None                        # its minutes are missing: neither end of the hole is whole
+            for x in got:
+                if x is None:
+                    before = None
                     continue
+                at, since, rec = x
                 if before is None or since > before:     # a new connection, or a hole before this file
                     self._cut |= {x // 60 * 60 for x in (before, since, at - 60) if x}
                 before = at

@@ -56,6 +56,9 @@ The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
   L17 Levels through the day (gexsys/quant/day.py, the Quant tab) reads only ledger days with no L13 violation and
       archive bar days with no A2 or A3 violation, and each half-hour's chance and count are unchanged when every row
       after it is removed and every bar from it on has its prices scaled by 1.37 (only the outcome may use them)
+The trial of the heavy lines (gexpro/heavy_trial.py, this PC only; before its first closed day, on the newest saved days):
+  L20 at random minutes of a day, every first visit that had begun by then, heavy or ordinary, is the same (minute, line, price, move, side,
+      share, name; its end and its trade when they were over) when every later calculation and minute is taken away
 The futures mapping (gexsys/basis.py, the roll-week fix of 20 Dec 2026):
   L19 on the archive's last 10 days (NQ=F / ^NDX, ES=F / ^GSPC 1-minute bars served for every futures symbol), at
       every half hour of the session and 30 minutes after the close, the measured basis and the futures-implied
@@ -72,7 +75,7 @@ import io
 import json
 import subprocess
 import sys
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -110,6 +113,7 @@ def main() -> int:
     bad += audit_ledger()
     bad += audit_day(bad)
     bad += audit_slots(bad)
+    bad += audit_heavy()
     bad += audit_mapping(bad)
     bad += audit_ledger_copy()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
@@ -314,6 +318,48 @@ def audit_slots(bad: list[str], folder: Path | None = None, sessions: list[dict]
             if not same:
                 out.append(f"L18 {key} {SL.label(t)}: the test's inputs changed when later bars and rows changed")
     print(f"half-hour backtests: {n} session half-hour(s) read, {len(out)} with a violation")
+    return out
+
+
+def audit_heavy(root: Path | None = None, archived=None, days: int = 6, cuts: int = 4) -> list[str]:
+    """L20 The trial of the heavy lines: what it had said by a minute does not change with what came after it."""
+    import os as _os
+    import random
+    from gexpro import heavy_trial as T
+    from gexsys import heavy
+    root = root or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys"
+    if not (root / "snapshots" / "NQ-TRADIER").is_dir():
+        print("heavy lines: SKIP (no saved calculations on this PC)")
+        return []
+    closed = {d["day"]: d for d in T.closed(root)}
+    todo = [date.fromisoformat(d) for d in sorted(closed)[-days:]]
+    d = datetime.now(marketcal.NY).date()
+    while not closed and len(todo) < 3:
+        d = marketcal.previous_trading_day(d)
+        todo.append(d)
+    out, n, rng = [], 0, random.Random(20)
+    for d in todo:
+        minutes = (archived or T.archived)(d)
+        for m in T.MARKETS:
+            bars, folder, mine = minutes.get(m) or [], root / "snapshots" / f"{m}-TRADIER", closed.get(d.isoformat())
+            used = set(mine["markets"][m]["calculations"]) if mine else None
+            read = lambda until=None: [c for c in heavy.day(folder, d, until)[0] if used is None or c[0] in used]
+            full = T.count(bars, read(), m) if bars else None
+            # when a visit's end could be known: a cut one only from the next minute there is
+            end = lambda v: float("inf") if v["end"] is None else next((x[0] for x in bars if x[0] > v["end"]), float("inf")) if v["ended"] == "cut" else v["end"]
+            for t in (b[0] for b in rng.sample(bars, min(cuts, len(bars)))):
+                n, got = n + 1, T.count([x for x in bars if x[0] <= t], read(datetime.fromtimestamp(t, timezone.utc)), m)
+                for kind in ("heavy", "ordinary"):
+                    then = []
+                    for v in (v for v in full[kind] if v["at"] <= t):
+                        if end(v) > t:
+                            v = {k: x for k, x in dict(v, ended=None, end=None).items() if k not in ("far", "trade")}
+                        elif "trade" in v and v["trade"]["in"] is not None and (v["trade"]["out"] or float("inf")) > t:
+                            v = {k: x for k, x in v.items() if k != "trade"}
+                        then.append(v)
+                    if len(got[kind]) != len(then) or any({k: x[k] for k in v} != v for x, v in zip(got[kind], then)):
+                        out.append(f"L20 {d} {m} at {datetime.fromtimestamp(t, marketcal.NY):%I:%M %p} ET: a first visit ({kind}) changed when what came after was taken away")
+    print(f"heavy lines: {len(todo)} day(s), {n} random minutes, {len(out)} with a violation")
     return out
 
 

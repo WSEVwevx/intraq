@@ -138,6 +138,38 @@ class Build(unittest.TestCase):
             self.assertEqual([a.result(5) for a in asks], [{"candles": []}] * 3)
         self.assertEqual(built, ["5m"])
 
+    def test_a_source_that_fails_is_not_asked_again_by_everybody_who_waited(self):
+        asked, w = [], SimpleNamespace(key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ"))
+
+        def build(*a, **k):
+            asked.append(1)
+            raise OSError("no answer")
+        cache = H.HeatmapCache(get_hosted=lambda url: b"{}")
+        cache._data[("NQ-TRADIER", "1m")] = (time.time() - 100, {"candles": [1]})                    # an older answer, 40 s too old
+        with mock.patch.object(H, "build", build):
+            self.assertEqual([cache.get(w, "1m") for _ in range(4)], [{"candles": [1]}] * 4)
+            self.assertEqual(len(asked), 1)                                                          # and again in half a minute
+            at, x = cache._data[("NQ-TRADIER", "1m")]
+            cache._data[("NQ-TRADIER", "1m")] = (at - H.AGAIN_S, x)
+            cache.get(w, "1m")
+        self.assertEqual(len(asked), 2)
+
+    def test_the_newest_answer_without_a_wait(self):
+        go, w = threading.Event(), SimpleNamespace(key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ"))
+
+        def build(*a, **k):
+            go.wait(5)
+            return {"candles": [2]}
+        cache = H.HeatmapCache(get_hosted=lambda url: b"{}")
+        with mock.patch.object(H, "build", build):
+            self.assertIsNone(cache.last(w, "1m"))                                                   # it is being made
+            self.assertIsNone(cache.last(w, "1m"))
+            go.set()
+            end = time.time() + 5
+            while cache.last(w, "1m") is None and time.time() < end:
+                time.sleep(0.01)
+            self.assertEqual(cache.last(w, "1m"), {"candles": [2]})
+
     def test_the_hosted_build_is_unchanged(self):
         """build_static calls build() without `hosted`: its own folder only, no src, no counts (as before)."""
         with tempfile.TemporaryDirectory() as tmp:

@@ -34,6 +34,7 @@ RANGE = {"1m": "5d", "5m": "5d", "15m": "10d"}     # 1m: a full 2-session view e
 MAX_COLUMNS = 700
 HOSTED = "https://wsevwevx.github.io/intraq/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
 HOSTED_TTL_S = 600
+AGAIN_S = 30             # after a source that did not answer: until it is asked again
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
 SETTLE_S = 180         # and only this long after its time: both start together, and the backup is saved first. 24 Dec 2026, 1:22 PM
@@ -500,6 +501,17 @@ class HeatmapCache:
         with building:
             return self._make(worker, tf, key)
 
+    def last(self, worker, tf: str, old_s: Optional[float] = None) -> Optional[dict]:
+        """The newest answer there is, whatever its age, without a wait; one older than old_s is made anew in the background. None: not one
+        yet. For who asks more often than a source may be asked, and has other prices for the newest minutes (gexpro/level_watch.py)."""
+        key = (worker.key, tf)
+        with self._lock:
+            got = self._data.get(key)
+            building = self._building.setdefault(key, threading.Lock())
+        if (not got or time.time() - got[0] >= (old_s or self.ttl_s)) and not building.locked():
+            threading.Thread(target=self.get, args=(worker, tf), daemon=True, name=f"candles-{worker.key}-{tf}").start()
+        return got and got[1]
+
     def _make(self, worker, tf: str, key: tuple) -> dict:
         with self._lock:
             got = self._data.get(key)
@@ -513,6 +525,8 @@ class HeatmapCache:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)
             self.note(worker.cfg.market, f"{type(e).__name__}: {e}")
             if got:
+                with self._lock:                   # asked again in half a minute, not by everybody who waited for this try
+                    self._data[key] = (time.time() - self.ttl_s + min(self.ttl_s, AGAIN_S), got[1])
                 return got[1]
             out = build(worker, tf, candles=[], hosted=hc, hosted_error=herr)
         with self._lock:

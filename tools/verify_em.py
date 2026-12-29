@@ -108,14 +108,20 @@ def held_variance(mids: dict, df: float) -> float | None:
     return (sum(got) / len(got)) ** 2
 
 
-def check_days(src: list, held: list, own: list, mine: dict) -> tuple[bool | None, str]:
-    """src: the days of each pass that priced the close; held: those shown since; own: the middle pass's; mine: its recount."""
+def check_days(src: list, held: list, own: list, mine: dict, session: tuple | None = None) -> tuple[bool | None, str]:
+    """src: the days of each pass that priced the close; held: those shown since; own: the middle pass's; mine: its recount.
+    session: (date, held move) of the session after that close. The first coming day is that session, and shows its held move (one
+    session, one number), which two medians of the same passes need not hit to the last digit: a tenth of a percent apart on 28 Dec 2026."""
     if not own:
         return None, "the coming sessions' prices were not saved yet"
     by: dict = {}
     for d in (d for days in src for d in days if d["points"]):
         by.setdefault(d["date"], []).append(d["points"])
     want, have = {k: median(v) for k, v in by.items()}, {d["date"]: d["points"] for d in held if d["points"]}
+    if session and session[0] in want:
+        if abs(want[session[0]] / session[1] - 1) > DAY_TOL:
+            return False, f"the {session[0]} session alone is priced at {want[session[0]]:.2f}, its held move is {session[1]:.2f}"
+        want[session[0]] = session[1]
     if have and (set(have) != set(want) or any(abs(have[k] - want[k]) > 1e-6 for k in want)):
         return False, f"the coming sessions held {have} are not the medians {want}"
     app = {d["date"]: d["points"] for d in own}
@@ -158,7 +164,8 @@ def check(base: Path, m: str, now: datetime) -> tuple[bool | None, str]:
     raw = raw / f"{at.astimezone(NY):%Y%m%d}"
     got = vt.recount_forward(raw, m, at)
     mine = move(got["atm"], got["ref"], at, close)
-    ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], coming(raw, m, at, got["ref"]) if mid[1][2] else {})
+    after = next(d for i in range(1, 9) if marketcal.is_trading_day(d := close.astimezone(NY).date() + timedelta(days=i)))
+    ok, days = check_days([d for _, _, d in src], held[-1][3], mid[1][2], coming(raw, m, at, got["ref"]) if mid[1][2] else {}, (after.isoformat(), held[-1][1]))
     old = at < vt.RULES_SINCE
     every = {None if old else abs(mine / app - 1) <= TOL, ok, ok2}
     return False if False in every else True if True in every else None, (

@@ -106,6 +106,8 @@ class Backup(unittest.TestCase):
         (self.src / "trackrecord/history.csv").write_text("session\n2026-11-27\n", encoding="utf-8")
         (self.src / "trackrecord-tradier/sessions").mkdir(parents=True)          # the plans of every session since 7 Dec
         (self.src / "trackrecord-tradier/sessions/a.json").write_text("{}", encoding="utf-8")
+        (self.src / "registered/heavy_lines_v1").mkdir(parents=True)             # the closed days of a trial, written once
+        (self.src / "registered/heavy_lines_v1/2026-12-30.json").write_text("{}", encoding="utf-8")
         (self.src / "lse").mkdir()
         (self.src / "lse/key-cache.json").write_text("secret-ish", encoding="utf-8")   # never in a backup
 
@@ -113,7 +115,8 @@ class Backup(unittest.TestCase):
         z = A.backup(self.tmp / "out", self.src, now=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc))
         self.assertEqual(z.name, "gexpro-backup-20261129-020000Z.zip")
         names = sorted(zipfile.ZipFile(z).namelist())
-        self.assertEqual(names, ["snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json", "trackrecord/history.csv"])
+        self.assertEqual(names, ["registered/heavy_lines_v1/2026-12-30.json", "snapshots/NQ-OCC/20261127/a.json", "trackrecord-tradier/sessions/a.json",
+                                 "trackrecord/history.csv"])
 
     def test_the_about_card_knows_the_last_backup(self):
         self.assertIsNone(A.last_backup(self.src))                                 # never made: the card says so
@@ -133,7 +136,7 @@ class Backup(unittest.TestCase):
         dest = self.tmp / "dest"
         (dest / "trackrecord").mkdir(parents=True)
         (dest / "trackrecord/history.csv").write_text("graded, keep me\n", encoding="utf-8")
-        self.assertEqual(A.restore(z, dest), {"restored": 2, "kept": 1})
+        self.assertEqual(A.restore(z, dest), {"restored": 3, "kept": 1})
         self.assertEqual((dest / "trackrecord/history.csv").read_text(encoding="utf-8"), "graded, keep me\n")
         self.assertEqual((dest / "snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
         self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 3})

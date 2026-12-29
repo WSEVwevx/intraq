@@ -10,6 +10,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 28 Dec 2026
 
 #### Added
+- Alpha Ledger, Edge tests: a new test, "Price at the heavy lines". It counts from Wed 30 Dec whether price turns at the strikes with the most modeled gamma of all
+  expiries more often than at other prices, and whether a trade there would pay after its costs. Until it has 300 visits, about the end of February, only their number is
+  shown. A look back at 26 days found no difference. (#467)
 - Developer dashboard: the tab Strategies. A way to trade the levels stands there as one page with all it takes to judge it before anyone builds it, and the questions
   only the owner can answer under it. (#450)
 - Cockpit, beside the regime: a small curve for "if price goes there". It shows at which prices the modeled hedging leans against moves and at which it follows them, with
@@ -19,6 +22,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   small window. (#465)
 
 #### Changed
+- The hedging calendar and the help no longer say that JPMorgan's quarterly collar moves the levels here: since March 2026 its options are at the CME, not among the SPX
+  options the levels are made of. (#467)
 - Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
   and three of four were never drawn. On the Cockpit's chart, the Heatmap and in Director the running candle glides to the new price instead of jumping, never past a
   price that traded, and the numbers change with it, up to ten times a second; in Director they keep their place beside the dot. A price alert comes with the trade, also in
@@ -43,6 +48,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   no level uses it. (#444)
 
 #### Fixed
+- The evening math check failed on the coming days' expected moves although they were right: it read them for the wrong session. (#467)
 - After the futures' last trade of the day the charts' price tag shows that trade, as the rest of the page does. It showed the close of the last delayed candle, a minute
   or two older. (#465)
 - Settings' help says how a level alert works since #462. (#465)

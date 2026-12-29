@@ -331,7 +331,7 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
 # What the first screen asks for, and nothing that reads a morning: these start first and answer at once. The rest start
 # after the catch-up, in the order of default_components(): it may have to fetch and rebuild a morning that the records
 # must not miss, and with a slow network at sign-in that took minutes in which nothing opened at all.
-START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "page_errors", "dev")
+START_FIRST = ("gex", "feeds", "about", "passcheck", "live_price", "level_watch", "page_errors", "dev")
 READY_WAIT_S = 20.0                    # an address waits this long for its component, then says so
 TURN_S = 0.001                         # how long one thread computes before another gets its turn
 NOT_YET = b'{"why": "INTRAQ has just started and this part is not ready yet"}'

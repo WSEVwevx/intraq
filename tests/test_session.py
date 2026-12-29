@@ -91,7 +91,7 @@ class TestSession(unittest.TestCase):
             (folder / f"{T0:%Y%m%d}" / "by hand.json").write_text("{}", encoding="utf-8")               # a name that is no time: opened, and nothing in it
             for since, until in ((at[3], at[7]), (at[3] + timedelta(seconds=1), at[7] - timedelta(seconds=1)), (at[5], None), (at[-1] + timedelta(days=3), None)):
                 want = [t.isoformat() for t in at if since <= t and (until is None or t <= until)]
-                with mock.patch.object(session, "_read_light", wraps=session._read_light) as rd:
+                with mock.patch.object(session.LIGHT, "get", wraps=session.LIGHT.get) as rd:
                     self.assertEqual([s["asof"] for s in session.summaries_since(folder, since, until)], want)
                 self.assertLessEqual(rd.call_count, len(want) + 1)
 

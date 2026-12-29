@@ -80,7 +80,7 @@ class LevelsAt(unittest.TestCase):
 
     def test_later_day_folders_are_not_read(self):
         snap(self.f, T0 + timedelta(days=3), 1.0)
-        with mock.patch.object(session, "_read_light", wraps=session._read_light) as rd:
+        with mock.patch.object(session.LIGHT, "get", wraps=session.LIGHT.get) as rd:
             session.levels_at(self.f, T0 + timedelta(minutes=5))
         self.assertTrue(all(Path(c.args[0]).parent.name <= "20261217" for c in rd.call_args_list))
         self.assertIn("20261216", {Path(c.args[0]).parent.name for c in rd.call_args_list})
