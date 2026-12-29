@@ -63,6 +63,7 @@ class TestRepublish(unittest.TestCase):
             pub = dict(w.published)
             w._maybe_publish(now)
             self.assertEqual(w.published["published_at"], pub["published_at"])        # same format: wait for the next slot
+            self.assertEqual(w.published["counted"], w.result["session"]["stats_at"])
             w.published["payload"] = w.published["payload"].replace("fv=", "old=")    # a paste from before version 2
             w._maybe_publish(now + timedelta(minutes=1))                                # the same slot
             self.assertNotEqual(w.published["published_at"], pub["published_at"])

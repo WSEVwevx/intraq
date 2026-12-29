@@ -57,7 +57,7 @@ def save(folder: Path, s: dict, name_time: datetime = None) -> Path:
 def publish_file(snapshots: Path, market: str, key: str, slot: datetime, prov: str, calc: datetime):
     ms = int(calc.timestamp() * 1000)
     p = {"slot_et": slot.astimezone(NY).strftime("%Y-%m-%d %H:%M"), "published_at": (slot + timedelta(seconds=40)).isoformat(),
-         "payload": f"GEX1;fv=6;prov={prov};mkt={market};ts={ms};zg=26000.00", "provider": "TRADIER"}
+         "payload": f"GEX1;fv=6;prov={prov};mkt={market};ts={ms};zg=26000.00", "provider": "TRADIER", "counted": 1.5}
     snapshots.mkdir(parents=True, exist_ok=True)
     (snapshots / f"published_{market}-{key}.json").write_text(json.dumps(p), encoding="utf-8")
 
@@ -247,6 +247,7 @@ class Rows(unittest.TestCase):
         r = L.build_row(self.f, "NQ", "TRADIER", slot, "pc", slot + timedelta(minutes=3), pastes=pastes)
         self.assertTrue(r["shown"])
         self.assertEqual(r["payload"]["calc_after_slot_s"], 35.0)                     # kept beside, never the calc
+        self.assertEqual(pastes[slot.strftime("%Y-%m-%d %H:%M")]["counted"], 1.5)                  # when its reaction counts were made, for their recount
         self.assertLessEqual(datetime.fromisoformat(r["calc"]["asof"]), slot)
         o = L.build_row(self.snaps / "NQ-OCCLSE", "NQ", "OCCLSE", slot, "pc", slot + timedelta(minutes=3), "comparison", pastes)
         self.assertFalse(o["shown"])

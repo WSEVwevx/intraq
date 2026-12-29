@@ -714,14 +714,17 @@ delta is 0.11 and its charm -0.43 a day, but it can lose no more than the 0.11.
 How often price came to C1, P1, Ab1, the 0DTE flip, zero gamma and the two walls, and what it did in the hour after: the paste's `S`
 (level:touches:held:median bounce) and Director's line under a level. A count of the past without a comparison, so no proof of anything.
 
-* **Prices:** the free 5-minute futures candles, day and night, as far as Yahoo's `range=5d` goes back: the last five dates with candles.
+* **Prices:** the free 5-minute futures candles, day and night, that this PC keeps (`quant/contract-bars-<M>.json`), with the source's newest
+  answer over them. The hosted build keeps none and asks for a month.
 * **The level** at a candle is the one of the newest calculation saved before the candle began, in futures with the mapping saved with it.
+  The calculations of the last 12 days count; Director says from which day on there were candles too.
 * **A touch:** the candle's range comes within 0.02% of the level, 6 candles or more after the last touch of the same level name.
 * **Held:** none of the next 12 candles closes more than 0.05% beyond the level, seen from the side of the close before the touch. With
   fewer than 6 candles after it a touch is not counted yet.
 * **Bounce:** how far those candles went back from the level at most, futures points; the median over the held touches.
 
-Counted at most once an hour. Recounted, with every kept paste's, by `tools/verify_greeks.py`.
+Counted at most once an hour. Recounted, with the pastes of the two newest ledger days, by `tools/verify_greeks.py`. Until 29 Dec 2026 they
+were made on Yahoo's answer of the moment alone: five dates, not 12 days, and after midnight ET that day without the evening's last hour.
 
 ### Futures-contract translation (website and indicator panel)
 

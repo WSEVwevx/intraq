@@ -6,10 +6,12 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import session
 from gexsys.export import add_tokens, parse_payload
 from gexsys.marketcal import NY
+from gexsys.service import MarketWorker
 from gexsys.storage import SnapshotStore
 
 
@@ -308,6 +310,29 @@ class TestSession(unittest.TestCase):
         s = dict(snap(T0 - timedelta(hours=1)), futures_map={"factor": 1.0, "offset": 0.0})
         self.assertEqual(session.reaction_stats([s], candles, 1.01)["C1"]["n"], 1)          # its own: 100 was touched
         self.assertNotIn("C1", session.reaction_stats([dict(s, futures_map=None)], candles, 1.01))   # none saved: now's, 101
+
+    def test_the_counts_go_back_twelve_days_and_say_so(self):
+        """Until 29 Dec 2026 they were made on the source's answer of five dates while Director said "in the last 12 days"."""
+        now, t = T0 + timedelta(days=12), T0.timestamp()
+        candles = [[int(t + 300 * i), 98, h, 97, 97.5, 1] for i, h in enumerate([98, 100.01] + [98] * 12)]
+        with tempfile.TemporaryDirectory() as tmp:
+            st, asked = SnapshotStore(tmp), []
+            for s in (snap(T0 - timedelta(seconds=1), c1=98.0), snap(T0 + timedelta(seconds=200))):       # the first is a second too old
+                st.save("NQ-T", s)
+            w = SimpleNamespace(store=st, key="NQ-T", cfg=SimpleNamespace(market="NQ"), candles_fn=lambda m: asked.append(m) or candles)
+            got = MarketWorker._stats(w, st.root / "NQ-T", now, 1.0, 0.0)
+            self.assertEqual((got["at"], got["since"], got["stats"]["C1"]["n"]), (now.timestamp(), t + 300, 1))
+            again = lambda at: MarketWorker._stats(w, st.root / "NQ-T", at, 1.0, 0.0)
+            self.assertEqual(again(now + timedelta(minutes=59)), got)
+            self.assertEqual(asked, ["NQ"])
+            self.assertEqual(again(now + timedelta(minutes=61))["stats"], {})                             # no calculation left in the 12 days before
+            file = st.root / "stats-NQ-T.json"
+            file.write_text(json.dumps({"at": now.timestamp(), "stats": {"C1": {"n": 99, "held": 1, "bounce": 1.0}}}), encoding="utf-8")
+            self.assertEqual(again(now), got)                                                             # an older version's file: made again
+            self.assertEqual(json.loads(file.read_text(encoding="utf-8")), got)
+            file.unlink()
+            w.candles_fn = mock.Mock(side_effect=OSError("offline"))
+            self.assertEqual(again(now), {})
 
 
 class TestEarlierPlans(unittest.TestCase):

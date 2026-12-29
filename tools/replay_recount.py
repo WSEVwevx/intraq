@@ -157,7 +157,7 @@ def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = (), ch
                     return None, f"SKIP made by earlier rules, and today's ask for more than was saved then: {e}"
                 return False, f"could not rebuild: {type(e).__name__}: {e}"
         out = subprocess.run([sys.executable, str(ROOT / "tools" / f"verify_{check}.py"), "--market", market, "--any-age",
-                              "--night" if check == "tradier" else "--no-app", "--base", tmp], capture_output=True, text=True, encoding="utf-8")
+                              *(["--night"] if check == "tradier" else ["--no-app", "--no-counts"]), "--base", tmp], capture_output=True, text=True, encoding="utf-8")
     text = out.stdout.strip()
     if "MATCH" not in text:                                # the recount itself failed (exit code 1, as a mismatch): show why
         text += "\ncould not recount: " + (out.stderr.strip().splitlines() or ["no output"])[-1]
