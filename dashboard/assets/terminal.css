@@ -1256,6 +1256,7 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
 .dr-f canvas{display:block;box-sizing:border-box;width:100%;height:76px;border:1px solid var(--line);border-radius:var(--r-1);opacity:.75}.dr-f:hover canvas,.dr-f[aria-current="true"] canvas{opacity:1}
 .dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}
 .dr-f span{display:block;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr-f b{font:400 var(--fs-md)/1.2 var(--num);color:var(--ink)}
+.dr-rec{position:absolute;inset:0;overflow:auto;padding:var(--sp-3);background:var(--panel)}.dr-rec h3{margin:0 0 var(--sp-2);font:400 var(--fs-lg)/1.3 var(--num);letter-spacing:0;text-transform:none;color:var(--ink)}.dr-rec table+h3,.dr-rec p+h3{margin-top:var(--sp-5)}.dr-rec p{margin:var(--sp-2) 0 0;color:var(--ink2)}.dr-rec .qt-tbl{font-size:var(--fs-md);max-width:960px}.dr-rec .qt-tbl th{white-space:normal;vertical-align:bottom}
 .dr-wait .dr-px{visibility:hidden}
 html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
 /* a narrow tile: the line gets a row of its own under the title and the buttons */

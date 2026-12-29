@@ -211,6 +211,7 @@ const COMMANDS = [
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "HEAVY", desc: "Pro strategies: the heaviest line of all expiries, what price did there, and the trial's count", run: () => setPage("strategies")},
   {code: "DIRECTOR", desc: "Cockpit: Director in the chart's place, the day filmed close on what matters now (V)", run: () => ckSetView("director")},
+  {code: "RECORD", desc: "Cockpit: every visit of price to a level since the reopen, and what is recorded of each level", run: () => { ckSetView("director"); drRecord(true); }},
   {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
   {code: "TELESCOPE", desc: "Cockpit: the last minutes, the hours before and the day before in one picture, the levels through all three (V)", run: () => ckSetView("telescope")},
   ...["1M", "2M", "3M", "5M", "15M"].map(c => ({code: c, desc: `Cockpit: ${c.slice(0, -1)}-minute candles${c === "1M" || c === "5M" ? ", in Director too" : ", on the price chart"}`, run: () => ckSetTf(c.toLowerCase())})),
