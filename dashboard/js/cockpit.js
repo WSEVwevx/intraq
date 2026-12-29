@@ -172,7 +172,7 @@ function ckRender(){
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
-      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `as of ${asof} ET${ph.old ? ` (${ph.old})` : ph.key === "pre" || !tNote || /^first touches of/.test(tNote) ? "" : ` · ${tNote}`}`;
+      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `as of ${asof} ET${ph.old ? ` (${ph.old})` : ph.key === "pre" || !tNote || /^first touches (of|loading)/.test(tNote) ? "" : ` · ${tNote}`}`;
   $("ckLadSub").title = ckReplay == null && ph.key !== "pre" && tNote ? `${tNote}, from delayed 1-minute bars` : "";
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);

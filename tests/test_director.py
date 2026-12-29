@@ -334,6 +334,10 @@ class InThePage(unittest.TestCase):
         const visit = k => drSay({S, s: {kind: "level", k, run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {[k]: 1000}, fin: {from: "below", at: 600, n: 1, ended: "turned", end: 660}}, {})[1].split(". ")[0];
         console.log(JSON.stringify([mood("INDETERMINATE", "calls counted 20% less would turn it"), mood("INDETERMINATE", ""), mood("POSITIVE", "holds unless calls count 30% less"), visit("C1"), visit("heavy")]));""")
         self.assertEqual(got[:3], ["No clear regime: calls counted 20% less would turn it.", "No clear regime: the model cannot name a side safely.", "Positive gamma: modeled hedging leans against moves."])
+        none = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 990), steps: []});
+        console.log(JSON.stringify(drSay({S, s: {kind: "wide", open: true}, t: 50 * M, price: 990}, {})));""")
+        self.assertNotRegex(none[1], r"\.\s*\.", none)                       # no level at all: "The session opened at 990. . Positive gamma"
         self.assertTrue(got[3].endswith(", the first visit as a level since the reopen") and got[4].endswith(", the first visit as a heavy line since the reopen"), got[3:])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -369,6 +373,13 @@ class InThePage(unittest.TestCase):
         self.assertEqual({k: words.get(k) for k in ("Call wall  1068", "Early", "Later")}, {"Call wall  1068": 64.5, "Early": 90, "Later": 44})      # the name at its line; the release under the corner, or at the top beside it
         self.assertEqual([y for k, y in words.items() if k.startswith("A release")], [90])
         self.assertFalse([k for k in words if "1090" in k])
+
+    def test_the_time_under_a_picture_is_the_moves_own(self):
+        """29 Dec 2026: under "Put wall moved" stood the minute its shot began, up to 31 minutes after the move its own sentence and What changed tell."""
+        got = self.painted(re.search(r"^const drWhen = .*$", DR, re.M).group(0) + '''
+        console.log(JSON.stringify([{start: 600}, {start: 600, move: {t: 500}}, {start: 600, move: {t: 500, said: {t: 480}}}].map(drWhen)));''')
+        self.assertEqual(got, [601, 500, 480])
+        self.assertIn("drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}", DR)
 
     def test_no_name_is_blurred(self):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")

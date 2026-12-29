@@ -471,14 +471,15 @@ class RoomToTheNextLevel(unittest.TestCase):
     def test_the_timeline_says_whose_session_it_is(self):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
         js = chr(10).join(["const ET = {timeZone: 'America/New_York'}, chgPair = () => '', whyShort = () => '', flipName = () => '0DTE flip', CK_TALL = {};",
-                           "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false;",
-                           piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
+                           "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false; let wide = 1600; const $ = () => ({clientWidth: wide});",
+                           piece("const ckTlW = ", "|| 1600;"), piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
 const from = Date.parse("2026-12-24T14:30:00Z") / 1000, to = from + 12600, bars = [...Array(210).keys()].map(i => [from + i * 60, 100, 101 + i % 7, 99, 100]);
 const day = {bars, open: [["C1", 100]], close: "2026-12-24T18:00:00Z", moves: [], name: "Thu, Dec 24"}, line = [[from + 60, 0.5], [from + 120, 0.6]];
 const say = d => ckRibbon(from, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, {...day, ...d});
 console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger, Past levels"}), say({}),
-  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day)]));"""])
-        over, live, some = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day),
+  ...[1600, 640].map(w => { wide = w; return ckRibbon(from - 54000, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, day).match(/ck-hrs.*?<\\/div>/)[0].replace(/<[^>]+>/g, " "); })]));"""])
+        over, live, some, *hours = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertRegex(some, "1 high-impact release · 2 zero-gamma crossings · no first touch or level move<")
         self.assertIn("<b>Thu, Dec 24</b>", over)
         self.assertIn("listed for the current session only", over)
@@ -486,6 +487,7 @@ console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger,
         self.assertNotRegex(over, "no [^<]*(first touch|level move)")
         self.assertIn("no high-impact release, first touch, zero-gamma crossing or level move<", live)                # counted, and none
         self.assertNotIn("current session only", live)
+        self.assertEqual([[h in x for h in (" 7 AM ", " 11 AM ", "open")] for x in hours], [[True, True, True], [True, False, True]], hours)      # 29 Dec 2026, at 900 px: "8 AM" lay under the open's words
 
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)

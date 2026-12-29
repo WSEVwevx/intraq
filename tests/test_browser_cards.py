@@ -53,6 +53,25 @@ class EveryPage(unittest.TestCase):
             for c in cards:
                 self.assertRegex(b.js(f"document.querySelector('[data-card=\"{page}.{c}\"]').innerText"), r"\d:\d\d\s?[AP]M", f"{page}.{c}")
 
+    def test_an_unclear_day_has_the_models_reason_and_a_new_minute_moves_nothing(self):
+        """29 Dec 2026: the Bias page said "net gamma and the distance to zero gamma do not both point one way" of a day on which they did, and only a weak vote left
+        the side open. "just now" became "1 min ago" once a minute, and the page's bar got a second row. The mark of a line on its way measured 0 x 0."""
+        b = open_page(MAIN)
+        look(b, "bias")
+        say = lambda why: b.js(f"(() => {{ const w = curW(), s = w.result.summary, was = [s.regime, s.regime_vote]; s.regime = 'INDETERMINATE'; s.regime_vote = {json.dumps(why)}; renderBias(w);"
+                               " const t = document.querySelector('#biasCard .bv-rec').textContent; [s.regime, s.regime_vote] = was; renderBias(w); return t; })()")
+        self.assertEqual(say({"version": "v1", "why": "weak", "bigger": "calls", "strength": .132}), "The model does not call a side: calls counted 13% less would turn it.")
+        self.assertEqual(say({}), "The net gamma and the distance to zero gamma do not both point one way.")            # a reading saved before the rule
+        for width in (1920, 1366, 900):
+            b.size(width)
+            look(b, "levels")
+            size = "['just now', '1 min ago', '59 min ago'].map(t => { const a = document.querySelector('#status .ago'), was = a.textContent; a.textContent = t; const r = [a.offsetWidth, document.querySelector('.pagebar').offsetHeight]; a.textContent = was; return r.join(); })"
+            self.assertEqual(len(set(b.js(size))), 1, width)
+        b.size(1366)
+        self.assertEqual(b.js("['h2', 'p', 'span'].map(t => { const e = document.createElement(t); e.innerHTML = '<span class=\"skeleton sk-line\">Loading</span>'; document.body.append(e); const r = [e.firstChild.offsetWidth, e.firstChild.offsetHeight]; e.remove(); return r; })"),
+                         [[120, 12]] * 3)
+        self.assertEqual(b.errors, [])
+
     def test_a_folded_card_opens_and_stays_open(self):
         b = open_page(MAIN)
         shut_folds(b)

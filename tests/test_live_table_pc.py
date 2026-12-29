@@ -37,6 +37,12 @@ class LiveTablePutCall(unittest.TestCase):
         self.assertAlmostEqual(got["pcV"], 2 / 1)
         self.assertIn("the selected expirations", got["pcWhere"])
 
+    def test_the_last_chip_does_not_call_the_days_between_later(self):
+        """29 Dec 2026: "LATER, rest" held mostly expirations that lie between the days shown (gexsys/ladder.py picks the largest)."""
+        self.assertIn('d === "other" ? "OTHER" :', JS)
+        self.assertNotIn('"LATER"', JS)
+        self.assertNotIn("Every later expiration", JS)
+
     def test_an_older_reading_says_it_is_the_rows_only(self):
         got = self.run_js([{"net": 1}, {"net": 2}], [], self.ROWS)
         self.assertAlmostEqual(got["pcOI"], 310 / 120)

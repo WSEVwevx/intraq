@@ -223,7 +223,7 @@ function zcSay(a, chain, fut){
   const shown = [pair, ...rest.filter(c => c.zeros.some(z => z == null ? two.length === 2 : z < lo || z > hi))];
   const parts = shown.map((c, i) => `<${i ? "i" : "b"}>${zcPx(c, fut)}</${i ? "i" : "b"}> ${ZC_IF[c.key]}${c.key === "far" ? zcFarAt(a) : ""}`);
   return `<span title="${esc(`Counted from the levels of ${at}, with zero gamma at ${num(fut(a.zero_gamma), 0)}`)}">Zero gamma: ${parts.join(", ")}.</span>`
-    + (shown.some(c => c.zeros.includes(null)) ? "" : " Between these prices modeled gamma can be positive or negative.") + ` <span class="c-ink3">Estimate, ${at}</span>`;
+    + (shown.length > 2 || shown.some(c => c.zeros.includes(null)) ? "" : " Between these prices modeled gamma can be positive or negative.") + ` <span class="c-ink3">Estimate, ${at}</span>`;
 }
 function zcPx(c, fut){
   const z = c.zeros.filter(x => x != null).sort((x, y) => x - y).map(x => num(fut(x), 0)), none = "none near price";
@@ -267,7 +267,7 @@ function renderStats(w, s, L, X){
   const vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt), fall = ct(g.fall_1pct_usd), rise = ct(g.rise_1pct_usd), charm = ct(g.charm_to_close_usd);
   // what modeled dealers do, one color per side of the trade: blue they buy, orange they sell. Over the whole 1% and until the close
   // (hedge_trades, gexsys/extras.py): the slopes at the price, shown until 27 Dec 2026, can have the other side
-  const deal = (k, x, sub, none = "unavailable") => tile(k, x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
+  const deal = (k, x, sub, none = "unavailable") => tile(k + " (model)", x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
   const end = g.charm_until ? new Date(g.charm_until) : null, endDay = end && etDay(end) !== etDay(new Date()) ? end.toLocaleDateString("en-US", {...ET, weekday: "short"}) + "'s" : "the";
   $("stats").innerHTML = [
     deal("If price falls 1%", fall, `modeled hedging, ${fall >= 0 ? "against" : "with"} the fall`),

@@ -75,6 +75,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Alpha Ledger: today is no longer "no plan" in the minutes before its plan is frozen, and Data health does not turn amber for it. (#478)
 - Price chart and Heatmap: the day's name, the profile's time and the axis no longer run under a level's name or half out of the picture. (#478)
 - The first minute after a start: the page says that the first calculation is running and from when its levels are, not that the data source failed. (#478)
+- Words and places, page by page: Bias gives the model's own reason for a day without a clear regime; the Field ladder's "?" tells this PC's rule for a level struck through;
+  a picture in Director's strip carries the minute its level moved; the last chip of the Live table says OTHER, since most of its expirations lie between the days shown; the
+  hedging tiles on Levels say "(model)" in their titles; the bar no longer gets a second row for a moment, and in Replay the badge leaves the time readable. (#478)
 
 ### 28 Dec 2026
 

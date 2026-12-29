@@ -349,8 +349,9 @@ function drSay(m, k){
   }
   const head = on ? `At ${drThe(on.k, t)} ${drWhole(on.v)}` : up && dn ? `Between ${drThe(dn.k, t)} and ${drThe(up.k, t)}` : up ? `Below ${drThe(up.k, t)}` : dn ? `Above ${drThe(dn.k, t)}` : "No levels in this reading", last = Math.max(...seen.map(v => v.at.at(-1)), met ? met.t : 0), ev = m.live && drEvents().find(e => e.t > t && e.t < t + 60 * DR_MIN);
   const first = s.ahead ? `For ${S.next ? drDay(Date.parse(S.next.open)) : "the next session"}: ` : s.open ? `${S.kind === "night" ? "The futures reopened" : "The session opened"} at ${drWhole(S.bars[0].o)}. ` : !on && last > 0 ? `At no level since ${drClock(last + DR_MIN)}. ` : "";
-  return [esc(head), `${ev ? `${esc(ev.title)} at ${drClock(ev.t)}. ` : ""}${first}${both}.${s.ahead ? "" : vwap}${mood}`];
+  return [esc(head), `${ev ? `${esc(ev.title)} at ${drClock(ev.t)}. ` : ""}${first}${both && both + "."}${s.ahead ? "" : vwap}${mood}`];
 }
+const drWhen = s => s.move ? (s.move.said || s.move).t : s.start + 1;      // a picture's time: a move's own minute, as its sentence and What changed tell it
 const drTale = (S, s) => { if(s.kind === "wide") return s.ahead ? `${S.next ? drDay(Date.parse(S.next.open)) : "Next session"} ahead` : s.open ? S.kind === "night" ? "The reopen" : "The open" : s.close ? "The close" : "Between levels"; const n = drThe(s.k, s.still).replace("the ", ""); if(s.kind === "move") return `${drUp(n)} moved`;
   const x = drWatch(S), f = drFinish(x, s, drPlace(S, s.k, s.still), s.end ?? Infinity); if(x) return `${{turned: "Turned at", through: "Through"}[f && f.ended] || "At"} ${n}`;
   const v = drSeen(S, s.still).filter(v => v.run === s.run).at(-1), c = drAt(S.bars, s.still - 1).c; return `${v && v.up === c > drPlace(S, s.k, s.still) ? "Through" : "Turned at"} ${n}`; };
@@ -362,7 +363,7 @@ function drBoard(m){
   const len = x => Math.min(x.S.z, x.s.end || Date.now()) - x.s.start, worth = x => x === now ? 1e13 : x === all.at(-1) ? 9e12 : (x.s.close || x.s.open && len(x) >= 3 * DR_MIN ? 9e9 : x.s.open ? 0 : x.s.kind === "level" ? 5e9 : x.s.kind === "move" ? 1e9 : 0) * (x.S === main ? 1 : .15) + len(x);
   drRow = [...all].sort((a, b) => worth(b) - worth(a)).slice(0, N).sort((a, b) => a.s.start - b.s.start);
   const at = x => x.s.ahead ? x.S.z : Math.min(x.s.still, x.s === m.s && m.live ? m.t - m.t % DR_MIN : x.s.still), key = [drInks.key, N, ...drRow.map(x => x.id)].join("|");
-  if(key !== drMade){ drMade = key; box.innerHTML = drRow.map((x, i) => `<button type="button" class="dr-f" data-i="${i}"><canvas width="352" height="198"></canvas><span><b>${x.s.ahead ? "Now" : (x.S === main ? "" : new Date(x.s.start).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ") + drClock(x.s.start + 1)}</b><br>${esc(drTale(x.S, x.s))}</span></button>`).join(""); }
+  if(key !== drMade){ drMade = key; box.innerHTML = drRow.map((x, i) => `<button type="button" class="dr-f" data-i="${i}"><canvas width="352" height="198"></canvas><span><b>${x.s.ahead ? "Now" : (x.S === main ? "" : new Date(x.s.start).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ") + drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}</span></button>`).join(""); }
   const keep = new Map(); drRow.forEach((x, i) => {          // a picture that is done is kept: only new ones are drawn
     const t = at(x), id = [drInks.key, x.id, t, x.s.ahead ? k_asof() : ""].join(), spot = box.children[i].firstElementChild, old = drKept.get(id); if(old){ if(old !== spot) spot.replaceWith(old); keep.set(id, old); return; }
     const lv = x.s.ahead ? ckState().lv : null, e = Object.fromEntries(Object.keys(DR_KEYS).map(q => [q, q === x.s.k ? 1 : 0])), c = drFrame(x.S, x.s, t, lv), cx = spot.getContext("2d"); cx.setTransform(2, 0, 0, 2, 0, 0); drShoot(cx, 176, 99, c, {S: x.S, s: x.s, t, lv, ahead: x.s.ahead, shares: x.s.ahead ? ckState().shares : (drAt(x.S.steps, t) || {}).shares, size: drSize(c, 176, 2.6)}, e, true); keep.set(id, spot);

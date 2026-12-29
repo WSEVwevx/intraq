@@ -468,7 +468,7 @@ class Recount(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_the_card_names_it_and_says_what_it_is_not(self):
         js = (ROOT / "dashboard" / "js" / "quant.js").read_text(encoding="utf-8")
-        for text in ('<th>Chance to close past it</th>', "priced by today's options at", "not a forecast", "with one volatility for every strike", '"&lt;1%"',
+        for text in ('<th class="qt-past">Chance to close past it</th>', "priced by today's options at", "not a forecast", "with one volatility for every strike", '"&lt;1%"',
                      '<span class="qt-dim nw">close ${c.side}</span>'):                # "30% close below": never a bare "30% below", which reads as a distance
             self.assertIn(text, js)
         h = (ROOT / "dashboard" / "js" / "help.js").read_text(encoding="utf-8")

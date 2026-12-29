@@ -50,7 +50,7 @@ function renderBias(w){
   $("biasCard").innerHTML = `<div class="eyebrow">${dayLab} (positioning model)${esc(refAt(w.result.summary.asof))}</div>
     <div class="bv-top">
       <div class="bv-call"><div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>
-        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : near ? "Price is right at zero gamma, so the type of day is open." : "The net gamma and the distance to zero gamma do not both point one way."}</div>
+        <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : near ? "Price is right at zero gamma, so the type of day is open." : reg === "INDETERMINATE" && regWhy(w.result.summary.regime_vote, w.result.summary.etf) ? `The model does not call a side: ${esc(regWhy(w.result.summary.regime_vote, w.result.summary.etf))}.` : "The net gamma and the distance to zero gamma do not both point one way."}</div>
         <div class="bv-day"><span>Direction lean</span><b style="color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"} ${b.bias}</b>${b.says_since ? `<span title="A change counts once it has lasted 15 minutes">score: ${esc(b.says)} since ${tm(b.says_since)}</span>` : `<span>${esc(String(b.confidence).toLowerCase())} confidence</span>`}</div>
         ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : biasWait())(rec)}</div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">

@@ -337,6 +337,8 @@ class TheSentence(unittest.TestCase):
         self.assertIn("less, 1,041 with the expiries past 45 days (their quotes: Dec 24, 12:51 PM ET). Between", self.text([104, 97], [101, 99], [104.1]))
         self.assertIn("less, 960 to 1,010 if volatility moves with price. Between", self.text([104, 97], [101, 96], [104]))
         self.assertIn("less, 990 or none near price if volatility moves with price. Estimate", self.text([104, 97], [None, 99]))
+        three = self.text([104, 97], [101, 96], [104.1])                      # all three named: without the closing sentence, or the line takes a row more and the page moves
+        self.assertIn("less, 960 to 1,010 if volatility moves with price, 1,041 with the expiries past 45 days (their quotes: Dec 24, 12:51 PM ET). Estimate", three)
 
     def test_none_near_price_and_missing(self):
         one = self.text([None, 97], [99, 101], [96])                          # open above 970: only a price under it lies outside
