@@ -29,8 +29,9 @@ class SharedHeatChart(unittest.TestCase):
         # 23 Dec 2026: with a slow load, ES's candles and level tags stood beside NQ's ladder, and a click on "Levels"
         # titled ES's chart "NQ futures"
         fn = lambda n: JS.split(f"function {n}(", 1)[1].split("\n}\n", 1)[0]
-        for name, hold in (("loadHeatmap", "if(hm && hm._key !== want){ HMC.hold("), ("ckFetch", "if(ckHm && ckHm._key !== want) CKC.hold(")):
-            self.assertLess(fn(name).index(hold), fn(name).index("await okJson("), name)
+        for name, hold, ask in (("loadHeatmap", "if(hm && hm._key !== want){ HMC.hold(", "await hmGet("),
+                                ("ckFetch", "if(ckHm && ckHm._key !== want) CKC.hold(", "await okJson(")):
+            self.assertLess(fn(name).index(hold), fn(name).index(ask), name)
         self.assertLess(fn("renderHeatmap").index("hm._key !== market + hmTf"), fn("renderHeatmap").index("HMC.draw()"))
         self.assertIn('el.classList.remove("hm-wait");', fn("heatChart"))
         css = (pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
@@ -47,7 +48,9 @@ class SharedHeatChart(unittest.TestCase):
             self.assertEqual((fn("render").count(name + "("), fn("lvDraw").count(name + "(")), (0, 1), name)
         self.assertIn('if(page === "levels" || page === "ladder"){', fn("ckTick"))
         self.assertIn('if(page !== "levels") return;', fn("renderLevelHistory"))
-        self.assertIn("  loadLevelHistory();\n", fn("render").split('if(page === "levels"){', 1)[0])          # Bias and Briefings read the record it loads
+        # Bias and Briefings read the record it loads; no other page asks for it (29 Dec 2026: the Cockpit's start did, twice)
+        self.assertIn("  if(LH_PAGES.includes(page)) loadLevelHistory();\n", fn("render").split('if(page === "levels"){', 1)[0])
+        self.assertIn('const LH_PAGES = ["levels", "bias", "briefings"];', JS)
         self.assertEqual(fn("ckFetch").count("await okJson("), 1)
         self.assertIn("ckAsked !== market", fn("render"))
         self.assertNotIn("renderCockpit()", fn("loadCockpit"))

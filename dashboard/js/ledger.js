@@ -74,7 +74,7 @@ function showPastes(day){ if(typeof day === "string") pdDay = day; setPage("back
 // ---------- Track record: live sessions graded against what happened, plus the historical backtest
 let trk = null, trkM = (EMBED && EMBED.m) || store.get("gex.trkm", "ALL"), btM = (EMBED && EMBED.m) || store.get("gex.btm", "ES");
 async function loadTrack(){
-  try { trk = await okJson(await fetchFresh(API.track)); }
+  try { trk = await trkGet(); }
   catch(e){ trk = trk && trk.stats ? {...trk, offline: offline(e)} : {error: offline(e)}; }
   renderTrack();
 }

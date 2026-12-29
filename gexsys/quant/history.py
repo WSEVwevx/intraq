@@ -38,6 +38,7 @@ class DailyHistory:
         self.quiet = quiet
         self.error: Optional[str] = None
         self.last_ok: Optional[str] = None
+        self._told: dict = {}             # symbol -> (its file's time and size, its summary): Data health asks often, the file changes once a day
 
     def path(self, sym: str) -> Path:
         return self.dir / f"history-{sym}.json"
@@ -84,6 +85,13 @@ class DailyHistory:
     def summary(self) -> dict:
         out = {}
         for sym in SYMBOLS:
-            d = self.load(sym)["days"]
-            out[sym] = {"n": len(d), "first": d[0][0] if d else None, "last": d[-1][0] if d else None}
+            try:
+                st = self.path(sym).stat()
+                have = st.st_mtime_ns, st.st_size
+            except OSError:
+                have = None
+            if have is None or self._told.get(sym, (None,))[0] != have:
+                d = self.load(sym)["days"]
+                self._told[sym] = have, {"n": len(d), "first": d[0][0] if d else None, "last": d[-1][0] if d else None}
+            out[sym] = dict(self._told[sym][1])
         return out

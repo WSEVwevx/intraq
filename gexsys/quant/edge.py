@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from pathlib import Path
 from typing import Optional, Sequence
 
-from .. import marketcal
+from .. import kept, marketcal, session
 from . import stats
 
 Z80 = 0.8416212335729143                 # Phi^-1(0.80)
@@ -196,8 +196,19 @@ def band_sessions(root: Path) -> dict:
     return out
 
 
+def _pinned(f: Path) -> list:
+    """[its own time, whether it names a pin candidate] of one saved snapshot."""
+    s = json.loads(f.read_text(encoding="utf-8"))
+    return [s["asof"], (s.get("clock") or {}).get("pin_candidate") is not None]
+
+
+PINNED = kept.Reader("pin", _pinned, most=5_000)
+PIN_FROM, PIN_TO = time(9, 55), time(10, 0)      # the study's own five minutes, ET
+
+
 def pin_sessions(root: Path) -> dict:
-    """{(market, provider): [ET days with a pin candidate in a snapshot from 9:55 to 10:00 AM ET]}."""
+    """{(market, provider): [ET days with a pin candidate in a snapshot from 9:55 to 10:00 AM ET]}. A snapshot's name is its time, so
+    only those of the five minutes are opened: all 8,800 of them took 22 s at every start (29 Dec 2026)."""
     out: dict = {}
     snaps = root / "snapshots"
     for folder in sorted(snaps.glob("*-*")) if snaps.is_dir() else []:
@@ -206,17 +217,14 @@ def pin_sessions(root: Path) -> dict:
         market, prov = folder.name.split("-", 1)
         days = set()
         for day_dir in sorted(folder.glob("????????")):
-            for f in sorted(day_dir.glob("*.json")):
-                if f.name.endswith(".chain.json"):
-                    continue
-                try:
-                    s = json.loads(f.read_text(encoding="utf-8"))
-                    t = datetime.fromisoformat(s["asof"]).astimezone(marketcal.NY)
-                except (OSError, ValueError, KeyError):
-                    continue
-                ten = datetime.combine(t.date(), time(10, 0), marketcal.NY)
-                if ten - timedelta(minutes=5) <= t <= ten and (s.get("clock") or {}).get("pin_candidate") is not None:
-                    days.add(t.date().isoformat())
+            try:
+                d = datetime.strptime(day_dir.name, "%Y%m%d").date()      # a day in UTC, which at 10 AM is the same in New York
+            except ValueError:
+                continue
+            lo, hi = (datetime.combine(d, x, marketcal.NY) for x in (PIN_FROM, PIN_TO))
+            for asof, pin in session.saved(folder, lo, hi, reader=PINNED):
+                if pin and lo <= datetime.fromisoformat(asof).astimezone(marketcal.NY) <= hi:
+                    days.add(d.isoformat())
         if days:
             out[(market, prov)] = sorted(days)
     return out

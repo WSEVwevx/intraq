@@ -34,6 +34,12 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
   addEventListener("unhandledrejection", function(e){ pageError(e.reason); });
 })();
 </script>
+<script>/* the first draw's two answers, asked before the page's code is loaded: it takes them from here (js/main.js first). Not on the hosted site, not in a Sandbox tile */
+if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
+  window.__first = {};
+  ["/api/all", "/api/passcheck"].forEach(function(u){ window.__first[u] = fetch(u, {cache: "no-store"}).catch(function(){ return null; }); });
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
 <!-- installable app: home-screen icon, full-screen window -->
 <link rel="manifest" href="manifest.webmanifest">

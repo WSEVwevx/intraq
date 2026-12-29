@@ -21,6 +21,12 @@ function biasRecord(){
   const proven = !below && Array.isArray(bi.ci) && bi.baseline != null && bi.ci[0] > bi.baseline;
   return {below, proven, text: `${below ? "No edge so far" : "No proven edge yet"}: right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls${ci}) · always picking the more common direction: ${pct(bi.baseline)}`};
 }
+// while the record is on its way its place is kept: the page moved down 23 px when it came (29 Dec 2026). The words are as long as the
+// record's, so they take the same lines at every width; what only fills the line is not shown and not read out
+const biasHold = t => `<span class="ck-off" aria-hidden="true">${t}</span>`;
+const biasDue = () => !(trk && trk.stats) && !trkBad;
+const biasWait = () => trk && trk.stats ? "" : trkBad ? `<div class="bv-rec">Its graded record did not load. It is asked for again with the next update.</div>`
+  : `<div class="bv-rec"><span class="skeleton sk-line">Loading its graded record</span>${biasHold(" right 00% (00 of 00 calls, 95% range 00%\u201300%) \u00b7 always picking the more common direction: 00%")}</div>`;
 function renderBias(w){
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
@@ -29,8 +35,8 @@ function renderBias(w){
   // closes and the plain one 56 (23 Dec 2026). Before the open it is the Cockpit's range; in the session what is left of the day: the cone's own end,
   // priced by today's own options (gexsys/bias.py rest_of_day); the record beside it is the 9:30 AM plan's range
   const T0 = (trk && trk.stats && (trk.stats[market] || trk.stats.ALL)) || {}, emc = T0.em_close, end = b.cone[b.cone.length - 1];
-  const emTxt = emc && emc.n ? ` · the 9:30 AM range held ${emc.k} of ${emc.n} closes (68% expected)` : "";
-  const tb = T0.target_beat, tbTxt = tb && tb.n ? ` · beat "no change" ${tb.k} of ${tb.n} times` : "";
+  const wait = biasDue(), emTxt = emc && emc.n ? ` · the 9:30 AM range held ${emc.k} of ${emc.n} closes (68% expected)` : wait ? biasHold(" · the 9:30 AM range held 00 of 00 closes (68% expected)") : "";
+  const tb = T0.target_beat, tbTxt = tb && tb.n ? ` · beat "no change" ${tb.k} of ${tb.n} times` : wait ? biasHold(' · beat "no change" 00 of 00 times') : "";
   const tm = iso => new Date(iso).toLocaleTimeString("en-US", {...ET, hour:"numeric", minute:"2-digit"});
   const card = $("biasCard").parentElement; card.classList.add("accent");
   const sg = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + num(Math.abs(v)), at = v => 50 + 50 * Math.max(-1, Math.min(1, v / GAUGE_MAX));
@@ -46,7 +52,7 @@ function renderBias(w){
       <div class="bv-call"><div class="regime"><span style="color:${clear ? side : near ? regInk(reg) : "var(--ink3)"}">${esc(dayWord)}</span></div>
         <div class="bv-rec">${clear ? "Type of day, from the gamma side. No proven record yet." : near ? "Price is right at zero gamma, so the type of day is open." : "The net gamma and the distance to zero gamma do not both point one way."}</div>
         <div class="bv-day"><span>Direction lean</span><b style="color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"} ${b.bias}</b>${b.says_since ? `<span title="A change counts once it has lasted 15 minutes">score: ${esc(b.says)} since ${tm(b.says_since)}</span>` : `<span>${esc(String(b.confidence).toLowerCase())} confidence</span>`}</div>
-        ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(rec)}</div>
+        ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : biasWait())(rec)}</div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">
         <div class="bv-ends"><span>Bearish</span><b>Score <em style="color:${col}">${sg(b.score)}</em></b><span>Bullish</span></div>
         <div class="bv-track"><i class="neg" style="width:${at(-BIAS_FLIP)}%"></i><i class="pos" style="left:${at(BIAS_FLIP)}%"></i><u></u><b style="left:${at(b.score)}%;background:${col}"></b></div>

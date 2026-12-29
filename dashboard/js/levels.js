@@ -273,12 +273,16 @@ function planEarnings(k){
 // never disagree
 const LH_TAG = {tradier: "Tradier", occ: "estimate"};
 const lhRows = (rec, mk) => { const all = ((rec && rec.sessions) || []).filter(s => s.market === mk).sort((a, b) => b.session.localeCompare(a.session)), rows = all.filter(s => s.plan); return {rows, gaps: all.filter(s => !s.plan && s.status !== "pending" && (!rows.length || s.session >= rows[rows.length - 1].session))}; };
-let lhAt = 0;
+let lhAt = 0, lhAsk = false, trkAsk = null, trkBad = false;            // trkBad: the last try failed
+// the Alpha Ledger's answer, asked once: whoever needs it while it is under way waits for the same one (235 KB came twice, 29 Dec 2026)
+const trkGet = () => trkAsk = trkAsk || fetchFresh(API.track).then(okJson).then(d => { lhAt = Date.now(); trkBad = false; return d; }, e => { trkBad = true; throw e; }).finally(() => { trkAsk = null; });
+const LH_PAGES = ["levels", "bias", "briefings"];         // the pages that show something of it: no other asks for it
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
-  lhAt = Date.now();
-  fetchFresh(API.track).then(okJson).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
-    .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
+  if(lhAsk) return;
+  lhAsk = true;
+  trkGet().finally(() => { lhAsk = false; }).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias") render(); if(page === "briefings") renderBriefings(); })
+    .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; if(page === "bias") renderBias(curW()); });
 }
 function renderLevelHistory(){
   if(page !== "levels") return;
