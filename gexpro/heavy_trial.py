@@ -94,10 +94,14 @@ def folder(state: Path) -> Path:
 
 
 def rules() -> str:
-    """A mark of the code that decides what a line and a visit is: kept with each day."""
+    """A mark of the code that decides what a line and a visit is, and of what the lines are made with: kept with each day."""
     here, eng = Path(__file__).parent, ROOT / "gexsys"
     return hashlib.sha256(b"".join(f.read_bytes().replace(b"\r\n", b"\n") for f in (
-        here / "visits.py", here / "heavy_trial.py", eng / "heavy.py", eng / "levels.py", eng / "ladder.py", eng / "session_move.py"))).hexdigest()[:16]
+        here / "visits.py", here / "heavy_trial.py", eng / "heavy.py", eng / "levels.py", eng / "ladder.py", eng / "session_move.py",
+        *(eng / f"{x}.py" for x in ("engine", "extras", "strike_vol", "smile", "pricing", "basis", "mapping", "session"))))).hexdigest()[:16]
+
+
+RULES, DEFINED = rules(), hashlib.sha256(DEFINITION.read_bytes()).hexdigest()        # of the code and the words that run, not of files changed since
 
 
 def due(state: Path, now: datetime) -> Optional[date]:
@@ -112,28 +116,31 @@ def due(state: Path, now: datetime) -> Optional[date]:
 
 def close(state: Path, snapshots: Path, minutes: Callable[[date], dict], pulled: Optional[datetime], now: datetime) -> list:
     """Closes every day that can be. A day waits until both markets' minutes are saved (minutes(d): {market: them, or none yet}) and the
-    cloud's captures of it have been fetched (pulled: when the last fetch that ended well began), LATE at most: what comes after it is
-    closed is not used. Returns those closed now."""
+    cloud's captures of it have been fetched (pulled: when the last fetch that ended well began). Minutes still missing at a fetch begun LATE
+    after its end are given up; without such a fetch the day waits. What comes after it is closed is not used. Returns those closed now."""
     done: list = []
+    for f in folder(state).glob("????-??-??.json"):          # cut by a power loss: put aside, and its day is counted again
+        try:
+            json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            f.replace(f.with_name(f.name + ".broken"))
     while (d := due(state, now)) is not None:
-        end = marketcal.globex_day(d)[1]
-        if now - end < LATE and (pulled is None or pulled < end):
+        start, end = marketcal.globex_day(d)
+        if pulled is None or pulled < end:
             break
         got = minutes(d)
-        if now - end < LATE and any(got.get(m) is None for m in MARKETS):
+        if pulled - end < LATE and any(got.get(m) is None for m in MARKETS):
             break
-        doc: dict = {"study": "heavy_lines", "version": 1, "definition_sha256": hashlib.sha256(DEFINITION.read_bytes()).hexdigest(), "rules": rules(),
+        doc: dict = {"study": "heavy_lines", "version": 1, "definition_sha256": DEFINED, "rules": RULES,
                      "day": d.isoformat(), "roll_week": marketcal.roll_week(d), "closed_at": now.isoformat(), "markets": {}}
         for m in MARKETS:
-            bars, (calcs, move) = got.get(m) or [], heavy.day(snapshots / f"{m}-TRADIER", d)
+            bars, (calcs, move) = got.get(m) or [], heavy.day(snapshots / f"{m}-TRADIER", d, stamped=True)
             why = "no minutes" if not bars else "no calculation" if not calcs else "no expected move held since the close before" if move != "held" else None
-            one = count(bars if not why else [], calcs, m)
+            one = count([b for b in bars if start.timestamp() <= b[0] < end.timestamp()] if not why else [], calcs, m)
             why = why or (None if one["covered"] else "no calculation counted in its minutes")
             doc["markets"][m] = dict(one, why=why, move=move, calculations=[c[0] for c in calcs], minutes_sha256=digest(bars))
-        f = folder(state) / f"{d}.json"
-        f.parent.mkdir(parents=True, exist_ok=True)
-        atomic.write_text(f, json.dumps(doc, separators=(",", ":")))
-        done.append(d)
+        if atomic.write_new(folder(state) / f"{d}.json", json.dumps(doc, separators=(",", ":"))):      # a second copy of the app may have been first
+            done.append(d)
     return done
 
 
@@ -153,8 +160,11 @@ def archived(d: date, read: Callable = read_branch) -> dict:
 
 
 def closed(state: Path) -> list:
-    """Every closed day, oldest first."""
-    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder(state).glob("????-??-??.json"))]
+    """Every closed day, oldest first. Days closed under other words are never added up with these."""
+    days = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder(state).glob("????-??-??.json"))]
+    if other := [d["day"] for d in days if d["definition_sha256"] != DEFINED]:
+        raise ValueError(f"{other[0]} was closed under another definition")
+    return days
 
 
 # ---------------------------------------------------------------- the sample and its answers
@@ -235,5 +245,10 @@ def says(r: dict) -> str:
     """The result in a line, for the pages."""
     t, m = r["turns"], r["pays"]
     (a, b), (c, e) = t["heavy"], t["ordinary"]
-    return (("Turns more often than other prices: yes. " if t["pass"] else "No difference to other prices found. ") + f"Price turned at {a} of {b} heavy lines, at {c} of {e} other prices. "
-            + (f"Pays after costs: yes, {m['statistic']:+.2f} of the risk a trade." if m["pass"] else "Pays after costs: not shown."))
+    one = ("Price turned at heavy lines more often than at other prices, and a trade there paid after costs in this sample." if t["pass"] and m["pass"]
+           else "Turns more often than other prices: yes. Pays after costs: not shown." if t["pass"]
+           else "Pays after costs, but not because price turns there more often: no signal." if m["pass"]
+           else "Price went through heavy lines more often than through other prices." if t["interval"] and t["interval"][1] < 0
+           else "No difference found. A difference of 8 in 100 (23 instead of 15) would have shown in about 9 of 10 trials.")
+    paid = f"; the mean trade: {m['statistic']:+.2f} of the risk" if m["statistic"] is not None else ""
+    return f"{one} Price turned at {a} of {b} heavy lines, at {c} of {e} other prices{paid}."

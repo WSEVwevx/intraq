@@ -343,7 +343,7 @@ def audit_heavy(root: Path | None = None, archived=None, days: int = 6, cuts: in
         for m in T.MARKETS:
             bars, folder, mine = minutes.get(m) or [], root / "snapshots" / f"{m}-TRADIER", closed.get(d.isoformat())
             used = set(mine["markets"][m]["calculations"]) if mine else None
-            read = lambda until=None: [c for c in heavy.day(folder, d, until)[0] if used is None or c[0] in used]
+            read = lambda until=None: [c for c in heavy.day(folder, d, until, stamped=bool(mine))[0] if used is None or c[0] in used]
             full = T.count(bars, read(), m) if bars else None
             # when a visit's end could be known: a cut one only from the next minute there is
             end = lambda v: float("inf") if v["end"] is None else next((x[0] for x in bars if x[0] > v["end"]), float("inf")) if v["ended"] == "cut" else v["end"]

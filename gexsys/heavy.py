@@ -113,7 +113,7 @@ def lines(s: dict) -> Optional[list]:
     for side, _ in SIDES:
         for i, x in enumerate((s.get("ranked") or {}).get(side) or []):
             m = (made.get(side) or [])[i:i + 1]
-            top = m[0]["top"][0] if m and m[0] else None
+            top = m[0]["top"][0] if m and m[0] and m[0].get("top") else None
             out.append([x["price"], x["price"] * f + o, x["share"], side, i + 1, top and [top[5], top[1]], _left(after, x["price"], side, band)])
     return [datetime.fromisoformat(s["asof"]).timestamp(), move * f, sorted(out, key=lambda x: -x[2]),
             datetime.fromisoformat(s["saved"]).timestamp() if s.get("saved") else None,
@@ -128,20 +128,23 @@ def _left(after: Optional[list], strike: float, side: str, band: float) -> Optio
 
 
 LINES = kept.Reader("heavy", lambda f: lines(json.loads(f.read_text(encoding="utf-8"))), most=8_000)
+LINES.version += kept.version(band_width) + kept.version(session.key_levels)      # what `lines` takes from other modules
 
 
-def day(folder: Path, d: date, until: Optional[datetime] = None, source=session_move.source) -> tuple[list, Optional[str]]:
+def day(folder: Path, d: date, until: Optional[datetime] = None, source=session_move.source, stamped: bool = False) -> tuple[list, Optional[str]]:
     """(the lines of every usable calculation of trading day d's futures day (marketcal.globex_day), by its own time, those of BEFORE its
     first minute too, in that day's contract; where the day's move is from).
 
     All get one expected move and one band, the first one's, so that the rule's distances do not change in the middle of a day: a calculation the cloud made carries
     the move of its moment, and from 4 PM ET on every one has the next session's. It is the one held since the last close before the day
-    ("held", session_move.source, or .held for who asks every minute), else the first the day's calculations give for that session ("held" too), else simply the first one's ("first")."""
+    ("held", session_move.source, or .held for who asks every minute), else the first the day's calculations give for that session ("held" too), else simply the first one's ("first").
+    stamped: only those that say when they were saved. One without that was worked out more than 15 minutes after its own time
+    (gexsys/storage.py FRESH), as after a sleep of the PC, or by an older app: nobody can say since when it could be known."""
     start, end = marketcal.globex_day(d)
     since, until = start - BEFORE, min(end, until or end)
     month = marketcal.chart_contract(folder.name[:2], start)
     got = sorted((x for x in session.saved(folder, since, until, reader=LINES) if x and since.timestamp() <= x[0] <= until.timestamp()
-                  and x[4]["contract"] in (None, month)), key=lambda x: x[0])
+                  and x[4]["contract"] in (None, month) and (x[3] or not stamped)), key=lambda x: x[0])
     if not got:
         return [], None
     held = source(folder, marketcal.rth_close_dt(marketcal.previous_trading_day(d)), "tradier")

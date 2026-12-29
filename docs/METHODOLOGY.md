@@ -954,7 +954,8 @@ second window gives the same answer. The levels with a name are counted by the s
 line is compared with the first visits to ordinary prices between the lines, by the same rule in the same minutes. At 300 visits that were
 decided, NQ and ES together, one test runs once: does price turn there more often, and does a trade at the line pay after its costs? Until
 then only the number of visits is told. INTRAQ gives no signal at a heavy line unless both answers are yes. A look back at 26 past days
-found no difference; the definition says where its inputs were others than the trial's. A day is counted once, after its close, from the archive's minutes. `tools/verify_heavy.py` counts it
+found no difference; the definition says where its inputs were others than the trial's. A calculation counts from when it was saved, not from when
+its chain was asked for; one that does not say when it was saved is not used. A day is counted once, after its close, from the archive's minutes. `tools/verify_heavy.py` counts it
 again with code of its own, and `lookahead_audit.py` L20 takes away what came later and expects the same visits.
 
 ## 11. Mapping to futures

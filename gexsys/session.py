@@ -145,7 +145,7 @@ def saved(folder: Path, since: datetime, until: Optional[datetime] = None, newes
                           and in_time(day.name + e.name[:13]), newest_first):
             try:
                 yield reader.get(f)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, AttributeError, TypeError, IndexError):      # not one of ours: null, a list, a price missing
                 continue
         reader.keep(day.path)
 

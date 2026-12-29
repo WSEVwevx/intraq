@@ -303,7 +303,7 @@ class WholeRun(unittest.TestCase):
             r = self.go({})["ES"]["heavy_lines"]["result"]
             self.assertEqual((r["turns"]["heavy"], r["days"], r["market"], r["sha256"]), ([126, 300], 30, "NQ+ES", G.sha("heavy_lines")))
             self.assertEqual((self.go({})["NQ"]["heavy_lines"]["result"], made.call_count), (r, 1))
-            self.assertTrue(G.says("heavy_lines", r).startswith("Turns more often than other prices: yes."))
+            self.assertTrue(G.says("heavy_lines", r).startswith("Price turned at heavy lines more often than at other prices, and a trade there paid"))
         self.assertTrue((self.root / "registered" / "heavy_lines_v1_NQ+ES.json").exists())            # where the level watch reads it
 
     def test_a_damaged_day_of_that_trial_hides_no_other_study(self):

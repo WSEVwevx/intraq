@@ -28,6 +28,7 @@ def save(root, at, calls=((27000, .2),), puts=((26800, .1),), market="NQ", **mor
     s["futures_map"].update(offset=0.0, futures_ref_mode=f"measured {market}H27.CME")
     s["extras"]["expected_move"].update(daily_def="close_v1", daily_iv_expiry=more.get("of", "2026-12-29"), daily_iv=.2)
     s["extras"]["nearest"] = {"ranked": {"call": [{"price": 27000}], "put": [], "abs": []}}
+    s["saved"] = (t + timedelta(seconds=30)).isoformat()
     f.write_text(json.dumps(s), encoding="utf-8")
 
 
