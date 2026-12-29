@@ -7,6 +7,7 @@ const DR_MIN = 60e3, DR_KEYS = {CW: ["Call wall", "call"], PW: ["Put wall", "put
 const DR_WATCH = new Set(["CW", "PW", "C1", "P1", "ZG"]);         // the levels whose moves are worth a shot
 const drAt = (list, t) => { let lo = 0, hi = list.length; while(lo < hi){ const m = lo + hi >> 1; list[m].t <= t ? lo = m + 1 : hi = m; } return list[lo - 1]; };      // the last one at or before t
 const drSame = (a, b) => a != null && b != null && Math.abs(a - b) <= a * 2.2e-4;      // a smaller step is the futures ratio's, not the level's
+const drNear = (a, b) => Math.abs(a - b) <= a * 3e-4;      // two levels in one line, as on the ladder and on TradingView (ckWeight)
 // the calculations behind the answer's five-minute steps, each once and at the minute it was made. Overnight one stands for half an hour: told by the steps,
 // C1 "stood there until 3:35 AM", five minutes after the calculation that moved it, and its repeat counted as a second reading (28 Dec 2026)
 const drCalcs = steps => steps.map(s => ({...s, t: Date.parse(s.asof)})).filter((s, i, all) => !i || s.t > all[i - 1].t);
@@ -37,22 +38,22 @@ function drNamed(paths, a, z){
   });
 }
 const drPlace = (S, k, t) => { const run = drAt(S.runs[k] || [], t); if(!run) return null; let v = run.pts[0][1]; for(const p of run.pts){ if(p[0] > t) break; v = p[1]; } return v; };
-// the levels at t, one for each price. lv: a reading's own levels, for the picture that shows now or a replayed minute (the ladder's)
+// the levels at t, one for each price: joined in the ladder's order (CK_ORDER), where C1 and P1 come before the walls, so a line has the price it has there; its names in
+// Director's. lv: a reading's own levels, for the picture that shows now or a replayed minute (the ladder's)
 function drLevels(S, t, lv){
-  const out = [];
-  for(const k of Object.keys(DR_KEYS)){
+  const rows = [], names = Object.keys(DR_KEYS);
+  for(const k of ["C1", "P1", ...names.filter(k => k !== "C1" && k !== "P1")]){
     const v = lv ? lv[k] : drPlace(S, k, t); if(v == null) continue;
-    const twin = out.find(x => drSame(x.v, v)); twin ? twin.also.push(k) : out.push({k, v, also: []});
+    const row = rows.filter(r => drNear(r.v, v)).sort((a, b) => Math.abs(a.v - v) - Math.abs(b.v - v))[0]; row ? row.ks.push(k) : rows.push({v, ks: [k]});
   }
-  return out;
+  return rows.map(r => { const [k, ...also] = names.filter(k => r.ks.includes(k)); return {k, v: r.v, also}; }).sort((a, b) => names.indexOf(a.k) - names.indexOf(b.k));
 }
-// the weaker ranks (C3 to C7, P3 to P7) at t where none of the others stands within 0.03% (the ladder and TradingView draw those as one level: ckWeight): a
-// thin line and a small name in the picture, no shot of their own. They
+// the weaker ranks (C3 to C7, P3 to P7) at t where none of the others stands near: a thin line and a small name in the picture, no shot of their own. They
 // trade names all day, so `since` belongs to the price: from when some level has stood there without a break. asof: of lv, a price no reading had yet
 function drMore(S, t, lv, asof = t){
   const now = lv || (drAt(S.steps, t) || {levels: {}}).levels, main = drLevels(S, t, lv), out = [];
   for(const [k, v] of Object.entries(now)){
-    if(!/^[CP][3-9]$/.test(k) || v == null || [...main, ...out].some(l => Math.abs(l.v - v) <= 3e-4 * v)) continue;
+    if(!/^[CP][3-9]$/.test(k) || v == null || [...main, ...out].some(l => drNear(l.v, v))) continue;
     out.push({k, v, since: drSince(S.steps, v, t) ?? Math.min(t, asof), also: [], more: true});
   }
   return out;
@@ -217,7 +218,7 @@ const drTag = (ks, v, t) => `${ks.filter((k, i) => !i || k !== "heavy").slice(0,
 // the share of its width the picture c has to keep clear right of the price: the widest name of a level in it, and the price's own dot beside that
 function drNeed(cx, m, c, W, u){
   const told = m.s.kind === "wide" ? null : m.s.k, tv = told && (m.lv && m.lv[told] != null ? m.lv[told] : drPlace(m.S, told, m.t)), wide = (txt, big) => { cx.font = drFont(big, u); return cx.measureText(txt).width; };
-  const names = drLevels(m.S, m.t, m.lv).filter(l => l.v > c.p0 && l.v < c.p1 && !(tv != null && (l.k === told || drSame(l.v, tv)))).map(l => wide(drTag([l.k, ...l.also], l.v, m.t)));
+  const names = drLevels(m.S, m.t, m.lv).filter(l => l.v > c.p0 && l.v < c.p1 && !(tv != null && ([l.k, ...l.also].includes(told) || drSame(l.v, tv)))).map(l => wide(drTag([l.k, ...l.also], l.v, m.t)));
   return (Math.max(0, ...names, tv != null ? wide(drTag([told], tv, m.t), true) : 0) + 52 + 6 * u) / W;
 }
 // one picture: the same painter for the big screen and the small ones. eye: how much each level counts, 0 to 1
@@ -227,7 +228,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, top = small ? H * .09 : Math.max(46, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
   const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
   cx.clearRect(0, 0, W, H); cx.fillStyle = P; cx.fillRect(0, 0, W, H);
-  const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || l.k !== told && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
+  const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || ![l.k, ...l.also].includes(told) && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
   const zg = (all.find(l => l.k === "ZG" || l.also.includes("ZG")) || {}).v;
   if(zg != null && zg > c.p0 && zg < c.p1){ const yz = Math.max(0, Math.min(H, y(zg))); cx.globalAlpha = .055; cx.fillStyle = drInk("--pos"); cx.fillRect(0, 0, W, yz); cx.fillStyle = drInk("--neg"); cx.fillRect(0, yz, W, H - yz); cx.globalAlpha = 1; }
   cx.save(); if(head){ cx.beginPath(); cx.rect(0, 0, W, H); cx.rect(0, 0, m.clear - 34, head); cx.clip("evenodd"); }      // nothing runs behind the words in the corner of the small window
@@ -236,7 +237,7 @@ function drShoot(cx, W, H, c, m, eye, small){
     for(let p = Math.ceil(c.p0 / step) * step; p <= c.p1; p += step){ cx.beginPath(); cx.moveTo(0, y(p)); cx.lineTo(W, y(p)); cx.stroke(); } cx.globalAlpha = 1;
   }
   const last = S.bars.findLast(b => b.t < t) || S.bars[0], tip = m.live ? Math.min(t, Math.max(last.t + DR_MIN, m.at)) : Math.min(t, last.t + DR_MIN), R1 = x(tip) + Math.min(10, pm * .2);      // price stands at its own time: without the estimate it is ten minutes behind
-  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drSame(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
+  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drNear(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
     cx.save(); cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
   const low = top + room + 14, seen = l => small || y(l.v) > top - 23 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn

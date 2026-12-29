@@ -120,6 +120,24 @@ class ByWeight(unittest.TestCase):
             thin += sum(r.get("line") is False for r in rows)
         self.assertGreater(min(joined, thin), 100)
 
+    def test_directors_lines_are_the_ladders(self):
+        """29 Dec 2026: beside the ladder's one row of zero gamma and the flip Director drew two lines, and a line of C1 and the call wall stood at the
+        wall's price, not at C1's as on the ladder and on TradingView."""
+        rnd, cases = random.Random(8), []
+        for _ in range(400):
+            price, at = rnd.uniform(20000, 30000), {}
+            for n in ("C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip"):
+                if rnd.random() < .8:
+                    base = rnd.choice(list(at.values())) if at and rnd.random() < .5 else price * (1 + rnd.uniform(-.01, .01))
+                    at[n] = base + price * rnd.choice((0, 1.1e-4, 2.3e-4, 2.7e-4, 3.3e-4, 5e-4)) * rnd.choice((1, -1))
+            cases.append((at, price))
+        got = run(self.SRC + "\n".join([line("const DR_MIN"), line("const drNear"), piece("function drLevels(")]) + f"\nconst cases = {json.dumps(cases)};" + """
+            console.log(JSON.stringify(cases.map(([lv, p]) => [ckWeight(lv, undefined, p, "flip").map(r => [r.p, r.names.sort()]),
+              drLevels(null, 0, lv).map(l => [l.v, [l.k, ...l.also].sort()]).sort((a, b) => b[0] - a[0])])));""")
+        for case, (ladder, film) in zip(cases, got):
+            self.assertEqual(film, ladder, case)
+        self.assertGreater(sum(len(names) > 1 for ladder, _ in got for _, names in ladder), 100)
+
     def test_the_words_and_no_shares(self):
         rows = run(self.SRC + """\nconsole.log(JSON.stringify(ckWeight({C2: 104, flip: 104.01, P1: 96, PW: 96, ZG: 90, Ab1: 96, CW: 120}, undefined, 101, "0DTE flip")))""")
         self.assertEqual([r["says"] for r in rows], [["Call wall", "CW"], ["C2, 0DTE flip", "C2, flip"], ["P1, put wall", "P1, PW"], ["Zero gamma", "ZG"]])
@@ -230,7 +248,7 @@ class WhereTheLabelsStand(unittest.TestCase):
 
     def test_a_days_label_keeps_clear_of_the_names(self):
         """29 Dec 2026: "Tue Dec 29 open" ran under the names of the price chart from the bell until after 10 AM ET."""
-        got = run(line("const openAt = ") + "\nconsole.log(JSON.stringify([[100, 50, 4, 300, -Infinity], [250, 50, 4, 300, 160], [250, 50, 4, 300, 190], [30, 50, 4, 60, -Infinity], [310, 50, 4, 300, 0]].map(a => openAt(...a))));")
+        got = run(line("const openX = ") + "\nconsole.log(JSON.stringify([[100, 50, 4, 300, -Infinity], [250, 50, 4, 300, 160], [250, 50, 4, 300, 190], [30, 50, 4, 60, -Infinity], [310, 50, 4, 300, 0]].map(a => openX(...a))));")
         self.assertEqual(got, [104, 196, None, None, None])      # right of its line; left of it; the label before in the way; past the edge; the line under the names
 
     def test_one_alone_keeps_its_own_place(self):

@@ -67,8 +67,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - `git pull` in the app's folder no longer fails with "refusing to merge unrelated histories". About compares with GitHub in the first hour after the PC starts, too. (#478)
 - Backup: no longer stops half way when the running app replaces a file meanwhile. (#478)
 - Director: its small window, Play and past scenes give the real reason for "No clear regime"; they always said that two readings disagree. A visit counts "as a level since the
-  reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level, and a weak level right beside another is that one, as
-  on the ladder. (#478)
+  reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level. Levels close together
+  are one line at one price, as on the ladder and on TradingView; an alert names them the same way. (#478)
+- What changed: the line under the list also says that a move can lack its reason because the calculation before came from the cloud. (#478)
 - Alpha Ledger: today is no longer "no plan" in the minutes before its plan is frozen, and Data health does not turn amber for it. (#478)
 - Price chart and Heatmap: the day's name, the profile's time and the axis no longer run under a level's name or half out of the picture. (#478)
 - The first minute after a start: the page says that the first calculation is running and from when its levels are, not that the data source failed. (#478)

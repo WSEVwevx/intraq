@@ -114,7 +114,7 @@ class Story(unittest.TestCase):
     def test_levels_at_one_price_are_one_line(self):
         got = self.run_js("""const S = scene({bars: flat(9, 1000), steps: [step(0, {CW: 1040, C1: 1040.1, C2: 1060, Ab1: 1060})]});
             return [drLevels(S, 3 * M), drLevels(S, 3 * M, {C1: 1010, PW: 990})]""")
-        self.assertEqual(got[0], [{"k": "CW", "v": 1040, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])
+        self.assertEqual(got[0], [{"k": "CW", "v": 1040.1, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])      # at C1's price, as on the ladder
         self.assertEqual(got[1], [{"k": "PW", "v": 990, "also": []}, {"k": "C1", "v": 1010, "also": []}])      # now: the ladder's own reading
 
     def test_the_heaviest_line_of_all_expiries_has_shots_of_its_own(self):

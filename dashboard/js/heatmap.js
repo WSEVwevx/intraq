@@ -165,7 +165,7 @@ function hmAtlas(hm, pos, neg, maxA){
 function hmSnap(times, t){ let lo = 0, hi = times.length - 1; if(hi < 0 || t < times[0]) return null; while(lo < hi){ const m = (lo + hi + 1) >> 1; times[m] <= t ? lo = m : hi = m - 1; } return times[lo]; }
 // where a day's label begins: right of its line at X, or left of it where the names or the GEX label (`clear`) begin too soon, as in the first half hour of a
 // session; null where neither has room. w: its width, last: where the label before it ends
-const openAt = (X, w, gap, clear, last) => { const x = X + gap + w <= clear - 2 * gap ? X + gap : X - gap - w; return X < clear && x >= Math.max(0, last + 2 * gap) ? x : null; };
+const openX = (X, w, gap, clear, last) => { const x = X + gap + w <= clear - 2 * gap ? X + gap : X - gap - w; return X < clear && x >= Math.max(0, last + 2 * gap) ? x : null; };
 class HeatPrimitive {
   constructor(cfg){ this.cfg = cfg; this.says = []; const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); this._views = [view("bottom", t => this.draw(t)), view("top", t => this.names(t))]; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
@@ -245,7 +245,7 @@ class HeatPrimitive {
         const x = ts.timeToCoordinate(t); if(x == null) continue;
         const X = Math.round(x * hr) + .5;
         ctx.beginPath(); ctx.moveTo(X, fs + 6 * vr); ctx.lineTo(X, Hpx); ctx.stroke();
-        const txt = lbl + " open", w = ctx.measureText(txt).width, x0 = openAt(X, w, 4 * hr, gexX, labEnd);
+        const txt = lbl + " open", w = ctx.measureText(txt).width, x0 = openX(X, w, 4 * hr, gexX, labEnd);
         if(x0 != null){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x0 + w; }
       }
       ctx.setLineDash([]);
