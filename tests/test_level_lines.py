@@ -245,7 +245,7 @@ class WhereTheLabelsStand(unittest.TestCase):
         """29 Dec 2026: "GEX Tue 10:32 AM" ran under the name of the highest level on the Heatmap."""
         got = run(piece("function tagPlaces(") + piece("function tagLayout(") + "\nconsole.log(JSON.stringify([0, 20].map(top => tagLayout([3, 9, 60].map(at => ({at: Math.max(top, at)})), 16, 385, top).map(q => q.y))));")
         self.assertEqual(got, [[8, 24, 60], [28, 44, 60]])
-        self.assertIn("at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.15, low, lab)", JS)      # `lab`: the bottom of those words
+        self.assertIn("at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.25, low, lab)", JS)      # `lab`: the bottom of those words
 
     def test_a_days_label_keeps_clear_of_the_names(self):
         """29 Dec 2026: "Tue Dec 29 open" ran under the names of the price chart from the bell until after 10 AM ET."""

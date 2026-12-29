@@ -105,6 +105,26 @@ class Words(InNode):
         got = self.js("return A[0].map(lwAfter)", [answer(), same, answer(after={"at": iso(16), "heaviest": None}), answer(after=None), answer(heaviest=None)])
         self.assertEqual(got, ["After 4:00 PM ET 20,700 is the heaviest, with 10%", "After 4:00 PM ET it stays the heaviest, with 10%", "After 4:00 PM ET no line of weight is left", "", ""])
 
+    def test_a_line_with_the_larger_share_is_named_beside_the_heaviest(self):
+        """29 Dec 2026: "the heaviest line" stood over a table with a heavier one, and only the help said why."""
+        line = answer()["lines"][0]
+        two = lambda **o: [line, dict(line, strike=20500, price=20600.25, side="put", title=False, **o)]
+        got = self.js("return A[0].map(lwMore)", [answer(lines=two(share=.14)), answer(), answer(lines=two(share=.1)), answer(lines=two(share=.121)),      # 12% and 12%: nothing to see
+                      answer(lines=two(share=.14, across={"strike": 20510, "cancels": True})), answer(lines=two(share=.14), stopped={"why": "over", "since": at(17)}), answer(heaviest=None, lines=two(share=.14))])
+        self.assertEqual(got, ["20,600 holds more now, 14%: it takes the name once it has been a tenth heavier for 10 minutes"] + [""] * 6)
+
+    def test_a_lines_price_is_a_quarter_like_every_levels(self):
+        """Until 29 Dec 2026 a line read a point lower on Pro strategies than the same strike in the bar on top."""
+        raw = 28101.46
+        x = answer(visits=[visit(at(3), price=raw)], tests=[visit(at(4), price=raw)], names=[{"since": at(3), "strike": 1, "price": raw, "why": "first", "path": [[at(3), raw]]}],
+                   heaviest=dict(answer()["heaviest"], price=raw), lines=[dict(answer()["lines"][0], price=raw)], after={"at": iso(16), "heaviest": {"strike": 1, "price": raw, "share": .1}})
+        cut = JS.split("const futPx = ", 1)[1].split("\n", 1)[0]
+        got = self.js(f"const futPx = {cut}\nconst y = lwTicks(A[0]); return [futPx(28101.46, 1), [y.heaviest, y.after.heaviest, y.lines[0], y.visits[0], y.tests[0], y.names[0]].map(o => o.price), y.names[0].path[0][1],"
+                      " num(y.heaviest.price, 0), y.day, lwTicks(A[1])]", x, answer(heaviest=None, after=None))
+        self.assertEqual(got[:5], [28101.5, [28101.5] * 6, 28101.5, "28,102", x["day"]])
+        self.assertEqual((got[5]["heaviest"], got[5]["after"]), (None, None))
+        self.assertIn("{x: lwTicks(await okJson(r))", SRC)                      # every page has its lines from this one place
+
     def test_the_card_of_the_heaviest_line(self):
         a = visit(at(14, 23), n=2)
         got = self.js("return A[0].map(x => { const s = lwStory(x); return [s.title, ...s.lines]; })",

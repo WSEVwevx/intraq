@@ -270,7 +270,7 @@ class HeatPrimitive {
         const pt = new Date(P.t * 1000);       // the profile's own time: after a source outage it is not "now"
         ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
         const low = Hpx - fs * 1.5 * (hm._tags || []).filter(t => this.series.priceToCoordinate(t.p) * vr > Hpx).length;      // clear of the names of what lies below the picture
-        if(this.cfg.showLv()) for(const m of tagLayout((hm._marks || []).map(m => { const at = (this.series.priceToCoordinate(m.p) ?? -1) * vr; return {...m, own: at, at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.15, low, lab)){
+        if(this.cfg.showLv()) for(const m of tagLayout((hm._marks || []).map(m => { const at = (this.series.priceToCoordinate(m.p) ?? -1) * vr; return {...m, own: at, at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.25, low, lab)){
           const Y = Math.round(m.own) + .5;
           ctx.globalAlpha = m.weak ? .7 : 1; ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round((m.weak ? 1 : 1.5) * vr));
           if(Y >= lab){ ctx.beginPath(); ctx.moveTo(Math.round(px0 * hr), Y); ctx.lineTo(Math.round((px0 + pw * .54) * hr), Y); ctx.stroke(); }      // nor a line through it

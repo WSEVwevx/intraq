@@ -43,6 +43,10 @@ class WhyText(unittest.TestCase):
                           ("09", "PW", 7462.5, 7058.75, 3, "01", 9),                 # the newest move and its own split
                           ("06", "CW", 7512.0, 7492.0, 1, "06", 6)])
         self.assertEqual(sum(c["n"] for c in got), len(ch))                          # no move is lost
+        # 29 Dec 2026: Levels counted every move and the Cockpit's timeline these lines, more than twice as many for the same list
+        self.assertIn('$("chgSub").textContent = list.length ? `${list.length} change', JS)
+        self.assertIn("list = chgFold(ch)", JS)
+        self.assertIn("moves: k.S && chgFold(k.S.changes || [])", JS)
 
     def test_a_crossings_move_says_since_when_if_it_took_several_readings(self):
         at = "2026-12-28T11:30:01+00:00"

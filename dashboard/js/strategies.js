@@ -15,7 +15,7 @@ function renderStrategies(){
   $("stNowSub").textContent = [x.levels_at ? `levels of ${lwT(x.levels_at)}` : "no levels yet", seen == null ? "" : `watched ${lwPart(seen)} of ${over ? "the" : "this futures"} day`, g.bad ? `the app does not answer: ${lwBad(g)}` : ""].filter(Boolean).join(" · ");
   // the line, what it hangs on, what price did there
   const story = lwStory(x), t = lwLine(x);
-  $("stNow").innerHTML = `<div class="st-c"><b class="st-big">${h ? num(h.price, 0) : "-"}</b><span>${h ? `${h.side ? stSide(h) + " · " : ""}${h.share == null ? "" : `${wtPct(100 * h.share)} of the modeled net gamma of all expiries`}` : esc(x.stopped && x.stopped.why === "levels" ? lwStop(x) : x.lines.length ? "No line stands out: the heaviest ones cancel, or none holds 2%." : "No levels from this futures day yet.")}</span></div>
+  $("stNow").innerHTML = `<div class="st-c"><b class="st-big">${h ? num(h.price, 0) : "-"}</b><span>${h ? `${h.side ? stSide(h) + " · " : ""}${h.share == null ? "" : `${wtPct(100 * h.share)} of the modeled net gamma of all expiries`}${lwMore(x) ? `. ${esc(lwMore(x))}.` : ""}` : esc(x.stopped && x.stopped.why === "levels" ? lwStop(x) : x.lines.length ? "No line stands out: the heaviest ones cancel, or none holds 2%." : "No levels from this futures day yet.")}</span></div>
     <div class="st-c"><b class="st-mid">${t && t.made ? esc(lwEndsHead(t, x)) : "-"}</b><span>${esc([t ? lwEnds(t, x) : "", lwAfter(x)].filter(Boolean).map(s => s + ".").join(" "))}</span></div>
     <div class="st-c"><b class="st-mid">${esc(story.title)}</b><span>${esc(story.lines.join(" "))}</span></div>`;
   $("stTrial").innerHTML = stTrialHtml(x.trial);

@@ -681,19 +681,20 @@ function renderPlan(w){
     <div class="expl">Zones: first expiry. Regime: every expiry.<span class="note"> The zones use the same C / P / Ab as the indicator. A plan, not a prediction.</span></div>`;
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
-  const ch = S.changes || [], un = S.unconfirmed || [], nosplit = ch.filter(c => c.what !== "regime" && !c.why && c.via == null).length;
+  const ch = S.changes || [], list = chgFold(ch), un = S.unconfirmed || [], nosplit = list.filter(c => c.what !== "regime" && !c.why && c.via == null).length;      // counted as they stand in the list, like the Cockpit's timeline
   const at = x => (noCash() ? wdTime : tmET)(Date.parse(x)), nmOf = c => c.what === "flip" ? flipName(Date.parse(c.t)) : nm[c.what] || c.what;
-  const since = sinceTxt(S) || " since the session start", nLv = ch.filter(c => c.what !== "regime").length;
+  const since = sinceTxt(S) || " since the session start", nLv = list.filter(c => c.what !== "regime").length;
   $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">9:30 AM plan</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
     + un.map(c => `<div class="chg-row dim"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b><span class="m">${chgPair(c)}</span><span></span><span class="chg-why m">${chgOnce(c)}</span></div>`).join("")
-    + (ch.length ? chgFold(ch).map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
+    + (ch.length ? list.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nmOf(c))}</b>
           <span class="m">${chgPair(c)}${chgTimes(c)}</span>
           ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}${whyText(c) || c.via != null ? `<span class="chg-why m">${esc(whyText(c) || `In two steps, through ${num(c.via, 0)}: a split covers one step only.`)}</span>` : ""}</div>`; }).join("")
       + (nosplit ? `<div class="chg-why-na">${nosplit} of ${nLv} level change${nLv === 1 ? "" : "s"} ${nosplit === 1 ? "has" : "have"} no split: the pass before ${nosplit === 1 ? "it" : "them"} is not in this run of the app (the first pass after a start${STATIC ? "; this public site runs each pass on its own" : ""}), or the level had no value in it.</div>` : "")
       : un.length ? "" : `<div class="expl">No level has moved and held for two readings${esc(since)}.${shutTxt() ? " " + esc(shutTxt()) : ""}</div>`)
     + chgSteps(S, nm);
-  $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"}${since}` : "";
+  $("chgSub").textContent = list.length ? `${list.length} change${list.length === 1 ? "" : "s"}${since}` : "";
+  $("chgSub").title = ch.length > list.length ? `${ch.length} counted one by one: a level that goes back and forth between two prices is one line here` : "";
 }
 
 // the changes left out of the list: the ETF ratio alone put the same contracts at the next index strike (session.ratio_step)
