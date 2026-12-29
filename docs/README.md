@@ -22,7 +22,8 @@
 
 | Document | What is in it |
 |---|---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | first time in the code: run it, follow one number, change something, prove it |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | first time in the code: run it, follow one number, find a thing, the words the code uses |
+| [../.claude/skills/change/SKILL.md](../.claude/skills/change/SKILL.md) | changing something: every step from a task to live, and which check which change needs |
 | [MAP.md](MAP.md) | which file does what: every module, page, address and tool |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | how the parts are joined, how the app starts, how to add a part |
 | [style.md](style.md) | the look: tokens, type, colour, wording |

@@ -23,4 +23,4 @@ Stop after step 1 and wait for the user's OK.
    and non-roll results separately, the definition hash, the seed, what was not checked. Simulated trades are
    labelled hypothetical. If it does not beat the null, the verdict is "no edge found" - do not tune and rerun
    without a new version that says why.
-7. Add tests for the study's counting code, then branch, `/code-review`, PR as in CLAUDE.md.
+7. Add tests for the study's counting code, then `/change` from step 5 on: `/code-review`, pull request, live.

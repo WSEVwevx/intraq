@@ -356,7 +356,7 @@ All append-only: never rewrite them.
 | `configs/free_nq.json`, `configs/free_es.json` | the live markets: sources, expirations, refresh, `forward_math` |
 | `configs/es_fop_csv.json` | ES futures options from a CSV file (it points at the hand-made sample in `tests/data/`) |
 | `.claude/agents/` | the `verifier` and `ui-auditor` subagents |
-| `.claude/skills/` | `/check`, `backtest-study`, `new-tab` |
+| `.claude/skills/` | `/change` (a task to live), `/check`, `/new-tab`, `/backtest-study` |
 | `.claude/launch.json` | the local preview (`gexpro`, http://127.0.0.1:8765) |
 
 ## Tests (`tests/`)
@@ -382,5 +382,5 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 
 ## Docs
 `docs/README.md` lists every document in one line each: to use it, to understand it, to work on it, decisions, history.
-First time in the code: `docs/CONTRIBUTING.md`. `tests/README.md`, `tools/README.md` and `studies/README.md` explain their
-folders. Private notes and prompts: `notes/` (gitignored, never committed).
+First time in the code: `docs/CONTRIBUTING.md`; a change: `/change`. `tests/README.md`, `tools/README.md` and
+`studies/README.md` explain their folders. Private notes and prompts: `notes/` (gitignored, never committed).

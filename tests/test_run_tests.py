@@ -127,6 +127,10 @@ class Runner(unittest.TestCase):
                 with contextlib.redirect_stdout(out):
                     self.assertEqual(R.main(["--for", *(str(root / x) for x in asked)], root / "tests"), code, asked)
                 self.assertIn(said, out.getvalue())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):            # an option before the file: it was passed over, "nothing differs from origin/main" (29 Dec 2026)
+                self.assertEqual(R.main(["--for", "--list", str(root / "tools/mod.py")], root / "tests"), 0)
+            self.assertEqual(out.getvalue(), "1 test files cover 1 file:\n  tools/mod.py: 1 loads it: a\n  all: a\n")
 
     def test_near_leaves_out_the_far_ones_and_says_so(self):
         why = {"x.py": {"b": "uses f, 4 steps away", "c": "uses f", "a": "loads it"}}

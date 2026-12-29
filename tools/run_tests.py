@@ -133,6 +133,8 @@ def main(argv: list[str] | None = None, tests: Path = ROOT / "tests") -> int:
     ap.add_argument("--near", action="store_true", help="with --for: only the tests nearest to the change; it says how many it leaves out")
     ap.add_argument("--list", action="store_true", help="with --for: say which tests and why, run none")
     a = ap.parse_args(argv)
+    if a.cover == [] and a.names and all(Path(x).is_file() for x in a.names):      # --list or --near stood between --for and the files
+        a.cover, a.names = a.names, []
     if os.name == "nt":
         import ctypes
         ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x40)     # idle, and the test processes inherit it
@@ -140,7 +142,7 @@ def main(argv: list[str] | None = None, tests: Path = ROOT / "tests") -> int:
         got, said = covering(a.cover, tests.parent, a.near)
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(errors="replace")
-        print("\n".join(said), flush=True)
+        print("\n".join([*said, "  all: " + " ".join(got)] if a.list and got else said), flush=True)
         if a.list or not got:
             return 0 if got or said[0][:1].isdigit() or "nothing differs" in said[0] else 1
         a.names += got

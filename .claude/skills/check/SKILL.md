@@ -7,7 +7,7 @@ description: The full INTRAQ check - tools/check.py (tests, lint, pricing, indep
 
 Run all three parts, then report one table. Do not stop at the first failure; finish every part.
 
-1. Local checks (about 2 minutes, run in the background):
+1. Local checks (several minutes, run in the background):
    `python tools/check.py`
    Every line must read PASS. `--quick` skips the live parts; use it only if the user asked for a quick check.
 2. Page sweep: start the `ui-auditor` subagent on the local site, the product (http://127.0.0.1:8765/): every page, NQ
@@ -18,7 +18,6 @@ Run all three parts, then report one table. Do not stop at the first failure; fi
    and read its RESULT line. If it is older than 8 days, say so (do not start one unless the user asked).
 
 Then:
-- Fix what fails, on a branch, with a test that would have caught it (CLAUDE.md, Workflow). A fix that changes a
-  number also goes past the `verifier` subagent.
+- Fix what fails by `/change`. A fix that changes a number also goes past the `verifier` subagent.
 - Report: part | result | details, then what was fixed, and what was not checked and why (e.g. the browser pane was
   hidden, the market was closed so live data was the last close). Never report a part as passing that did not run.

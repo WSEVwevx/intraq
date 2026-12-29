@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gexpro import covers  # noqa: E402
 
+JUDGED = "touched held broke broken stalled bounced turned reached"      # what price did at a level: gexpro/level_rules.py has the rules
 MOST = 40                                                    # lines of an answer
 SMALL = set("a an and are at by does do for from how in is it of on or that the this to was where which who why with".split())
 AIDE = ("tools/", "studies/", "gexsys/__main__.py", "gexpro/dev.py", "gexpro/day_replay.py", "gexpro/occ_seed.py")      # beside the app: after what it runs
@@ -426,8 +427,7 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
     def way(a: str) -> str:
         return a + "  " + "; ".join(f"{f}:{line} {who}".strip() for f, line, who in served.get(a, [("nothing serves it", 0, "")])[:2])
 
-    sure = label and label.score >= 60                       # the page says it in these words
-    tested = [h for h in tests_for(q, own, tests) if not sure or q.near.search(tests[h.file])]
+    tested = [h for h in tests_for(q, own, tests) if not label or q.near.search(tests[h.file])]        # the page says it: only tests that say it too
     out, rest = [], []
     say = lambda head, line: out.append(f"{head:<6} {line}"[:240])
     also = lambda head, line: rest.append(f"  {head:<6} {line}"[:200])
@@ -437,6 +437,8 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
     guess = label and mine and mine[0][0] < 45 and not q.near.search(py[mine[0][1]])      # code that only shares a word with it: not first then
     if mine and not guess:
         say("code", code(mine[0][1], mine[0][2], 3))
+    if set(q.ws) & set(words(JUDGED)) and not is_address:
+        say("rule", "gexpro/level_rules.py  what price did at a level: each rule, the one function that decides it, who shows it")
     if label:
         say("page", f'"{label.text}" {label.file}:{label.line} {label.where}{on_card(label, js, every_card)}')
     elif shown:
@@ -453,7 +455,7 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
         say("docs", f"{found[0].file}:{found[0].line} {found[0].name}")
     if tested:
         say("tests", ", ".join(Path(h.file).stem[5:] for h in tested[:8]) + "   (python tools/run_tests.py <names>)")
-    elif sure:
+    elif label:
         say("tests", f"none says it; those of the file: python tools/run_tests.py --for {label.file}")
     if not out:
         return [f'Nothing in the code is called "{q.text}". Try one word of it, or what the page says.']
@@ -463,6 +465,8 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
         also("code", f"{h.file}:{h.line} {h.name}  {h.says[:90]}")
     for x in labels[1 if label else 0:4]:
         also("page", f'"{x.text}" {x.file}:{x.line} {x.where}')
+    if labels[4:]:
+        also("page", f"{len(labels) - 4} more: " + ", ".join(f"{x.file}:{x.line}" for x in labels[4:8]))
     for _, c in shown[0 if label else 1:4]:
         also("page", card(c))
     for h in askers[3:6]:

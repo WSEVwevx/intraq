@@ -1,7 +1,8 @@
-"""Every INTRAQ check in one run: python tools/check.py  (from the project folder; about 2 minutes)
+"""Every INTRAQ check in one run: python tools/check.py  (from the project folder; several minutes)
 
   tests      the unit and integration tests
-  lint       pyflakes (unused names, undefined names) and vulture (dead code)
+  pyflakes   unused names, undefined names
+  vulture    dead code
   pricing    every pricing formula against finite differences and identities
   math       live levels re-derived from the raw OCC + Yahoo data with independent code
   basis      the futures contract, its carry model and the measured basis recounted with independent code from the
@@ -10,8 +11,10 @@
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   smile-saved  the same recount on the newest session's own LSE trades as this PC saved them (local; SKIP without them)
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
+  alpha      the joined Alpha Ledger recounted from the records' own files (tools/verify_alpha.py)
   edge       the Edge tests' tables judged again from the raw records, every real and random level, and first on made-up
              sessions with enough touches (tools/verify_edge.py; without a record on this PC those only)
+  livevol    the live path recounted from the option trades the app's stream saved, newest day (tools/verify_livevol.py)
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
