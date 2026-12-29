@@ -223,6 +223,20 @@ class Component(unittest.TestCase):
         self.assertEqual((got["NQ"]["price"], got["NQ"]["way"], "candles" in got["NQ"], got["ES"]["way"]), (28280.0, "calculation", False, "feed"))
         self.assertEqual((n, self.c.row(self.now)["note"]), ([1], "NQ estimated from QQQ for now"))
 
+    def test_who_may_not_take_an_estimate_gets_the_feeds_own_minutes(self):
+        """gexpro/level_watch.py: whether price came to a line is never decided by an estimate, nor by another contract's price."""
+        asked = []
+        self.assertEqual(self.c.minutes("NQ", 0), [])                                                 # no feed on this PC
+        self.c.lse = SimpleNamespace(minutes=lambda m, since: asked.append((m, since)) or [[60, 1, 2, 0, 1, True]])
+        self.assertEqual((self.c.minutes("NQ", 60.0), asked), ([[60, 1, 2, 0, 1, True]], [("NQ", 60.0)]))      # outside a roll week the feed is in the levels' contract
+        self.c.fits["NQ"] = {"k": 1.0066, "n": 30, "to": 1.0, "day": lp.opened(self.now)}
+        self.assertEqual((self.c.minutes("NQ", 60.0), len(asked)), ([], 1))                           # still in the old one
+        self.c.fits["NQ"]["k"] = 1.0
+        self.assertEqual(len(self.c.minutes("NQ", 60.0)), 1)
+        self.now = et(9, 18, 1)                                                                       # the first evening after the roll, nothing to compare with yet
+        self.c.fits.clear()
+        self.assertEqual(self.c.minutes("NQ", 60.0), [])
+
     def test_a_minute_that_arrives_judges_the_feed_too(self):
         m = int(self.now.timestamp() // 60) * 60
         self.c.lse = SimpleNamespace(futures=lambda k: {"bars": [[m - 60 * i, 1, 1, 1, 28000.0 + i, i != 13] for i in range(30, 9, -1)], "last": None, "trades": None, "since": None, "why": "x"})

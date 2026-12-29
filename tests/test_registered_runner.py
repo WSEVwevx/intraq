@@ -12,6 +12,7 @@ from gexpro import registered as G
 from gexpro import studies
 from gexsys import marketcal
 from gexpro.site import page_js
+from tests.test_heavy_trial import made_day
 
 
 def days(n, start="2026-12-28"):
@@ -34,7 +35,7 @@ def flat(p=1000.0, half=1.0, n=390):
 class Definitions(unittest.TestCase):
     def test_the_constants_are_the_files(self):
         d = {k: json.loads(p.read_text(encoding="utf-8")) for k, p in G.DEFS.items()}
-        for k in d:
+        for k in d.keys() - {"heavy_lines"}:                                                       # it has its own words: tests/test_heavy_trial.py
             self.assertIn(G.START, d[k]["sessions"])
         r, h, f = d["regime_range"], d["regime_half_hour"], d["first_expiry_levels"]
         self.assertIn(f"seed {G.RR_SEED}", r["test"]["null"])
@@ -290,6 +291,31 @@ class WholeRun(unittest.TestCase):
             with mock.patch.object(G, "lo_test", side_effect=AssertionError("a second run")):
                 self.assertEqual(self.go({})["NQ"]["level_overshoot"]["result"], r)
 
+    def test_the_trial_of_the_heavy_lines_is_worked_out_once_when_it_is_full(self):
+        T, real = G.T, G.T.test
+        days = [made_day(i, [("turned", 3.0)] * 4 + [("through", -1.0)] * 6, ["turned"] + ["through"] * 9) for i in range(29)]
+        with mock.patch.object(T, "closed", lambda state: days), mock.patch.object(T, "test", side_effect=lambda ds: real(ds, 50)) as made:
+            x = self.go({})
+            self.assertIs(x["NQ"]["heavy_lines"], x["ES"]["heavy_lines"])
+            self.assertEqual((x["NQ"]["heavy_lines"]["have"], x["NQ"]["heavy_lines"]["result"], made.call_count), (290, None, 0))
+            self.assertIn("290 so far on 29 days", x["NQ"]["heavy_lines"]["basis"])
+            days += [made_day(29, [("turned", 3.0)] * 10, ["through"] * 10), made_day(30, [("through", -1.0)] * 10, ["through"] * 10)]     # the 31st is not in it
+            r = self.go({})["ES"]["heavy_lines"]["result"]
+            self.assertEqual((r["turns"]["heavy"], r["days"], r["market"], r["sha256"]), ([126, 300], 30, "NQ+ES", G.sha("heavy_lines")))
+            self.assertEqual((self.go({})["NQ"]["heavy_lines"]["result"], made.call_count), (r, 1))
+            self.assertTrue(G.says("heavy_lines", r).startswith("Turns more often than other prices: yes."))
+        self.assertTrue((self.root / "registered" / "heavy_lines_v1_NQ+ES.json").exists())            # where the level watch reads it
+
+    def test_a_damaged_day_of_that_trial_hides_no_other_study(self):
+        want = {k: x for k, x in self.go({})["NQ"].items() if k != "heavy_lines"}
+        f = G.T.folder(self.root) / "2026-12-30.json"
+        f.parent.mkdir(parents=True)
+        f.write_text('{"day": ', encoding="utf-8")
+        with self.assertLogs(G.log, "ERROR"):
+            got = self.go({})["NQ"]
+        x = got.pop("heavy_lines")
+        self.assertEqual((got, x["have"], x["result"], x["basis"]), (want, 0, None, "not counted now: a closed day of the trial cannot be read (JSONDecodeError)"))
+
     def test_a_half_hour_that_may_still_come_is_waited_for(self):
         """A day captured by the cloud can be graded here before its ledger rows arrive, and the result is saved for good."""
         for name in list(self.files):
@@ -310,7 +336,8 @@ class WholeRun(unittest.TestCase):
     def test_a_result_waits_for_the_volatility_history_and_the_counts_do_not(self):
         nq = self.go({})["NQ"]
         self.assertEqual([(k, x["have"], x["result"] is None) for k, x in nq.items()],
-                         [("regime_range", 22, True), ("regime_half_hour", 45, True), ("first_expiry_levels", 45, False), ("level_overshoot", 44, True)])
+                         [("regime_range", 22, True), ("regime_half_hour", 45, True), ("first_expiry_levels", 45, False), ("level_overshoot", 44, True),
+                          ("heavy_lines", 0, True)])
         self.assertIn("waits", nq["regime_range"]["basis"])
         self.assertEqual([f.name for f in (self.root / "registered").iterdir()], ["first_expiry_levels_v2_NQ.json"])
         nq = self.go({self.days[0]: 20.0})["NQ"]
@@ -318,7 +345,7 @@ class WholeRun(unittest.TestCase):
         for f in (self.root / "registered").iterdir():
             json.loads(f.read_text(encoding="utf-8"), parse_constant=self.fail)                       # no NaN in a saved result
         for k, x in nq.items():
-            if k != "level_overshoot":                                                                # ES has none here: 44 of its 60 days
+            if k not in ("level_overshoot", "heavy_lines"):                                           # ES has none here: 44 of its 60 days; no day of the trial is closed
                 self.assertEqual(x["result"]["sessions"], 40)
                 self.assertIn(" sessions", G.says(k, x["result"]))
         self.assertEqual(self.go({})["NQ"], nq)                                                      # saved: no second run, no download
@@ -360,9 +387,9 @@ class OnThePage(unittest.TestCase):
             rows = out["markets"]["NQ"]["needs"]
             self.assertEqual([(r["study"], r["have"], r["need"], r["reached"]) for r in rows],
                              [("regime_range", 0, 20, False), ("regime_half_hour", 0, 40, False), ("first_expiry_levels", 0, 40, False),
-                              ("level_overshoot", 0, 60, False)])
+                              ("level_overshoot", 0, 60, False), ("heavy_lines", 0, 300, False)])
             # 20 sessions of each regime take 40 at best (it said 26 Jan, 24 Dec 2026)
-            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels"), "2027-02-24")
+            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels", "heavy_lines"), "2027-02-24")
                              | {"level_overshoot": "2027-03-24"})
             self.assertFalse((Path(tmp) / "registered").exists())
             self.assertNotIn("%", " ".join(r["basis"] for r in rows))

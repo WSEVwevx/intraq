@@ -313,6 +313,12 @@ class LivePrice:
                 self.last[m] = got["t"]
         return {"at": now.timestamp(), "markets": out}
 
+    def minutes(self, m: str, since: float) -> list:
+        """The feed's own [[minute, open, high, low, close, whole]] from `since` (epoch s) on, the running one last, for who may not take an
+        estimate (gexpro/level_watch.py). None at all while its prices are not in the levels' contract (`fit`)."""
+        f = self.lse and self._fit(m, self._now())
+        return self.lse.minutes(m, since) if f and f["k"] == 1 else []
+
     # ------------------------------------------------------------------------------------------- the open line
     def ticks(self, now: datetime) -> tuple[dict, dict]:
         """({market: what the price does not say: the factor to the levels' contract, None without the feed or in a minute it did not

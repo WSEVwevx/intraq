@@ -30,6 +30,8 @@
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   registered the registered studies' rules against the verifier's own code, on made-up sessions
              (tools/verify_registered.py)
+  heavy      the trial of the heavy lines: the rule on made-up days, every closed day on this PC, the test's draws
+             (tools/verify_heavy.py)
   liveprice  the live futures price of the newest recorded session, recounted from Tradier's saved trades and the
              snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
   site       the hosted website's data files: present, filled in, and recent
@@ -283,6 +285,7 @@ def main() -> int:
                   ("ghosts", lambda: skippable(["tools/verify_ghosts.py"], "ALL MATCH")),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
+                  ("heavy", lambda: run(["tools/verify_heavy.py"], "ALL MATCH")),
                   ("liveprice", lambda: skippable(["tools/verify_live_price.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)

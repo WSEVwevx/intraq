@@ -317,7 +317,7 @@ class Futures(unittest.TestCase):
         self.assertLess(clk.t, T("02:03:45").timestamp())                                      # 60 s of silence and the 5 s wait
         self.assertEqual([(b[0], b[5]) for b in self.bars(s)], [("02:01", True), ("02:02", False)])     # 2:02 is not whole
 
-    def test_after_a_restart_the_last_two_hours_are_read_back(self):
+    def test_after_a_restart_the_futures_day_is_read_back(self):
         T = self.at
         s, _, clk = self.make("02:00:30", [(T("02:01:05"), future(T("02:01:05"), 100.0)), (T("02:01:50"), future(T("02:01:50"), 102.5)), (T("02:02:20"), future(T("02:02:20"), 101.0)),
                                            (T("02:03:20"), future(T("02:03:20"), 102.0))])
@@ -328,7 +328,14 @@ class Futures(unittest.TestCase):
         self.assertEqual(self.bars(new), [("02:01", 100.0, 102.5, 100.0, 102.5, True), ("02:02", 101.0, 101.0, 101.0, 101.0, True), ("02:03", 102.0, 102.0, 102.0, 102.0, False)])
         new.session(T("02:07:10"))
         self.assertEqual([(b[0], b[4], b[5]) for b in self.bars(new)][3:], [("02:05", 102.5, False), ("02:06", 104.0, True)])
-        self.assertEqual(self.make("04:30:00")[0].reseed_futures(T("04:30:00")), 0)            # older than two hours: not read
+        late = self.make("04:30:00", [(T("04:30:20"), future(T("04:30:20"), 105.0))])[0]
+        self.assertEqual(late.reseed_futures(T("04:30:00")), 6)
+        self.assertEqual([b[0] for b in self.bars(late)], ["02:01", "02:02", "02:03", "02:05", "02:06"])      # the newest there is, and two hours before it
+        late.session(T("04:31:10"))
+        self.assertEqual([b[0] for b in self.bars(late)], ["04:30"])
+        self.assertEqual([(b[1], b[5]) for b in late.minutes("NQ", T("02:03:00").timestamp())], [(102.0, False), (102.5, False), (104.0, False), (105.0, False)])
+        evening = datetime(2026, 12, 28, 21, 0, tzinfo=marketcal.NY)                              # the next futures day has begun: not read
+        self.assertEqual(self.make(evening)[0].reseed_futures(evening), 0)
         for f in (self.tmp / "futures" / "2026-12-28").glob("*.gz"):
             f.write_bytes(f.read_bytes()[:-9])                                                 # cut off: skipped, no error
         self.assertEqual(self.make("02:05:10")[0].reseed_futures(T("02:05:10")), 0)

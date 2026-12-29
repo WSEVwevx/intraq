@@ -70,7 +70,8 @@ level as a *modeled concentration of option gamma*.
 
 ## What is left out
 
-- Options on CME's own NQ and ES futures: positions held there are unseen.
+- Options listed at CME, on its NQ and ES futures and on the S&P 500 itself: positions held there are unseen. The largest
+  known one, the JPMorgan Hedged Equity collar (23,300 contracts a leg on 30 Sep 2026), moved there in March 2026.
 - Every index and ETF option but NDX, NDXP, SPX, SPXW, QQQ and SPY: no XSP, XND, VIX or FLEX options, no other or
   leveraged ETFs, no single stocks.
 - Expirations more than 45 days away (`max_dte`).
@@ -105,6 +106,10 @@ level as a *modeled concentration of option gamma*.
   the first one beside it.
 - **The backtest is a proxy.** It uses the 30-day VIX / VXN, not INTRAQ's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
+- **Heavy lines: no edge found.** A look back at 26 days found that price turned at the strikes with the most modeled gamma about as often as
+  at other prices. The trial from 30 Dec 2026 on needs 300 visits, about two months. If 23 in 100 turn there instead of 15 it would most
+  likely show; a trade at the line pays only from about 30 in 100. With this PC off NQ has no heavy line from the evening until 9:20 AM ET.
+  Whose options make a line is not known, and that a large holder would make price turn there is not shown.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
   type gathers about one touch every few sessions; most types need 30+ sessions for 15 touches. The free 1-minute
   source keeps about 30 days, so a session whose bars were not saved in time is left out for good. Levels are

@@ -162,6 +162,12 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         summary["warnings"].append(f"levels held at the close: {held_why}")
     summary["extras"] = compute_extras(snap, ecfg, res)
     summary["chain"] = snap.source
+    if snap.source == "tradier" and res.status != "UNAVAILABLE":
+        from . import heavy
+        try:
+            summary["heavy"] = heavy.made_of(res.rows, res.by_strike, res.spot, summary.get("ranked") or {})     # what the heavy lines are made of
+        except Exception:                                         # noqa: BLE001 - it never costs a pass
+            log.exception("%s: the parts of the heavy lines failed", cfg.market)
     summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())
     store_key = f"{cfg.market}-{summary['provider']}"   # each source has its own history
     # compare with the last USABLE result: one blanked refresh must not make the next good one look like

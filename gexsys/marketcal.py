@@ -326,6 +326,21 @@ def front_contract(root: str, on: date) -> str:
     raise RuntimeError("unreachable")
 
 
+def globex_open(d: date) -> datetime:
+    """The first minute the futures trade in trading day d's Globex day: Sunday evening's for one after a weekend."""
+    t = globex_day(d)[0]
+    while session_state(t) not in ("RTH", "ETH"):
+        t = datetime.combine(t.date() + timedelta(days=1), GLOBEX_REOPEN, NY)
+    return t
+
+
+def shown_day(t: datetime) -> date:
+    """The trading day whose Globex day a page shows at t: the one that runs, and after its 17:00 ET halt (over a weekend or a
+    holiday too) the one that has ended, until the futures open again."""
+    d = globex_date(t)
+    return d if globex_open(d) <= t else previous_trading_day(d)
+
+
 def chart_contract(root: str, t: datetime) -> str:
     """The quarterly the levels' futures prices are in, as TradingView's NQ1! / ES1! show it: the expiring contract
     until the roll date (roll_date, the Thursday 8 days before the third Friday), the next one from that day's Globex
@@ -422,7 +437,9 @@ HEDGING_KINDS = {
     "quad": "quad witching: stock and index options and futures expire; S&P 500 and Nasdaq-100 rebalance at the close",
     "vix": "VIX expiry (settles at the 9:30 AM open)",
     "roll": "futures roll: ES and NQ volume moves to the next quarter",
-    "collar": "quarter end: the JPMorgan Hedged Equity collar resets (a large SPX options position)",
+    # its three legs are CME month-end options since the reset of 31 Mar 2026 (the fund's N-PORT filings of 31 Mar and 30 Jun 2026:
+    # cleared by OCC, then by CME). 28 Dec 2026: 23,300 contracts a leg, and 4,803 open in all at its 7,245 put in SPXW
+    "collar": "quarter end: the JPMorgan Hedged Equity collar resets (CME options since March 2026: no level here holds it)",
 }
 
 

@@ -171,6 +171,14 @@ class Recount(unittest.TestCase):
         self.assertIs(verify_em.check_days([app], bad, app, mine)[0], False)
         self.assertIsNone(verify_em.check_days([[]], [], [], mine)[0])
 
+    def test_the_first_coming_day_shows_the_sessions_held_move(self):
+        # 28 Dec 2026, the first close with the coming days saved: the held move was called a mismatch of the same session's own median
+        app = moves({"2026-10-20": .0001, "2026-10-21": .0005, "2026-10-22": .0012})["days"]
+        mine, first = {d["date"]: d["points"] for d in app}, app[0]
+        for off, shown, want in ((1.001, 1.001, True), (1.001, 1.0, False), (1.006, 1.006, False)):
+            held = [dict(first, points=first["points"] * shown), *app[1:]]
+            self.assertIs(verify_em.check_days([app], held, app, mine, (first["date"], first["points"] * off))[0], want)
+
     def test_a_pass_made_by_earlier_rules_is_held_against_its_median_only(self):
         # 27 Dec 2026: the rules changed on a Sunday, and Thursday's move, held till Monday's close, was called a mismatch
         at, since = datetime(2026, 12, 24, 17, 49, tzinfo=timezone.utc), datetime(2026, 12, 24, 19, tzinfo=timezone.utc)

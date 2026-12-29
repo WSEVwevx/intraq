@@ -100,6 +100,15 @@ def source(folder: Path, close: datetime, chain: Optional[str]) -> Optional[dict
             "days": _held_days(got)}
 
 
+def held(folder: Path, close: datetime, chain: Optional[str]) -> Optional[dict]:
+    """`source`, looked for until it is found and then kept while the app runs: the move the levels show."""
+    key = (str(folder), close.isoformat(), chain)
+    got = _found.get(key) or source(folder, close, chain)
+    if got:
+        _found[key] = got
+    return got
+
+
 def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
     """Hold the session's move on the summary's extras.expected_move (index points)."""
     em = (summary.get("extras") or {}).get("expected_move")
@@ -108,13 +117,10 @@ def apply(summary: dict, folder: Optional[Path], asof: datetime) -> None:
     now, close = em["daily_points"], marketcal.last_close(asof)
     em.update(daily_now=now, iv_now=em.get("daily_iv"), method_now=em.get("daily_method"), expiry_now=em.get("daily_iv_expiry"), daily_def="now")
     nxt, rth, chain = _next(close), marketcal.session_state(asof) == "RTH", summary.get("chain")
-    key = (str(folder), close.isoformat(), chain)
     if chain == ESTIMATE and not rth:                       # this one is it
         got = (one := _raw(summary, nxt)) and dict(one, n=1)
     else:
-        got = _found.get(key) or (source(folder, close, chain) if folder else None)
-        if got:
-            _found[key] = got
+        got = held(folder, close, chain) if folder else _found.get((str(folder), close.isoformat(), chain))
     if not got:
         return
     pts = got["points"]

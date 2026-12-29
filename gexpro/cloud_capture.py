@@ -714,6 +714,11 @@ class CloudCapture:
         return bool(ok) and datetime.fromisoformat(ok) >= marketcal.rth_open_dt(d) + READY_AFTER \
             and not (self.state.get("runs") or {}).get("pending")
 
+    def pulled(self) -> Optional[datetime]:
+        """When the last pull that ended well began; None while a capture run is still queued or running, whose files it cannot have."""
+        ok = self.state.get("last_ok")
+        return datetime.fromisoformat(ok) if ok and not (self.state.get("runs") or {}).get("pending") else None
+
     def caught_up(self, now: Optional[datetime] = None) -> bool:
         """Whether this app has pulled since it started (or waited CATCH_UP for a pull that keeps failing). Until then
         the Tradier record freezes nothing: a PC started at noon, or the next day, would otherwise call a morning

@@ -121,10 +121,6 @@ def _light(s: dict) -> dict:
 LIGHT = kept.Reader("light", lambda f: _light(json.loads(f.read_text(encoding="utf-8"))), most=40_000)
 
 
-def _read_light(f: os.DirEntry) -> dict:
-    return LIGHT.get(f)
-
-
 def _entries(folder, want, newest_first: bool = False) -> list:
     try:
         with os.scandir(folder) as it:
@@ -137,20 +133,21 @@ def _stamp(t: datetime) -> str:
     return f"{t.astimezone(timezone.utc):%Y%m%d%H%M%S_%f}"
 
 
-def saved(folder: Path, since: datetime, until: Optional[datetime] = None, newest_first: bool = False) -> Iterator[dict]:
-    """The reduced form of every summary saved from `since` to `until`, in the order they were saved (or the newest first). A
-    summary's folder and name are its own time (gexsys/storage.py), so the others are not even opened. One that cannot be read
-    is left out."""
+def saved(folder: Path, since: datetime, until: Optional[datetime] = None, newest_first: bool = False, reader: Optional[kept.Reader] = None) -> Iterator:
+    """The reduced form of every summary saved from `since` to `until`, in the order they were saved (or the newest first), or what
+    another reader takes from it. A summary's folder and name are its own time (gexsys/storage.py), so the others are not even
+    opened. One that cannot be read is left out."""
+    reader = reader or LIGHT
     lo, hi = _stamp(since), _stamp(until) if until else "99999999"
     in_time = lambda at: not at[8:14].isdigit() or lo <= at <= hi                    # another name says nothing: it is read
     for day in _entries(folder, lambda e: len(e.name) == 8 and lo[:8] <= e.name <= hi[:8] and e.is_dir(), newest_first):
         for f in _entries(day.path, lambda e: e.name.endswith(".json") and not e.name.endswith(".chain.json")
                           and in_time(day.name + e.name[:13]), newest_first):
             try:
-                yield _read_light(f)
+                yield reader.get(f)
             except (OSError, ValueError, KeyError):
                 continue
-        LIGHT.keep(day.path)
+        reader.keep(day.path)
 
 
 def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = None) -> list:

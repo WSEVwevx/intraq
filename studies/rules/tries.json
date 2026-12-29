@@ -8,6 +8,7 @@
     {"rule": "variance_premium", "version": 1, "file": "studies/rules/variance_premium_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab call: rich implied move, range day"},
     {"rule": "opex_pin", "version": 1, "file": "studies/rules/opex_pin_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: last-hour drift toward the largest gamma strike"},
     {"rule": "ndx_spx_pair", "version": 1, "file": "studies/rules/ndx_spx_pair_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab test: NDX-SPX cointegration (Engle-Granger)"},
-    {"rule": "bias_study", "version": 1, "file": "studies/bias/v1.json", "grid_points": 16, "registered": "2026-12-19", "note": "the Bias and its 7 factor rules, NQ and ES, against the session's direction"}
+    {"rule": "bias_study", "version": 1, "file": "studies/bias/v1.json", "grid_points": 16, "registered": "2026-12-19", "note": "the Bias and its 7 factor rules, NQ and ES, against the session's direction"},
+    {"rule": "heavy_lines", "version": 1, "file": "studies/heavy_lines/v1.json", "grid_points": 3, "registered": "2026-12-28", "note": "a trade at the first visit of the day to a heavy line; with the two earlier forms tried on 26 past days on the owner's PC, where no edge was found"}
   ]
 }

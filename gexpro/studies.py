@@ -49,6 +49,7 @@ from gexsys.quant import strategies as Q
 from trackrecord import joined
 from trackrecord.tradier_series import rebuilt
 
+from . import heavy_trial as T
 from . import reaction_lab as L
 from . import registered as G
 from . import rules as R
@@ -56,7 +57,7 @@ from . import slot_study as SL
 from . import splits as S
 
 log = logging.getLogger("gexpro.studies")
-CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py", "registered.py"]
+CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py", "slot_study.py", "registered.py", "visits.py", "heavy_trial.py"]
 DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION, "level_reaction_slots": SL.DEFINITION,
         "level_reaction_pooled": L.POOLED, "level_reaction_pooled_clean": L.POOLED_CLEAN, **G.DEFS}
 STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
@@ -135,6 +136,7 @@ def key(series: str = "main") -> str:
         for name, b in files.items():
             h.update(name.encode() + hashlib.sha256(b).digest())
         h.update(SL.rows_key(ledger_dir(), [n[len("sessions/"):-len(".json")] for n in files if n.startswith("sessions/")]))
+        h.update(" ".join(f.name for f in sorted(T.folder(tradier_dir().parent).glob("*.json"))).encode())      # the trial's closed days, never rewritten
     for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE),
               Path(joined.__file__)]:
         h.update(p.read_bytes())
@@ -402,9 +404,9 @@ def with_registered(out: dict, files: dict[str, bytes], now: Optional[datetime] 
         return out
     out["registered"] = got
     today = marketcal.last_close(now).astimezone(marketcal.NY).date()
-    last = max(today, date.fromisoformat(G.START) - timedelta(days=1)).isoformat()      # nothing counts before the start
     for m, studies in got.items():
         for name, x in studies.items():
+            last = max(today, date.fromisoformat(x["from"]) - timedelta(days=1)).isoformat()      # nothing counts before the start
             row = need_row(name, x["have"], x["need"], last, G.says(name, x["result"]) if x["result"] else x["basis"], now)
             row["reached"] = bool(x["result"])                      # every part of the minimum, not only this count
             if not row["reached"]:
