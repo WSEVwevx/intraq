@@ -139,7 +139,7 @@ class Backup(unittest.TestCase):
         self.assertEqual(A.restore(z, dest), {"restored": 3, "kept": 1})
         self.assertEqual((dest / "trackrecord/history.csv").read_text(encoding="utf-8"), "graded, keep me\n")
         self.assertEqual((dest / "snapshots/NQ-OCC/20261127/a.json").read_text(encoding="utf-8"), '{"x": 1}')
-        self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 3})
+        self.assertEqual(A.restore(z, dest), {"restored": 0, "kept": 4})
 
     def test_the_commands_reach_them(self):
         # `backup --out` and `restore` crashed before they got here: another command of the same function imported Path
