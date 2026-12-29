@@ -113,6 +113,7 @@ class TrackRecordComponent:
         # days whose every market has its plan (or "missed") and its paste on disk: nothing left to freeze, so tick
         # skips their pre-open read (it re-read every snapshot of 11 days on each page load: 2.3 s, 8 Dec 2026)
         self._frozen: set = set()
+        self._coming: tuple = (None, [])               # (day, its plans before they are written down): coming()
         # how often price reaches a level this far away (the NY AM brief), cached beside the backtest: the main
         # record's only (use_reach), so the other series do not each keep a copy
         self.reach: Optional[reach.Reach] = None
@@ -410,6 +411,18 @@ class TrackRecordComponent:
                 self.write_history()
         changed += self.save_minutes()
         return changed
+
+    def coming(self) -> list[dict]:
+        """Today's plans from the open until tick() has written them down, half an hour later: the same calculation through the same
+        function, and nothing is written here. None while their inputs may still be on their way (`defer`), as tick waits then too."""
+        now = self.clock()
+        d = now.astimezone(NY).date()
+        if not self.is_trading_day(d) or not datetime.combine(d, OPEN, NY) <= now < self.session_close(d) or (self.defer and self.defer(d)):
+            return []
+        if self._coming[0] != d or not self._coming[1]:
+            plans = {m: make_plan(inp, d.isoformat(), now.isoformat()) for m, inp in (self._pre_open(d) or {}).items() if inp}
+            self._coming = d, [{"session": d.isoformat(), "market": m, "status": "pending", "plan": p, "outcome": None} for m, p in plans.items() if p]
+        return [s for s in self._coming[1] if not self._path(d, s["market"]).exists()]
 
     # ---------------------------------------------------------------- level reactions
     def save_minutes(self) -> list[str]:

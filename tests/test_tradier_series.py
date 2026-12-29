@@ -108,6 +108,26 @@ class Series(unittest.TestCase):
             self.assertTrue((Path(tmp) / "pastes" / f"{D}_NQ.txt").exists())   # kept for the level-reaction study
             self.assertEqual(c.payload()["counts"], {"cloud": 0, "pc": 1, "rebuilt": 0, "backfilled": 0, "missed": 4})   # 8-11 Dec: no data, after SINCE
 
+    def test_todays_plan_is_there_from_the_open_and_is_the_one_written_down_later(self):
+        """Quant shows it until the record has it (29 Dec 2026)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            at, wait = [utc(14, 29)], [True]
+            c = TradierTrackRecord(pre_open=lambda d: {"NQ": inp(), "ES": None} if d == D else {}, is_trading_day=lambda d: d.weekday() < 5,
+                                   session_close=lambda d: datetime(d.year, d.month, d.day, 21, tzinfo=UTC), store_dir=Path(tmp), clock=lambda: at[0], defer=lambda d: wait[0])
+            self.assertEqual(c.coming(), [])                                       # before the open
+            at[0] = utc(14, 31)
+            self.assertEqual(c.coming(), [])                                       # its inputs may still come
+            wait[0] = False
+            got = c.coming()
+            self.assertEqual([(s["session"], s["market"], s["status"], s["outcome"]) for s in got], [(D.isoformat(), "NQ", "pending", None)])
+            self.assertFalse((Path(tmp) / "sessions").exists(), "nothing is written")
+            at[0] = utc(15, 5)
+            c.tick()
+            self.assertEqual({k: v for k, v in got[0]["plan"].items() if k != "frozen_at"}, {k: v for k, v in self.plan(tmp).items() if k != "frozen_at"})
+            self.assertEqual(c.coming(), [])                                       # the record has it now
+            at[0] = utc(21, 1)
+            self.assertEqual(c.coming(), [])
+
     def test_a_late_pc_freeze_is_rebuilt_and_before_the_record_existed_backfilled(self):
         with tempfile.TemporaryDirectory() as tmp:
             c = self.comp(tmp, inp(), utc(17, 0, date(2026, 12, 15)), created=date(2026, 12, 15))

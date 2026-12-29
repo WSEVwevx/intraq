@@ -110,12 +110,13 @@ class QuantComponent:
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.contract_bars,
                  state: Optional[Path] = None, lse_dir: Optional[Path] = None,
                  archive: Optional[Callable[[Callable[[str], bool]], dict]] = None, move_dir: Optional[Path] = None,
-                 ledger: Optional[Callable[[], list]] = None, call: Callable = here):
+                 ledger: Optional[Callable[[], list]] = None, call: Callable = here, coming: Optional[Callable[[], list]] = None):
         self.workers = workers
         self.call = call                                 # where the slow counts are made: here, or in another process
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
         self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py choose), one a session
+        self.coming = coming                             # today's plans until the Tradier record has them (its coming())
         self.move_dir = move_dir                         # the Tradier plans: the session's move the Cockpit shows
         self.local = local
         self.fetch = fetch
@@ -375,7 +376,8 @@ class QuantComponent:
         """The session's move against the one expected move the Cockpit shows (gexsys/session_move.py), saved with the Tradier
         plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant said 287 and the
         Cockpit 313 for the same day."""
-        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in read_sessions([self.move_dir] if self.move_dir else [], market)[0]
+        plans = read_sessions([self.move_dir] if self.move_dir else [], market)[0] + [s for s in sessions if s.get("coming")]
+        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in plans
                 if (p := s["plan"]).get("em_def") == session_move.DEF and p.get("em_anchor")]      # from the last close, never the plan's 9:20 price
         if held and held[-1]["session"] >= max((s.get("session") or "" for s in sessions), default=""):
             sessions, record = held, "one move"
@@ -417,6 +419,13 @@ class QuantComponent:
                 "options": self.options(market),
                 "history": self.history.summary()}
 
+    def with_today(self, rows: list) -> list:
+        """The ledger's rows and, from the open until the record writes them down about half an hour later, today's plans: the page
+        showed the session before until about 10:05 AM ET, in the busiest half hour (29 Dec 2026)."""
+        have = {(r["session"], r["market"]) for r in rows if r.get("plan")}
+        return [dict(s, source="tradier", rebuilt=False, coming=True) for s in (self.coming() if self.coming else [])
+                if (s["session"], s["market"]) not in have] + list(rows)
+
     def tick(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
         t0 = time.thread_time()                        # this pass only: process_time counted every thread of the app
@@ -425,7 +434,7 @@ class QuantComponent:
         except Exception as e:                         # noqa: BLE001
             self.history.error = f"{type(e).__name__}: {e}"[:200]
         try:
-            rows = self.ledger() if self.ledger else []
+            rows = self.with_today(self.ledger() if self.ledger else [])
             for w in primary(list(self.workers().values())):
                 m = w.cfg.market
                 if m in INDEX:

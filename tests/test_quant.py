@@ -13,7 +13,7 @@ from unittest import mock
 from gexsys import engine, heatmap, marketcal, pricing
 from gexsys.quant import desk, edge, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
-from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
+from gexpro.quant import QuantComponent, def_hash, ledger_sessions, merge_bars, read_sessions
 from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -237,6 +237,26 @@ class Desk(unittest.TestCase):
             self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 150 / 197})      # from the close, overnight included
             other[0]["session"] = "2026-12-28"                         # the PC was off for the newer one: never an older day's move
             self.assertEqual(got()["record"], "trackrecord-smile")
+
+    def test_todays_plan_stands_from_the_open_on(self):
+        """The record writes the plan down half an hour after the open; until 29 Dec 2026 the page showed the session before for so long."""
+        import tempfile
+        old = {"session": "2026-12-23", "market": "NQ", "status": "graded", "plan": {"session": "2026-12-23", "asof": "2026-12-23T14:20:00+00:00", "ref": 27500.0, "em": 200.0, "cw": 27700.0},
+               "outcome": {"low": 27400.0, "high": 27650.0, "close": 27600.0}, "source": "tradier", "rebuilt": False}
+        new = {"session": "2026-12-24", "market": "NQ", "status": "pending", "outcome": None,
+               "plan": {"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": 197.0, "cw": 28000.0, "em_def": "close_v1", "em_anchor": 27750.0}}
+        with tempfile.TemporaryDirectory() as tmp:
+            have, at = [old], datetime(2026, 12, 24, 14, 35, tzinfo=UTC)
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, ledger=lambda: have, coming=lambda: [new])
+            rows = c.with_today(c.ledger())
+            self.assertEqual([(r["session"], r["source"], r["rebuilt"]) for r in rows], [("2026-12-24", "tradier", False), ("2026-12-23", "tradier", False)])
+            sessions = ledger_sessions(rows, "NQ")
+            got = odds.level_odds(sessions, at, {"price": 27810.0, "asof": at.isoformat()}, None)
+            self.assertEqual((got["session"], got["mode"], got["levels"][0]["price"]), ("2026-12-24", "live", 28000.0))
+            m = c.move("NQ", sessions, "alpha", at, {"price": 27947.0, "asof": "x"})
+            self.assertEqual((m["em"], m["record"], m["sigma"]), (197.0, "one move", 1.0))          # from the last close, as the Cockpit has it
+            have.insert(0, dict(new, source="tradier", rebuilt=False))                             # written down now: the record's own row, once
+            self.assertEqual(c.with_today(c.ledger()), have)
 
     def test_session_move_final_and_live(self):
         s = [{"plan": self.plan("2026-12-11", "2026-12-11T06:00:00+00:00", ref=100, em=4),
