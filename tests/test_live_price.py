@@ -1,4 +1,5 @@
 """The futures price between two calculations (gexpro/live_price.py): the calculation's own price moved by the ETF."""
+import gzip
 import json
 import tempfile
 import unittest
@@ -426,7 +427,6 @@ class Component(unittest.TestCase):
         self.assertIs(got["NQ price from the futures' minutes"], False)
 
     def test_the_recount_reads_the_feed(self):
-        import gzip
         from tools import verify_live_price as v
         o = int(OPEN.timestamp() * 1000)
         mine = [[o + 700 * i, 28000 + (i % 9) * .25, 1, 0, 0] for i in range(4000)]
@@ -440,9 +440,33 @@ class Component(unittest.TestCase):
         (self.base / lp.FOLDER).mkdir()
         say = lambda rs: (self.base / lp.FOLDER / f"{DAY}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs), encoding="utf-8") and v.check(self.base, str(DAY))
         self.assertEqual(say(rows), [("NQ price from the feed", True, "40 of 40 minutes recounted, 0 wrong")])
-        for bad in ({"price": rows[7]["price"] + .25}, {"k": 1.01, "price": round(rows[7]["price"] * 1.01, 2)}, {"t": mine[3][0] / 1000, "price": float(mine[3][1])}):      # another price, a conversion with no roll near, an old trade
+        for bad in ({"price": rows[7]["price"] + .25}, {"k": 1.01, "price": round(rows[7]["price"] * 1.01, 2)}):      # another price, a conversion with no roll near
             self.assertEqual(say(rows[:7] + [dict(rows[7], **bad)] + rows[8:]), [("NQ price from the feed", False, "40 of 40 minutes recounted, 1 wrong")], bad)
+        old = {"t": mine[3][0] / 1000, "price": float(mine[3][1])}                                  # an old trade: one row in 40 is more than a line that stood still once
+        self.assertEqual(say(rows[:7] + [dict(rows[7], **old)] + rows[8:]), [("NQ price from the feed", False, "40 of 40 minutes recounted, 0 wrong, 1 behind the line")])
         self.assertEqual(say([dict(r, t=r["t"] + 9) for r in rows])[0][1], False)                   # trades nobody saved
+
+    def test_the_recount_takes_off_this_pcs_clock_and_knows_a_line_that_stood_still(self):
+        # 29 Dec 2026: the clock was 3 s ahead, and right NQ minutes were called wrong (made-up trades here)
+        from tools import verify_live_price as v
+        o = OPEN.timestamp()
+        trades = {round((o + 2 * i + .1) * 1000): [28000 + (i % 9) * .25] for i in range(3700)}
+        def row(i, behind):                                                    # the newest trade a PC has whose line, or clock, is `behind` seconds off
+            ms = max(t for t in trades if t <= (o + 60 * i - behind) * 1000)
+            return {"at": o + 60 * i, "t": ms / 1000, "price": trades[ms][0], "k": 1.0}
+        rows = [row(i, 5.4) for i in range(1, 121)]
+        self.assertEqual(v.fed(rows, trades, False), (120, 0, 120))             # by the exchange's clock alone all of them look late
+        folder = self.base / "tradier_raw_stream" / "NDX" / "x"
+        folder.mkdir(parents=True)
+        lines = [{"received": int((o + s) * 1000), "event": {"symbol": "QQQ", "date": str(int((o + s - took) * 1000))}} for s in range(1, 7300, 5) for took in (5.1, 9.0)]
+        lines.append({"received": int((o + 100) * 1000), "event": {"symbol": "SPY", "date": str(int((o + 99.9) * 1000))}})      # another market's line says nothing
+        (folder / "a.gz").write_bytes(gzip.compress(b"\n".join(json.dumps(x).encode() for x in [{"path": "/markets/events/shares"}, *lines])))
+        lead = v.ahead(folder, "QQQ")
+        self.assertEqual([round(lead(o + s), 1) for s in (60, 3600, 9000)], [5.1, 5.1, 0.0])                    # no trade in that minute: nothing comes off
+        self.assertEqual(v.fed(rows, trades, False, lead), (120, 0, 0))
+        self.assertEqual(v.fed([*rows[:50], row(51, 15), *rows[51:]], trades, False, lead), (120, 0, 1))        # the line stood still for 10 s
+        self.assertEqual(v.fed([dict(rows[0], price=1.0), *rows[1:]], trades, False, lead), (120, 1, 0))
+        self.assertTrue(1 <= v.LATE * 120 < 2)                                  # one such minute in two hours passes, two do not
 
     def test_the_recount_knows_the_saved_trade_may_have_come_after_the_calculation(self):
         # 24 Dec 2026, 9:31:40.015 AM ET: the second's last trade came 0.9 s later, at another price (made up here)

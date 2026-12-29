@@ -4,9 +4,12 @@
 
 For every minute the app recorded in live_price/{day}.jsonl (newest day by default):
   0. while the price came from the futures' feed (way "feed", since 28 Dec 2026): that trade in the minutes this PC saved from
-     LSE's stream (lse/futures/), at the time the row names and with none newer LAG_S before the row's minute; outside a roll week
-     at its own price, in one times what the row says, which has to be another quarter's distance (0.3% to 2%). Every one of them
-     to the cent, at least 95% of the rows recountable. The estimate kept beside it goes through 1 to 3;
+     LSE's stream (lse/futures/), at the time the row names; outside a roll week at its own price, in one times what the row
+     says, which has to be another quarter's distance (0.3% to 2%). Every one of them to the cent, at least 95% of the rows
+     recountable. And it was the newest that can have come by the row's minute: none was made after it, but LAG_S before that
+     minute by the exchange's clock. The minute is this PC's, so how far it ran ahead just then comes off (`ahead`: on 29 Dec 2026
+     it was 3 s, and right minutes were called wrong). A line can stand still, and the files do not keep when a trade
+     came: up to LATE of the rows may be behind, and the text says how many. The estimate kept beside it goes through 1 to 3;
   1. the ETF's price then and at the calculation, from Tradier's saved lines (tradier_raw_stream, /markets/events/shares: the
      last trade of each second, at the time it came to this PC, whose clock the calculations carry): the middle of its bid
      and ask;
@@ -28,36 +31,39 @@ import os
 import sys
 from bisect import bisect_right
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
 PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
 LAG_S = 3                                 # a trade reached this PC 0.4 s after it was made (28 Dec 2026), at most this for the check
+LATE = 0.01                               # of a day's rows: the line stood still for some seconds. Set on 29 Dec 2026, when that was seen for the first time
+
+
+@lru_cache(maxsize=2)
+def saved(folder: Path, symbol: str) -> tuple:
+    """([(when it came to this PC, its own time, bid, ask)] of the ETF's trades, {minute: close} of Tradier's saved 1-minute bars), read once."""
+    trades, bars = [], {}
+    for f in sorted(folder.glob("*.gz")) if folder.is_dir() else []:
+        head, _, body = gzip.decompress(f.read_bytes()).partition(b"\n")
+        h = json.loads(head)
+        if h.get("path") == "/markets/timesales" and h["params"].get("symbol") == symbol and body:
+            data = (json.loads(body).get("series") or {}).get("data") or []
+            bars.update({int(x["timestamp"]): float(x["close"]) for x in (data if isinstance(data, list) else [data])})
+        if h.get("path") == "/markets/events/shares":
+            trades += [(r["received"] / 1000, int(e["date"]) / 1000, float(e.get("bid") or 0), float(e.get("ask") or 0))
+                       for r in map(json.loads, body.decode("utf-8").splitlines()) for e in [r["event"]] if e["symbol"] == symbol]
+    return trades, bars
 
 
 def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
     """[(epoch s, middle)] by when each trade came to this PC, or by its own time (the futures' clock): then the minutes
     without one, when the app was not running, have the close of Tradier's saved 1-minute bar."""
-    out, bars = {}, {}
-    for f in sorted(folder.glob("*.gz")) if folder.is_dir() else []:
-        head, _, body = gzip.decompress(f.read_bytes()).partition(b"\n")
-        h = json.loads(head)
-        if own and h.get("path") == "/markets/timesales" and h["params"].get("symbol") == symbol and body:
-            data = (json.loads(body).get("series") or {}).get("data") or []
-            bars.update({int(x["timestamp"]): float(x["close"]) for x in (data if isinstance(data, list) else [data])})
-        if h.get("path") != "/markets/events/shares":
-            continue
-        for line in body.decode("utf-8").splitlines():
-            row = json.loads(line)
-            e, came = row["event"], row["received"] / 1000
-            if e["symbol"] != symbol:
-                continue
-            bid, ask = float(e.get("bid") or 0), float(e.get("ask") or 0)
-            if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - int(e["date"]) / 1000 <= 15:
-                out[int(e["date"]) / 1000 if own else came] = 0.5 * (bid + ask)
+    trades, bars = saved(folder, symbol)
+    out = {made if own else came: 0.5 * (bid + ask) for came, made, bid, ask in trades if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - made <= 15}
     heard = {int(t // 60) for t in out}
-    return sorted([*out.items(), *((a + 59.5, c) for a, c in bars.items() if a // 60 not in heard)])
+    return sorted([*out.items(), *((a + 59.5, c) for a, c in (bars if own else {}).items() if a // 60 not in heard)])
 
 
 def feed(folder: Path, market: str) -> dict:
@@ -69,21 +75,30 @@ def feed(folder: Path, market: str) -> dict:
     return out
 
 
-def fed(rows: list, trades: dict, roll: bool) -> tuple:
-    """(rows recounted, those that are wrong) of the rows that show the feed's last price."""
-    times, seen, wrong = sorted(trades), 0, 0
+def ahead(folder: Path, symbol: str):
+    """f(t): how many seconds this PC's clock ran ahead of the exchange's in the minute before t: the least an ETF trade of that minute took from
+    the exchange (`date`) to this PC (`received`). None can come before it is made, so what the quickest took is the clock's. 0 without one."""
+    took = sorted((came, came - made) for came, made, *_ in saved(folder, symbol)[0])
+    return lambda t: max(0.0, min((s for _, s in took[bisect_right(took, (t - 60, 1e9)):bisect_right(took, (t, 1e9))]), default=0.0))
+
+
+def fed(rows: list, trades: dict, roll: bool, ahead=lambda t: 0.0) -> tuple:
+    """(rows recounted, those that are wrong, those behind the line) of the rows that show the feed's last price."""
+    times, seen, wrong, late = sorted(trades), 0, 0, 0
     for r in rows:
         ms = round(r["t"] * 1000)
         got = [p for x in (ms - 1, ms, ms + 1) for p in trades.get(x, [])]
         if not got:
             continue
         seen += 1
-        k, i = r["k"], bisect_right(times, (r["at"] - LAG_S) * 1000)
+        k, i = r["k"], bisect_right(times, (r["at"] - ahead(r["at"]) - LAG_S) * 1000)
         newest = times[i - 1] if i else 0
         fine = k == 1 or roll and 0.003 < abs(k - 1) < 0.02
-        if not fine or min(abs(p * k - r["price"]) for p in got) > 0.0051 or newest > ms + 1:
+        if not fine or min(abs(p * k - r["price"]) for p in got) > 0.0051:
             wrong += 1
-    return seen, wrong
+        elif newest > ms + 1:
+            late += 1
+    return seen, wrong, late
 
 
 def then(series: list, t: float):
@@ -149,8 +164,9 @@ def check(base: Path, day: str) -> list:
 
         own = [r for r in mine if r.get("way") == "feed"]
         if own:
-            seen, wrong = fed(own, feed(base / "lse" / "futures" / day, m), roll)
-            out.append((f"{m} price from the feed", seen >= 0.95 * len(own) and not wrong, f"{seen} of {len(own)} minutes recounted, {wrong} wrong"))
+            seen, wrong, late = fed(own, feed(base / "lse" / "futures" / day, m), roll, ahead(base / "tradier_raw_stream" / under / ymd, etf))
+            out.append((f"{m} price from the feed", seen >= 0.95 * len(own) and not wrong and late <= LATE * len(own),
+                        f"{seen} of {len(own)} minutes recounted, {wrong} wrong" + (f", {late} behind the line" if late else "")))
         shown = mine
         mine = [r if r.get("way") != "feed" else {**r, "t": r["est_t"], "price": r["est"], "way": "bars" if r.get("est_k") else "calculation", "k": r.get("est_k"), "k_to": r.get("est_to")}
                 for r in mine if r.get("way") != "feed" or r.get("est")]        # the estimate kept beside the feed
