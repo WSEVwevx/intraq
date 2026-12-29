@@ -19,13 +19,17 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Changed
 - Cockpit: a bigger chart. On a 1920 x 1080 screen Director, the price chart and Telescope take a third of the screen instead of a fifth and end inside it; on a laptop
   nearly twice as much of the chart is in view, and in a narrow window it comes before the ladder. The regime card, the page bar, the ladder and the gaps are a little
-  smaller, and no number or word is gone. What changed stands under the chart at its full width; its newest line, with its time, is in the regime card.
-- Developer dashboard, Looks: "The whole app" also lists the drawings that are for every page.
+  smaller, and no number or word is gone. What changed stands under the chart at its full width; its newest line, with its time, is in the regime card. The three view
+  tabs beside the chart stand at its top, so all of them are in view. (#476)
+- Developer dashboard, Looks: "The whole app" also lists the drawings that are for every page. (#476)
+- Documents: the project map is one short line a row (a test holds it), what this PC keeps where is a table in ARCHITECTURE, and the outdated status page is gone. (#476)
 
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
   visits and the bigger candles count them too. (#474, #475)
 - Data health: a night's option quotes that make no Quant panel no longer count as a failed source. The row says why there is none. (#474, #475)
+- TradingView indicator: a long name at a line no longer pushes the bars under the price scale. It is written shorter where the bar needs the room, first without what
+  price did there, then in letters (`C1, CW, HV`); the hover text keeps all of it. Copy the script again to get it. (#476)
 
 ### 28 Dec 2026
 

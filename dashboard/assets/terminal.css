@@ -1252,8 +1252,8 @@ body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:
    the first screen as the chart does; the day's pictures are under it, in the height the ladder beside it needs anyway */
 .ck.ck-film .ck-chart:not(.dr),.ck.ck-tele .ck-chart:not(.te),.ck:not(.ck-film) .dr,.ck:not(.ck-tele) .te{display:none}
 .ck-chart{padding-right:calc(24px + var(--sp-2))!important}
-.ck-swap{position:absolute;inset:0 0 0 auto;display:grid;grid-auto-rows:1fr;width:24px;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);overflow:hidden}
-.ck-swap button{padding:0;writing-mode:vertical-rl;border:0;background:none;color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}.ck-swap button+button{border-top:1px solid var(--line)}
+.ck-swap{position:absolute;inset:0 0 0 auto;display:grid;grid-auto-rows:max-content;align-content:start;width:24px;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);overflow:hidden}
+.ck-swap button{padding:var(--sp-4) 0;writing-mode:vertical-rl;border:0;background:none;color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}.ck-swap button{border-bottom:1px solid var(--line)}
 .ck-swap button:hover,.ck-swap [aria-selected="true"]{background:var(--raise);color:var(--ink)}
 #tePic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 /* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */
