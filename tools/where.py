@@ -24,6 +24,7 @@ from gexpro import covers  # noqa: E402
 JUDGED = "touched held broke broken stalled bounced turned reached"      # what price did at a level: gexpro/level_rules.py has the rules
 MOST = 40                                                    # lines of an answer
 SMALL = set("a an and are at by does do for from how in is it of on or that the this to was where which who why with".split())
+KIND = set("table card column row chart label button tile line number count".split())      # what a thing on a page is, seldom a part of its name
 AIDE = ("tools/", "studies/", "gexsys/__main__.py", "gexpro/dev.py", "gexpro/day_replay.py", "gexpro/occ_seed.py")      # beside the app: after what it runs
 OLD = re.compile(r"docs/(history|decisions)/|docs/(README|MAP|CONTRIBUTING|METHODOLOGY)\.md")
 SELF = ("tools/where.py", "tests/test_where.py", "gexpro/covers.py", "tests/test_covers.py")      # they hold examples of every question
@@ -333,6 +334,8 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
     docs = get(lambda n: n.endswith(".md") and n.startswith("docs/"))
     tests = get(lambda n: covers.TEST.fullmatch(n))
     served = routes(py)
+    if len(q.all) > 2 and q.all[-1] in {words(k)[0] for k in KIND} and not any(q.near.search(t) for t in (html, *js.values(), *py.values(), *docs.values())):
+        q = Question(q.text.rsplit(None, 1)[0])              # "first-touch table" stands nowhere, "first touch" does
     is_address = q.text.startswith("/")
 
     # the page: the card whose title, topic or id fits, then who draws it

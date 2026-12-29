@@ -81,13 +81,17 @@ class MadeUp(unittest.TestCase):
     def test_a_value_every_calculation_carries(self):
         self.assertIn("call_wall:10", self.ask("call wall")[0]["code"])
 
+    def test_what_a_thing_is_may_stand_behind_its_name(self):
+        self.assertEqual(self.ask("zero-gamma table")[1], self.ask("zero-gamma")[1])
+        self.assertNotEqual(self.ask("zero gamma zygote")[1], self.ask("zero gamma")[1])
+
     def test_nothing_is_called_that(self):
         self.assertEqual(len(self.ask("zygomorphic")[1]), 1)
         self.assertRegex(self.ask("zygomorphic")[1][0], "^Nothing in the code is called")
 
 
 class ThisProject(unittest.TestCase):
-    OWNERS = {"zero gamma": ("gexsys/engine.py", "docs/methodology/05-zero-gamma.md"), "expected move": ("gexsys/extras.py  expected_moves()",), "first touch": ("trackrecord/reactions.py  react()",),
+    OWNERS = {"zero gamma": ("gexsys/engine.py", "docs/methodology/05-zero-gamma.md"), "expected move": ("gexsys/extras.py  expected_moves()",), "first touch": ("trackrecord/reactions.py  react()",), "first-touch table": ("trackrecord/reactions.py  react()",),
               "max pain": ("gexsys/extras.py  max_pain()", "renderMaxPain() dashboard/js/levels.js"), "Charm clock": ("gexsys/clock.py", '"Charm clock" (cockpit.charm-clock)'),
               "Data health": ("gexpro/health.py", "/api/sources"), "What changed": ('"What changed" (cockpit.changes)', "gexsys/session.py  changes()"), "call wall": ("gexsys/levels.py",),
               "level odds": ("gexsys/quant/odds.py  level_odds()", "renderQuant() dashboard/js/quant.js", "/api/quant"), "regime strength": ("gexsys/regime.py",),
