@@ -5,6 +5,7 @@ expiration alone.
   made_of        what a line is made of, and which lines are left once the next expiration is gone. Saved with each calculation
   day            the lines of every saved calculation of a futures day, for the rule that says what price did there (gexpro/visits.py)
   heaviest       which line has the name "the heaviest", and since when
+  paste_token    the same for the TradingView indicator
 
 Nothing here changes a level.
 """
@@ -15,7 +16,7 @@ import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
 from . import kept, marketcal, session, session_move
 from .ladder import band_width
@@ -24,6 +25,7 @@ from .levels import RANK_WINDOW, ranked_levels
 SIDES = (("call", 1), ("put", -1))
 TOP = 3
 BEFORE = timedelta(minutes=40)            # a calculation from before the day begins still counts in its first minutes
+KNOWN_S = 60                              # a calculation counts from this long after its time (s): it takes that long to be made and saved
 LEAD, WAIT, LEAST, CANCEL = 1.10, 600, 0.02, 0.5      # heaviest: how much heavier the next line has to be, for how long (s), its least share
 
 
@@ -154,6 +156,16 @@ def day(folder: Path, d: date, until: Optional[datetime] = None, source=session_
     return [[x[0], (move or got[0][4]["em"]) * x[4]["f"], ten(x), x[3], dict(x[4], band=band)] for x in got], "held" if move else "first"
 
 
+def in_force(calcs: Iterable) -> list:
+    """[(from when it counts, the calculation)], each until the next one does. One saved after a newer one never counts."""
+    starts = lambda c: max(c[0] + KNOWN_S, (c[3] if len(c) > 3 else None) or 0)
+    out: list = []
+    for t, c in sorted(((starts(c), c) for c in calcs), key=lambda x: (x[0], x[1][0])):
+        if not out or c[0] > out[-1][1][0]:
+            out.append((t, c))
+    return out
+
+
 def opposite(line: Sequence, ten: Sequence, band: float) -> Optional[list]:
     """The heaviest line of the other sign less than a band away from this one, or None."""
     return next((x for x in ten if x[3] != line[3] and abs(x[0] - line[0]) < band), None)
@@ -176,7 +188,7 @@ def heaviest(force: Sequence, now: float = float("inf")) -> list:
     was no line at all) in every calculation that counted for WAIT seconds, and in two of them at least; between two strikes of one place
     it changes after as long. Only when its options have expired it loses the name at once. why: "first", "heavier", "beside" (another strike
     of the same place), "gone" (the one before was no line any more) or "expired". force: [(from when it counts, the calculation)],
-    visits.in_force."""
+    in_force."""
     out: list = []
     wait = last = None                                                   # (since, the strike that would have it, in how many); the last calculation with its line
     for i, (t, c) in enumerate(force):
@@ -226,3 +238,14 @@ def named(force: Sequence, now: float = float("inf")) -> list:
             free = [z for y, z in zip(c[2], ten) if not cancelled(y, c[2], c[4]["band"])]
             out.append((x, [c[0], c[1], free, c[3], dict(c[4], ten=ten, own=c[2], at=sorted({y[1] for y in [*c[2], *ten]}), title=k, since=since, why=why)]))
     return out
+
+
+def paste_token(folder: Path, now: datetime) -> str:
+    """The heaviest line for the TradingView indicator, "strike:C or P:share %:the day's expected move in index points:since when (epoch s)":
+    the one the pages name, a minute after now, when this calculation counts. Empty when none has the name or another takes it away."""
+    calcs = day(folder, marketcal.globex_date(now), now)[0]
+    force = in_force(calcs)
+    names = heaviest(force, now.timestamp() + KNOWN_S)
+    c = force[-1][1] if force else None
+    mine = names and pile(names[-1][1], c[2], c[4]["band"])
+    return f"{names[-1][1]:g}:{'C' if mine[3] == 'call' else 'P'}:{100 * mine[2]:.1f}:{c[1] / c[4]['f']:.2f}:{names[-1][0]:.0f}" if mine else ""

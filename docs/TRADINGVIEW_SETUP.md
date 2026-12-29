@@ -52,20 +52,21 @@ first source).
 
 | Group | Contents |
 |---|---|
-| 1 - Levels | Levels payload, price mapping, View (By weight / Minimal / Standard / Full); for By weight: earlier 9:30 levels (on/off, 0 to 5 sessions), extra levels (off), bars on your screen |
+| 1 - Levels | Levels payload, price mapping, View (By weight / Minimal / Standard / Full); for By weight: earlier 9:30 levels (on/off, 0 to 5 sessions), extra levels (off), bars on your screen, the heaviest line |
 | 2 - Key levels | Zero gamma, call wall, put wall, absolute gamma (on/off, colour, style, width each); ranked levels (on/off, ranked from, call and put levels, absolute-gamma levels); largest ±GEX strikes (on/off) |
 | 3 - More levels | 0DTE levels, volume walls, OI walls, max pain, IV range bands (on/off + colour each), max-pain expirations, IV bands (day / day + week / day + week + month), ±2σ |
 | 4 - Lines & labels | Where lines start (set by the view / across the chart / session open / full chart / right of price), labels (short / full / off), label size, label background (the plate behind each label), label offset, gamma-zone column, levels at the open, past sessions |
 | 5 - GEX profile | On/off, width, gap, opacity |
 | 6 - Info panel | On/off, detail, position, text size |
-| 7 - Alerts | Approach (ticks), wall cross, zero-gamma cross, stale update, cooldown, touch of C1 / P1 / Ab1, gamma zone change, IV band touch |
+| 7 - Alerts | Approach (ticks), wall cross, zero-gamma cross, stale update, cooldown, touch of C1 / P1 / Ab1, gamma zone change, IV band touch, the heaviest line (off) |
 | 8 - Advanced | Reference symbol override, manual levels |
 
 ### On the chart: By weight (the default view)
 
 * **A level is as heavy as its share of the modeled gamma**: the first expiry's, strikes nearby included, the same shares as on
   the website. Its line is one pixel thick for every 6.5% (50% is 8 px, 20% is 3 px, anything small 1 px), its price is larger
-  from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 3%. You see which line
+  from 10% and again from 25%, and beside it stand the percentage and a bar, one block for every 3% (for more when one level
+  holds over 45%, so that its bar stays left of the price scale). You see which line
   holds something before you read a number.
 * **The price comes first, in the level's colour, then who stands there**: `29,900 Call wall, C2`. Two levels within 0.03% of
   each other are one line with both names. Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
@@ -90,6 +91,12 @@ first source).
   expiry they come from was gone by then. The futures price is the one of that open: the ratio is frozen with the plan. A
   plan without a flip shows its zero gamma. Where today's C1, P1 or flip has moved since 9:30, the same kind of line marks
   where it stood. They come in the paste (fields `HO` and `fo`); an older paste has none. Not on daily or higher charts.
+* **The heaviest line** (on): the strike with the most modeled net gamma of all expiries of the next 45 days, the one the Cockpit
+  names. Its row also says what price did there, by the rule of INTRAQ's level watch on 1-minute candles: `27,900 Heaviest line, turned
+  2:10 PM`. *Reached*: price came to it. *Through*: more than 5% of the day's expected move beyond it. *Turned*: a quarter of that
+  move back. Hover it for the prices at which each counts. It is a place to look, no signal: whether price turns there more often than
+  elsewhere is what a trial counts from 30 Dec 2026. It comes in the paste (field `HV`), only in pastes made on this PC from the full
+  chain. The visits need an intraday chart from 1 minute up.
 * **Extra levels** (off) adds today's ±1σ IV range, absolute gamma and the first expiry's own walls as light lines without a
   bar. Volume walls, OI walls, max pain, the largest ±GEX strikes, the GEX profile and your own levels work here too, each
   with its own switch.

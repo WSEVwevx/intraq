@@ -24,10 +24,12 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from math import ceil, floor
-from typing import Iterable, Optional, Sequence
+from typing import Optional, Sequence
+
+from gexsys.heavy import KNOWN_S, in_force  # noqa: F401  (from when a calculation counts: the paste for TradingView goes by it too)
 
 FAR, AT, BACK, PAST = 0.10, 0.01, 0.25, 0.05
-KNOWN_S, OLD_S, SAME, HOLE = 60, 40 * 60, 0.00022, 15         # HOLE: the free minutes lack ten every night, from 11:59 PM ET on
+OLD_S, SAME, HOLE = 40 * 60, 0.00022, 15         # HOLE: the free minutes lack ten every night, from 11:59 PM ET on
 EPS = 1e-6                                                      # points: prices nearer than this are the same, so an exact touch does not hang on rounding
 
 
@@ -126,16 +128,6 @@ class Watch:
         if v["ended"]:
             v["end"] = b[0]
             self.open.remove(v)
-
-
-def in_force(calcs: Iterable) -> list:
-    """[(from when it counts, the calculation)], each until the next one does. One saved after a newer one never counts."""
-    starts = lambda c: max(c[0] + KNOWN_S, (c[3] if len(c) > 3 else None) or 0)
-    out: list = []
-    for t, c in sorted(((starts(c), c) for c in calcs), key=lambda x: (x[0], x[1][0])):
-        if not out or c[0] > out[-1][1][0]:
-            out.append((t, c))
-    return out
 
 
 def counting(force: Sequence, starts: Sequence, t: float) -> Optional[Sequence]:

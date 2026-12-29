@@ -25,8 +25,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Telescope, a third view beside Director and the price chart: the last minutes in one-minute candles, the hours before in five-minute ones and the day before that in
   fifteen-minute ones, on one price scale with the levels through all three. Tabs along the card's right edge, V or the command TELESCOPE open it; Pop out keeps it in a
   small window. (#465)
+- TradingView indicator: the heaviest line of all expiries, with what price did there (reached, turned or through, and when). Two alerts for it, off until you switch
+  them on. It needs the new script and a new paste. (#471)
 
 #### Changed
+- TradingView indicator: near the close the longest bar no longer runs under the price scale, percentages no longer touch their names or bars, and prices round as on the
+  website. (#471)
 - The hedging calendar and the help no longer say that JPMorgan's quarterly collar moves the levels here: since March 2026 its options are at the CME, not among the SPX
   options the levels are made of. (#467)
 - Live candles: each trade is on the page as it comes in. The app sends it over a line that stays open; asked for once a second, as before, a trade was up to a second late
