@@ -77,18 +77,26 @@ def backup(out: Optional[Path] = None, src: Optional[Path] = None, now: Optional
     out.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%SZ")
     path = out / f"gexpro-backup-{stamp}.zip"
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in BACKED_UP:
-            p = src / name
-            if p.is_file():
-                z.write(p, name)
-            elif p.is_dir():
-                for f in sorted(p.rglob("*")):
+
+    def add(f: Path) -> None:
+        for left in (5, 4, 3, 2, 1, 0):
+            try:
+                return z.write(f, f.relative_to(src).as_posix())
+            except FileNotFoundError:                                # the running app took it away since the folder was listed: an
+                return                                               # estimate older than 12 days, the 41st newest briefing
+            except PermissionError:                                  # it replaces this file at this very moment
+                if not left:
+                    raise
+                time.sleep(.2)
+    try:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in (src / name for name in BACKED_UP):
+                for f in [p] if p.is_file() else sorted(p.rglob("*")):
                     if f.is_file() and f.suffix != ".tmp":           # one that is being written has its own name until it is whole
-                        try:
-                            z.write(f, f.relative_to(src).as_posix())
-                        except FileNotFoundError:                    # the running app took it away since the folder was listed: an
-                            continue                                 # estimate older than 12 days, the 41st newest briefing
+                        add(f)
+    except BaseException:                                            # a part of a backup opens like a whole one
+        path.unlink(missing_ok=True)
+        raise
     atomic.write_text(src / LAST, json.dumps({"at": (now or datetime.now(timezone.utc)).isoformat(), "file": str(path.resolve())}))
     return path
 

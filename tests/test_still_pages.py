@@ -87,6 +87,7 @@ class StillPages(unittest.TestCase):
     def test_quant_waits_for_the_heavy_lines_too(self):
         """Their answer was left out of the page's own: the card under the odds grew after the page was shown."""
         self.start(1366)
+        self.b.wait("!Object.keys(lwBusy).length", 20, "the start's own questions for them")          # one still under way is not late
         self.b.js("lwGot = {}, window.only = 'level-watch', true")
         r = self.opened("quant", 1300, 400)
         self.assertGreaterEqual(r["shown"], 350)

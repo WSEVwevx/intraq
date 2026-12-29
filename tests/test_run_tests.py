@@ -144,6 +144,8 @@ class Runner(unittest.TestCase):
         self.assertEqual(got, {"test_browser_a.py": 0x4000, "test_b.py": 0})
         have = {p.stem for p in (ROOT / "tests").glob("test_*.py")}
         self.assertEqual([m for m in R.FIRST if m not in have], [])
+        self.assertEqual([m for m in sorted(have) if R.shows(m, ROOT / "tests") and not m.startswith("test_browser_")], ["test_page_requests", "test_still_pages"])
+        self.assertEqual(R.BROWSERS, 3)
 
     def test_for_a_file_only_the_tests_that_cover_it(self):
         made = {"a": "import mod\n" + HEAD + "pass\n", "b": HEAD + "self.fail('no')\n"}

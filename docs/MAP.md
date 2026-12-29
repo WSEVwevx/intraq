@@ -5,9 +5,8 @@ every Python module in the five packages, every file of the page's code and ever
 160 characters. A row says who owns a thing; how it works stands in the file's first lines, [ARCHITECTURE](ARCHITECTURE.md) or
 [METHODOLOGY](METHODOLOGY.md). Names, not line numbers: grep the name, then read with an offset. `/dev`, Code, searches it too.
 
-The product is INTRAQ (called GEX PRO until 18 Dec 2026). The package `gexpro`, the data folder `gexsys` and the `GEXPRO_*`
-settings keep their names. The repositories are `intraq` and `intraq-data` (were `gex-pro` and `gex-pro-data`); history files
-(journal, decisions, study definitions) keep the old one.
+INTRAQ was called GEX PRO until 18 Dec 2026: the package `gexpro`, the data folder `gexsys`, the `GEXPRO_*` settings and the
+history files keep the old name. The repositories are `intraq` and `intraq-data`.
 
 ## Packages (who may import whom: `tests/test_architecture.py`)
 | Package | Owns | Imports |
@@ -317,8 +316,7 @@ All append-only: never rewrite them.
 | `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
 | `tools/demo.py` | the app on a made-up day, for a first look (`tests/replay_fixture.py`, `gexpro/day_replay.py --made-up`) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
-| `tools/run_tests.py` | the whole suite side by side (GitHub's `tests` check), or the files named: `python tools/run_tests.py cockpit level_map` |
-| `tools/run_tests.py` | `--for <files>`: only the tests that cover them, and why each; `--for` alone: what differs from main; `--near`: the nearest |
+| `tools/run_tests.py` | the suite side by side (GitHub's `tests` check), the files named, or `--for <files>`: only the tests that cover them |
 | `tools/where.py` | where a thing lives (a word, a card's title, a label a script writes, an address): code, page, route, docs, tests |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
@@ -360,7 +358,7 @@ All append-only: never rewrite them.
 | `.claude/launch.json` | the local preview (`gexpro`, http://127.0.0.1:8765) |
 
 ## Tests (`tests/`)
-`python tools/run_tests.py`, or `python -m unittest discover -s tests` for one process. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
+One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
 (`contract`, `chain`), `tests/browser.py` (a real Chrome or Edge), `tests/replay_fixture.py` (a made-up day for replay mode),
 `tests/browser_day.py` (both, for every `test_browser_*.py`) and
 `tests/page_look.py` (what each page must show; `python -m tests.page_look` writes its list again). Fixtures: `tests/fixtures/`,

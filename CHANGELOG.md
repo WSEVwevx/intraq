@@ -60,13 +60,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   live levels do not wait for it. (#477)
 - TradingView paste and Director: how often a level held is counted on the candles this PC keeps, over 12 days instead of five dates, and only where level and candles are
   of the same futures contract. Director says from which day on. (#477)
-- Alpha Ledger: a day without a record gives the real reason. 14, 23, 24 and 28 Dec said the app had no usable calculation, while estimates were there that this record does
-  not grade. Saved days keep their words. (#478)
+- The first record (full public chains, none since 19 Nov): a day without a plan gives the real reason. 14, 23, 24 and 28 Dec said the app had no usable calculation,
+  while estimates were there that this record does not grade. Saved days keep their words. (#478)
 - Replay and the designs on the developer dashboard: levels of 11 to 18 Dec no longer stand in the prices of the expired December contract; they are given in index prices or
   left out, and the answer says so. No saved level or count changes. (#478)
 - A long calculation that never answers is ended after 30 minutes, and a call of git after two, instead of stopping its part of the app for good. (#478)
 - `git pull` in the app's folder no longer fails with "refusing to merge unrelated histories". About compares with GitHub in the first hour after the PC starts, too. (#478)
-- Backup: no longer stops half way when the running app replaces a file meanwhile. (#478)
+- Backup: no longer stops half way when the running app replaces a file meanwhile, and leaves no part of a backup behind when it fails. (#478)
 - Director: its small window, Play and past scenes give the real reason for "No clear regime"; they always said that two readings disagree. A visit counts "as a level since the
   reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level. Levels close together
   are one line at one price, as on the ladder and on TradingView; an alert names them the same way. (#478)

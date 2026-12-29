@@ -140,6 +140,25 @@ class Backup(unittest.TestCase):
         self.assertEqual(len(z.namelist()), 7)
         self.assertFalse([n for n in z.namelist() if n.endswith((".tmp", gone))])
 
+    def test_a_file_replaced_at_the_moment_it_is_opened(self):
+        """Windows refuses it then. The zip that was left opened like a whole backup, with files missing (found 29 Dec 2026)."""
+        write, tries = zipfile.ZipFile.write, []
+
+        def refused(z, f, *a):
+            if f.name == "history.csv":
+                tries.append(1)
+                if len(tries) < stands:
+                    raise PermissionError(13, "in use")
+            return write(z, f, *a)
+        with mock.patch.object(zipfile.ZipFile, "write", refused), mock.patch.object(A.time, "sleep"):
+            stands = 4
+            with zipfile.ZipFile(A.backup(self.tmp / "out", self.src)) as z:
+                self.assertEqual(len(z.namelist()), 8)
+            tries, stands = [], 99
+            with self.assertRaises(PermissionError):
+                A.backup(self.tmp / "none", self.src)
+        self.assertEqual(list((self.tmp / "none").iterdir()), [])
+
     def test_the_about_card_knows_the_last_backup(self):
         self.assertIsNone(A.last_backup(self.src))                                 # never made: the card says so
         z = A.backup(self.tmp / "out", self.src, now=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc))

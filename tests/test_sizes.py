@@ -62,7 +62,7 @@ class Sizes(unittest.TestCase):
     def test_no_file_grows_past_its_limit(self):
         self.assertGreater(len(self.sizes), 400)
         self.assertEqual(too_big(self.sizes), [], "cut a part out into a file of its own (as cockpit-*.js; tests/util.py reads the parts as one, "
-                         "docs/MAP.md gets a line for each; older entries of the changelog go to docs/history/). Do not raise the number")
+                         "docs/MAP.md gets a line for each: join or shorten older ones there; older entries of the changelog go to docs/history/). Do not raise the number")
 
     def test_the_list_of_big_files_only_gets_shorter(self):
         self.assertEqual([n for n in OVER if n not in self.sizes or self.sizes[n] <= general(n) * KB], [],

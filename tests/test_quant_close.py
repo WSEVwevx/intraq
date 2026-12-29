@@ -114,6 +114,13 @@ class NoNumber(unittest.TestCase):
         p, why = co.above(c, F + 50)
         self.assertEqual((p, why), (None, co.CLASH))
 
+    def test_the_chance_is_held_against_both_neighbours(self):
+        """No higher than a window lower, no lower than a window higher, but for what bid and ask leave open at both places (0.01 each)."""
+        for lower, upper, why in ((.55, .45, None), (.485, .515, None), (.475, .45, co.CLASH), (.55, .525, co.CLASH), (None, .45, None), (.55, None, None)):
+            at = {90.0: (lower, .01, 10.0, None), 100.0: (.5, .01, 10.0, None), 110.0: (upper, .01, 10.0, None)}
+            with mock.patch.object(co, "_above", lambda c, k: at[k]):
+                self.assertEqual(co.above(None, 100.0), (None if why else .5, why), (lower, upper))
+
     def test_a_step_of_the_price_grid_is_no_contradiction(self):
         """Far out, quotes in 10-cent steps let the chance rise a little from one strike to a higher one. That is inside what bid and ask
         leave open: the chance stands. In a chain bent so far that it says more than 100 percent, by more than they leave, it does not."""
@@ -195,6 +202,9 @@ class Beside(unittest.TestCase):
             self.assertAlmostEqual(x["p"], x["flat"], places=4)                 # a flat smile: both the same
         self.assertAlmostEqual(got["close"]["forward"], F, places=6)
         json.dumps(got, allow_nan=False)
+
+    def test_only_quotes_of_the_cash_session(self):
+        self.assertEqual([co.of_pass(pass_of(OPEN + timedelta(minutes=m)), CLOSE) is not None for m in (-60, -1, 0, 120)], [False, False, True, True])
 
     def test_a_touched_level_keeps_its_chance_of_a_close_beyond(self):
         seen = {"session": D.isoformat(), "low": 19880.0, "high": 20020.0, "since": OPEN.isoformat()}
@@ -341,6 +351,9 @@ class Trials(unittest.TestCase):
         self.assertAlmostEqual(w[78], 0.0)
         sh[days[10].isoformat()] = None                                          # its own day never enters
         self.assertEqual(trials.clock(sh, days[10].isoformat()), w)
+        flat = [1.0] * 78
+        many = {f"2027-{1 + i // 28:02d}-{1 + i % 28:02d}": (None, [1.0] + [0.0] * 77 if i < 10 else flat) for i in range(70)}
+        self.assertAlmostEqual(trials.clock(many, "2028-01-01")[1], 1 - 1 / 78)                    # the newest 60: the ten before them count no more
 
     def test_a_missing_price_spreads_and_too_many_leave_the_session_out(self):
         b = self.bars([0.002])

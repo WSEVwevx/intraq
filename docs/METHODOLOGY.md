@@ -17,7 +17,7 @@ One contract's gamma in dollars per 1% move: [01-basics.md](methodology/01-basic
 Calls counted plus, puts minus: a guess, and the largest source of error: [01-basics.md](methodology/01-basics.md#3-positioning-assumption-the-dominant-source-of-model-risk).
 
 ## 4. Greeks
-Black-76 delta, gamma, vanna and charm on a forward: [04a-greeks.md](methodology/04a-greeks.md#4-greeks).
+Gamma by Black-76 on each expiry's own forward (quoted chains); Black-Scholes-Merton for vanna, charm, delta and the estimates: [04a-greeks.md](methodology/04a-greeks.md#4-greeks).
 
 ### 4a. ETF options in index terms
 QQQ and SPY strikes in index prices; each expiry's own forward and discount from its calls and puts: [04a-greeks.md](methodology/04a-greeks.md#4a-etf-options-in-index-terms).
@@ -29,7 +29,7 @@ At night the last quotes are repriced at the futures' price: [04a-greeks.md](met
 One volatility per strike from its out-of-the-money quote, and what stands in when there is none: [04b-volatility.md](methodology/04b-volatility.md#4b-inputs-and-missing-iv).
 
 ### 4c. Independent check (2026-10-23, live Cboe data)
-Our Greeks against a full chain's own, 23 Oct 2026: [04b-volatility.md](methodology/04b-volatility.md#4c-independent-check-2026-10-23-live-cboe-data).
+Net GEX, walls and zero gamma recounted from raw answers by separate code, 23 Oct 2026: [04b-volatility.md](methodology/04b-volatility.md#4c-independent-check-2026-10-23-live-cboe-data).
 
 ### 4d. The previous session's smile (`gexsys/smile.py`, rules v2, this PC only)
 The estimate's volatilities from the last finished session's trades: [04b-volatility.md](methodology/04b-volatility.md#4d-the-previous-sessions-smile-gexsyssmilepy-rules-v2-this-pc-only).

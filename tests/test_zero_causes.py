@@ -4,6 +4,7 @@ the hedge itself does. Tolerances fixed before the first run."""
 import io
 import json
 import math
+import os
 import pickle
 import re
 import shutil
@@ -161,7 +162,7 @@ class TheLaterExpiries(unittest.TestCase):
     def test_a_saved_sweep_is_read_by_the_levels_own_path(self):
         """Made-up answers saved as gexpro/far_chain.py saves them; the expirations' list is not among them (it is asked once a day)."""
         t0 = datetime(2026, 12, 22, 14, 40, tzinfo=timezone.utc)
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):       # Tradier's reader refuses to run there; nothing real is read here
             raw = tradier_raw.RawStore(Path(tmp))
             save = lambda path, params, body, s: raw.save("NDX", path, params, 200, {"Date": f"{t0 + timedelta(seconds=s):%a, %d %b %Y %H:%M:%S} GMT"},
                                                           json.dumps(body).encode(), t0 + timedelta(seconds=s))

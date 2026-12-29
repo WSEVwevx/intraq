@@ -412,8 +412,8 @@ def ask(text: str, root: Path = ROOT) -> list[str]:
         ways += [a for a, at in served.items() for f, _, _ in at if own and f == own[0] and not a.startswith("/api/dev") and "/" not in a[5:]]
         if label and label.score >= 60:                      # what the script that writes it asks for, by its name: bias.js asks for /api/bias-history
             ways = [a for a, hs in asking.items() if a in served and set(words(a[5:])) & set(words(Path(label.file).stem)) and any(h.file == label.file for h in hs)][:2] + ways
-        if not ways and "/api/all" in served and (shown or own and own[0].startswith("gexsys/")):
-            ways = ["/api/all"]                              # what the pages get with every calculation
+        if not ways and (shown or own and own[0].startswith("gexsys/")):      # what the pages get with every calculation, or what Quant's page asks for
+            ways = [a for a in ("/api/quant" if own and own[0].startswith("gexsys/quant/") else "/api/all",) if a in served]
     ways = list(dict.fromkeys(ways))
 
     def code(f: str, hs: list[Hit], n: int) -> str:

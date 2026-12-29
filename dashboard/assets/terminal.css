@@ -646,7 +646,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 /* what zero gamma hangs on: its lines (one, two or three by the window's width) are kept free from the first draw on, so nothing below it moves when the answer comes */
 .zc:not([hidden]){display:flex;align-items:flex-start;gap:var(--sp-2);margin:0 0 var(--sp-3);min-height:3em;font-size:var(--fs-sm);line-height:1.5;color:var(--ink2)}
 @media(min-width:1800px){.zc:not([hidden]){min-height:22px}}@media(max-width:1000px){.zc:not([hidden]){min-height:4.5em}}
-.zc p{margin:0;text-wrap:pretty}.zc :is(b,i){color:var(--ink);font-style:normal;white-space:nowrap}.zc .ex{position:static;flex:none}
+.zc p{margin:0;flex:1;text-wrap:pretty}.zc :is(b,i){color:var(--ink);font-style:normal;white-space:nowrap}.zc .ex{position:static;flex:none}
 .lv-map svg{display:block;width:100%;height:auto;font-family:var(--sans)}
 .lv-map .legend{margin-top:var(--sp-2)}
 .m-posz{fill:color-mix(in srgb,var(--pos) 7%,transparent)}.m-negz{fill:color-mix(in srgb,var(--neg) 7%,transparent)}

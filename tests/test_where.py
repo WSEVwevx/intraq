@@ -91,7 +91,7 @@ class ThisProject(unittest.TestCase):
               "max pain": ("gexsys/extras.py  max_pain()", "renderMaxPain() dashboard/js/levels.js"), "Charm clock": ("gexsys/clock.py", '"Charm clock" (cockpit.charm-clock)'),
               "Data health": ("gexpro/health.py", "/api/sources"), "What changed": ('"What changed" (cockpit.changes)', "gexsys/session.py  changes()"), "call wall": ("gexsys/levels.py",),
               "level odds": ("gexsys/quant/odds.py  level_odds()", "renderQuant() dashboard/js/quant.js", "/api/quant"), "regime strength": ("gexsys/regime.py",),
-              "/api/alpha-ledger": ("trackrecord/joined.py", "trkGet() dashboard/js/levels.js"), "/api/quant": ("gexpro/quant.py", "loadQuant() dashboard/js/quant.js"),
+              "/api/alpha-ledger": ("trackrecord/joined.py", "trkGet() dashboard/js/levels.js"), "/api/quant": ("gexpro/quant.py", "loadQuant() dashboard/js/quant.js"), "garch": ("gexsys/quant/", "/api/quant"),
               "economic calendar": ("feeds/forexfactory.py", "/api/news"), "live price": ("gexpro/live_price.py", "/api/live-price"), "holiday": ("gexsys/marketcal.py  nyse_holidays()",),
               "black scholes gamma": ("gexsys/pricing.py",), "command bar": ("dashboard/js/shell.js",), "Dealer gamma the levels assume": ("dashboard/js/quant.js", "(quant.flow)", "/api/quant"),
               "Expected stay": ("dashboard/js/quant.js",), "The three levels that matter": ("dashboard/js/briefings.js", "/api/briefings")}

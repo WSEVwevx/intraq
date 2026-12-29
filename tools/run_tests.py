@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import os
 import re
 import signal
@@ -25,9 +26,9 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRST = ("test_verify_bands", "test_hard_days", "test_verify_smile", "test_browser_cards", "test_browser_pages", "test_browser_failures",
+FIRST = ("test_still_pages", "test_verify_bands", "test_hard_days", "test_verify_smile", "test_browser_cards", "test_browser_pages", "test_browser_failures",
          "test_browser_dev_looks", "test_browser_day", "test_browser_broken", "test_browser_dev", "test_verify_edge", "test_where", "test_covers", "test_cloud_workflow", "test_gex_invariants", "test_catchup", "test_cockpit", "test_page_requests", "test_flow", "test_dev")      # the longest, so none is left running alone at the end
-BROWSERS = 3                             # test_browser_* at once, at most (and a quarter of the places): each is a server and a browser of its own, and a starved page looks broken
+BROWSERS = 3                             # tests with a browser at once, at most (and a quarter of the places): each is a server and a browser of its own, and a starved page looks broken
 BELOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 ALONE = ("test_performance",)            # it times the engine: anything beside it would make the engine look slow
 LIMIT_S = 300                            # a file still running after this hangs (the slowest takes about a minute here): stopped and named
@@ -84,12 +85,20 @@ def end(p: subprocess.Popen) -> None:
     p.kill()
 
 
+@functools.lru_cache(maxsize=None)
+def shows(module: str, tests: Path) -> bool:
+    """Whether the file starts a browser: test_browser_* (through tests/browser_day.py), and any other that makes one itself."""
+    with contextlib.suppress(OSError):
+        return module.startswith("test_browser_") or "= Browser(" in (tests / f"{module}.py").read_text(encoding="utf-8")
+    return False
+
+
 def run_file(module: str, tests: Path) -> tuple[str, int, bool, str, float]:
     """(module, tests run, passed, its output, seconds). A file that runs no test has not passed, unless it says that this PC cannot run it
     (no browser, no numpy); on GitHub nothing may be left out like that."""
     t0, late = time.time(), False
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:       # files, not pipes: a program it left running holds a pipe open, and that wait has no end
-        p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"], creationflags=BELOW if module.startswith("test_browser_") else 0,
+        p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", str(tests), "-p", module + ".py"], creationflags=BELOW if shows(module, tests) else 0,
                              cwd=tests.parent, stdout=fo, stderr=fe, start_new_session=os.name != "nt")
         RUNNING.add(p)
         try:
@@ -114,21 +123,20 @@ def run_file(module: str, tests: Path) -> tuple[str, int, bool, str, float]:
 def side_by_side(mods: list[str], tests: Path, j: int) -> list[tuple]:
     """Every file run, j at a time in this order, but only a few of them with a browser: the next other file goes first then."""
     todo, done, lock, browsers, most = list(mods), [], threading.Condition(), [0], min(BROWSERS, max(2, j // 4))
-    shows = lambda m: m.startswith("test_browser_")
 
     def worker() -> None:
         while True:
             with lock:
-                while todo and not (m := next((m for m in todo if not shows(m) or browsers[0] < most), None)):
+                while todo and not (m := next((m for m in todo if not shows(m, tests) or browsers[0] < most), None)):
                     lock.wait()
                 if not todo:
                     return
                 todo.remove(m)
-                browsers[0] += shows(m)
+                browsers[0] += shows(m, tests)
             got = run_file(m, tests)
             with lock:
                 done.append(got)
-                browsers[0] -= shows(m)
+                browsers[0] -= shows(m, tests)
                 lock.notify_all()
     with ThreadPoolExecutor(max(1, j)) as ex:
         runs = left = {ex.submit(worker) for _ in range(max(1, j))}
