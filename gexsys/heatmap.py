@@ -126,7 +126,7 @@ def with_feed(candles: list, feed: Callable[[float], list]) -> tuple[list, list]
     11:59 PM to 12:08 AM ET in the night to 29 Dec 2026, NQ and ES, and they do not come later: a night's high can be among them. Holes of
     up to an hour only: a longer one is named on the chart, and its VWAP starts after it (holes). feed(since): [[minute, open, high,
     low, close, heard from its start to its end]] (gexpro/live_price.py `minutes`). They have no volume, so the VWAP goes by the others."""
-    gaps = [(a, b) for a, b in zip(candles, candles[1:]) if 60 < b[0] - a[0] <= HOLE_S and _traded(a[0] + 60, b[0])]
+    gaps = [(a, b) for a, b in zip(candles, candles[1:]) if 60 < b[0] - a[0] <= HOLE_S + 60 and _traded(a[0] + 60, b[0])]
     own, out = {m[0]: m for m in feed(gaps[0][0][0]) if m[5]} if gaps else {}, []
     for a, b in gaps:
         beside = [abs(own[c[0]][4] / c[4] - 1) for c in (a, b) if c[0] in own]
@@ -137,18 +137,22 @@ def with_feed(candles: list, feed: Callable[[float], list]) -> tuple[list, list]
 
 def fill_from_minutes(candles: list, bar_s: int, minutes: Callable[[], list], own: Sequence = ()) -> list:
     """The candles, with those Yahoo left out of its 5- and 15-minute answers though its 1-minute answer has the trades (27 Dec 2026, 11:45 PM
-    ET to midnight, NQ and ES) made from the minutes. A bar it gave stays as it is, unless one of its minutes is this PC's own (own: when
-    those began, with_feed). The minutes are asked for only where a bar is missing or holds such a one."""
-    mine = {t - t % bar_s for t in own}
-    if len(candles) < 2 or not mine and not any(_traded(a[0] + bar_s, b[0]) for a, b in zip(candles, candles[1:]) if b[0] - a[0] > bar_s):
+    ET to midnight, NQ and ES) made from the minutes, once these go on after it. A bar it gave stays as it is, or wide enough for this PC's own
+    minutes in it (own: when those began, with_feed): it can be newer than the minutes, so everything else in it is its own. The minutes are
+    asked for only where a bar is missing or holds such a one."""
+    if len(candles) < 2 or not own and not any(_traded(a[0] + bar_s, b[0]) for a, b in zip(candles, candles[1:]) if b[0] - a[0] > bar_s):
         return candles
-    ones, have, made = split_last(minutes(), 60)[0], {c[0] for c in candles}, {}
-    for t, o, h, low, c, vol in ones:
-        at = t - t % bar_s
-        if (at not in have or at in mine and at + bar_s <= ones[-1][0] + 60) and candles[0][0] < at < candles[-1][0]:
-            b = made.setdefault(at, [at, o, h, low, c, 0])
-            b[2:] = [max(b[2], h), min(b[3], low), c, b[5] + vol]
-    return sorted([c for c in candles if c[0] not in made] + list(made.values()))
+    ones, bars, own, out = split_last(minutes(), 60)[0], {}, set(own), {c[0]: c for c in candles}
+    for m in ones:
+        bars.setdefault(m[0] - m[0] % bar_s, []).append(m)
+    for at, b in bars.items():
+        was, heard = out.get(at), [m for m in b if m[0] in own]
+        if was and heard:
+            out[at] = [at, b[0][1] if b[0][0] in own else was[1], max(was[2], *(m[2] for m in heard)), min(was[3], *(m[3] for m in heard)),
+                       b[-1][4] if b[-1][0] in own else was[4], *was[5:]]
+        elif not was and candles[0][0] < at < candles[-1][0] and at + bar_s <= ones[-1][0]:
+            out[at] = [at, b[0][1], max(m[2] for m in b), min(m[3] for m in b), b[-1][4], sum(m[5] for m in b)]
+    return sorted(out.values())
 
 
 def holes(candles: list, bar_s: int) -> list:
@@ -425,8 +429,9 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     if feed and tf == "1m":
         candles, own = with_feed(candles, feed)
     elif minutes:
-        own = minutes()["own"] if feed else []
-        candles = fill_from_minutes(candles, bar_s, lambda: minutes()["candles"], own)
+        one = minutes() if feed else None
+        own = one["own"] if one else []
+        candles = fill_from_minutes(candles, bar_s, lambda: (one or minutes())["candles"], own)
     r = worker.result or {}
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
@@ -541,8 +546,10 @@ class HeatmapCache:
             if got and time.time() - got[0] < self.ttl_s:      # made while this ask waited
                 return got[1]
         hc, herr = self.hosted(worker.cfg.market, tf)
+        # with a feed the bigger candles always look at the 1-minute answer: at the newest there is, so that a slow one holds up nothing
+        ones = lambda: self.feed and self.last(worker, "1m") or self.get(worker, "1m")
         try:
-            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else lambda: self.get(worker, "1m"),
+            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else ones,
                         feed=self.feed and (lambda since: self.feed(worker.cfg.market, since)))
             self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
