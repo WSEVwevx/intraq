@@ -15,14 +15,17 @@ Headline figures count live plans only; rebuilt ones have their own statistics. 
 site joins the two public records only: Tradier data never leaves this PC and the private repo."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import os
+import sys
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from . import backtest, files, reactions, wall_slip, weeks
+from . import backtest, files, reactions, tradier_series, wall_slip, weeks
 from .score import MIN_SAMPLE, summarize
 from .smile_series import CREDIT
 from .tradier_series import rebuilt
@@ -33,6 +36,7 @@ ORDER = ("cboe", "tradier", "occ")
 NAMES = {"cboe": "Cboe full chain", "tradier": "Tradier chain", "occ": "OCC estimate", "smile": "OCC + LSE vols"}
 TICK = 0.25                                     # NQ and ES futures
 WARM_EVERY_S = 300
+LOOK_S = 0.5                                    # how long a page waits for the records' own check, which may ask a price source
 
 
 def choose(records: dict[str, Iterable[dict]]) -> list[dict]:
@@ -94,13 +98,20 @@ class AlphaLedger:
     name = "alpha_ledger"
 
     def __init__(self, records: list, session_close: Callable[[date], datetime], compare: Iterable = (),
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 keep: Optional[Callable[[], Optional[Path]]] = None, code: Iterable[Path] = ()):
         self.records = dict(records)                 # {source id: its record component}, any of ORDER
         self.compare = dict(compare)                 # shown beside them, never joined: the smile estimate (LSE, this PC)
         self.session_close, self.clock = session_close, clock
         self._rx: Optional[tuple] = None
         self._kept: dict = {}                        # answer -> (the files it was made from, its JSON text without "now")
-        self._stop = threading.Event()
+        self._making = {name: threading.Lock() for name in ("ledger", "pastes")}      # a second ask waits for the answer under way
+        self._look: Optional[threading.Thread] = None
+        self._rows: tuple = (None, [])               # the session files `sources` last read, and what it takes from them
+        # keep(): the folder for the two answers, for the app's next start, or None; code: files outside this folder that they are made by
+        self.keep = keep
+        self._mark = self._code([Path(f) for f in code]) if keep else ""
+        self._stop, self._wake, self._warming = threading.Event(), threading.Event(), False
 
     # ---------------------------------------------------------------- the pick
     def rows(self) -> list[dict]:
@@ -215,6 +226,15 @@ class AlphaLedger:
                 "weeks": weeks.weeks(out)}
 
     # ---------------------------------------------------------------- component contract
+    def _code(self, more: list[Path]) -> str:
+        """Of all the answers are made by and with, besides the records' files (_files): any change in it gives another."""
+        here = Path(__file__).resolve().parent
+        h = hashlib.sha1(repr((sys.version, list(self.records), list(self.compare),
+                               [(getattr(r, "proof_url", None), getattr(r, "stopped", None)) for r in self.records.values()])).encode())
+        for f in [*sorted(here.glob("*.py")), *sorted(reactions.CORRECTED.glob("*")), tradier_series.DEFINITION, wall_slip.DEFINITION, *more]:
+            h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        return h.hexdigest()
+
     def _files(self) -> tuple:
         """Every file the two answers are made from, by name, time and size (one listing per folder, nothing opened), and
         whether the historical backtest is due for its daily rebuild."""
@@ -225,23 +245,75 @@ class AlphaLedger:
         main = self.records.get("cboe")
         return *(files.listing(folder, ending) for folder, ending in look), main.backtest_due() if main else 0
 
-    def _answer(self, name: str, make: Callable[[], dict]) -> bytes:
+    def _name(self, have: tuple) -> str:
+        return hashlib.sha1(repr((self._mark, have[:-1])).encode()).hexdigest()
+
+    def _saved(self, name: str, have: tuple) -> Optional[tuple]:
+        """The answer the app's last run left on disk, if it was made from these very files by this very code."""
+        folder = self.keep() if self.keep else None
+        if folder is None:
+            return None
+        try:
+            mark, due, body = (folder / f"alpha-{name}.json").read_text(encoding="utf-8").split("\n", 2)
+            return ((*have[:-1], int(due)), body) if mark == self._name(have) and body else None
+        except (OSError, ValueError):
+            return None
+
+    def _save(self, name: str, have: tuple, body: str) -> None:
+        folder = self.keep() if self.keep else None
+        if folder is None:
+            return
+        f = folder / f"alpha-{name}.json"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
+            tmp.write_text(f"{self._name(have)}\n{have[-1]}\n{body}", encoding="utf-8")
+            tmp.replace(f)
+        except OSError as e:                         # it is made again at the next start
+            log.info("%s could not be written: %s", f.name, e)
+
+    def _good(self, hit: Optional[tuple], have: tuple, fresh: bool) -> bool:
+        """Whether an answer still stands. Where only the historical backtest is due, a page gets the answer with the backtest as it is,
+        which carries its own time: a new one asks sources that can take long. The warm-up (fresh) makes it at once."""
+        if hit is None or hit[0][:-1] != have[:-1]:
+            return False
+        if hit[0] == have:
+            return True
+        if fresh or not self._warming:
+            return False
+        self._wake.set()
+        return True
+
+    def _answer(self, name: str, make: Callable[[], dict], fresh: bool = False) -> bytes:
         """The answer as JSON text, made again only when a file behind it changed; "now" is the time it was asked for."""
-        have = self._files()
         hit = self._kept.get(name)
-        if hit is None or hit[0] != have:
-            body = make()
-            body.pop("now")
-            hit = self._kept[name] = (have, json.dumps(body, default=str))
+        if not self._good(hit, self._files(), fresh):
+            with self._making[name]:                 # right after a start two pages and the warm-up each made it, beside each other: 8 s
+                have, hit = self._files(), self._kept.get(name)
+                if hit is None:
+                    hit = self._saved(name, have)
+                if not self._good(hit, have, fresh):
+                    body = make()
+                    body.pop("now")
+                    hit = (have, json.dumps(body, default=str))
+                    self._save(name, *hit)
+                self._kept[name] = hit
         return f'{{"now": {json.dumps(self.clock().isoformat())}, {hit[1][1:]}'.encode("utf-8")
+
+    def _check(self) -> None:
+        for src, rec in self.records.items():
+            try:
+                rec.tick()                           # freeze and grade what is due first, so the page is current
+            except Exception:                        # noqa: BLE001 - one record's failure never hides the others
+                log.exception("the %s record's check failed", src)
 
     def routes(self) -> dict:
         def get(q):
-            for src, rec in self.records.items():
-                try:
-                    rec.tick()                       # freeze and grade what is due first, so the page is current
-                except Exception:                    # noqa: BLE001 - one record's failure never hides the others
-                    log.exception("the %s record's check failed", src)
+            t = self._look
+            if t is None or not t.is_alive():
+                t = self._look = threading.Thread(target=self._check, daemon=True, name="alpha-ledger-check")
+                t.start()
+            t.join(LOOK_S)                           # what it finds later is in the next answer
             return 200, self._answer("ledger", self.payload)
         return {"/api/alpha-ledger": get, "/api/alpha-pastes": lambda q: (200, self._answer("pastes", self.pastes_payload))}
 
@@ -249,21 +321,26 @@ class AlphaLedger:
         """Both answers, made here (the reaction counts take seconds from cold, the backtest's daily rebuild too), so the
         first look after a start, a new grade or a new day never waits."""
         try:
-            self._answer("ledger", self.payload)
-            self._answer("pastes", self.pastes_payload)
+            self._answer("ledger", self.payload, fresh=True)
+            self._answer("pastes", self.pastes_payload, fresh=True)
         except Exception:                            # noqa: BLE001 - the page builds them itself, and shows the failure
             log.exception("the ledger's warm-up failed")
 
     def start(self) -> None:
         def loop():                                  # the records run their own loops
             wait = 3
-            while not self._stop.wait(wait):
-                self.warm()
+            while not self._stop.is_set():
+                self._wake.wait(wait)                # at once where a page found the backtest due
+                self._wake.clear()
+                if not self._stop.is_set():
+                    self.warm()
                 wait = WARM_EVERY_S
+        self._warming = True
         threading.Thread(target=loop, daemon=True, name="alpha-ledger-warm").start()
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
 
     def build_static(self, data: Path, state: Path) -> dict:
         """After the records' own builds: they point their folders at the track-record branch."""
@@ -274,7 +351,10 @@ class AlphaLedger:
     def sources(self) -> list:
         """The Data health row: sessions past the close still waiting for a final price after 3 hours, given up on in the
         last 10 days, or without any plan since the last graded one."""
-        now, rows = self.clock(), self.rows()
+        now, have = self.clock(), tuple(files.listing(r.dir / "sessions", ".json") for r in self.records.values())
+        if self._rows[0] != have:
+            self._rows = have, [{k: r.get(k) for k in ("status", "session", "source", "graded_at")} for r in self.rows()]
+        rows = self._rows[1]
         waiting = [r for r in rows if r["status"] == "pending"
                    and now > self.session_close(date.fromisoformat(r["session"])) + timedelta(hours=3)]
         recent = (now - timedelta(days=10)).date().isoformat()

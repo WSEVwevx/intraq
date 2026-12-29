@@ -58,7 +58,7 @@ function setPage(p, part){
   $("density").hidden = $("phaseLab").hidden = p !== "levels";
   document.querySelectorAll("#botbar [data-p]").forEach(b => b.dataset.p === p ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $("explain").classList.contains("open") && openExplain(pageHelp(p));
-  if(p === "briefings") loadBriefings();
+  if(p === "briefings"){ loadBriefings(); if(data) loadLevelHistory(); }
   if(p === "news"){ renderNews(); loadMacro(); }
   if(p === "indicator") loadIndicator();
   if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));
@@ -162,13 +162,15 @@ function setTheme(t){
   $("themeBtn").title = `Switch to ${t === "light" ? "dark" : "light"} mode (T)`;
   repaint();
 }
-// any CSS colour (the tokens are oklch) as #rrggbb, which every title bar reads
+// any CSS colour (the tokens are oklch) as #rrggbb, which every title bar reads. The canvas is kept in memory, not on the graphics card:
+// reading 15 pixels back from there held up the first price by 0.3 s (29 Dec 2026)
+const HEX_PX = document.createElement("canvas").getContext("2d", {willReadFrequently: true}), HEX_OF = new Map();
 function hexOf(css){
-  try {
-    const c = document.createElement("canvas"); c.width = c.height = 1;
-    const x = c.getContext("2d"); x.fillStyle = css; x.fillRect(0, 0, 1, 1);
-    return "#" + [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join("");
+  if(!HEX_OF.has(css)) try {
+    HEX_PX.clearRect(0, 0, 1, 1); HEX_PX.fillStyle = "#000"; HEX_PX.fillStyle = css; HEX_PX.fillRect(0, 0, 1, 1);
+    HEX_OF.set(css, "#" + [...HEX_PX.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join(""));
   } catch(e) { return css; }
+  return HEX_OF.get(css);
 }
 function chartSetApply(){
   store.set("gex.chart", JSON.stringify(chartSet));

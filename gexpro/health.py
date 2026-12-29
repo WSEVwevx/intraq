@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -75,12 +76,17 @@ class HealthComponent:
 
     def __init__(self, components):
         self.components = components
+        self._one = threading.Lock()                # the first look reads each part's files: a page that asks meanwhile finds them read
+
+    def answer(self) -> dict:
+        with self._one:
+            return collect(self.components)
 
     def routes(self) -> dict:
-        return {"/api/sources": lambda q: (200, collect(self.components))}
+        return {"/api/sources": lambda q: (200, self.answer())}
 
     def start(self) -> None:
-        pass
+        threading.Thread(target=self.answer, daemon=True, name="health-first").start()
 
     def stop(self) -> None:
         pass

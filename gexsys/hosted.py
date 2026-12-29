@@ -59,14 +59,30 @@ class HostedCopy:
         self.get, self.clock = get, clock
         self._lock = threading.Lock()
         self._files: dict = {}             # name -> (fetched at, parsed JSON or None)
+        self._asking: dict = {}            # name -> the thread that fetches it: a second ask waits for the same one
         self.status: dict = {"ok": None, "error": None, "files": {}}
 
-    def json(self, name: str) -> Optional[dict]:
-        """The hosted data/<name> as a dict, or None when it was never readable."""
+    def json(self, name: str, wait: Optional[float] = None) -> Optional[dict]:
+        """The hosted data/<name> as a dict, or None when it was never readable. wait: seconds a page has for a new copy at most; then
+        it gets the last good one, and the new one the next time (`read` says whether there was one at all)."""
         with self._lock:
             got = self._files.get(name)
-        if got and self.clock() - got[0] < TTL_S:
-            return got[1]
+            if got and self.clock() - got[0] < TTL_S:
+                return got[1]
+            t = self._asking.get(name)
+            if t is None or not t.is_alive():
+                t = self._asking[name] = threading.Thread(target=self._fetch, args=(name, got), daemon=True, name=f"hosted-{name}")
+                t.start()
+        t.join(wait)
+        with self._lock:
+            return (self._files.get(name) or (0.0, None))[1]
+
+    def read(self, name: str) -> bool:
+        """Whether that file was asked for and answered, well or not, since this start."""
+        with self._lock:
+            return name in self._files
+
+    def _fetch(self, name: str, got: Optional[tuple]) -> None:
         try:
             d = json.loads(self.get(ROOT + name))
             if not isinstance(d, dict):
@@ -84,7 +100,6 @@ class HostedCopy:
                 self.status["ok"] = datetime.fromtimestamp(self.clock(), timezone.utc).isoformat()
                 if not any(self.status["files"].values()):
                     self.status["error"] = None
-        return d
 
     def health_row(self) -> dict:
         s = self.status

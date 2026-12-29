@@ -35,6 +35,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -292,6 +293,7 @@ def index_record(days: dict[str, dict], now: datetime, error: Optional[str] = No
                         for m, v in depth.items()}}
 
 
+ROW_WAIT_S = 0.2                                       # Data health waits this long for a new copy of the hosted index, no longer
 LOST_AFTER_DAYS = 3                                    # a day still missing this many days later can't be rebuilt: lost
 
 
@@ -473,20 +475,21 @@ class ArchiveComponent:
             return load_index(self.state) or self.LOCAL
         return self._hosted_index() or self.LOCAL
 
-    def _hosted_index(self) -> Optional[dict]:
+    def _hosted_index(self, wait: Optional[float] = None) -> Optional[dict]:
         """The local app: the hosted build's index (the archive step runs only on GitHub), marked as such."""
         import os
         if os.environ.get("GITHUB_ACTIONS"):            # the hosted build never reads its own published copy
             return None
         from gexsys import hosted
-        d = hosted.SHARED.json("archive.json")
+        d = hosted.SHARED.json("archive.json", wait)
         return dict(d, via="from the hosted build") if d and "markets" in d else None
 
     def routes(self) -> dict:
         return {"/api/archive": lambda q: (200, self.index())}
 
     def start(self) -> None:
-        pass
+        if not self.state:                              # asked for now: the first look at Data health waited 1.6 s, most of it for this
+            threading.Thread(target=self._hosted_index, daemon=True, name="archive-index").start()
 
     def stop(self) -> None:
         pass
@@ -501,5 +504,8 @@ class ArchiveComponent:
         """The archive's row, from the hosted build's index on this PC too (the same row as the hosted site)."""
         if self.state:
             return [health_row(load_index(self.state))]
-        idx = self._hosted_index()
+        from gexsys import hosted
+        idx = self._hosted_index(wait=ROW_WAIT_S)
+        if idx is None and not hosted.SHARED.read("archive.json"):
+            return [dict(health_row(None), note="the hosted build's index is being read")]
         return [health_row(idx)] if idx else []

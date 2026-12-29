@@ -62,7 +62,8 @@ class NoJumpAtLoad(unittest.TestCase):
         self.assertIn('Promise.allSettled(loads).then(() => { loading[p]--; if(page === p) settle(); });', JS)
         self.assertIn('if(p === "track") pageLoad(p, loadTrack());', JS)
         self.assertIn('if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));', JS)
-        self.assertIn("try { trk = await okJson(await fetchFresh(API.track)); }", JS)       # one record, one request
+        self.assertIn("try { trk = await trkGet(); }", JS)                                  # one record, one request
+        self.assertIn("const trkGet = () => trkAsk = trkAsk || fetchFresh(API.track).then(okJson)", JS)
 
     def test_empty_cards_show_a_loading_line_so_their_height_is_not_saved(self):
         # settle() skips a card with a visible .skeleton; every load path replaces it (an error included)
