@@ -64,6 +64,7 @@ class Line(unittest.TestCase):
         self.assertNotIn("Dec 18", sat)
         self.assertIn("Thu, Dec 31</b> JPM collar reset", sat)
         self.assertIn('title="quarter end: the JPMorgan Hedged Equity collar resets', sat)
+        self.assertNotIn("SPX options position", sat + js)                    # it left the SPX chain in March 2026: no level holds it
 
 
 class Space(unittest.TestCase):

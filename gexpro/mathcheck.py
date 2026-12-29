@@ -22,6 +22,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   gauges    the Cockpit gauges against the page's own code
   ghosts    the Cockpit's sessions before today, from the saved plans and minutes
   bands     the level bands, the newest row per market redrawn (or the newest saved session's last pass replayed)
+  heavy     the trial of the heavy lines: every closed day counted again, and the rule on made-up days
 
 When (due): outside the cash session and the hour before it, once after each cash close (AFTER_CLOSE later), and again RETRY later when a
 step did not finish (no network, a timeout). The last run and a short history are kept in mathcheck.json beside the
@@ -70,6 +71,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Today against the sessions before", "ghosts"),
           ("Level bands", "bands"),
           ("Registered studies (made-up sessions)", "registered"),
+          ("Heavy lines' trial", "heavy"),
           ("Live futures price, newest day", "liveprice"))
 TIMEOUT = 900.0                                # one step; the longest took 332 s on 20 Dec 2026 (bands, replayed)
 TAIL = 40                                      # output lines kept per check

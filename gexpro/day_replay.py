@@ -415,6 +415,7 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
     from .dev import DevComponent
     from .health import HealthComponent
     from .ledger import Ledger
+    from .level_watch import LevelWatch
     from .page_errors import PageErrors
     from .server import DASHBOARD
     pages = pages or {}
@@ -434,7 +435,8 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
     about = AboutComponent(git_fn=lambda *a: commit if a[0] == "rev-parse" else "", opener=no_folder)
     errors = PageErrors(lambda: base / "logs")
     dev = DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", notes or ROOT / "notes")
-    parts = [gex, feeds, about, errors, led, dev]
+    watch = LevelWatch(base, lambda: gex.workers, gex.heat, clock=replay.clock.now)          # on the free candles: no live price is saved with a day
+    parts = [gex, feeds, about, errors, led, watch, dev]
     taken = {p for c in parts for p in c.routes()}
 
     class Gex:                                           # the paste's routes answer "not part of a replay"
@@ -442,7 +444,7 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
 
         def routes(self) -> dict:
             return {p: fn for p, fn in gex.routes().items() if p not in NOT_HERE and p not in pages}
-    return [Gex(), feeds, about, errors, led, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)), dev,
+    return [Gex(), feeds, about, errors, led, watch, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)), dev,
             HealthComponent([gex, feeds, errors])]
 
 
@@ -545,6 +547,7 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
 
     from gexsys import marketcal
 
+    from .ledger import Ledger
     from .server import ExclusiveHTTPServer
     day = date.fromisoformat(a.day)
     if not marketcal.is_trading_day(day):
@@ -563,10 +566,11 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     parts = components(replay, pages, commit, a.notes)
     what = "a made-up day, every number is invented" if a.made_up else f"saved data of {day:%a}, {day:%b} {day.day}, not live"
     httpd = ExclusiveHTTPServer(("127.0.0.1", a.port), handler(parts, clock, what, a.dashboard))
-    parts[5].stop = lambda: threading.Thread(target=httpd.shutdown, daemon=True).start()
+    led, extras = (next(p for p in parts if isinstance(p, kind)) for kind in (Ledger, Extras))
+    extras.stop = lambda: threading.Thread(target=httpd.shutdown, daemon=True).start()
     stop = threading.Event()
     if a.speed:
-        threading.Thread(target=replay.play, args=(parts[4].run_once, stop), daemon=True, name="replay").start()
+        threading.Thread(target=replay.play, args=(led.run_once, stop), daemon=True, name="replay").start()
     if a.while_asked:
         threading.Thread(target=lambda: (sys.stdin.buffer.read(), httpd.shutdown()), daemon=True).start()
     print(f"REPLAY of {day}: {len(replay.passes)} passes, http://127.0.0.1:{httpd.server_address[1]}  (Ctrl+C to stop)", flush=True)

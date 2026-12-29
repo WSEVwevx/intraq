@@ -79,7 +79,7 @@ class KeptApart(unittest.TestCase):
                        for f in (ROOT / d).glob("*.py") if f.name != "day_replay.py")
         routes = set(re.findall(r'"(/api/[a-z/-]+)": ?(?:lambda|self\.|get\b|fn\b)', text))
         self.assertGreater(len(routes), 25)
-        real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at", "/api/levels-day",
+        real = {"/api/all", "/api/markets", "/api/levels", "/api/indicator", "/api/heatmap", "/api/hedging", "/api/bias-history", "/api/levels-at", "/api/levels-day", "/api/level-watch",
                 "/api/news", "/api/posts", "/api/quotes", "/api/screener", "/api/screener/chart", "/api/macro",
                 "/api/about", "/api/ledger", "/api/sources", "/api/page-error",
                 "/api/dev/run", "/api/dev/log", "/api/dev/files", "/api/dev/notes", "/api/dev/since", "/api/dev/works", "/api/dev/replay", "/api/dev/versions", "/api/dev/tests"}

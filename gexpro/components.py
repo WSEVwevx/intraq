@@ -45,6 +45,7 @@ from .passcheck import PassCheck
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
+from .level_watch import LevelWatch
 from .live_price import LivePrice
 from .trade_stream import TradeStream
 from .page_errors import PageErrors
@@ -140,6 +141,8 @@ def default_components(gex_configs) -> list:
         far.append(TradeStream(tradier_root(gex.configs)))
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
+        # what price does at the heavy lines and at the levels with a name, by one rule for every page, and that rule's trial (owner, 28 Dec 2026)
+        far.append(LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # the developer dashboard (owner, 26 Dec 2026): how this copy runs, and the ideas and new looks to mark

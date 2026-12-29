@@ -19,7 +19,7 @@ Contents
 8. [Levels](#8-levels): [additional levels](#additional-levels-gexsysextraspy), [the heatmap's colours](#the-heatmaps-colours-gexsysladderpy-dashboardjsheatmapjs-26-dec-2026), [vanna and charm](#second-order-exposures-extrasgreek_exposures),
    [in futures contracts](#futures-contract-translation-website-and-indicator-panel), [daily bias](#daily-bias-gexsysbiaspy-website-bias-tab)
 9. [Regime](#9-regime)
-10. [What changed](#10-snapshot-changes), and [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026)
+10. [What changed](#10-snapshot-changes), [why a level moved](#why-a-level-moved-gexsyswhypy-19-dec-2026), and [price at the heavy lines](#price-at-the-heavy-lines-gexprovisitspy-gexsysheavypy-28-dec-2026-this-pc-only)
 11. [Index prices turned into futures prices](#11-mapping-to-futures): [the basis](#the-contract-and-its-basis-gexsysbasispy-roll-week-fix-of-20-dec-2026), [the live price](#the-live-futures-price-gexprolive_pricepy-24-dec-2026-this-pc-only)
 12. [How the levels are judged](#12-calibration-and-evaluation): [the Alpha Ledger](#the-alpha-ledger-one-plan-per-session-trackrecordjoinedpy-21-dec-2026), [today against the sessions before](#today-against-the-sessions-before-gexproghostspy-dashboardjsghostsjs-27-dec-2026), [walls](#walls-held-with-a-small-slip-trackrecordwall_slippy-studieswall_slipv1json-23-dec-2026), [the Edge tests](#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy)
 13. [The Quant tab](#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv16json)
@@ -918,6 +918,45 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
 The limits (0.13 *em*, 14 minutes and the others) were picked by eye on two days in December: they choose pictures, not levels.
 `tests/test_browser.py` counts the pictures and the sentence again from the app's own answers.
 
+### Price at the heavy lines (`gexpro/visits.py`, `gexsys/heavy.py`, 28 Dec 2026, this PC only)
+
+The heavy lines are the ten of section 8's "Ranked tags" that rank all expirations of the next 45 days together, five a side. C1 to C7 and
+P1 to P7 on the pages rank the first expiration alone, so they are often other strikes. Nothing here changes a level. *em* is the futures
+day's one held expected move (section 8), in futures points.
+
+- **What a line is made of.** The calls and puts of one strike and expiration are taken together first. *Own* is the sum of those with the line's
+  sign, *against* the sum of the others; own − against is the line's value, or else nothing is said about it. Named are the three strikes and
+  expirations that make most of its own side, as they are listed (an ETF's in its own strike), each with its part, and the settlement at which most
+  of its own side ends. The lines are ranked once more as if the next settlement were over: that is what is left after it.
+- **Two that cancel.** Where a call line and a put line stand less than a band apart and the smaller has at least half of the other's share, they
+  take each other away: neither is a line for what follows. A day has one band, that of its first calculation's reference price.
+- **The heaviest line** keeps its name until another one, a band or more away, has had 1.10 times its share for 10 minutes and in two calculations
+  in a row. The newest calculation alone would pass the name on 30 times a day, because the first two often weigh about the same. When the
+  options that made it a line have expired it loses the name at once. A line needs 2% of the modeled gamma to get it.
+- **What price did there.** A *visit* begins in the first minute that comes within 0.01 *em* of a line, or jumps over it, after a whole minute
+  lay 0.10 *em* or more from it; the line's price and *em* stay as they are then until it is decided. *Through*: a minute goes more than 0.05 *em* past the line.
+  *Turned*: a later minute gets back by 0.25 *em*, to the side price came from. Both in one minute counts as through. *Cut*: more than 15
+  minutes without a price. A line that comes to price is no visit. Lines less than a band apart are one place.
+- **Which calculation counts:** the newest one, from a minute after its own time, or from when it was saved if that was later, for 40 minutes at
+  most. One whose futures price is only the carry model's estimate never does. With none, no visit begins. With this PC off there is none for NQ from the evening until 9:20 AM ET.
+- **Where a minute comes from:** the free one-minute candle, which comes about 10 minutes late; until then the live feed's (section 11), if it heard
+  all of that minute in the levels' contract. An estimated price never decides.
+- **When a contract's open interest came** (`gexsys/arrivals.py`): from OCC's public file of each evening against the one before. A rise of 100
+  contracts or more counts as far as it has not been closed since; when it is six tenths of what is open now, its session is named. If that much
+  was open before the first saved session (1 Dec 2026, for QQQ and SPY 7 Dec), that is said instead; else it came over several sessions. Strikes of
+  the same expiration that rose by the same number, within 1%, in that session are named too: probably one spread. Whose the options are, or
+  whether they are one trade, is not in the files.
+
+`/api/level-watch` counts all this from the day's saved calculations and minutes each time it is asked, and remembers nothing: a restart or a
+second window gives the same answer. The levels with a name are counted by the same rule beside the heavy lines.
+
+**The trial** (`gexpro/heavy_trial.py`, definition `studies/heavy_lines/v1.json`). From Wed 30 Dec 2026 on, the first visit of a day to each heavy
+line is compared with the first visits to ordinary prices between the lines, by the same rule in the same minutes. At 300 visits that were
+decided, NQ and ES together, one test runs once: does price turn there more often, and does a trade at the line pay after its costs? Until
+then only the number of visits is told. INTRAQ gives no signal at a heavy line unless both answers are yes. A look back at 26 past days
+found no difference; the definition says where its inputs were others than the trial's. A day is counted once, after its close, from the archive's minutes. `tools/verify_heavy.py` counts it
+again with code of its own, and `lookahead_audit.py` L20 takes away what came later and expects the same visits.
+
 ## 11. Mapping to futures
 
 See `gexsys/mapping.py`. Methods:
@@ -1289,6 +1328,7 @@ be rerun exactly. Every input is known before the session's 09:30 ET (`tools/str
 | Rule tester (`gexpro/rules.py`) | `studies/rules/fade_first_touch_v1.json`, `studies/rules/tries.json` | Does fading the first touch make money out of sample after slippage and fees? Hypothetical. | 30 out-of-sample trades in an expanding walk-forward |
 | All levels together, once (`gexpro/studies.py` `clean_pooled`) | `studies/level_reaction/pooled_v2.json` | The first question for every kind of level at once, on sessions from 28 Dec 2026 on | 400 counted touches |
 | Four tests that count from 28 Dec 2026 (`gexpro/registered.py`, Tradier record on this PC) | `studies/regime_range/v2.json`, `studies/regime_half_hour/v1.json`, `studies/first_expiry_levels/v2.json`, `studies/level_overshoot/v1.json` | Does the regime say how far the day, or the next half hour, ranges? Do the first expiry's levels hold more often than plain strikes? Does price run less far past a level than past the price as far away on the other side? | each at its own minimum; it runs once and the saved result is never rewritten |
+| Price at the heavy lines (`gexpro/heavy_trial.py`, Tradier's chain on this PC) | `studies/heavy_lines/v1.json` | Does price turn more often at a heavy line than at other prices, and does a trade there pay after costs? Hypothetical. | 300 decided first visits, NQ and ES together, from 30 Dec 2026 on; it runs once |
 | Start at a later half-hour (`gexpro/slot_study.py`, Tradier record on this PC) | `studies/level_reaction/slots_v1.json` (v2's rules, named by their hash) | The same question from 10:00 AM to 3:00 PM ET, with that half-hour's levels | a half-hour x level type has 20 counted touches; Benjamini-Hochberg q = 0.10 over every half-hour x level type tested |
 
 Intervals (`gexpro/uncertainty.py`): 95%, 10,000 whole-session resamples, expanded percentile (BCa when the
@@ -1403,10 +1443,10 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   with its own verdict; band width and pin as sessions collected against 40, graded once each reaches its own minimum (pin: 40
   sessions; band width: 40 graded touches in each width group).
   The ring is sessions collected against sessions needed: the minimum, or the 80%-power sample for the effect named
-  (bias: 60% against 50% needs 323 at N = 9, 393 at today's N = 30, at the verdict's Sidak level). The chance at least one
+  (bias: 60% against 50% needs 323 at N = 9, 398 at today's N = 33, at the verdict's Sidak level). The chance at least one
   result is luck is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
 * **Edge lab strategies (hypothetical).** Four rules, each written in `studies/rules/<name>_v1.json` before its
-  first run and registered with one try (N = 14 then; 30 since study bias v1's 16 tries, 19 Dec 2026): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
+  first run and registered with one try (N = 14 then; 30 since study bias v1's 16 tries, 19 Dec 2026; 33 since the heavy lines' 3, 28 Dec 2026): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
   the running average price), opening-range trend (a first 30 minutes at least half the expected move wide: follow its direction
   from 10:00 AM ET to the close, stop at its other end), variance
   premium (a call: rich implied move, range day; 50% by the model's own median) and expiry-day pin drift (the last

@@ -444,6 +444,11 @@ class Ready(unittest.TestCase):
             self.assertTrue(c.ready(d))
             c.state["runs"] = {"pending": True}                          # a capture still queued or running
             self.assertFalse(c.ready(d))
+            self.assertIsNone(c.pulled())
+            c.state["runs"] = {"pending": False}
+            self.assertEqual(c.pulled(), et(2026, 12, 14, 10, 0))
+            c.state["last_ok"] = None
+            self.assertIsNone(c.pulled())
 
     def test_caught_up_after_a_pull_since_the_start_or_30_minutes(self):
         with tempfile.TemporaryDirectory() as tmp:

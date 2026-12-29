@@ -62,6 +62,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.far_chain.FarChain` | none: expiries past 45 days, saved hourly | this PC, with Tradier |
 | `gexpro.trade_stream.TradeStream` | none: each near trade with its bid and ask, live | this PC, with Tradier |
 | `gexpro.live_price.LivePrice` | `/api/live-price`, `/api/live` (a line that stays open) | this PC, with Tradier |
+| `gexpro.level_watch.LevelWatch` | `/api/level-watch` | this PC, with Tradier |
 | `gexpro.page_errors.PageErrors` | `/api/page-error` (POST): script errors of the page, into the log folder | this PC |
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
@@ -82,7 +83,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 `python -m gexpro serve` takes the address first, so a window can open at once and a second copy stops there. Then it starts
 in two steps (`gexpro/server.py` `serve`):
 
-1. what the first screen asks for (`START_FIRST`: levels, feeds, about, the recount, the live price, the dashboard). It shows
+1. what the first screen asks for (`START_FIRST`: levels, feeds, about, the recount, the live price, the level watch, the dashboard). It shows
    the last saved levels, with their time, until the first calculation is through;
 2. everything else, in the order above: the catch-up first, so a morning it rebuilds is there when the records look for it.
 

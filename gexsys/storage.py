@@ -17,6 +17,7 @@ from . import atomic
 from .models import ChainSnapshot, to_jsonable
 
 KEEP_FOREVER = ("-TRADIER", "-OCCLSE")      # snapshot folders never pruned (owner, 6 Dec 2026)
+FRESH = timedelta(minutes=15)               # saved longer after its own time than this, it was worked out later from kept data
 
 
 class SnapshotStore:
@@ -33,9 +34,11 @@ class SnapshotStore:
         asof = datetime.fromisoformat(summary["asof"])
         if asof.tzinfo:                          # its folder and name are its time in UTC: the readers choose by them (session.saved)
             asof = asof.astimezone(timezone.utc)
-        d = self._dir(market, asof)
+        d, now = self._dir(market, asof), datetime.now(timezone.utc)
         stem = asof.strftime("%H%M%S_%f")
         path = d / f"{stem}.json"
+        if asof.tzinfo and now - asof < FRESH:   # since when anybody could know it (gexsys/heavy.py): its own time is when its chain was asked for
+            summary = dict(summary, saved=now)
         atomic.write_text(path, json.dumps(to_jsonable(summary), separators=(",", ":")))
         if raw is not None and self.store_raw:
             (d / f"{stem}.chain.json").write_text(json.dumps(to_jsonable(raw)), encoding="utf-8")

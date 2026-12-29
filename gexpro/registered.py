@@ -7,6 +7,8 @@ and level_overshoot the day after:
                            strike the same distance from the open?                                  studies/first_expiry_levels/v2.json
   level_overshoot v1       after a touch, does price run less far past a level than past the price as far away on the
                            other side? NQ and ES together                                           studies/level_overshoot/v1.json
+  heavy_lines v1           does price turn at a heavy line more often than at other prices, and does a trade there pay? Both
+                           markets together, from 30 Dec 2026; counted in gexpro/heavy_trial.py, day by day  studies/heavy_lines/v1.json
 
 Until a market has its minimum only counts are given, never a rate. The sample is then fixed: the shortest run of
 sessions from the start date that reaches the minimum, so later sessions cannot move it. The test runs once and its
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import random
 import statistics
@@ -39,11 +42,15 @@ from gexsys import atomic, marketcal
 from trackrecord.reactions import at_plan_ratio, corrected, paste_tokens
 from trackrecord.tradier_series import rebuilt
 
+from . import heavy_trial as T
+
+log = logging.getLogger("gexpro.registered")
 ROOT = Path(__file__).resolve().parents[1]
 DEFS = {"regime_range": ROOT / "studies" / "regime_range" / "v2.json",
         "regime_half_hour": ROOT / "studies" / "regime_half_hour" / "v1.json",
         "first_expiry_levels": ROOT / "studies" / "first_expiry_levels" / "v2.json",
-        "level_overshoot": ROOT / "studies" / "level_overshoot" / "v1.json"}
+        "level_overshoot": ROOT / "studies" / "level_overshoot" / "v1.json",
+        "heavy_lines": T.DEFINITION}
 START = "2026-12-28"
 REPS = 10_000
 SIDES = ("POSITIVE", "NEGATIVE")
@@ -455,17 +462,17 @@ def _with_vol(res: dict, days: dict[str, list[str]], vol: Callable[[], dict[str,
 
 def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Path, vol: Callable[[str], dict],
         ledger: Callable[[str, str, datetime], Optional[dict]]) -> dict:
-    """{market: {study: {"have", "need", "basis", "left_out", "result" or None}}}. joined: the Alpha Ledger's session files;
+    """{market: {study: {"have", "need", "basis", "left_out", "result" or None, "from"}}}. joined: the Alpha Ledger's session files;
     files: this PC's Tradier record; vol(market): the volatility index by date; ledger(session, market, half hour): the levels
     ledger's Tradier row. A study of both markets together is the same entry under each."""
     out, folder = {}, state / "registered"
 
-    def entry(study, m, have, need, left, basis, make, more=None):      # more: sessions still needed at best, when not need - have
+    def entry(study, m, have, need, left, basis, make, more=None, since=START):      # more: sessions still needed at best, when not need - have
         try:
             res = _once(folder, study, m, make)
         except Waits as e:
             res, basis = None, f"{basis} · {e}"
-        return {"have": have, "need": need, "left_out": left, "result": res, "basis": basis, "more": max(1, need - have if more is None else more)}
+        return {"have": have, "need": need, "left_out": left, "result": res, "basis": basis, "more": max(1, need - have if more is None else more), "from": since}
     for m in ("NQ", "ES"):
         rows, left = rr_rows(joined, m)
         n = {k: sum(r[1] == k for r in rows) for k in SIDES}
@@ -517,13 +524,24 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
     both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
                  f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price as far off on the other side",
                  once if len(take) >= LO_MIN else None)
+    try:
+        x = T.state_of(state)
+        said = f"NQ and ES together, {x['need']} first visits of price to a heavy line, each turned or gone through: {x['have']} so far on {x['days']} days"
+    except Exception as e:                           # noqa: BLE001 - a damaged day of this trial must not hide the other studies
+        log.exception("the closed days of the heavy lines' trial cannot be read")
+        x = {"have": 0, "need": T.NEED, "left_out": {}, "more": T.NEED, "from": T.START.isoformat()}
+        said = f"not counted now: a closed day of the trial cannot be read ({type(e).__name__})"
+    trial = entry("heavy_lines", "NQ+ES", x["have"], x["need"], x["left_out"], said,
+                  (lambda: T.test(T.sample(T.closed(state))[0])) if x["have"] >= x["need"] else None, x["more"], x["from"])
     for m in out:
-        out[m]["level_overshoot"] = both
+        out[m].update(level_overshoot=both, heavy_lines=trial)
     return out
 
 
 def says(study: str, r: dict) -> str:
     """The result in a line, for the page."""
+    if study == "heavy_lines":
+        return T.says(r)
     v = "passed" if r["pass"] else "no edge found"
     if study == "regime_range":
         a, b = r["medians"]["NEGATIVE"], r["medians"]["POSITIVE"]

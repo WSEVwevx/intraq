@@ -147,6 +147,40 @@ class TestPipeline(unittest.TestCase):
             self.assertFalse(seen[0])
             self.assertTrue(seen[-1])
 
+    def test_a_full_chains_calculation_says_what_its_heavy_lines_are_made_of(self):
+        import dataclasses
+        with tempfile.TemporaryDirectory() as tmp:
+            c = synth_cfg(tmp)
+            prov = cfgmod.make_provider(c)
+
+            class P:
+                source = "tradier"
+
+                def fetch_snapshot(self, *a):
+                    return dataclasses.replace(prov.fetch_snapshot(*a), source=self.source)
+            s = run_once(c, P())["summary"]
+            self.assertEqual([len(s["heavy"][k]) for k in ("call", "put")], [len(s["ranked"][k]) for k in ("call", "put")])
+            self.assertTrue(all(x and x["price"] == r["price"] and 0 < x["ends"][1] <= 1 for k in ("call", "put") for x, r in zip(s["heavy"][k], s["ranked"][k])))
+            with mock.patch("gexsys.heavy.made_of", side_effect=ValueError("a fault")), self.assertLogs("gexsys", "ERROR"):
+                s = run_once(c, P())["summary"]                                 # it never costs a pass
+            self.assertEqual((s["status"], "heavy" in s), ("OK", False))
+            P.source = "occ"
+            self.assertNotIn("heavy", run_once(c, P())["summary"])
+
+    def test_a_saved_calculation_says_since_when_it_could_be_known(self):
+        from datetime import datetime, timedelta, timezone
+        with tempfile.TemporaryDirectory() as tmp:
+            store, now = SnapshotStore(tmp), datetime.now(timezone.utc)
+            read = lambda f: json.loads(f.read_text(encoding="utf-8"))
+            for age, known in ((timedelta(seconds=30), True), (timedelta(hours=3), False)):      # the second one was worked out later, from kept answers
+                s = {"asof": (now - age).isoformat(), "status": "OK"}
+                store.save("NQ-TRADIER", s)
+                got = read(max(Path(tmp).rglob("*.json"), key=lambda f: f.stat().st_mtime_ns))
+                self.assertEqual("saved" in got, known)
+                self.assertNotIn("saved", s)
+                if known:
+                    self.assertLess(abs((datetime.fromisoformat(got["saved"]) - now).total_seconds()), 30)
+
     def test_futures_options_csv_identity(self):
         c = cfgmod.from_dict({"market": "MES", "source": "ES_FOP", "provider": {
             "name": "csv", "path": str(ROOT / "tests" / "data" / "es_fop_sample.csv")},
