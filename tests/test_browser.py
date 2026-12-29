@@ -137,8 +137,9 @@ class EveryPage(unittest.TestCase):
         took the place of the price chart, and by 200 the same day for "Today against the sessions before": over half of its words are the
         numbers on its axes and its list of 21 days. The Indicator page has no limit (the owner, 27 Dec 2026). On 28 Dec the heaviest line took a
         row of the ladder (Cockpit, 5), a card of its own (Quant, 18) and an alert with two switches (Settings, 20).
-        The Cockpit's by one word the same day: Director's button Record."""
-        cut = {"cockpit": 731, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
+        The Cockpit's by one word the same day: Director's button Record; and by 24 on 29 Dec, when What changed went under the bigger chart and its
+        newest line, with up to five moves of one reading, into the regime card."""
+        cut = {"cockpit": 755, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
                "backtest": 428, "quant": 138, "strategies": 296, "briefings": 677, "news": 370, "health": 546, "settings": 220,
                "past levels": 179}
         b, words = open_page(MAIN), {}
@@ -402,6 +403,55 @@ class Director(unittest.TestCase):
         b.wait("drNow && drNow.S.id.startsWith('NQ') && drCam", 20, "the pictures")
         b.js("(delete drGot.ES, drCam.t0 -= 600, drDraw(drNow), setMarket('ES'), new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))).then(() => true))")
         b.wait("drNow && drNow.S.id.startsWith('ES')", 20, "ES's pictures")
+        self.assertEqual(b.errors, [])
+
+
+class ChartFirst(unittest.TestCase):
+    """The owner, 29 Dec 2026: "make the chart bigger on the cockpit screen. Make all the other things a little smaller." The chart's height counts on where it
+    begins (--ck-top): a line more above it pushes its end out of the first screen, and nothing else would say so."""
+    AT = """(() => { const on = s => [...document.querySelectorAll(s)].find(e => e.offsetParent), r = e => e.getBoundingClientRect(), d = r(on('.ck-chart .ck-hm, .ck-chart .dr-set')), n = r(ckNew);
+      const bar = r(on('.area')).top - 112;                              // the purple bar of a made-up day, which the real app has not
+      return {top: d.top - bar, bottom: d.bottom - bar, share: 100 * d.width * d.height / innerWidth / innerHeight, says: parseFloat(getComputedStyle(cockpitView).getPropertyValue('--ck-top')),
+        ladder: r(on('.ck-lad')).top - bar, bar: Math.min(...[...document.querySelectorAll('.ck-row .ck-bar')].map(e => e.clientWidth)), side: document.documentElement.scrollWidth - innerWidth + Math.max(0, on('.area').scrollWidth - on('.area').clientWidth),
+        news: [n.top >= 0 && n.bottom <= innerHeight && n.height >= 12, ckNew.innerText, ...[ckNew, ckChg.firstElementChild].map(x => [...x.querySelectorAll('.ck-ct, .ck-chg b, .ck-chg .m')].map(e => e.textContent))]}; })()"""
+
+    # five moves of one reading, one of them for the third time: what the newest line shows of them, and the words of the regime's curve
+    FIVE = """(() => { const S = curW().result.session, was = S.changes, un = S.unconfirmed, t = curW().result.summary.asof, at = n => new Date(Date.parse(t) - n * 6e4).toISOString();
+      S.unconfirmed = []; S.changes = [["C1", 20158, 20208], ["C2", 20108, 20158], ["P1", 20057, 19956], ["P2", 19956, 20057], ["CW", 20158, 20208]].map(([what, frm, to]) => ({t, what, frm, to}));
+      S.changes.unshift({t: at(20), what: "C1", frm: 20158, to: 20208}, {t: at(10), what: "C1", frm: 20208, to: 20158}); renderCockpit();
+      const q = ckNew.getBoundingClientRect(), whole = [...ckNew.querySelectorAll('.ck-chg')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= q.right + 1 && r.bottom <= q.bottom + 1; }).length;
+      const out = [whole, ckNew.classList.contains('cut'), (ckNew.querySelector('.ck-x') || {}).textContent, ckNew.title.split('\\n').length, document.getElementById('ckGo').textContent]; S.changes = was; S.unconfirmed = un; renderCockpit(); return out; })()"""
+
+    def test_the_chart_fills_the_first_screen(self):
+        b, slack = open_page(at_11()), 0 if os.name == "nt" else 40            # GitHub's letters are wider: a line there can wrap
+        self.addCleanup(b.js, "ckSetView('director'), true")
+        go(b, "cockpit")
+        for w, h, share, seen in ((1920, 1080, 30, 500), (1366, 768, 20, 245), (900, 1000, 24, 300)):
+            b.size(w, h)
+            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope")):
+                b.js(f"setMarket('{m}'), ckSetView('{view}'), true")
+                b.wait(f"ckHm && ckHm._key === '{m}' && !!document.querySelector('.ck-row .ck-bar')", 20, "the ladder")
+                time.sleep(.3)
+                at, where = b.js(self.AT), (w, m, view)
+                self.assertGreaterEqual(at["share"], share, where)
+                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"], seen - slack, where)
+                self.assertLess(abs(at["says"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place
+                if w == 1920:
+                    self.assertLessEqual(at["bottom"], h + slack, where)
+                if w == 900:
+                    self.assertLess(at["top"], at["ladder"], where)
+                self.assertGreaterEqual(at["bar"], 40, where)                     # the ladder's share bars: gone in a card of 300 px, and no check of cut-off words sees it
+                self.assertLessEqual(at["side"], 0, where)
+                shown, line, first, card = at["news"]
+                self.assertTrue(shown, where)                                    # what just changed, with its time, is the card's own newest line
+                self.assertTrue(line.lower().startswith("what changed"), line)
+                self.assertEqual(first, card, where)
+                self.assertGreaterEqual(len(first), 3, where)
+                if view == "director" and os.name == "nt":                        # every move whole, never a price cut in half; and the curve keeps both its words
+                    whole, cut, times, lines, curve = b.js(self.FIVE)
+                    self.assertEqual([whole, cut, times, lines], [5, False, "3×", 6], where)
+                    self.assertIn("follows", curve, where)
+                    self.assertIn("leans", curve, where)
         self.assertEqual(b.errors, [])
 
 
@@ -1142,6 +1192,8 @@ class DeveloperDashboard(unittest.TestCase):
         self.assertNotIn("not opened yet", b.js("document.querySelector('.wall [data-pick=plain]').innerText"))
         b.js("mark('plain', {mark: '', note: ''})")
         b.wait("!(S.notes.marks.plain || {}).mark", 10, "the answer taken back")
+        self.assertEqual(b.js("""(() => { const l = S.notes.looks.find(x => x.id === 'plain'), n = () => +document.querySelector('[data-only=skin] sup').textContent, was = n();
+          l.whole = true; drawLooks(); const now = n(); delete l.whole; drawLooks(); return [was, now]; })()"""), [1, 2])      # a look for every page, though it is no skin
         self.assertEqual(json.loads(b.js("""(() => { const l = S.notes.looks.find(x => x.id === 'skin'), n = undecided().length; l.built = 'Built on 22 Dec.'; drawLooks();
           const groups = [...document.querySelectorAll('.looks h2')].map(x => x.textContent); document.querySelector('.wall [data-pick=skin]').click(); const side = document.querySelector('.look aside');
           return JSON.stringify([groups, n - undecided().length, side.innerText.includes('Built on 22 Dec.'), side.querySelectorAll('[data-mark], textarea').length]); })()""")),

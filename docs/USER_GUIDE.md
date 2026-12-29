@@ -13,7 +13,7 @@ For the trader. Nothing here needs the code. Times are New York (ET); subtract o
   of the shortcut in Windows' Startup folder (press Win+R, type `shell:startup`) starts it when you sign in.
 - **From `START.bat`.** The same app, in your browser at http://127.0.0.1:8765, with a black window that must stay open.
 - **Without this PC.** https://wsevwevx.github.io/intraq/ is a copy GitHub builds from free data. It has no Tradier
-  chain and no Quant page ([the differences](HOSTING.md#differences-from-the-local-version-startbat)).
+  chain, no live futures price, and no Quant or Pro strategies page ([the differences](HOSTING.md#differences-from-the-local-version-startbat)).
 
 Only one copy runs at a time; a second one says `INTRAQ is ALREADY RUNNING` and stops.
 
@@ -91,7 +91,8 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 - **News** (calendar, what options charge for the coming sessions, Trump's posts, the Fed, auctions), **Screener** (the
   stocks that move the index, and their earnings), **Briefings** (before New York, before Asia, and the week).
 
-**And:** **Quant** (chances of touching each level, option trades, volatility; this PC only), **Sandbox** (your own
+**And:** **Quant** (chances of touching each level, option trades, volatility; this PC only), **Pro strategies** (price at the
+heaviest strikes, no edge found so far; this PC only), **Sandbox** (your own
 screen, built from any card), **Indicator** (the TradingView script), **Library** (26 short lessons), **Glossary** (80
 words), **Settings** (alerts, look, colours).
 
@@ -105,7 +106,7 @@ words), **Settings** (alerts, look, colours).
 | `X` | explain this page |
 | `C` | copy the paste for TradingView |
 | `T`, `D` | light or dark, notes under the numbers |
-| `F`, `M` | on the Cockpit: focus, NQ and ES side by side |
+| `F`, `M`, `V` | on the Cockpit: focus, NQ and ES side by side, the next chart view (price chart, Director, Telescope) |
 | `?` | this list |
 
 In the search bar, `CW`, `ZG` or `C1` shows today's price of that level. `COPYNQ` and `COPYES` copy one market,
@@ -129,9 +130,9 @@ the notification off, edit `"publish"` in `configs/free_nq.json` and `configs/fr
 
 ## Alerts
 
-**Settings**, Alerts: a sound and a pop-up, each with its own switch, for a regime change, price reaching a level, big
-US news in 5 minutes, and levels that stop updating. All are off until you switch them on. They work while INTRAQ is
-open; after a start, click once in the page so the browser may play sound. **Try** plays each one.
+**Settings**, Alerts: a sound and a pop-up, each with its own switch, for a regime change, price reaching a level or
+(this PC only) the heaviest line, big US news in 5 minutes, and levels that stop updating. All are off until you switch
+them on. They work while INTRAQ is open; after a start, click once in the page so the browser may play sound. **Try** plays each one.
 
 ## Where the numbers come from
 
@@ -148,7 +149,8 @@ The line under the price on Levels names the source:
 
 Open interest is counted once a day in every source. Positions opened today are invisible until tomorrow, 0DTE ones too.
 
-The futures price on the site can be minutes old. Read the levels here and the price on your chart.
+The futures price is about 10 minutes old on the hosted copy. On this PC it is live (with an LSE key), a few ticks off the
+exchange's at most times, and says when it is only an estimate. Read the levels here and the price on your chart.
 
 ## When something looks wrong
 

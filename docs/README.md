@@ -15,7 +15,6 @@
 | [LIMITATIONS.md](LIMITATIONS.md) | what the levels are not, the main sources of error, what happens on bad data |
 | [METHODOLOGY.md](METHODOLOGY.md) | the math of every number, step by step |
 | [DATA_PROVIDERS.md](DATA_PROVIDERS.md) | every outside source: what is asked, how often, what each number is built from |
-| [STATUS.md](STATUS.md) | what works, what is proven, what is not |
 | [VISION.md](VISION.md) | who it is for, and what it refuses to be |
 
 ## Work on it

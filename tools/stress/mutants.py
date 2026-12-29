@@ -7,7 +7,7 @@ swapped, * and / swapped, a unary minus dropped, an integer constant +1, "call"/
 sample of N per file, each written into a scratch copy of the repository and judged by that file's tests (failfast,
 in a subprocess). KILLED = a test failed; SURVIVED = every test passed (the tests miss it); TIMEOUT counts as killed
 (an infinite loop is noticed). Score = killed / run. Each survivor is printed with its line, to be killed by a new
-test or listed as equivalent with a reason (docs/MAP.md, Proof).
+test or listed as equivalent with a reason.
 
 Nothing in the checkout changes: the copy is in a temporary folder, removed afterwards."""
 from __future__ import annotations

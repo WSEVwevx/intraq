@@ -91,7 +91,8 @@ Words the code uses:
 6. **Pull request.** GitHub runs the whole suite. The text says what was checked and what was not.
 7. **Merge.** `python tools/merge_deploy.py <number>` merges, waits for the tests on `main`, deploys the hosted copy and
    confirms the commit. Nobody pushes to `main` directly.
-8. **On the PC that runs it:** `git pull`, then restart the app. It keeps its old code until then.
+8. **On the PC that runs it:** `git fetch origin`, `git merge --ff-only origin/main`, then restart the app. It keeps its
+   old code until then.
 
 On trading days between 9:30 AM and 4:15 PM ET: no restart, no pull into the running copy, and no merge that touches the
 capture, the hosted build or the cloud jobs.
