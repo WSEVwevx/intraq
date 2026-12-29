@@ -138,6 +138,29 @@ class Build(unittest.TestCase):
             self.assertEqual([a.result(5) for a in asks], [{"candles": []}] * 3)
         self.assertEqual(built, ["5m"])
 
+    def test_this_pcs_feed_fills_every_timeframe_and_says_so(self):
+        t0 = int(datetime(2026, 12, 29, 4, 30, tzinfo=UTC).timestamp())                              # 11:30 PM ET, a Monday
+        ones = [[t0 + 60 * i, 100, 101 + (i == 33), 99 - (i == 33), 100, 5] for i in range(80)]      # the night's high and low in one of the minutes left out
+        yahoo = [b for i, b in enumerate(ones) if not 29 <= i < 39]
+        def fetch(market, tf):
+            step, out = 60 * int(tf[:-1]), {}
+            for t, o, h, low, c, v in yahoo:
+                b = out.setdefault(t - t % step, [o, h, low, c, 0])
+                b[1:] = [max(b[1], h), min(b[2], low), c, b[4] + v]
+            return [[t, *b] for t, b in out.items()]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(H, "fetch_candles", fetch):
+            snap(Path(tmp), "NQ-TRADIER", T0)
+            cache, w = H.HeatmapCache(get_hosted=lambda url: b"{}"), worker(Path(tmp), "NQ-TRADIER")
+            before = {tf: cache.get(w, tf) for tf in H.RANGE}                                        # the hosted build and a day replay have no feed
+            cache._data.clear()
+            cache.feed = lambda market, since: [[*b[:5], True] for b in ones if market == "NQ" and b[0] >= since]
+            after = {tf: cache.get(w, tf) for tf in H.RANGE}
+        top = lambda got: (max(c[2] for c in got["candles"]), min(c[3] for c in got["candles"]))
+        self.assertEqual({(top(before[tf]), len(before[tf]["own"]), "live feed" in before[tf]["source"]) for tf in H.RANGE}, {((101, 99), 0, False)})
+        self.assertEqual({(top(after[tf]), len(after[tf]["own"]), "10 minutes it left out from this PC's live feed" in after[tf]["source"]) for tf in H.RANGE},
+                         {((102, 98), 10, True)})
+        self.assertEqual([len(after[tf]["candles"]) for tf in H.RANGE], [80, 16, 6])
+
     def test_a_source_that_fails_is_not_asked_again_by_everybody_who_waited(self):
         asked, w = [], SimpleNamespace(key="NQ-TRADIER", cfg=SimpleNamespace(market="NQ"))
 

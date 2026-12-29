@@ -16,6 +16,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Director: the heaviest line of all expiries is a level of its own. The camera goes close when price comes to it, the sentence says how the visit ended, and the
   closing picture and the Record count its visits. (#473)
 
+#### Fixed
+- The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
+  visits and the bigger candles count them too. (#474)
+- Data health: a night's option quotes that make no Quant panel no longer count as a failed source. The row says why there is none. (#474)
+
 ### 28 Dec 2026
 
 #### Added

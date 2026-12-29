@@ -1185,7 +1185,9 @@ and 0.5 and 0.1 at 95%, a candle's high and low not further off at the median, a
 How a live candle is printed (28 Dec 2026). It opens and closes at its first and last price and reaches as far as the ETF's middle went in
 between, each second's highest and lowest included, times the scale. The chart, the price above it and the tape show whole ticks (0.25; the record keeps
 the price as computed). The free candles stand up to the minute of Yahoo's last trade and the live ones start with the next: Yahoo repeats that trade
-as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.py` `split_last`). After a start or a sleep the minutes nobody
+as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.py` `split_last`). Minutes Yahoo leaves out before that (11:59 PM to
+12:08 AM ET in the night to 29 Dec 2026) are the live feed's on this PC (`with_feed`): holes of up to an hour, where the feed's close beside the hole is
+within 0.03% of the candle's. They have no volume, so VWAP goes by the others. After a start or a sleep the minutes nobody
 here heard come from Tradier's 1-minute bars, now with their highs and lows, though never more than 10 typical bars beyond the open and close: a trade
 reported late, at an old price, can be one. An ETF market over 3 times as wide as usual, and over 0.02% of the price, moves the candle but draws
 no wick. Those minutes' highs and lows against the futures' own, 21 to 24 Dec 2026, E's bars and F 11 minutes old:

@@ -142,6 +142,7 @@ def default_components(gex_configs) -> list:
         far.append(TradeStream(tradier_root(gex.configs)))
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
+        gex.heat.feed = far[-1].minutes                                  # the charts: the minutes the free candles leave out (29 Dec 2026)
         # what price does at the heavy lines and at the levels with a name, by one rule for every page, and that rule's trial (owner, 28 Dec 2026)
         # and which fund says in its own daily list that it sold a line (owner, 29 Dec 2026)
         funds = Holders(tradier_root(gex.configs))

@@ -1,7 +1,8 @@
 """The heatmap page's data: futures candles plus the GEX history drawn underneath them.
 
   candles   NQ / ES futures from Yahoo Finance's public chart data (about 10 minutes delayed), in the contract the
-            levels are mapped to (fetch_candles: NQH27.CME from the 10 Dec 2026 roll date, not Yahoo's NQ=F)
+            levels are mapped to (fetch_candles: NQH27.CME from the 10 Dec 2026 roll date, not Yahoo's NQ=F); on the
+            owner's PC the minutes it leaves out come from the live feed (with_feed)
   columns   one per saved snapshot: net GEX ($M per 1%) by price band (base, w, v) and strike by strike (k, g: what the
             page draws; snapshots saved before 26 Dec 2026 have the bands only), from the snapshot's "heat"; older
             snapshots without it fall back to the relative profile (marked rel)
@@ -23,7 +24,7 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from . import kept, marketcal
 
@@ -45,6 +46,7 @@ SETTLE_S = 180         # and only this long after its time: both start together,
 # this PC's own (28 Dec, 3:18 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
 NIGHT_GAP_S = 3900
 HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)
+BESIDE = 3e-4          # beside a hole the live feed's close is the candle's to within this, else it is another contract's (0.9 to 1.1% off, Dec 2026)
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
                 "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
@@ -119,18 +121,34 @@ def _traded(t0: int, t1: int) -> list:
     return [t for t in range(t0 - t0 % 900, t1, 900) if marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")]
 
 
-def fill_from_minutes(candles: list, bar_s: int, minutes: Callable[[], list]) -> list:
+def with_feed(candles: list, feed: Callable[[float], list]) -> tuple[list, list]:
+    """(the 1-minute candles with the minutes Yahoo left out, as this PC's own feed heard them; when those began). Its answers had none from
+    11:59 PM to 12:08 AM ET in the night to 29 Dec 2026, NQ and ES, and they do not come later: a night's high can be among them. Holes of
+    up to an hour only: a longer one is named on the chart, and its VWAP starts after it (holes). feed(since): [[minute, open, high,
+    low, close, heard from its start to its end]] (gexpro/live_price.py `minutes`). They have no volume, so the VWAP goes by the others."""
+    gaps = [(a, b) for a, b in zip(candles, candles[1:]) if 60 < b[0] - a[0] <= HOLE_S and _traded(a[0] + 60, b[0])]
+    own, out = {m[0]: m for m in feed(gaps[0][0][0]) if m[5]} if gaps else {}, []
+    for a, b in gaps:
+        beside = [abs(own[c[0]][4] / c[4] - 1) for c in (a, b) if c[0] in own]
+        if beside and max(beside) <= BESIDE:
+            out += [[*own[t][:5], 0] for t in range(a[0] + 60, b[0], 60) if t in own]
+    return sorted(candles + out), [m[0] for m in out]
+
+
+def fill_from_minutes(candles: list, bar_s: int, minutes: Callable[[], list], own: Sequence = ()) -> list:
     """The candles, with those Yahoo left out of its 5- and 15-minute answers though its 1-minute answer has the trades (27 Dec 2026, 11:45 PM
-    ET to midnight, NQ and ES) made from the minutes. A bar it gave stays as it is; the minutes are asked for only where one is missing."""
-    if not any(_traded(a[0] + bar_s, b[0]) for a, b in zip(candles, candles[1:]) if b[0] - a[0] > bar_s):
+    ET to midnight, NQ and ES) made from the minutes. A bar it gave stays as it is, unless one of its minutes is this PC's own (own: when
+    those began, with_feed). The minutes are asked for only where a bar is missing or holds such a one."""
+    mine = {t - t % bar_s for t in own}
+    if len(candles) < 2 or not mine and not any(_traded(a[0] + bar_s, b[0]) for a, b in zip(candles, candles[1:]) if b[0] - a[0] > bar_s):
         return candles
-    have, made = {c[0] for c in candles}, {}
-    for t, o, h, low, c, vol in split_last(minutes(), 60)[0]:
+    ones, have, made = split_last(minutes(), 60)[0], {c[0] for c in candles}, {}
+    for t, o, h, low, c, vol in ones:
         at = t - t % bar_s
-        if at not in have and candles[0][0] < at < candles[-1][0]:
+        if (at not in have or at in mine and at + bar_s <= ones[-1][0] + 60) and candles[0][0] < at < candles[-1][0]:
             b = made.setdefault(at, [at, o, h, low, c, 0])
             b[2:] = [max(b[2], h), min(b[3], low), c, b[5] + vol]
-    return sorted(candles + list(made.values()))
+    return sorted([c for c in candles if c[0] not in made] + list(made.values()))
 
 
 def holes(candles: list, bar_s: int) -> list:
@@ -396,16 +414,19 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
 
 
 def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
-          hosted_error: Optional[str] = None, minutes: Optional[Callable[[], list]] = None) -> dict:
+          hosted_error: Optional[str] = None, minutes: Optional[Callable[[], dict]] = None, feed: Optional[Callable[[float], list]] = None) -> dict:
     """The page's payload for one worker (one market) and one candle timeframe.
 
     hosted=None: the hosted build itself (its own state folder only, as before). With a list (the local app): every
-    source folder on this PC, plus the hosted columns for the times this PC was off. minutes(): the 1-minute candles, for bars the source left
-    out (fill_from_minutes)."""
-    market, bar_s = worker.cfg.market, 60 * int(tf.rstrip("m"))
+    source folder on this PC, plus the hosted columns for the times this PC was off. minutes(): the 1-minute answer, for bars the source left
+    out (fill_from_minutes). feed(since): this PC's own minutes, for those it left out even there (with_feed; "own" in the answer)."""
+    market, bar_s, own = worker.cfg.market, 60 * int(tf.rstrip("m")), []
     candles, last = split_last(candles if candles is not None else fetch_candles(market, tf), bar_s)
-    if minutes:
-        candles = fill_from_minutes(candles, bar_s, minutes)
+    if feed and tf == "1m":
+        candles, own = with_feed(candles, feed)
+    elif minutes:
+        own = minutes()["own"] if feed else []
+        candles = fill_from_minutes(candles, bar_s, lambda: minutes()["candles"], own)
     r = worker.result or {}
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
@@ -432,17 +453,18 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         candles = [c for c in candles if c[0] >= cut]
     out = {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
            "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "last": last, "columns": cols,
-           "missing": holes(candles, bar_s),
+           "missing": holes(candles, bar_s), "own": own,
            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
     if local:
+        free = "candles: Yahoo Finance (delayed)" + (f", {len(own)} minutes it left out from this PC's live feed" if own else "")
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
         out["counts"] = {"local": len(cols) - n_h, "hosted": n_h, "hosted_error": hosted_error}
         n_b = sum(1 for c in cols if c.get("backup"))
-        out["source"] = ("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots saved on this PC"
+        out["source"] = (free + "; GEX: Tradier full-chain snapshots saved on this PC"
                          + (", and this PC's OCC estimate where Tradier had nothing" if n_b else "")
                          + (", and the hosted build's OCC estimate where this PC saved nothing" if n_h else "")
                          if tradier_only(worker) else
-                         "candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
+                         free + "; GEX: snapshots saved on this PC"
                          + (", and the hosted build's for the times this PC was off" if n_h else "")
                          + (f" (hosted copy unavailable: {hosted_error})" if hosted_error else ""))
     return out
@@ -453,6 +475,7 @@ class HeatmapCache:
 
     def __init__(self, ttl_s: float = 60.0, get_hosted=_get_hosted):
         self.ttl_s = ttl_s
+        self.feed: Optional[Callable] = None      # feed(market, since): this PC's own minutes (with_feed); set by the app, which has them
         self._lock = threading.Lock()
         self._data: dict = {}
         self._building: dict = {}         # the same key -> its lock: a second ask waits for the build under way, never repeats it
@@ -519,7 +542,8 @@ class HeatmapCache:
                 return got[1]
         hc, herr = self.hosted(worker.cfg.market, tf)
         try:
-            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else lambda: self.get(worker, "1m")["candles"])
+            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else lambda: self.get(worker, "1m"),
+                        feed=self.feed and (lambda since: self.feed(worker.cfg.market, since)))
             self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)
