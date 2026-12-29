@@ -207,7 +207,7 @@ class EveryPage(unittest.TestCase):
         own, now, held = json.loads(b.js("""(async () => {
           const ts = HMC.chart.timeScale(), raf = window.requestAnimationFrame, held = [], nap = ms => new Promise(r => setTimeout(r, ms));
           const view = () => { const r = ts.getVisibleLogicalRange(); return [Math.round(r.from), Math.round(r.to)]; }, draw = () => { HMC.reset(); HMC.draw(); };
-          draw(); await nap(700); const own = view();
+          draw(); await new Promise(r => raf(() => raf(r))); await nap(700); const own = view();
           ts.setVisibleLogicalRange({from: own[0], to: own[1] - 8}); await new Promise(r => raf(() => raf(r)));       // painted with too little room: the timer runs
           try { window.requestAnimationFrame = f => held.push(f); draw(); await nap(400); }                          // nothing is painted while it ends
           finally { window.requestAnimationFrame = raf; held.forEach(f => raf(f)); }
