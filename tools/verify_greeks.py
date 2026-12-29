@@ -30,7 +30,10 @@ Tolerances, written down on 29 Dec 2026 before the first run on real data:
                     one time in that hour, on a 5-minute step, must fit every level at once.
   in the paste      vanna and charm in $M to one decimal, the counts as counted.
 Not saved, so assumed: the counts' first candle, midnight ET of the fifth newest date with candles (Yahoo's `range=5d`, as
-/api/heatmap answered it on 29 Dec 2026). A difference beyond a limit is a finding, not a reason to widen it.
+/api/heatmap answered it on 29 Dec 2026). Corrected after the first run, the limits untouched: from midnight to the first candle this
+PC kept of the new date (12:05 AM, or 9:30 AM on 24 Dec 2026) Yahoo may have counted that date or not, so both starts are tried;
+at 12:00:01 AM on 29 Dec it had, though nothing of the date is kept from then. A difference beyond a limit is a finding, not a
+reason to widen it: NQ's counts of 29 Dec 2026, 12:30 to 1:30 AM ET, lack touches that the kept candles have.
 Prints one line per check and "ALL MATCH"; exit 1 on a mismatch. A pass made before verify_tradier's RULES_SINCE is a SKIP
 (tools/replay_recount.py --check greeks makes it again on today's code); no pass at all is "NOTHING TO CHECK".
 """
@@ -38,6 +41,8 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import functools
+import gzip
 import json
 import math
 import os
@@ -58,6 +63,9 @@ WIDTHS = (1, 2, 2.5, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500)
 KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
 NEAR, BEYOND, HOUR, GAP, ENOUGH, UNFINISHED = 0.0002, 0.0005, 12, 6, 6, 900      # the reaction counts' rule (in candles), and Yahoo's delay (s)
 UTC = timezone.utc
+# Pastes from before hold counts made by an older rule: the ratio of the moment for every past level (commit f7a654dd, 5:12 AM ET; the first
+# paste that fits today's rule is 6:30 AM's). They are left out.
+COUNTS_SINCE = datetime(2026, 12, 23, 11, 30, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------- one option: its price, vanna and charm
@@ -326,18 +334,24 @@ def saved_levels(folder: Path, since: datetime) -> list:
     return sorted(out, key=lambda x: x[0])
 
 
-def window(bars: list, at: float) -> list:
-    """The candles a count at `at` could see: begun by then, from midnight ET of the fifth newest date that has any."""
-    day = lambda b: datetime.fromtimestamp(b[0], NY).date()
+@functools.lru_cache(maxsize=None)
+def et_date(t: float):
+    return datetime.fromtimestamp(t, NY).date()
+
+
+def windows(bars: list, at: float) -> list:
+    """The candles a count at `at` could see: begun by then, from midnight ET of the fifth newest date that has any. While the date at
+    hand has none here, also from the fourth: the source may have counted the new date already."""
     bars = [b for b in bars if at - 15 * 86400 <= b[0] <= at]
-    dates = sorted({day(b) for b in bars})[-5:]
-    return [b for b in bars if day(b) >= dates[0]] if dates else []
+    dates = sorted({et_date(b[0]) for b in bars})
+    starts = dates[-5:][:1] + (dates[-4:][:1] if dates and dates[-1] < et_date(at) else [])
+    return [[b for b in bars if et_date(b[0]) >= d] for d in dict.fromkeys(starts)]
 
 
 def reactions(bars: list, saved: list, at: float) -> dict:
-    """{level: [(settled, held, how far back)]}: every touch a count at `at` could judge (docs/METHODOLOGY.md, Reaction counts).
-    settled: its hour ended before the candles that may have been unfinished then."""
-    bars, known = window(bars, at), [x for x in saved if x[0] <= at and x[1] <= at + 5]
+    """{level: [(settled, held, how far back)]}: every touch on these candles that a count at `at` could judge (docs/METHODOLOGY.md,
+    Reaction counts). settled: its hour ended before the candles that may have been unfinished then."""
+    known = [x for x in saved if x[0] <= at and x[1] <= at + 5]
     stamps, out = [x[0] for x in known], {}
     in_force = [known[i - 1][2] if (i := bisect.bisect_right(stamps, b[0])) else {} for b in bars]
     for kind in KINDS:
@@ -373,12 +387,15 @@ def fits(app: dict, rows: list) -> bool:
     return low - 0.0501 <= bounce <= high + 0.0501
 
 
-def counts_fit(app: dict, bars: list, saved: list, at: float) -> tuple:
-    """(every level fits, the levels that do not, the touches of the recount, how many of them are not settled)"""
-    mine = reactions(bars, saved, at)
-    wrong = [k for k in KINDS if not fits(app.get(k) or {}, mine.get(k) or [])] + sorted(set(app) - set(KINDS))
-    every = [r for rows in mine.values() for r in rows]
-    return not wrong, wrong, len(every), sum(not r[0] for r in every)
+def counts_fit(app: dict, counted: list) -> tuple:
+    """(every level fits, the levels that do not, the touches of the recount, how many of them are not settled). counted: reactions() from
+    each start the candles may have had; the closest one is told."""
+    out = []
+    for mine in counted:
+        wrong = [k for k in KINDS if not fits(app.get(k) or {}, mine.get(k) or [])] + sorted(set(app) - set(KINDS))
+        every = [r for rows in mine.values() for r in rows]
+        out.append((not wrong, wrong, len(every), sum(not r[0] for r in every)))
+    return min(out, key=lambda x: len(x[1]))
 
 
 def token(text: str, name: str):
@@ -418,28 +435,69 @@ def saved_at(folder: Path, day: str, at: list) -> list:
     return out
 
 
-def show(rows: list) -> int:
-    """One line per check; how many failed."""
+def in_session(s: dict) -> bool:
+    """A usable cash-session calculation whose clock still has times."""
+    return s.get("status") != "UNAVAILABLE" and s.get("capture") != "cloud" and (s.get("clock") or {}).get("status") == "ok" and \
+        marketcal.session_state(datetime.fromisoformat(s["asof"])) == "RTH"
+
+
+def newest_with_clock(folder: Path) -> dict | None:
+    for day in sorted((d for d in os.listdir(folder) if d.isdigit()), reverse=True)[:12]:
+        for f in sorted((f for f in os.listdir(folder / day) if f.endswith(".json") and not f.endswith(".chain.json")), reverse=True):
+            s = json.loads((folder / day / f).read_text(encoding="utf-8"))
+            if in_session(s):
+                return s
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def head(path: Path) -> tuple:
+    """One saved call as verify_tradier's calls_of has it, from the answer's first line."""
+    with gzip.open(path) as f:
+        h = json.loads(f.readline())
+    return datetime.fromisoformat(h["fetched_at"]), h["path"], h.get("params") or {}, path.name, h.get("status", 200) == 200
+
+
+def calls_near(folder: Path, app: dict) -> list:
+    """The saved calls a pass needs: of the half hour before it when every expiration it priced was asked for in that time (a day has
+    thousands, half a minute's reading), else of the whole day. A file is named by its ET time."""
+    asof, index = datetime.fromisoformat(app["asof"]), app["underlying"]
+    et = asof.astimezone(NY)
+    names, f = sorted(x for x in os.listdir(folder) if x.endswith(".gz")), app.get("forward") or {}
+    etf = next(e for i, _, e in chain.MARKETS.values() if i == index)
+    used = {(sym, datetime.fromisoformat(x["expiry"]).astimezone(NY).date().isoformat()) for k, sym in (("fits", index), ("etf_fits", etf)) for x in f.get(k) or []}
+    begin, end = et - timedelta(minutes=30), et + timedelta(minutes=10)
+    if used and begin.date() == et.date() == end.date():
+        near = [head(folder / n) for n in names if f"{begin:%H%M%S}" <= n[:6] <= f"{end:%H%M%S}"]
+        quotes, chains = chain.pass_files(folder, asof, near)
+        when = {x[3]: x[0] for x in near}
+        # an expiration held from an earlier pass needs that pass's own prices too: hence the ten minutes
+        if quotes and used <= chains.keys() and all(when[n] >= begin + timedelta(minutes=10) for n in chains.values() if n):
+            return near
+    return [head(folder / n) for n in names]
+
+
+def show(m: str, rows: list) -> list:
+    """One line per check; those that failed, for the last line."""
     for name, ok, text in rows:
         print(f"  {'OK  ' if ok else 'FAIL'} {name}: {text}")
-    return sum(not ok for _, ok, _ in rows)
+    return [f"{m} {name}: {text}" for name, ok, text in rows if not ok]
 
 
 def check_chain(base: Path, m: str, a, answer: dict | None) -> tuple:
-    """(passes recounted, checks failed)"""
+    """(passes recounted, the checks that failed)"""
     folder, raw = base / "snapshots" / f"{m}-TRADIER", Path(a.raw) if a.raw else base / "tradier_raw"
     if not folder.is_dir():
         print(f"SKIP {m}: no Tradier calculations saved in {folder}")
-        return 0, 0
+        return 0, []
     if a.day:
         passes = [("saved", s) for s in saved_at(folder, a.day, a.at)]
     else:
         newest = (answer or {}).get("summary") or chain.latest_session_snapshot(folder, night=True)
         passes = [("the app's answer" if answer else "saved", newest)] if newest else []
-        if newest and marketcal.session_state(datetime.fromisoformat(newest["asof"])) != "RTH":
-            day = chain.latest_session_snapshot(folder)
-            passes += [("saved", day)] if day else []
-    done, bad, heads = 0, 0, {}
+        if newest and not in_session(newest):
+            passes += [("saved", s) for s in [newest_with_clock(folder)] if s]
+    done, bad = 0, []
     for how, app in passes:
         asof = datetime.fromisoformat(app["asof"])
         name = f"{m} pass {asof.astimezone(NY):%a %d %b %I:%M:%S %p} ET, {how}"
@@ -449,51 +507,51 @@ def check_chain(base: Path, m: str, a, answer: dict | None) -> tuple:
             continue
         where = raw / chain.MARKETS[m][0] / f"{asof.astimezone(NY):%Y%m%d}"
         try:
-            heads[where] = heads.get(where) or chain.calls_of(where)
-            mine = chain.recount_forward(where, m, asof, app, heads[where])
+            mine = chain.recount_forward(where, m, asof, app, calls_near(where, app))
         except (LookupError, OSError, ValueError, KeyError) as e:
             print(f"FAIL {name}: {type(e).__name__}: {e}")
-            bad += 1
+            bad.append(f"{name}: {type(e).__name__}")
             continue
         done += 1
         print(name)
-        bad += show(compare_chain(app, mine))
+        bad += show(m, compare_chain(app, mine))
         if how != "saved":
             g, text = app["extras"]["greeks"], answer.get("pine") or ""
             told = [(token(text, f), g[k]) for f, k in (("vxm", "vanna_usd_per_vol_pt"), ("chm", "charm_usd_per_day"))]
-            bad += show([("in the paste", all(x is not None and abs(float(x) - v / 1e6) <= 0.0501 for x, v in told), "vanna and charm, $M to one decimal")])
+            bad += show(m, [("in the paste", all(x is not None and abs(float(x) - v / 1e6) <= 0.0501 for x, v in told), "vanna and charm, $M to one decimal")])
     return done, bad
 
 
-def check_counts(base: Path, m: str, days: int, answer: dict | None) -> int:
-    """How many of the reaction counts' checks failed; nothing where no candles are kept."""
+def check_counts(base: Path, m: str, days: int, answer: dict | None) -> list:
+    """The reaction counts' checks that failed; none where no candles are kept."""
     kept, stats, pastes = base / "quant" / f"contract-bars-{m}.json", base / "snapshots" / f"stats-{m}-TRADIER.json", base / "ledger" / "pastes" / m
     if not kept.is_file():
-        return 0
+        return []
     bars = json.loads(kept.read_text(encoding="utf-8"))
     texts = []
     for f in sorted(pastes.glob("*.jsonl"))[-days:] if days and pastes.is_dir() else []:
         texts += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
-    texts = [(p, datetime.fromisoformat(p["calc_asof"]).timestamp()) for p in texts if p.get("prov") == "TRADIER" and counts_in(p["text"]) is not None]
+    texts = [(p, datetime.fromisoformat(p["calc_asof"]).timestamp()) for p in texts if p.get("prov") == "TRADIER" and counts_in(p["text"]) is not None
+             and datetime.fromisoformat(p["calc_asof"]) >= COUNTS_SINCE]
     now = json.loads(stats.read_text(encoding="utf-8")) if stats.is_file() else None
     ends = [t for _, t in texts] + ([now["at"]] if now else [])
-    first = window(bars, min(ends) - 3600) if ends else []
+    first = windows(bars, min(ends) - 3600) if ends else []
     if not first:
         print(f"SKIP {m} reaction counts: none saved, or no candles kept from before them")
-        return 0
-    saved = saved_levels(base / "snapshots" / f"{m}-TRADIER", datetime.fromtimestamp(first[0][0], UTC) - timedelta(days=4))
-    rows = []
+        return []
+    saved = saved_levels(base / "snapshots" / f"{m}-TRADIER", datetime.fromtimestamp(first[0][0][0], UTC) - timedelta(days=4))
+    rows, counted = [], functools.lru_cache(maxsize=None)(lambda at: [reactions(w, saved, at) for w in windows(bars, at)])
     if now:
-        ok, wrong, n, loose = counts_fit(now["stats"], bars, saved, now["at"])
+        ok, wrong, n, loose = counts_fit(now["stats"], counted(now["at"]))
         rows.append(("reaction counts", ok, f"those of {datetime.fromtimestamp(now['at'], NY):%a %I:%M %p} ET: {n} touches, {loose} not settled then" + (f"; not {', '.join(wrong)}" if wrong else "")))
         if answer:
             same = (answer.get("session") or {}).get("stats") == now["stats"] == counts_in(answer.get("pine") or "")
             rows.append(("counts answered", same, "the app's answer and its paste hold the same"))
     if texts:
-        bad = [p["slot"] for p, end in texts if not any(counts_fit(counts_in(p["text"]), bars, saved, end - 300 * i)[0] for i in range(13))]
+        bad = [p["slot"] for p, end in texts if not any(counts_fit(counts_in(p["text"]), counted(round(end) - 300 * i))[0] for i in range(13))]
         rows.append(("counts in the pastes", not bad, f"{len(texts) - len(bad)} of {len(texts)}, {texts[0][0]['slot']} to {texts[-1][0]['slot']} ET" + (f"; not {', '.join(bad[:8])}" if bad else "")))
     print(f"{m} reaction counts, from {len(saved)} calculations' levels and the 5-minute candles")
-    return show(rows)
+    return show(m, rows)
 
 
 def main(argv=None) -> int:
@@ -509,12 +567,12 @@ def main(argv=None) -> int:
     ap.add_argument("--pastes", type=int, default=2, help="of how many ledger days, the newest, the pastes' counts are recounted")
     a = ap.parse_args(argv)
     base, got = Path(a.base), {} if a.no_app or a.day else answers(a.url)
-    passes = bad = 0
+    passes, bad = 0, []
     for m in ("NQ", "ES") if a.market == "both" else (a.market,):
         done, wrong = check_chain(base, m, a, got.get(m))
-        passes, bad = passes + done, bad + wrong + (0 if a.day else check_counts(base, m, a.pastes, got.get(m)))
+        passes, bad = passes + done, bad + wrong + ([] if a.day else check_counts(base, m, a.pastes, got.get(m)))
     if bad:
-        print(f"{bad} MISMATCH(ES)")
+        print(f"{len(bad)} MISMATCH(ES): " + " | ".join(bad))
         return 1
     print("ALL MATCH" if passes else "NOTHING TO CHECK: no Tradier pass of today's rules")
     return 0

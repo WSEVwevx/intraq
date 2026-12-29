@@ -1,9 +1,12 @@
 """tools/verify_greeks.py: vanna, charm, the charm clock and the reaction counts on made-up cases whose answer is known by hand,
 then beside the app's own numbers for a made-up chain and made-up candles."""
+import contextlib
+import io
 import json
 import math
 import random
 import sys
+import tempfile
 import unittest
 from dataclasses import replace
 from datetime import datetime
@@ -239,8 +242,9 @@ class Reactions(unittest.TestCase):
 
     def test_the_fifth_newest_date_is_the_first(self):
         bars = [[et(2026, 12, d, h).timestamp(), 1, 1, 1, 1, 0] for d in (15, 16, 17, 18, 20, 21) for h in (1, 19)]
-        first = lambda at: datetime.fromtimestamp(G.window(bars, at.timestamp())[0][0], marketcal.NY)
-        self.assertEqual((first(et(2026, 12, 21, 20)).day, first(et(2026, 12, 21, 0, 30)).day), (16, 15))           # Sunday evening is a date with candles
+        starts = lambda at: [datetime.fromtimestamp(w[0][0], marketcal.NY).day for w in G.windows(bars, at.timestamp())]
+        self.assertEqual(starts(et(2026, 12, 21, 20)), [16])                    # Sunday evening is a date with candles
+        self.assertEqual(starts(et(2026, 12, 21, 0, 30)), [15, 16])             # Monday has none yet: the source may have counted it or not
 
     def test_beside_the_apps_counts_on_random_candles(self):
         rng, bars, saved, p, touches = random.Random(29), [], [], 28000.0, 0
@@ -258,11 +262,26 @@ class Reactions(unittest.TestCase):
                           "extras": {"nearest": {"ranked": {"call": side(20), "put": side(-20), "abs": side(5)}, "zero_gamma": None}}, "futures_map": {"factor": 1.01 + j * 1e-6, "offset": 0.5}})
         mine = [(datetime.fromisoformat(s["asof"]).timestamp(), 0, {k: v * s["futures_map"]["factor"] + 0.5 for k, v in G.levels_of(s).items()}) for s in saved]
         app = session.reaction_stats(saved, bars, 1.0)
-        ok, wrong, touches, loose = G.counts_fit(app, bars, mine, bars[-1][0])
+        ok, wrong, touches, loose = G.counts_fit(app, [G.reactions(bars, mine, bars[-1][0])])
         self.assertEqual((ok, wrong), (True, []))
         self.assertGreater(touches - loose, 100)
         app["CW"] = {"n": 1, "held": 1, "bounce": 5.0}
-        self.assertEqual(G.counts_fit(app, bars, mine, bars[-1][0])[1], ["CW"])
+        self.assertEqual(G.counts_fit(app, [G.reactions(bars, mine, bars[-1][0])])[1], ["CW"])
+
+
+class Report(unittest.TestCase):
+    def test_what_failed_is_told_again_at_the_end(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(G.show("NQ", [("vanna", True, "x"), ("charm", False, "+1.0e-02")]), ["NQ charm: +1.0e-02"])
+        self.assertEqual(out.getvalue(), "  OK   vanna: x\n  FAIL charm: +1.0e-02\n")
+
+    def test_nothing_there_is_never_a_match(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(out):
+            self.assertEqual(G.main(["--no-app", "--base", tmp]), 0)
+        self.assertIn("NOTHING TO CHECK", out.getvalue())
+        self.assertNotIn("ALL MATCH", out.getvalue())
 
 
 class Paste(unittest.TestCase):
