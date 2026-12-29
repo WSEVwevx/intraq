@@ -611,7 +611,7 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn("ckCurtainAt(ckReplay);", js)                 # the chart follows the replay with a curtain
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end
-        self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
+        self.assertIn('rp.onblur = e => { if(!(e.relatedTarget && e.relatedTarget.closest(".ck-tl, .ck-rib-ctl"))) renderCockpit(); };', js)    # the ribbon catches up once the slider is left, and leaves a button of its own its click
 
     def test_slider_stays_under_the_pointer(self):
         """Owner, 18 Dec 2026: the slider moved while dragging (cards above and below changed height)."""
