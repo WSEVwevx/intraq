@@ -36,6 +36,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   what it is: the price 60 minutes later. Quant's Edge lab shows each wall with its own sample and its unit, and the bias call names the plans it counts. (#478)
 - The check that all pages agree counts too: touches, holds and bias on every page, recounted from the Alpha Ledger's sessions. (#478)
 - Backup: takes the level bands' log and the briefings too. (#478)
+- Pages stand still: opened for the first time, a page shows once its numbers are in, after 0.3 s at the latest with a loading line where one is missing, and what stands does
+  not move when the rest comes. The Sandbox shows each card where it stays, the first row first. (#478)
+- Data health answers sooner in the first minute after a start. (#478)
 - Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
 - Code and documents: the two largest page files and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no word of the math
   changed. (#478)

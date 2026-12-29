@@ -140,7 +140,7 @@ record, is in it. An older zip restores as before; a file that is there is never
 | `fund_lists/{fund}/{UTC time}.csv` | the six funds' daily lists; `state.json` when each was asked | `feeds/holdings.py` | the level watch (who sold a line) | never; the state each time | no: this PC only |
 | `occ_cache/raw/{UTC day}/` | each distinct open-interest and vol file, gzipped; beside `raw/` the newest | `gexsys/providers/occ.py` | the estimate, the bands, when open interest came | never; the newest each time | no: the public repository has its own |
 | `quant/` | 5-minute futures bars a contract (`contract-bars-{M}.json`), daily history, today's range so far | `gexpro/quant.py`, `gexsys/quant/history.py` | Quant, the 12-day touch counts | each time | no: loaded again |
-| `kept/` | what the readers took from a day of calculations, and the Alpha Ledger's two answers, so that a start need not wait | `gexsys/kept.py`, `trackrecord/joined.py`, `trackrecord/files.py` | the same | each time | no: made again |
+| `kept/` | what the readers took from a day of calculations, the Alpha Ledger's two answers and the ledger's counts of finished days, so that a start need not wait | `gexsys/kept.py`, `trackrecord/joined.py`, `trackrecord/files.py`, `gexpro/components.py` | the same | each time | no: made again |
 | `logs/` | `gexpro.log`, `window.log`, `page-errors.jsonl` | `gexpro/about.py`, `gexpro/window.py`, `gexpro/page_errors.py` | the Log tab of `/dev` | grows | no |
 | `window/` | the app window's browser profile | `gexpro/window.py` | Edge | each time | no |
 | `sessionlog/{day}.jsonl` | what the running app said through a session, when the recorder was on | `tools/session_watch.py` | the same tool | grows | no: a check, not data |
@@ -193,6 +193,7 @@ the window, skips what is no calculation, and reads each one once. These have th
 | `gexpro/flow_study.py` `saved_between` | the calculations of a few minutes, Tradier's only; input of positioning_v2 |
 | `gexpro/registered.py` `labels_of` | the regime on screen at set minutes; input of the regime studies |
 | `gexpro/passcheck.py` `newest` | only the newest name, every 30 seconds |
+| `gexsys/component.py` `_last_saved` | when a source last answered: the newest day only, for Data health in the first minute after a start |
 | `gexpro/cloud_capture.py` `own_within` | names only: whether this PC has its own calculation of that minute |
 | `gexpro/archive.py` `candidates` | the hosted build's archive |
 

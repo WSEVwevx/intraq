@@ -419,7 +419,7 @@ body.stale-data :is(#levelsView,#ladderView,#biasView,#heatmapView) .card :is(.e
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes moved{from{background:color-mix(in srgb,var(--pos) 24%,transparent)}to{background:color-mix(in srgb,var(--pos) 0%,transparent)}}
 .view-enter{animation:fade-in var(--t-std) var(--ease-out)}
-/* a page opened for the first time, until its loads are in, 0.8 s at most (core.js pageLoad) */
+/* a page opened for the first time, until its loads are in, 0.3 s at most (core.js pageLoad) */
 .coming{visibility:hidden;animation:none}
 body.first .card{animation:fade-in var(--t-slow) var(--ease-out)}
 .moved{animation:moved var(--t-slow) var(--ease-out)}

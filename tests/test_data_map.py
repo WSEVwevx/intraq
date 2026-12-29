@@ -33,7 +33,8 @@ ELSEWHERE = {
     "self.raw.root", "self.store.root", "store.root", "snap_root", "snaps", "snapshots", "to", "Path(track)", "CORRECTED",
 }
 # ... and what one module calls by a name that is the data folder in the others
-ELSEWHERE_IN = {("gexpro/context.py", "base"), ("gexpro/cloud_capture.py", "root"), ("gexpro/dev.py", "at"), ("gexpro/dev.py", "here_"),
+ELSEWHERE_IN = {("gexpro/components.py", "self.base"), ("gexpro/components.py", "kept.FOLDER"), ("gexsys/component.py", "base"),
+                ("gexpro/context.py", "base"), ("gexpro/cloud_capture.py", "root"), ("gexpro/dev.py", "at"), ("gexpro/dev.py", "here_"),
                 ("gexpro/dev.py", "self.root"), ("gexpro/ledger.py", "base"), ("gexpro/ledger.py", "self.base"), ("gexpro/ledger.py", "pastes_file(base, market, d)"),
                 ("gexpro/slot_study.py", "base"), ("gexpro/window.py", "url"), ("gexsys/service.py", "root")}
 # names that any module could give the data folder: a folder in a store, or a target elsewhere, only in these

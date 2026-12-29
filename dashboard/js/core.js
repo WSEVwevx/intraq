@@ -137,16 +137,18 @@ setTimeout(() => document.body.classList.remove("first"), 600);
 const loosen = c => { c.style.minHeight = ""; };          // a card drawn anew takes the height it needs
 // A page stands in one go: nothing on it moves afterwards. While its own loads are in flight its cards keep their reserved heights; each lets go of
 // its own in the very frame that draws it. (They all let go 0.9 s after a page had opened: under a height that did not fit, the page moved then. 29 Dec 2026.)
-// Opened for the first time in this window, when those heights are only the usual ones, the page is not shown before its loads are in: 0.8 s at most,
-// then its loading lines are. An answer later than that, or none at all, holds nothing but the card that says it is loading.
+// Opened for the first time in this window, when those heights are only the usual ones, the page is not shown before its loads are in, but never blank
+// for longer than WAIT.unseen (ms): then its frame and its loading lines are. An answer later than WAIT.held, or none at all, holds nothing but the card
+// that says it is loading.
+const WAIT = {unseen: 300, held: 800, tile: 3000};       // a tile of the Sandbox is unseen for longer (sbxShow)
 const loading = {}, early = {}, stood = new Set(["cockpit", "heatmap"]);      // the Cockpit has its own wait (.booting, main.js), the Heatmap a frame of one height
 function pageLoad(p, ...loads){
   const v = $(p + "View"), me = early[p] = {}, drawn = () => { if(page === p) settle(); if(TILE) tileTell({}); };
   const stand = () => { if(early[p] === me){ delete early[p]; stood.add(p); v.classList.remove("coming"); } drawn(); };
   loading[p] = (loading[p] || 0) + 1;
-  if(!EMBED && !stood.has(p)) v.classList.add("coming");
+  if(!EMBED && !stood.has(p)){ v.classList.add("coming"); setTimeout(() => { if(early[p] === me) v.classList.remove("coming"); }, WAIT.unseen); }
   v.querySelectorAll(".waits").forEach(e => e.remove());   // the page was left while an answer was under way
-  setTimeout(stand, EMBED ? 3000 : 800);                   // a tile of the Sandbox is unseen for longer (sbxShow)
+  setTimeout(stand, EMBED ? WAIT.tile : WAIT.held);
   loads.forEach(l => Promise.resolve(l).then(drawn, drawn));
   Promise.allSettled(loads).then(() => { loading[p]--; stand(); });
 }
@@ -156,7 +158,7 @@ const waits = c => { const parts = [...c.querySelectorAll("[id]")].filter(e => !
   const on = !!(loading[page] && c.matches("[style*=min-height]") && parts.length && parts.every(e => /^-?$/.test(e.textContent.trim()) && !e.querySelector("svg *, canvas"))), line = c.querySelector(":scope>.waits");
   if(on && !line) c.insertAdjacentHTML("beforeend", `<div class="skeleton waits">Loading</div>`); else if(!on && line) line.remove();
   return on; };
-// the cards of the open page that are drawn: none in the first 0.8 s of its loads, none that still shows a loading line; without the levels, only on the pages that do not need them
+// the cards of the open page that are drawn: none in the first WAIT.held of its loads, none that still shows a loading line; without the levels, only on the pages that do not need them
 function drawnCards(){
   const v = document.querySelector("[id$=View]:not([hidden])");
   if(!v || early[page] || !data && ![...NO_MARKET_PAGES, "quant", "strategies", "settings"].includes(page)) return [];

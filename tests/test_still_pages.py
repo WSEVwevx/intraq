@@ -13,11 +13,10 @@ EXE = find()
 SERVER = None
 STARTED = "typeof data !== 'undefined' && !!data && !document.documentElement.classList.contains('booting')"
 # every answer whose address has `only` in it comes `late` ms later than it would, one with `never` not at all, one with `refused` fails; the page's own
-# refreshes (15 s and more) stay out, so nothing is put right by the next one; its 0.8 s are `most` ms. The shifts the browser counts, and the frames it painted
-WATCH = """(() => { window.late = 0; window.only = ''; window.never = ''; window.refused = window.refused || ''; window.most = 800; window.moved = []; window.frames_ = 0;
+# refreshes (15 s and more) stay out, so nothing is put right by the next one; its waits are WAIT (core.js). The shifts the browser counts, and the frames it painted
+WATCH = """(() => { window.late = 0; window.only = ''; window.never = ''; window.refused = window.refused || ''; window.moved = []; window.frames_ = 0;
   const ask = window.fetch, every = window.setInterval, wait = window.setTimeout, has = (u, x) => x && String(u.url || u).includes(x);
   window.setInterval = (f, ms, ...a) => ms >= 15000 ? 0 : every(f, ms, ...a);
-  window.setTimeout = (f, ms, ...a) => wait(f, ms === 800 ? window.most : ms, ...a);
   window.fetch = (...a) => has(a[0], never) ? new Promise(() => {}) : has(a[0], refused) ? Promise.reject(new TypeError('refused'))
     : ask(...a).then(async r => { if(late && String(a[0].url || a[0]).includes(only)) await new Promise(z => wait(z, late)); return r; });
   new PerformanceObserver(l => l.getEntries().forEach(e => moved.push([e.startTime, e.value]))).observe({type: 'layout-shift', buffered: true});
@@ -61,11 +60,12 @@ class StillPages(unittest.TestCase):
         self.addCleanup(self.b.close)
         self.b.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
 
-    def start(self, width: int, most: int = 10000, ready: str = STARTED):       # most: long enough for the answers on any computer
+    def start(self, width: int, own: bool = False, ready: str = STARTED):       # own: the page's own waits; else long enough for the answers on any computer
         self.b.size(width)
         self.b.open(SERVER.url)
         self.b.wait(ready, 30, what="the first numbers")
-        self.b.js(f"window.most = {most}, true")
+        if not own:
+            self.b.js("WAIT.unseen = WAIT.held = 10000, true")
 
     def opened(self, page: str, ms: int = 1300, late: int = 60) -> dict:
         r = self.b.js(f"{OPEN}('{page}', {ms}, {late})")
@@ -93,16 +93,17 @@ class StillPages(unittest.TestCase):
         self.assertEqual((r["went"], r["held"]), ([], []))
 
     def test_a_slow_answer_leaves_no_empty_page(self):
-        self.start(1366, 800)
+        self.start(1366, True)
         self.b.js("sources = null, true")
         r = self.opened("health", 3600, 3000)
-        self.assertGreaterEqual(r["shown"], 500)                         # unseen while its answers may still come
+        self.assertGreaterEqual(r["shown"], 200)                         # unseen while its answers may still come
         self.assertLess(r["shown"], 2800)                                # its loading lines before the answers are in
+        self.assertLessEqual(self.b.js("WAIT.unseen"), 300)              # nobody looks at an empty page for longer
         self.assertEqual(r["held"], [])
 
     def test_a_card_that_waits_keeps_its_place(self):
         """Without a loading line of its own a card of the Alpha Ledger closed up to its title at 0.8 s and opened again with the answer."""
-        self.start(1366, 800)
+        self.start(1366, True)
         self.b.js("window.never = 'alpha-ledger', trk = trkAsk = null, true")
         r = self.opened("track", 1300)
         self.assertIn("track.scorecard", r["held"])
@@ -115,7 +116,7 @@ class StillPages(unittest.TestCase):
     def test_an_answer_that_never_comes_holds_only_its_own_card(self):
         for page, never, card in (("health", "mathcheck", "health.math-check"), ("quant", "api/flow", "quant.flow")):
             with self.subTest(page=page):
-                self.start(1366, 800)
+                self.start(1366, True)
                 self.b.js(f"window.never = '{never}', true")
                 self.assertEqual(self.opened(page, 5000)["held"], [card])
 
