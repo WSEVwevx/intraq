@@ -191,7 +191,8 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/clock.js` | New York time, the session's phase (`sessionPhase`), when a number is too old (`overAge`), and the words for its source (`srcText`) |
 | `dashboard/js/shell.js` | the list of pages (`PAGES`) and how one opens (`setPage`), the ticker, the market tape, the copy button, the look and theme (`setUi`, `setTheme`), the command line (`COMMANDS`), the keyboard |
 | `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
-| `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`) |
+| `dashboard/js/alerts.js` | sound and pop-up alerts (saved in this browser, `intraq.alerts`): what holds now (`alertEvents`, and `lwAlerts` of watch.js for the heaviest line), what is told of it (`alSay`) |
+| `dashboard/js/watch.js` | the level watch in the page: every sentence about price at the heavy lines and at the levels with a name (`lwRow`, `lwStory`, `lwMade`, `lwAlerts`), and the one place that asks `/api/level-watch` (`lwLoad`, `lwDue`; this PC only) |
 | `dashboard/dev/index.html`, `dashboard/dev/dev.css`, `dashboard/dev/dev.js`, `dashboard/dev/find.js`, `dashboard/dev/plans.js`, `dashboard/dev/strategy.js`, `dashboard/dev/pages.js`, `dashboard/dev/was.js`, `dashboard/dev/fence.js`, `dashboard/dev/ask.js`, `dashboard/dev/maker.js`, `dashboard/dev/answers.js` | the developer dashboard at `/dev` (command `DEV`): a page of its own beside the app, one function per tab; the search box in find.js, Decide, ideas, new looks and the check that each still draws in plans.js, a strategy to review with its questions in strategy.js, all pages at once and their faults in pages.js, a page before and after a change in was.js (fence.js runs first in each earlier version, so that it changes and sends nothing), and what INTRAQ draws elsewhere, the TradingView indicator (its two pictures are named in `notes/looks/pairs.json`), pointing at a card and every "Copy for Claude" in ask.js, "Make your own" look in maker.js, every address with its answer as a tree and what changed in it in answers.js |
 | `dashboard/js/main.js` | the main load of `/api/all` (`load`), what it draws (`render`), the first page and every timer |
 
@@ -207,6 +208,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | Alpha Ledger: Live record | `trackView` | `dashboard/js/ledger.js` (the parts: `LEDGER_PARTS` in shell.js) | `/api/alpha-ledger` |
 | Alpha Ledger: Edge tests, Past levels | `backtestView` | `dashboard/js/ledger.js` | `/api/studies`, `/api/archive`, `/api/alpha-pastes` |
 | Quant | `quantView` | `dashboard/js/quant.js` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
+| Pro strategies | `strategiesView` | `dashboard/js/strategies.js`: the heaviest line, the trial's count, the ten lines, the day's visits and what a line is made of; its words are in `dashboard/js/watch.js` | `/api/level-watch` (gexpro/level_watch.py; this PC only) |
 | Briefings | `briefingsView` | `dashboard/js/briefings.js` | `/api/briefings` |
 | News | `newsView` | `dashboard/js/news.js` | `/api/news`, `/api/macro`, `/api/posts`, `/api/all` (what options charge per session) |
 | Indicator | `indicatorView` | `dashboard/js/indicator.js` | `/api/indicator`, `/api/pine` |

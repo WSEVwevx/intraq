@@ -24,7 +24,7 @@ $("cmd").addEventListener("blur", () => setTimeout(() => document.body.classList
 // ---------- pages: Levels | News
 let page = "cockpit";                                  // always open on the Cockpit (owner, 9 Dec 2026)
 try { localStorage.removeItem("gex.page"); } catch(e) {}
-const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "quant", "briefings", "news", "indicator", "library", "glossary", "health", "settings", "sandbox"];
+const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "quant", "strategies", "briefings", "news", "indicator", "library", "glossary", "health", "settings", "sandbox"];
 // the backup chain is OCC open interest only: no traded volume, so the volume figures say why they are missing
 const NO_VOLUME = "unavailable: OCC open interest has no volume";
 // the Alpha Ledger: one tab in three parts. Its two pages keep their ids, so saved Sandbox tiles still find their cards
@@ -65,7 +65,8 @@ function setPage(p, part){
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") pageLoad(p, loadTrack());
-  if(p === "quant") pageLoad(p, loadQuant());
+  if(p === "quant"){ pageLoad(p, loadQuant()); lwOpen(); }
+  if(p === "strategies") pageLoad(p, lwOpen());
   if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
@@ -86,7 +87,7 @@ const PAGES = [
   ["levels", "Levels", "LVL"], ["ladder", "Live table", "LIVE"], ["heatmap", "Heatmap", "HEAT"], ["screener", "Screener", "SCRN"],
   ["bias", "Bias", "BIAS"], ["track", "Alpha Ledger", "LDGR"], ["briefings", "Briefings", "BRF"], ["news", "News", "NEWS"], ["indicator", "Indicator", "IND"],
   ["library", "Library", "LIB"], ["glossary", "Glossary", "GLOS"], ["health", "Data health", "DATA"],
-  ["quant", "Quant", "QNT"], ["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"], ["sandbox", "Sandbox", "SBX"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
+  ["quant", "Quant", "QNT"], ["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"], ["strategies", "Pro strategies", "PRO"], ["sandbox", "Sandbox", "SBX"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
 const pageName = p => (PAGES.find(x => x[0] === (p === "backtest" ? "track" : p)) || ["", ""])[1];      // the Alpha Ledger holds both
 const NO_MARKET_PAGES = ["news", "indicator", "briefings", "library", "glossary", "track", "backtest", "health", "sandbox"];   // the Sandbox: each tile has its own
 const pickP = v => v && typeof v === "object" ? v.price : v;
@@ -116,7 +117,8 @@ function setMarket(m){
   render();
   if(trk && page === "track") renderTrack();          // a closed page redraws when it is opened (setPage)
   if(studies && page === "backtest") renderStudies();
-  if(page === "quant") loadQuant();
+  if(page === "quant"){ loadQuant(); lwOpen(); }
+  if(page === "strategies") lwOpen();
 }
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
 // the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field, σ-space, Rose, Quiet, Blueprint or Salmon, on <html data-ui>
@@ -207,6 +209,7 @@ const COMMANDS = [
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
+  {code: "HEAVY", desc: "Pro strategies: the heaviest line of all expiries, what price did there, and the trial's count", run: () => setPage("strategies")},
   {code: "DIRECTOR", desc: "Cockpit: Director in the chart's place, the day filmed close on what matters now (V)", run: () => ckSetView("director")},
   {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
   {code: "TELESCOPE", desc: "Cockpit: the last minutes, the hours before and the day before in one picture, the levels through all three (V)", run: () => ckSetView("telescope")},

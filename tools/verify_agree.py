@@ -4,6 +4,9 @@
   now    the header, Cockpit and Levels (`mapped`, `session.levels`) are the calculation's index levels at its own ratio, the charm
          clock has them too, and the live paste, the /api/levels answer, and the newest Heatmap column and Bias row carry the same
          ones for their own minute
+  heavy  the ten heavy lines of the level watch, which the Cockpit, Pro strategies and the alerts read, are the calculation's own ranks
+         over all expiries, as the Live table's +G and -G and the paste's R token hold them, at its ratio; the line with the name stands at
+         the strike that got it, less than a band from its own
   plan   the Cockpit's 9:30 plan is the plan the Alpha Ledger grades, the saved 9:30 paste holds and Quant's odds start from: the
          same calculation, walls, zero gamma, regime and expected move
   then   the half-hour paste and today's briefs hold the levels saved for the minute they name; of the paste's C and P levels
@@ -95,6 +98,28 @@ def now_side(c: Compare, m: str, r: dict, other: dict, heat: dict, hist: dict, a
         mid, day = em.get("anchor_fut") or em["anchor"], em.get("daily_points_fut") or em["daily_points"]
         for side, got, x in (("low", b["cone"][-1][1], mid - day), ("high", b["cone"][-1][2], mid + day)):
             c.same(f"{m} Bias expected range, {side}", got, x, 0.01)
+
+
+def heavy_side(c: Compare, m: str, r: dict, watch: dict | None) -> None:
+    s, mp = r["summary"], (r.get("mapped") or {}).get("mapping")
+    ranks = {k: {x["price"]: x["share"] for x in s["ranked"][k]} for k in ("call", "put")}
+    words = [w.split(":") for w in tokens(r.get("pine")).get("R", "").split(",") if ":" in w]
+    for k, letter in (("call", "C"), ("put", "P")):
+        said = {float(w[0][1:]): float(w[1]) / 100 for w in words if w[0][0] == letter}
+        c.same(f"{m} live paste, heavy {k} lines", str(sorted(said)), str(sorted(ranks[k])))
+        for p in said.keys() & ranks[k].keys():
+            c.same(f"{m} live paste, share of {p:g}", said[p], ranks[k][p], 0.0005)
+    if not watch or not mp or abs((watch.get("levels_at") or 0) - datetime.fromisoformat(s["asof"]).timestamp()) >= 1:
+        c.left.append(f"{m} heavy lines: " + ("the level watch has no answer" if not watch else "the level watch counts from another calculation"))
+        return
+    c.same(f"{m} Pro strategies, how many lines", len(watch["lines"]), sum(map(len, ranks.values())))
+    for x in watch["lines"]:
+        k, share = list(ranks[x["side"]].items())[x["rank"] - 1]
+        c.same(f"{m} Pro strategies, {x['side']} line {x['rank']}", x["strike"], k, watch["band"] - 0.01 if x["title"] else 0)
+        c.same(f"{m} Pro strategies, share of {k:g}", x["share"], share, 1e-6)
+        c.same(f"{m} Pro strategies, price of {x['strike']:g}", x["price"], fut(x["strike"], mp["factor"], mp.get("offset") or 0.0), 0.13)     # to the cent, not to the tick
+    if watch.get("heaviest"):
+        c.same(f"{m} heaviest line is one of the ten", next((x["price"] for x in watch["lines"] if x["title"]), None), watch["heaviest"]["price"])
 
 
 def plan_side(c: Compare, m: str, r: dict, ledger: dict, pastes: dict, quant: dict | None, close: datetime | None) -> None:
@@ -198,6 +223,11 @@ def main() -> int:
             w = next(x for x in get("/api/all")["workers"] if x["market"] == m)
             r = w["result"]
         now_side(c, m, r, other, heat, hist, at)
+        try:
+            watch = get(f"/api/level-watch?market={m}")
+        except urllib.error.HTTPError:
+            watch = None                                      # no Tradier here, or the app has just started
+        heavy_side(c, m, r, watch)
         end = (hist.get("session") or {}).get("close")            # the session's own close, an early one included
         plan_side(c, m, r, ledger, pastes, quant, datetime.fromisoformat(end) if end else None)
         then_side(c, m, w, briefs, at)

@@ -12,6 +12,11 @@ PHONE = CSS[CSS.index("@media(max-width:820px){"):]
 
 
 class Shell(unittest.TestCase):
+    def test_no_two_elements_have_one_id(self):
+        """28 Dec 2026: a new page's line took the id of one on another page, stayed empty, and its words stood over the Alpha Ledger's verdict."""
+        ids = re.findall(r'\bid="([^"]+)"', HTML)
+        self.assertEqual(sorted({i for i in ids if ids.count(i) > 1}), [])
+
     def test_pages_are_one_row_that_never_wraps(self):
         side = re.search(r"\n\.side\{[^}]*\}", CSS).group(0)
         for piece in ("overflow-x:auto", "white-space:nowrap", "grid-area:side"):

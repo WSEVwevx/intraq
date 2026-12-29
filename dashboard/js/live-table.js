@@ -61,8 +61,8 @@ function renderLiveTable(){
   addL(pickP(L.zero_gamma), "ZG", "Zero gamma", "zg"); addL(pickP(L.call_wall), "CW", "Call wall", "pos"); addL(pickP(L.put_wall), "PW", "Put wall", "neg");
   const rk = s.ranked || {};
   // strikes ranked near price over every expiry: named apart from the indicator's first-expiry C1 / P1 / Ab1
-  (rk.call || []).forEach((x, i) => addL(fut(x.price), "+G" + (i + 1), `Most +GEX near price${i ? " #" + (i + 1) : ""}`, "pos", x.share));
-  (rk.put || []).forEach((x, i) => addL(fut(x.price), "−G" + (i + 1), `Most −GEX near price${i ? " #" + (i + 1) : ""}`, "neg", x.share));
+  (rk.call || []).forEach((x, i) => addL(fut(x.price), "+G" + (i + 1), `Heavy line, calls${i ? " #" + (i + 1) : ""}`, "pos", x.share));
+  (rk.put || []).forEach((x, i) => addL(fut(x.price), "−G" + (i + 1), `Heavy line, puts${i ? " #" + (i + 1) : ""}`, "neg", x.share));
   (rk.abs || []).forEach((x, i) => addL(fut(x.price), "AG" + (i + 1), `Most gamma near price${i ? " #" + (i + 1) : ""}`, "ag", x.share));
   const X = (L.extras || {}).expected_move || {};
   const emd = X.daily_points_fut || X.daily_points, ema = X.anchor_fut || X.anchor;
