@@ -233,7 +233,7 @@ class TestPineStatic(unittest.TestCase):
         self.assertEqual(len(dashed), 3, dashed)
         self.assertIn("zero gamma", dashed[0])                                      # the first expiry's flip
         self.assertTrue(all("IV range" in l for l in dashed[1:]), dashed)            # By weight's IV range; its other lines take the style set for them
-        self.assertIn("width = widthOf(r.share), style = r.st))", CODE)
+        self.assertIn("width = math.max(widthOf(r.share), r.w), style = r.st))", CODE)
         self.assertEqual(CODE.count("style = line.style_dotted"), 4)                # 9:30 open marks, past sessions, backtest days, earlier 9:30 levels
         for name in ("styMax", "styVol", "styOI", "styMP", "styRank", "sty0"):
             self.assertRegex(PINE, rf'{name} = "────"', f"{name} should be solid")
@@ -280,7 +280,7 @@ class TestPineStatic(unittest.TestCase):
         older = set("prov mkt src etf kind tv map fac off ts ref q oi gk model unit netb reg st zg zgs cw pw mp mn em bk dzg preg x0 z0 c0 p0 vc vp oc op xp "
                     "ema emd emf emw emx emm emmx ivd ivw ivm P ag vxm chm R R0 R0e g0e x0d S O H bt W nx".split())
         self.assertFalse(older - emitted, f"an older script reads keys that are gone: {sorted(older - emitted)}")
-        self.assertEqual(read - older, {"HO", "fo"})
+        self.assertEqual(read - older, {"HO", "fo", "HV"})
         # and an older paste, without those two, leaves them empty: no earlier levels, the chart's own ratio
         self.assertRegex(PINE, r'string ho = ""')
         self.assertRegex(PINE, r"float  fo = na")
@@ -406,6 +406,57 @@ def pine_fn(name, **known):
     return run
 
 
+class TestHeaviestLine(unittest.TestCase):
+    """28 Dec 2026: the script says what price did at the heaviest line by the rule of the level watch (gexpro/visits.py)."""
+
+    def rule(self):
+        """visit() of the script, as Python: its own lines, with the signs of Pine exchanged."""
+        body = CODE[CODE.index("visit(Came v,"):]
+        out = ["def visit(v, t, hi, lo, p, em, counts):"]
+        for l in body.splitlines()[1:]:
+            if not l.startswith("    "):
+                break
+            pad, x = re.match(r"(\s*)(.*)", re.sub(r"^(\s*)(?:bool|float|int) ", r"\1", l)).groups()
+            if m := re.match(r"(else if|if) (.*)", x):
+                out.append(f"{pad}{'elif' if m[1] == 'else if' else 'if'} {_py(m[2])}:")
+            elif m := re.match(r"([\w.]+) :?= (.*)", x):
+                out.append(f"{pad}{m[1]} = {_py(m[2])}")
+        known = {}
+        exec("\n".join(out).replace("true", "True").replace("false", "False"), known)
+        return known["visit"]
+
+    def test_the_same_visits_as_the_level_watch(self):
+        import random
+        from gexpro import visits as V
+        visit, rng, seen = self.rule(), random.Random(28), 0
+        for _ in range(60):
+            p, em, x, bars, t = 1000.0, 100.0, 1000.0 + rng.uniform(-40, 40), [], 0
+            for _ in range(500):
+                t += 60 * (20 if rng.random() < .004 else 1)
+                a, x = x, x + rng.gauss(0, 4) + .02 * (p - x)
+                bars.append([t, a, max(a, x) + rng.random(), min(a, x) - rng.random(), x])
+            w = V.Watch()
+            v, mine = SimpleNamespace(way=0, last=0, side=0, at=0, end=0, st="", p=None, em=None), []
+            for i, b in enumerate(bars):
+                w.minute(b, None if i < 30 else (0, em, [(p, p)]))
+                was = v.at
+                visit(v, 1000 * b[0], b[2], b[3], p, em, i >= 30)
+                if v.at != was:
+                    mine.append(None)
+                if mine:
+                    mine[-1] = (v.at // 1000, v.side, v.st, v.end // 1000 if v.st in ("turned", "through") else None)
+            theirs = [(x["at"], x["side"], x["ended"] or "open", x["end"] if x["ended"] in ("turned", "through") else None) for x in w.visits]
+            self.assertEqual(mine, theirs)
+            seen += len(mine)
+        self.assertGreater(seen, 200)
+
+    def test_its_row_and_its_alerts(self):
+        self.assertIn('joinRow(mapP(hvK, f, o), says("HV", "heaviest line")', CODE)
+        for cond in ("if alHeavy and not anyStale and hvReached\n", "if alHeavy and not anyStale and hvDecided\n", "alertcondition(hvReached and not anyStale", "alertcondition(hvDecided and not anyStale"):
+            self.assertIn(cond, CODE)
+        self.assertIn("[time, close, high, low]", CODE)                                  # its minutes come with the request there was: no second one
+
+
 class TestByWeight(unittest.TestCase):
     """The main look: a level as heavy as its share of the modeled gamma."""
     PART = CODE[CODE.index('TZ = "America/New_York"'):CODE.index("if barstate.islast\n    clearAll()")]
@@ -417,11 +468,12 @@ class TestByWeight(unittest.TestCase):
     def test_the_first_settings_are_few(self):
         first = re.findall(r'^(\w+)\s*= input\.\w+\((.*?), (?:"([^"]*)"|minval).*?group = G1', PINE, re.M)
         self.assertEqual([(n, d) for n, d, _ in first], [("payload", '""'), ("mapMode", '"Live reference"'), ("view", '"By weight"'), ("early", "true"), ("earlyN", "3"),
-                                                         ("extras", "false"), ("onScreen", "170")])
+                                                         ("extras", "false"), ("onScreen", "170"), ("showHv", "true")])
         self.assertIn('earlyN = input.int(3, "", minval = 0, maxval = 5, inline = "e9"', PINE)
         # TradingView keeps a chart's settings by their place in the file: new ones come after all the old
         names = re.findall(r"^(\w+)\s*= input\.", PINE, re.M)
-        self.assertEqual(names[-5:], ["manualTxt", "early", "earlyN", "extras", "onScreen"])
+        self.assertEqual(names[-7:], ["manualTxt", "early", "earlyN", "extras", "onScreen", "showHv", "alHeavy"])
+        self.assertRegex(PINE, r"alHeavy = input\.bool\(false")                      # no message nobody asked for
         # and nothing that would fight the look is on by default
         for off in ("showProf", "showVol", "showOI", "showMP", "showMax", "extras"):
             self.assertRegex(PINE, rf"{off}\s*= input\.bool\(false")
@@ -432,7 +484,7 @@ class TestByWeight(unittest.TestCase):
         tags = "isStd or isFull"
         self.assertEqual(act, {"wZGPick": "not isWt", "wCWPick": "not isWt", "wPWPick": "not isWt", "wAGPick": "not isWt",               # the share is the width
                                "zoneShade": tags, "showOpen": tags, "prevDays": tags, "tabDetail": tags,
-                               "early": "isWt", "earlyN": "isWt and early", "extras": "isWt", "onScreen": "isWt",
+                               "early": "isWt", "earlyN": "isWt and early", "extras": "isWt", "onScreen": "isWt", "showHv": "isWt",
                                "mpCount": "showMP", "profWidth": "showProf", "profOffset": "showProf", "profOpac": "showProf"})
         # where each of the four is used, the other views are out. What the alerts read in every view is never greyed out: Ab1, the IV bands
         for use in ("if zoneShade and not isMin", "if showOpen and not isMin and not isWt", "pastN = isFull ? prevDays : isMin or isWt ? 0 : ", 'var rowKeys = isMin or tabDetail == "Minimal"'):
@@ -449,7 +501,7 @@ class TestByWeight(unittest.TestCase):
 
     def test_short_names(self):
         names = re.findall(r'says\((?:x0 \+ )?"([^"]+)", (?:\(d0 \? "0DTE" : "first-expiry"\) \+ )?"([^"]+)"\)', self.FILL)
-        self.assertEqual(len(names), 16, names)
+        self.assertEqual(len(names), 17, names)
         self.assertEqual(dict((b.strip(), a.strip()) for a, b in names)["zero gamma"], "ZG")
         self.assertTrue(all(len(a) < len(b) for a, b in names), names)
         self.assertEqual(pine_fn("says", lblMode="Short")("CW", "call wall"), "CW")
@@ -471,8 +523,10 @@ class TestByWeight(unittest.TestCase):
     def test_the_share_is_in_the_bar_and_the_number(self):
         bar, pct = pine_fn("barOf"), pine_fn("pctOf")
         for share, full, half, text in ((100, 33, 1, "100%"), (61.2, 20, 1, "61%"), (17.2, 5, 1, "17%"), (11.8, 4, 0, "12%"), (4.4, 1, 1, " 4%"), (2.5, 1, 0, " 3%"), (0.6, 0, 1, " 1%"), (0.4, 0, 1, "<1%")):
-            self.assertEqual(bar(share), "█" * full + "▌" * half, f"{share}%")
+            self.assertEqual(bar(share, 40), "█" * full + "▌" * half, f"{share}%")
             self.assertEqual(pct(share), text)
+        # with 90% at one level near the close, the longest bar still ends left of the price scale and the others keep their part of it
+        self.assertEqual([len(bar(x, 90)) for x in (90, 45, 9, 1)], [15, 8, 2, 1])
 
     def test_a_name_starts_past_its_price(self):
         # both are labels at one spot, the name padded with spaces: in letters of its own size it must clear the price

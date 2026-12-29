@@ -1248,7 +1248,10 @@ compares the pages value by value. The paste carries that ratio too (`fo`), and 
 (`HO`, `prior_plans`, newest first): `yyyymmdd:ratio:C1:P1:call wall:put wall:0DTE flip`, index prices to one decimal, an empty
 place for what that plan lacked, `z` before the zero gamma of a plan without a flip. The indicator multiplies each price with
 its own day's ratio. Only if the chart's own ratio of that day is more than 0.4% away (another contract, or back-adjusted prices)
-does it take the chart's, so the level stands where that day's bars were.
+does it take the chart's, so the level stands where that day's bars were. A paste made from the full chain also names the heaviest
+line of all expirations, the one the pages name (`HV`, `gexsys/heavy.py` `paste_token`): `strike:C or P:share %:the day's expected move
+in index points:since when`, the last in epoch seconds. The indicator counts price's visits to it on the chart's 1-minute candles by
+the rule of `gexpro/visits.py`; its price moves with the chart's own ratio, so a visit there can begin a minute apart from the app's.
 
 **Futures prices in the ledger.** From 28 Dec 2026 a plan keeps the futures / index ratio frozen at its open (`ratio`; the same
 rule as the Cockpit's, `gexsys/session.py` `open_map`), and Past levels and the first-touch reactions price every level with it. The

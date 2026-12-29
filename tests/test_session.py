@@ -483,7 +483,7 @@ class TestPasteSize(unittest.TestCase):
         plan = {"C1": 29300.25, "P1": 28600.75, "Ab1": 29300.25, "CW": 29500.25, "PW": 28100.75, "flip": 28812.41, "ZG": 28712.41, "map": {"factor": 1.00812345}}
         days = [(date(2026, 12, 24) - timedelta(days=k), plan) for k in range(5)]
         added = {"O": session.open_token(plan), "fo": session.ratio_token(plan), "S": session.stats_token({k: {"n": 100, "held": 100, "bounce": 100.5} for k in session.STAT_KINDS}),
-                 "H": session.history_token(days), "HO": session.plans_token(days), "nx": "1798498800000"}
+                 "H": session.history_token(days), "HO": session.plans_token(days), "nx": "1798498800000", "HV": "27600:C:100.0:228.79:1798498800"}
         self.assertEqual((len(added["fo"]), len(added["HO"])), (8, 5 * 57 + 4))              # the most the two new ones take; a paste has about 1,900
         longest = add_tokens("GEX1;" + "x" * (MAX_LEN - 8) + "END", added)
         self.assertLess(2 * len(longest) + 1, 8000)

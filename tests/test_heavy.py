@@ -195,6 +195,18 @@ class TheName(unittest.TestCase):
         self.assertEqual(self.names(calc(0, (a, .10), (b, .09)), calc(5, (a, .10), (b, .12)), calc(9, (a, .10), (b, .12)), now=60 * 14.9), [(0, a)])
         self.assertEqual(self.names(calc(0, (a, .10), (b, .09)), calc(5, (a, .10), (b, .12)), calc(14, (a, .11), (b, .12)), calc(20, (a, .10), (b, .12)), calc(26, (a, .10), (b, .12))), [(0, a), (30, b)])
 
+    def test_the_paste_carries_the_name_the_pages_show(self):
+        """The largest share alone would name another one 30 times a day: the paste for TradingView has the line that has the name, since when, and its own share."""
+        a, b, told = 20900, 20600, lambda *calcs: H.paste_token(Path("NQ-TRADIER"), datetime.fromtimestamp(calcs[-1][0], UTC))
+        def day(*calcs):
+            with unittest.mock.patch.object(H, "day", return_value=([c for _, c in calcs], "held")):
+                return told(*calcs)
+        self.assertEqual(day(calc(0, (a, .10), (b, .09)), calc(5, (a, .10), (b, .105, "put"))), "20900:C:10.0:100.00:60")
+        self.assertEqual(day(calc(0, (a, .10), (b, .09)), calc(5, (a, .10), (b, .12, "put")), calc(20, (a, .10), (b, .12, "put"))), "20600:P:12.0:100.00:1260")
+        self.assertEqual(day(calc(0, (a, .10), (b, .09)), calc(5, (a, .10), (a + 10, .08, "put"))), "")          # taken away by puts at its place
+        with unittest.mock.patch.object(H, "day", return_value=([], None)):
+            self.assertEqual(H.paste_token(Path("NQ-TRADIER"), datetime(2026, 12, 29, 15, tzinfo=UTC)), "")
+
     def test_one_calculation_alone_never_passes_it_on(self):
         a, b = 20900, 20600                                                        # the cloud's come 15 minutes apart
         self.assertEqual(self.names(calc(0, (a, .10), (b, .09)), calc(15, (a, .10), (b, .12)), calc(30, (a, .10), (b, .09))), [(0, a)])

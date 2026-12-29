@@ -249,7 +249,17 @@ class MarketWorker(threading.Thread):
             r["pine"] = add_tokens(r["pine"], {"O": session.open_token(opened) if opened else "", "fo": session.ratio_token(opened),
                                                "S": session.stats_token(stats), "H": session.history_token(session.prior_levels(folder, now)),
                                                "HO": session.plans_token(session.prior_plans(folder, now)),
-                                               "nx": publish.next_token(now, self.cfg.publish)})
+                                               "nx": publish.next_token(now, self.cfg.publish),
+                                               "HV": self._heavy_token(folder, now) if r["summary"].get("chain") == "tradier" else ""})
+
+    def _heavy_token(self, folder: Path, now: datetime) -> str:
+        """The heaviest line of all expirations, as the pages name it (gexsys/heavy.py). A paste without it is still a paste."""
+        from . import heavy
+        try:
+            return heavy.paste_token(folder, now)
+        except Exception:
+            log.exception("%s: the heaviest line is not in the paste", self.key)
+            return ""
 
     def _stats(self, folder: Path, now: datetime, f: float, o: float) -> dict:
         """Reaction stats, recomputed at most hourly (cached beside the snapshots, so hosted builds share it)."""

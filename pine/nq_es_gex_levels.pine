@@ -14,11 +14,12 @@ indicator("INTRAQ - NQ / ES", shorttitle = "INTRAQ", overlay = true,
 // VISUAL SYSTEM: everything drawn follows this table, and the website uses the same colours.
 //   VIEW    By weight, the main one: a level is as heavy as its share of the modeled gamma. A pixel of line for every 6.5%
 //           (at least one), a larger price from 10% and from 25%, and beside it the percentage and a bar, a block for every
-//           3%. Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
+//           3% (for more when one level holds over 45%, so that the bar stays left of the price scale). Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
 //           no gamma of their own: dashed, no bar. A ranked level with under a twentieth of the strongest's share is no
 //           line of its own: it is named on the line at its price, or else a tick beside the last bar and a name at the
 //           foot. A level off the screen is named in the corner, above or below. Each earlier session's 9:30 levels are
-//           faint dots across its own bars, named on hover.
+//           faint dots across its own bars, named on hover. The heaviest line of all expiries has its own row and says what
+//           price did there.
 //           Minimal: the regime and the three gamma levels nearest price.  Standard: every level switched on;
 //           anything further than 1.5 expected moves from price is listed in an edge marker.  Full: every level at
 //           any distance, plus the longer IV bands and more past sessions.
@@ -197,6 +198,10 @@ extras = input.bool(false, "Extra levels", group = G1, display = display.none, a
      tooltip = "By weight only. Also today's ±1σ IV range, absolute gamma and the first expiry's own walls: light lines without a bar, because none of them has a share of its own. The volume and OI walls, max pain, the largest GEX strikes, the GEX profile and your own levels have their switches in the groups below.")
 onScreen = input.int(170, "Bars on your screen", minval = 50, maxval = 2000, group = G1, display = display.none, active = isWt,
      tooltip = "By weight only: about how many bars your chart shows left of the words. On a 1920 px wide screen at TradingView's normal zoom that is 170 with the watchlist open and 220 without. A level outside the price range of that many bars is named in the corner of the screen, above or below. Set too high, a level just off the screen is not named there; too low, one on the screen is named twice.")
+showHv = input.bool(true, "Heaviest line, all expiries", group = G1, display = display.none, active = isWt,
+     tooltip = "By weight only. The strike with the most modeled net gamma over all expirations of the next 45 days, as INTRAQ's Cockpit names it, and what price did there: reached, turned or through, with the time, counted on 1-minute candles since the line has the name. Only in pastes made from the full chain. It is a place to look, no signal: a trial still counts whether price turns there more often than elsewhere.")
+alHeavy = input.bool(false, "Heaviest line: reached, turned, through", group = G7, display = display.none,
+     tooltip = "Off until you switch it on. In every view, on intraday charts from 1 minute up. One message when price comes to the line and one when the visit is decided: through is more than 5% of the day's expected move beyond it, turned is a quarter of that move back.")
 
 // ---------- Visual system in code (the table at the top of this file)
 // On a light chart a colour still at its default switches to the website's light-theme shade; a colour you picked stays.
@@ -298,6 +303,7 @@ type Snap
     string bt = ""
     string wk = ""
     float  nx = na
+    string hv = ""
     bool   complete = false
 
 strOf(map<string, string> m, string k) =>
@@ -331,7 +337,7 @@ parseOne(string txt) =>
              vc = numOf(m, "vc"), vp = numOf(m, "vp"), oc = numOf(m, "oc"), op = numOf(m, "op"), xp = strOf(m, "xp"),
              ema = numOf(m, "ema"), emd = numOf(m, "emd"), emf = numOf(m, "emf"), emw = numOf(m, "emw"), emx = strOf(m, "emx"), emm = numOf(m, "emm"), emmx = strOf(m, "emmx"),
              ivd = numOf(m, "ivd"), ivw = numOf(m, "ivw"), ivm = numOf(m, "ivm"),
-             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), ho = strOf(m, "HO"), fo = numOf(m, "fo"), bt = strOf(m, "bt"), wk = strOf(m, "W"), nx = numOf(m, "nx"), complete = whole)
+             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), ho = strOf(m, "HO"), fo = numOf(m, "fo"), bt = strOf(m, "bt"), wk = strOf(m, "W"), hv = strOf(m, "HV"), nx = numOf(m, "nx"), complete = whole)
     s
 
 fam(string s) =>
@@ -444,10 +450,16 @@ var bDB = array.new<float>()
 var hdB = array.new<float>(3)
 // one request per source that exists, none twice for the same symbol (requests are the costliest per-bar work)
 bool liveA = false
+array<int>   minT = array.from(time)                    // this bar's minutes, for the visits to the heaviest line
+array<float> minH = array.from(high)
+array<float> minL = array.from(low)
 bool liveB = false
 bool sameB = hasA and hasB and symB == symA
 if useIntra and (hasA or hasB)
-    [chT, chC] = request.security_lower_tf(syminfo.tickerid, "1", [time, close])
+    [chT, chC, chH, chL] = request.security_lower_tf(syminfo.tickerid, "1", [time, close, high, low])
+    minT := chT
+    minH := chH
+    minL := chL
     if hasA
         [rfTA, rfCA] = request.security_lower_tf(symA, "1", [time, close], ignore_invalid_symbol = true)
         liveA := addPairs(rfTA, rfCA, chT, chC, bTA, bRA, bDA, hdA)
@@ -543,7 +555,8 @@ facOn(string day, float dflt) =>
 roundStep = roundTo == "5 points" ? 5.0 : roundTo == "Whole points" ? 1.0 : 0.0
 mapP(float p, float f, float o) =>
     float v = na(p) or na(f) ? na : p * f + o
-    na(v) ? na : roundStep > 0 ? math.round(v / roundStep) * roundStep : math.round_to_mintick(v)
+    float t = na(v) ? na : math.round_to_mintick(v)          // to the tick first, as the website does
+    na(t) ? na : roundStep > 0 ? math.round(t / roundStep) * roundStep : t
 
 sane(float p) =>
     na(p) ? true : math.abs(p - close) / close * 100.0 <= maxDistPct
@@ -651,6 +664,7 @@ type Row
     float  h = na                                        // the height its words take, and where they stand
     float  y = na
     bool   words = false                                 // has words at its line
+    int    w = 1                                         // its line is at least this thick
 var array<Row>    rows  = array.new<Row>()
 var array<float>  rowP  = array.new<float>()
 var array<string> thinN = array.new<string>()
@@ -740,6 +754,72 @@ clearAll() =>
     array.clear(thinN)
     array.clear(thinP)
     array.clear(thinS)
+
+// ---------- the heaviest line of all expiries (paste field HV, "strike:C or P:share:the day's expected move:since when") and price's
+// visits to it, by the one rule of INTRAQ's level watch (gexpro/visits.py). Distances are parts of the day's move: price comes to the
+// line when a minute gets within 1% of it after a whole minute 10% away; through is more than 5% beyond, turned is 25% back in a later
+// minute. 15 minutes without a price end it undecided
+type Came
+    int    way = 0                                       // 1: price is on its way to the line from above, -1: from below
+    int    last = 0
+    int    side = 0
+    int    at = 0
+    int    end = 0
+    string st = ""                                       // open, turned, through or cut
+    float  p = na                                        // the line and the move as they were when price came
+    float  em = na
+var Came  hv = Came.new()
+var float hvK = na
+var float hvShare = na
+var float hvMove = na
+var int   hvSince = 0
+var bool  hvCall = true
+var bool  hvA = true                                     // from the first source
+if barstate.isfirst and hasA
+    hvA := sA.hv != "" or not hasB
+    array<string> hvF = str.split(hvA ? sA.hv : sB.hv, ":")
+    if array.size(hvF) == 5
+        hvK := str.tonumber(array.get(hvF, 0))
+        hvCall := array.get(hvF, 1) == "C"
+        hvShare := str.tonumber(array.get(hvF, 2))
+        hvMove := str.tonumber(array.get(hvF, 3))
+        hvSince := int(1000 * nz(str.tonumber(array.get(hvF, 4))))
+visit(Came v, int t, float hi, float lo, float p, float em, bool counts) =>
+    if v.last > 0 and t - v.last > 960000
+        v.way := 0
+        if v.st == "open"
+            v.st := "cut"
+    bool first = v.st != "open" and counts and (v.way > 0 ? lo <= p + 0.01 * em : v.way < 0 ? hi >= p - 0.01 * em : false)
+    if first
+        v.side := v.way
+        v.at := t
+        v.end := 0
+        v.st := "open"
+        v.p := p
+        v.em := em
+    if v.st == "open"
+        float past = v.side > 0 ? v.p - lo : hi - v.p
+        float back = v.side > 0 ? hi - v.p : v.p - lo
+        if past > 0.05 * v.em
+            v.st := "through"
+            v.end := t
+        else if back >= 0.25 * v.em and not first
+            v.st := "turned"
+            v.end := t
+    bool there = v.way > 0 ? lo <= p + 0.01 * em : v.way < 0 ? hi >= p - 0.01 * em : false
+    v.way := lo >= p + 0.10 * em ? 1 : hi <= p - 0.10 * em ? -1 : there ? 0 : v.way
+    v.last := t
+    v.at
+int  hvAt0 = hv.at
+bool hvOpen0 = hv.st == "open"
+float hvF1 = hvA ? facA : facB
+hvLine = na(hvK) ? na : hvK * hvF1 + (hvA ? offA : offB)
+if not na(hvLine) and timeframe.isintraday and timeframe.in_seconds() >= 60 and time >= hvSince - 86400000
+    Snap sv = hvA ? sA : sB
+    for [i, t] in minT
+        visit(hv, t, array.get(minH, i), array.get(minL, i), hvLine, hvMove * hvF1, t >= hvSince and sv.bt == "" and t <= math.max(nz(sv.ts) + staleMin * 60000, nz(sv.nx)))
+hvReached = hv.at != hvAt0
+hvDecided = (hvReached or hvOpen0) and (hv.st == "turned" or hv.st == "through")
 
 // The level a new price joins, of those standing already: the nearest one within the merge distance, or -1
 nearIdx(array<float> a, float p) =>
@@ -1234,6 +1314,14 @@ withStat(Snap s, string kind, string txt) =>
 says(string short, string full) =>
     lblMode == "Short" ? short : full
 
+// what price did at the heaviest line, in words
+cameTxt(Came v) =>
+    v.st == "open" ? "reached " + clockTxt(v.at, "") : v.st == "turned" or v.st == "through" ? v.st + " " + clockTxt(v.end, "") : ""
+cameTip(Came v) =>
+    int d = v.side
+    v.st == "" or v.st == "cut" ? "" : "\nPrice came from " + (d > 0 ? "above" : "below") + " at " + clockTxt(v.at, "") + " ET. " + (v.st == "open" ? "It counts as through beyond " : "Through was beyond ")
+         + fmtPx(v.p - d * 0.05 * v.em) + (v.st == "open" ? " and as turned back at " : ", turned was back at ") + fmtPx(v.p + d * 0.25 * v.em) + ", on 1-minute candles."
+
 fillRows(Snap s, float f, float o) =>
     [rks, scope, first, etfOnly] = rankedOf(s)
     array<string> kN = array.new<string>()
@@ -1274,6 +1362,14 @@ fillRows(Snap s, float f, float o) =>
             joinRow(mapP(s.zg, f, o), says("ZG", "zero gamma"), cZG, na, na, lnStyle(styZG), 20, withStat(s, k, "Zero gamma: where the modeled gamma of all expiries changes sign (estimate). A crossing holds no gamma of its own"))
         else if k == "flip" and show0
             joinRow(mapP(s.z0, f, o), d0 ? says("0D ZG", "0DTE flip") : "flip", cZG, na, na, lnStyle(styZG), 20, withStat(s, k, (d0 ? "0DTE flip" : "Flip") + ": where the first expiry's modeled gamma changes sign (estimate). A crossing holds no gamma of its own"))
+    if showHv and s.hv != "" and not na(hvK)
+        string did = cameTxt(hv)
+        joinRow(mapP(hvK, f, o), says("HV", "heaviest line") + (did == "" ? "" : ", " + did), hvCall ? cPos : cNeg, na, na, line.style_solid, 20,
+             "Heaviest line: the strike with the most modeled net gamma over all expiries of the next 45 days, " + str.tostring(hvShare, "0.0") + "% of it. The percentages beside the other levels are the first expiry's alone" + cameTip(hv))
+        int j = nearIdx(rowP, mapP(hvK, f, o))
+        if j >= 0
+            Row r = array.get(rows, j)
+            r.w := math.max(2, math.round(hvShare / 6.5))
     if extras and showAG
         joinRow(mapP(s.ag, f, o), says("AG", "absolute gamma"), cAG, na, na, lnStyle(styAG), T_LIGHT, "Absolute gamma: the strike with the most total gamma (calls and puts), all expiries")
     if extras and show0 and s.x0 != ""
@@ -1312,18 +1408,25 @@ fillRows(Snap s, float f, float o) =>
     true
 
 // the share in the line (one pixel per 6.5%, never under one), in the size of the price, and in the bar: a block for every 3%,
-// in halves, so that a level with 60% still fits into the 75 bars of room the setup guide asks for
+// in halves. Near the close one level can hold 90%: from 45% on a block stands for more, so that the longest bar has 15 of them and
+// fits into the 75 bars of room the setup guide asks for. top: the largest share on the chart
 widthOf(float share) =>
     na(share) ? 1 : math.max(1, math.round(share / 6.5))
 sizeOf(float share) =>
     bool small = lblSize == "Tiny"
     share >= 25 ? (small ? size.normal : size.large) : share >= 10 ? (small ? size.small : size.normal) : lSz
-barOf(float share) =>
-    int n = math.max(1, math.round(share / 1.5))
+barOf(float share, float top) =>
+    int n = math.max(1, math.round(share / math.max(1.5, top / 30)))
     str.repeat("█", int(n / 2)) + (n % 2 == 1 ? "▌" : "")
 pctOf(float share) =>
     string t = share < 0.5 ? "<1%" : str.tostring(math.round(share)) + "%"
     str.repeat(" ", math.max(0, 3 - str.length(t))) + t
+
+topShare() =>
+    float top = 0.0
+    for r in rows
+        top := math.max(top, nz(r.share))
+    top
 
 // The pieces of a row are labels at one spot, in letters of one width, each padded with spaces past the one before it. A name is
 // never larger than normal, so past a larger price it needs more of them
@@ -1412,7 +1515,8 @@ drawRows(int t0, string mark, string foot) =>
         r.words := r.out == 0 or (r.out > 0 ? r.p < wideHi + (0.12 - 1.22 * upTo) * wide : r.p > wideLo - (0.10 - 1.22 * downTo) * wide)
         if r.words and not na(r.share)
             string big = sizeOf(r.share)
-            col := math.max(col, math.ceil((gapOf(fmtPx(r.p), big) + str.length(r.name)) * ptOf(nameSz(big)) / ptOf(lSz)) + 4)
+            col := math.max(col, math.ceil((gapOf(fmtPx(r.p), big) + str.length(r.name)) * ptOf(nameSz(big)) / ptOf(lSz)) + 5)
+    float most = topShare()
     int x = bar_index + math.max(lblX, 7)
     // "Right of price": a line only from the last bar on, up to 11 bars. The thin leader takes it from its end to the words
     bool stub = extent == "Right of price"
@@ -1426,7 +1530,7 @@ drawRows(int t0, string mark, string foot) =>
         r.tip := px + "  " + r.name + "\n" + r.tip + (drawn ? "" : "\nFar from price: named without a line") + foot
         if drawn
             array.push(gLines, line.new(stub ? bar_index : t0, r.p, stub ? xEnd : time + 2 * barMs, r.p, xloc = stub ? xloc.bar_index : xloc.bar_time, color = color.new(r.col, na(r.share) ? r.tr : r.share >= 10 ? 25 : 40),
-                 width = widthOf(r.share), style = r.st))
+                 width = math.max(widthOf(r.share), r.w), style = r.st))
         if drawn and r.words and lblMode != "Off"
             // the leader, from the line's end to the words
             if moved
@@ -1436,7 +1540,7 @@ drawRows(int t0, string mark, string foot) =>
             word(x, y, str.repeat(" ", gapOf(px, big)) + r.name, cInk, nameSz(big), r.tip)
             if not na(r.share)
                 word(x, y, str.repeat(" ", int((col + 3) * ptOf(lSz) / ptOf(big)) - 3) + pctOf(r.share), cInk, big, r.tip)
-                word(x, y, str.repeat(" ", col + 4) + barOf(r.share), r.side, lSz, r.tip)
+                word(x, y, str.repeat(" ", col + 5) + barOf(r.share, most), r.side, lSz, r.tip)
     for [i, p] in thinP
         if p >= viewLo and p <= viewHi
             array.push(gLines, line.new(bar_index + 1, p, bar_index + 3, p, color = color.new(str.startswith(array.get(thinN, i), "C") ? cPos : cNeg, 20), width = 1))
@@ -1921,7 +2025,7 @@ if isWt and barstate.islast
             string sz = nameSz(sizeOf(r.share))
             said(t, 0, n, (r.out > 0 ? "↑ " : "↓ ") + fmtPx(r.p) + "  " + r.name, r.col, sz, font.family_monospace, r.tip)
             if not na(r.share)
-                said(t, 1, n, pctOf(r.share) + " " + barOf(r.share), r.side, lSz, font.family_monospace, r.tip)
+                said(t, 1, n, pctOf(r.share) + " " + barOf(r.share, topShare()), r.side, lSz, font.family_monospace, r.tip)
             a += r.out > 0 ? 1 : 0
             b += r.out < 0 ? 1 : 0
     if foot != ""
@@ -1998,6 +2102,10 @@ if barstate.isrealtime and not btMode
             if math.abs(close - v) <= tolA and cool(lastBd)
                 alert(syminfo.ticker + " touched the " + array.get(ivN, k) + " IV band " + ps(v) + ".", alert.freq_once_per_bar)
                 lastBd := timenow
+    if alHeavy and not anyStale and hvReached
+        alert(syminfo.ticker + " reached the heaviest line " + ps(hv.p) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
+    if alHeavy and not anyStale and hvDecided
+        alert(syminfo.ticker + (hv.st == "through" ? " went through" : " turned at") + " the heaviest line " + ps(hv.p) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
     // an alert keeps the paste it was created with, so this can only be fixed by a new alert: said once
     if alStale and anyStale and not saidStale
         alert("The levels in this " + syminfo.ticker + " alert are stale. Paste a fresh update, then delete this alert and create it again.", alert.freq_once_per_bar)
@@ -2005,6 +2113,8 @@ if barstate.isrealtime and not btMode
 
 alertcondition(crossedZG, "GEX: zero-gamma cross", "{{ticker}} crossed the estimated zero-gamma level")
 alertcondition(crossedMajor, "GEX: wall cross", "{{ticker}} crossed a GEX call or put wall")
+alertcondition(hvReached and not anyStale, "INTRAQ: heaviest line reached", "{{ticker}} reached the heaviest line")
+alertcondition(hvDecided and not anyStale, "INTRAQ: heaviest line turned or through", "{{ticker}}: the visit to the heaviest line is decided")
 
 // Current mapped levels in TradingView's Data Window. editable = false keeps them off the settings
 // dialog's Style tab, so every visual setting lives on the Inputs tab.
