@@ -4,11 +4,11 @@ labels under 4.5:1."""
 import re
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 
@@ -30,8 +30,9 @@ class Charts(unittest.TestCase):
         self.assertLessEqual(len("CW · AG 7,017") * 6.4, 132 - 12)
 
     def test_heatmap_day_labels_never_overlap_each_other_or_the_gex_label(self):
-        self.assertIn("if(x0 >= 0 && x0 >= labEnd + 8 * hr && x1 <= gexX - 8 * hr){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x1; }", JS)
-        self.assertIn("const gexX = gx0 != null && hm._profile && !this.cfg.weight && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;", JS)
+        self.assertIn("x0 = openX(X, w, 4 * hr, gexX, labEnd);", JS)         # where it may stand: tests/test_level_lines.py runs it
+        self.assertIn("if(x0 != null){ ctx.fillText(txt, x0, fs + 2 * vr); labEnd = x0 + w; }", JS)
+        self.assertIn("gx0 != null && hm._profile && !this.cfg.weight && W / hr - gx0 - 6 >= 50 ? gx0 * hr : Infinity;", JS)
 
 
 class Heights(unittest.TestCase):

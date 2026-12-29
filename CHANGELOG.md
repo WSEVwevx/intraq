@@ -15,6 +15,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   Most lines have no name, and a name does not say that price turns there. On this PC only. (#473)
 - Director: the heaviest line of all expiries is a level of its own. The camera goes close when price comes to it, the sentence says how the visit ended, and the
   closing picture and the Record count its visits. (#473)
+- Quant, Level odds: in the cash session each level also has the chance that the index closes past it, as today's own options price it, read from every strike's volatility.
+  The chance to touch is never shown below it. A price of risk, not a forecast. It is recounted a second way, from the prices of call and put spreads. Two tests were
+  written down before their first session: this chance against the one made with a single volatility, and a measured day's clock against the even one. (#478)
+- Levels: one line says where zero gamma would be if calls or puts counted a quarter less; between those prices modeled gamma can be positive or negative. Its "?" adds
+  volatility that moves with price and the expiries past 45 days, with the time of their quotes. On this PC only, at most every half hour; no level changes. (#478)
+- Alpha Ledger, Quant, Director and Edge tests: where two pages count a wall apart, the page says why, in a sum you can add up. On this PC only. (#478)
 
 #### Changed
 - Cockpit: a bigger chart. On a 1920 x 1080 screen Director, the price chart and Telescope take a third of the screen instead of a fifth and end inside it; on a laptop
@@ -26,6 +32,21 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Faster start: the price shows sooner, the Alpha Ledger opens at once after a restart, also while the morning's backtest is rebuilt, and no page asks for the same data
   twice. (#477)
 - Math check: vanna, charm, the charm clock and the counts of how often a level held have their own recount now, with code that shares nothing with the app's. (#477)
+- One name for one count: "Held at the close, if touched" for the close, "turned price back" for the first touch within the hour. Director's "Bounced within 60 min" now says
+  what it is: the price 60 minutes later. Quant's Edge lab shows each wall with its own sample and its unit, and the bias call names the plans it counts. (#478)
+- The check that all pages agree counts too: touches, holds and bias on every page, recounted from the Alpha Ledger's sessions. (#478)
+- Backup: takes the level bands' log and the briefings too. (#478)
+- Pages stand still: opened for the first time, a page shows once its numbers are in, after 0.3 s at the latest with a loading line where one is missing, and what stands does
+  not move when the rest comes. The Sandbox shows each card where it stays, the first row first. (#478)
+- Data health answers sooner in the first minute after a start. (#478)
+- Developers: `/change` (.claude/skills/change) is the one way from a task to the running app, in 35 lines, and CONTRIBUTING no longer repeats it. (#478)
+- Developers: `python tools/where.py <word>` says where a thing lives, the labels that scripts write and the rule behind a word like "held" included. `python tools/run_tests.py
+  --for` runs only the tests that cover a change, the nearest first. The browser tests are seven files, and a test that is stopped leaves no server or browser running. (#478)
+- Quant shows today's plan from the open on, the one the Cockpit has. Until now its odds were those of the session before until about 10:05 AM ET, in the busiest half hour.
+  The check that all pages agree reports a Quant that is a session behind. (#478)
+- Documents: a table of everything this PC keeps, who writes and reads it and whether the backup has it, and a register of every rule for what price did at a level. (#478)
+- Code and documents: the two largest page files, the style file and the methodology are cut into parts of a size one can work in, and a test holds the size. No pixel and no
+  word of the math changed. (#478)
 
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
@@ -39,6 +60,31 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   live levels do not wait for it. (#477)
 - TradingView paste and Director: how often a level held is counted on the candles this PC keeps, over 12 days instead of five dates, and only where level and candles are
   of the same futures contract. Director says from which day on. (#477)
+- The first record (full public chains, none since 19 Nov): a day without a plan gives the real reason. 14, 23, 24 and 28 Dec said the app had no usable calculation,
+  while estimates were there that this record does not grade. Saved days keep their words. (#478)
+- Replay and the designs on the developer dashboard: levels of 11 to 18 Dec no longer stand in the prices of the expired December contract; they are given in index prices or
+  left out, and the answer says so. No saved level or count changes. (#478)
+- A long calculation that never answers is ended after 30 minutes, and a call of git after two, instead of stopping its part of the app for good. (#478)
+- `git pull` in the app's folder no longer fails with "refusing to merge unrelated histories". About compares with GitHub in the first hour after the PC starts, too. (#478)
+- Backup: no longer stops half way when the running app replaces a file meanwhile, and leaves no part of a backup behind when it fails. (#478)
+- Director: its small window, Play and past scenes give the real reason for "No clear regime"; they always said that two readings disagree. A visit counts "as a level since the
+  reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level. Levels close together
+  are one line at one price, as on the ladder and on TradingView; an alert names them the same way. (#478)
+- Live futures price: a clock of this PC that runs fast no longer makes fresh trades look old. The app takes its lead off by the time in Tradier's answers. (#478)
+- What changed: the line under the list also says that a move can lack its reason because the calculation before came from the cloud. (#478)
+- Alpha Ledger: today is no longer "no plan" in the minutes before its plan is frozen, and Data health does not turn amber for it. (#478)
+- Price chart and Heatmap: the day's name, the profile's time and the axis no longer run under a level's name or half out of the picture. (#478)
+- The first minute after a start: the page says that the first calculation is running and from when its levels are, not that the data source failed. (#478)
+- Words and places, page by page: Bias gives the model's own reason for a day without a clear regime; the Field ladder's "?" tells this PC's rule for a level struck through;
+  a picture in Director's strip carries the minute its level moved; the last chip of the Live table says OTHER, since most of its expirations lie between the days shown; the
+  hedging tiles on Levels say "(model)" in their titles; the bar no longer gets a second row for a moment, and in Replay the badge leaves the time readable. (#478)
+- Cockpit: after the session timeline was dragged, one click on "Back to live" or on a mark is enough; the first one was lost. The bar of a middle-sized window no longer
+  covers the word REPLAY. (#478)
+- Alpha Ledger: a session's move in points starts at the last cash close, as its σ does. Since 28 Dec the two could show opposite signs. The saved grades are as they were. (#478)
+- Quant, Level odds: the model's average over the record says "Record: model said" and no longer reads as today's chance, and a chance under one percent is "<1%", never
+  "0%". In the Sandbox the levels stand in futures prices as soon as the page has them. A day missing in the Vol desk or in Levels through the day is named, with why. (#478)
+- Edge tests: a rule that has its trades no longer says it needs one more session. Data health, Patch bay: the two fund lists have their wires. Pro strategies: its cards fit
+  half of the Sandbox on a laptop. (#478)
 
 ### 28 Dec 2026
 

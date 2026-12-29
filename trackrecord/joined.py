@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from . import backtest, files, reactions, tradier_series, wall_slip, weeks
+from .component import NY
 from .score import MIN_SAMPLE, summarize
 from .smile_series import CREDIT
 from .tradier_series import rebuilt
@@ -116,8 +117,19 @@ class AlphaLedger:
         self._stop, self._wake, self._warming = threading.Event(), threading.Event(), False
 
     # ---------------------------------------------------------------- the pick
-    def rows(self) -> list[dict]:
-        return choose({src: rec.sessions() for src, rec in self.records.items()})
+    def rows(self, today: bool = False) -> list[dict]:
+        """today: with the running session's plans that the Tradier record has not written down yet, picked as they will be then. Quant showed the session
+        before until about 10:10 AM ET, in the busiest half hour (29 Dec 2026)."""
+        rec = self.records.get("tradier")
+        coming = rec.coming() if today and rec else []               # asked first: a plan written down between the two reads is there twice, never missing
+        have = {src: [*(coming if src == "tradier" else []), *r.sessions()] for src, r in self.records.items()}
+        return [r for r in choose(have) if r["source"] or not self._awaited(r)]
+
+    def _awaited(self, gap: dict) -> bool:
+        """Whether today's gap may still be filled: a record that waits for its inputs (`defer`: the Tradier record for the morning's cloud captures) has
+        said nothing of today yet. The others have by 10:00 AM ET, and the page called every day "no plan" until about 10:10."""
+        d = date.fromisoformat(gap["session"])
+        return d == self.clock().astimezone(NY).date() and any(getattr(r, "defer", None) and not r._path(d, gap["market"]).exists() for r in self.records.values())
 
     def _file(self, row: dict, kind: str) -> Path:
         rec, d = self.records[row["source"]], date.fromisoformat(row["session"])

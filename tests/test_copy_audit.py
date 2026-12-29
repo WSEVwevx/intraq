@@ -13,6 +13,7 @@ class Copy(unittest.TestCase):
     def test_no_bare_buy_or_sell_reads_as_an_instruction(self):
         self.assertNotIn('"Buy " : "Sell "', APP)
         self.assertIn('"Dealers buy " : "Dealers sell "', APP)
+        self.assertIn('tile(k + " (model)", x == null', APP)      # the notes that say so are off at first: the title says it (29 Dec 2026)
         self.assertNotIn("Charm flow per day: Buy", LIB)
 
     def test_no_trading_advice_in_the_reaction_card(self):

@@ -95,7 +95,7 @@ def show(path: str, rev: str = BR) -> str:
 
 
 def main() -> int:
-    git("fetch", "-q", "origin", "track-record")
+    git("fetch", "-q", "--no-write-fetch-head", "origin", "track-record")
     files = git("ls-tree", "-r", "--name-only", BR).split()
     sessions, pastes, minutes, bad = audit_track(files, "")
     occ, occ_pastes, occ_minutes, occ_bad = audit_track(files, "occ/", late_needs_rebuilt=True)
@@ -237,9 +237,9 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
     """L17 on this PC's ledger folder (the one L13 reads; SKIP without one) and the archive's index 1-minute bars."""
     import os as _os
     from datetime import timezone
-    from gexpro import ledger, reaction_lab
+    from gexpro import catchup, ledger
     from gexpro.quant import ARCHIVE, ARCHIVE_SYM
-    from gexsys.quant import day
+    from gexsys.quant import day, trials
     folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
     keys = sorted(p for p in folder.glob("*-*") if p.is_dir() and p.name.split("-")[0] in ARCHIVE_SYM) \
         if folder.is_dir() else []
@@ -247,9 +247,16 @@ def audit_day(bad: list[str], folder: Path | None = None) -> list[str]:
         print("levels through the day: SKIP (no ledger on this PC yet)")
         return []
     names = tuple(f"/{s}-1m.json" for s in ARCHIVE_SYM.values())
-    arc = reaction_lab.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
+    arc = catchup.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
     now = datetime.now(timezone.utc)
     out, n_days, n_slots = [], 0, 0
+    for sym in ARCHIVE_SYM.values():                         # the measured clock of v17's test: only earlier sessions move it
+        shapes = {f.split("/")[1]: g for f, b in arc.items() if f.endswith(f"/{sym}-1m.json")
+                  and (g := trials.shape([x for x in json.loads(b)["bars"] if None not in x[:5]], date.fromisoformat(f.split("/")[1])))}
+        for d in shapes:
+            later = {x: (px, [q * (j + 1) for j, q in enumerate(sq)]) if x >= d else (px, sq) for x, (px, sq) in shapes.items()}
+            if trials.clock(later, d) != trials.clock(shapes, d):
+                out.append(f"L17 {sym} {d}: the day's clock changed when its own and later days changed")
     for k in keys:
         m = k.name.split("-")[0]
         for f in sorted(k.glob("*.jsonl")):
@@ -506,9 +513,9 @@ def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False,
 
 def audit_replay(bad: list[str]) -> list[str]:
     """L7: the study's inputs are exactly files this audit checked, and none of them has a violation."""
-    from gexpro import reaction_lab
+    from gexpro import catchup, reaction_lab
     out = []
-    for s in reaction_lab.load(BR):
+    for s in reaction_lab.load(BR, files=catchup.read_branch(BR)):
         name = f"{s['session']}_{s['market']}"
         used = [f"sessions/{name}.json", f"minutes/{name}.json"] + ([f"pastes/{name}.txt"] if s["has_paste"] else [])
         out += [f"L7 replay of {name} reads {f}, which failed: {b}" for f in used for b in bad if f in b]
@@ -544,10 +551,10 @@ def audit_bias_study(bad: list[str]) -> list[str]:
 
 def audit_rules(bad: list[str]) -> list[str]:
     """L9: the rule tester's archive days are clean, and each out-of-sample choice uses earlier sessions only."""
-    from gexpro import reaction_lab, rules
+    from gexpro import catchup, reaction_lab, rules
     d, lab = rules.definition()[0], reaction_lab.definition()[0]["rules"]
     fees = d["units"]["fees_round_turn_usd"]
-    sessions = rules.join(reaction_lab.load(), rules.read_bars())
+    sessions = rules.join(reaction_lab.load(files=catchup.read_branch()), rules.read_bars())
     out = [f"L9 rules read {s['session']}, which failed: {b}" for s in sessions for b in bad
            if b.startswith(("A2", "A3")) and s["session"] in b]
     G, n = rules.grid(d), 0
@@ -566,10 +573,10 @@ def audit_rules(bad: list[str]) -> list[str]:
 def audit_strategies(bad: list[str]) -> list[str]:
     """L11: the strategies' sessions are the rule tester's (clean archive days), and nothing after an entry moves it."""
     import random
-    from gexpro import reaction_lab, rules
+    from gexpro import catchup, reaction_lab, rules
     from gexsys import marketcal
     from gexsys.quant import strategies as S
-    sessions = rules.join(reaction_lab.load(), rules.read_bars())
+    sessions = rules.join(reaction_lab.load(files=catchup.read_branch()), rules.read_bars())
     out = [f"L11 strategies read {s['session']}, which failed: {b}" for s in sessions for b in bad
            if b.startswith(("A2", "A3")) and s["session"] in b]
     rnd, n = random.Random(20261212), 0
@@ -597,12 +604,12 @@ def audit_strategies(bad: list[str]) -> list[str]:
 def audit_mapping(bad: list[str]) -> list[str]:
     """L19 the futures mapping on the archive's last 10 days: nothing after the calculation time moves it."""
     from unittest import mock
-    from gexpro import reaction_lab
+    from gexpro import catchup
     from gexpro.quant import ARCHIVE
     from gexsys import basis
     files = {"NDX": ("NQF", "NDX"), "SPX": ("ESF", "GSPC")}
     names = tuple(f"/{x}-1m.json" for pair in files.values() for x in pair)
-    arc = reaction_lab.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
+    arc = catchup.read_branch(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(names))
     days = sorted({f.split("/")[1] for f in arc})[-10:]
     out, n, measured = [], 0, 0
     for day in days:
@@ -658,7 +665,7 @@ def audit_weekend_move() -> list[str]:
 
 def audit_archive(br: str = "origin/" + archive.BRANCH) -> list[str]:
     """A1-A3 on the archive branch (absent: nothing to check yet, said so)."""
-    git("fetch", "-q", "origin", archive.BRANCH)
+    git("fetch", "-q", "--no-write-fetch-head", "origin", archive.BRANCH)
     revs = git("rev-list", "--reverse", br).split()
     if not revs:
         print("archive: branch not started yet")

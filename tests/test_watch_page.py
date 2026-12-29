@@ -53,6 +53,19 @@ def seen(v, **o):
     return dict(x, heaviest=dict(x["heaviest"], visit=len(x["visits"]) - 1))
 
 
+class Reason(unittest.TestCase):
+    def test_a_reason_stands_in_a_sentence_once(self):
+        """All five cards of Pro strategies said "Unavailable: Unavailable: INTRAQ has just started ... by itself.." (found 29 Dec 2026)."""
+        fn = "const lwBad = " + SRC.split("const lwBad = ", 1)[1].split("\n", 1)[0]
+        whys = ["Unavailable: INTRAQ has just started and this part is not ready yet. Retrying by itself.", "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). Retrying by itself.", None]
+        got = subprocess.run(["node"], input=f"{fn}\nconsole.log(JSON.stringify({json.dumps(whys)}.map(bad => lwBad({{bad}}))));", capture_output=True, encoding="utf-8")
+        self.assertEqual(json.loads(got.stdout), ["INTRAQ has just started and this part is not ready yet. Retrying by itself",
+                                                  "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). Retrying by itself", ""])
+        page = (ROOT / "strategies.js").read_text(encoding="utf-8")
+        self.assertEqual(page.count("lwBad(g)"), 2)
+        self.assertNotIn("${g.bad}", page)
+
+
 class InNode(unittest.TestCase):
     def js(self, body, *args):
         code = HELP + WORDS + "\nconst A = " + json.dumps(args) + ";\nconsole.log(JSON.stringify((() => {" + body + "})()));"
@@ -100,11 +113,11 @@ class Words(InNode):
                        seen(dict(a, n=None)), seen(dict(a, ended="turned", end=at(14, 29)), stopped={"why": "closed", "since": at(13, 15)})])
         self.assertEqual(got[0], ["Not reached", "Price has not come to it since the futures reopened."])
         self.assertEqual(got[1], ["Not reached", "Price has not come to it in the minutes watched."])           # half a day without levels: nobody knows
-        self.assertEqual(got[2], ["Reached 2:23 PM ET", "From below, the second time that day. Not decided yet.", "Counts as turned at 21,038, as through at 21,113."])
-        self.assertEqual(got[3], ["Turned 2:29 PM ET", "Reached 2:23 PM ET, 6 minutes before, from below, the second time that day."])
-        self.assertEqual(got[4], ["Went through 2:23 PM ET", "Reached and passed in one minute, from below, the second time that day."])
-        self.assertEqual(got[5], ["Not decided", "Reached 2:23 PM ET, from below, the second time that day. No price after 2:26 PM ET."])
-        self.assertEqual(got[6][1:], ["From below, the second time that day. Not decided by the end of the day.", "Counts as turned at 21,038, as through at 21,113.",
+        self.assertEqual(got[2], ["Reached 2:23 PM ET", "From below, the second time that day as a heavy line. Not decided yet.", "Counts as turned at 21,038, as through at 21,113."])
+        self.assertEqual(got[3], ["Turned 2:29 PM ET", "Reached 2:23 PM ET, 6 minutes before, from below, the second time that day as a heavy line."])
+        self.assertEqual(got[4], ["Went through 2:23 PM ET", "Reached and passed in one minute, from below, the second time that day as a heavy line."])
+        self.assertEqual(got[5], ["Not decided", "Reached 2:23 PM ET, from below, the second time that day as a heavy line. No price after 2:26 PM ET."])
+        self.assertEqual(got[6][1:], ["From below, the second time that day as a heavy line. Not decided by the end of the day.", "Counts as turned at 21,038, as through at 21,113.",
                                       "This futures day is over. The next one starts when the futures reopen."])
         self.assertEqual(got[7], ["-", "Not watched yet: no levels from this futures day."])
         self.assertEqual(got[8][-1], "No price since 2:24 PM ET. A visit after that is not seen.")

@@ -6,10 +6,10 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 DASH = Path(__file__).resolve().parent.parent / "dashboard"
-CSS = (DASH / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 JS = page_js()
 HTML = (DASH / "index.html").read_text(encoding="utf-8")
 TICKER = "animation:mq var(--mq-dur,80s) linear infinite"      # the one exception: the scrolling ticker is content, not an effect
@@ -157,6 +157,11 @@ class TestBiasPage(unittest.TestCase):
     def test_no_failure_banner_when_the_close_is_already_shown(self):
         """The 'data source failed' banner stays away while the market is shut and the close's numbers are shown."""
         self.assertIn("h.last_error && !h.holds_latest ?", JS)
+
+    def test_the_first_minute_after_a_start_is_not_called_a_failure(self):
+        """Until 29 Dec 2026 every start said that the options data source had failed: the note about the kept levels was read as an error."""
+        self.assertLess(JS.index("h.restored && !h.holds_latest ?"), JS.index("h.last_error && !h.holds_latest ?"))
+
     def test_the_band_says_what_it_is_centred_on(self):
         """The +/-1 sigma range names its centre (the prior close in RTH), in the key strip and the plan; results
         saved before the field existed keep the old text. Both labels were measured to fit on one line at 375 px."""

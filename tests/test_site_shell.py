@@ -2,10 +2,10 @@
 import re
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 PHONE = CSS[CSS.index("@media(max-width:820px){"):]
@@ -43,6 +43,18 @@ class Shell(unittest.TestCase):
         # 3 Dec 2026: no estimate banner; the short tag keeps the source and the 0DTE state
         for words in ('"Estimate · OCC + VIX vols"', '"no 0DTE, top levels only (one vol per expiry)"'):
             self.assertIn(words, JS)
+
+
+class Styles(unittest.TestCase):
+    def test_both_pages_load_every_style_file_in_one_order(self):
+        """The looks were one file of 165 KB until 29 Dec 2026. Its parts say the same only in the old order: of two rules as strong, the later one wins."""
+        links = lambda page: re.findall(r'<link rel="stylesheet" href="/?assets/(\w+)\.css">', (ROOT / "dashboard" / page).read_text(encoding="utf-8"))
+        self.assertEqual(links("index.html"), ["terminal", "cards", "levels", "tables", "adapt", "cockpit", "desk"])
+        self.assertEqual(links("dev/index.html"), links("index.html"))                                  # the developer dashboard shows the app's own colours and cards
+        self.assertEqual({f.stem for f in (ROOT / "dashboard" / "assets").glob("*.css")}, set(links("index.html")))
+        for name in links("index.html"):                                                                # each file stands alone: no rule goes on in the next one
+            bare = re.sub(r"/\*.*?\*/", "", (ROOT / "dashboard" / "assets" / f"{name}.css").read_text(encoding="utf-8"), flags=re.S)
+            self.assertEqual(bare.count("{"), bare.count("}"), name)
 
 
 if __name__ == "__main__":

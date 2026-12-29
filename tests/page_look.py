@@ -1,4 +1,4 @@
-"""What a person would see wrong on a page, asked of a real browser (tests/test_browser.py).
+"""What a person would see wrong on a page, asked of a real browser (tests/test_browser_*.py).
 
 tests/fixtures/replay/parts.json names, for each page, every part of index.html that had something drawn in it on the
 made-up day. A part that is empty now, a card still loading, a card that says its drawing failed, a script error and a
@@ -43,7 +43,7 @@ def go(b, page: str) -> None:
     b.js(f"""closeStockChart(), {OPEN.get(page) or f'setPage("{page}")'}, true""")
 
 
-# the words on the page as it opens: folded cards shut, the notes off (tests/test_browser.py, WordBudget); the looks' previews in Settings are pictures
+# the words on the page as it opens: folded cards shut, the notes off (tests/test_browser_pages.py, no page grows wordy); the looks' previews in Settings are pictures
 WORDS = """(() => { const m = document.querySelector("main.area"), w = document.createTreeWalker(m, NodeFilter.SHOW_TEXT); let n, t = 0;
   while(n = w.nextNode()){ const e = n.parentElement; if(e.checkVisibility() && !e.closest(".ui-sw") && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden") t += (n.textContent.match(/\\S+/g) || []).length; }
   return t; })()"""
@@ -58,14 +58,14 @@ def open_folds(b) -> None:
     b.js("document.querySelectorAll('.card.fold:not(.open) .foldbtn').forEach(x => x.click()), true")
 
 
-def look(b, page: str, seconds: float = 6.0) -> dict:
-    """The page once it has settled: nothing loading any more, or `seconds` later as it stands."""
+def look(b, page: str, seconds: float = 6.0, parts: list = ()) -> dict:
+    """The page once it has settled: nothing loading any more and every one of `parts` there, or `seconds` later as it stands."""
     import time
     go(b, page)
     end, last = time.monotonic() + seconds, None
     while True:
         got = b.js(LOOK)
-        calm = not got["busy"] and not got["loading"]
+        calm = not got["busy"] and not got["loading"] and set(parts) <= set(got["parts"])      # an answer still under way shows no sign of it
         if calm and got == last or time.monotonic() > end:
             return got
         last = got
@@ -77,7 +77,7 @@ def problems(b, page: str, parts: dict | None = None, seconds: float = 6.0) -> l
     before = len(b.errors)
     open_folds(b)
     try:
-        got = look(b, page, seconds)
+        got = look(b, page, seconds, parts.get(page, []))
     except AssertionError as e:                          # the page's own code would not even switch to it
         return [f"{page}: {str(e).splitlines()[0]}"]
     out = [f"{page}: script error: {str(e).splitlines()[0]}" for e in b.errors[before:]]

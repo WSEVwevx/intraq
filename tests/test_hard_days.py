@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,8 @@ class HardDays(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         t = Path(cls.tmp.name)
         cls.a, cls.b = t / "a", t / "b"
-        cls.ra, cls.rb = hard_days(cls.a), hard_days(cls.b)
+        with ThreadPoolExecutor(2) as both:                  # two processes that share nothing: side by side they take half the time
+            cls.ra, cls.rb = both.map(hard_days, (cls.a, cls.b))
 
     @classmethod
     def tearDownClass(cls):

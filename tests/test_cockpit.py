@@ -1,4 +1,4 @@
-"""The Cockpit tab (dashboard/js/cockpit.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
+"""The Cockpit tab (dashboard/js/cockpit*.js and price.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
 
 The regime line is the one new number: (close of the last candle that had closed by a snapshot - that snapshot's
 zero gamma in futures) / today's sigma. The first-touch rule is the track record's (trackrecord/reactions.py react),
@@ -13,11 +13,12 @@ from pathlib import Path
 
 from trackrecord import reactions
 from gexpro.site import page_js
+from tests.util import cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-CK = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
+CK = cockpit_js()
 
 
 def piece(start, end="\n}"):
@@ -334,6 +335,32 @@ class Touches(unittest.TestCase):
         got = run(f"ckTouches({json.dumps(bars)}, 1000, [[\"C1\", 1010]], 100, 390)")
         self.assertEqual(got["C1"], {"minute": 1, "side": 1, "out": "pending", "broke": None})
 
+    def both(self, bars, level):
+        """(minute, out) of the first touch by the page's rule and by the record's; the open is at 1,000 and one move is 100 points."""
+        js = run(f"ckTouches({json.dumps(bars)}, 1000, [['C1', {level}]], 100, 390)").get("C1")
+        py = reactions.react({"ratio": 1.0, "em": 100.0, "index_open": 1000.0, "bars": bars, "close_min": 390}, level)
+        return js and (js["minute"], js["out"]), (py["minute"], py["out"].get(15)) if py and py["touched"] else None
+
+    def test_a_touch_exactly_at_the_tolerance(self):
+        day = lambda high, low: [[m, high if m == 5 else 1000, low if m == 5 else 1000, 1000] for m in range(390)]
+        self.assertEqual(self.both(day(1009, 1000), 1010), ((5, "bounce"),) * 2)               # 1% of the move is 1 point
+        self.assertEqual(self.both(day(1008.99, 1000), 1010), (None, None))
+        self.assertEqual(self.both(day(1000, 991), 990), ((5, "bounce"),) * 2)
+        self.assertEqual(self.both(day(1000, 991.01), 990), (None, None))
+        self.assertEqual(self.both(day(1009, 991), 1001), (None, None))                        # a level that close to the open has no side
+
+    def test_a_touch_too_late_for_15_minutes_is_not_judged(self):
+        day = lambda at: [[m, 1010 if m == at else 1000, 1000, 1000] for m in range(390)]
+        self.assertEqual(self.both(day(374), 1010), ((374, "bounce"),) * 2)
+        self.assertEqual(self.both(day(375), 1010), ((375, None),) * 2)                        # its 15 minutes would end at the close
+        self.assertIsNone(run(f"ckTouches({json.dumps(day(375))}, 1000, [['C1', 1010]], 100, 390)")["C1"]["broke"])
+
+    def test_a_missing_minute_takes_the_close_before_it(self):
+        # touched in minute 5, past the level in 19, back under it from 21 on: minute 20, which decides, was never saved
+        bars = [[m, 1010, 1000, 1030 if m == 19 else 1000] for m in range(5, 390) if m != 20]
+        self.assertEqual(self.both([[0, 1000, 1000, 1000], *bars], 1010), ((5, "break"),) * 2)
+        self.assertEqual(self.both([[0, 1000, 1000, 1000], *bars[:15], [20, 1010, 1000, 1000], *bars[15:]], 1010), ((5, "bounce"),) * 2)
+
 
 def room(expr):
     js = chr(10).join([SRC, piece("function ckRoom("), piece("function ckPlace("), "const lv = (xs, price, sigma) => ckRows({lv: Object.fromEntries(xs), shares: {}, price, sigma, flip: '0DTE flip'});",
@@ -444,14 +471,15 @@ class RoomToTheNextLevel(unittest.TestCase):
     def test_the_timeline_says_whose_session_it_is(self):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
         js = chr(10).join(["const ET = {timeZone: 'America/New_York'}, chgPair = () => '', whyShort = () => '', flipName = () => '0DTE flip', CK_TALL = {};",
-                           "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false;",
-                           piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
+                           "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false; let wide = 1600; const $ = () => ({clientWidth: wide});",
+                           piece("const ckTlW = ", "|| 1600;"), piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
 const from = Date.parse("2026-12-24T14:30:00Z") / 1000, to = from + 12600, bars = [...Array(210).keys()].map(i => [from + i * 60, 100, 101 + i % 7, 99, 100]);
 const day = {bars, open: [["C1", 100]], close: "2026-12-24T18:00:00Z", moves: [], name: "Thu, Dec 24"}, line = [[from + 60, 0.5], [from + 120, 0.6]];
 const say = d => ckRibbon(from, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, {...day, ...d});
 console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger, Past levels"}), say({}),
-  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day)]));"""])
-        over, live, some = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+  ckRibbon(from, to, to, [{time: "2026-12-24T15:00:00Z", title: "CPI"}], {}, "2026-12-24T14:30:00Z", [[from, 0.5], [from + 60, -0.5], [from + 120, 0.5]], false, day),
+  ...[1600, 640].map(w => { wide = w; return ckRibbon(from - 54000, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, day).match(/ck-hrs.*?<\\/div>/)[0].replace(/<[^>]+>/g, " "); })]));"""])
+        over, live, some, *hours = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertRegex(some, "1 high-impact release · 2 zero-gamma crossings · no first touch or level move<")
         self.assertIn("<b>Thu, Dec 24</b>", over)
         self.assertIn("listed for the current session only", over)
@@ -459,6 +487,7 @@ console.log(JSON.stringify([say({over: true, noTc: "first touches: Alpha Ledger,
         self.assertNotRegex(over, "no [^<]*(first touch|level move)")
         self.assertIn("no high-impact release, first touch, zero-gamma crossing or level move<", live)                # counted, and none
         self.assertNotIn("current session only", live)
+        self.assertEqual([[h in x for h in (" 7 AM ", " 11 AM ", "open")] for x in hours], [[True, True, True], [True, False, True]], hours)      # 29 Dec 2026, at 900 px: "8 AM" lay under the open's words
 
     def test_wired_in(self):
         self.assertIn("${ckRoomHtml(every, k, line, from, wait)}`;", CK)
@@ -582,7 +611,7 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn("ckCurtainAt(ckReplay);", js)                 # the chart follows the replay with a curtain
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end
-        self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
+        self.assertIn('rp.onblur = e => { if(!(e.relatedTarget && e.relatedTarget.closest(".ck-tl, .ck-rib-ctl"))) renderCockpit(); };', js)    # the ribbon catches up once the slider is left, and leaves a button of its own its click
 
     def test_slider_stays_under_the_pointer(self):
         """Owner, 18 Dec 2026: the slider moved while dragging (cards above and below changed height)."""

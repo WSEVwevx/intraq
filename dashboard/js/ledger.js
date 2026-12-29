@@ -43,10 +43,10 @@ function pasteDay(p){
   const did = {bounce: ["good", "bounced"], break: ["warn", "broke"], stall: ["", "stalled"]};
   const touch = t => { if(!t) return "-"; if(t.at === "open") return "at the open"; if(t.at == null) return `<span class="dim">not reached</span>`;
     const [cls, word] = did[(t.out || {})["15"]] || ["dim", "too late to judge"]; return `${openAt(t.at)} <span class="${cls}">${word}</span>`; };
-  const tone = n => n[0] === "C" ? "c-pos" : n[0] === "P" ? "c-neg" : "", reg = (p.regime || "").toLowerCase();
+  const tone = n => n[0] === "C" ? "c-pos" : n[0] === "P" ? "c-neg" : "";
   return `<div class="pd-mkt"><div class="pd-top"><b>${esc(p.market)}</b><span class="trk-tag ml-0">${esc(pasteNames[p.source] || p.source)}</span>${p.rebuilt ? `<span class="trk-tag ml-0" title="Frozen after the open, from data saved before it">rebuilt</span>` : ""}<span class="spacer"></span><button class="btn ghost sm" type="button" data-m="${esc(p.market)}">Copy ${esc(p.market)}</button></div>
-    <div class="sub">${esc([reg && `${reg} gamma`, p.em_close == null ? "not graded yet" : `closed ${p.em_close ? "inside" : "outside"} the band, ${signed(p.move_em, 2)}σ`].filter(Boolean).join(" · "))}</div>
-    <table class="trk-table pd-table"><tr><th>Level</th><th>Futures</th><th>Index</th><th title="When price first traded to the level, and where it was 15 minutes later">First touch</th></tr>${list.map(l => l.open
+    <div class="sub">${esc([p.regime && regWord(p.regime), p.em_close == null ? "not graded yet" : `closed ${p.em_close ? "inside" : "outside"} the band, ${signed(p.move_em, 2)}σ`].filter(Boolean).join(" · "))}</div>
+    <table class="trk-table pd-table"><tr><th>Level</th><th>Futures</th><th>Index</th><th title="When price first traded to the level, and where it was 15 minutes later">First touch, 15 min later</th></tr>${list.map(l => l.open
       ? `<tr class="pd-open"><td>9:30 open</td><td class="m">${num(l.price, 2)}</td><td class="m">${num(l.index, 2)}</td><td></td></tr>`
       : `<tr><td>${l.names.map(n => `<b class="${tone(n)}">${esc(n)}</b>`).join(" · ")}</td><td class="m">${l.price == null ? "-" : num(l.price, 2)}</td><td class="m">${num(l.index, 2)}</td><td>${touch(l.touch)}</td></tr>`).join("")}</table>
     ${[!p.open && (p.ratio ? "First touches appear" : "Futures prices and touches appear") + " once the session's minute bars are saved, after its close.",
@@ -106,7 +106,7 @@ function renderTrackSources(){
   const S = (trk && trk.sources) || [];
   const c = (st, unit) => !st || !st.n ? `<td class="m dim">-</td>` : `<td class="m"><b>${pct(st.rate)}</b> <span class="dim">${st.k}/${st.n}${unit || ""}</span></td>`;
   $("trkSrcSub").textContent = "one plan per session: live before rebuilt, then the fullest chain";
-  $("trkSrc").innerHTML = `<table class="trk-table"><tr><th>Option chain</th><th>In the ledger</th><th>All it graded live</th><th>Close in band</th><th>Walls held</th><th>Bias right</th><th>Sessions</th></tr>${S.map(s => {
+  $("trkSrc").innerHTML = `<table class="trk-table"><tr><th>Option chain</th><th>In the ledger</th><th>All it graded live</th><th>Close in band</th><th title="At the close, if touched">Walls held</th><th>Bias right</th><th>Sessions</th></tr>${S.map(s => {
     const L = s.ledger[trkM] || {live: 0, rebuilt: 0}, o = s.own[trkM] || {};
     return `<tr><td>${esc(s.name)}${s.stopped ? `<div class="dim">stopped: ${esc(s.stopped)}</div>` : ""}${s.credit ? `<div class="dim">${esc(s.credit)}</div>` : ""}</td>
       <td class="m">${s.joined ? `${L.live} live${L.rebuilt ? ` + ${L.rebuilt} rebuilt` : ""}` : `<span class="dim">comparison only</span>`}</td><td class="m">${o.sessions || 0}</td>${c(o.em_close)}${c(o.walls_held)}${c(o.bias)}
@@ -202,16 +202,42 @@ addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backt
 // ---------- Backtesting studies (phases 3-6): data/studies.json, recomputed only when their inputs change
 let studies = null, stM = (EMBED && EMBED.m) || store.get("gex.stm") || "NQ",
     stSlot = store.get("gex.stslot") || "09:30";
-let stAgain = null;
+let stAgain = null, stDays = {};              // stDays: each market's counts of its walls (/api/level-days, on this PC only)
+// a session's move in points, from where its σ counts too: the last cash close, for plans before 28 Dec 2026 their own price
+const lgMove = s => s.plan && s.outcome && s.outcome.close != null ? Math.round(100 * (s.outcome.close - bandMid(s.plan))) / 100 : null;
 async function loadStudies(){
   try { studies = await okJson(await fetchFresh(API.studies)); }
   catch(e){ studies = {unavailable: offline(e)}; }
+  // the counts are one line of the page: it waits 1.5 s for them, no longer, and is drawn again when they come later
+  const days = API.days && Promise.all(Object.keys(studies.markets || {}).map(m => fetchFresh(`${API.days}?market=${m}&only=counts`).then(okJson).then(d => [m, d.counts], () => [m, null]))).then(got => { stDays = Object.fromEntries(got); });
+  if(days && await Promise.race([days, new Promise(r => setTimeout(r, 1500, "late"))]) === "late") days.then(() => { if(page === "backtest") renderStudies(); });
   renderStudies();
   clearTimeout(stAgain);                       // the saved result came at once; the check for a newer one is still running
   if(studies.checking) stAgain = setTimeout(() => { if(page === "backtest") loadStudies(); }, 4000);
 }
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
                     weekday: "Weekday", opex_week: "Opex week", zero_dte_tercile: "0DTE share third"};
+// the study ranks C1 to P3 and AG over every expiry, often other strikes than the first expiry's C1 to P3 on Levels (29 Dec 2026)
+const studyLv = t => t === "Ab1" ? "AG" : /^[CP]\d$/.test(t) ? `${t}, all expiries` : t;
+const studyLvs = s => String(s == null ? "" : s).replace(/\b(Ab1|[CP]\d)\b/g, studyLv);      // the same inside a sentence of the study
+// Why two pages count one wall apart: from Alpha Ledger's touches, graded at the close, to another page's, part by part and in words, so that
+// the sum can be added up. C: gexpro/level_days.py counts. to: "day" (Quant and Director, held of touched) or "hour" (Edge tests, first
+// touches). A wall that both count the same has no sentence.
+const WALL_PARTS = {near: "that came within 5% of the expected move, not to the wall",
+  on_level: "held by a close exactly on the wall", past_plan: "already past when the plan was made", jumped: "that price had jumped over before the open", at_open: "at the opening price",
+  same_price: "at or right beside another level", no_prior_close: "without a close the day before", not_in_minutes: "not reached in the futures' 1-minute prices", not_in_study: "on days this test does not have",
+  only_minutes: "seen only in the futures' 1-minute prices", rebuilt: "on rebuilt days", other_plan: "on another plan of the same day"};
+function wallSum(C, to, walls = ["CW", "PW"]){
+  const day = C && (C.before === etDay(new Date()) ? "today" : sday(C.before)), of = x => x.k == null ? x.n : x.n ? `${x.k} of ${x.n}` : x.k;
+  return walls.map(w => {
+    const W = ((C || {}).walls || {})[w], end = W && W[to]; if(!end) return "";
+    const parts = Object.entries(W["close_to_" + to]).map(([p, v]) => [p, typeof v === "number" ? {n: v} : v]).filter(([, v]) => v.n || v.k);
+    if(!parts.length) return "";
+    if(parts.length === 1 && parts[0][0] === "shown") return `${w} on Alpha Ledger: ${of(W.close)}, it already counts ${day}.`;      // from the grade to the next plan
+    return (to === "day" ? `${w} held ${of(end)} here: Alpha Ledger's ${of(W.close)}` : `${w}, ${end.n} here: Alpha Ledger's ${W.close.n} live touch${W.close.n === 1 ? "" : "es"}`)
+      + parts.map(([p, {k, n}]) => `, ${(n || k) < 0 ? "less" : "plus"} ${of({k: k == null ? k : Math.abs(k), n: Math.abs(n)})} ${p === "shown" ? (day === "today" ? day : `on ${day}`) : WALL_PARTS[p]}`).join("") + ".";
+  }).filter(Boolean).join(" ");
+}
 const STUDY_NAME = {level_reaction: "Levels vs random", splits: "When it works", rules: "Rule tester",
   regime_range: "Regime and the day's range", regime_half_hour: "Regime and the next half hour", first_expiry_levels: "First-expiry levels vs plain strikes",
   level_overshoot: "How far past a level price runs", heavy_lines: "Price at the heavy lines"};
@@ -236,7 +262,7 @@ function renderStudies(){
     + kpi("Splits tested", `${C.splits_tested} of ${C.splits_registered}`, `${St.splits.survivors.filter(x => x.endsWith(":" + stM)).length} survive · ${St.splits.registered} registered for both markets`)
     + kpi("Rule trades out of sample", `${C.oos_trades} of ${C.oos_needed}`, "hypothetical · walk-forward");
   $("stNote").innerHTML = (X.error ? `<b>The last update failed</b> (${esc(X.error)}); these are the results computed ${at} ET. ` : "")
-    + (edge ? `Evidence, after each study's correction for the number of tests: ${esc(M.verdict.edge.join("; "))}.`
+    + (edge ? `Evidence, after each study's correction for the number of tests: ${esc(studyLvs(M.verdict.edge.join("; ")))}.`
             : "Each study below says how many more sessions it needs.")
     + " Past data, not advice.";
   // sample needed
@@ -250,17 +276,18 @@ function renderStudies(){
     : n.paused_since ? `paused since <span class="st-paused">${sdayY(n.paused_since)} <button class="ex" data-help="studies_paused" title="Explain: Why paused" aria-label="Explain Why paused">?</button></span>`
     : n.need == null ? "unknown" : "~" + sdayY(n.est_date);
   $("stNeed").innerHTML = `<table class="trk-table rx-table"><tr><th>Study</th><th>Have</th><th>Need</th><th>Reached by</th></tr>${M.needs.map(n =>
-    `<tr><td>${STUDY_NAME[n.study]}<div class="dim">${esc(n.basis)}</div></td><td class="m">${n.have}</td><td class="m">${n.need ?? "-"}</td><td class="m">${reachedBy(n)}</td></tr>`).join("")}</table>`;
+    `<tr><td>${STUDY_NAME[n.study]}<div class="dim">${esc(studyLvs(n.basis))}</div></td><td class="m">${n.have}</td><td class="m">${n.need ?? "-"}</td><td class="m">${reachedBy(n)}</td></tr>`).join("")}</table>`;
   [...$("stNeed").querySelectorAll("button.ex")].forEach(b => b.onclick = e => { e.stopPropagation(); exKey === "studies_paused" ? closeExplain() : openExplain("studies_paused"); });
   // levels vs random
   const LV = St.level_reaction, sh = Object.keys((M.level_reaction[0] || {}).shifted || {});
   const lvRow = (r, shifted) => {
-      if(r.small) return `<tr class="dim"><td>${r.type}</td><td class="m">${r.touches}</td><td class="m" colspan="3">n&lt;20</td></tr>`;
-      if(r.unavailable) return `<tr><td>${r.type}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m" colspan="2">unavailable: ${esc(r.unavailable)}</td></tr>`;
+      const lv = studyLv(r.type);
+      if(r.small) return `<tr class="dim"><td>${lv}</td><td class="m">${r.touches}</td><td class="m" colspan="3">n&lt;20</td></tr>`;
+      if(r.unavailable) return `<tr><td>${lv}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m" colspan="2">unavailable: ${esc(r.unavailable)}</td></tr>`;
       const out = r.interval[0] > 0 || r.interval[1] < 0;
-      return `<tr><td>${r.type}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m">${pct(r.baseline)}</td><td class="m"><b class="${out ? (r.difference > 0 ? "good" : "bad") : ""}">${sgn(r.difference)}</b>${ciBar(r.difference, r.interval, 0, -.5, .5)}<div class="dim">${ivTxt(r.interval)} · ${esc(r.interval_method)} · p ${num(r.p_value, 3)}${shifted ? `<br>shifted ${sh.map(k => `${k}: ${sgn(r.shifted[k])}`).join(", ")}` : ""}</div></td></tr>`;
+      return `<tr><td>${lv}</td><td class="m">${r.touches}</td><td class="m">${pct(r.reject)}</td><td class="m">${pct(r.baseline)}</td><td class="m"><b class="${out ? (r.difference > 0 ? "good" : "bad") : ""}">${sgn(r.difference)}</b>${ciBar(r.difference, r.interval, 0, -.5, .5)}<div class="dim">${ivTxt(r.interval)} · ${esc(r.interval_method)} · p ${num(r.p_value, 3)}${shifted ? `<br>shifted ${sh.map(k => `${k}: ${sgn(r.shifted[k])}`).join(", ")}` : ""}</div></td></tr>`;
     };
-  const lvHead = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Rejected</th><th>Random</th><th>Difference, 95%</th></tr>`;
+  const lvHead = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Turned back</th><th>Random</th><th>Difference, 95%</th></tr>`;
   // Start at: the same study from a later half-hour's levels (Tradier series only: the levels ledger is on this PC)
   const SL = X.slots, SLs = (SL && SL.slots) || [], slotEl = $("stSlot");
   if(stSlot !== "09:30" && !SLs.some(s => s.slot === stSlot)) stSlot = "09:30";
@@ -278,16 +305,19 @@ function renderStudies(){
     $("stLvlSub").textContent = `from ${hm12(stSlot)} ET · ${n} session${n === 1 ? "" : "s"} · slots v${SL.version} ${sha8(SL.definition_sha256)}`;
     $("stLvl").innerHTML = (rows.length ? lvHead + rows.map(r => lvRow(r, false)).join("") + `</table>` : `<div class="dim">No session has a ${hm12(stSlot)} row in the levels ledger yet.</div>`)
       + `<div class="expl">The same test from the ${hm12(stSlot)} calculation: its levels, mapped with that day's 9:30 ratio; distance and side from the price just before ${hm12(stSlot)}; bars from then to the close. `
-      + `A level already traded earlier that day is set aside (${set} here). ${esc(polish(V.text || "no proven edge yet")).replace(/^./, c => c.toUpperCase())}${V.tested ? `, after Benjamini-Hochberg across ${V.tested} tested half-hours × levels` : ""}. `
-      + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w)}: ${ds.join(", ")}.`).join("")}</div>`;
+      + `A level already traded earlier that day is set aside (${set} here). ${esc(studyLvs(polish(V.text || "no proven edge yet"))).replace(/^./, c => c.toUpperCase())}${V.tested ? `, after Benjamini-Hochberg across ${V.tested} tested half-hours × levels` : ""}. `
+      + `${B.rebuilt ? `${B.rebuilt} of ${n} rows were rebuilt by the ledger backfill. ` : ""}Roll-week sessions: ${B.roll_week}.${Object.entries(left).map(([w, ds]) => ` Left out, ${esc(w.replace(/^no (\d\d:\d\d) slot/, (_, t) => `no ${hm12(t)} reading`))}: ${ds.join(", ")}.`).join("")}</div>`;
   } else {
   $("stLvlSub").textContent = `${SLs.length ? "from 9:30 AM ET · " : ""}${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
   const P = X.pooled, pts = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(100 * v), 0)}`;
   // the test named before its first session (pooled_v1.json): new sessions only, run once
   const clean = c => !c ? "" : !c.result ? ` The clean test uses only sessions from ${sday(c.from)} on and runs once, at ${c.need} touches: ${c.touches} so far.`
-    : ` Clean test, ${c.result.touches} touches on ${c.result.days} days from ${sday(c.from)}: ${pts(c.result.difference)} points, 95% range ${pts(c.result.interval[0])} to ${pts(c.result.interval[1])}, <b>${c.result.interval[0] > 0 ? "passed" : "no edge found"}</b>.`;
-  const all = !P || !P.touches ? "" : `<div class="lv-all"><div class="big">${pts(P.difference)}<span>points against random levels</span></div>${ciBar(P.difference, P.interval, 0, -.3, .3)}</div><p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.${clean(P.clean)}</p>`;
-  $("stLvl").innerHTML = `${all}${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table><div class="expl note">Rejected: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}.</div><div class="expl">Roll-week sessions: ${M.roll_week_sessions}.</div>`;
+    : ` Clean test, ${c.result.touches} touches on ${c.result.days} days from ${sday(c.from)}: ${pts(c.result.difference)} percentage points, 95% range ${pts(c.result.interval[0])} to ${pts(c.result.interval[1])}, <b>${c.result.interval[0] > 0 ? "passed" : "no edge found"}</b>.`;
+  const all = !P || !P.touches ? "" : `<div class="lv-all"><div class="big">${pts(P.difference)}<span>percentage points against random levels</span></div>${ciBar(P.difference, P.interval, 0, -.3, .3)}</div><p class="expl">All levels together, NQ and ES: turned price back at <b>${pct(P.reject)}</b> of ${P.touches} touches on ${P.days} days; random levels ${pct(P.random)}. Difference ${pts(P.difference)} percentage points, 95% range ${pts(P.interval[0])} to ${pts(P.interval[1])}: <b>${P.interval[0] > 0 ? "better than random" : P.interval[1] < 0 ? "worse than random" : "no proven edge yet"}</b>.${clean(P.clean)}</p>`;
+  // the walls' touches here against Alpha Ledger's: only while both answers are of one run of the tests
+  const sum = ["CW", "PW"].filter(w => { const W = ((stDays[stM] || {}).walls || {})[w], r = M.level_reaction.find(x => x.type === w); return W && W.hour && r && W.hour.n === r.touches; })
+    .map(w => esc(wallSum(stDays[stM], "hour", [w]))).filter(Boolean).join("<br>");
+  $("stLvl").innerHTML = `${all}${lvHead}${M.level_reaction.map(r => lvRow(r, true)).join("")}</table>${sum ? `<div class="expl">${sum}</div>` : ""}<div class="expl note">Turned back: price turns 4 tolerances back before a 1-minute close beyond the level. Random: the same rule at ${LV.baseline_per_type.toLocaleString("en-US")} random levels per type, the same distance from the open. Intervals from 10,000 whole-session resamples, seed ${X.seed}.</div><div class="expl">Roll-week sessions: ${M.roll_week_sessions}.</div>`;
   }
   // splits
   const SP = St.splits;
@@ -360,7 +390,7 @@ function renderTrack(){
   $("trkKpis").innerHTML =
     kpi("Sessions graded live", num(n, 0), firstLive ? `${esc(sday(firstLive))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${ciBar(emc.rate, emc.ci, emc.expected)}${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
-    + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${ciBar(wh.rate, wh.ci, wh.baseline && wh.baseline.rate)}${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
+    + kpi("Walls held at the close", pct(wh.rate), wh.n ? `${ciBar(wh.rate, wh.ci, wh.baseline && wh.baseline.rate)}${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${ciBar(bi.rate, bi.ci, bi.baseline)}${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const R = (trk.stats_rebuilt || {})[trkM] || {}, re = R.em_close || {}, pend = trk.sessions.filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM));
   $("trkAsof").textContent = `newest grade ${lastGraded ? dayName(lastGraded) : "none yet"} · checked ${new Date(trk.now).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET`;
@@ -393,11 +423,11 @@ function renderTrack(){
     ${row("Broke below the band", S.em_down_break, `<span class="note">The low went past the lower edge.</span>`)}
     <tr><td>Range: positive vs negative gamma</td><td class="m">${rmx(rp)} vs ${rmx(rn)}</td><td class="m">${rp.n || 0} / ${rn.n || 0}</td><td class="m"></td>
       <td class="trk-mean">${regimeVerdict}<span class="note"> Session range in expected moves. The model says negative gamma runs wider.</span></td></tr>
-    ${row("Call wall held when touched", S.call_wall.held, `Reached on ${S.call_wall.touched.k} of ${S.call_wall.touched.n} sessions with a wall above.`)}
-    ${row("Put wall held when touched", S.put_wall.held, `Reached on ${S.put_wall.touched.k} of ${S.put_wall.touched.n} sessions with a wall below.`)}
-    ${row("Walls held vs plain levels", wh, !wb && wh.n ? "plain levels unavailable" : wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.", wb && wb.rate)}
+    ${row("Call wall held at the close, if touched", S.call_wall.held, `Reached on ${S.call_wall.touched.k} of ${S.call_wall.touched.n} sessions with a wall above.`)}
+    ${row("Put wall held at the close, if touched", S.put_wall.held, `Reached on ${S.put_wall.touched.k} of ${S.put_wall.touched.n} sessions with a wall below.`)}
+    ${row("Walls held at the close vs plain levels", wh, !wb && wh.n ? "plain levels unavailable" : wb ? `${wallVerdict} plain levels at the same distances held ${pct(wb.rate)} (${wb.days.toLocaleString("en-US")} sessions)` : "Needs a touched wall to compare.", wb && wb.rate)}
     ${row("Walls held to within 5% of the expected move", ws, !sb && ws && ws.n ? "plain levels unavailable" : sb ? `${slipVerdict} plain levels ${pct(sb.rate)}. A strict test: any price level rarely passes<span class="note">. Held = at its worst, price went no more than 5% of the expected move past the wall, all session. The row above asks only where the session closed (${esc(trk.slip_rule.name)} ${sha8(trk.slip_rule.sha256)})</span>` : "Needs a touched wall to compare.", sb && sb.rate)}
-    ${row("Traded through zero gamma", S.zg_crossed, "")}
+    ${row("Traded through zero gamma", S.zg_crossed, `<span class="note">It lay between the session's low and high. A gap over it at the open is not counted.</span>`)}
     ${row("Bias direction right", S.bias, `${biasVerdict} always picking the more common direction: ${pct(bi.baseline)}.<span class="note"> Neutral days are not graded.</span>`, bi.baseline)}
     ${row("Base case beat \"no change\"", S.target_beat, `<span class="note">The close was nearer the base-case target than to the price the plan was made at.</span>`)}
     ${row("Closed nearer the most-gamma strike", S.magnet, `positive gamma only<span class="note">: the close ended nearer the absolute gamma strike than the open</span>`)}
@@ -426,7 +456,7 @@ function renderTrack(){
     const rb = s.rebuilt ? `<span class="trk-tag" title="Frozen later from saved snapshots; the data is timestamped ${esc(new Date(p.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET, before the open">rebuilt</span>` : "";
     const fix = s.correction ? `<span class="trk-tag" title="Graded first on the 3:59 PM minute bar (${esc(num(s.correction.recorded, 2))}), which misses the closing print. Shown here on the official close, ${esc(num(s.correction.official, 2))}. The original grade stays in the public record.">corrected</span>` : "";
     return `<tr>${dayTd}<td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
-      <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
+      <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move_em >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
       <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw, (s.past_wall || {}).cw) : "-"}</td><td>${o ? wall(o.pw, (s.past_wall || {}).pw) : "-"}</td><td>${!o ? "-" : o.bias_hit == null && p.bias === "Neutral" ? `<span class="dim" title="A Neutral plan calls no direction, so it is not graded">not graded</span>` : yes(o.bias_hit, "right", "wrong")}</td>${srcTd(s)}<td>${tail}${rb}${fix}</td></tr>`;
   }).join("")}</table>` : `<div>${stateHtml("empty", "No sessions yet", "A session is added when its plan is frozen before the 9:30 AM ET open, and graded after the close.")}</div>`;
   renderBacktest();
@@ -454,7 +484,7 @@ function renderTrackMoves(ss){
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = g;
   svg.onmousemove = e => {
     const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left - pl) / bw))), s = rows[i], o = s.outcome;
-    tip.innerHTML = `<b>${esc(dayName(s.session))} · ${esc(s.market)}</b><br>Move ${signed(o.move, 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
+    tip.innerHTML = `<b>${esc(dayName(s.session))} · ${esc(s.market)}</b><br>Move ${signed(lgMove(s), 0)} pts · ${signed(o.move_em, 2)}σ<br>${o.em_close ? "Closed inside the band" : "Closed outside the band"} · ${esc(regWord(s.plan.regime))}`;
     tipAt(tip, Math.min(pl + i * bw + 12, W - 230), 14);
   };
   svg.onmouseleave = () => { tip.classList.remove("on"); };
@@ -476,7 +506,7 @@ function renderReactions(){
     const [cls, word] = c.verdict === "few" ? ["", `too few (${c.touches}/${need})`] : VERDICT[c.verdict] || ["", c.verdict];
     return `<tr><td>${esc(t.name)}</td><td class="m">${c.touches}</td><td class="m">${rate(c.bounce)}</td><td class="m">${rate(c.break)}</td><td class="ta-l"><span class="trk-tag ${cls} ml-0">${word}</span></td></tr>`; }).join("");
   $("trkRx").innerHTML = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Bounced</th><th>Broke</th><th title="Compared with random strikes at the same distance">Vs random</th></tr>${rows}</table>
-    <div class="expl mt-2">Key levels since ${R.since ? sdayY(R.since) : "the start"}${R.full_since && R.full_since !== R.since ? `; the other level types since ${sdayY(R.full_since)}` : ""}. A verdict needs ${need}+ touches.</div>`;
+    <div class="expl mt-2">Key levels since ${R.since ? sdayY(R.since) : "the start"}${R.full_since && R.full_since !== R.since ? `; the other level types since ${sdayY(R.full_since)}` : ""}. Levels that price had jumped over before the open count here, not in Edge tests; rebuilt days are included. A verdict needs ${need}+ touches.</div>`;
 }
 function renderTrackSplit(ss){
   const done = ss.filter(s => s.plan && s.outcome), tally = (rows, f) => { const v = rows.map(f).filter(x => x != null); return {k: v.filter(Boolean).length, n: v.length}; };
@@ -492,7 +522,7 @@ function renderTrackSplit(ss){
 function trackCsv(ss){
   const q = v => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   const head = ["session", "market", "status", "regime", "bias", "confidence", "ref", "expected_move", "open", "high", "low", "close", "move_pts", "move_sigma", "closed_in_band", "bias_right", "option_chain", "rebuilt"];
-  const rows = ss.map(s => { const p = s.plan || {}, o = s.outcome || {}; return [s.session, s.market, s.status, p.regime, p.bias, p.confidence, p.ref, p.em, o.open, o.high, o.low, o.close, o.move, o.move_em, o.em_close, o.bias_hit, s.source, s.rebuilt].map(q).join(","); });
+  const rows = ss.map(s => { const p = s.plan || {}, o = s.outcome || {}; return [s.session, s.market, s.status, p.regime, p.bias, p.confidence, p.ref, p.em, o.open, o.high, o.low, o.close, lgMove(s), o.move_em, o.em_close, o.bias_hit, s.source, s.rebuilt].map(q).join(","); });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([[head.join(","), ...rows].join("\n") + "\n"], {type: "text/csv"}));
   a.download = `intraq-alpha-ledger-${trkM}.csv`; a.click(); URL.revokeObjectURL(a.href);

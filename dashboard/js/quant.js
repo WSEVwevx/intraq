@@ -3,7 +3,7 @@
 let quant = null, quantPrev = {};
 const quantWhy = e => e.said ? e.said.replace(/^Unavailable: /, "") : offline(e);      // the service's own reason, else what went wrong
 async function loadQuant(){
-  loadFlow();
+  const flow = loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
   const want = market;
   // the other market's odds and dollars must not stand under this one's name while its own are on their way
@@ -15,6 +15,7 @@ async function loadQuant(){
   quant = got; quant._market = want;
   $("quantView").classList.remove("qt-wait");
   renderQuant();
+  await flow;                                              // the page stands when both are in (pageLoad)
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
 // Who bought, who sold (gexpro/flow_study.py, studies/positioning_v2.json): this PC only
@@ -44,7 +45,7 @@ function renderFlow(){
   $("qtFlow").innerHTML = html + `<div class="qt-meta">${M.status === "tested" ? `test (sessions 31-60): ${Object.entries(M.test || {}).map(([k, v]) => `${k} ${esc(v.verdict || "-")}`).join(" · ")}`
     : `does it describe afternoons better? ${M.qualifying_days || 0} of ${M.need || 60} sessions so far`} · ${defVer(F.definition)} ${F.hash}</div>${F.error ? `<div class="qt-meta">last run failed: ${esc(F.error)}</div>` : ""}`;
 }
-const defVer = p => { const m = /_v(\d+)\.json$/.exec(p || ""); return m ? `v${m[1]}` : (p || ""); };     // studies/rules/x_v1.json -> v1 (the path on hover)
+const defVer = p => { const m = /[_/]v(\d+)\.json$/.exec(p || ""); return m ? `v${m[1]}` : (p || ""); };     // studies/rules/x_v1.json, studies/x/v1.json -> v1 (the path on hover)
 const qtWhen = iso => iso ? `${sday(new Date(iso).toLocaleDateString("en-CA", ET))} ${etTime(iso)} ET` : "-";
 function qtK(key, label, val, meta, tone){
   key = market + ":" + key;                          // a market switch is not a change
@@ -68,26 +69,34 @@ const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
 const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
 // a rate's 95% range and its count: in a narrow cell they part between them, never inside ("26-58 · n" over "32")
 const qtCn = (c, n) => `<span class="qt-dim"><span class="nw">${qtCi(c)} ·</span> <span class="nw">n ${n}</span></span>`;
-function qtOdds(O){
+// a close past a level needs a touch: where the options price that close above the model's touch chance, the touch chance is at least that
+const qtLt1 = v => v == null ? "-" : v < 0.01 ? "&lt;1%" : v > 0.99 ? "&gt;99%" : qtPc(v);          // a model never says never, nor always
+const qtTouch = l => { const c = l.close || {}, m = qtLt1(l.p); return !l.touched && c.p >= 0.01 && c.p > l.p && qtLt1(c.p) !== m ? `<span class="nw" title="The model alone says ${m}. A close past the level needs a touch, so touch is at least the options' chance of that close.">at least ${qtLt1(c.p)}</span>` : m; };
+function qtOdds(O, L){              // L: why Alpha Ledger counts the walls apart (ledger.js wallSum)
   if(!O || O.status !== "ok") return `<div class="qt-na">${esc((O && O.why) || "unavailable")}</div>`;
   const R = O.record || {}, T = R.types || {}, fin = O.mode === "final", F0 = qtFut(O), live = O.mode === "live" && F0, idx = O.index || "index";
+  // the options' own chance of a close on the level's far side from the plan's price, from every strike's volatility
+  const C = O.close, beyond = c => c.why ? `<span class="qt-dim" title="${esc(c.why || "")}">-</span>` : `<span title="${qtLt1(c.flat)} with one volatility for every strike">${c.under ? "&lt;1%" : c.over ? "&gt;99%" : qtLt1(c.p)} <span class="qt-dim nw">close ${c.side}</span></span>`;
   const rows = (O.levels || []).map(l => {
     const r = T[l.key] || {};
-    const now = l.touched && !fin ? `<span class="qt-tag">touched</span>` : qtPc(l.p);
+    const now = l.touched && !fin ? `<span class="qt-tag">touched</span>` : qtTouch(l);
     const rec = r.n ? `${qtPc(r.rate)} ${qtCn(r.ci, r.n)}` : `<span class="qt-dim">n 0</span>`;
     const hold = r.hold_n ? `${qtPc(r.hold_rate)} ${qtCn(r.hold_ci, r.hold_n)}` : `<span class="qt-dim">n 0</span>`;
-    return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(qtKey(l.key))} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${F0 ? `${num(F0.p(l.price), 0)} <span class="qt-dim">${esc(idx)} ${num(l.price, 0)}</span>` : num(l.price, 0)}</td>${live ? `<td>${num(pickP(F0.now[QT_NOW[l.key]]), 0)}</td>` : ""}<td>${now}</td>${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td>${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
+    return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(qtKey(l.key))} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${F0 ? `${num(F0.p(l.price), 0)} <span class="qt-dim">${esc(idx)} ${num(l.price, 0)}</span>` : num(l.price, 0)}</td>${live ? `<td>${num(pickP(F0.now[QT_NOW[l.key]]), 0)}</td>` : ""}<td>${now}</td>${C ? `<td class="qt-past">${beyond(l.close)}</td>` : ""}${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td class="qt-atplan">${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
   }).join("");
-  const head = `<tr><th>Level</th><th>${F0 ? "9:30 AM plan" : `Plan <span class="qt-dim">${esc(idx)}</span>`}</th>${live ? "<th>Now</th>" : ""}<th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${fin ? "<th>Session</th>" : ""}<th>Model at plan</th><th>Record: touched</th><th>Held if touched</th></tr>`;
+  const head = `<tr><th>Level</th><th>${F0 ? "9:30 AM plan" : `Plan <span class="qt-dim">${esc(idx)}</span>`}</th>${live ? "<th>Now</th>" : ""}<th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${C ? `<th class="qt-past">Chance to close past it</th>` : ""}${fin ? "<th>Session</th>" : ""}<th class="qt-atplan">Record: model said</th><th>Record: touched</th><th>Held at the close, if touched</th></tr>`;
   const F = O.first_hit;
-  const fh = F ? `<div class="qt-fh"><span>${esc(F.lower)} first ${qtPc(1 - F.p_upper)}</span><svg class="qt-fhbar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${esc(F.lower)} first ${qtPc(1 - F.p_upper)}, ${esc(F.upper)} first ${qtPc(F.p_upper)}"><rect class="dn" width="${(100 * (1 - F.p_upper)).toFixed(2)}" height="8"/><rect class="up" x="${(100 * (1 - F.p_upper)).toFixed(2)}" width="${(100 * F.p_upper).toFixed(2)}" height="8"/></svg><span>${esc(F.upper)} first ${qtPc(F.p_upper)}</span></div>` : "";
+  const fh = F ? `<div class="qt-fh"><span>${esc(qtKey(F.lower))} first ${qtLt1(1 - F.p_upper)}</span><svg class="qt-fhbar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${esc(qtKey(F.lower))} first ${qtLt1(1 - F.p_upper)}, ${esc(qtKey(F.upper))} first ${qtLt1(F.p_upper)}"><rect class="dn" width="${(100 * (1 - F.p_upper)).toFixed(2)}" height="8"/><rect class="up" x="${(100 * (1 - F.p_upper)).toFixed(2)}" width="${(100 * F.p_upper).toFixed(2)}" height="8"/></svg><span>${esc(qtKey(F.upper))} first ${qtLt1(F.p_upper)}</span></div>` : "";
   const how = O.mode === "live" ? `from ${O.index || "the index"} ${num(O.price, 2)} at ${etTime(O.price_asof)} ET · ${num(100 * O.left, 0)}% of the session left · σ ${num(O.sigma_points, 0)} pts${O.s_from === "0dte" ? " to the close, from today's options" : ""}`
     : fin ? `the plan's odds from ${num(O.ref, 2)} (±${num(O.sigma_points, 1)}); the session column from the graded cash high and low${O.range && O.range.asof ? " (graded " + qtWhen(O.range.asof) + ")" : ""}`
     : `from the plan's ${num(O.ref, 2)} and ${O.em - O.sigma_points > 0.5 ? `±${num(O.sigma_points, 1)}, the session's part of its ±${num(O.em, 1)} close-to-close move` : `its whole move ±${num(O.em, 1)}`}`;
   const seen = O.range && !fin ? ` · touched from the index range ${num(O.range.low, 2)}–${num(O.range.high, 2)}${O.range.since ? " since " + etTime(O.range.since) + " ET" : ""} (sampled once a minute)` : "";
+  const none = C && !C.why ? O.levels.filter(l => l.close.why) : [];
+  const beyondLine = !C ? "" : `<div class="qt-meta qt-past">Chance to close past a level: ${esc(C.why ? "unavailable, " + C.why : `priced by today's options at ${etTime(C.asof)} ET, not a forecast`)}${none.map(l => ` · ${esc(qtKey(l.key))} unavailable, ${esc(l.close.why)}`).join("")}</div>`;
   const A = R.all || {};
-  const recLine = R.sessions ? `Record: ${R.sessions} graded session${R.sessions === 1 ? "" : "s"}, ${sday(R.first)} to ${sday(R.last)}${R.roll_week_sessions ? ` (${R.roll_week_sessions} in a futures roll week)` : ""} · every level: model ${qtPc(A.model)} vs touched ${qtPc(A.rate)} (${qtCi(A.ci)}, n ${A.n} distinct level-sessions, not independent) · Brier ${num(A.brier, 3)}` : "Record: no graded session before this one yet";
-  return `<table class="qt-tbl qt-otbl">${head}${rows}</table>${fh}<div class="qt-meta">${esc(O.note ? O.note + " · " : "")}${fin ? `<span class="note">${how}</span>` : how}${seen}${O.roll_week ? " · futures roll week" : ""}</div><div class="qt-meta">${recLine}</div>`;
+  const recLine = R.sessions ? `Record: ${R.sessions} ${O.alpha ? "live" : "graded"} session${R.sessions === 1 ? "" : "s"} before this one, ${sday(R.first)} to ${sday(R.last)}${R.roll_week_sessions ? ` (${R.roll_week_sessions} in a futures roll week)` : ""} · every level: model ${qtPc(A.model)} vs touched ${qtPc(A.rate)} (${qtCi(A.ci)}, n ${A.n} distinct level-sessions, not independent) · Brier ${num(A.brier, 3)}` : `Record: no ${O.alpha ? "live" : "graded"} session before this one yet`;
+  const why = L ? wallSum(L, "day") : "";
+  return `<table class="qt-tbl qt-otbl">${head}${rows}</table>${fh}<div class="qt-meta">${esc(O.note ? O.note + " · " : "")}${fin ? `<span class="note">${how}</span>` : how}${seen}${O.roll_week ? " · futures roll week" : ""}</div>${beyondLine}<div class="qt-meta">${recLine}</div>${why ? `<div class="qt-meta">${esc(why)}</div>` : ""}`;
 }
 // Levels through the day (studies/quant/v8.json "day"): how long levels stay put, and the touch odds at each half-hour
 const qtSlot = hm => { const [h, m] = hm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
@@ -105,29 +114,37 @@ function qtDay(D){
   const part = (D.partial || []).map(p => `${sday(p.day)} ${p.rows} of ${p.of}`).join(", ");
   const main = `${D.sessions} finished session${D.sessions === 1 ? "" : "s"}, ${sday(D.first)} to ${sday(D.last)}`;
   const flags = [part ? `half-hours with a row: ${part}` : "", D.roll_week_sessions ? `${D.roll_week_sessions} in a futures roll week` : "",
-    (D.waiting || []).length ? `waiting for the archive's bars: ${D.waiting.map(sday).join(", ")}` : ""].filter(Boolean).map(x => " · " + x).join("");
+    (D.waiting || []).length ? `waiting for the archive's bars: ${D.waiting.map(sday).join(", ")}` : "", (D.unsaved || []).length ? `no levels saved: ${D.unsaved.map(sday).join(", ")}` : ""].filter(Boolean).map(x => " · " + x).join("");
   const meta = ["95% ranges resample whole sessions", `${D.rows_used} half-hour rows${D.rebuilt_rows ? `, ${D.rebuilt_rows === D.rows_used ? "all" : D.rebuilt_rows} rebuilt from saved snapshots` : ""}`].join(" · ");
   return `<div class="qt-day"><div><div class="qt-lab">How long levels stay put <span class="qt-dim">· half-hour to half-hour</span></div>${ptbl}</div><div><div class="qt-lab">Touch odds by half-hour <span class="qt-dim">· the model then vs what happened</span></div>${stbl}</div></div><div class="qt-meta">${esc(main + flags)}<span class="note"> · ${esc(meta)}</span></div>`;
 }
-function qtRing(have, need){
+function qtRing(have, need, unit){
   const f = need ? Math.max(0, Math.min(1, have / need)) : 0, c = 2 * Math.PI * 9;
-  return `<svg class="qt-ring" viewBox="0 0 24 24" role="img" aria-label="${have} of ${need || "?"} sessions"><circle class="bg" cx="12" cy="12" r="9"/><circle class="fg" cx="12" cy="12" r="9" stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 12 12)"/></svg>`;
+  return `<svg class="qt-ring" viewBox="0 0 24 24" role="img" aria-label="${have} of ${need || "?"} ${unit}"><circle class="bg" cx="12" cy="12" r="9"/><circle class="fg" cx="12" cy="12" r="9" stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 12 12)"/></svg>`;
 }
-function qtEdge(E){
+const QT_REC = {"trackrecord-smile": "OCC + LSE", "trackrecord-occ": "OCC"};      // the records of its own that Edge lab's bias row counts
+// what a row counts, and why Alpha Ledger has another number for it
+function qtEdgeTip(r, C){
+  const b = C && C.bias && C.bias.live, S = C && C.study_sessions;
+  return r.key === "bias" ? `Rebuilt days are included.${b && b.n ? ` Alpha Ledger counts the live plans of every chain: ${b.k} of ${b.n} right.` : ""}`
+    : !["cw", "pw"].includes(r.key) ? "" : `How often a session's first touch of the wall turned price back within 60 minutes. A touch counts only when price came to the wall during the session, not when it had jumped over it before the open.${S ? ` ${S.rebuilt} of ${S.live + S.rebuilt} sessions are rebuilt days.` : ""} ${C ? wallSum(C, "hour", [r.key.toUpperCase()]) : ""}`.trim();
+}
+function qtEdge(E, C){
   if(!E || E.status !== "ok") return `<div class="qt-na">${esc((E && E.why) || "unavailable")}</div>`;
   const rows = E.rows.map(r => {
     const tone = r.status === "edge" ? "pos" : r.status === "unavailable" ? "dim" : r.status === "none" ? "" : "warn";
     const rate = r.rate == null || r.status === "few" ? "-" : `${qtPc(r.rate)}${r.ci ? ` <span class="qt-dim">${qtCi(r.ci)}</span>` : ""}`;
     const base = r.difference != null ? `${sgn(100 * r.difference, 0)} pts vs random` : r.baseline != null ? `vs ${qtPc(r.baseline)}` : "-";
     const have = r.have_sessions != null ? r.have_sessions : r.n, need = r.need_sessions || r.needed || r.min_n;
-    const ring = have != null && need ? `${qtRing(have, need)}<span>${num(have, 0)} / ${num(need, 0)}</span>` : "-";
-    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm" title="${esc(r.study || "")}">${esc(defVer(r.study))}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
+    const unit = r.unit || (r.key === "bias" ? "calls" : "sessions"), tip = qtEdgeTip(r, C), name = r.name + (r.key === "bias" && QT_REC[E.record] ? `, ${QT_REC[E.record]} plans only` : "");
+    const ring = have != null && need ? `${qtRing(have, need, unit)}<span>${num(have, 0)} / ${num(need, 0)} <span class="qt-dim">${unit}</span></span>` : "-";
+    return `<tr><td>${tip ? `<span title="${esc(tip)}">${esc(name)}</span>` : esc(name)} <span class="qt-dim qt-nm" title="${esc(r.study || "")}">${esc(defVer(r.study))}</span></td><td class="qt-rg"${ring === "-" ? "" : ` title="${num(have, 0)} of ${num(need, 0)} ${unit}"`}>${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
   }).join("");
   const S = E.strategies || [], usd = (v, d = 0) => v == null ? "-" : (v < 0 ? "−$" : "$") + num(Math.abs(v), d);
   const srows = S.map(r => {
     const tone = r.status === "edge" ? "pos" : r.status === "unavailable" ? "dim" : r.status === "none" ? "" : "warn";
     const few = r.status === "few" || r.status === "unavailable";
-    const ring = r.n != null && (r.needed || r.min_n) ? `${qtRing(r.n, r.needed || r.min_n)}<span>${num(r.n, 0)} / ${num(r.needed || r.min_n, 0)}</span>` : "-";
+    const ring = r.n != null && (r.needed || r.min_n) ? `${qtRing(r.n, r.needed || r.min_n, "trades")}<span>${num(r.n, 0)} / ${num(r.needed || r.min_n, 0)}</span>` : "-";
     let rate = "-", per = "-";
     if(r.kind === "test" && r.t != null){
       per = `ADF t ${num(r.t, 2)} <span class="qt-dim">vs ${num(r.cv, 2)} at 5%${r.half_life ? ` · half-life ${num(r.half_life, 0)} d` : ""}</span>`;
@@ -143,7 +160,7 @@ function qtEdge(E){
     return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm" title="${esc(r.study || "")}">${esc(defVer(r.study))}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
   }).join("");
   const strat = S.length ? `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Hypothetical strategy</th><th>Trades / needed</th><th>Hit rate</th><th>Per trade, one contract</th><th>Verdict</th></tr>${srows}</table><div class="qt-meta">sessions ${sday((S.find(r => r.data_through) || {}).data_through)} and before${((S.find(r => r.skipped) || {}).skipped || []).map(k => ` · ${sday(k.session)} left out: ${esc(k.why)}`).join("")}${E.studies_at ? ` · computed ${esc(new Date(E.studies_at).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET` : ""}<span class="note"> · one ${esc(E.market || "")} contract per trade, after 1 tick of slippage each way and $4 fees · trades from the rule tester's runner${E.studies_series ? ` (${esc(E.studies_series)})` : ""} · rules only, never orders, not advice</span></div>` : "";
-  return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Sessions / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table>${strat}<div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)}<span class="note"> (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}%</span></div>`;
+  return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Collected / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table>${strat}<div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)}<span class="note"> (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}%</span></div>`;
 }
 function qtReg(G){
   if(!G || G.status !== "ok") return `<div class="qt-na">${esc((G && G.why) || "unavailable")}</div>`;
@@ -197,7 +214,7 @@ function renderQuant(){
   const V = Q.vol || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = Q.move;
   $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)} · hypothetical, not advice`;
   const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null, oF = nl && qtFut(O), mF = mv && qtFut({session: mv.session, mode: mv.final ? "final" : "live"});
-  k.push(nl ? qtK("odds", `Nearest level · ${esc(qtKey(nl.key))}`, qtPc(nl.p), `${oF ? num(oF.p(nl.price), 0) : `${esc(Q.index)} ${num(nl.price, 0)}`} · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
+  k.push(nl ? qtK("odds", `Nearest level · ${esc(qtKey(nl.key))}`, qtTouch(nl), `${oF ? num(oF.p(nl.price), 0) : `${esc(Q.index)} ${num(nl.price, 0)}`} · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
             : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
   k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: plan ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
@@ -210,20 +227,20 @@ function renderQuant(){
             : qtK("regime", "Volatility state", "-", esc((Q.regime || {}).why || "unavailable"), "dim"));
   hero.innerHTML = k.join("");
   $("qtOddsSub").textContent = O.status === "ok" ? `${sday(O.session)} plan · ${O.mode === "live" ? "live" : O.mode === "final" ? "graded" : "before the open"}${O.regime ? " · " + regWord(O.regime) : ""}${QT_SRC[O.source] ? " · " + QT_SRC[O.source] : ""}` : "";
-  $("qtEdgeSub").textContent = (Q.edge || {}).status === "ok" ? `system signals · ${Q.market} · bias calls: ${Q.edge.record === "trackrecord-smile" ? "OCC + LSE record" : Q.edge.record === "trackrecord-occ" ? "OCC record" : "none"}, level reaction: main` : "";
-  $("qtEdge").innerHTML = qtEdge(Q.edge);
+  $("qtEdgeSub").textContent = (Q.edge || {}).status === "ok" ? `system signals · ${Q.market} · level reaction: ${Q.edge.studies_series || "not ready"}` : "";
+  $("qtEdge").innerHTML = qtEdge(Q.edge, Q.ledger);
   const RG = Q.regime || {};
   $("qtRegSub").textContent = RG.status === "ok" ? `${Q.market} futures 5-min · ${sday(RG.session)} session${RG.now ? " · as of " + etTime(new Date(RG.now.t * 1000).toISOString()) + " ET" : ""}` : "";
   $("qtReg").innerHTML = qtReg(RG);
   const OP = Q.options || {}, ETs = s => new Date(s).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   $("qtOptSub").textContent = OP.status === "ok" ? `${OP.root} ${sday(OP.expiry)} · quotes ${ETs(OP.quotes_at)} ET${OP.quote_kind === "end of day" ? " (end of day)" : ""} · ${num(OP.t_years * 365, 1)} days to settlement` : "";
   $("qtOpt").innerHTML = qtOpt(OP);
-  $("qtOdds").innerHTML = qtOdds(O.status === "ok" ? Object.assign({index: Q.index}, O) : O);
+  $("qtOdds").innerHTML = qtOdds(O.status === "ok" ? Object.assign({index: Q.index, alpha: Q.record === "alpha"}, O) : O, Q.ledger);      // alpha: the Alpha Ledger's plans, the live ones
   const DY = Q.day || {};
   $("qtDaySub").textContent = DY.status === "ok" ? `${DY.source === "TRADIER" ? "Tradier" : DY.source} levels ledger · ${Q.market} · ${Q.index} 1-minute bars · to ${sday(DY.last)}` : "";
   $("qtDay").innerHTML = qtDay(DY);
   // Vol desk
-  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "alpha" ? "Alpha Ledger" : `${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} record, not the Cockpit's`} · bars: futures 5-min${V.left_out ? ` · ${V.left_out} plan${V.left_out === 1 ? "" : "s"} left out: not a whole session's move` : ""}` : "no plan record";
+  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "alpha" ? "Alpha Ledger" : `${Q.record === "trackrecord-smile" ? "OCC + LSE" : "OCC"} record, not the Cockpit's`} · bars: futures 5-min${V.left_out ? ` · ${V.left_out} plan${V.left_out === 1 ? "" : "s"} left out: not a whole session's move` : ""}${(V.no_bars || []).map(x => ` · ${sday(x.session)} left out: ${x.why}`).join("")}` : "no plan record";
   const lv = V.live;
   const row = (w, live) => `<tr${live ? ' class="qt-live"' : ""}><td>${live ? "Now" : sday(w.session)}</td><td>±${num(w.implied, 1)}</td><td>${num(w.realized, 1)}</td><td>${num(w.parkinson, 1)}</td><td class="${w.diff >= 0 ? "pos" : "neg"}">${sgn(w.diff, 1)}</td><td>${w.gamma_pnl == null ? "-" : (w.gamma_pnl >= 0 ? "+" : "−") + "$" + num(Math.abs(w.gamma_pnl) / 1e6, 0) + "M"}</td></tr>`;
   const tbl = `<table class="qt-tbl"><thead><tr><th>Session</th><th>Implied</th><th>Realized</th><th>Parkinson</th><th>Impl − real</th><th>Dealer γ P&amp;L <span class="qt-dim">model</span></th></tr></thead><tbody>${lv ? row(lv, true) : ""}${ws.slice().reverse().map(w => row(w, false)).join("") || `<tr><td colspan="6" class="qt-na">no complete window yet</td></tr>`}</tbody></table>`;

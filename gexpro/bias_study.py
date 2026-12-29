@@ -239,8 +239,8 @@ def run(records: list[dict], snaps: dict[tuple[str, str], dict]) -> dict:
 # ---------------------------------------------------------------------------- inputs
 def read_inputs(read: Optional[Callable] = None) -> tuple[list[dict], dict[tuple[str, str], dict]]:
     """(the OCC record's sessions, {(day, market): the archive's 9:30 AM ET snapshot})."""
-    from . import reaction_lab as L
-    read = read or L.read_branch
+    from .catchup import read_branch
+    read = read or read_branch
     rec = read(RECORD, lambda f: f.startswith("occ/sessions/"))
     arc = read(ARCHIVE, lambda f: f.startswith("days/") and f.endswith(("/NQ-open-estimate.json", "/ES-open-estimate.json")))
     snaps = {}

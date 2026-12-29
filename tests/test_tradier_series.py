@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from gexpro import components
+from gexpro.cloud_capture import CloudCapture
 from gexpro.context import pre_open
 from gexpro.record_backup import BRANCH, RecordBackup, blob_sha, may_replace
 from trackrecord.score import make_plan
@@ -107,6 +108,37 @@ class Series(unittest.TestCase):
             self.assertEqual((p["frozen_from"], p.get("rebuilt")), ("pc", None))
             self.assertTrue((Path(tmp) / "pastes" / f"{D}_NQ.txt").exists())   # kept for the level-reaction study
             self.assertEqual(c.payload()["counts"], {"cloud": 0, "pc": 1, "rebuilt": 0, "backfilled": 0, "missed": 4})   # 8-11 Dec: no data, after SINCE
+
+    def test_todays_plan_is_there_from_the_open_and_is_the_one_written_down_later(self):
+        """Quant shows it until the record has it (29 Dec 2026). With the app's own reason to wait: a pull half an hour after the open is still to come."""
+        with tempfile.TemporaryDirectory() as tmp:
+            at, asof = [utc(14, 29)], ["2026-12-14T14:20:00+00:00"]
+            cloud = CloudCapture(Path(tmp) / "cloud", dict, gh=object())
+            cloud.started, cloud.started_at, cloud.state = True, utc(13, 0), {"last_ok": utc(14, 28).isoformat()}
+            c = TradierTrackRecord(pre_open=lambda d: {"NQ": dict(inp(), asof=asof[0]), "ES": None} if d == D else {}, is_trading_day=lambda d: d.weekday() < 5,
+                                   session_close=lambda d: datetime(d.year, d.month, d.day, 21, tzinfo=UTC), store_dir=Path(tmp), clock=lambda: at[0], defer=lambda d: components.tradier_defer(cloud, d, at[0]))
+            self.assertEqual(c.coming(), [])                                       # before the open
+            at[0] = utc(14, 31)
+            self.assertTrue(c.defer(D), "the record itself writes nothing yet")
+            got = c.coming()
+            self.assertEqual([(s["session"], s["market"], s["status"], s["outcome"]) for s in got], [(D.isoformat(), "NQ", "pending", None)])
+            asof[0] = "2026-12-14T13:50:00+00:00"                                 # only an older one so far: the 9:20 AM capture may still come
+            self.assertEqual(c.coming(), [])
+            cloud.state["last_ok"] = utc(15, 1).isoformat()                        # it did not
+            at[0] = utc(15, 2)
+            self.assertEqual([s["plan"]["asof"] for s in c.coming()], [asof[0]])
+            asof[0] = "2026-12-14T14:20:00+00:00"
+            self.assertEqual([s["plan"]["asof"] for s in c.coming()], [asof[0]], "never the answer of an ask before")
+            self.assertFalse((Path(tmp) / "sessions").exists(), "nothing is written")
+            at[0] = utc(15, 5)
+            c.tick()
+            self.assertEqual({k: v for k, v in got[0]["plan"].items() if k != "frozen_at"}, {k: v for k, v in self.plan(tmp).items() if k != "frozen_at"})
+            self.assertEqual(c.coming(), [])                                       # the record has it now
+            at[0] = utc(21, 1)
+            self.assertEqual(c.coming(), [])
+            for f in (Path(tmp) / "sessions").glob("*.json"):
+                f.unlink()                                                         # never written down: after the close it is no plan of today's any more
+            self.assertEqual(c.coming(), [])
 
     def test_a_late_pc_freeze_is_rebuilt_and_before_the_record_existed_backfilled(self):
         with tempfile.TemporaryDirectory() as tmp:

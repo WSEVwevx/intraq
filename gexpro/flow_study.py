@@ -207,12 +207,13 @@ def held_from(times: dict, st: list, t0: datetime, t1: datetime) -> list[tuple]:
     return [(a, b) for a, b in zip(st, st[1:]) if oldest < b <= t1]
 
 
-def as_live(calls: dict, spans: list, under: str, cfg, when: Callable) -> ChainSnapshot:
+def as_live(calls: dict, spans: list, under: str, cfg, when: Callable, run: Optional[Callable] = None) -> ChainSnapshot:
     """The chain of the last of these passes, made after the others on one provider. The app asks for a few of the later expiries on
     each pass and holds the rest, each at the price of the pass that asked for it (since 27 Dec 2026). Made alone, the pass asked for
     all of them and gave them its own price: 28 Dec 2026 was refused for NQ and ES. So each pass here asks again for exactly those that
     the live one got an answer for; left to the provider's own turns, which begin with the first pass here, it would ask for others.
-    One that lost an expiry up to NEAR_DTE days out fails here too: the app kept none of the later ones it had asked for with it."""
+    One that lost an expiry up to NEAR_DTE days out fails here too: the app kept none of the later ones it had asked for with it.
+    run(provider, pass): what each pass is made with and what is given back of the last one, if not its chain alone (tools/verify_bands.py)."""
     times, now = chain_times(calls), {}
 
     def got(of: tuple) -> bool:
@@ -235,7 +236,7 @@ def as_live(calls: dict, spans: list, under: str, cfg, when: Callable) -> ChainS
     for span in spans:
         now.update(span=span, at=(when(span[0]) or span[0]).timestamp())
         try:
-            snap = p.fetch_snapshot(under, cfg.max_dte, cfg.include_0dte)
+            snap = run(p, span) if run else p.fetch_snapshot(under, cfg.max_dte, cfg.include_0dte)
         except Exception:                                  # noqa: BLE001 - one of the others failed, as it did live: the check on the net decides
             if span == spans[-1]:
                 raise

@@ -1,7 +1,8 @@
-"""Every INTRAQ check in one run: python tools/check.py  (from the project folder; about 2 minutes)
+"""Every INTRAQ check in one run: python tools/check.py  (from the project folder; several minutes)
 
   tests      the unit and integration tests
-  lint       pyflakes (unused names, undefined names) and vulture (dead code)
+  pyflakes   unused names, undefined names
+  vulture    dead code
   pricing    every pricing formula against finite differences and identities
   math       live levels re-derived from the raw OCC + Yahoo data with independent code
   basis      the futures contract, its carry model and the measured basis recounted with independent code from the
@@ -10,8 +11,10 @@
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   smile-saved  the same recount on the newest session's own LSE trades as this PC saved them (local; SKIP without them)
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
+  alpha      the joined Alpha Ledger recounted from the records' own files (tools/verify_alpha.py)
   edge       the Edge tests' tables judged again from the raw records, every real and random level, and first on made-up
              sessions with enough touches (tools/verify_edge.py; without a record on this PC those only)
+  livevol    the live path recounted from the option trades the app's stream saved, newest day (tools/verify_livevol.py)
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
@@ -20,7 +23,8 @@
   em         the session's expected move: the median recounted, its middle pass priced again (tools/verify_em.py)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
-  agree      every page, paste and brief shows the Cockpit's levels, value by value (tools/verify_agree.py)
+  agree      every page, paste and brief shows the Cockpit's levels, and every touch, hold and bias count is the one the Alpha Ledger's
+             sessions give (tools/verify_agree.py)
   ledger     every levels-ledger row this PC wrote re-counted from the snapshot it names (tools/verify_ledger.py)
   bias       the Daily Bias, live and every snapshot of the last 3 days, recounted with independent code
              (tools/verify_bias.py)
@@ -28,6 +32,8 @@
              (tools/verify_gauges.py)
   ghosts     the Cockpit's "Today against the sessions before" counted again from the saved plans and minutes, against the
              server's answer and the page's own code run in node (tools/verify_ghosts.py; SKIP without saved sessions)
+  zerocauses what zero gamma hangs on, counted again from Tradier's saved answers and the written formula (tools/verify_zero_causes.py);
+             SKIP without the app
   bands      the newest level-band row per market redrawn with independent code (tools/verify_bands.py); with no
              bands-v2 row the app made on today's code, the newest saved session's last pass, replayed and recounted
   registered the registered studies' rules against the verifier's own code, on made-up sessions
@@ -241,6 +247,14 @@ def em():
     return (None, "SKIP " + out) if not ok and "NOTHING TO CHECK" in out else (ok, out)
 
 
+def zerocauses():
+    """What zero gamma hangs on, recounted (tools/verify_zero_causes.py). The answers name their pass; its raw data is in this app's own
+    folder (the UNC path, as for the ledger)."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    where = ["--base", str(base)] if not os.environ.get("GITHUB_ACTIONS") and base.is_dir() else []
+    return skippable(["tools/verify_zero_causes.py", *where], "ALL MATCH")
+
+
 def bands():
     """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
@@ -303,6 +317,7 @@ def main() -> int:
                   ("bias", lambda: skippable(["tools/verify_bias.py"], "ALL MATCH")),
                   ("gauges", lambda: skippable(["tools/verify_gauges.py"], "ALL MATCH")),
                   ("ghosts", lambda: skippable(["tools/verify_ghosts.py"], "ALL MATCH")),
+                  ("zerocauses", zerocauses),
                   ("bands", bands),
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
                   ("heavy", lambda: run(["tools/verify_heavy.py"], "ALL MATCH")),

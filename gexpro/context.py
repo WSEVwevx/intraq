@@ -309,6 +309,9 @@ def plan_ratio(w, s: dict, open_: datetime) -> float | None:
     return fm.get("factor") if fm.get("method") == "ratio" else None
 
 
+LOCAL_ONLY = ("tradier",)            # the owner's Tradier chain is this PC's only: never in the public main record
+
+
 def pre_open(gex, d: date, chain: str | None = None) -> dict:
     """{market: plan input or None} from the last saved calculation timestamped before d's 09:30 ET open.
 
@@ -322,7 +325,6 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     fallback the same folder holds), from this PC or a cloud capture (with its seal), with the 09:30 paste (kept in
     that record's local folder only). Otherwise estimates are never used."""
     from .occ_seed import early_close, in_series
-    LOCAL_ONLY = ("tradier",)        # the owner's Tradier chain is this PC's only: never in the public main record
     open_ = marketcal.rth_open_dt(d)
     out: dict = {}
     for w in gex.workers.values():
@@ -392,10 +394,15 @@ def _saved(w, lo: datetime, hi: datetime, newest_first: bool = False):
 
 def estimates_only(gex, d: date, market: str) -> str | None:
     """Why the main record has no plan for (d, market) when calculations were saved before the open but every one was
-    an estimate (OCC open interest with modeled vols): it grades full quoted chains only (defect 37, 2 Dec). None
-    when that is not the reason."""
-    seen = [s for w in gex.workers.values() if w.cfg.market == market for _, s in _before_open(w, d)]
-    if seen and all(s.get("backup") for s in seen):
+    an estimate (OCC open interest with modeled vols) or of this PC's Tradier chain: it grades full quoted chains from
+    public sources only (defect 37, 2 Dec). None when that is not the reason. Until 29 Dec 2026 a Tradier calculation
+    counted as one it could have graded, so 14, 23, 24 and 28 Dec say that the app had no usable calculation."""
+    seen = {"estimate" if s.get("backup") else s.get("chain") for w in gex.workers.values() if w.cfg.market == market
+            for _, s in _before_open(w, d)}
+    if seen and seen <= set(LOCAL_ONLY):
+        return ("only the Tradier chain on this PC was saved before the open, and it stays out of this record by design (full "
+                "quoted option chains from public sources only): see the Tradier record")
+    if seen and seen <= {"estimate", *LOCAL_ONLY}:
         return ("only estimates were saved before the open (OCC open interest with modeled vols); this record grades "
                 "full quoted option chains only, from public sources (the Tradier chain on this PC stays out of it by design): "
                 "see the OCC and smile records")

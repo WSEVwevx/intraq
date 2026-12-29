@@ -20,7 +20,6 @@ series' pastes carry C1 and P1 only."""
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -57,7 +56,7 @@ class ArchiveBranch:
         self.cwd, self.ref = cwd, ref
 
     def _git(self, *a: str) -> bytes:
-        r = subprocess.run(["git", *a], cwd=self.cwd, capture_output=True, timeout=120)
+        r = catchup.call(["git", *a], self.cwd, 120)
         if r.returncode != 0:
             raise OSError(r.stderr.decode("utf-8", "replace").strip()[:300] or f"git {a[0]} failed")
         return r.stdout
@@ -176,9 +175,8 @@ def entries(configs, have: set[str], now: Optional[datetime] = None, arc=None) -
 # ---------------------------------------------------------------- the local copy (read-only)
 def copy_branch(dest: Path, branch: str = "track-record", prefix: str = "occ/", read=None) -> dict:
     """Copy the public record's occ/ folder from git (a fetch, then one read) into dest, this PC's read-only mirror.
-    Returns {"files", "changed", "newest"}. read: reaction_lab.read_branch's stand-in, for tests."""
-    from . import reaction_lab
-    got = (read or reaction_lab.read_branch)(f"origin/{branch}", want=lambda f: f.startswith(prefix))
+    Returns {"files", "changed", "newest"}. read: catchup.read_branch's stand-in, for tests."""
+    got = (read or catchup.read_branch)(f"origin/{branch}", want=lambda f: f.startswith(prefix))
     if not got:
         raise OSError(f"no {prefix} files on {branch} (fetch failed, or the record has not been written yet)")
     changed = 0

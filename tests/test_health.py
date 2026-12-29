@@ -162,6 +162,54 @@ class TestGexRow(unittest.TestCase):
             self.assertEqual((status(row, now), row["note"]), (want, None if saved else "first refresh in progress"))
             self.assertEqual("the first calculation since the start is running" in (row["detail"] or ""), bool(saved))
 
+    def test_the_saved_levels_are_looked_for_once_until_a_file_comes(self):
+        """29 Dec 2026: until the first levels after a start each look at Data health went through four histories anew, half a second
+        each beside the calculations. A new file, a new day and a day that goes are all seen at the next look."""
+        import json
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest import mock
+        from gexsys import component
+        from gexsys.storage import SnapshotStore
+        with tempfile.TemporaryDirectory() as tmp:
+            store, looks = SnapshotStore(tmp), []
+            real = component.json.loads
+            w = SimpleNamespace(key="NQ-TEST", store=store)
+
+            def save(day, at, status="OK"):
+                asof = f"2026-11-{day:02d}T{at}:00+00:00"
+                d = Path(tmp) / "NQ-TEST" / f"202611{day:02d}"
+                d.mkdir(parents=True, exist_ok=True)
+                (d / f"{at.replace(':', '')}00_000000.json").write_text(json.dumps({"asof": asof, "status": status}), encoding="utf-8")
+                return asof
+
+            def see(want, n):
+                looks.clear()
+                with mock.patch.object(json, "loads", lambda *a, **k: looks.append(a) or real(*a, **k)):
+                    for _ in range(3):
+                        self.assertEqual(component._last_saved(w), want)
+                self.assertEqual(len(looks), n)
+                self.assertEqual((store.latest("NQ-TEST", usable=True) or {}).get("asof"), want)     # as the store itself finds it
+            see(None, 0)
+            first = save(3, "14:00")
+            see(first, 1)
+            see(save(3, "14:05"), 1)
+            newest = save(4, "10:00")
+            see(newest, 1)
+            save(4, "10:05", "UNAVAILABLE")                         # looked at, and passed over
+            see(newest, 2)
+            save(5, "10:00", "UNAVAILABLE")                         # nothing usable that day: the day before counts
+            see(newest, 12)
+            shutil.rmtree(Path(tmp) / "NQ-TEST" / "20261105")
+            shutil.rmtree(Path(tmp) / "NQ-TEST" / "20261104")
+            see("2026-11-03T14:05:00+00:00", 1)
+            newer, text = save(3, "14:10"), Path.read_text                 # the newest file held by another program for a moment
+            with mock.patch.object(Path, "read_text", lambda f, *a, **k: text(f, *a, **k) if not f.name.startswith("1410") else (_ for _ in ()).throw(PermissionError())):
+                self.assertEqual(component._last_saved(w), "2026-11-03T14:05:00+00:00")
+            see(newer, 1)
+
 
 class TestBasisRow(unittest.TestCase):
     def test_carry_fallback_shows_as_partial(self):

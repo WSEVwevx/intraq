@@ -1,0 +1,183 @@
+/* The Cockpit. One of seven files that index.html loads in this order: terminal, cards, levels, tables, adapt, cockpit, desk. Of two rules as strong, the later one wins. */
+/* COCKPIT: the session on one screen; it takes the chosen look like every page. */
+.ck{border-radius:var(--r-1)}
+.ck-ban{container:ban/inline-size;padding-block:var(--sp-2)}
+.ck-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3) var(--sp-6)}      /* fixed columns: a price that ticks moves nothing beside it */
+.ck-nums .ck-big{white-space:nowrap}
+@container ban (min-width:1000px){.ck-nums{grid-template-columns:3.34fr .78fr 1.71fr 1.26fr 1.3fr 1.29fr;column-gap:var(--sp-5)}}
+@container ban (min-width:1400px){.ck-nums{grid-template-columns:5.6fr 1.25fr 2.7fr 1.65fr 1.85fr 1.9fr;column-gap:var(--sp-6)}}
+@container ban (max-width:1399px){.ck-nums .ck-big,.ck-side .ck-big{font-size:var(--fs-x2)}.ck-ses .ck-mid{font-size:var(--fs-md);line-height:1.35}}
+/* two rows: the regime, its curve wide enough for its words and prices, and zero gamma; the range, the price, the session and the news */
+@container ban (max-width:999px){.ck-nums{grid-template-columns:minmax(min-content,1.7fr) 1.2fr 1.4fr 1.35fr}.ck-nums>.ck-reg{grid-column:span 3}}
+/* the regime with the small curve beside it: the modeled gamma if price stood there. The line under both is the regime's own, or what the curve says at the price pointed at */
+.ck-nums .ck-reg{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:var(--sp-4);align-content:start}.ck-reg .ck-tag{grid-column:1/-1;min-height:2lh}
+.ck-go{grid-column:2;grid-row:1/3;position:relative;min-height:48px;cursor:crosshair;border-radius:var(--r-1)}.ck-go svg{position:absolute;inset:0;display:block;overflow:visible}.ck-go:focus-visible{outline:2px solid var(--em);outline-offset:3px}
+.ck-go.off{display:grid;align-content:center;cursor:default;font-size:var(--fs-xs);color:var(--ink3)}
+.ck-go .a{fill:var(--pos);opacity:.2}.ck-go .a.neg{fill:var(--neg)}.ck-go .c{fill:none;stroke:var(--pos);stroke-width:1.75;stroke-linejoin:round}.ck-go .c.neg{stroke:var(--neg)}.ck-go .z{stroke:var(--line3)}
+.ck-go .w{fill:var(--pos)}.ck-go .w.neg{fill:var(--neg)}.ck-go .n path{stroke:var(--ink);stroke-width:1.5}.ck-go .n circle{fill:var(--ink);stroke:var(--panel);stroke-width:1.5}
+.ck-go .t path{stroke:var(--ink3);stroke-dasharray:2 2}.ck-go .t circle{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}
+/* a narrow banner (a half-width Sandbox tile): the regime has a line of its own and the session the room of two, so no word lies over a number; a range
+   too long for wide letters goes on after its dash */
+@container ban (max-width:599px){.ck-nums{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}.ck-nums .ck-big{white-space:normal}.ck-nums>.ck-reg{grid-column:1/-1}.ck-nums>.ck-ses{grid-column:span 2}.ck-nums .ck-ev{margin-left:0;text-align:left}}
+@container ban (max-width:440px){.ck-nums{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-auto-flow:dense}}
+.sg{font-style:normal;text-transform:none}.ck-ro{display:flex;flex-direction:column;min-width:0}.ck-big.dim{color:var(--ink3)}.ck-ev{margin-left:auto;text-align:right}
+.ck-big{font-family:var(--num);font-size:var(--fs-x3);font-weight:400;line-height:1.15}.ck-big.pos{color:var(--pos)}.ck-big.neg{color:var(--neg)}
+.ck-mid{font-size:var(--fs-lg);font-weight:500}.ck-tag{font-size:var(--fs-sm);color:var(--ink3)}
+.ck-ban .ck-tag{font-size:var(--fs-xs);line-height:1.35}.ck-wide{flex-basis:100%;min-width:0}
+/* the room to the next level each way: below on the left, above on the right, a price map of today between them */
+.ck-room{--side:clamp(150px,16.2cqi,190px);display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--side);gap:0 var(--sp-5);align-items:center;margin-top:var(--sp-1);padding-top:var(--sp-1);border-top:1px solid var(--line)}
+/* a narrow banner: the next levels stand over each other as their prices do, and the map has the width of both, so its names keep apart */
+@container ban (min-width:600px) and (max-width:999px){.ck-room{grid-template-columns:140px minmax(0,1fr)}.ck-map{grid-column:2;grid-row:1/3}.ck-room>.ck-side.ck-ro{grid-column:1;text-align:left}.ck-room>.above{grid-row:1}.ck-room .ck-side .ck-tag{white-space:normal}}
+@container ban (max-width:599px){.ck-room{grid-template-columns:1fr 1fr}.ck-map{grid-column:1/-1;grid-row:2}}
+.ck-side.above{text-align:right}.ck-side .ck-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ck-side .ck-tag b{font-weight:650}
+.ck-map{position:relative;height:146px;font-size:var(--fs-xs)}.ck-map i,.ck-map span,.ck-map .fld{position:absolute}
+.ck-map .fld{left:0;top:46px;width:100%;height:60px;pointer-events:none}      /* the gamma field: ckFieldDraw */
+.ck-map .bed{left:0;right:0;top:106px;height:3px;background:var(--line3)}.ck-map .bed.pos{right:auto;background:var(--pos)}.ck-map .bed.neg{right:auto;background:var(--neg)}
+.ck-map .em{top:44px;height:62px;border:solid var(--em);border-width:0 1px;background:linear-gradient(to top,color-mix(in srgb,var(--em) 22%,transparent),color-mix(in srgb,var(--em) 5%,transparent))}
+.ck-sw-em{background:color-mix(in srgb,var(--em) 32%,transparent)}.ck-sw-f{background:linear-gradient(to top,color-mix(in srgb,var(--pos) 20%,transparent),var(--pos))}
+.ck-map .tr{top:112px;height:4px;border-radius:var(--r-1)}.ck-map .tr,.ck-sw-tr{background:var(--ink3)}
+.ck-map .lv{top:43px;height:73px;width:2px;margin-left:-1px;background:var(--zg)}.ck-map .lv.pos{background:var(--pos)}.ck-map .lv.neg{background:var(--neg)}.ck-map .lv.hv{background:var(--ink2)}
+.ck-map .px{top:14px;height:102px;width:2px;margin-left:-1px;background:var(--ink);box-shadow:0 0 14px 2px color-mix(in srgb,var(--ink) 30%,transparent)}
+.ck-map .cur{top:46px;height:63px;width:1px;background:var(--ink3)}.ck-map .rd{left:0;top:0;line-height:13px;color:var(--ink2);white-space:nowrap}.ck-map .rd.r{left:auto;right:0}
+.ck-map .nm,.ck-map .pn{transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:13px;color:var(--ink2);font-family:var(--mono)}
+.ck-map .nm.r0{top:16px}.ck-map .nm.r1{top:119px}.ck-map .pn{top:0;color:var(--ink);font-weight:600}
+/* the banner's last lines: what the map's colours are, and the newest line of What changed with its time (the card itself stands under the chart). Its room is kept: one
+   line, two in a narrow banner. A move that has no room is left out whole and "…" says so: a price is never cut in half */
+.ck-new{--n:1;position:relative;display:flex;flex-wrap:wrap;gap:0 var(--sp-2);height:calc(var(--n)*17px);padding-right:var(--sp-4);overflow:hidden;font-size:var(--fs-sm);line-height:17px;color:var(--ink2)}
+.ck-new>div:not(.expl){display:contents}.ck-new div.ck-chg{display:flex;gap:var(--sp-2);margin:0 var(--sp-1) 0 0;white-space:nowrap}.ck-new>.expl{flex:1 1 0;margin:0;font-size:inherit;line-height:inherit}.ck-new :is(.eyebrow,.ck-ct,.ck-cw){line-height:inherit;white-space:nowrap}.ck-new br{display:none}
+.ck-new.cut::after{content:"…";position:absolute;right:0;bottom:0}
+@container ban (max-width:899px){.ck-new{--n:2}}@container ban (max-width:599px){.ck-new{--n:4}}@container ban (max-width:440px){.ck-new{--n:5}}
+.ck-say{display:flex;flex-wrap:wrap;gap:0 var(--sp-4)}.ck-say .sw{margin-right:var(--sp-1)}
+.ck-main{display:grid;grid-template-columns:var(--ck-lad) minmax(0,1fr);gap:var(--sp-2)}
+/* the ladder: name, bar and share, price. The bar is drawn to the chart's scale: its whole width is half of all the first expiry's gamma */
+.ck-row{display:grid;grid-template-columns:100px minmax(0,1fr) 30px 58px;align-items:center;gap:var(--sp-2);min-height:30px;padding:0 var(--sp-2);border-radius:var(--r-2)}
+.ck-row.weak{min-height:24px}.ck-row.weak .ck-p{font-size:var(--fs-base);font-weight:500;color:var(--ink2)}.ck-sh{text-align:right;font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}
+.ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
+.ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
+.ck-bar .pos{fill:var(--pos)}.ck-bar .neg{fill:var(--neg)}.ck-d{font-size:var(--fs-sm);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-hv{grid-column:1/-1;margin:calc(-1*var(--sp-3)) 0 var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}      /* the heaviest line's row: what price did there */
+.ck-row.ck-px{grid-template-columns:46px minmax(0,1fr) auto;background:var(--raise)}      /* only the price stands out: with four boxes near it none did */
+.ck-row.dim .ck-p,.ck-row.dim .ck-n,.ck-row.dim .ck-n b{color:var(--ink3)}
+.ck-row.broken .ck-p,.ck-row.broken .ck-n,.ck-row.broken .ck-n b{text-decoration:line-through;color:var(--ink3)}
+.ck-px .ck-n{font-weight:600;color:var(--ink)}.ck-px .ck-p{font-size:var(--fs-lg)}
+.ck-hm,.dr-set{height:clamp(var(--ck-min),calc(100vh - var(--ck-top)),640px);min-height:0}      /* the first screen ends with the chart */
+/* the closer room the Cockpit had until 27 Dec 2026, and a little closer: the height goes to its chart (owner, 29 Dec 2026) */
+.ck-lad>.head{margin-bottom:var(--sp-1)}.ck-chart>.head{margin-bottom:var(--sp-2);padding-bottom:var(--sp-1)}:root:not([data-ui="rose"]) #cockpitView{--sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --stack:var(--sp-2)}
+.term:has(#cockpitView:not([hidden])) .pagebar{gap:var(--sp-2);min-height:0;padding:var(--sp-1) 0;margin-bottom:var(--sp-2)}
+@media(min-width:1181px) and (max-width:1499px){.term:has(#cockpitView:not([hidden])) .pagebar{flex-wrap:nowrap}.term:has(#cockpitView:not([hidden])) .pagebar h1{min-width:0;flex:none}.term:has(#cockpitView:not([hidden])) .pagebar .chip{font-size:var(--fs-xs);padding:0 var(--sp-2)}}      /* one row */
+@media(max-width:1000px){.term:has(#cockpitView:not([hidden])) .pagebar{min-height:86px}}      /* two rows of chips under the name, from the start */
+.ck-zones{display:grid;gap:var(--sp-2)}
+.term:has(#cockpitView:not([hidden])) .chip-ev{display:none}   /* the banner has the next release */
+.ck-zones>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-1);border:1px solid var(--line2);font-size:var(--fs-base)}
+.ck-zones>div.here{background:var(--raise);box-shadow:inset 3px 0 0 var(--ink3)}.ck-zones em{font-style:normal;font-weight:600;color:var(--ink)}
+.ck-gs{display:flex;flex-direction:column;justify-content:space-evenly;gap:var(--sp-3)}.ck-gau{display:flex;flex-direction:column}#ckGau{flex:1}
+.ck-g{display:grid;grid-template-columns:196px minmax(0,1fr);align-items:center;column-gap:var(--sp-4)}.ck-g .ck-gv{grid-row:1/3}.ck-g .eyebrow{align-self:end}.ck-g .ck-gv~.ck-tag{align-self:start}
+.ck-gv{display:flex;align-items:center;gap:var(--sp-3)}.ck-gn{font-family:var(--num);font-size:var(--fs-x2);font-weight:400}
+.ck-arc{width:64px;height:36px}.ck-arc path{fill:none;stroke-width:4;stroke-linecap:round}.ck-arc .trk{stroke:var(--line3)}
+.ck-arc .pos{stroke:var(--pos)}.ck-arc .neg{stroke:var(--neg)}.ck-arc .zg{stroke:var(--zg)}
+/* the session timeline: three lanes on one clock (price, the levels that moved, the side of zero gamma), the replay slider under them on the same scale */
+.ck-tl{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 var(--sp-3)}
+.ck-tn,.ck-tb{display:grid;grid-template-rows:68px 20px 6px;row-gap:var(--sp-2);align-content:start}.ck-tn{align-items:center;font-size:var(--fs-xs);color:var(--ink3)}
+.ck-tb{position:relative}.ck-t1,.ck-t2,.ck-t3{position:relative;border-radius:var(--r-1);background:var(--line)}.ck-t1 i,.ck-t3 i,.ck-tb>i{position:absolute}
+.ck-t1 svg{position:absolute;inset:0;width:100%;height:100%}.ck-t1 path{fill:color-mix(in srgb,var(--ink3) 55%,transparent);stroke:var(--ink2);stroke-width:1;vector-effect:non-scaling-stroke}.ck-t1 .cash{top:0;bottom:0;background:color-mix(in srgb,var(--pos) 9%,transparent);border:solid var(--holo);border-width:0 1px}
+.ck-t2 .ck-tag{position:absolute;inset:0 var(--sp-2);line-height:20px;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-t3 i{top:0;bottom:0}.ck-t3 i.pos{background:var(--pos)}.ck-t3 i.neg{background:var(--neg)}
+.ck-mk{position:absolute;padding:0;border:0;background:none;transform:translateX(-50%)}
+.ck-mk.ev{top:0;bottom:0;width:9px;background:linear-gradient(var(--warn),var(--warn)) center/1px 100% no-repeat}.ck-mk.ev::before{content:"";position:absolute;top:0;left:0;width:9px;height:9px;background:var(--warn);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.ck-mk.tc{width:11px;height:11px;border:2px solid var(--page);border-radius:50%;background:var(--ink);transform:translate(-50%,-50%)}.ck-mk.tc.break{background:var(--neg)}.ck-mk.tc.bounce{background:var(--pos)}
+.ck-mk.mv{bottom:0;width:3px;height:8px;background:var(--zg);opacity:.75}.ck-mk.mv.tall{height:20px;opacity:1}.ck-mk.mv.pos{background:var(--pos)}.ck-mk.mv.neg{background:var(--neg)}
+.ck-mk.rg{top:-3px;width:12px;height:12px;background:var(--ink);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.ck-mk:hover{filter:brightness(1.3)}
+.ck-tb .ahead{top:0;right:0;height:110px;background:repeating-linear-gradient(135deg,transparent 0 5px,var(--line2) 5px 6px)}
+.ck-tb .ph{top:0;height:122px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}.ck-tb .ph.live{background:var(--ink3)}
+.ck-tb input{appearance:none;grid-row:4;margin:0 0 0 -7px;height:18px;background:transparent;cursor:ew-resize}
+.ck-tb input::-webkit-slider-runnable-track{height:2px;background:var(--line3)}
+.ck-tb input::-webkit-slider-thumb{appearance:none;width:14px;height:18px;margin-top:-8px;border-radius:var(--r-1);background:var(--pos);clip-path:polygon(50% 0,100% 40%,100% 100%,0 100%,0 40%)}
+.ck-hrs{grid-row:5;position:relative;height:14px;font-size:var(--fs-xs);line-height:14px;color:var(--ink3)}.ck-hrs span{position:absolute;transform:translateX(-50%);white-space:nowrap}.ck-hrs .o{color:var(--ink);font-weight:600}
+.ck-rib-ctl{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-2)}
+.ck-badge{position:sticky;top:42px;z-index:4;width:fit-content;margin:0 auto var(--sp-2);padding:var(--sp-1) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-1);background:var(--panel);color:var(--warn);font-family:var(--mono);font-size:var(--fs-sm);letter-spacing:.12em}
+.ck-badge[hidden]{display:none}
+.ck-low{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
+.ck-lad{display:flex;flex-direction:column}#ckLad{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}   /* the rows fill the height beside the chart */
+/* today against the sessions before (js/ghosts.js): its way and its range on one clock, and every session's range beside them on the same scale */
+#ckGho{container:gho/inline-size}
+.gho-h{margin:0;font:400 var(--fs-x2)/1.3 var(--num);text-wrap:pretty}
+.gho-n{min-height:1.5em;margin:var(--sp-1) 0 var(--sp-3);font-size:var(--fs-base);line-height:1.5;color:var(--ink3)}.gho-n b{color:var(--ink);font-weight:600}
+.gho-g{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 296px;gap:var(--sp-4) var(--sp-5)}
+.gho-g figure{margin:0;min-width:0}.gho-g figcaption,.gho-lh{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-3);min-height:20px;font-size:var(--fs-xs);color:var(--ink3)}
+.gho-g figcaption b,.gho-lh b{font-size:var(--fs-sm);font-weight:600;color:var(--ink2)}.gho-g figcaption span,.gho-lh span{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.gho-md{height:0;border-top:2px dashed var(--ink3);border-radius:0}
+.gho-v{display:block;width:100%;height:331px}.gho-v text{fill:var(--ink3);font-size:var(--fs-xs)}.gho-v path{stroke-linejoin:round;stroke-linecap:round}.gho-v :is(.md,.me,.br,.pk){fill:none}
+.gho-v .ax{stroke:var(--line)}.gho-v .z{stroke:var(--line3)}.gho-v .one{stroke:var(--em);stroke-opacity:.75}.gho-v .hl{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.gho-v .s1{stop-color:var(--em);stop-opacity:.18}.gho-v .s0{stop-color:var(--em);stop-opacity:.04}.gho-v .t1,.gho-v .t0{stop-color:var(--ink);stop-opacity:.22}.gho-v .t0{stop-opacity:0}.gho-v stop.pos{stop-color:var(--pos)}.gho-v stop.neg{stop-color:var(--neg)}
+.gho-v .us{fill:color-mix(in srgb,var(--ink) 8%,transparent)}.gho-v .md{stroke:var(--ink3);stroke-width:1.5;stroke-dasharray:5 4}
+.gho-gs{fill:none;stroke:var(--ink3);stroke-linejoin:round}.gho-v .gs circle{fill:var(--ink3)}.gho-v.on .gs{opacity:.4}.gho-v.on :is(.v,.br){visibility:hidden}
+.gho-v .nw{stroke:var(--line3)}.gho-v .nt{fill:var(--ink);font-weight:600}
+.gho-v .me{stroke:var(--ink);stroke-width:3}.gho-v .dot{fill:var(--ink);stroke:var(--panel);stroke-width:2}.gho-v .me.est{stroke-opacity:.5}
+.gho-v .to{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:1 4}.gho-v .to.pos{stroke:var(--pos)}.gho-v .to.neg{stroke:var(--neg)}.gho-v .me.pos{stroke:var(--pos)}.gho-v .dot.pos{fill:var(--pos)}.gho-v .me.neg{stroke:var(--neg)}.gho-v .dot.neg{fill:var(--neg)}
+/* a soft glow, after dark only and not in the looks that are drawn on paper */
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--ink) 40%,transparent))}
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me.pos{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--pos) 75%,transparent))}
+:root:not([data-theme="light"],[data-ui="quiet"],[data-ui="blueprint"],[data-ui="salmon"]) .gho-v .me.neg{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--neg) 75%,transparent))}
+.gho-v .br{stroke:var(--ink2);stroke-width:1.5}.gho-v text.v{fill:var(--ink);font:400 var(--fs-xl) var(--num);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.gho-v .pk{stroke:var(--ink);stroke-width:2}.gho-v .pd circle{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}.gho-v .pd text{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.gho-l{min-width:0}
+.gho-r{display:grid;grid-template-columns:72px 8px minmax(0,1fr) 32px;align-items:center;gap:var(--sp-2);width:100%;height:15px;padding:0;border:0;border-radius:var(--r-1);background:none;font-size:var(--fs-xs);line-height:15px;text-align:left;color:var(--ink3);cursor:default}
+.gho-r span{white-space:nowrap}.gho-r b{font-weight:500;text-align:right;color:var(--ink2)}.gho-r svg{display:block;width:100%;height:15px}
+.gho-r text{fill:var(--ink3)}.gho-r i,.gho-k i:not(.sw){width:6px;height:6px;border-radius:50%;border:1px solid var(--ink4)}div.gho-r i{visibility:hidden}.gho-r i.pos,.gho-k .pos{border-color:var(--pos);background:var(--pos)}.gho-r i.neg,.gho-k .neg{border-color:var(--neg);background:var(--neg)}
+.gho-r .z{fill:color-mix(in srgb,var(--ink3) 30%,transparent)}.gho-z{background:color-mix(in srgb,var(--ink3) 30%,transparent)}.gho-r .x{fill:var(--ink3)}.gho-r line{stroke:var(--em);stroke-opacity:.75}
+.gho-r.me span,.gho-r.me b{color:var(--ink);font-weight:700}.gho-r .x.pos{fill:var(--pos)}.gho-r .x.neg{fill:var(--neg)}.gho-r.me .x:not(.pos,.neg){fill:var(--ink)}
+.gho-r.on{background:var(--raise)}.gho-r.on span,.gho-r.on b{color:var(--ink)}.gho-r.on .x{fill:var(--ink)}
+.gho-t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--sp-5);margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--ink3)}.gho-k{white-space:nowrap}.gho-k i{display:inline-block;margin:0 var(--sp-1) 0 var(--sp-2)}
+/* the sentence and the line under it keep the room of their longest words, so neither a new minute nor pointing at a session moves what is below */
+@container gho (max-width:1399px){.gho-g{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 248px;gap:var(--sp-3)}.gho-h{min-height:2.6em}.gho-n{min-height:3em}.gho-t{display:block}.gho-k{display:block}}
+@container gho (max-width:899px){.gho-g{grid-template-columns:minmax(0,1fr) 248px}.gho-w{grid-column:1/-1}.gho-w .gho-v{height:230px}.gho-h{font-size:var(--fs-xl)}.gho-n{min-height:4.5em}}
+@container gho (max-width:519px){.gho-g{grid-template-columns:minmax(0,1fr)}}
+/* what changed: one block per reading, each move with its reason under it */
+.ck-cg{display:grid;grid-template-columns:62px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--line);font-size:var(--fs-base);break-inside:avoid}.ck-cg:last-child{border-bottom:0}
+.ck-chgc #ckChg{columns:360px;column-gap:var(--sp-6)}      /* the readings flow down one column and on into the next */
+.ck-ct{color:var(--ink3);font-size:var(--fs-sm);line-height:1.35}.ck-chg{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 var(--sp-2)}.ck-chg+.ck-chg{margin-top:var(--sp-1)}.ck-chg b{font-weight:600}
+.ck-cw{grid-column:1/-1;color:var(--ink3);font-size:var(--fs-sm)}
+.ck-chgc{grid-column:1/-1}.ck-chgb{height:240px;overflow-y:auto;scrollbar-gutter:stable}
+.ck-mcw{display:none}
+.ck.ck-mc .ck-mcw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.ck.ck-mc>:not(.ck-mcw):not(.ck-badge){display:none}
+/* Director (js/director.js) and Telescope (js/telescope.js) stand where the price chart does: one of the three shows, and the tabs along the card's right edge change them. The film ends
+   the first screen as the chart does; the day's pictures are under it, in the height the ladder beside it needs anyway */
+.ck.ck-film .ck-chart:not(.dr),.ck.ck-tele .ck-chart:not(.te),.ck:not(.ck-film) .dr,.ck:not(.ck-tele) .te{display:none}
+.ck-chart{padding-right:calc(24px + var(--sp-2))!important}
+.ck-swap{position:absolute;inset:0 0 0 auto;display:grid;grid-auto-rows:max-content;align-content:start;width:24px;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);overflow:hidden}
+.ck-swap button{padding:var(--sp-4) 0;writing-mode:vertical-rl;border:0;background:none;color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}.ck-swap button{border-bottom:1px solid var(--line)}
+.ck-swap button:hover,.ck-swap [aria-selected="true"]{background:var(--raise);color:var(--ink)}
+#tePic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+/* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */
+.ck-chart>.head{flex-wrap:nowrap}.ck-chart>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}@media(min-width:1500px){.ck-chart>.head .sub{min-height:0}}@media(max-width:1000px){.ck-chart>.head .sub{min-height:3lh}}.ck-chart>.head .filters{flex:none;flex-wrap:nowrap}
+.dr{display:flex;flex-direction:column}.ck-chart>.head .btn{flex:none}
+.dr-set{position:relative;flex:none;overflow:hidden;border-radius:var(--r-2)}.ck.ck-focus .dr-set{height:640px}
+#drFilm{position:absolute;inset:0;width:100%;height:100%}
+.dr-px{display:none;position:absolute;left:0;top:0;padding:var(--sp-2) var(--sp-3) var(--sp-1);pointer-events:none}
+.dr-px b{display:block;font:400 var(--fs-x2)/1.15 var(--num)}.dr-px span{color:var(--ink3);font-size:var(--fs-sm);line-height:1.45}
+.dr-cap{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-7) var(--sp-3) var(--sp-2);pointer-events:none;background:linear-gradient(to top,var(--panel) 62%,transparent)}
+.dr-cap h3{margin:0;font:400 var(--fs-x3)/1.06 var(--num);letter-spacing:0;text-transform:none;text-wrap:balance;color:var(--ink)}.dr-cap h3 b{font-weight:400}
+.dr-cap p{margin:var(--sp-1) 0 0;min-height:2.9em;max-width:104ch;font-size:var(--fs-md);line-height:1.45;color:var(--ink2)}
+.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;margin-top:auto;padding-top:var(--sp-2);overflow:hidden}
+.dr-f{display:block;min-width:0;padding:0;border:0;background:none;text-align:left;font:inherit;color:var(--ink3);cursor:pointer}
+.dr-f canvas{display:block;box-sizing:border-box;width:100%;height:76px;border:1px solid var(--line);border-radius:var(--r-1);opacity:.75}.dr-f:hover canvas,.dr-f[aria-current="true"] canvas{opacity:1}
+.dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}
+.dr-f span{display:block;margin-top:var(--sp-1);font-size:var(--fs-sm);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr-f b{font:400 var(--fs-md)/1.2 var(--num);color:var(--ink)}
+.dr-rec{position:absolute;inset:0;overflow:auto;padding:var(--sp-3);background:var(--panel)}.dr-rec h3{margin:0 0 var(--sp-2);font:400 var(--fs-lg)/1.3 var(--num);letter-spacing:0;text-transform:none;color:var(--ink)}.dr-rec table+h3,.dr-rec p+h3{margin-top:var(--sp-5)}.dr-rec p{margin:var(--sp-2) 0 0;color:var(--ink2)}.dr-rec .qt-tbl{font-size:var(--fs-md);max-width:960px}.dr-rec .qt-tbl th{white-space:normal;vertical-align:bottom}
+.dr-wait .dr-px{visibility:hidden}
+html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
+/* a narrow tile: the line gets a row of its own under the title and the buttons */
+@media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
+/* a small window: of Telescope the line and the picture; of Director the picture alone, with the price and the candle size on it */
+@media(max-height:560px){html.embed .te>.head>:not(.sub){display:none!important}html.embed .te>.head{margin:0 0 var(--sp-2);padding:0;border:0}html.embed .te>.head .sub{min-height:0;text-wrap:wrap}html.embed .em-fill>#teSet{min-height:0}}
+@media(max-height:560px){html.embed .dr>.dr-strip,html.embed .dr>.head>:not(.filters){display:none!important}html.embed .dr-px{display:block}
+ html.embed .dr>.head{position:absolute;z-index:1;top:calc(var(--sp-4) + var(--sp-1));right:calc(var(--sp-5) + var(--sp-1));margin:0;padding:0;border:0}}
+.ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}
+.ck.ck-focus .ck-ribc,.ck.ck-focus .ck-chgc,.ck.ck-focus .ck-low,.ck.ck-focus .ck-gho{display:none}
+.ck.ck-focus .ck-main{grid-template-columns:420px minmax(0,1fr)}.ck.ck-focus .ck-row{min-height:56px}.ck.ck-focus .ck-p{font-size:var(--fs-x2)}.ck.ck-focus .ck-hm{height:640px}
+@media(max-width:1499px){.ck-d{font-size:var(--fs-xs)}}
+/* one column: the chart comes first, then the ladder */
+@media(max-width:1295px){:root:not(.embed){--ck-top:680px}}      /* the banner has two rows of numbers */
+@media(max-width:1100px){:root:not(.embed){--ck-min:400px}.ck-main,.ck.ck-focus .ck-main,.ck-low{grid-template-columns:minmax(0,1fr)}.ck-lad{order:1}.ck-chgc{order:2}.ck-ev{margin-left:0;text-align:left}}

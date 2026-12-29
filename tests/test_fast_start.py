@@ -224,10 +224,11 @@ class Waits(unittest.TestCase):
         self.assertFalse(self.go.is_set())
 
     def test_two_asks_fetch_the_hosted_copy_once(self):
-        asked = []
-        c = H.HeatmapCache(get_hosted=lambda url: (asked.append(url), self.go.wait(30), b"{}")[2])
+        asked, begun = [], threading.Event()
+        c = H.HeatmapCache(get_hosted=lambda url: (asked.append(url), begun.set(), self.go.wait(30), b"{}")[3])
         with mock.patch.object(H, "HOSTED_WAIT_S", 0.01):
             c._hosted_soon("NQ", "5m")(), c._hosted_soon("NQ", "5m")()
+        begun.wait(10)                                       # on a busy PC the first ask's thread can start after both answers
         self.assertEqual(len(asked), 1)
 
     def test_a_chart_over_its_minute_is_shown_while_the_next_is_made_and_never_an_old_one(self):
@@ -242,6 +243,16 @@ class Waits(unittest.TestCase):
             self.assertEqual(c.get(w, "5m"), {"built": "new"})
             c._data[w.key, "1m"] = (H.time.time() - c.ttl_s - H.OLD_S - 5, {"built": "before"})
             self.assertEqual(c.get(w, "1m"), {"built": "new"})
+
+    def test_a_chart_asks_the_disk_about_its_own_days_only(self):
+        """Each question of the disk lets the calculations go first: 57 about older days took 0.2 s of the first Heatmap."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for n in range(1, 29):
+                (Path(tmp) / f"202611{n:02}").mkdir()
+            asked, real = [], Path.is_dir
+            with mock.patch.object(Path, "is_dir", lambda p: asked.append(p.name) or real(p)):
+                self.assertEqual(H.columns_from(Path(tmp), datetime(2026, 11, 27, tzinfo=timezone.utc)), [])
+            self.assertEqual([x for x in asked if x.startswith("2026")], ["20261127", "20261128"])
 
     def test_data_health_says_that_the_index_is_being_read(self):
         copy = hosted.HostedCopy(get=lambda url: (self.go.wait(30), b"{}")[1])

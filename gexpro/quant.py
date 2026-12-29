@@ -14,6 +14,8 @@ Inputs, per market:
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
   studies   the Edge tests' saved result (<state>/studies-joined.json; never recomputed here) and the band and pin
             studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
+  ledger    why this page's wall counts and Alpha Ledger's differ (gexpro/level_days.py counts): from the same plans as `odds`
+            and the Edge tests' saved rows; null without the Alpha Ledger
   index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
             pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
   day       Levels through the day (gexsys/quant/day.py): the levels ledger's day files of the shown worker
@@ -22,6 +24,8 @@ Inputs, per market:
             memory once read; the branch is read again, in its own thread (a slow git never holds up the pass), when
             a finished day lacks either index's bars (at most every DAY_FETCH_S) and every DAY_REFRESH_S. The record is
             recomputed only when its inputs change.
+  close     "Closes beyond" (gexsys/quant/close_odds.py) from the shown worker's newest pass, held in memory (gexsys/why.py); on
+            the hour from 10 AM to 3 PM ET both chances are kept in <root>/registered/close_odds_v17/<M>.jsonl (in the backup) for its test
 """
 from __future__ import annotations
 
@@ -31,28 +35,29 @@ import logging
 import math
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, freshness, heatmap, marketcal, session_move
+from gexsys import atomic, freshness, heatmap, marketcal, session_move, why
 from gexsys.bias import rest_of_day
 from gexsys.heatmap import kept_bars, merge_bars
 from gexsys.helper import here
-from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
+from gexsys.quant import close_odds, day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 from . import ledger
-from . import reaction_lab
+from . import catchup
+from . import level_days
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v16.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v17.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v16"
+VERSION = "quant-v17"
 ARCHIVE = "origin/archive"
 ARCHIVE_SYM = {"NQ": "NDX", "ES": "GSPC"}     # the archive's index 1-minute files (gexpro/archive.py sym_file)
 DAY_FETCH_S = 1800                            # a finished day without bars: read the archive again at most this often
@@ -110,7 +115,7 @@ class QuantComponent:
         self.call = call                                 # where the slow counts are made: here, or in another process
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
-        self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py choose), one a session
+        self.ledger = ledger                             # the Alpha Ledger's rows (trackrecord/joined.py rows), one a session, today's from the open on
         self.move_dir = move_dir                         # the Tradier plans: the session's move the Cockpit shows
         self.local = local
         self.fetch = fetch
@@ -129,12 +134,14 @@ class QuantComponent:
         self.options_status: dict = {"ok": None, "error": None, "detail": None}
         self.studies_cached: Optional[dict] = None         # the last studies file read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
-        self.archive = archive or (lambda want: reaction_lab.read_branch(ARCHIVE, want))
+        self.archive = archive or (lambda want: catchup.read_branch(ARCHIVE, want))
         self._arc: dict = {}                 # index symbol -> {day: 1-minute bars}
         self._arc_at = -1e18                 # monotonic time of the last archive read
         self._arc_thread: Optional[threading.Thread] = None
         self.arc_status: dict = {"ok": None, "error": None}
         self._day: dict = {}                 # market -> (input signature, record)
+        self._kept: dict = {}                # market -> the last hour whose two chances of a close were kept
+        self._unkept: dict = {}              # market -> why the newest hour could not be written
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -252,7 +259,31 @@ class QuantComponent:
                              market)
             got = (sig, rec)
             self._day[market] = got
-        return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)))
+        unsaved, d = [], date.fromisoformat(max(done)) if done else None      # trading days between the first and the last without a row
+        while d and d.isoformat() > min(done):
+            d = marketcal.previous_trading_day(d)
+            if d.isoformat() not in done:
+                unsaved.append(d.isoformat())
+        return dict(got[1], source=key.split("-", 1)[-1], waiting=sorted(set(done) - set(use)), unsaved=unsaved[::-1])
+
+    def keep_close(self, market: str, o: dict, now: datetime) -> None:
+        """The first pass of an hour with both chances of a close beyond each level, one row a line (close_odds.row). A file that cannot
+        be written costs the test an hour, never the page: the next pass tries again, Data health says it."""
+        at = close_odds.slot(now)
+        row = close_odds.row(o, at) if at and self._kept.get(market) != at else None
+        if not row:
+            return
+        p = self.root / "registered" / "close_odds_v17" / f"{market}.jsonl"
+        try:
+            if not any(r.get("slot") == row["slot"] for r in ledger.read_rows(p)):      # a restart within the hour keeps the first
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with p.open("a", encoding="utf-8", newline="\n") as f:
+                    f.write(json.dumps(row, separators=(",", ":")) + "\n")
+        except OSError as e:
+            self._unkept[market] = f"{market}'s chances of {marketcal.clock(at)} ET could not be saved for the test ({type(e).__name__})"
+            return
+        self._kept[market] = at
+        self._unkept.pop(market, None)
 
     def recount(self) -> None:
         """The band and pin studies' sessions (slow: every snapshot is read), in their own thread."""
@@ -349,12 +380,19 @@ class QuantComponent:
         """The session's move against the one expected move the Cockpit shows (gexsys/session_move.py), saved with the Tradier
         plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant said 287 and the
         Cockpit 313 for the same day."""
-        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in read_sessions([self.move_dir] if self.move_dir else [], market)[0]
+        plans = read_sessions([self.move_dir] if self.move_dir else [], market)[0] + [s for s in sessions if s.get("coming")]
+        held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in plans
                 if (p := s["plan"]).get("em_def") == session_move.DEF and p.get("em_anchor")]      # from the last close, never the plan's 9:20 price
         if held and held[-1]["session"] >= max((s.get("session") or "" for s in sessions), default=""):
             sessions, record = held, "one move"
         got = desk.session_move(sessions, now, index_now)
         return dict(got, record=record) if got else None
+
+    def ledger_counts(self, rows: list, market: str, before: Optional[str]) -> dict:
+        """The walls' counts of Alpha Ledger, of this page and of the Edge tests, and what lies between them. From this pass's own
+        plans, so it always fits the record shown beside it; without the Edge tests' part while their rows are being made."""
+        hours = level_days.study_rows(self.state, self.studies_cached) if self.state else None
+        return level_days.counts(level_days.build([r for r in rows if r["market"] == market], hours=hours), market, before)
 
     def compute(self, market: str, w, now: datetime, rows: list = ()) -> dict:
         bars = self.bars(market, now)
@@ -366,17 +404,21 @@ class QuantComponent:
         index_now = {"price": s.get("ref_price"), "asof": s.get("ref_time") or s.get("asof")} if s.get("ref_price") else None
         left = rest_of_day(s, now.astimezone(marketcal.NY).date())     # 1 sigma to today's close, index points
         rest = {"points": left, "price": s.get("ref_price"), "asof": s.get("asof")} if left else None
+        o = odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest)
+        o = close_odds.add(o, why.latest(next((k for k, x in self.workers().items() if x is w), "")), now)
+        self.keep_close(market, o, now)
         sym = INDEX[market]
         f = self.fit(sym)
         vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
                             self.history.closes("VIX"), self.history.closes("SPX"))
+        lab = self.edge_lab(market, registered)
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "move": self.move(market, sessions, record, now, index_now),
-                "odds": dict(odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now), rest),
-                             source=sessions[-1].get("source") if sessions else None),
+                "odds": dict(o, source=sessions[-1].get("source") if sessions else None),
+                "ledger": self.ledger_counts(rows, market, o.get("session")) if record == "alpha" else None,
                 "day": self.through_day(market, w, now),
-                "edge": dict(self.edge_lab(market, registered), record=own),
+                "edge": dict(lab, record=own),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
                 "options": self.options(market),
                 "history": self.history.summary()}
@@ -466,5 +508,6 @@ class QuantComponent:
                                 or "nothing read yet") + ". Levels through the day reads them; read again every 6 h"})
         rows.append({"name": "Quant: calculation pass", "provider": "this PC", "pages": ["quant"],
                      "last_ok": self.pass_status["ok"], "error": self.pass_status["error"], "fresh_h": 0.1,
+                     "note": "; ".join(self._unkept.values()) or None,
                      "detail": f"once a minute; last pass {self.pass_status['seconds']} s of CPU"})
         return rows

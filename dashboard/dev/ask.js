@@ -1,7 +1,7 @@
 // Asking Claude: every "Copy for Claude" button, and the tab Point at it. A prompt names the card, its file and function and what
 // stands there now, so Claude reads those and not the whole project.
 "use strict";
-const HOW = `How: follow CLAUDE.md. Start with the files named here; docs/MAP.md finds any other. The smallest change that does it, with a test.
+const HOW = `How: /change (.claude/skills/change/SKILL.md), by the rules in CLAUDE.md. Start with the files named here; python tools/where.py <word> finds any other. The smallest change that does it, with a test.
 Done: its tests pass, the pull request is merged, the running app has it, and you looked at it at 1920 px. Then tell me in short plain words what changed.
 Ask only what is mine to decide.`;
 const ASKS = {};                                    // what each button copies, by the button's key

@@ -5,12 +5,12 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 LOOKS = ["holo", "classic", "field", "space", "rose", "quiet", "blueprint", "salmon"]
 
 

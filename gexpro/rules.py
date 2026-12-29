@@ -29,6 +29,7 @@ from trackrecord import reactions
 
 from . import reaction_lab as L
 from . import uncertainty as U
+from .catchup import read_branch
 
 DEFINITION = L.ROOT / "studies" / "rules" / "fade_first_touch_v1.json"
 TRIES = L.ROOT / "studies" / "rules" / "tries.json"
@@ -296,7 +297,7 @@ def run(track: list[dict], bars: dict, fees: Optional[float] = None, reps: int =
 
 def read_bars(files: Optional[dict] = None, backfill: Optional[Path] = BACKFILL) -> dict[tuple[str, str], dict]:
     """{(date, market): the futures 1-minute file}: the archive's, else the backfill's (days before the archive)."""
-    files = L.read_branch(ARCHIVE, lambda f: f.endswith(("/NQF-1m.json", "/ESF-1m.json"))) if files is None else files
+    files = read_branch(ARCHIVE, lambda f: f.endswith(("/NQF-1m.json", "/ESF-1m.json"))) if files is None else files
     out = {(p.parent.name, p.name.split("F-")[0]): json.loads(p.read_bytes())
            for p in sorted(backfill.glob("*/[NE][QS]F-1m.json"))} if backfill and backfill.is_dir() else {}
     out.update({(f.split("/")[1], f.split("/")[2].split("F-")[0]): json.loads(b) for f, b in files.items()})
@@ -309,7 +310,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out")
     ap.add_argument("--fees", type=float, help="round-turn fees in dollars per contract (default: the definition's)")
     a = ap.parse_args(argv)
-    res = run(L.load(), read_bars(), a.fees)
+    res = run(L.load(files=read_branch()), read_bars(), a.fees)
     print(f"rule {res['rule']} v{res['version']}  definition sha256 {res['definition_sha256']}  seed {res['seed']}  "
           f"(hypothetical; fees ${res['fees_round_turn_usd']:.2f} round turn; tries to date {res['tries']})")
     print(f"sessions with 1-minute bars: {res['data_from']} to {res['data_through']} ({len(res['backfilled'])} backfilled); "

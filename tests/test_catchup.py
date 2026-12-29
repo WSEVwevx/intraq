@@ -379,6 +379,16 @@ class PreOpenWindow(unittest.TestCase):
             self.assertEqual(got["2026-12-01"]["status"], "missed")
             self.assertIn("full quoted option chains only", got["2026-12-01"]["why"])
             self.assertNotIn("only estimates", got["2026-11-30"]["why"])          # Monday: nothing saved at all
+            # 14, 23, 24 and 28 Dec 2026: this PC's Tradier calculations stood beside the estimates, and the day said that the app
+            # had none. They stay out of this record, so the reason is the same
+            tr = Worker(cfgmod.load(ROOT / "configs/free_es.json"), store, None)
+            tr.key = "ES-TRADIER"
+            gex.workers = {"ES": w, "ES-T": tr}
+            store.save("ES-TRADIER", dict(base, asof=SAVE[TUE].isoformat(), ref_price=7300.0, chain="tradier", backup=None))
+            self.assertIn("only estimates were saved before the open", estimates_only(gex, TUE, "ES"))
+            gex.workers = {"ES-T": tr}
+            self.assertIn("only the Tradier chain on this PC was saved before the open", estimates_only(gex, TUE, "ES"))
+            gex.workers = {"ES": w, "ES-T": tr}
             later = SAVE[TUE] + timedelta(minutes=5)
             store.save("ES-OCC", dict(base, asof=later.isoformat(), ref_price=7301.0, backup=None))
             self.assertIsNone(estimates_only(gex, TUE, "ES"))                     # a full chain was there

@@ -400,6 +400,7 @@ class MarketWorker(threading.Thread):
         nxt = publish.next_slot(datetime.now(timezone.utc), self.cfg.publish)
         return {"key": self.key, "market": self.cfg.market, "source": self.cfg.source, "provider": self.label,
                 "status": status, "calc_status": summ.get("status"), "age_s": age, "last_error": self.last_error,
+                "restored": self.last_success is None and self.result is not None and not (self.failures or self.rejected),     # nothing failed: the first calculation of this start is still running
                 "holds_latest": holds_latest(summ, datetime.now(timezone.utc)),
                 "consecutive_failures": self.failures,
                 "session": marketcal.session_state(datetime.now(timezone.utc)),

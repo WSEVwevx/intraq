@@ -82,7 +82,7 @@ class Later(unittest.TestCase):
         start()
         BROWSER.js("setPage('bias'), true")
         BROWSER.js(QUIET)
-        for width in (1920, 1366, 900):
+        for width in (1920, 1875, 1366, 900):                                   # at 1875 px, and on Linux at 1920, the words before it once took a line more
             BROWSER.size(width)
             got = BROWSER.js("""(() => { const was = [trk, trkBad], out = [], see = () => { renderBias(curW());
                 out.push([$("biasCard").getBoundingClientRect().height, $("biasCard").innerText]); };
@@ -96,6 +96,23 @@ class Later(unittest.TestCase):
             self.assertIn("No edge so far", record)
             self.assertIn("did not load", failed)
         BROWSER.size(1366)
+
+    def test_edge_tests_wait_a_moment_for_the_counts_and_no_longer(self):
+        start()
+        BROWSER.js("setPage('backtest'), true")
+        BROWSER.js(QUIET)
+        for counts_after, draws in ((0, 1), (2200, 2), (None, 1)):              # at once, late, never
+            with self.subTest(counts_after=counts_after):
+                n, first = BROWSER.js("""(async after => { const real = window.fetch, draw = renderStudies, was = [studies, stDays], json = x => new Response(JSON.stringify(x), {headers: {"Content-Type": "application/json"}});
+                    let n = 0, first = null; const t = performance.now();
+                    window.fetch = (u, o) => String(u).includes("/api/studies") ? Promise.resolve(json({markets: {NQ: {}, ES: {}}})) : !String(u).includes("/api/level-days") ? real(u, o)
+                      : new Promise(ok => { if(after != null) setTimeout(() => ok(json({counts: {}})), after); });
+                    renderStudies = () => { n++; first = first ?? performance.now() - t; };
+                    loadStudies(); await new Promise(r => setTimeout(r, 3000));
+                    window.fetch = real; renderStudies = draw; [studies, stDays] = was; return [n, first]; })(%s)""" % ("null" if counts_after is None else counts_after))
+                self.assertEqual(n, draws)
+                self.assertLess(first, 1000 if counts_after == 0 else 2500)
+        BROWSER.js("setPage('cockpit'), true")
 
     def test_the_heatmap_asks_again_for_a_chart_that_came_late(self):
         start()

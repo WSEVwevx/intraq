@@ -178,13 +178,16 @@ class TestSchedule(unittest.TestCase):
             c2 = self.make(tmp, self.now, lambda d: {"NQ": None})
             c2.tick()
             why = {s["session"]: s.get("why", "") for s in c2.sessions() if s["status"] == "missed"}
-            self.assertIn("the app was running but had no usable calculation", why["2026-10-21"])
-            self.assertIn("not running that day (it started 23 Oct 11:00 AM ET)", why["2026-10-22"])
-            self.assertIn("the app started at 11:00 AM ET, after the open", why["2026-10-23"])
+            none = "no calculation this record can grade was saved before this session's open"
+            # 14, 23, 24 and 28 Dec 2026: "had no usable calculation" was said of mornings with dozens of them. Only what is known is
+            # said: what the record found, and this app's own start (one of that day may have been restarted since)
+            self.assertEqual(why, {"2026-10-21": none + " (the app had started by then; the PC may have been asleep)",
+                                   "2026-10-22": none + " (the app last started 23 Oct 11:00 AM ET, after the open)",
+                                   "2026-10-23": none + " (the app last started 11:00 AM ET, after the open)"})
         # the hosted build starts fresh every few minutes: its start time is no reason, so it says nothing more
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
             c = self.make(tmp, datetime(2026, 10, 23, 11, 0, tzinfo=NY), lambda d: {"NQ": None})
-            self.assertEqual(c._missed_why(date(2026, 10, 23)), "no INTRAQ calculation from before this session's open was saved")
+            self.assertEqual(c._missed_why(date(2026, 10, 23)), "no calculation this record can grade was saved before this session's open")
 
     def test_a_frozen_day_is_not_read_again(self):
         # 8 Dec 2026: every page load re-read every pre-open snapshot of 11 days (2.3 s); a day with its plans on disk

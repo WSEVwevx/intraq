@@ -94,6 +94,14 @@ class OneLineThenMore(unittest.TestCase):
                     self.assertNotIn(core, body, f"{k}: '{core}' is also in its body")
 
 
+class TheRuleOfThisPC(unittest.TestCase):
+    def test_why_a_level_is_struck_through(self):
+        """The level watch decides it on this PC, the open's first touches only in the hosted copy (until 29 Dec 2026 the help told everyone the second)."""
+        text = JS[JS.index("<b>Field ladder</b>"):JS.index("A mark says what it is when you point at it")]
+        self.assertIn('is struck through" : "A level is struck through when price, at its newest visit, ran 5% of the day', text)
+        self.assertIn('"visit to a level (where price reached it, and what it did there)"', text)
+
+
 class NamesThatExist(unittest.TestCase):
     def test_pages_and_tabs_named_in_the_help(self):
         names = set(re.findall(r'\["[a-z]+", "([^"]+)", "[A-Z]*"\]', JS[JS.index("const PAGES = ["):]))

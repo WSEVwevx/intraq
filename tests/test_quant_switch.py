@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ASSETS = Path(__file__).resolve().parents[1] / "dashboard" / "assets"
 JS = page_js()
@@ -50,7 +50,7 @@ class QuantSwitch(unittest.TestCase):
         self.assertEqual(got, [False, False, True, False, ["NQ", "ES"]])
 
     def test_the_wait_hides_the_numbers_and_keeps_the_height(self):
-        css = (ASSETS / "terminal.css").read_text(encoding="utf-8")
+        css = page_css()
         self.assertIn(".qt-wait .card>:not(.head),.qt-wait .head .sub:not(#qtSub){visibility:hidden}", css)
 
 

@@ -354,22 +354,25 @@ async function runTests(names){
   say();
 }
 function drawFile(){
-  const f = S.files, c = f.code.find(x => x.path === file), own = /^tests\/test_(\w+)\.py$/.exec(file), tests = own ? [own[1]] : c ? c.tests : [];
+  const f = S.files, c = f.code.find(x => x.path === file), own = /^tests\/test_(\w+)\.py$/.exec(file), tests = own ? [own[1]] : c && c.tests || [];
   if(!c) return "";
-  const does = f.map.filter(r => r.where.includes(file)).map(r => `<p>${coded(r.what)}</p>`).join(""), run = tests.length && tests.length < 13 ? `python tools/run_tests.py ${tests.join(" ")}` : "python tools/run_tests.py";
+  const does = f.map.filter(r => r.where.includes(file)).map(r => `<p>${coded(r.what)}</p>`).join(""), run = tests.length && tests.length < 13 ? `python tools/run_tests.py ${tests.join(" ")}` : `python tools/run_tests.py --for ${file}`;
   return `<section class="d-two"><div class="file"><h2><code>${esc(file)}</code></h2>${does || "<p>docs/MAP.md has no line for it.</p>"}
-    <p>${num(c.lines)} lines, ${toRead(c)} for Claude to read. ${tests.length ? `${own ? "To run it" : `${count(tests.length, "test file")} ${tests.length === 1 ? "loads" : "load"} or name${tests.length === 1 ? "s" : ""} it`}: <code>${esc(run)}</code>` : /\.(py|js)$/.test(file) ? "No test file loads or names it." : ""}</p>
+    <p>${num(c.lines)} lines, ${toRead(c)} for Claude to read. ${tests.length ? `${own ? "To run it" : `${count(tests.length, "test file")} ${tests.length === 1 ? "covers" : "cover"} it`}: <code>${esc(run)}</code>` : !c.tests ? "Its tests are being counted." : /\.(py|js)$/.test(file) ? "No test file covers it." : ""}</p>
     <p class="vote">${f.repo ? `<a href="${esc(`${f.repo}/blob/main/${file}`)}" target="_blank" rel="noopener">Read it on GitHub</a>` : ""}${tests.length ? `<button type="button" data-run="${esc(tests.join(" "))}">${tests.length === 1 ? "Run its test" : own ? "Run it" : `Run its ${num(tests.length)} tests`}</button>` : ""}<button type="button" data-file="">Close</button></p>
     <div id="ran">${ranSays(tests.join(" "))}</div></div>
     <div><h2>Changed ${count(c.changed || 0, "time")}</h2><div class="rows two">${c.last.map(i => change(f.commits[i], true)).join("")}</div></div></section>`;
 }
+let testsLater = 0;
 function drawCode(){
   const f = S.files;
   if(!f.code){ $("tab").innerHTML = "<p>Counting the files. This takes a few seconds.</p>"; setTimeout(() => ["code", "answers"].includes(tab) && open(tab, true), 1500); return; }
+  clearTimeout(testsLater);
+  if(f.code.some(c => !c.tests)) testsLater = setTimeout(() => tab === "code" && open(tab, true), 3000);      // the files came first, their tests are being counted
   const by = {};
   for(const c of f.code){ const at = c.path.includes("/") ? c.path.split("/")[0] : "top folder"; (by[at] = by[at] || []).push(c); }
   const place = Object.entries(by).map(([k, v]) => ({k, v: v.sort((a, b) => b.lines - a.lines), lines: v.reduce((a, c) => a + c.lines, 0)})).filter(p => f.does[p.k]).sort((a, b) => b.lines - a.lines);
-  const days = {}, bare = f.code.filter(c => /^(gexsys|gexpro|feeds|briefings|trackrecord|tools)\/.*\.py$/.test(c.path) && !/__init__|__main__|\/stress\//.test(c.path) && !c.tests.length);
+  const days = {}, bare = f.code.filter(c => /^(gexsys|gexpro|feeds|briefings|trackrecord|tools)\/.*\.py$/.test(c.path) && !/__init__|__main__|\/stress\//.test(c.path) && c.tests && !c.tests.length);
   for(const c of f.commits.slice(0, 60)) (days[day(c.at)] = days[day(c.at)] || []).push(c);
   const cost = c => (c.changed || 0) * c.bytes, all = f.code.reduce((a, c) => a + cost(c), 0), share = v => num(100 * v / all) + "%", dear = [...f.code].sort((a, b) => cost(b) - cost(a)).slice(0, 8);
   $("tab").innerHTML = `${drawFile()}<div class="d-two"><section><h2>${num(f.code.length)} files, ${num(f.code.reduce((a, c) => a + c.lines, 0))} lines</h2><p class="d-note">Each block is one file, as wide as it is long. Click one for what it does, its tests and its changes. To look for a word, press /.</p><p class="vote"><button type="button" data-run="">Run every test</button></p><div id="ranAll">${ranSays("")}</div>

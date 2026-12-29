@@ -28,13 +28,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import files
+from . import files, reactions
 from .component import FREEZE_AFTER, NY, OPEN, TrackRecordComponent
-from .score import summarize
+from .score import make_plan, summarize
 from .smile_series import LIVE_WINDOW, late
 
 SINCE = "2026-12-07"                    # the first session with Tradier on this PC (it came on Saturday 5 Dec)
 HOLD = timedelta(minutes=80)            # the freeze waits for the cloud pull until open + 80 min, inside the live window
+LAST_CAPTURE = timedelta(minutes=10)    # before the open: the morning's last cloud capture, 9:20 AM ET
 DEFINITION = Path(__file__).resolve().parents[1] / "studies" / "tradier_vs_occ_v1.json"
 OCC_GRADE_URL = "https://github.com/WSEVwevx/intraq/blob/track-record/occ/sessions/{session}_{market}.json"
 
@@ -200,6 +201,21 @@ class TradierTrackRecord(TrackRecordComponent):
                 inp = dict(inp, rebuilt=inp.get("rebuilt") or tag)
             out[m] = inp
         return out
+
+    def coming(self) -> list[dict]:
+        """Today's plans from the open until tick() writes them down, about half an hour later: by the same functions from the same calculation, made anew
+        at each ask (the futures' ratio is frozen minutes after the open), and nothing is written here. A calculation older than the morning's last cloud
+        capture waits as tick() does, for a newer one may be on its way (`defer`)."""
+        now = self.clock()
+        d = now.astimezone(NY).date()
+        open_ = datetime.combine(d, OPEN, NY)
+        left = [m for m in reactions.FUTURES if not self._path(d, m).exists()]
+        if not left or not self.is_trading_day(d) or not open_ <= now < self.session_close(d):
+            return []
+        ins, waits = self._pre_open(d) or {}, self.defer and self.defer(d)
+        plans = {m: make_plan(ins[m], d.isoformat(), now.isoformat()) for m in left
+                 if ins.get(m) and not (waits and datetime.fromisoformat(ins[m]["asof"]) < open_ - LAST_CAPTURE)}
+        return [{"session": d.isoformat(), "market": m, "status": "pending", "plan": p, "outcome": None, "coming": True} for m, p in plans.items() if p]
 
     # ---------------------------------------------------------------- the comparison with the OCC estimate
     def _occ_outcomes(self) -> dict:

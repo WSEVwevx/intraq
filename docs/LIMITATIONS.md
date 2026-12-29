@@ -31,7 +31,8 @@ level as a *modeled concentration of option gamma*.
    the line through their neighbours, and while the options do not trade the last quotes stand. The OCC estimate has one
    volatility per expiry at the money and no quotes at all.
 4. **Sticky-strike profile.** Zero gamma assumes IV per strike stays fixed as price moves, and
-   ignores time decay across the grid.
+   ignores time decay across the grid. The "?" of the line under the Levels page's key levels says where it would be if
+   volatility moved with price, on this PC (METHODOLOGY section 7).
 5. **American exercise (SPY/QQQ).** The European formula is an approximation, for their gamma and for the forward read from
    their calls and puts. A test bounds the error near ATM.
 6. **Proxy mapping.** Index and ETF options are not ES/NQ futures options. Basis drifts with rates
@@ -53,6 +54,9 @@ level as a *modeled concentration of option gamma*.
     uses your chart. On the roll date the next contract can trade too thinly on Yahoo to pass the basis checks
     (10 Dec 2026, 4:00 PM ET); its carry model then stands in, about 70 NQ points low three months out.
     Futures-options payloads must name the same contract month as the chart, or use `calendar_offset`.
+    Calculations saved from 11 to 18 Dec 2026 hold the December contract's prices, some under March's name. Nothing saved was changed: the
+    Cockpit's replay shows those days in index prices, or leaves readings out, and says so; the Heatmap's columns of 11 to 14 Dec still
+    carry December's prices.
 11. **SPY/QQQ in index terms.** ETF options are converted with the live index/ETF price ratio. Dollar
     gamma is exact (exact converted strikes are used for all math), and each expiry keeps its own volatilities and
     forward. Levels group each ETF strike with the nearest listed index strike. On the morning SPY or QQQ first trades without

@@ -8,11 +8,11 @@ from pathlib import Path
 
 from feeds import drivers as D
 from gexsys import pipeline
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 NUM = ('const num = (x, d=2) => x == null || !isFinite(x) ? "-" : Number(x).toLocaleString("en-US",'
        '{minimumFractionDigits:d,maximumFractionDigits:d}); const esc = x => String(x);')
 
@@ -124,7 +124,7 @@ class ExtendedSession(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_summary_names_the_session_and_its_time(self):
         src = ("const ET = {timeZone: 'America/New_York'}; const etDay = d => d.toLocaleDateString('en-US', ET);"
-               + block("const tmET = ms =>", "\nconst ckSg") + block("function extLabel(", "\nconst SCR_COLS")
+               + block("const tmET = ms =>", "\n};") + "\n};\n" + block("function extLabel(", "\nconst SCR_COLS")
                + "\nconsole.log(JSON.stringify([extLabel([{ext: {session: 'after', time: '2026-12-12T00:59:00Z'}}, {ext: null}]),"
                  " extLabel([{ext: {session: 'pre', time: '2026-12-14T12:00:00Z'}}, {ext: {session: 'after', time: '2026-12-12T00:59:00Z'}}])]))")
         got = node(src)

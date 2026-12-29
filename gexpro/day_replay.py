@@ -48,9 +48,10 @@ FUT_DELAY_S = 600                       # Yahoo's futures bars run about 10 minu
 BAR_DAYS = 6                            # trading days of bars up to the replayed one: the heatmap and Bias look back 5
 WHY = "not part of a replay: it was not saved with the day's option chains"
 # the app's routes a replay has nothing real to answer with; tests/test_day_replay.py checks the list against the app's own
-NOT_HERE = ("/api/briefings", "/api/trackrecord", "/api/pastes", "/api/alpha-ledger", "/api/alpha-pastes",
+NOT_HERE = ("/api/briefings", "/api/trackrecord", "/api/pastes", "/api/alpha-ledger", "/api/alpha-pastes", "/api/level-days",
             "/api/trackrecord-occ", "/api/trackrecord-smile", "/api/trackrecord-tradier", "/api/archive", "/api/studies",
-            "/api/flow", "/api/quant", "/api/ghosts", "/api/mathcheck", "/api/passcheck", "/api/live-price", "/api/live", "/api/pine", "/api/pine/all")
+            "/api/flow", "/api/quant", "/api/ghosts", "/api/mathcheck", "/api/passcheck", "/api/live-price", "/api/live", "/api/pine", "/api/pine/all",
+            "/api/zero-causes")
 SECRETS = ("TRADIER_KEY", "LSE_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 
 
@@ -207,7 +208,7 @@ def saved_bars(day, folder: Optional[Path]) -> dict:
                         raw = (folder / d.isoformat() / f"{name}-1m.json").read_bytes()
                     else:
                         raw = subprocess.run(["git", "show", f"origin/archive:days/{d}/{name}-1m.json"], cwd=ROOT,
-                                             capture_output=True, check=True).stdout
+                                             capture_output=True, check=True, timeout=120).stdout
                     out[name] += json.loads(raw)["bars"]
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                     continue

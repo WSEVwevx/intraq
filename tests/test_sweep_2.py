@@ -5,11 +5,11 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from gexpro.site import page_js
+from gexpro.site import page_css, page_js
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+CSS = page_css()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 
 
@@ -112,7 +112,7 @@ class QuantCells(unittest.TestCase):
 class Times(unittest.TestCase):
     def test_the_header_gives_the_time_itself(self):
         # H6: cards computed from one calculation had only "Updated 3 min ago"
-        self.assertIn('Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>', JS)
+        self.assertIn('Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · <span class="ago">${ago(s.asof)}</span></span>', JS)
 
     def test_track_record_cards_name_their_sessions(self):
         self.assertIn('trkSpan = firstLive && lastGraded ? ` · ${sday(firstLive)} – ${sday(lastGraded)}` : "";', JS)

@@ -9,22 +9,15 @@ For whoever opens this project for the first time. Half an hour, in this order.
 
 ## Run it
 
-Python 3.11 or newer. The app itself needs one package, the time-zone data that Windows lacks.
+[Start it](../README.md#start-it) has the two commands of the demo: the first hour and a half of a made-up day, played
+through the real app. The app itself is `python -m gexpro serve --auto`, on http://127.0.0.1:8765. It reads the free public
+sources ([which ones](DATA_PROVIDERS.md)); with a key on this PC, also Tradier and LSE.
 
-```bash
-pip install -r requirements.txt
-```
-
-```bash
-python tools/demo.py
-```
-
-Open http://127.0.0.1:8770. It plays the first hour and a half of a made-up day through the real app and says so on every
-page. The app itself is `python -m gexpro serve --auto`, on http://127.0.0.1:8765. It reads the free public sources
-([which ones](DATA_PROVIDERS.md)); with a key on this PC, also Tradier and LSE.
+It runs on Python's standard library and one package, the time-zone data that Windows lacks. numpy is optional: with it the
+calculation is faster and the levels get their 80% bands; without it Data health says the bands are off.
 
 The checks use a few more things: three packages, [Node](https://nodejs.org) for the tests that run the page's code, and
-Chrome or Edge for the tests that open the page. A test skips, and says so, when its tool is missing.
+Chrome or Edge for the tests that open the page.
 
 ```bash
 pip install pyflakes vulture numpy
@@ -56,10 +49,17 @@ today's numbers and times, how fast every answer is, the log in plain words, and
 
 ## Find what you need
 
-- **[MAP.md](MAP.md) first.** Every file, page and address with one line on what it owns. Search it for your word. A
-  test keeps it complete.
-- One page of the site is one file in `dashboard/js/`. One part of the app is one component
-  ([the list](ARCHITECTURE.md#components)).
+```bash
+python tools/where.py zero gamma
+```
+
+says where a thing lives: the code with its lines, the page that draws it, its address, its section in the documents, its
+tests. Ask for a thing, for the words on a card (`What changed`) or for an address (`/api/quant`).
+
+- [MAP.md](MAP.md) has every file, page and address with one line on what it owns. A test keeps it complete.
+- One page of the site is one file in `dashboard/js/`, the Cockpit's in parts (`cockpit-*.js`). One part of the app is one
+  component ([the list](ARCHITECTURE.md#components)).
+- What is saved on this PC, who writes it and who reads it: [the data map](ARCHITECTURE.md#what-is-kept-on-this-pc).
 - Why something is the way it is: [decisions/](decisions/), then [history/](README.md#history), then `git log -S "words"`.
 - A comment that names `notes/…` points at the owner's private plans, which are not in the repository. What you need to
   know stands in the comment, in the methodology or in the history.
@@ -79,37 +79,9 @@ Words the code uses:
 
 ## Change something
 
-1. **Branch.** Work in a worktree, never in the folder the running app is served from:
-   `git worktree add -b my-change ../my-change origin/main`.
-2. **Change it, with a test.** A bug gets a test that fails without the fix. A number gets a unit test; a formula also
-   gets an independent recount ([how](../tests/README.md)).
-3. **Run what covers it.** `python tools/run_tests.py cockpit level_map` runs `tests/test_cockpit.py` and
-   `tests/test_level_map.py`; without names it runs everything, side by side. `python -m pyflakes <files>` for Python.
-4. **Look at it** in a browser, if a page changed: NQ and ES; dark and light at 1920, 1366 and 900 px if the layout did.
-5. **Write it down.** A line in `CHANGELOG.md` under the day's date, the row in `docs/MAP.md` for a new file, the
-   document that describes it.
-6. **Pull request.** GitHub runs the whole suite. The text says what was checked and what was not.
-7. **Merge.** `python tools/merge_deploy.py <number>` merges, waits for the tests on `main`, deploys the hosted copy and
-   confirms the commit. Nobody pushes to `main` directly.
-8. **On the PC that runs it:** `git fetch origin`, `git merge --ff-only origin/main`, then restart the app. It keeps its
-   old code until then.
-
-On trading days between 9:30 AM and 4:15 PM ET: no restart, no pull into the running copy, and no merge that touches the
-capture, the hosted build or the cloud jobs.
-
-### Rules that surprise people
-
-- **The four feature packages never import each other.** `gexpro` hands one's data to another as plain dicts.
-  `tests/test_architecture.py` fails otherwise.
-- **Times come from `gexsys/marketcal.py` only.** Never write 9:30, 16:00 or a date into code: early closes, holidays,
-  daylight saving and roll weeks are its job. Store UTC, show ET.
-- **No look-ahead.** Whatever goes into a session's result must have been known before its 9:30.
-- **Graded files and archives are never rewritten.** A better rule starts a new series beside the old one.
-- **Missing data says so.** `None` and a reason, never a stale number that looks current.
-- **Keys stay on this PC.** Tradier and LSE data never reach the public repository, the hosted site or a log.
-- **Line endings are mixed** (`* -text` in `.gitattributes`). Keep each file's own; never rewrite a whole file.
-- **No runtime packages.** The app runs on the standard library alone. numpy is optional: with it the calculation is
-  faster and the levels get their 80% bands; without it Data health says the bands are off.
+[The change skill](../.claude/skills/change/SKILL.md) is the way from a task to the running app, step by step. It is written
+for Claude and holds for people too: where it names a helper of the owner's PC, the way without it stands beside it. The
+rules it follows are in [CLAUDE.md](../CLAUDE.md), which package may import which in [ARCHITECTURE](ARCHITECTURE.md).
 
 ### Bigger changes
 
@@ -119,8 +91,6 @@ capture, the hosted build or the cloud jobs.
 | a study ("does X work?") | [studies/README.md](../studies/README.md): written down before any result |
 | a part with its own data | [ARCHITECTURE, Adding a feature](ARCHITECTURE.md#adding-a-feature) |
 | an outside source | [DATA_PROVIDERS](DATA_PROVIDERS.md), a Data health row, and a replaced network in its tests |
-
-A new outside source, a whole new page, or a change to what a level means is the owner's decision: ask first.
 
 ## Play a day again
 
@@ -136,12 +106,7 @@ instead (`tests/replay_fixture.py`), which runs anywhere. The developer dashboar
 
 ## Check everything
 
-```bash
-python tools/check.py
-```
-
-runs the tests, the linters and every independent recount, one after the other; `--quick` leaves out the parts that need
-live or saved data, `--only=math,bands` runs the ones you name, `--help` lists them. What each tool does:
+`python tools/check.py` runs the tests, the linters and every independent recount. A part of it, and what each tool does:
 [tools/README.md](../tools/README.md).
 
 GitHub's own jobs are in `.github/workflows/`; each file starts with what it does and when.

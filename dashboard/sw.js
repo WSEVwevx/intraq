@@ -1,7 +1,7 @@
 // INTRAQ service worker: makes the site installable as an app. Network first for everything, so prices and
 // levels are always fresh; the last copy of the page and its files is kept only for when there is no
 // connection at all.
-const CACHE = "gexpro-v3";      // renaming clears the old copies once (v2 still held the page's code as one file)
+const CACHE = "gexpro-v4";      // renaming clears the old copies once (v3 still held cockpit.js and heatmap.js uncut: old and new files do not mix)
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

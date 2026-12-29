@@ -1,6 +1,7 @@
 """About INTRAQ (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
 
-  python -m gexpro backup [--out DIR]     zips the snapshots, every track record, the levels ledger and the trials' closed days
+  python -m gexpro backup [--out DIR]     zips the snapshots, every track record, the levels ledger, the trials' closed days, the
+                                          bands' log and the briefings (BACKED_UP)
   python -m gexpro restore FILE.zip       puts them back; a file that already exists is never overwritten (graded
                                           track-record files stay as they are), so a restore only fills gaps
 
@@ -14,7 +15,6 @@ import json
 import logging
 import logging.handlers
 import os
-import subprocess
 import threading
 import time
 import zipfile
@@ -26,10 +26,13 @@ from gexsys import atomic
 from gexsys.logfmt import UtcFormatter
 
 from . import __version__
+from .catchup import run_git
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")      # loaded at the start; the pages are read from the folder each time
-BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered")
+# what cannot be made again. Never `lse` or `live_price`: LSE's own prices do not leave this PC, and a backup is
+# made to be taken elsewhere. docs/ARCHITECTURE.md "What is kept on this PC" says of every store whether it is here, and why not
+BACKED_UP = ("snapshots", "trackrecord", "trackrecord-smile", "trackrecord-tradier", "trackrecord-occ", "ledger", "registered", "bands", "briefings")
 OLDER = ("studies", "studies.json")            # in backups made before 22 Dec 2026: still restored
 LAST = "last_backup.json"
 LOG_BYTES, LOG_KEEP = 10 * 1024 * 1024, 5
@@ -74,15 +77,26 @@ def backup(out: Optional[Path] = None, src: Optional[Path] = None, now: Optional
     out.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%d-%H%M%SZ")
     path = out / f"gexpro-backup-{stamp}.zip"
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in BACKED_UP:
-            p = src / name
-            if p.is_file():
-                z.write(p, name)
-            elif p.is_dir():
-                for f in sorted(p.rglob("*")):
-                    if f.is_file():
-                        z.write(f, f.relative_to(src).as_posix())
+
+    def add(f: Path) -> None:
+        for left in (5, 4, 3, 2, 1, 0):
+            try:
+                return z.write(f, f.relative_to(src).as_posix())
+            except FileNotFoundError:                                # the running app took it away since the folder was listed: an
+                return                                               # estimate older than 12 days, the 41st newest briefing
+            except PermissionError:                                  # it replaces this file at this very moment
+                if not left:
+                    raise
+                time.sleep(.2)
+    try:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in (src / name for name in BACKED_UP):
+                for f in [p] if p.is_file() else sorted(p.rglob("*")):
+                    if f.is_file() and f.suffix != ".tmp":           # one that is being written has its own name until it is whole
+                        add(f)
+    except BaseException:                                            # a part of a backup opens like a whole one
+        path.unlink(missing_ok=True)
+        raise
     atomic.write_text(src / LAST, json.dumps({"at": (now or datetime.now(timezone.utc)).isoformat(), "file": str(path.resolve())}))
     return path
 
@@ -118,7 +132,7 @@ def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
 
 
 def git(*a: str) -> str:
-    r = subprocess.run(["git", *a], cwd=ROOT, capture_output=True, timeout=60)
+    r = run_git(*a, cwd=ROOT, timeout=60)
     return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
 
 
@@ -129,7 +143,7 @@ class AboutComponent:
 
     def __init__(self, git_fn=git, opener=None):
         self.git, self.opener = git_fn, opener or (lambda p: os.startfile(p))      # noqa: S606 (Windows only)
-        self._fetched = 0.0
+        self._fetched = float("-inf")                    # the clock counts from this PC's start: 0 held the first look back for an hour
         self._behind: tuple = (None, None)               # (counted at, commits behind)
         self._restart: tuple = (None, None)              # (counted at, commits not running)
         self._lock = threading.Lock()

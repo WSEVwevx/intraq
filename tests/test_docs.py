@@ -1,6 +1,6 @@
 """The documents hold together (the owner, 26 Dec 2026: "super organized", also for people who open this project for the first time):
 every link in them leads somewhere, every file they name exists, every document is in the index, and every part the app can
-run has its row in docs/ARCHITECTURE.md."""
+run has its row in docs/ARCHITECTURE.md. The skills count as documents: a session follows their commands word for word."""
 import inspect
 import re
 import unittest
@@ -9,7 +9,8 @@ from pathlib import Path
 from gexpro import components
 
 ROOT = Path(__file__).resolve().parents[1]
-NOW = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *(ROOT / d / "README.md" for d in ("tests", "tools", "studies"))]
+NOW = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "docs/methodology").glob("*.md")), *(ROOT / d / "README.md" for d in ("tests", "tools", "studies")),
+       *sorted((ROOT / ".claude/skills").glob("*/SKILL.md"))]
 PAST = [*sorted((ROOT / "docs/decisions").glob("*.md")), *sorted((ROOT / "docs/history").glob("*.md")), ROOT / "CHANGELOG.md"]
 
 
@@ -74,6 +75,15 @@ class Files(unittest.TestCase):
         named = {t for f in NOW for t in re.findall(r"python (tools/[\w/]+\.py)", text(f))}
         self.assertGreater(len(named), 3)
         self.assertEqual(sorted(t for t in named if not (ROOT / t).exists()), [])
+
+
+class TheWayOfWorking(unittest.TestCase):
+    def test_the_change_skill_stays_short(self):
+        # it is read before every change: a new line takes the place of an old one (the owner, 29 Dec 2026: "no bloat"). Its lines are
+        # long, so their number alone holds nothing
+        skill = text(ROOT / ".claude/skills/change/SKILL.md")
+        self.assertLessEqual(len(skill.splitlines()), 40)
+        self.assertLessEqual(len(skill.encode("utf-8")), 6 * 1024)
 
 
 class Index(unittest.TestCase):

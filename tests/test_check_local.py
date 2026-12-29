@@ -1,6 +1,8 @@
 """tools/check.py --local: every part stays off the hosts START.bat switches off on this computer."""
 import importlib.util
+import inspect
 import io
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -36,6 +38,12 @@ class Options(unittest.TestCase):
         for flag in ("--help", "-h"):
             code, text = self.main(flag)
             self.assertEqual((code, "--only=a,b runs only the named steps" in text), (0, True))
+
+    def test_the_help_names_every_step(self):
+        # "lint" stood there for two steps, alpha and livevol were missing: --only= refused the one and nobody knew the others (29 Dec 2026)
+        steps = re.findall(r'[\[ ]\("([a-z][a-z-]*)", ', inspect.getsource(check.main))
+        self.assertGreater(len(steps), 25)
+        self.assertEqual(sorted(re.findall(r"^  ([a-z-]+) ", check.__doc__, re.M)), sorted(steps))
 
     def test_a_mistyped_option_runs_nothing(self):
         code, text = self.main("--onyl=math")

@@ -34,7 +34,7 @@ Tolerances, written down on 29 Dec 2026 before the first run on real data:
 A difference beyond a limit is a finding, not a reason to widen it. The first run, 29 Dec 2026: the app counted on Yahoo's answer of
 the moment, five dates of candles, and NQ's counts from 12:30 to 1:30 AM ET lacked touches of the evening before, which that answer
 had left out. Since then it counts on the candles this PC keeps, over 12 days, and says when and from which candle. Counts from
-before say neither: they are named as not checked (9 of those in the pastes of 23 Dec before 6:30 AM ET fitted no rule tried).
+before say neither: they are named as not checked.
 Prints one line per check and "ALL MATCH", with what could not be checked named beside it; exit 1 on a mismatch. A pass made before
 verify_tradier's RULES_SINCE is a SKIP (tools/replay_recount.py --check greeks makes it again on today's code); no pass at all is
 "NOTHING TO CHECK".

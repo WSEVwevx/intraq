@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.util import chart_js
+
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "dashboard" / "js" / "telescope.js").read_text(encoding="utf-8")
 START, END = "// ---------- Telescope: the lenses", "// ---------- Telescope: the picture"
@@ -147,7 +149,7 @@ class InThePage(unittest.TestCase):
 
     def test_a_change_of_theme_redraws_it_without_the_chart(self):
         """The painter needs no chart library, so a theme change may not wait for one: 28 Dec 2026, a dark page with a light picture."""
-        heat = (ROOT / "dashboard" / "js" / "heatmap.js").read_text(encoding="utf-8")
+        heat = chart_js()
         self.assertIn('if(data && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };', heat.split("window.__hmTheme = ", 1)[1].split("\n", 1)[0])
 
 

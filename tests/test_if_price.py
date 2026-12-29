@@ -1,4 +1,4 @@
-"""The small curve beside the regime in the Cockpit: if price goes there (dashboard/js/cockpit.js, ckGo...). Every price here is made up.
+"""The small curve beside the regime in the Cockpit: if price goes there (dashboard/js/cockpit-regime.js, ckGo...). Every price here is made up.
 
 The curve is the engine's own profile (gexsys/engine.py gamma_profile; its recount is in tools/verify_math.py), the reading between two of its
 points is the Levels page's fieldAt. New here: the frame, the stretches of one sign and the sentence."""
@@ -6,13 +6,12 @@ import json
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
 from gexpro.site import page_js
+from tests.util import cockpit_js
 
-ROOT = Path(__file__).resolve().parents[1]
 JS = page_js()
-CK = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
+CK = cockpit_js()
 
 
 def piece(start, end="\n}"):

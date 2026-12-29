@@ -7,7 +7,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from gexpro import reaction_lab
+from gexpro import catchup
 from gexpro.quant import DAY_FETCH_S, QuantComponent
 from gexsys import marketcal
 from gexsys.quant import day, odds
@@ -216,6 +216,10 @@ class Reader(unittest.TestCase):
             with (folder / "2026-12-16.jsonl").open("a") as f:               # a changed day file is counted again
                 f.write(json.dumps(row(at(11, 30), (20000, 20100, 19900, 19900))) + "\n")
             self.assertEqual(c.through_day("NQ", w, after17)["rows_used"], 4)
+            self.assertEqual(got["unsaved"], [])
+            (folder / "2026-12-22.jsonl").write_text(json.dumps(row(at(10, 0, date(2026, 12, 22)), (1, 2, 3, 4))) + "\n")
+            late = c.through_day("NQ", w, marketcal.rth_close_dt(date(2026, 12, 22)) + timedelta(minutes=5))
+            self.assertEqual(late["unsaved"], ["2026-12-18", "2026-12-21"])      # two sessions without a row between days that have one: named, the weekend is not
             names = [x["name"] for x in c.sources()]
             self.assertIn("Quant: index 1-minute bars", names)
             self.assertEqual(c.through_day("ES", type("X", (), {})(), after17)["status"], "unavailable")
@@ -248,11 +252,11 @@ class Audit(unittest.TestCase):
         self.folder = Path(self.tmp.name)
         (self.folder / "NQ-TRADIER").mkdir()
         (self.folder / "NQ-TRADIER" / "2026-12-16.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ROWS))
-        self._read = reaction_lab.read_branch
-        reaction_lab.read_branch = lambda branch, want=None: {"days/2026-12-16/NDX-1m.json": json.dumps({"bars": BARS}).encode()}
+        self._read = catchup.read_branch
+        catchup.read_branch = lambda branch, want=None: {"days/2026-12-16/NDX-1m.json": json.dumps({"bars": BARS}).encode()}
 
     def tearDown(self):
-        reaction_lab.read_branch = self._read
+        catchup.read_branch = self._read
         self.tmp.cleanup()
 
     def test_clean_days_pass_and_a_faulty_ledger_day_is_named(self):

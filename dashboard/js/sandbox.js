@@ -93,7 +93,7 @@ function sbxOpen(){
 }
 // the tiles glide to their new places (the motion tokens: none when the system asks for less motion)
 function sbxFlip(change){
-  const els = [...$("sbxGrid").children], before = new Map(els.map(el => [el, el.getBoundingClientRect()]));
+  const els = [...$("sbxGrid").children].filter(el => !el.classList.contains("coming")), before = new Map(els.map(el => [el, el.getBoundingClientRect()]));
   change();
   const dur = parseFloat(sbxVar("--t-std")) || 0;
   if(!dur) return;
@@ -123,10 +123,25 @@ function sbxDraw(){
     if(!t.fit || !el._ok || !el._h) return;
     if(el.classList.contains("fill")){ delete t.fit; sbxSave(); return; }
     delete t.fit; el._refit = true; sbxSetH(t, sbxRows(el._h + SBX_STRIP)); });
+  sbxShow(); clearTimeout(sbxLate); sbxLate = setTimeout(() => sbxShow(true), 3000);
   $("sbxEmpty").hidden = tiles.length > 0;
   grid.classList.toggle("editing", sbxEditing);
   $("sbxEdit").setAttribute("aria-pressed", String(sbxEditing));
   $("sbxEditT").textContent = sbxEditing ? "Done" : "Edit layout";
+}
+// a layout opened for the first time has only the template's heights: a tile is shown once it, its neighbour of the other market and all before them
+// have their cards' own, so that no tile moves under your eyes (29 Dec 2026). After 3 s all are shown, with the heights there are. Two at a time load,
+// from the top: with four the first row came 0.3 to 0.9 s later and the last no sooner
+let sbxLate = 0;
+function sbxShow(all){
+  const L = sbxTiles(); let on = true, open = 0;
+  L.forEach((t, i) => { const el = sbxFrames.get(sbxId(t)); if(!el) return;
+    const f = el.querySelector("iframe"); if(f.dataset.src && (open < 2 || all)){ f.src = f.dataset.src; delete f.dataset.src; }
+    if(t.fit) open++;
+    if(t.fit || [L[i - 1], L[i + 1]].some(x => x && x.fit && x.card === t.card && x.w === t.w)) on = false;
+    if(on || all) el._on = true;
+    el.classList.toggle("coming", !el._on); });
+  $("sbxFirst").hidden = !L.length || !!(sbxFrames.get(sbxId(L[0])) || {})._on;
 }
 // one tile: a top bar (market, when it last got data, its page) over the card itself
 function sbxTile(t){
@@ -141,10 +156,10 @@ function sbxTile(t){
     + `<button class="sbx-b sbx-fit" type="button" title="Fit the height to the card" aria-label="Fit the height of ${esc(lab)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M3.5 4L6 1.5 8.5 4M3.5 8L6 10.5 8.5 8"/></svg></button>`
     + `<button class="sbx-b sbx-x" type="button" title="Remove" aria-label="Remove ${esc(lab)}">×</button></div>`
     + `<div class="sbx-body"><div class="skeleton sbx-sk">Loading the card</div>`
-    + `<iframe title="${esc(lab)}" loading="lazy" src="./?embed=${encodeURIComponent(t.card)}${t.m ? "&m=" + t.m : ""}"></iframe></div>`
+    + `<iframe title="${esc(lab)}" loading="lazy" data-src="./?embed=${encodeURIComponent(t.card)}${t.m ? "&m=" + t.m : ""}"></iframe></div>`
     + `<span class="sbx-size" title="Drag to resize"></span>`;
   const tile = () => sbxTiles().find(x => sbxId(x) === id);
-  el.querySelector("iframe").addEventListener("load", () => el.classList.add("ready"));
+  el.querySelector("iframe").addEventListener("load", e => { if(e.target.src) el.classList.add("ready"); });
   el.querySelector(".sbx-open").onclick = () => { if(t.m && t.m !== market) setMarket(t.m); setPage(c.page, c.part); };
   el.querySelector(".sbx-fit").onclick = () => { const x = tile(); if(x && el._h){ delete x.fit; delete x.fixed; sbxSetH(x, sbxRows(el._h + SBX_STRIP)); } };
   el.querySelector(".sbx-x").onclick = () => sbxRemove(+el.dataset.i);
@@ -164,10 +179,10 @@ function sbxReport(frame, o){
   // list), never shrinks, until you size it yourself. Fit goes back to fitting. A card that fills its tile (the heatmap's
   // chart takes the tile's height) never fits.
   const t = sbxTiles().find(x => sbxId(x) === el.dataset.id);
-  if(o.fill){ el.classList.add("fill"); if(t && t.fit){ delete t.fit; sbxSave(); } return; }
+  if(o.fill){ el.classList.add("fill"); if(t && t.fit){ delete t.fit; sbxSave(); sbxShow(); } return; }
   if(!t || !el._ok || !o.h || o.busy) return;
   const h = sbxRows(o.h + SBX_STRIP);
-  if(t.fit){ delete t.fit; sbxSetH(t, h); }
+  if(t.fit){ delete t.fit; sbxSetH(t, h); sbxShow(); }
   else if(!t.fixed && (h > t.h || el._refit)){ el._refit = false; sbxSetH(t, h); }
 }
 // a tile's height from its card; the same card's NQ and ES tiles side by side keep one height (the taller), so the
@@ -276,7 +291,7 @@ function sbxAdd(card){
   const px = (DEFAULT_H.wide[c.view] || [])[c.ci];
   want.forEach(m => tiles.push({card, m, w: 6, h: sbxRows((px || 300) + SBX_STRIP), fit: true}));   // the usual height first, then the card's own once it has drawn
   sbxSave(); sbxDraw(); sbxPickDraw();
-  want.forEach(m => { const el = sbxFrames.get(card + "|" + m); if(el){ el.classList.add("moved"); el.scrollIntoView({block: "nearest"}); } });
+  want.forEach(m => { const el = sbxFrames.get(card + "|" + m); if(el){ el._on = true; el.classList.remove("coming"); el.classList.add("moved"); el.scrollIntoView({block: "nearest"}); } });
 }
 // a name or a pasted layout: one small box (never prompt())
 function sbxAsk(o){
@@ -388,7 +403,7 @@ function tileTell(o){
   if(!TILE || !emCard) return;
   const off = emCard.hidden || !!emCard.closest(".em-path[hidden]");       // hidden by its page, itself or a part around it
   try { TILE.report(window.frameElement, Object.assign({h: Math.ceil((off ? emQuiet : emCard).getBoundingClientRect().height), fill: emCard.classList.contains("em-fill"),
-    busy: [...emCard.querySelectorAll(".skeleton")].some(k => k.offsetParent), asof: data && data.now, calc: emCalc()}, o)); } catch(e){}
+    busy: !!early[EMBED.page] || [...emCard.querySelectorAll(".skeleton")].some(k => k.offsetParent), asof: data && data.now, calc: emCalc()}, o)); } catch(e){}
 }
 function embedStart(){
   document.documentElement.classList.add("embed");

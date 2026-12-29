@@ -13,7 +13,7 @@ from unittest import mock
 from gexsys import engine, heatmap, marketcal, pricing
 from gexsys.quant import desk, edge, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
-from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
+from gexpro.quant import QuantComponent, def_hash, ledger_sessions, merge_bars, read_sessions
 from gexpro.site import page_js
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -203,6 +203,11 @@ class Desk(unittest.TestCase):
         v = desk.vol_desk(ss, bars, datetime(2026, 12, 12, tzinfo=UTC), None, None, None, [], [])
         self.assertEqual(([w["session"] for w in v["windows"]], v["n"], v["left_out"], v["live"]), (["2026-12-09", "2026-12-10", "2026-12-11"], 3, 1, None))
         self.assertAlmostEqual(v["mean_diff"], sum(w["implied"] - w["realized"] for w in v["windows"]) / 3, places=12)
+        self.assertEqual(v["no_bars"], [])
+        gap = [b for b in bars if not marketcal.rth_open_dt(days[2]).timestamp() <= b[0] < marketcal.rth_close_dt(days[2]).timestamp()]      # the bars of a whole cash session are missing
+        got = desk.vol_desk(ss, gap, datetime(2026, 12, 12, tzinfo=UTC), None, None, None, [], [])
+        self.assertEqual(([w["session"] for w in got["windows"]], [x["session"] for x in got["no_bars"]]), (["2026-12-09", "2026-12-11"], ["2026-12-10"]))      # between two rows: says why it is not there
+        self.assertRegex(got["no_bars"][0]["why"], r"^bars cover \d+ of \d+ five-minute steps$")
         self.assertEqual([desk.whole_session({"em": year(h), "ref": 100.0, "em_iv": 0.3}) for h in (3.6, 19.75, 20.6)], [False, False, True])   # a half day: 21
         self.assertFalse(desk.whole_session({"em": 2.0, "ref": 100.0}))                                       # says nothing: not counted
         at = datetime(2026, 12, 11, 17, tzinfo=UTC)                                                             # in the session: no "now" row either
@@ -237,6 +242,22 @@ class Desk(unittest.TestCase):
             self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 150 / 197})      # from the close, overnight included
             other[0]["session"] = "2026-12-28"                         # the PC was off for the newer one: never an older day's move
             self.assertEqual(got()["record"], "trackrecord-smile")
+
+    def test_todays_plan_stands_from_the_open_on(self):
+        """The record writes the plan down half an hour after the open; until 29 Dec 2026 the page showed the session before for so long."""
+        import tempfile
+        old = {"session": "2026-12-23", "market": "NQ", "status": "graded", "plan": {"session": "2026-12-23", "asof": "2026-12-23T14:20:00+00:00", "ref": 27500.0, "em": 200.0, "cw": 27700.0},
+               "outcome": {"low": 27400.0, "high": 27650.0, "close": 27600.0}, "source": "tradier", "rebuilt": False}
+        new = {"session": "2026-12-24", "market": "NQ", "status": "pending", "outcome": None,
+               "plan": {"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": 197.0, "cw": 28000.0, "em_def": "close_v1", "em_anchor": 27750.0}}
+        with tempfile.TemporaryDirectory() as tmp:
+            at = datetime(2026, 12, 24, 14, 35, tzinfo=UTC)
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, move_dir=Path(tmp) / "none")
+            sessions = ledger_sessions([dict(new, source="tradier", rebuilt=False, coming=True), old], "NQ")      # as AlphaLedger.rows(today=True) gives them
+            got = odds.level_odds(sessions, at, {"price": 27810.0, "asof": at.isoformat()}, None)
+            self.assertEqual((got["session"], got["mode"], got["levels"][0]["price"]), ("2026-12-24", "live", 28000.0))
+            m = c.move("NQ", sessions, "alpha", at, {"price": 27947.0, "asof": "x"})
+            self.assertEqual((m["em"], m["record"], m["sigma"]), (197.0, "one move", 1.0))          # from the last close, as the Cockpit has it
 
     def test_session_move_final_and_live(self):
         s = [{"plan": self.plan("2026-12-11", "2026-12-11T06:00:00+00:00", ref=100, em=4),
@@ -637,14 +658,34 @@ class Edge(unittest.TestCase):
     def test_wall_rows_from_the_saved_studies(self):
         self.assertEqual(edge.wall_rows(None, "NQ")[0]["status"], "unavailable")
         st = {"markets": {"NQ": {"verdict": {"edge": ["level CW: more rejections than random levels"]}, "data_through": "2026-12-11",
+                                 # the nearest level type is no wall: P2, 15 of 100 sessions. Neither wall shows its numbers
                                  "needs": [{"study": "level_reaction", "have": 15, "need": 100, "paused_since": "2026-11-20"}],
-                                 "level_reaction": [{"type": "CW", "touches": 40, "reject": 0.7, "baseline": 0.5, "difference": 0.2,
+                                 "level_reaction": [{"type": "CW", "sessions": 52, "outcomes": {"reject": 28, "break": 12, "stall": 0}, "touches": 40, "reject": 0.7, "baseline": 0.5, "difference": 0.2,
                                                      "interval": [0.05, 0.35], "p_value": 0.01, "sessions_needed_80pct": 30},
                                                     {"type": "PW", "touches": 3, "small": True}]}}}
         cw, pw = edge.wall_rows(st, "NQ")
-        self.assertEqual((cw["verdict"], cw["n"], cw["have_sessions"], cw["need_sessions"], cw["paused_since"]),
-                         ("edge", 40, 15, 100, "2026-11-20"))
-        self.assertEqual(pw["verdict"], "too few (3)")
+        self.assertEqual((cw["verdict"], cw["k"], cw["n"], cw["have_sessions"], cw["need_sessions"], cw["unit"], cw["paused_since"]),
+                         ("edge", 28, 40, 52, 30, "sessions", "2026-11-20"))
+        self.assertEqual((pw["verdict"], pw["n"], pw["needed"], pw["have_sessions"], pw["need_sessions"], pw["unit"]),
+                         ("too few (3)", 3, 20, None, None, "touches"))
+        self.assertEqual((cw["name"], pw["name"]), ("CW turns price back (first touch)", "PW turns price back (first touch)"))
+        own = json.loads((ROOT / "studies" / "level_reaction" / "v2.json").read_text(encoding="utf-8"))["statistics"]["min_n"]
+        self.assertEqual(edge.WALL_MIN_N, own)
+        st["markets"]["NQ"]["level_reaction"][0].update(difference=0.0, sessions_needed_80pct=None)      # tested, and no number of sessions to name
+        cw = edge.wall_rows(st, "NQ")[0]
+        self.assertEqual((cw["n"], [cw.get(k) for k in ("needed", "need_sessions", "min_n")]), (40, [None] * 3))
+
+    def test_quants_answer_says_why_its_wall_counts_differ(self):
+        def sess(n, **more):
+            return {"session": f"2026-12-{n:02d}", "market": "NQ", "status": "graded", "source": "tradier", "rebuilt": False, **more,
+                    "plan": {"ref": 20000.0, "em": 200.0, "cw": 20200.0}, "outcome": {"high": 20250.0, "low": 19950.0, "close": 20100.0,
+                                                                                    "bias_hit": None, "cw": {"touched": True, "held": True}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, state=Path(tmp))
+            got = c.ledger_counts([sess(9), sess(10), sess(10, market="ES")], "NQ", "2026-12-10")
+            w = got["walls"]["CW"]
+            self.assertEqual((w["close"], w["day"], w["close_to_day"]["shown"], w["hour"]),
+                             ({"k": 2, "n": 2}, {"k": 1, "n": 1}, {"k": -1, "n": -1}, None))          # the Edge tests' rows are not there: never waited for
 
     def test_signals_and_the_definition(self):
         out = edge.system_signals("NQ", [], None, {("NQ", "tradier"): ["2026-12-10"] * 40}, {}, EDGE, 9)
@@ -697,7 +738,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v16.json", "quant-v16"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v17.json", "quant-v17"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)
@@ -740,7 +781,7 @@ class Page(unittest.TestCase):
         self.assertEqual(v15["edge"]["band_width"], {"file": "studies/band_width/v3.json", "min_n": 40})
         self.assertEqual(json.loads((ROOT / "studies" / "band_width" / "v3.json").read_text(encoding="utf-8"))["statistics"]["min_n"], 40)
         # v16 only says which moves the Vol desk counts
-        v16 = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))
+        v16 = json.loads((ROOT / "studies" / "quant" / "v16.json").read_text(encoding="utf-8"))
         self.assertEqual({k for k in v16 if v16[k] != v15.get(k)}, {"version", "written", "changes", "vol", "options"})
         self.assertEqual({k for k in v16["options"] if v16["options"][k] != v15["options"].get(k)}, {"spot_check"})       # an example's words
         self.assertEqual({k for k in v16["vol"] if v16["vol"][k] != v15["vol"].get(k)}, {"implied"})

@@ -56,7 +56,8 @@ const HL_WHO = [[/github|^git:|hosted site|archive branch|this site's own/i, "Gi
   [/robinhood/i, "Robinhood"], [/nasdaq/i, "Nasdaq.com"], [/\bOCC\b/, "OCC"], [/slickcharts/i, "slickcharts.com"], [/forexfactory/i, "ForexFactory"], [/truth social/i, "Truth Social"], [/cftc/i, "CFTC"],
   [/treasurydirect/i, "TreasuryDirect"], [/fiscal data/i, "Treasury"], [/ny fed/i, "New York Fed"], [/\bfred\b/i, "FRED"], [/federalreserve/i, "Federal Reserve"]];
 const HL_PAGE = {"TradingView paste": "Copy for TradingView", "Weekly recap": "Briefings", "Top ticker": "The ticker"};
-const hlWho = p => new Set([...HL_WHO.filter(([re]) => re.test(p)).map(x => x[1]), ...[...p.matchAll(/Data: ([^)]+)|^(.+) \(local only\)$/g)].map(m => m[1] || m[2])]);      // a source this PC keeps to itself says its own name
+const hlWho = p => { const who = new Set([...HL_WHO.filter(([re]) => re.test(p)).map(x => x[1]), ...[...p.matchAll(/Data: ([^)]+)|^(.+) \(local only\)$/g)].map(m => m[1] || m[2])]);      // a source this PC keeps to itself says its own name
+  return who.size || !p || /INTRAQ|\bthis PC\b/.test(p) ? who : who.add(p.split(/[:(,;]/)[0].trim()); };      // and one that no list knows yet (the funds' lists, 29 Dec 2026)
 const hlBad = q => Math.max(0, ...q.map(r => ({ok: 0, waiting: 1, partial: 2, late: 2}[r.status] ?? 3))), HL_WIRE = ["", "wait", "late", "bad"];
 const hlN = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 let hlPick = null;

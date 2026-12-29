@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     def tests_done():
         runs = json.loads(gh("run", "list", "-R", REPO, "--workflow", "tests.yml", "--branch", "main", "--event", "push",
                              "-L", "30", "--json", "headSha,status,conclusion,event"))
-        git("fetch", "-q", "origin")                  # the later commits, for the ancestry check
+        git("fetch", "-q", "--no-write-fetch-head", "origin")                  # the later commits, for the ancestry check
         return tests_verdict(runs, merge, lambda sha: git("merge-base", "--is-ancestor", merge, sha).returncode == 0)
     result = wait("main's tests on the merge commit", tests_done, 20 * 60)
     if result != "success":
@@ -168,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     if not sha:
         print(f"run {run_id}: no 'building <sha>' line in the build log; check it by hand")
         return 1
-    git("fetch", "-q", "origin")
+    git("fetch", "-q", "--no-write-fetch-head", "origin")
     ok = git("merge-base", "--is-ancestor", merge, sha).returncode == 0
     print(f"run {run_id} built {sha} ({'the merge commit or later' if ok else 'OLDER than the merge commit'}); "
           f"deploy done {d.get('completedAt', '')}")

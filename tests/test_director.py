@@ -1,7 +1,7 @@
 """Director (dashboard/js/director.js), the Cockpit's film of the day: what it cuts its shots from, run in node on made-up numbers.
 
 A level's place comes from readings five minutes apart, a visit from the one-minute candles, the VWAP's side from the candles that had
-closed. tests/test_browser.py counts the same again in Python from the app's own answers, for a whole made-up day on the page."""
+closed. tests/test_browser_day.py counts the same again in Python from the app's own answers, for a whole made-up day on the page."""
 import json
 import random
 import re
@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+
+from tests.util import cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
 DR, WATCH = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js"))
@@ -112,7 +114,7 @@ class Story(unittest.TestCase):
     def test_levels_at_one_price_are_one_line(self):
         got = self.run_js("""const S = scene({bars: flat(9, 1000), steps: [step(0, {CW: 1040, C1: 1040.1, C2: 1060, Ab1: 1060})]});
             return [drLevels(S, 3 * M), drLevels(S, 3 * M, {C1: 1010, PW: 990})]""")
-        self.assertEqual(got[0], [{"k": "CW", "v": 1040, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])
+        self.assertEqual(got[0], [{"k": "CW", "v": 1040.1, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])      # at C1's price, as on the ladder
         self.assertEqual(got[1], [{"k": "PW", "v": 990, "also": []}, {"k": "C1", "v": 1010, "also": []}])      # now: the ladder's own reading
 
     def test_the_heaviest_line_of_all_expiries_has_shots_of_its_own(self):
@@ -140,6 +142,12 @@ class Story(unittest.TestCase):
         self.assertEqual(got[2], [["C3", 1020, 0], ["C4", 1030, 0], ["P4", 960, 0]])       # nothing of a later reading
         self.assertEqual(got[3], [["C3", 1055, 31], ["P4", 970, 10]])   # the ladder's own reading, one price of it new
         self.assertEqual(got[4:], [0, 0])
+
+    def test_a_weaker_rank_beside_a_level_is_that_level_as_on_the_ladder(self):
+        """29 Dec 2026: Director drew P3 a hair from the flip, while the ladder and TradingView showed both as one level."""
+        got = self.run_js("""const see = lv => drMore(scene({bars: flat(9, 5010), steps: [step(0, lv)]}), 3 * M).map(x => [x.k, x.v]);
+            return [see({flip: 5000, P3: 4998.6, P4: 4990}), see({flip: 5000, P3: 4998.4})]""")
+        self.assertEqual(got, [[["P4", 4990]], [["P3", 4998.4]]])
 
     def test_which_side_of_the_vwap_and_since_when(self):
         got = self.run_js("""const S = {bars: [[10, 11], [12, 11], [13, 11], [11, 11], [10, 11], [9, null]].map(([c, vw], i) => bar(i, c, c, c, c, vw))};
@@ -313,7 +321,37 @@ class InThePage(unittest.TestCase):
         const say = session => drSay({S, s: {kind: "level", k: "C1", run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {C1: 1000}, live: true}, {S: session})[1].split(".").slice(1).join(".");
         const stats = {C1: {n: 9, held: 5}}, since = Date.parse("2026-12-18T02:30:00Z") / 1000;
         console.log(JSON.stringify([say({stats, stats_since: since}), say({stats}), say({stats: {}, stats_since: since})]));""")
-        self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches.", "", ""])
+        self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches, every touch counted.", "", ""])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_reason_for_no_clear_regime_and_what_a_visit_counts(self):
+        """Until 29 Dec 2026 the small window gave one reason for every unclear regime, "the two readings disagree", which was never the reason; and a visit was
+        "the first since the reopen" at a price that had been met before, when no level stood there."""
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 990), steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]});
+        const mood = (regime, why) => drSay({S, s: {kind: "wide"}, t: 50 * M, price: 990, regime, why}, {})[1].split(". ").at(-1);
+        const visit = k => drSay({S, s: {kind: "level", k, run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {[k]: 1000}, fin: {from: "below", at: 600, n: 1, ended: "turned", end: 660}}, {})[1].split(". ")[0];
+        console.log(JSON.stringify([mood("INDETERMINATE", "calls counted 20% less would turn it"), mood("INDETERMINATE", ""), mood("POSITIVE", "holds unless calls count 30% less"), visit("C1"), visit("heavy")]));""")
+        self.assertEqual(got[:3], ["No clear regime: calls counted 20% less would turn it.", "No clear regime: the model cannot name a side safely.", "Positive gamma: modeled hedging leans against moves."])
+        none = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 990), steps: []});
+        console.log(JSON.stringify(drSay({S, s: {kind: "wide", open: true}, t: 50 * M, price: 990}, {})));""")
+        self.assertNotRegex(none[1], r"\.\s*\.", none)                       # no level at all: "The session opened at 990. . Positive gamma"
+        self.assertTrue(got[3].endswith(", the first visit as a level since the reopen") and got[4].endswith(", the first visit as a heavy line since the reopen"), got[3:])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_at_a_level_without_a_shot_the_headline_stands_still(self):
+        """29 Dec 2026: at C3 the headline said "Between C2 and C3" and "Between C3 and C4" by turns, with every tick."""
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = false, market = "NQ", lv = {C1: 1040, C3: 1020, P1: 1000};
+        const S = scene({bars: flat(60, 1010).map((b, i) => i === 48 ? bar(i, 1010, 1021, 1009, 1019) : b), steps: [step(0, lv), step(5, lv)]});
+        const say = (t, price) => drSay({S, s: {kind: "wide"}, t: t * M, price, more: drMore(S, t * M)}, {});
+        console.log(JSON.stringify([say(49, 1019.9), say(49, 1020.1), say(52, 1019.9), say(52, 1020.1)]));""")
+        self.assertEqual(got[:2], [["At C3 1020", "P1 1000 below, C1 1040 above."]] * 2)
+        self.assertEqual([x[0] for x in got[2:]], ["Between P1 and C3", "Between C3 and C1"])      # two minutes after the last touch
+        self.assertTrue(got[2][1].startswith("At no level since "))
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):
@@ -336,11 +374,20 @@ class InThePage(unittest.TestCase):
         self.assertEqual([y for k, y in words.items() if k.startswith("A release")], [90])
         self.assertFalse([k for k in words if "1090" in k])
 
+    def test_the_time_under_a_picture_is_the_moves_own(self):
+        """29 Dec 2026: under "Put wall moved" stood the minute its shot began, up to 31 minutes after the move its own sentence and What changed tell."""
+        got = self.painted(re.search(r"^const drWhen = .*$", DR, re.M).group(0) + '''
+        console.log(JSON.stringify([{start: 600}, {start: 600, move: {t: 500}}, {start: 600, move: {t: 500, said: {t: 480}}}].map(drWhen)));''')
+        self.assertEqual(got, [601, 500, 480])
+        self.assertIn("drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}", DR)
+        self.assertIn(".sort((a, b) => drWhen(a.s) - drWhen(b.s) || a.s.start - b.s.start)", DR)       # the row runs in the order of those times
+        self.assertIn('new Date(drWhen(x.s)).toLocaleDateString("en-US", {...ET, weekday: "short"})', DR)      # Monday's move, its picture begun after midnight: "Mon 11:30 PM"
+
     def test_no_name_is_blurred(self):
         self.assertNotRegex(re.sub(r"//[^\n]*", "", DR), r"\.filter = |blur\(")
 
     def test_the_chart_loads_only_when_it_is_asked_for(self):
-        ck = (ROOT / "dashboard" / "js" / "cockpit.js").read_text(encoding="utf-8")
+        ck = cockpit_js()
         self.assertIn('if(ckScreen === "chart" && !(await needCharts()))', ck)
         self.assertIn('window.LightweightCharts && ckScreen === "chart"){', ck)
 

@@ -61,8 +61,8 @@ console.log(JSON.stringify(out));"""
         self.assertEqual(json.loads(out), [])
 
     def test_definition_version_label(self):
-        self.assertEqual(run("defVer", [["studies/rules/opex_pin_v1.json"], ["positioning_v2.json"], ["other"], [None]]),
-                         ["v1", "v2", "other", ""])
+        self.assertEqual(run("defVer", [["studies/rules/opex_pin_v1.json"], ["positioning_v2.json"], ["studies/quant/v3.json"], ["other"], [None]]),
+                         ["v1", "v2", "v3", "other", ""])
 
 
 class Wired(unittest.TestCase):

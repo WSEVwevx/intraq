@@ -446,6 +446,14 @@ class TestKeepLastGood(unittest.TestCase):
             w2 = MarketWorker(c)                 # restart: begins with the saved good result, marked
             self.assertEqual(w2.result["summary"]["status"], "OK")
             self.assertTrue(any("restored" in x for x in w2.result["summary"]["warnings"]))
+            self.assertTrue(w2.health()["restored"])           # the page says "just started", not "the source failed" (29 Dec 2026)
+            w2.provider.fetch_snapshot = mock.Mock(side_effect=ProviderUnavailable("HTTP 503 from x"))
+            with self.assertLogs("gexsys.service", "WARNING"):
+                w2.step()
+            self.assertFalse(w2.health()["restored"])          # now it did
+            w3 = MarketWorker(c)
+            w3.step()
+            self.assertFalse(w3.health()["restored"] or w.health()["restored"])
 
 
 class TestStaticSite(unittest.TestCase):

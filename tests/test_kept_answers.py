@@ -3,6 +3,7 @@ Each test counts how often the work is done and checks that a change is seen by 
 import json
 import os
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -180,6 +181,18 @@ class AskingGit(unittest.TestCase):
             now[0] += c.COUNT_EVERY + 1
             self.assertEqual(c.payload(local=True)["behind"], 4)
         self.assertEqual(len(asked), 2)
+
+    def test_github_is_asked_at_the_first_look_however_short_this_pc_has_run(self):
+        """time.monotonic counts from the PC's start: in its first hour the card did not ask."""
+        asked, done = [], threading.Event()
+        c = about.AboutComponent(git_fn=lambda *a: "3" if a[0] != "fetch" else (asked.append(a), done.set()))
+        with mock.patch.object(about.time, "monotonic", lambda: 600.0):
+            c.behind()
+            self.assertTrue(done.wait(10), "GitHub was not asked")
+            with c._lock:                                    # held until that fetch is over
+                pass
+            c.behind()
+        self.assertEqual(asked, [("fetch", "-q", "origin", "main")])
 
     def test_the_scripts_last_changes(self):
         rows, now = [{"date": "a"}], [100.0]

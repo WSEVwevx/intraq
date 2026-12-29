@@ -30,7 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import atomic, freshness, heatmap, hosted, kept, marketcal, session, timeline
+from . import atomic, basis, freshness, heatmap, hosted, kept, marketcal, session, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -49,22 +49,39 @@ def hedging(now: Optional[datetime] = None) -> dict:
             "dates": marketcal.hedging_dates(now.astimezone(marketcal.NY).date())}
 
 
+OLD_CONTRACT = "saved in the prices of the futures contract before the roll"
+
+
+def _own_contract(s: dict) -> dict:
+    """A saved snapshot, without its futures mapping where that is another contract's than the chart's at its time (11 to 18 Dec
+    2026): its levels are index prices then, never the old contract's. The mapping names its contract (heatmap._elsewhere), or
+    Yahoo's continuous NQ=F / ES=F, which rolls on a day of its own: then its ratio says which one it was (basis.MAX_MODEL_GAP)."""
+    fm, t = s.get("futures_map") or {}, datetime.fromisoformat(s["asof"])
+    source = next((x for x, m in basis.MARKET.items() if f"{m}=F" in (fm.get("futures_ref_mode") or "")), None)
+    other = heatmap._elsewhere(fm, t) or bool(source and fm.get("factor")) and abs(fm["factor"] / basis.model_basis(source, t) - 1) > basis.MAX_MODEL_GAP
+    return dict(s, futures_map=None) if other else s
+
+
 def levels_day(w: MarketWorker, d: Optional[date] = None, now: Optional[datetime] = None) -> dict:
     """The futures day of trading date d (without it, the newest that has begun) in one answer: from 6 PM ET the evening before
     to the cash close what levels_at answers every 5 minutes, and the day's moves as /api/all lists them, each with the futures
-    mapping saved with its own snapshot. A move saved without one is left out; a regime has no price and stays."""
+    mapping saved with its own snapshot. A reading and a move saved without one, or with one of the contract before the roll, are
+    left out (`note` then says so); a regime has no price and stays."""
     now = now or datetime.now(timezone.utc)
     d = d or session.futures_day(now)
     opens, closes = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
     start = session.session_start(opens).astimezone(timezone.utc)       # UTC: 30 hours before it are 30, over a change of the clocks too
-    snaps = session.summaries_since(w.store.root / w.key, start - session.AT_BACK, min(now, start + timedelta(days=1)))
+    saved = session.summaries_since(w.store.root / w.key, start - session.AT_BACK, min(now, start + timedelta(days=1)))
+    snaps = [_own_contract(s) for s in saved]
+    old = sum(a is not b and datetime.fromisoformat(a["asof"]) >= start for a, b in zip(saved, snaps))
     own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if fm and fm.get("factor") else None
     # the moves run on after the cash close, to the evening the next session begins, as /api/all's do
     steady = session.changes(s for s in snaps if session.session_start(datetime.fromisoformat(s["asof"])) == start)
     return {"market": w.cfg.market, "day": d.isoformat(), "from": _utc(start), "open": _utc(opens), "close": _utc(closes),
             "early": d in marketcal.early_closes(d.year), "prev": marketcal.previous_trading_day(d).isoformat(),
             "steps": session.day_steps(snaps, start, closes, now),
-            "changes": moves([c for c in steady if c["what"] == "regime" or own(c["map"])], own)}
+            "changes": moves([c for c in steady if c["what"] == "regime" or own(c["map"])], own),
+            **({"note": f"{old} of the day's calculations were {OLD_CONTRACT}: their levels are left out"} if old else {})}
 
 
 def _write(path: Path, text: str) -> None:
@@ -178,10 +195,37 @@ class _AllText:
         return text.encode("utf-8")
 
 
+_SAVED: dict = {}                              # a worker's folder -> (its newest day's and that one's time, what was found in it)
+
+
 def _last_saved(w) -> Optional[str]:
     """When the worker's own source last gave a usable chain, from its saved history (a fresh process, such as each
-    hosted build, has no memory of it)."""
+    hosted build, has no memory of it). In the newest day first, which is looked in again only once a file came or went:
+    until the first levels after a start, each look at Data health listed all days of four histories, 0.5 s each beside
+    the calculations (29 Dec 2026)."""
     try:
+        base = Path(w.store.root) / w.key
+        day = base / max(os.listdir(base))
+        at, had = os.stat(day).st_mtime_ns, _SAVED.get(base)
+        if had and had[0] == (day, at):
+            return had[1]
+        sure = True
+        for name in sorted(os.listdir(day), reverse=True):
+            if name.endswith(".json") and not name.endswith(".chain.json"):
+                try:
+                    s = json.loads((day / name).read_text(encoding="utf-8"))
+                except OSError:                    # held by another program for a moment: looked at again next time
+                    sure = False
+                    continue
+                except ValueError:
+                    continue
+                if s.get("status") != "UNAVAILABLE":
+                    if sure:
+                        _SAVED[base] = (day, at), s.get("asof")
+                    return s.get("asof")
+    except (AttributeError, TypeError, ValueError, OSError):
+        pass
+    try:                                           # nothing usable that day: the days before it
         s = w.store.latest(w.key, usable=True)
     except (AttributeError, OSError):
         return None
@@ -282,7 +326,8 @@ class GexComponent:
                 "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at, "/api/levels-day": self._levels_day}
 
     def _levels_at(self, q):
-        """The Cockpit's replay: the levels of the newest snapshot saved at or before t (unix s), local only."""
+        """The Cockpit's replay: the levels of the newest snapshot saved at or before t (unix s), local only; index prices, with a
+        `note`, where it was saved in the prices of the contract before the roll."""
         w = self._worker(q)
         try:
             t = datetime.fromtimestamp(float((q.get("t") or [""])[0]), timezone.utc)
@@ -290,10 +335,12 @@ class GexComponent:
             return 400, {"error": "t must be unix seconds"}
         if not w:
             return 404, {"error": "unknown market"}
-        got = session.levels_at(w.store.root / w.key, t)
-        if got is None:
+        snaps = session.summaries_since(w.store.root / w.key, t - session.AT_BACK, t)
+        if not snaps:
             return 200, {"t": t.timestamp(), "unavailable": "no snapshot was saved in the 30 hours before this time"}
-        return 200, dict(got, t=t.timestamp())
+        s = _own_contract(snaps[-1])
+        note = {} if s is snaps[-1] else {"note": f"the levels of that time were {OLD_CONTRACT}"}
+        return 200, dict(session._as_answered(s), t=t.timestamp(), **note)
 
     def _levels_day(self, q):
         """A whole futures day's levels and moves in one answer (levels_day): the newest day's, or `day`'s."""

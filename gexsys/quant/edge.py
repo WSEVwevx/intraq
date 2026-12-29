@@ -83,12 +83,28 @@ def bias_row(sessions: Sequence[dict], d: dict, n_tries: int) -> dict:
                 last=days[-1] if days else None, needed=power_n(d["baseline"], d["effect"], sidak_alpha(n_tries)), effect=d["effect"])
 
 
+WALL_MIN_N = 20                          # touches before the level-reaction study tests a level type (its definition's min_n)
+
+
+def _collected(r: dict) -> dict:
+    """How far one wall is, by its own numbers: touches out of WALL_MIN_N until the study tests it; from then on sessions out of the
+    ones that would show a difference of the size measured so far (80% power). Until 29 Dec 2026 both walls showed the sessions
+    of whichever level type was nearest to done, so a wall that was hardly touched looked half way. A tested wall whose difference
+    is exactly zero, or has no interval, needs no number of sessions that could be named: None, and no ring."""
+    if not r.get("small") and not r.get("sessions_needed_80pct"):
+        return {"have_sessions": None, "need_sessions": None, "needed": None, "unit": None}
+    if r.get("small"):
+        return {"have_sessions": None, "need_sessions": None, "needed": WALL_MIN_N, "unit": "touches"}
+    return {"have_sessions": r.get("sessions"), "need_sessions": r["sessions_needed_80pct"], "needed": r["sessions_needed_80pct"], "unit": "sessions"}
+
+
 def wall_rows(studies: Optional[dict], market: str) -> list:
     """CW and PW from the Edge tests' saved level-reaction result (never recomputed here)."""
+    name = lambda k: f"{k} turns price back (first touch)"          # "held" is Alpha Ledger's word, for the close
     m = ((studies or {}).get("markets") or {}).get(market)
     if not m:
         why = (studies or {}).get("unavailable") or "the Edge tests have not run on this PC yet"
-        return [{"key": k.lower(), "name": f"{k} holds (first touch)", "status": "unavailable", "verdict": "unavailable",
+        return [{"key": k.lower(), "name": name(k), "status": "unavailable", "verdict": "unavailable",
                  "why": why} for k in ("CW", "PW")]
     edge = " ".join(m.get("verdict", {}).get("edge") or [])
     need = {r.get("study"): r for r in m.get("needs") or []}
@@ -96,18 +112,17 @@ def wall_rows(studies: Optional[dict], market: str) -> list:
     for k in ("CW", "PW"):
         r = next((x for x in m.get("level_reaction") or [] if x.get("type") == k), None)
         if not r:
-            out.append({"key": k.lower(), "name": f"{k} holds (first touch)", "status": "unavailable",
+            out.append({"key": k.lower(), "name": name(k), "status": "unavailable",
                         "verdict": "unavailable", "why": "no level-reaction row"})
             continue
         n = r.get("touches") or 0
         named = f"level {k}:" in edge
         status = "edge" if named else ("few" if r.get("small") or r.get("interval") is None else "none")
-        out.append({"key": k.lower(), "name": f"{k} holds (first touch)", "study": "studies/level_reaction/v2.json",
-                    "n": n, "sessions": r.get("sessions"), "rate": r.get("reject"), "baseline": r.get("baseline"),
+        out.append({"key": k.lower(), "name": name(k), "study": "studies/level_reaction/v2.json",
+                    "n": n, "k": (r.get("outcomes") or {}).get("reject"), "sessions": r.get("sessions"), "rate": r.get("reject"), "baseline": r.get("baseline"),
                     "difference": r.get("difference"), "interval": r.get("interval"), "p_value": r.get("p_value"),
                     "status": status, "verdict": "edge" if named else (f"too few ({n})" if status == "few" else "no edge found"),
-                    "needed": r.get("sessions_needed_80pct"), "have_sessions": (need.get("level_reaction") or {}).get("have"),
-                    "need_sessions": (need.get("level_reaction") or {}).get("need"),
+                    **_collected(r),
                     "paused_since": (need.get("level_reaction") or {}).get("paused_since"),
                     "data_through": m.get("data_through")})
     return out

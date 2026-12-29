@@ -1,0 +1,169 @@
+/* What changes the cards above: the Explain drawer, a narrow window, the notes, each look. One of seven files that index.html loads in this order: terminal, cards, levels, tables, adapt, cockpit, desk. Of two rules as strong, the later one wins. */
+/* ---------------------------------------------------------------- explain drawer */
+.explain-tab{display:inline-grid;place-items:center;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r-2);background:var(--panel2);color:var(--ink2);font:600 var(--fs-sm) var(--sans);flex:none}
+.explain-tab:hover{color:var(--prompt);background:var(--raise)}
+.explain{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:50;background:var(--panel);border-left:1px solid var(--line2);box-shadow:-30px 0 60px -20px var(--shadow2);transform:translateX(102%);transition:transform var(--t-slow) var(--ease);display:flex;flex-direction:column}
+.explain.open{transform:none}
+.ex-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);padding:18px var(--sp-5) 14px;border-bottom:1px solid var(--line)}
+.ex-head h3{margin:var(--sp-1) 0 0;font-size:var(--fs-xl);font-weight:650}
+.ex-close{background:none;border:1px solid var(--line2);border-radius:var(--r-2);width:28px;height:28px;color:var(--ink2);font-size:var(--fs-xl);line-height:1}
+.ex-close:hover{color:var(--ink);background:var(--raise)}
+.ex-body{padding:var(--sp-4) var(--sp-5);overflow-y:auto;flex:1;font-size:var(--fs-md);line-height:1.65;color:var(--ink2)}
+.ex-body p{margin:0 0 var(--sp-3)}
+.ex-body b{color:var(--ink)}
+.ex-body .tldr{font-size:var(--fs-lg);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--prompt);border-radius:var(--r-2);padding:11px 13px;margin-bottom:14px}
+.ex-body .ex-not{color:var(--ink2);font-size:var(--fs-sm);border-left:2px solid var(--line3);padding:0 0 0 var(--sp-3);margin:calc(-1 * var(--sp-2)) 0 var(--sp-3)}
+.ex-body .ex-fold{margin:var(--sp-1) 0 var(--sp-3)}
+.ex-body .ex-fold>summary{cursor:pointer;color:var(--ink3);font-size:var(--fs-sm);margin-bottom:var(--sp-2);width:max-content}
+.ex-body .ex-fold>summary:hover{color:var(--ink)}
+.ex-body h4{margin:var(--sp-4) 0 6px;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.ex-body ul{margin:0 0 var(--sp-3);padding-left:18px}
+.ex-body li{margin:var(--sp-1) 0}
+.ex-body .live{font:var(--fs-base) var(--mono);color:var(--ink);background:var(--sunk2);border:1px solid var(--line);border-radius:var(--r-2);padding:10px var(--sp-3);margin:var(--sp-1) 0 var(--sp-3);white-space:pre-wrap}
+.ex-more{padding:var(--sp-3) var(--sp-5) 18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+.ex-more button{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-1);padding:3px 10px;font-size:var(--fs-sm);color:var(--ink3)}
+.ex-more button:hover{color:var(--ink);border-color:var(--line3)}
+
+/* shortcuts overlay */
+.overlay{position:fixed;inset:0;z-index:70;background:var(--overlay);backdrop-filter:blur(3px);display:grid;place-items:center}
+.overlay[hidden]{display:none}
+.keys-card{width:min(560px,92vw);background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-2);box-shadow:0 30px 80px -20px var(--shadow)}
+.copy-body{padding:var(--sp-1) var(--sp-5) var(--sp-5);display:grid;gap:10px}
+.copy-body textarea{width:100%;height:min(320px,50vh);resize:vertical;background:var(--page);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-2);padding:10px;font:var(--fs-sm)/1.5 var(--mono)}
+.keys-grid{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-2) var(--sp-4);padding:var(--sp-4) var(--sp-5) var(--sp-5);font-size:var(--fs-base);color:var(--ink2)}
+.keys-grid kbd{font:700 var(--fs-sm) var(--mono);color:var(--prompt);background:var(--page);border:1px solid var(--line2);border-radius:var(--r-2);padding:2px var(--sp-2);justify-self:start}
+
+/* ---------------------------------------------------------------- responsive */
+@media(max-width:1180px){.topbar .clock{display:none}.ld-wrap{grid-template-columns:1fr}.ld-side{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.trk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.lib{grid-template-columns:1fr}.lib-toc{position:static;max-height:none}.lib-hero{grid-template-columns:1fr}.hero,.ihero{grid-template-columns:1fr 1fr}.hero>:first-child,.ihero>:first-child{grid-column:1/-1}.main,.grid2,.grid2.wide-left,.bgrid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){
+  .term{grid-template-rows:var(--mq) auto auto 1fr;height:auto;min-height:100vh}
+  .topbar{padding:0 var(--sp-4);gap:var(--sp-2);height:var(--top)}
+  .cmd{display:none}                     /* on a phone the bottom bar's Search opens it over the top bar */
+  body.cmd-open .cmd{display:flex;position:fixed;z-index:45;left:var(--sp-3);right:var(--sp-3);top:calc(var(--sp-2) + env(safe-area-inset-top,0px));max-width:none;height:44px}
+  body.cmd-open .cmdlist{min-width:0}
+  .clock{display:none}
+  /* the paste is always one tap away: a bar pinned to the bottom of the screen */
+  #copyAll{display:none;position:fixed;z-index:30;left:var(--sp-4);right:var(--sp-4);bottom:calc(var(--sp-3) + env(safe-area-inset-bottom,0px));height:46px;font-size:var(--fs-md);border-radius:var(--r-3);box-shadow:0 8px 24px -6px var(--shadow)}
+  .side{position:sticky;top:0;z-index:20;padding:0 var(--sp-2);height:var(--nav)}
+  .side .spacer,.side .side-help,.side-label~.side-label{display:none}
+  .area{overflow:visible;padding:0 var(--sp-4) calc(88px + env(safe-area-inset-bottom,0px))}   /* nothing ends under the bottom bar */
+  .botbar{display:flex}
+  /* touch: every control gets a 44 px target; the drawing stays the same size (an invisible hit box around it) */
+  .side{min-height:44px}
+  :is(.head .ex,.theme-btn,.explain-tab,.seg button,.linkbtn){position:relative}
+  .ex::after{content:"";position:absolute;inset:-12px}
+  :is(.theme-btn,.explain-tab)::after{content:"";position:absolute;inset:-8px -6px}
+  :is(.seg button,.linkbtn)::after{content:"";position:absolute;inset:-11px 0}
+  .hm-ctl{min-height:44px;display:inline-flex;align-items:center}
+  .pagebar h1{display:none}              /* the page row above already names the page */
+  .lv-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:0 var(--sp-4);margin:var(--sp-1) 0 var(--sp-2);min-height:195px}
+  .lv-head .eyebrow{white-space:normal}
+  .lv-head .lvh-net{display:none}        /* in "More numbers" on a phone */
+  .lvh-say{grid-column:1/-1;margin-top:var(--sp-2);font-size:var(--fs-sm)}
+  .m-probe{min-height:4.5em}
+  .lvh-big{font-size:var(--fs-x2)}.lvh-regime{font-size:var(--fs-lg)}
+  .stats.keys{margin:0 0 var(--sp-2)}
+  #banner:empty+#levelsView #keyStrip:not(:has(.stat)){min-height:150px}
+  .stats.keys .stat{padding:var(--sp-2) var(--sp-2) var(--sp-2) 0}.stats.keys .stat+.stat{padding-left:var(--sp-3)}
+  .stats.keys .stat:nth-child(odd){padding-left:0;box-shadow:none}
+  .stats.keys .stat:nth-child(n+3){border-top:1px solid var(--line)}
+  .stats.keys .v{font-size:var(--fs-xl);margin-top:2px}
+  .pagebar{padding:var(--sp-2) 0;margin-bottom:var(--sp-2);gap:var(--sp-2)}
+  .pagebar #status .chip:nth-child(5){display:none}   /* the next data release: in the plan and on News */
+  .card{padding:var(--sp-3) var(--sp-4)}
+  .wide-only{display:none}
+  /* tables: a number, a date or a range never breaks across lines; a table too wide scrolls inside its own box */
+  :has(>table.trk-table){overflow-x:auto}
+  #lhTable td.m>.trk-tag,#lhTable td.m>.dim{display:block;width:fit-content;margin:2px 0 0 auto}   /* the tag under its number, so numbers line up */
+  .posts{max-height:60vh}                /* a scroll box shorter than the screen, so the page still scrolls around it */
+  .trk-table td.m,.trk-table td:first-child,.trk-table th,.tm{white-space:nowrap}
+  .lv-head{margin-bottom:var(--sp-1)}
+  .banner{margin-bottom:var(--sp-2)}
+  .plan-sc div{gap:2px var(--sp-2);padding:var(--sp-2) var(--sp-3)}
+  .plan-kv{display:none}                 /* the price, regime and ±1σ are in the headline and the key levels */
+  .pagebar{position:static}
+  .hero,.ihero{grid-template-columns:1fr}
+  .toast{left:var(--sp-4);right:var(--sp-4);bottom:72px;max-width:none}
+  .ev{grid-template-columns:58px 56px 1fr}.ev .cur,.ev .fp{display:none}
+  .bev{grid-template-columns:80px 40px minmax(0,1fr)}.bev .fp{grid-column:3;white-space:normal}   /* forecast / previous under the event name */
+  .lib-article{padding:18px}.gl-row{grid-template-columns:1fr}
+}
+
+/* ---------------------------------------------------------------- notes (the long helper lines under numbers) */
+body:not(.notes) :is(.hero .expl,.stat .s,.ladder .desc,.note,.lvh-say){display:none}
+.side .notes-btn{margin-top:2px}
+.side .notes-btn[aria-pressed="true"]{color:var(--ink)}
+
+/* utilities for what the page's code used to set inline (Phase 6): !important keeps the inline style's priority */
+.c-ink2{color:var(--ink2)!important}.c-warn{color:var(--warn)!important}.c-mp{color:var(--mp)!important}
+.f-ink2{fill:var(--ink2)!important}.f-ink3{fill:var(--ink3)!important}
+.ml-0{margin-left:0!important}.mt-0{margin-top:0!important}.mt-1{margin-top:var(--sp-1)!important}.mt-2{margin-top:var(--sp-2)!important}.mb-0{margin-bottom:0!important}.m-2{margin:var(--sp-2)!important}
+.w-100{width:100%!important}.nowrap{white-space:nowrap!important}.ta-l{text-align:left!important}
+.fs-base{font-size:var(--fs-base)!important}.fw-500{font-weight:500!important}.mono-sm{font:var(--fs-sm) var(--mono)!important}
+.mt-3{margin-top:var(--sp-3)!important}.dot-inl{display:inline-block;margin-right:6px}.banner.fatal{margin-top:var(--sp-8);font-size:var(--fs-lg);line-height:1.7}
+/* News: the backdrop, five instrument tiles: key number first, source and time last (owner, 21 Dec 2026) */
+.mc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 calc(-1*var(--sp-4)) calc(-1*var(--sp-3))}
+.mc:has(>.skeleton,>.expl){display:block;margin:0}.mc:has(>.skeleton){min-height:250px}
+.mc-t{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0;padding:var(--sp-3) var(--sp-4);background:var(--panel);box-shadow:inset 1px 1px 0 var(--line);font-size:var(--fs-base);color:var(--ink2)}
+.mc-h{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);min-height:20px}
+.mc-w{font-size:var(--fs-xs);letter-spacing:.04em;color:var(--ink3);white-space:nowrap}.mc-w.on{color:var(--warn)}
+.mc-big{font:500 var(--fs-x2)/1.15 var(--num);color:var(--ink)}.mc-big small{font:500 var(--fs-sm) var(--mono);letter-spacing:0;color:var(--ink2)}
+.mc-b{display:grid;gap:var(--sp-1);align-content:start}.mc-b b{color:var(--ink);font-weight:600}.mc-t i,.mc-t em,.ev .fp i{font-style:normal}.mc-t i,.ev .fp i{color:var(--ink3)}
+.mc-ln{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);min-width:0}.mc-ln.one{display:block}
+.mc-ln.top{margin-top:var(--sp-1);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.mc-src{margin-top:auto;color:var(--ink3);font-size:var(--fs-xs)}
+.mc-curve{display:block;width:100%;max-width:300px;height:auto}.mc-curve polyline{fill:none;stroke:var(--zg);stroke-width:2}.mc-curve circle{fill:var(--zg)}.mc-curve polygon{fill:color-mix(in srgb,var(--zg) 14%,transparent)}
+.mc-curve text{font:600 var(--fs-xs) var(--mono);fill:var(--ink);text-anchor:middle}.mc-curve text.ax{font-weight:400;fill:var(--ink3)}
+.mc-curve.inv polyline{stroke:var(--warn)}.mc-curve.inv circle{fill:var(--warn)}.mc-curve.inv polygon{fill:color-mix(in srgb,var(--warn) 14%,transparent)}
+.mc-bar{position:relative;height:var(--sp-2);margin:var(--sp-1) 0;border-radius:var(--r-1);background:var(--line2);overflow:hidden}
+.mc-bar i,.mc-bar b{position:absolute;top:0;bottom:0}.mc-bar i{background:color-mix(in srgb,var(--warn) 45%,transparent)}.mc-bar b{background:var(--ink)}
+.mc-tb{width:100%;border-collapse:collapse}.mc-tb td,.mc-tb th{padding:var(--sp-1) 0;text-align:right;white-space:nowrap;font-weight:400}.mc-tb th{color:var(--ink3);font-size:var(--fs-xs)}
+.mc-tb :is(td,th):first-child{text-align:left}.mc-tb tbody tr{border-top:1px solid var(--line)}
+.ev .fp b.act,.bev .fp b.act{color:var(--ink)}.bev .fp i{font-style:normal}.bev .fp .res{display:block;text-align:right;color:var(--ink2)}
+:root[data-ui="holo"] .mc-t{background:color-mix(in srgb,var(--page) 92%,var(--pos));box-shadow:inset 1px 1px 0 var(--holo)}
+@media(max-width:1600px){.mc{grid-template-columns:repeat(6,minmax(0,1fr))}.mc-t{grid-column:span 2}.mc-t:nth-child(n+4){grid-column:span 3}.mc:has(>.skeleton){min-height:467px}}
+@media(max-width:1000px){.mc{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-t,.mc-t:nth-child(n+4){grid-column:auto}.mc-t.vix{grid-column:1/-1}.mc:has(>.skeleton){min-height:690px}}
+/* News: the next high-impact US release and the week (owner, 3 Dec 2026) */
+.hedge-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:var(--sp-3);font-size:var(--fs-base);color:var(--ink2);min-height:42px}
+.hedge-line .today b{color:var(--warn)}
+.news-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3) var(--sp-5);margin-bottom:var(--sp-4);padding:var(--sp-4);background:var(--raise);border-radius:var(--r-2);container:nh/inline-size}
+.news-hero:empty{display:none}.nh-title{font-size:var(--fs-lg);font-weight:650;margin:var(--sp-1) 0}.nh-meta{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;color:var(--ink2);font-size:var(--fs-sm)}
+.nh-move{display:grid;align-content:start;gap:var(--sp-1);text-align:right}.nh-move b{font-size:var(--fs-lg)}
+.nh-week{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:var(--sp-2)}.nh-week>div{display:grid;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-2);font-size:var(--fs-sm)}
+.nh-cap{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);margin-bottom:calc(-1*var(--sp-2))}.nh-week .m{color:var(--ink2);white-space:nowrap}.nh-week .m.hi{color:var(--ink);font-weight:750}.nh-dots{min-height:10px}
+@container nh (max-width:727px){.nh-week.ahead{grid-template-columns:repeat(4,1fr)}}
+.nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
+/* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
+   Holo: no rules here), Gamma field, σ-space, Rose (tokens only, at the top), Quiet, Blueprint and Salmon, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+:root[data-ui="holo"] main{font-family:var(--mono);
+  background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
+:root[data-ui="holo"] main :is(.card,.sbx-tile){background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
+:root[data-ui="holo"] main :is(.card,.sbx-tile)::before,:root[data-ui="holo"] main :is(.card,.sbx-tile)::after{content:"";position:absolute;width:10px;height:10px;border:solid var(--accent,var(--pos));border-radius:0;background:none;pointer-events:none}
+:root[data-ui="holo"] main :is(.card,.sbx-tile)::before{top:-1px;left:-1px;border-width:1px 0 0 1px}:root[data-ui="holo"] main :is(.card,.sbx-tile)::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0}
+:root[data-ui="holo"] main .eyebrow,:root[data-ui="holo"] main .card :is(.head,.codehead) h2{color:var(--holo-ink);font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;font-size:var(--fs-xs)}
+:root[data-ui="field"] main :is(.card,.sbx-tile){border-radius:var(--r-3);border:1px solid var(--line);background:linear-gradient(180deg,var(--raise),var(--panel))}
+:root[data-ui="field"] main .ck-big{letter-spacing:-.03em;font-weight:600}
+:root[data-ui="space"] main{background-image:repeating-linear-gradient(0deg,transparent 0 95px,var(--holo-grid) 95px 96px)}
+:root[data-ui="space"] main :is(.card,.sbx-tile){background:color-mix(in srgb,var(--panel) 55%,transparent);box-shadow:none;border:1px solid var(--line);border-radius:var(--r-3)}
+:root[data-ui="space"] main .card .head h2{font-weight:300;letter-spacing:.06em}
+:root[data-ui="space"] main .num,:root[data-ui="space"] main td{font-family:var(--mono)}
+:root[data-ui="quiet"] :not(.ui-sw *){letter-spacing:0!important;text-transform:none!important}      /* no capitals anywhere but in the other looks' previews */
+:root[data-ui="quiet"] .mq{display:none}:root[data-ui="quiet"] .side button{column-gap:var(--sp-2)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile){background:transparent;border:0;box-shadow:none;border-radius:0;padding-top:var(--sp-5)}
+:root[data-ui="quiet"] main :is(.card,.sbx-tile)::before{display:none}:root[data-ui="quiet"] main :where(.card) .head{border:0;margin-bottom:var(--sp-2)}
+:root[data-ui="quiet"] main .card :is(.head,.codehead) h2{font:400 var(--fs-xl)/1.3 var(--num);color:var(--ink)}
+:root[data-ui="quiet"] main .eyebrow{font:400 var(--fs-sm)/1.3 var(--sans)}
+:root[data-ui="blueprint"] main{background:linear-gradient(var(--sq5) 1px,transparent 1px) 0 0/120px 120px,linear-gradient(90deg,var(--sq5) 1px,transparent 1px) 0 0/120px 120px,linear-gradient(var(--sq) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--sq) 1px,transparent 1px) 0 0/24px 24px}
+:root[data-ui="blueprint"] main :is(.card,.sbx-tile){background:transparent;border:1px solid var(--line3);box-shadow:none}:root[data-ui="blueprint"] main :is(.card,.sbx-tile)::before{display:none}
+/* a card's title stands in its own box at the corner of the sheet, as on a drawing */
+:root[data-ui="blueprint"] main .card>.head{border-bottom:1px solid var(--line3);margin:calc(var(--sp-4)*-1) calc(var(--sp-5)*-1) var(--sp-3);padding:0 var(--sp-3) 0 0;min-height:32px;background:color-mix(in srgb,var(--page) 82%,transparent)}
+:root[data-ui="blueprint"] main .card.ck-chart>.head{margin-right:0}      /* its buttons end before the tabs on the card's edge */
+:root[data-ui="blueprint"] main .card>.head>h2:first-child{align-self:stretch;min-height:32px;display:flex;align-items:center;padding:0 var(--sp-4);border-right:1px solid var(--line3)}
+:root[data-ui="blueprint"] main .card>.head>:not(h2,.btn):last-child{padding:3px 0 3px var(--sp-3)}
+:root[data-ui="blueprint"] main :is(.card>.head h2,.eyebrow){font-family:var(--num);font-weight:400;letter-spacing:.02em;text-transform:none;color:var(--ink)}
+:root[data-ui="blueprint"] main .card>.head h2{font-size:var(--fs-lg)}:root[data-ui="blueprint"] main .eyebrow{font-size:var(--fs-base);color:var(--ink2)}
+:root[data-ui="salmon"] *{text-shadow:none!important;font-variant-numeric:lining-nums tabular-nums}
+:root[data-ui="salmon"] main :is(.card,.sbx-tile){background:transparent;border:0;border-top:3px solid var(--ink);box-shadow:none;padding-inline:0}
+:root[data-ui="salmon"] main :is(.card,.sbx-tile)::before{display:none}:root[data-ui="salmon"] main .card>.head{border-bottom:1px solid var(--line2)}
+:root[data-ui="salmon"] main :is(.card .head h2,.eyebrow){font-family:var(--head);text-transform:none;letter-spacing:-.005em;color:var(--ink)}
+:root[data-ui="salmon"] main .card .head h2{font-size:var(--fs-xl);font-weight:700;line-height:1.15}:root[data-ui="salmon"] main .eyebrow{font-size:var(--fs-base);font-weight:600;color:var(--ink2)}

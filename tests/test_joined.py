@@ -4,7 +4,7 @@ The real folders are recounted by tools/verify_alpha.py."""
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -111,6 +111,31 @@ class Ledger(unittest.TestCase):
                                                                               "occ": {"live": 0, "rebuilt": 1}})
             self.assertEqual(by["occ"]["own"]["ALL"]["sessions"], 1)            # its own record keeps the day the ledger reads elsewhere
             self.assertEqual(p["started"], "2026-11-18")
+
+    def test_todays_gap_waits_for_the_record_that_waits_for_its_inputs(self):
+        """29 Dec 2026, 10:00 to 10:10 AM ET: "no plan" in the strip and amber on Data health, while the Tradier plan was on its way. As every day."""
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.ledger(tmp, cboe=[missed("2026-12-08", "stopped"), missed("2026-12-09", "stopped")], tradier=[ses("2026-12-07")])
+            gaps = lambda: [(r["session"], r["why"]) for r in a.rows() if not r["source"]]
+            self.assertEqual(gaps(), [("2026-12-09", "stopped"), ("2026-12-08", "stopped")])            # GitHub's copy: nothing waits there
+            a.records["tradier"].defer = lambda d: True
+            self.assertEqual(gaps(), [("2026-12-08", "stopped")])                                      # an older day is a gap whatever waits
+            self.assertNotIn("2026-12-09", a.sources()[0]["note"])
+            a.records["tradier"]._path(date(2026, 12, 9), "NQ").write_text(json.dumps(missed("2026-12-09", "no capture")), encoding="utf-8")
+            self.assertEqual(gaps(), [("2026-12-09", "no capture"), ("2026-12-08", "stopped")])         # its word is the one that counts
+
+    def test_todays_plan_is_picked_before_it_is_written_down_as_it_will_be_then(self):
+        """29 Dec 2026: Quant went from the session before to the OCC estimate's plan of today and only then to the Tradier one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.ledger(tmp, tradier=[ses("2026-12-07")], occ=[ses("2026-12-07"), ses("2026-12-08", status="pending", cw=27100.0)])
+            rec, plan = a.records["tradier"], ses("2026-12-08", status="pending")
+            rec.coming = lambda: [dict(plan, coming=True)]
+            pick = lambda **kw: [(r["session"], r["source"], r["rebuilt"], bool(r.get("coming"))) for r in a.rows(**kw)]
+            before = ("2026-12-07", "tradier", False, False)
+            self.assertEqual(pick(), [("2026-12-08", "occ", False, False), before], "the graded record holds what is written down")
+            self.assertEqual(pick(today=True), [("2026-12-08", "tradier", False, True), before])
+            rec._path(date(2026, 12, 8), "NQ").write_text(json.dumps(plan), encoding="utf-8")             # written down after it was asked for: there once
+            self.assertEqual(pick(today=True), [("2026-12-08", "tradier", False, False), before])
 
     def test_the_records_are_never_written(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,7 +1,7 @@
 """The levels our charts draw are the ones the TradingView indicator draws, and every label stands by its own line.
 
 28 Dec 2026, the owner with both charts side by side: P3, P4 and P6 stood on TradingView and not on the Cockpit, which knew nine names. Which ranks get a
-line is counted here again from the paste, the only thing the indicator has. tests/test_browser.py does the same on the page itself.
+line is counted here again from the paste, the only thing the indicator has. tests/test_browser_day.py does the same on the page itself.
 The same day the Cockpit took over the indicator's By weight view: its rules are read here from the indicator's own file."""
 import json
 import math
@@ -120,6 +120,24 @@ class ByWeight(unittest.TestCase):
             thin += sum(r.get("line") is False for r in rows)
         self.assertGreater(min(joined, thin), 100)
 
+    def test_directors_lines_are_the_ladders(self):
+        """29 Dec 2026: beside the ladder's one row of zero gamma and the flip Director drew two lines, and a line of C1 and the call wall stood at the
+        wall's price, not at C1's as on the ladder and on TradingView."""
+        rnd, cases = random.Random(8), []
+        for _ in range(400):
+            price, at = rnd.uniform(20000, 30000), {}
+            for n in ("C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip"):
+                if rnd.random() < .8:
+                    base = rnd.choice(list(at.values())) if at and rnd.random() < .5 else price * (1 + rnd.uniform(-.01, .01))
+                    at[n] = base + price * rnd.choice((0, 1.1e-4, 2.3e-4, 2.7e-4, 3.3e-4, 5e-4)) * rnd.choice((1, -1))
+            cases.append((at, price))
+        got = run(self.SRC + "\n".join([line("const DR_MIN"), line("const drNear"), piece("function drLevels(")]) + f"\nconst cases = {json.dumps(cases)};" + """
+            console.log(JSON.stringify(cases.map(([lv, p]) => [ckWeight(lv, undefined, p, "flip").map(r => [r.p, r.names.sort()]),
+              drLevels(null, 0, lv).map(l => [l.v, [l.k, ...l.also].sort()]).sort((a, b) => b[0] - a[0])])));""")
+        for case, (ladder, film) in zip(cases, got):
+            self.assertEqual(film, ladder, case)
+        self.assertGreater(sum(len(names) > 1 for ladder, _ in got for _, names in ladder), 100)
+
     def test_the_words_and_no_shares(self):
         rows = run(self.SRC + """\nconsole.log(JSON.stringify(ckWeight({C2: 104, flip: 104.01, P1: 96, PW: 96, ZG: 90, Ab1: 96, CW: 120}, undefined, 101, "0DTE flip")))""")
         self.assertEqual([r["says"] for r in rows], [["Call wall", "CW"], ["C2, 0DTE flip", "C2, flip"], ["P1, put wall", "P1, PW"], ["Zero gamma", "ZG"]])
@@ -222,6 +240,17 @@ class WhereTheLabelsStand(unittest.TestCase):
                     m = {q["name"]: step for q in free[i:j + 1]}
                     if fits(m):
                         self.assertGreater(cost(m), cost({}) - 1e-9)
+
+    def test_no_name_stands_over_the_words_on_top(self):
+        """29 Dec 2026: "GEX Tue 10:32 AM" ran under the name of the highest level on the Heatmap."""
+        got = run(piece("function tagPlaces(") + piece("function tagLayout(") + "\nconsole.log(JSON.stringify([0, 20].map(top => tagLayout([3, 9, 60].map(at => ({at: Math.max(top, at)})), 16, 385, top).map(q => q.y))));")
+        self.assertEqual(got, [[8, 24, 60], [28, 44, 60]])
+        self.assertIn("at: at < 0 || at > Hpx ? -1 : Math.max(lab, Math.min(at, low))}; }), fs * 1.15, low, lab)", JS)      # `lab`: the bottom of those words
+
+    def test_a_days_label_keeps_clear_of_the_names(self):
+        """29 Dec 2026: "Tue Dec 29 open" ran under the names of the price chart from the bell until after 10 AM ET."""
+        got = run(line("const openX = ") + "\nconsole.log(JSON.stringify([[100, 50, 4, 300, -Infinity], [250, 50, 4, 300, 160], [250, 50, 4, 300, 190], [30, 50, 4, 60, -Infinity], [310, 50, 4, 300, 0]].map(a => openX(...a))));")
+        self.assertEqual(got, [104, 196, None, None, None])      # right of its line; left of it; the label before in the way; past the edge; the line under the names
 
     def test_one_alone_keeps_its_own_place(self):
         self.assertEqual([[q["at"], q["y"]] for q in self.layouts([[{"name": "a", "at": 50}, {"name": "b", "at": 70}, {"name": "c", "at": 78}, {"name": "d", "at": 400}]])[0]], [[50, 50], [70, 66], [78, 82]])

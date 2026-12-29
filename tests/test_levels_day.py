@@ -47,6 +47,21 @@ class Saved(unittest.TestCase):
         return s
 
 
+class OldContract(Saved):
+    def test_what_was_saved_in_the_expiring_contracts_prices_is_left_out_and_said(self):
+        d = date(2026, 12, 16)                                                 # the levels were March's from 10 Dec on
+        fm = lambda code, f: {"factor": f, "offset": 0.0, "futures_ref_mode": f"carry-model fair value for {code} (r 4.00%)"}
+        self.save(et(d, 9, 40), 0, futures_map=fm("NQZ6", 1.0002))
+        self.save(et(d, 9, 50), 100, futures_map=fm("NQZ6", 1.0002))
+        self.save(et(d, 10, 0), 100, futures_map=fm("NQZ6", 1.0002))
+        self.save(et(d, 10, 30), 200, futures_map=fm("NQH7", 1.0085))
+        self.save(et(d, 10, 40), 200, futures_map=fm("NQH7", 1.0085))
+        got = component.levels_day(self.w, d, et(d, 17))
+        self.assertEqual(got["steps"][0]["t"], int(et(d, 10, 30).timestamp()))
+        self.assertTrue(got["note"].startswith("3 of the day's calculations were saved in the prices of the futures contract before the roll"))
+        self.assertEqual({c["t"] for c in got["changes"]}, {et(d, 10, 30).astimezone(timezone.utc).isoformat()})
+
+
 class Steps(Saved):
     def test_each_is_what_levels_at_answers(self):
         mon = TUE - timedelta(days=1)

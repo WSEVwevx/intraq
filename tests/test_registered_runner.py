@@ -426,7 +426,7 @@ class OnThePage(unittest.TestCase):
 
     def test_the_card_reserves_room_for_the_rows(self):
         js = page_js()
-        self.assertIn("backtestView:[239,419,", js)                    # six rows, measured at 1366 and 1920 px on 24 Dec 2026
+        self.assertIn("backtestView:[259,571,", js)                    # eight rows, measured at 1366 and 1920 px on 29 Dec 2026
         self.assertIn("if(STATIC) DEFAULT_H.wide.backtestView[1] = 262;", js)                        # three on the hosted site
         self.assertLess(js.index("const STATIC"), js.index("if(STATIC) DEFAULT_H"))
 

@@ -34,11 +34,16 @@ class HitText(unittest.TestCase):
         p["markets"]["NQ"]["level_reaction"].append(dict(type="PW", sessions=7, outcomes={"reject": 1, "break": 1, "stall": 0}))
         got = self.run_page(p, ["PW", "CW", "ZG", "C1", "P1", "Ab1", "Ab3"])
         # C1, P1 and Ab1: the study's are the all-expiry ranking's strikes, the page's the first expiry's (23 Dec 2026)
-        self.assertEqual([g and g["txt"] for g in got], ["held 1 of 2", "held 9 of 15 (60%)", "no touch yet", None, None, None, None])
+        self.assertEqual([g and g["txt"] for g in got], ["turned 1 of 2", "turned 9 of 15 (60%)", "no touch yet", None, None, None, None])
         self.assertIn("the share shows from 15 touches", got[0]["tip"])
         self.assertNotIn("the share shows", got[1]["tip"])
         self.assertIn("7 sessions of the Tradier record (this PC), through Dec 18, 2026", got[1]["tip"])
         self.assertIn("A count, not a forecast", got[2]["tip"])
+        self.assertIn("PW: 1 of its 2 first touches after 9:30 AM ET turned price back within 60 minutes", got[0]["tip"])
+        self.assertIn("not when it had jumped over it before the open", got[0]["tip"])
+        self.assertNotIn("rebuilt", got[0]["tip"])
+        p["markets"]["NQ"].update(sessions=37, rebuilt=4)
+        self.assertIn("; 4 of 37 sessions are rebuilt days; the share shows", self.run_page(p, ["PW"])[0]["tip"])
 
     def test_no_study_no_text(self):
         self.assertEqual(self.run_page(None, ["PW"]), [None])

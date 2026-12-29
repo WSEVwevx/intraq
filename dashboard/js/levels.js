@@ -200,6 +200,53 @@ function renderChart(w, s, L, ref, px = ref){
   svg.onmouseleave = () => { tip.classList.remove("on"); };
 }
 
+// ---------- Levels page: what zero gamma hangs on (gexpro/zero_causes.py, this PC only)
+// One line under the key levels: zero gamma if calls or puts counted a quarter less, and any other assumption that takes it past those
+// two prices. All of them stand behind its "?" (zcAll).
+const ZC_IF = {sign: "if calls or puts count a quarter less", vol: "if volatility moves with price", far: "with the expiries past 45 days"};
+const zcGot = {};                    // market -> {at: when it was asked, ans: the last answer}
+function zcLoad(m){
+  const g = zcGot[m] || (zcGot[m] = {at: 0, ans: null});
+  if(STATIC || Date.now() - g.at < (g.ans && g.ans.working ? 8e3 : 60e3)) return;
+  g.at = Date.now();
+  fetchFresh(`/api/zero-causes?market=${m}`).then(async r => { const a = await r.json(); g.ans = r.ok ? a : {why: r.status === 404 ? "it needs Tradier's option quotes" : a.why}; })
+    .catch(() => { g.ans = g.ans || {why: "INTRAQ gave no answer"}; }).then(() => { if(page === "levels" && market === m && data) zcDraw(curW()); });
+}
+function zcSay(a, chain, fut){
+  const no = why => `What zero gamma hangs on: unavailable, ${esc(why)}.`;
+  if(chain !== "tradier") return no("it needs Tradier's option quotes");
+  if(!a) return "";
+  const at = a.asof ? refWhen(a.asof) : "";
+  if(a.status !== "ok") return no((a.why || "no answer") + (at ? ` (${at})` : ""));
+  const [pair, ...rest] = a.causes, two = pair.zeros.filter(z => z != null), one = two.length === 1;
+  const lo = !two.length || one && two[0] > a.zero_gamma ? -Infinity : Math.min(...two), hi = !two.length || one && two[0] <= a.zero_gamma ? Infinity : Math.max(...two);
+  const shown = [pair, ...rest.filter(c => c.zeros.some(z => z == null ? two.length === 2 : z < lo || z > hi))];
+  const parts = shown.map((c, i) => `<${i ? "i" : "b"}>${zcPx(c, fut)}</${i ? "i" : "b"}> ${ZC_IF[c.key]}${c.key === "far" ? zcFarAt(a) : ""}`);
+  return `<span title="${esc(`Counted from the levels of ${at}, with zero gamma at ${num(fut(a.zero_gamma), 0)}`)}">Zero gamma: ${parts.join(", ")}.</span>`
+    + (shown.length > 2 || shown.some(c => c.zeros.includes(null)) ? "" : " Between these prices modeled gamma can be positive or negative.") + ` <span class="c-ink3">Estimate, ${at}</span>`;
+}
+function zcPx(c, fut){
+  const z = c.zeros.filter(x => x != null).sort((x, y) => x - y).map(x => num(fut(x), 0)), none = "none near price";
+  return !z.length ? none : z.length < c.zeros.length ? `${z[0]} or ${none}` : z[0] === z.at(-1) ? z[0] : `${z[0]} to ${z.at(-1)}`;
+}
+const zcFarAt = a => ` (their quotes: ${refWhen(a.far.asof)})`;          // a sweep of theirs can be days older than the levels
+const zcFut = w => { const mp = w.result.mapped && w.result.mapped.mapping; return z => mp ? futPx(z, mp.factor, mp.offset) : z; };
+// every price of the last answer, for the "?" of the line
+function zcAll(w){
+  const a = (zcGot[w.market] || {}).ans, fut = zcFut(w);
+  if(w.result.summary.chain !== "tradier" || !a || a.status !== "ok") return zcSay(a, w.result.summary.chain, fut).replace(/<[^>]+>/g, "") || "No answer yet";
+  const say = {sign: "Calls or puts count a quarter less", vol: "Volatility moves with price", far: "With the expiries past 45 days"};
+  return [`Zero gamma as counted, ${refWhen(a.asof)}: ${num(fut(a.zero_gamma), 0)}`, ...a.causes.map(c => `${say[c.key]}${c.key === "far" ? zcFarAt(a) : ""}: ${zcPx(c, fut)}`),
+    ...(a.far && a.far.why ? [`${say.far}: unavailable, ${a.far.why}`] : [])].join("\n");
+}
+function zcDraw(w){
+  $("zcRow").hidden = STATIC;
+  if(STATIC) return;
+  const g = zcGot[w.market];
+  $("zcLine").innerHTML = zcSay(g && g.ans, w.result.summary.chain, zcFut(w));
+  zcLoad(w.market);
+}
+
 const POINT_VALUE = {NQ: 20, MNQ: 2, ES: 50, MES: 5};        // $ per index point per futures contract
 function renderStats(w, s, L, X){
   const r = X.ratios || {}, em = X.expected_move || {}, g = X.greeks || {}, d = w.result.delta, f = w.result.mapped ? w.result.mapped.mapping.factor : 1;
@@ -220,7 +267,7 @@ function renderStats(w, s, L, X){
   const vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt), fall = ct(g.fall_1pct_usd), rise = ct(g.rise_1pct_usd), charm = ct(g.charm_to_close_usd);
   // what modeled dealers do, one color per side of the trade: blue they buy, orange they sell. Over the whole 1% and until the close
   // (hedge_trades, gexsys/extras.py): the slopes at the price, shown until 27 Dec 2026, can have the other side
-  const deal = (k, x, sub, none = "unavailable") => tile(k, x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
+  const deal = (k, x, sub, none = "unavailable") => tile(k + " (model)", x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
   const end = g.charm_until ? new Date(g.charm_until) : null, endDay = end && etDay(end) !== etDay(new Date()) ? end.toLocaleDateString("en-US", {...ET, weekday: "short"}) + "'s" : "the";
   $("stats").innerHTML = [
     deal("If price falls 1%", fall, `modeled hedging, ${fall >= 0 ? "against" : "with"} the fall`),
@@ -273,16 +320,15 @@ function planEarnings(k){
 // never disagree
 const LH_TAG = {tradier: "Tradier", occ: "estimate"};
 const lhRows = (rec, mk) => { const all = ((rec && rec.sessions) || []).filter(s => s.market === mk).sort((a, b) => b.session.localeCompare(a.session)), rows = all.filter(s => s.plan); return {rows, gaps: all.filter(s => !s.plan && s.status !== "pending" && (!rows.length || s.session >= rows[rows.length - 1].session))}; };
-let lhAt = 0, lhAsk = false, trkAsk = null, trkBad = false;            // trkBad: the last try failed
+let lhAt = 0, lhAsk = null, trkAsk = null, trkBad = false;            // trkBad: the last try failed
 // the Alpha Ledger's answer, asked once: whoever needs it while it is under way waits for the same one (235 KB came twice, 29 Dec 2026)
 const trkGet = () => trkAsk = trkAsk || fetchFresh(API.track).then(okJson).then(d => { lhAt = Date.now(); trkBad = false; return d; }, e => { trkBad = true; throw e; }).finally(() => { trkAsk = null; });
 const LH_PAGES = ["levels", "bias", "briefings"];         // the pages that show something of it: no other asks for it
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
-  if(lhAsk) return;
-  lhAsk = true;
-  trkGet().finally(() => { lhAsk = false; }).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias") render(); if(page === "briefings") renderBriefings(); })
-    .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; if(page === "bias") renderBias(curW()); });
+  if(lhAsk) return lhAsk;
+  return lhAsk = trkGet().finally(() => { lhAsk = null; }).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias") render(); if(page === "briefings") renderBriefings(); })
+    .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; if(page === "bias") renderBias(curW()); }).then(settle);
 }
 function renderLevelHistory(){
   if(page !== "levels") return;
@@ -433,6 +479,7 @@ function lvDraw(w){
   renderLadder(L, X, q.price, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
   renderChart(w, s, L, ref, q.price);
   renderStats(w, s, L, X);
+  zcDraw(w);
   lvWas = {at: performance.now(), px: q.price, calc: q.calc, sides: lvSides(w, q.price)};
 }
 function lvMove(){
@@ -497,7 +544,7 @@ function planHere(ref, C1, P1, F){
 }
 // the outer zones' edges: C1 and P1, or the flip when C1 sits below it (P1 above it), so no two zones overlap
 const planEdges = (C1, P1, F) => [F == null || C1 > F ? C1 : F, F == null || P1 < F ? P1 : F];
-// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that held (a reject), from the
+// each level's own hit rate (Phase 5, owner 19 Dec): its first touches after 9:30 that turned price back, from the
 // level_reaction v2 study the Alpha Ledger's Edge tests show (every session, all sources; the tip names the last one);
 // counts only until HIT_MIN touches, then the share too. Nothing is computed here: the study's own counts.
 const HIT_MIN = 15;
@@ -523,8 +570,9 @@ function hitText(market, name){
   if(!o) return null;
   const n = (o.reject || 0) + (o.break || 0) + (o.stall || 0), sn = row.sessions;
   const thru = H.data_through ? ", through " + new Date(H.data_through + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "";
-  const txt = !n ? "no touch yet" : `held ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
-  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET held` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${((planHit.series || {}).name || "track record")}${thru}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. A count, not a forecast.`};
+  const txt = !n ? "no touch yet" : `turned ${o.reject} of ${n}` + (n >= HIT_MIN ? ` (${Math.round(100 * o.reject / n)}%)` : "");
+  const all = planHit.series || {}, late = H.rebuilt ? `; ${H.rebuilt} of ${H.sessions} sessions are rebuilt days` : "";
+  return {txt, tip: `${name}: ${n ? `${o.reject} of its ${n} first touch${n === 1 ? "" : "es"} after 9:30 AM ET turned price back within 60 minutes` : "not touched yet"}, ${sn} session${sn === 1 ? "" : "s"} of the ${all.name || "track record"}${thru}${late}${n && n < HIT_MIN ? `; the share shows from ${HIT_MIN} touches` : ""}. Only when price came to it during the session, not when it had jumped over it before the open. A count, not a forecast.`};
 }
 // a ranked C / P level with next to nothing behind it: under 5% of the first expiry's strongest one. By early afternoon the
 // other side of a one-sided 0DTE book can be that thin: on the afternoon of 23 Dec 2026 NQ's P1 held next to nothing beside C1 and

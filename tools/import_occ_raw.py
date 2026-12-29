@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default=str(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys"))
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
-    git("fetch", "-q", "origin", "raw")
+    git("fetch", "-q", "--no-write-fetch-head", "origin", "raw")
     todo = plan(git("ls-tree", "-r", "--name-only", "origin/raw", "days/").splitlines())
     raw = Path(a.root) / "occ_cache" / "raw"
     added = 0

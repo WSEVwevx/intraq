@@ -3,7 +3,7 @@
 
 // ---------- Pro strategies (owner, 28 Dec 2026)
 let stPick = {};                                             // {market: the strike looked into below; none: the line that has the name}
-const stWhy = g => STATIC ? "the level watch runs in the app on a PC, not on this copy" : g.none ? "the heavy lines come from the full option chain, and this app has none (Tradier key missing)" : g.bad || "";
+const stWhy = g => STATIC ? "the level watch runs in the app on a PC, not on this copy" : g.none ? "the heavy lines come from the full option chain, and this app has none (Tradier key missing)" : lwBad(g);
 const ST_CARDS = ["stNow", "stTrial", "stLines", "stToday", "stMade"];
 // the line the lower card shows: the one picked, as long as it is one of the ten, else the one with the name, else the largest
 const stLineOf = (x, pick) => x.lines.find(l => l.strike === pick) || x.lines.find(l => l.title) || x.lines.reduce((a, b) => !a || b.share > a.share ? b : a, null);
@@ -12,7 +12,7 @@ function renderStrategies(){
   const g = lwGot[market] || {}, x = g.x, why = stWhy(g);
   if(!x){ if(why) ST_CARDS.forEach(id => { $(id).innerHTML = `<div class="expl">Unavailable: ${esc(why)}.</div>`; }); $("stNowSub").textContent = $("stTodaySub").textContent = $("stMadeSub").textContent = ""; $("stMadeH").textContent = "What it is made of"; return; }
   const over = x.stopped && x.stopped.why === "over", seen = lwSeen(x), h = x.heaviest, line = stLineOf(x, stPick[market]);
-  $("stNowSub").textContent = [x.levels_at ? `levels of ${lwT(x.levels_at)}` : "no levels yet", seen == null ? "" : `watched ${lwPart(seen)} of ${over ? "the" : "this futures"} day`, g.bad ? `the app does not answer: ${g.bad}` : ""].filter(Boolean).join(" · ");
+  $("stNowSub").textContent = [x.levels_at ? `levels of ${lwT(x.levels_at)}` : "no levels yet", seen == null ? "" : `watched ${lwPart(seen)} of ${over ? "the" : "this futures"} day`, g.bad ? `the app does not answer: ${lwBad(g)}` : ""].filter(Boolean).join(" · ");
   // the line, what it hangs on, what price did there
   const story = lwStory(x), t = lwLine(x);
   $("stNow").innerHTML = `<div class="st-c"><b class="st-big">${h ? num(h.price, 0) : "-"}</b><span>${h ? `${h.side ? stSide(h) + " · " : ""}${h.share == null ? "" : `${wtPct(100 * h.share)} of the modeled net gamma of all expiries`}` : esc(x.stopped && x.stopped.why === "levels" ? lwStop(x) : x.lines.length ? "No line stands out: the heaviest ones cancel, or none holds 2%." : "No levels from this futures day yet.")}</span></div>

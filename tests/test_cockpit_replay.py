@@ -1,5 +1,5 @@
 """The Cockpit's replay slider: nothing after the slider's time is drawn or used, and every level is the one the
-newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/js/cockpit.js)."""
+newest snapshot saved by then had (gexsys/session.py levels_at, route /api/levels-at; dashboard/js/cockpit-replay.js)."""
 import json
 import shutil
 import subprocess
@@ -29,6 +29,34 @@ def snap(folder: Path, t: datetime, zg: float, status="OK", factor=1.0005):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(s), encoding="utf-8")
     return s
+
+
+class OldContract(unittest.TestCase):
+    def test_levels_saved_in_the_expiring_contracts_prices_are_index_prices_and_say_so(self):
+        """11 to 18 Dec 2026: the app had rolled to March, and the mapping saved with a calculation was still December's."""
+        for words, factor, old in (("carry-model fair value for NQZ6 (r 4.00%)", 1.0002, True), ("measured NQ=F / ^NDX basis", 1.0002, True),
+                                   ("measured NQH27.CME / ^NDX basis", 1.0110, False)):
+            with self.subTest(words), tempfile.TemporaryDirectory() as d:
+                folder = Path(d) / "NQ-TRADIER"
+                s = snap(folder, T0, 20000.0)
+                s["futures_map"] = {"factor": factor, "offset": 0.0, "futures_ref_mode": words}
+                next(folder.glob("*/*.json")).write_text(json.dumps(s), encoding="utf-8")
+                w = SimpleNamespace(store=SimpleNamespace(root=Path(d)), key="NQ-TRADIER")
+                code, got = component.GexComponent._levels_at(SimpleNamespace(_worker=lambda q: w), {"t": [str(T0.timestamp() + 60)]})
+                self.assertEqual((code, got["space"], got["levels"]["ZG"]), (200, "index", 20000.0) if old else (200, "futures", 20220.0))
+                # the Cockpit prints it after "levels unavailable: ", so it may not promise prices there
+                self.assertEqual(got.get("note"), "the levels of that time were saved in the prices of the futures contract before the roll" if old else None)
+
+    def test_yahoos_continuous_contract_is_told_by_its_ratio(self):
+        """The mappings of 11 to 14 Dec 2026 say NQ=F, which was still December then. By hand, 4% less 0.7% dividends: to 18 Dec 7 days
+        e^(0.033 x 7 / 365) = 1.00063, to 19 Mar 98 days 1.00890."""
+        def old(f, d=11, m="NQ=F / ^NDX"):
+            s = {"asof": f"2026-12-{d:02}T22:14:00+00:00", "futures_map": {"factor": f, "futures_ref_mode": f"measured {m} basis (15-minute median)"}}
+            return component._own_contract(s) is not s
+        self.assertEqual([old(1.0006), old(1.0089), old(1.0112)], [True, False, False])
+        self.assertEqual([old(1.0008, 8), old(1.0089, 8)], [False, True])                              # before the roll December is right
+        self.assertEqual([old(1.0005, m="ES=F / ^GSPC"), old(1.0073, m="ES=F / ^GSPC")], [True, False])
+        self.assertFalse(old(None))
 
 
 class LevelsAt(unittest.TestCase):
