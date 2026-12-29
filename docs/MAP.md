@@ -258,11 +258,11 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | the gamma strip, the timeline, the moves with their reasons | `dashboard/js/cockpit.js`: `ckField`, `ckRibbon`, `ckChanges` |
 | the curve beside the regime, if price goes there | `dashboard/js/cockpit.js`: `ckGo`, `ckGoSay` |
 | chart, Director or Telescope; candle size, time left, weaker ranks | `dashboard/js/cockpit.js`: `ckSetView`, `ckSetTf`, `ckLeft`, `ckRanks` |
-| the live price on the page: the bar on top, the last candle | `dashboard/js/cockpit.js`: `ckLive`, `ckTick`, `ckEst`; `dashboard/js/heatmap.js`: `estBars` |
-| the open line to `/api/live` | `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
+| the live price on the page: the bar on top, the last candle | `dashboard/js/cockpit.js`: `ckLive`, `ckTick`, `ckEst`, `estBars` |
+| the open line to `/api/live` | `dashboard/js/cockpit.js`: `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
 | the chart Cockpit and Heatmap share, VWAP, bigger candles | `dashboard/js/heatmap.js`: `heatChart`, `hmVwap`, `hmGroup`, `onWay` |
 | the names and prices at a chart's right edge | `dashboard/js/heatmap.js`: `AxisTags`, `tagLayout`, `WeightRows`, `wtPlaces` |
-| the Sandbox's requests, its share of the open line | `dashboard/js/sandbox.js`: `sbxFetch`, `lineEars` |
+| the Sandbox's requests, its share of the open line | `dashboard/js/sandbox.js`: `sbxFetch`; `dashboard/js/cockpit.js`: `lineEars` |
 
 ## TradingView
 `pine/nq_es_gex_levels.pine`: the indicator (changes need no owner OK since 7 Dec 2026, but are compiled in

@@ -99,12 +99,12 @@ its snapshot, and each file against the version of the code that wrote it.
 
 ## What is kept on this PC
 
-All of it is in `%LOCALAPPDATA%\gexsys`. `{M}` is NQ or ES. Raw answers, graded files and the ledger are never
-rewritten; "for good" means never deleted either.
+The folders that matter in `%LOCALAPPDATA%\gexsys`; `HOLDS` in `gexpro/dev.py` says which have a copy elsewhere. `{M}`
+is NQ or ES. Raw answers, graded files and the ledger are never rewritten; "for good" means never deleted either.
 
 | Folder | Holds | Written by |
 |---|---|---|
-| `snapshots/{M}-{SOURCE}/` | every calculation, one JSON each; Tradier's and the OCC + LSE estimate's for good | `gexsys/storage.py` |
+| `snapshots/{M}-{SOURCE}/` | every calculation, one JSON each; Tradier's and the OCC + LSE estimate's for good, the others 12 days | `gexsys/storage.py` |
 | `tradier_raw/`, `tradier_compact/` | every Tradier answer byte for byte, and its small copy, for good | `gexsys/providers/tradier_raw.py`, `gexpro/tradier_archive.py` |
 | `tradier_raw_far/` | the expiries past 45 days, about hourly | `gexpro/far_chain.py` |
 | `tradier_raw_stream/` | each near option trade with its bid and ask, a file a minute; QQQ's and SPY's trades | `gexpro/trade_stream.py` |
@@ -116,7 +116,10 @@ rewritten; "for good" means never deleted either.
 | `trackrecord*/` | plans, grades, saved minutes: a folder for each record | `trackrecord/` |
 | `registered/`, `flow/`, `bands/`, `quant/` | what the registered studies, the flow study, the level bands and the Quant page saved | their modules |
 | `live_price/{day}.jsonl` | the live price, a row a minute, and its miss | `gexpro/live_price.py` |
-| `kept/`, `studies-joined.json`, `mathcheck.json`, `passcheck.json` | answers written down so that a start or a page need not wait: can be made again | their modules |
+| `briefings/` | the last 40 daily briefings, and the weekly recaps for good; no copy elsewhere | `briefings/component.py` |
+| `mathcheck.json`, `passcheck.json` | the last check and the history of earlier ones, which cannot be made again | `gexpro/mathcheck.py`, `gexpro/passcheck.py` |
+| `sessionlog/` | what the running app said through a session, when the recorder was on; no copy elsewhere | `tools/session_watch.py` |
+| `kept/`, `studies-joined.json` | answers written down so that a start or a page need not wait: can be made again | their modules |
 | `logs/` | `gexpro.log`, `window.log`, `page-errors.jsonl` | `gexpro/about.py`, `gexpro/window.py`, `gexpro/page_errors.py` |
 
 ## The website

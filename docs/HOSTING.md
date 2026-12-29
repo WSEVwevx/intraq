@@ -49,6 +49,7 @@ Upload the changed files again the same way (**Add file > Upload files**). Each 
 | Needs your PC on | Yes | No |
 | Options data | Tradier's full quoted chain with a token (this PC only); else OCC open interest (end of day) + VIX-family vols, with the LSE smile | OCC open interest (end of day) + VIX-family vols |
 | How often it updates | Every minute or so in market hours | About every 3 min in cash hours, 6 min overnight |
+| Live futures price, Quant, Pro strategies | Yes (the live price with an LSE key) | No: the futures price is about 10 minutes old |
 | Windows notifications | Yes | No: check the "Next paste" time on the site |
 | Who can open it | Only you (127.0.0.1) | Anyone who has the link |
 
