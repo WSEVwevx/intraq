@@ -151,6 +151,17 @@ class Feed(unittest.TestCase):
         self.assertIsNone(lp.fed({"last": None}, f, T0))
         self.assertIsNone(lp.fed(None, f, T0))
 
+    def test_a_clock_that_runs_ahead_does_not_make_a_fresh_trade_old(self):
+        """29 Dec 2026: this PC's clock was 2.9 s ahead and gained 2.3 a day; a week later no price of the session would have counted."""
+        self.assertEqual([round(lp.ahead(x), 6) for x in ([], [None], [-0.4], [0.7], [-8.2], [-8.2, -7.9], [-8.2, None])], [0, 0, 0, 0, 7.2, 6.9, 7.2])
+        f, got = {"k": 1.0, "n": 0, "to": None}, lambda age, lead: lp.fed({"last": (T0.timestamp() - age, 28000.25)}, f, T0, lead)
+        self.assertIsNone(got(11, 0.0))                                                      # until now: taken for old
+        self.assertEqual(got(11, 7.2)["price"], 28000.25)
+        self.assertIsNone(got(18, 7.2))                                                      # an old one stays old
+        tradier = SimpleNamespace(primary=SimpleNamespace(clock_offset_s=-8.2))              # as gexsys/service.py holds it: Tradier first, the estimate behind it
+        c = lp.LivePrice(Path("."), lambda: {"NQ-TRADIER": SimpleNamespace(cfg=SimpleNamespace(market="NQ"), result=None, provider=tradier)}, lambda s: [])
+        self.assertAlmostEqual(c._ahead(), 7.2)
+
     def test_its_contract_is_measured_each_minute(self):
         a = int(et(22, 9, 30).timestamp())
         mine, theirs = self.bars(a, 40, 28000.0), lambda k, n=40, a=a: [(a + 60 * (i + 1), 28000.0 * k) for i in range(n)]

@@ -6,7 +6,7 @@ Part of [METHODOLOGY.md](../METHODOLOGY.md), which has every heading.
 
 **The futures' own feed (since 28 Dec 2026).** London Strategic Edge streams a price of NQ and ES at each trade, within half a second, to this PC's
 free key, whenever the futures trade (`gexsys/providers/lse_stream.py`). Where it comes, the price is the feed's last, at most 10 s old in the
-session and 2 minutes outside it, and each live candle is its minute's first, highest, lowest and last:
+session and 2 minutes outside it (by this PC's clock less the lead that the time in Tradier's newest answer proves), and each live candle is its minute's first, highest, lowest and last:
 
     price(t) = P(t) x k,  k = 1 while the feed and the levels are in the same contract
 

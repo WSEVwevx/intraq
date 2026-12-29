@@ -69,6 +69,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Director: its small window, Play and past scenes give the real reason for "No clear regime"; they always said that two readings disagree. A visit counts "as a level since the
   reopen": price may have been there before a level stood there. The headline holds still while price is at a weaker level. Levels close together
   are one line at one price, as on the ladder and on TradingView; an alert names them the same way. (#478)
+- Live futures price: a clock of this PC that runs fast no longer makes fresh trades look old. The app takes its lead off by the time in Tradier's answers. (#478)
 - What changed: the line under the list also says that a move can lack its reason because the calculation before came from the cloud. (#478)
 - Alpha Ledger: today is no longer "no plan" in the minutes before its plan is frozen, and Data health does not turn amber for it. (#478)
 - Price chart and Heatmap: the day's name, the profile's time and the axis no longer run under a level's name or half out of the picture. (#478)

@@ -174,11 +174,18 @@ def fit(points: list, bars: list, now: datetime) -> Optional[dict]:
     return {"k": 1.0, "n": len(got), "to": None} if both or not marketcal.roll_week(marketcal.globex_date(now)) else None
 
 
-def fed(feed: Optional[dict], f: Optional[dict], now: datetime) -> Optional[dict]:
+def ahead(offsets: list) -> float:
+    """How many seconds this PC's clock runs ahead, the least it can be. offsets: the Date of Tradier's newest answers minus this PC's clock then
+    (TradierProvider.clock_offset_s); a Date has whole seconds only, so up to one of them is its own."""
+    return max(0.0, min((-o - 1.0 for o in offsets if o is not None), default=0.0))
+
+
+def fed(feed: Optional[dict], f: Optional[dict], now: datetime, lead: float = 0.0) -> Optional[dict]:
     """The feed's last price, {"price", "t", "way": "feed", "k", "k_to"}; None without one of the last seconds. feed: LSE's
-    futures(market); f: `fit`."""
+    futures(market); f: `fit`; lead: `ahead`, which makes every trade look that much older. On 29 Dec 2026 this PC's clock was 2.9 s
+    ahead and gained 2.3 a day: at FEED_S no price of the session would have counted any more."""
     state, last = marketcal.session_state(now), (feed or {}).get("last")
-    if not f or not last or state not in ("RTH", "ETH") or last[0] < opened(now) or now.timestamp() - last[0] > (FEED_S if state == "RTH" else FEED_OFF_S):
+    if not f or not last or state not in ("RTH", "ETH") or last[0] < opened(now) or now.timestamp() - lead - last[0] > (FEED_S if state == "RTH" else FEED_OFF_S):
         return None
     return {"price": round(last[1] * f["k"], 2), "t": last[0], "way": "feed", "k": f["k"], "k_to": f["to"], "credit": lse_.CREDIT}
 
@@ -284,6 +291,9 @@ class LivePrice:
         """{market: its levels' worker}."""
         return {w.cfg.market: w for k, w in dict(self.workers()).items() if w.cfg.market in ETF and k == f"{w.cfg.market}-TRADIER"}
 
+    def _ahead(self) -> float:
+        return ahead([getattr(getattr(getattr(w, "provider", None), "primary", None), "clock_offset_s", None) for w in self._markets().values()])
+
     def _fit(self, m: str, now: datetime) -> Optional[dict]:
         f = self.fits.get(m)
         return f if f and f["day"] == opened(now) else fit([], [], now)
@@ -296,12 +306,13 @@ class LivePrice:
             since = float(((q or {}).get("since") or [0])[0])
         except ValueError:
             since = 0.0
+        lead = self._ahead()
         for m, w in self._markets().items():
             recent, sc, feed = self.recent(ETF[m]), self.scales.get(m), self.lse.futures(m) if self.lse else None
             got = price(w.result, recent, now, sc)
             cs = candles(recent, sc["k"], since) if got.get("way") == "bars" else []
             f = self._fit(m, now)
-            real = fed(feed, f, now)
+            real = fed(feed, f, now, lead)
             if real:
                 est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
                 got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
@@ -324,10 +335,10 @@ class LivePrice:
         """({market: what the price does not say: the factor to the levels' contract, None without the feed or in a minute it did not
         hear from its start, and the time of the latest calculation}, {market: {"price", "t", "candles": the newest two} or None}).
         Only the feed's newest: `payload` works out the estimate and two hours of candles too."""
-        marks, out = {}, {}
+        marks, out, lead = {}, {}, self._ahead()
         for m, w in self._markets().items():
             feed = self.lse.futures(m, 2)
-            real = fed(feed, self._fit(m, now), now)
+            real = fed(feed, self._fit(m, now), now, lead)
             live = real and feed["bars"][-1][5]
             marks[m] = (real["k"] if live else None, ((w.result or {}).get("summary") or {}).get("asof"))
             out[m] = {"price": real["price"], "t": real["t"], "candles": joined([], [b for b in feed["bars"] if b[5] and b[0] >= opened(now)], real["k"], 0.0)} if live else None
