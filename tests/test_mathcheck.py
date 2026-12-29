@@ -57,6 +57,15 @@ class Check(unittest.TestCase):
         out = "=== audit: PASS (24s)\n  -> 18 passed, 0 warnings, 0 failed\n{\"lvl\":\"INFO\",\"msg\":\"reloaded\"}\n\nALL CHECKS PASS\n"
         self.assertEqual(M.verdict("audit", 0, out), ("all match", "-> 18 passed, 0 warnings, 0 failed"))
 
+    def test_a_recount_that_broke_off_found_no_difference(self):
+        """28 Dec 2026: a website did not answer in time, and Data health said the math was wrong."""
+        fell = "Traceback (most recent call last):\n  File \"x.py\", line 1, in <module>\n    urlopen(url)\n"
+        self.assertEqual(M.verdict("smile", 1, f"\n=== smile: FAIL (31s)\nOK   call wall\n{fell}TimeoutError: The read operation timed out\n\nFAILED: smile\n"),
+                         ("did not finish", "TimeoutError: The read operation timed out"))
+        for wrong in ("MISMATCH put wall", "DIFF put wall 1 2", "FAIL NQ 10:00", "  -> 17 passed, 0 warnings, 1 failed"):              # it had found something before
+            self.assertEqual(M.verdict("smile", 1, f"\n=== smile: FAIL (31s)\n{wrong}\n{fell}TimeoutError: x\n\nFAILED: smile\n")[0], "differences", wrong)
+        self.assertEqual(M.verdict("smile", 1, f"\n=== smile: FAIL (31s)\n{fell}AssertionError: 1 != 2\n\nFAILED: smile\n")[0], "differences")       # a failed assert is one
+
     def test_a_pass_needs_exit_zero(self):
         self.assertEqual(M.verdict("math", 1, "\n=== math: PASS (1s)\nALL MATCH\n")[0], "did not finish")
 

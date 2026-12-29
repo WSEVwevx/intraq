@@ -83,6 +83,7 @@ KEEP_RUNS = 400                                # history kept (a run a trading d
 FRESH_H = 8 * 24                               # Data health calls it late after 8 days without a clean run
 
 
+FOUND = re.compile(r"MISMATCH|DIFF|\bFAIL|AssertionError|[1-9]\d* failed")                              # and how they say that something was wrong
 SAID = re.compile(r"ALL MATCH|ALL [A-Z ]*PASS|MISMATCH|DIFFER|NOTHING TO CHECK|\d+ passed, |^SKIP\b")     # how the checks say their result
 
 
@@ -101,6 +102,9 @@ def verdict(step: str, code: int, out: str) -> tuple[str, str]:
     if word == "SKIP" and code == 0:
         return "skipped", summary
     if word == "FAIL":
+        # a recount that broke off before it found anything wrong has compared nothing (28 Dec 2026: a website that did not answer in time stood here as "differences")
+        if any(l.startswith("Traceback (most recent call last)") for l in body) and not any(FOUND.search(l) for l in body):
+            return "did not finish", body[-1]
         return "differences", summary
     return "did not finish", summary or f"exit {code}"
 
