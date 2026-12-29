@@ -306,6 +306,16 @@ class WholeRun(unittest.TestCase):
             self.assertTrue(G.says("heavy_lines", r).startswith("Turns more often than other prices: yes."))
         self.assertTrue((self.root / "registered" / "heavy_lines_v1_NQ+ES.json").exists())            # where the level watch reads it
 
+    def test_a_damaged_day_of_that_trial_hides_no_other_study(self):
+        want = {k: x for k, x in self.go({})["NQ"].items() if k != "heavy_lines"}
+        f = G.T.folder(self.root) / "2026-12-30.json"
+        f.parent.mkdir(parents=True)
+        f.write_text('{"day": ', encoding="utf-8")
+        with self.assertLogs(G.log, "ERROR"):
+            got = self.go({})["NQ"]
+        x = got.pop("heavy_lines")
+        self.assertEqual((got, x["have"], x["result"], x["basis"]), (want, 0, None, "not counted now: a closed day of the trial cannot be read (JSONDecodeError)"))
+
     def test_a_half_hour_that_may_still_come_is_waited_for(self):
         """A day captured by the cloud can be graded here before its ledger rows arrive, and the result is saved for good."""
         for name in list(self.files):

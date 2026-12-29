@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 import unittest.mock
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -229,6 +229,12 @@ class Answer(unittest.TestCase):
         self.assertEqual(self.w.sources()[0]["error"], x["trial"]["error"])
         (folder / "heavy_lines_lookback.json").write_text('{"heavy": [1, 2]}', encoding="utf-8")
         self.assertEqual((self.ask()["trial"]["error"], self.ask()["trial"]["look_back"]), (None, {"heavy": [1, 2]}))
+
+    def test_a_file_held_for_a_moment_is_read_again_a_minute_later(self):
+        with unittest.mock.patch.object(T, "state_of", side_effect=PermissionError("held")), self.assertLogs("gexpro.level_watch", "ERROR"):
+            self.assertEqual(self.ask()["trial"]["error"], "PermissionError: held")
+        self.now += timedelta(minutes=1)                                                               # no file has changed
+        self.assertIsNone(self.ask()["trial"]["error"])
 
     def test_what_it_cannot_answer(self):
         ask = self.w.routes()["/api/level-watch"]

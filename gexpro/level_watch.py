@@ -174,6 +174,7 @@ class LevelWatch:
         self._one: dict = {m: threading.Lock() for m in T.MARKETS}
         self._good: dict = {}                    # {market: the newest candles of the levels' own contract}
         self._trial: tuple = (None, None)
+        self._trial_at = 0.0                     # the minute it was read in
         self._came: dict = {}                    # when the open interest came (arrivals.table)
         self.error: Optional[str] = None
         self._stop = threading.Event()
@@ -231,7 +232,8 @@ class LevelWatch:
         read = lambda f: json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
         folder = self.base / "registered"
         key = sorted(p.name for p in folder.glob("heavy_lines*/*.json")) + sorted(f"{p.name} {p.stat().st_mtime_ns}" for p in folder.glob("heavy_lines*.json"))
-        if self._trial[0] != key:
+        if self._trial[0] != key or self._trial[1]["error"] and self._trial_at != self.clock() // 60:      # a file another program held for a moment: looked at again
+            self._trial_at = self.clock() // 60
             try:
                 got, result = T.state_of(self.base), read(folder / f"heavy_lines_{T.DEFINITION.stem}_NQ+ES.json")
                 got = dict(got, version=T.DEFINITION.stem, result=result, says=T.says(result) if result else None, look_back=read(folder / "heavy_lines_lookback.json"), error=None)

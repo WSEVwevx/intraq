@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import random
 import statistics
@@ -43,6 +44,7 @@ from trackrecord.tradier_series import rebuilt
 
 from . import heavy_trial as T
 
+log = logging.getLogger("gexpro.registered")
 ROOT = Path(__file__).resolve().parents[1]
 DEFS = {"regime_range": ROOT / "studies" / "regime_range" / "v2.json",
         "regime_half_hour": ROOT / "studies" / "regime_half_hour" / "v1.json",
@@ -522,9 +524,14 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
     both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
                  f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price as far off on the other side",
                  once if len(take) >= LO_MIN else None)
-    x = T.state_of(state)
-    trial = entry("heavy_lines", "NQ+ES", x["have"], x["need"], x["left_out"],
-                  f"NQ and ES together, {x['need']} first visits of price to a heavy line, each turned or gone through: {x['have']} so far on {x['days']} days",
+    try:
+        x = T.state_of(state)
+        said = f"NQ and ES together, {x['need']} first visits of price to a heavy line, each turned or gone through: {x['have']} so far on {x['days']} days"
+    except Exception as e:                           # noqa: BLE001 - a damaged day of this trial must not hide the other studies
+        log.exception("the closed days of the heavy lines' trial cannot be read")
+        x = {"have": 0, "need": T.NEED, "left_out": {}, "more": T.NEED, "from": T.START.isoformat()}
+        said = f"not counted now: a closed day of the trial cannot be read ({type(e).__name__})"
+    trial = entry("heavy_lines", "NQ+ES", x["have"], x["need"], x["left_out"], said,
                   (lambda: T.test(T.sample(T.closed(state))[0])) if x["have"] >= x["need"] else None, x["more"], x["from"])
     for m in out:
         out[m].update(level_overshoot=both, heavy_lines=trial)
