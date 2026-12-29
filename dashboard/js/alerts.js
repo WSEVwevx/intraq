@@ -1,14 +1,16 @@
 // Alerts: sound and pop-up for the regime, a level, big news and stopped data. All off until switched on in Settings.
 
-// ---------- alerts (owner, 22 and 23 Dec 2026): four events, each with its own sound and pop-up switch, all off until
+// ---------- alerts (owner, 22 and 23 Dec 2026): five events, each with its own sound and pop-up switch, all off until
 // switched on in Settings. They read what the page already loads and ask no source for anything
 const AL_KINDS = [["regime", "Regime changes", "after two calculations agree"],
   ["level", "Price reaches a level", "walls, C1, C2, P1, P2, Ab1, zero gamma, 0DTE flip; each price once a session"],
+  ...(STATIC ? [] : [["heavy", "Price reaches the heaviest line", "all expiries, once a night and once a session; how it ended comes silently"]]),
   ["news", "Big news in 5 minutes", "high-impact US releases"],
   ["data", "Levels stop updating", "10 minutes without a new calculation; 35 overnight"]];
 const AL_DEF = {on: {}, vol: 50, size: "m", desk: false};
 const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, "{}"))); } catch(e){ return d; } };
 let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alAt = 0, alCtx = null;      // alPrev: the prices at this window's last look, at alAt
+const alOn = k => !!alSet.on[k] && (!!alSet.on[k].sound || !!alSet.on[k].pop);
 // the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
 // A level speaks as Director draws it: the levels of now with their names and prices (drLevels), and of several near price the nearest alone, once price is
 // at the place it holds (drSame). 28 Dec 2026, the owner: an alert named C1 while Director stood at P2. It spoke of the levels of the 9:30 open then, knew
@@ -27,7 +29,7 @@ function alertEvents(x, prev){
     const was = prev[m], L = drLevels(null, 0, lv), far = l => Math.abs(l.v - px.price), at = L.filter(l => drSame(l.v, px.price)).sort((a, b) => far(a) - far(b))[0], of = `level|${m}|${(S.since || "").slice(0, 10)}|${rth ? "rth" : "eth"}|`;
     for(const l of L) if(l === at || was != null && (was - l.v) * (px.price - l.v) < 0){
       const names = [l.k, ...l.also].map(k => drThe(k, x.now).replace(/^the /, ""));
-      out.push({kind: "level", key: of + l.v, of, v: l.v, title: `${m} ${l === at ? "at" : "through"} ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]} ${num(l.v, 0)}`,
+      out.push({kind: "level", key: of + l.v, of, v: l.v, m, title: `${m} ${l === at ? "at" : "passed"} ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]} ${num(l.v, 0)}`,
         line: `Price ${num(px.price, 2)} at ${tmET(px.t)} ET${px.pass ? "" : ", delayed"}.`});
     }
   }
@@ -35,8 +37,15 @@ function alertEvents(x, prev){
   if(soon.length) out.push({kind: "news", key: `news|${soon[0].time}`, title: `Big news at ${tmET(Date.parse(soon[0].time))} ET`, line: soon.filter(e => e.time === soon[0].time).map(e => e.title).join(", ")});
   return {out, next};
 }
-// told before: the event itself, or a level at the same place this session. A place moves a little with every calculation, and its name can change
-const alTold = (e, seen) => !!seen[e.key] || e.v != null && Object.keys(seen).some(k => k.startsWith(e.of) && drSame(+k.slice(e.of.length), e.v));
+// told before: the event itself, or a level at the same place this session. A place moves a little with every calculation, and its name can change; a heavy
+// line's is as wide as the strikes that count as one there (e.band)
+const alTold = (e, seen) => !!seen[e.key] || e.v != null && Object.keys(seen).some(k => k.startsWith(e.of) && (e.band ? Math.abs(+k.slice(e.of.length) - e.v) < e.band : drSame(+k.slice(e.of.length), e.v)));
+// what is said of the new events. first: this window's first look, or the level watch's first answer: what is true already is only noted, but news and
+// stopped data are worth saying even then. A level at the heaviest line's own price keeps quiet when that one speaks as loudly
+function alSay(fresh, primed, on){
+  const out = fresh.filter(e => e.kind === "news" || e.kind === "data" || primed && !e.first), covers = (a, b) => ["sound", "pop"].every(w => !(on[b] || {})[w] || (on[a] || {})[w]);
+  return out.filter(e => !(e.kind === "level" && covers("heavy", "level") && out.some(h => h.kind === "heavy" && !h.quiet && h.m === e.m && drSame(h.px, e.v))));
+}
 // what is already true when the page opens is not news: the first look only notes it. The list of what was reported is
 // kept in this browser, so a reload or a second window does not report it again
 function alertsRun(){
@@ -45,12 +54,12 @@ function alertsRun(){
     price: w => ckNowPx(w.market, w.result)}, Date.now() - alAt > 15000 ? {} : alPrev);      // another window had the turn, or the PC slept: a level can have come between a price that old and this one
   alPrev = got.next; alAt = Date.now();
   const seen = alRead("intraq.alerts.seen", {}), day = 36 * 3600e3, now = Date.now();
-  const fresh = got.out.filter(e => !alTold(e, seen));
+  const heavy = alOn("heavy") ? ["NQ", "ES"].flatMap(m => { const g = lwGot[m]; return g && g.x ? lwAlerts(g.x, now, seen, t => stateAt(t) === "RTH").map(e => ({...e, first: g.n < 2})) : []; }) : [];
+  const fresh = [...heavy, ...got.out].filter(e => !alTold(e, seen));
   if(fresh.length){
     fresh.forEach(e => { seen[e.key] = now; });
     store.set("intraq.alerts.seen", JSON.stringify(Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < day))));
-    // the page's own first look; news and stopped data are worth saying even then
-    fresh.filter(e => alPrimed || e.kind === "news" || e.kind === "data").forEach((e, i) => alertTell(e, i));
+    alSay(fresh, alPrimed, alSet.on).forEach((e, i) => alertTell(e, i));
   }
   alPrimed = true;
 }
@@ -72,7 +81,7 @@ function alertsShown(){
 document.addEventListener("visibilitychange", alertsShown); alertsShown();
 function alertTell(e, i = 0){
   const on = alSet.on[e.kind] || {};
-  if(on.sound) alertSound(e.kind, i * 0.9);
+  if(on.sound && !e.quiet) alertSound(e.kind, i * 0.9);
   if(!on.pop) return;
   const c = document.createElement("div"); c.className = `al-pop ${alSet.size}`; c.setAttribute("role", "alert");
   c.innerHTML = `<b>${esc(e.title)}</b><span>${esc(e.line)}</span><button class="al-x" aria-label="Close">×</button>`;
@@ -81,8 +90,8 @@ function alertTell(e, i = 0){
   if(alSet.desk && !document.hasFocus() && window.Notification && Notification.permission === "granted")
     try { new Notification(e.title, {body: e.line, tag: e.key || e.kind, silent: true}); } catch(err) {}
 }
-// one short figure per event, told apart by ear: a level rises, the regime falls, news repeats, stopped data is low
-const AL_NOTES = {level: [660, 880], regime: [784, 587, 440], news: [988, 988, 988], data: [220, 196]};
+// one short figure per event, told apart by ear: a level rises, the heaviest line rises further, the regime falls, news repeats, stopped data is low
+const AL_NOTES = {level: [660, 880], heavy: [440, 660, 880], regime: [784, 587, 440], news: [988, 988, 988], data: [220, 196]};
 function alertSound(kind, wait = 0){
   const A = window.AudioContext || window.webkitAudioContext; if(!A) return;
   alCtx = alCtx || new A(); if(alCtx.state === "suspended") alCtx.resume();

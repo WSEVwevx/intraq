@@ -113,6 +113,7 @@ function render(){
   renderTicker();
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
+  if(page === "strategies") renderStrategies();
   if(page === "library"){ drawLive(); if(libLesson === "heatmap") libHeatmap(); }
   if(page === "cockpit"){ const load = !(ckHm && ckHm._key === market) && ckAsked !== market; if(load) CKC.reset(); renderCockpit(); if(load) loadCockpit(); }
   if(page === "heatmap" && HMC.key !== market + hmTf){ HMC.reset(); loadHeatmap(); }
@@ -178,11 +179,12 @@ setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => da
 let hiddenTick = null;
 if(!STATIC){
   if(TILE && TILE.live) TILE.live(window, lineTake); else lineOpen();
-  setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);
+  lwWants().forEach(m => lwLoad(m));                         // beside the levels, not after them: the ladder is drawn once
+  setInterval(() => { if(!document.hidden){ loadLivePx().then(ckTick); lwTurn(); } }, 1000);
   setInterval(() => { if(!document.hidden && data) ckClocks(); }, 250);          // the time left in the candle: four looks a second, so that none is skipped
   // a window behind another one (INTRAQ under TradingView) gets its timers once a minute after five; a worker's keep their pace,
   // so an alert has a price at most 10 seconds old there too
-  const look = () => { if(document.hidden) loadLivePx().then(alertsTurn); };
+  const look = () => { if(document.hidden){ loadLivePx().then(alertsTurn); lwTurn(); } };
   try { hiddenTick = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 10000)"], {type: "text/javascript"}))); hiddenTick.onmessage = look; }
   catch(e){ setInterval(look, 10000); }
 }

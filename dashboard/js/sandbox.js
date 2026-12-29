@@ -359,12 +359,12 @@ new ResizeObserver(() => {
   sbxGW = w;
 }).observe($("sbxGrid"));
 // the page that holds the tiles: one request answers every tile that asks for the same address within 10 s, so eight
-// tiles cost about what one page costs (the live price, small and asked every second when the open line is away: within one); a tile's "?", links and keys
+// tiles cost about what one page costs (the live price and the level watch, small and asked when price moves: within one); a tile's "?", links and keys
 // act in this window
 const sbxShare = new Map();
 function sbxFetch(url, fresh){
   const now = Date.now(), c = sbxShare.get(url);
-  if(c && now - c.t < (url.startsWith("/api/live-price") ? 900 : 10000)) return c.p;
+  if(c && now - c.t < (/^\/api\/(live-price|level-watch)/.test(url) ? 900 : 10000)) return c.p;
   for(const [k, v] of sbxShare) if(now - v.t >= 10000) sbxShare.delete(k);
   const p = (fresh ? fetchOwn(url) : fetch(url)).then(async r => ({status: r.status, text: await r.text(), type: r.headers.get("content-type") || ""}));
   sbxShare.set(url, {t: now, p});

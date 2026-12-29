@@ -89,7 +89,7 @@ function teRender(k, every = true){
     const H_ = ckHm, vw = H_._vw || (H_._vw = new Map(hmVwap(H_.candles, H_._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value]))), last = vw.get([...vw.keys()].at(-1));
     const starts = (H_._starts || []).map(i => H_._times[i]), opens = (H_._opens || []).map(x => x[0]);
     teNow = {...P, key, market, fs, font, W, H, W0, H0, axis, lo, hi, vw, starts, opens, cut, y: p => (hi - p) / (hi - lo) * H, one: cut[0], css: {bg: chBg(), up: chUp(), dn: chDn(), vw: chVw(), fg: cssVar("--fg-rgb"), ink2: lcVar("--ink2"), ink3: lcVar("--ink3"), raise: lcVar("--raise"), ink: lcVar("--ink"), tag: cssVar("--tag"), tagInk: cssVar("--tag-ink"), num: cssVar("--num"), dark: document.documentElement.dataset.theme !== "light"},
-      rows: [...ckWeights.map(r => ({...r, since: teSince(r.p, k)})), ...(last != null && ckReplay == null ? [{p: last, says: [hmVwName(H_), "VWAP"], css: chVw(), share: null, line: false}] : [])],
+      rows: [...ckWeights.map(r => ({...r, since: r.names[0] === CK_HEAVY ? r.since : teSince(r.p, k)})), ...(last != null && ckReplay == null ? [{p: last, says: [hmVwName(H_), "VWAP"], css: chVw(), share: null, line: false}] : [])],
       tags: teTags};
     cx.font = `${fs}px ${font}`; teNow.marks = teMarks(teNow, teMinute, new Set([...starts, ...opens]), t => cx.measureText(teClockAt(t)).width);
     $("teSub").textContent = timesWhole(`${EMBED ? market + ", " : ""}${ckChartSays(k, tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)), est, "1, 5 and 15-minute")}`); $("teSub").title = ckChartTitle(est, "1m");

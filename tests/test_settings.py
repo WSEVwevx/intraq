@@ -17,7 +17,7 @@ LOOKS = ["holo", "classic", "field", "space", "rose", "quiet", "blueprint", "sal
 class Settings(unittest.TestCase):
     def test_page_wired_in(self):
         self.assertIn('"health", "settings", "sandbox"];', JS)
-        self.assertIn('["settings", "Settings", "SET"], ["sandbox", "Sandbox", "SBX"]];', JS)
+        self.assertIn('["settings", "Settings", "SET"], ["strategies", "Pro strategies", "PRO"], ["sandbox", "Sandbox", "SBX"]];', JS)
         self.assertIn('<button role="tab" data-p="settings"', HTML)
         self.assertIn('<div id="settingsView" hidden>', HTML)
         self.assertIn("settings: {title:", JS)

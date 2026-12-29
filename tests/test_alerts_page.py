@@ -12,7 +12,8 @@ JS = page_js()
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 BLOCK = (ROOT / "dashboard" / "js" / "alerts.js").read_text(encoding="utf-8")
 FN = "function alertEvents(" + BLOCK.split("function alertEvents(", 1)[1].split("\n}", 1)[0] + "\n}"
-TOLD = re.search(r"^const alTold.*?\n", BLOCK, re.M).group(0)
+SAY = "function alSay(" + BLOCK.split("function alSay(", 1)[1].split("\n}", 1)[0] + "\n}\n"
+TOLD = "".join(re.search(rf"^const {n} .*?\n", BLOCK, re.M).group(0) for n in ("alOn", "alTold")) + SAY
 SRC = """
 const flipName = () => "0DTE flip";
 const num = (x, d) => x.toFixed(d), tmET = t => new Date(t).toISOString().slice(11, 16), regWord = r => r;
@@ -35,7 +36,7 @@ class Hidden(unittest.TestCase):
     def test_a_window_behind_another_one_still_looks_every_10_seconds(self):
         """A page's own timers run once a minute there (24 Dec 2026: 60 s apart, and the live price counted as too old)."""
         body = JS.split("const look = () => {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("if(document.hidden) loadLivePx().then(alertsTurn);", body)
+        self.assertIn("if(document.hidden){ loadLivePx().then(alertsTurn); lwTurn(); }", body)
         self.assertRegex(body, r'new Worker\(.*setInterval\(\(\) => postMessage\(0\), 10000\).*hiddenTick\.onmessage = look')
 
 
@@ -55,7 +56,7 @@ class TwoWindows(unittest.TestCase):
             if(!free() && how.ifAvailable) return job(null); while(!free()) await new Promise(done => setTimeout(done, 1));
             all.push(kind); try { return await job({name}); } finally { all.splice(all.indexOf(kind), 1); } }};
           const pages = stores.map(() => ({hidden: false, addEventListener(what, f){ this.turned = f; }})), hide = (i, yes) => { pages[i].hidden = yes; pages[i].turned(); };
-          const windows = stores.map((mine, i) => vm.createContext({navigator: %s, document: pages[i], setTimeout, Promise, console, TILE: null, EMBED: false, data: {workers: []}, news: null, alPrimed: true, alPrev: {}, alAt: 0,
+          const windows = stores.map((mine, i) => vm.createContext({navigator: %s, document: pages[i], setTimeout, Promise, console, TILE: null, EMBED: false, data: {workers: []}, news: null, alPrimed: true, alPrev: {}, alAt: 0, alSet: {on: {}},
             alertEvents: () => ({out: now ? [{key: "level|" + now, kind: "level"}] : [], next: {}}), alRead: (k, d) => JSON.parse(mine[k] || JSON.stringify(d)), ckNowPx: () => null,
             store: {set(k, v){ mine[k] = v; setTimeout(() => { stores[1 - i][k] = v; }, 60); }}, alertTell: e => told.push([i, e.key])}));
           let now = 0; for(const w of windows) vm.runInContext(CODE, w);
@@ -78,11 +79,26 @@ class TwoWindows(unittest.TestCase):
         """28 Dec 2026: a window behind another one does not look. When the front one closed, it compared the price of its last look with levels that had
         come meanwhile, and told of a wall the price had never reached."""
         run = "function alertsRun(" + BLOCK.split("function alertsRun(", 1)[1].split("\n}", 1)[0] + "\n}"
-        got = subprocess.run(["node", "-e", "let now = 1e12; Date.now = () => now; const TILE = null, EMBED = false, data = {workers: []}, news = null, was = [], store = {set(){}}, alRead = () => ({}), alertTell = () => {};\n"
+        got = subprocess.run(["node", "-e", "let now = 1e12; Date.now = () => now; const TILE = null, EMBED = false, data = {workers: []}, news = null, was = [], store = {set(){}}, alRead = () => ({}), alertTell = () => {}, alSet = {on: {}};\n"
           "let alPrimed = true, alPrev = {}, alAt = 0; const alertEvents = (x, prev) => { was.push(prev.NQ ?? null); return {out: [], next: {NQ: x.now - 1e12}}; };\n" + TOLD + run +
           "\nfor(const s of [0, 1, 11, 40, 41]){ now = 1e12 + s * 1000; alertsRun(); } console.log(JSON.stringify(was));"], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         self.assertEqual(json.loads(got.stdout), [None, 0, 1000, None, 40000])                                   # a look every ten seconds (a lone window behind TradingView) still sees a level jumped over
+
+    def test_the_heaviest_line_and_a_level_at_its_price_are_one_alert(self):
+        """The first answer of the level watch, like the page's own first look, is only noted; a level where the heaviest line stands keeps quiet when that one
+        speaks as loudly, and is told when the line's alert is off or has no sound of its own (made-up prices)."""
+        say = lambda events, primed=True, on=None: json.loads(subprocess.run(["node", "-e", next(l for l in JS.splitlines() if l.startswith("const drSame")) + "\n" + SAY +
+            f"console.log(JSON.stringify(alSay({json.dumps(events)}, {json.dumps(primed)}, {json.dumps(on or {'heavy': {'sound': True, 'pop': True}, 'level': {'pop': True}})}).map(e => e.key)))"],
+            capture_output=True, encoding="utf-8", check=True).stdout)
+        line, level = {"kind": "heavy", "key": "h", "m": "NQ", "px": 21100, "v": 21000}, {"kind": "level", "key": "l", "m": "NQ", "v": 21103}
+        self.assertEqual(say([line, level]), ["h"])
+        self.assertEqual(say([line, dict(level, v=21150)]), ["h", "l"])                                          # another price
+        self.assertEqual(say([line, dict(level, m="ES")]), ["h", "l"])
+        self.assertEqual(say([line, level], on={"heavy": {"pop": True}, "level": {"sound": True, "pop": True}}), ["h", "l"])      # it would lose its sound
+        self.assertEqual(say([dict(line, quiet=True), level]), ["h", "l"])                                       # how the visit ended is no news of the level
+        self.assertEqual(say([dict(line, first=True), level]), ["l"])                                            # the watch's first answer: noted, not told
+        self.assertEqual(say([line, level, {"kind": "news", "key": "n"}], primed=False), ["n"])
 
     def test_every_look_takes_a_turn(self):
         self.assertEqual(len(re.findall(r"\balertsRun\b(?!\)|\()", JS)), 0)                          # never handed to a timer by itself
@@ -110,7 +126,7 @@ class Events(unittest.TestCase):
         now = "{levels: {C1: 20007, P2: 20000, P1: 19960, PW: 19960, Ab1: 19960, CW: 20100}}"
         self.assertEqual(self.titles(f"run(19999, {now})"), ["NQ at P2 20000"])
         self.assertEqual(self.titles(f"run(20004, {now})"), ["NQ at C1 20007"])                  # both are in reach: the nearer one speaks
-        self.assertEqual(self.titles(f"run(20009, {now}, {{NQ: 19990}})"), ["NQ at C1 20007", "NQ through P2 20000"])
+        self.assertEqual(self.titles(f"run(20009, {now}, {{NQ: 19990}})"), ["NQ at C1 20007", "NQ passed P2 20000"])
         self.assertEqual(self.run_js(f"run(19998.5, {now})")["out"][0]["line"], "Price 19998.50 at 15:59 ET.")
 
     def test_a_place_is_told_once_though_it_drifts_and_changes_its_name(self):
@@ -121,7 +137,7 @@ class Events(unittest.TestCase):
         self.assertFalse(self.run_js("alTold(run(20000, {levels: {P2: 20000}}).out[0], {'level|NQ|2026-12-22|rth|P2': 1, 'level|ES|2026-12-22|rth|20000': 1, 'level|NQ|2026-12-22|eth|20000': 1})"))
 
     def test_a_level_jumped_over_between_two_readings_counts(self):
-        self.assertEqual(self.titles("run(27750, {}, {NQ: 27650})"), ["NQ through zero gamma 27700"])
+        self.assertEqual(self.titles("run(27750, {}, {NQ: 27650})"), ["NQ passed zero gamma 27700"])
         self.assertEqual(self.titles("run(27750, {}, {})"), [])
 
     def test_the_session_and_the_evening_both_use_the_levels_of_now(self):

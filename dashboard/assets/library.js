@@ -352,6 +352,8 @@ window.GEX_LIBRARY = (() => {
     ["Absolute gamma strike", "The strike with the most total gamma, calls and puts together, sign ignored.", "walls", "GEX & levels", "AG tag, Levels page"],
     ["Max pain", "The settlement price where option holders as a group would lose the most. A statistic, not a target.", "max-pain", "GEX & levels", "MP tag, Levels page"],
     ["Largest ±GEX", "The single strikes with the most positive and the most negative net gamma.", "walls", "GEX & levels", "+GEX / -GEX tags (off by default)"],
+    ["Heavy lines", "The five call and five put strikes within 6% of price with the most modeled net gamma, over every expiry of the next 45 days. A strike close beside a stronger one counts into it.", "ranked-levels", "GEX & levels", "Pro strategies, Live table (+G, −G)"],
+    ["Heaviest line", "The heavy line with the largest share. It keeps the name until another one has been a tenth heavier for 10 minutes, or until its options have expired.", "ranked-levels", "GEX & levels", "Cockpit, Pro strategies"],
     ["Volume / OI walls", "The strikes with the most call or put contracts traded today (volume) or open as of yesterday (OI).", "open-interest-volume", "GEX & levels", "VOL C / VOL P, OI C / OI P tags"],
     // ---- indicator levels
     ["C levels (C1-C7)", "The strongest positive net-GEX strikes near price, strongest first. C1 is the main call-side concentration; beyond it the next C level may take over.", "ranked-levels", "Indicator levels", "Indicator tags, Live table chips"],

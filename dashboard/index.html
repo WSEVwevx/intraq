@@ -82,6 +82,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <button role="tab" data-p="bias" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M10 3v14M5 8l5-5 5 5"/></svg><span>Bias</span><kbd>BIAS</kbd></button>
     <button role="tab" data-p="track" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 16h14M5 16V9M9 16V5M13 16v-5M17 16V7"/></svg><span>Alpha Ledger</span><kbd>LDGR</kbd></button>
     <button role="tab" data-p="quant" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 15c2.5 0 3-9 7-9s4.5 9 7 9"/><path d="M3 15h14" opacity=".45"/></svg><span>Quant</span><kbd>QNT</kbd></button>
+    <button role="tab" data-p="strategies" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 13h14"/><path d="M3 5l5 7 3-3 6 5" opacity=".45"/><circle cx="8" cy="12" r="1.6"/></svg><span>Pro strategies</span><kbd>PRO</kbd></button>
     <button role="tab" data-p="briefings" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M5 3h10v14H5zM8 7h4M8 10h4M8 13h2"/></svg><span>Briefings</span><kbd>BRF</kbd></button>
     <button role="tab" data-p="news" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 5h11v11H3zM14 8h3v8h-3M6 8h5M6 11h5"/></svg><span>News</span><kbd>NEWS</kbd></button>
     <div class="side-label">Resources</div>
@@ -185,7 +186,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
             <div class="dr-cap" id="drCap"><h3 id="drH"><span class="skeleton sk-line">Loading the day</span></h3><p id="drS"></p></div></div>
           <nav class="dr-strip" id="drStrip" aria-label="The day in pictures"></nav></section>
         <section class="card ck-chart" data-help="cockpit" data-v="chart" data-card="cockpit.chart"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span><div class="filters" id="ckTfs" role="tablist" aria-label="Candle size"><button role="tab" data-k="1m">1m</button><button role="tab" data-k="2m">2m</button><button role="tab" data-k="3m">3m</button><button role="tab" data-k="5m">5m</button><button role="tab" data-k="15m">15m</button></div></div>
-          <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's futures candles and the levels, each as heavy as its share of the modeled gamma; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
+          <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's futures candles and the levels, each as thick as its share of the modeled gamma; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
         <section class="card ck-chart te" data-help="telescope" data-v="telescope" data-card="cockpit.telescope"><div class="head"><h2>Telescope</h2><span class="sub" id="teSub"></span><button class="btn ghost sm" id="tePop" type="button" title="A small window with this picture, to keep beside your chart">Pop out</button></div>
           <div class="hm-chart ck-hm" id="teSet"><canvas id="tePic" role="img" aria-label="The last minutes in one-minute candles, the hours before in five-minute ones, the day before that in fifteen-minute ones, on one price scale, with the levels through all three; the field ladder lists the same levels as text"></canvas><div class="hm-msg" id="teMsg"><span class="skeleton sk-line">Loading the picture</span></div><div class="tip hm-tip" id="teTip"></div></div></section>
         <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
@@ -454,6 +455,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="qt-hero" id="qtHero"><div class="skeleton">Loading</div></div>
       </section>
       <section class="card" data-help="quant_odds" data-card="quant.odds"><div class="head"><h2>Level odds</h2><span class="sub" id="qtOddsSub"></span></div><div id="qtOdds"><div class="skeleton">Loading</div></div></section>
+      <section class="card" data-help="heavy_trial" id="qtHeavyCard" data-card="quant.heavy" data-card-site="local"><div class="head"><h2>Price at the heavy lines</h2><span class="sub">a trial, hypothetical, NQ and ES together</span></div><div class="st-c" id="qtHeavy"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_flow" id="qtFlowCard" data-card="quant.flow" data-card-site="local"><div class="head"><h2>Who bought, who sold</h2><span class="sub" id="qtFlowSub"></span></div><div id="qtFlow"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_options" data-card="quant.options"><div class="head"><h2>Options</h2><span class="sub" id="qtOptSub"></span></div><div id="qtOpt"><div class="skeleton">Loading</div></div></section>
       <section class="card" data-help="quant_vol" data-card="quant.vol"><div class="head"><h2>Vol desk</h2><span class="sub" id="qtVolSub"></span></div><div id="qtVol"><div class="skeleton">Loading</div></div></section>
@@ -461,6 +463,15 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card fold" data-help="quant_regime" data-card="quant.regime"><div class="head"><h2>Volatility state</h2><span class="sub" id="qtRegSub"></span></div><div id="qtReg"><div class="skeleton">Loading</div></div></section>
       <section class="card fold" data-help="quant_day" data-card="quant.day"><div class="head"><h2>Levels through the day</h2><span class="sub" id="qtDaySub"></span></div><div id="qtDay"><div class="skeleton">Loading</div></div></section>
       <div class="expl" id="qtFoot"></div>
+    </div>
+
+    <!-- PRO STRATEGIES: price at the heavy lines (owner, 28 Dec 2026), this PC only -->
+    <div id="strategiesView" hidden>
+      <section class="card st-now" data-help="heavy" data-card="strategies.line" data-card-site="local"><div class="head"><h2>Heaviest line</h2><span class="sub" id="stNowSub"></span></div><div class="st-cs" id="stNow"><div class="skeleton">Loading</div></div></section>
+      <section class="card st-trial" data-help="heavy_trial" data-card="strategies.trial" data-card-site="local"><div class="head"><h2>On trial</h2><span class="sub">hypothetical, NQ + ES</span></div><div class="st-c" id="stTrial"><div class="skeleton">Loading</div></div></section>
+      <section class="card st-lines" data-help="heavy" data-card="strategies.lines" data-card-site="local"><div class="head"><h2>The ten lines</h2><span class="sub">all expiries of the next 45 days, five of calls and five of puts</span></div><div id="stLines"><div class="skeleton">Loading</div></div></section>
+      <section class="card st-today" data-help="heavy_trial" data-card="strategies.today" data-card-site="local"><div class="head"><h2>Price at these lines</h2><span class="sub" id="stTodaySub"></span></div><div class="st-scroll" id="stToday"><div class="skeleton">Loading</div></div></section>
+      <section class="card st-made" data-help="heavy_made" data-card="strategies.made" data-card-site="local"><div class="head"><h2 id="stMadeH">What it is made of</h2><span class="sub" id="stMadeSub"></span></div><div class="st-mk" id="stMade"><div class="skeleton">Loading</div></div></section>
     </div>
 
     <!-- SETTINGS: the look of the whole site (owner, 9 Dec 2026), saved in this browser -->
@@ -676,6 +687,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <script src="js/clock.js"></script>
 <script src="js/shell.js"></script>
 <script src="js/help.js"></script>
+<script src="js/watch.js"></script>
 <script src="js/alerts.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/bias.js"></script>
@@ -690,6 +702,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 <script src="js/briefings.js"></script>
 <script src="js/ledger.js"></script>
 <script src="js/quant.js"></script>
+<script src="js/strategies.js"></script>
 <script src="js/health.js"></script>
 <script src="js/indicator.js"></script>
 <script src="js/library.js"></script>

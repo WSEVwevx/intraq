@@ -63,7 +63,7 @@ def known():
 class CardNames(unittest.TestCase):
     def test_every_card_has_one_fixed_name_of_its_page(self):
         cs = cards()
-        self.assertEqual(len(cs), 88)                                   # 87 cards on 16 pages, and the Sandbox's own bar
+        self.assertEqual(len(cs), 94)                                   # 93 cards on 17 pages, and the Sandbox's own bar
         names = [c["name"] for c in cs]
         self.assertNotIn(None, names, [c for c in cs if not c["name"]])
         self.assertEqual(len(names), len(set(names)), "two cards share a name")
@@ -81,11 +81,13 @@ class CardNames(unittest.TestCase):
     def test_a_card_of_one_site_is_offered_only_there(self):
         site = dict(re.findall(r'data-card="([a-z0-9.-]+)"[^>]*?data-card-site="(\w+)"', HTML))
         self.assertEqual(site, {"backtest.vix-spx": "hosted", "quant.flow": "local",
-                                "health.math-check": "local", "cockpit.ghosts": "local"})
+                                "health.math-check": "local", "cockpit.ghosts": "local", "quant.heavy": "local",
+                                **{f"strategies.{n}": "local" for n in ("line", "trial", "lines", "today", "made")}})
         # each matches what the page does with it
         self.assertIn('$("vxCard").hidden = !STATIC;', JS)
         self.assertIn('$("mcCard").hidden = STATIC;', JS)
         self.assertIn('if(STATIC){ $("qtFlowCard").hidden = true; return; }', JS)
+        self.assertIn('$("qtHeavyCard").hidden = STATIC;', JS)
         self.assertIn('if(STATIC) $("ckGho").innerHTML = `<div class="expl">Not on this site: ', JS)      # it says so in its place on the Cockpit
         self.assertIn('(c.dataset.cardSite || site) === site', JS)
 

@@ -27,7 +27,7 @@ def piece(start, end="\n}"):
 SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
                 + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), next(l for l in JS.splitlines() if l.startswith("const wtLine")),
+                + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), *[next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const wtLine", "const drSame")],
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
                    *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
@@ -48,7 +48,7 @@ class TouchesAreOfTheOpenLevels(unittest.TestCase):
 
     def test_the_page_tests_the_open_levels(self):
         self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv, k.flip), k.sigma)", CK)
-        self.assertIn("const every = ckRows(k, kept); let rows = every;", CK)
+        self.assertIn("const every = ckRows(k, kept, Date.parse(ph.open)); let rows = every;", CK)
         self.assertRegex(CK, r"ckRibbon\([^\n]*\btouches\b")          # a touch that happened stays on the ribbon
 
 
@@ -80,7 +80,7 @@ class LivePrice(unittest.TestCase):
 
     def test_the_card_drawn_anew_has_the_ticks_text_at_once(self):
         # 28 Dec 2026: each new drawing showed NQ without its decimals until the next second's tick
-        js = SRC + """const data = {}, ckView = null, ckHm = null, ckRpLv = null, curW = () => null, emWindow = () => "", pickP = () => null, ckPhase = () => ({}), flipName = () => "", ckNowPx = ckLive;
+        js = SRC + """const data = {}, ckView = null, ckHm = null, ckRpLv = null, curW = () => null, emWindow = () => "", pickP = () => null, ckPhase = () => ({}), flipName = () => "", ckNowPx = ckLive, lwOf = () => null;
           let market = "NQ"; """ + piece("function ckState(") + piece("function levelShares(") + """
           const say = (way, k) => { livePx = {NQ: {price: 28143.25, t: 1, way, k}}; livePxT = Date.now(); return [ckPxTxt("NQ", ckState()), ckPxTxt("NQ", ckLive("NQ"))]; };
           """ + next(l for l in JS.splitlines() if l.startswith("const num = ")) + """
@@ -110,7 +110,7 @@ class LivePrice(unittest.TestCase):
         since = [int(u.split("?since=")[1]) for u in got["asked"]]
         self.assertEqual(since, [10 ** 9 - 1200, 359, 359, 359, 359, 119])     # the minutes after the one of the last free trade, and five more for the other market
         self.assertEqual(got["price"], 28102)
-        self.assertIn("setInterval(() => { if(!document.hidden) loadLivePx().then(ckTick); }, 1000);", JS)
+        self.assertIn("setInterval(() => { if(!document.hidden){ loadLivePx().then(ckTick); lwTurn(); } }, 1000);", JS)
 
     def test_the_running_tape_shows_the_same_price(self):
         # 27 Dec 2026: the tape ran at Yahoo's 28,117 of 10 minutes ago above a bar that said 28,121 (made-up prices here)
@@ -277,14 +277,14 @@ class RegimeLine(unittest.TestCase):
 class Ladder(unittest.TestCase):
     def test_states(self):
         k = {"lv": {"CW": 1300, "C1": 1110, "ZG": 1010, "P1": 960, "PW": 960, "P2": 700}, "shares": {"C1": 30, "P1": 12}, "price": 1000, "sigma": 100, "flip": "Flip"}
-        rows = run(f'ckRows({json.dumps(k)}, {{"C1": {{"broke": 45}}}})')
+        rows = run(f'ckRows({json.dumps(k)}, {{"C1": {{"broke": 45}}}}, 1e12)')
         by = {r["name"]: r for r in rows}
         self.assertEqual([r["name"] for r in rows], ["CW", "C1", "ZG", "P1 · PW", "P2"])     # merged, high to low
         self.assertEqual(by["ZG"]["state"], "")                                             # 0.1 sigma: only the price stands out (28 Dec 2026)
         self.assertEqual(by["P1 · PW"]["state"], "")                                         # 0.4 sigma
         self.assertEqual(by["P2"]["state"], "dim")                                           # 3 sigma
         self.assertEqual(by["CW"]["state"], "dim")
-        self.assertEqual((by["C1"]["state"], by["C1"]["broke"]), ("broken", 45))
+        self.assertEqual((by["C1"]["state"], by["C1"]["over"]), ("broken", 1e12 + 45 * 60000))
         self.assertAlmostEqual(by["P1 · PW"]["sig"], -0.4)
         self.assertEqual(by["P1 · PW"]["pts"], -40)
 
@@ -426,6 +426,21 @@ class RoomToTheNextLevel(unittest.TestCase):
         self.assertEqual([x[0] for x in run(f"(globalThis.num = String, rankedLevels({json.dumps(k['M'])}))")], ["C1", "C2", "C3", "P1", "P2", "P3", "Ab1"])      # Levels near price and the plan
         self.assertEqual(got[1][0], [[1300, ["CW"]]])
 
+    def test_the_level_watch_says_which_level_price_went_through(self):
+        """Where it answers (watch.js) its visits decide, the newest at that price, and no longer the open's first touches (made-up prices)."""
+        k = {"lv": {"C1": 21100, "P1": 20900}, "shares": {"C1": 30, "P1": 12}, "price": 21000, "sigma": 200, "flip": "Flip",
+             "tests": [{"price": 21101, "ended": "through", "end": 1000}, {"price": 20900, "ended": "through", "end": 1000}, {"price": 20901, "ended": "turned", "end": 2000}]}
+        by = {r["name"]: r for r in run(f'ckRows({json.dumps(k)}, {{"P1": {{"broke": 9}}}}, 1e12)')}
+        self.assertEqual([(by[n]["state"], by[n]["over"]) for n in ("C1", "P1")], [("broken", 1000 * 1000), ("", None)])
+
+    def test_the_heaviest_line_is_one_row(self):
+        """Of all expiries, so without a share of the first one's; at a level's own price it is that level's row (made-up prices)."""
+        rows = lambda heavy: run(f"ckWeight({{C1: 21100, P1: 20900, heavy: {heavy}}}, {{C1: 30, P1: 12}}, 21000, 'Flip')")
+        own, joined = rows(21050), rows(21103)
+        self.assertEqual([(r["names"], r["share"], r.get("heavy")) for r in own], [(["C1"], 30, None), (["Heaviest line"], None, True), (["P1"], 12, None)])
+        self.assertEqual((own[1]["says"], own[1]["css"], own[1].get("line")), (["Heaviest line", "Heaviest"], "--ink2", None))
+        self.assertEqual([(r["names"], r["p"], r["share"], r.get("heavy")) for r in joined], [(["C1"], 21100, 30, True), (["P1"], 20900, 12, None)])
+
     def test_the_timeline_says_whose_session_it_is(self):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
         js = chr(10).join(["const ET = {timeZone: 'America/New_York'}, chgPair = () => '', whyShort = () => '', flipName = () => '0DTE flip', CK_TALL = {};",
@@ -496,7 +511,7 @@ class Page(unittest.TestCase):
     def test_wired_in(self):
         self.assertIn('data-p="cockpit"', HTML)
         self.assertIn('id="cockpitView"', HTML)
-        self.assertIn('["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"], ["sandbox", "Sandbox", "SBX"]];', JS)   # last: the number keys keep their pages
+        self.assertIn('["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"], ["strategies", "Pro strategies", "PRO"], ["sandbox", "Sandbox", "SBX"]];', JS)   # last: the number keys keep their pages
         self.assertIn('{code: "COCKPIT",', JS)
         self.assertIn("cockpitView:[", JS.split("narrow:", 1)[0])
         self.assertIn("cockpitView:[", JS.split("narrow:", 1)[1])
