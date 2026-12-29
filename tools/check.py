@@ -15,6 +15,8 @@
   tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
+  greeks     vanna, charm, the charm clock and the reaction counts, from Tradier's saved answers and the saved candles and
+             levels (tools/verify_greeks.py); without a pass on today's rules, the newest saved session replayed
   em         the session's expected move: the median recounted, its middle pass priced again (tools/verify_em.py)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
@@ -180,6 +182,21 @@ def tradier():
     return ok and nok, f"{out}\novernight, replayed on the current code:\n{nout}"
 
 
+def greeks():
+    """Vanna, charm, the charm clock and the reaction counts recounted (tools/verify_greeks.py), on this PC's data. Without a pass made
+    on the current rules the newest saved session's first and last pass, replayed on today's code. No Tradier data here is a SKIP."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
+        return None, "SKIP no Tradier responses saved on this PC"
+    ok, out = run(["tools/verify_greeks.py", "--base", str(base)], "ALL MATCH")
+    if not ok and "NOTHING TO CHECK" in out and "MISMATCH" not in out:
+        rok, rout = run(["tools/replay_recount.py", "--check", "greeks", "--every", "1000", "--base", str(base)], "ALL MATCH")
+        if "NOTHING TO CHECK" in rout and "MISMATCH" not in rout:
+            return None, "SKIP " + " | ".join(l for l in out.splitlines() if l.startswith("SKIP"))
+        ok, out = rok, f"{out}\nreplayed on the current code:\n{rout}"
+    return ok, out
+
+
 def quant():
     """The Quant tab re-derived from this PC's saved Quant files with independent code (tools/verify_quant.py). No
     saved files (GitHub, a fresh install) is a SKIP, never a pass."""
@@ -277,6 +294,7 @@ def main() -> int:
                   ("edge", lambda: run(["tools/verify_edge.py"], "ALL MATCH")),
                   ("livevol", livevol),
                   ("tradier", tradier),
+                  ("greeks", greeks),
                   ("em", em),
                   ("quant", quant),
                   ("heatmap", heatmap),

@@ -77,6 +77,7 @@ class BriefingsComponent:
         self._week_try: Optional[datetime] = None
         self._why: dict = {}                   # slot id -> why its brief is not written (the Data health row says it)
         self._kept: dict = {}                  # path of a saved brief -> (modified, size, text): _texts
+        self._newest: tuple = (None, None)     # the saved briefs as `newest` last saw them, and what it said
         self.dir = Path(store_dir) if store_dir else _default_dir()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -131,6 +132,26 @@ class BriefingsComponent:
             except ValueError:
                 continue
         return sorted(out, key=lambda b: b.get("slot", ""), reverse=True)      # newest first, by slot time
+
+    def newest(self) -> Optional[str]:
+        """When the newest saved brief (history()[0]) was written. A brief's name begins with its day, so only the newest day's are
+        opened, and only when one of them changed: Data health opened all 49 for this one time (29 Dec 2026)."""
+        try:
+            with os.scandir(self.dir) as it:
+                saved = sorted(((e.name, st.st_mtime_ns, st.st_size) for e in it if e.name.endswith(".json") and e.name[:4].isdigit()
+                                for st in (e.stat(),)), reverse=True)
+        except OSError:
+            saved = []
+        if self._newest[0] != saved:
+            last = None
+            for day in dict.fromkeys(name[:10] for name, _, _ in saved):
+                of = [b for name, _, _ in sorted(saved) if name[:10] == day for b in (self._load(name.removesuffix(".json")),) if b]
+                if of:
+                    b = max(of, key=lambda b: b.get("slot", ""))
+                    last = b.get("generated_at") or b.get("slot")
+                    break
+            self._newest = saved, last
+        return self._newest[1]
 
     def mirror(self, url: Optional[str] = None, fetch: Optional[Callable[[str], bytes]] = None) -> list[str]:
         """Copy briefings from the public site that this app does not have. Returns the ids copied."""
@@ -337,10 +358,8 @@ class BriefingsComponent:
                 why = self._why.get(schedule.slot_id(kind, d[0]))
                 missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a} {d[0].astimezone(schedule.NY).strftime('%I:%M %p').lstrip('0')} ET"
                                + (f" ({why})" if why else ""))
-        hist = self.history()
-        last = (hist[0].get("generated_at") or hist[0].get("slot")) if hist else None
         return [{"name": "Briefings", "provider": "INTRAQ (from the sources above)", "pages": ["Briefings"],
-                 "last_ok": last, "error": "not written yet: " + ", ".join(missing) if missing else None}]
+                 "last_ok": self.newest(), "error": "not written yet: " + ", ".join(missing) if missing else None}]
 
     # ---------------------------------------------------------------- component contract
     def routes(self) -> dict:

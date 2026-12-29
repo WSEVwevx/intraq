@@ -3,6 +3,14 @@
 
 // ---------- the main load: /api/all
 
+// what the page's head asked for before this code was even here (index.html): the first ask takes that answer
+const first = url => { const p = (window.__first || {})[url]; if(p) delete window.__first[url]; return p ? p.then(r => r || fetchFresh(url)) : fetchFresh(url); };
+
+// the Cockpit's candles and the calendar on their way at the start. The levels come first now, and drawn without them the page said
+// "unavailable" for 0.1 s and then moved down 24 px (29 Dec 2026): the page's first draw waits for them, half a second at most
+let ckComing = null, newsComing = null;
+const firstRest = () => page !== "cockpit" ? null : Promise.race([Promise.allSettled([ckComing, newsComing]), new Promise(r => setTimeout(r, 500))]);
+
 let stamp = null, down = "";            // down: why the last try got no answer, "" once one arrives
 // the newest Tradier pass of each market recounted by independent code (gexpro/passcheck.py, this PC only): asked
 // beside the page's own data, so its chip is there from the first draw; at most twice a minute (it runs every 5)
@@ -10,7 +18,7 @@ let pc = null, pcAt = 0;
 function pcLoad(){
   if(STATIC || EMBED || Date.now() - pcAt < 30e3) return null;     // a Sandbox tile has no status strip
   pcAt = Date.now();
-  return fetchFresh("/api/passcheck").then(r => r.ok ? r.json() : null).then(j => { pc = j; }, () => { pc = null; });
+  return first("/api/passcheck").then(r => r.ok ? r.json() : null).then(j => { pc = j; }, () => { pc = null; });
 }
 // "Recounted 10:30 AM ET: match" names the pass that was recounted, not the levels' own time. Nothing for a pass of
 // another day or newer than the levels shown, a rebuilt plan, a skip or a recount that did not finish (Data health).
@@ -30,10 +38,15 @@ async function load(){
     // hosted: the site rebuilds every few minutes, so check its build stamp (a few bytes) before the full data file
     const st = STATIC ? await fetchFresh("data/stamp.txt").then(r => r.ok ? r.text() : null).catch(() => null) : null;
     if(!st || st !== stamp || !data){
-      const first = !data;
-      data = await okJson(await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : fetchFresh(API.all)));
+      const none = !data;
+      data = await okJson(await (st ? fetchBuild(`${API.all}?b=${encodeURIComponent(st)}`) : first(API.all)));
       stamp = st;
-      if(first) renderTape();                          // drawn before the calendar came, it could not know that the futures are shut
+      if(none) renderTape();                          // drawn before the calendar came, it could not know that the futures are shut
+      if(none){                                        // the price and the levels in the ticker at once, the page when its rest is here
+        const got = data;
+        renderTicker(); data = null;                   // no data: whatever arrives meanwhile does not draw the page either
+        await firstRest(); data = got;
+      }
     }
     if(data.calendar && data.calendar.sessions) store.set("gex.cal", JSON.stringify({sessions: data.calendar.sessions}));   // the next visit orders Levels by it
     if(pcp) await pcp;
@@ -103,7 +116,7 @@ function render(){
   if(!w.result) return;
   const L = w.result.mapped || s, X = L.extras || {};
   $("phaseLab").textContent = [phaseLine(sessionPhase(new Date(), data.calendar).phase), ...calNotes(new Date(), data.calendar)].filter(Boolean).join(" · ");
-  loadLevelHistory();
+  if(LH_PAGES.includes(page)) loadLevelHistory();
   if(page === "levels"){          // only while it is open: drawn behind every other page they cost 0.1 to 0.2 s a switch and an update (24 Dec 2026)
     lvDraw(w);
     renderMaxPain(X);
@@ -143,7 +156,7 @@ if(!EMBED && "serviceWorker" in navigator && (location.protocol === "https:" || 
 setPage(EMBED ? EMBED.page : page);
 if(EMBED) embedStart();
 load();
-loadNews();
+newsComing = loadNews();
 loadPosts();
 loadQuotes();
 // coming back to the tab (or waking the laptop) pulls everything at once instead of waiting for the timers

@@ -303,6 +303,19 @@ class InThePage(unittest.TestCase):
                                "Price came to no level. It opened at 990.", "Price came to C1 once. Price came to the heaviest line once: it turned. It opened at 990."])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_levels_count_says_from_which_day(self):
+        """Until 29 Dec 2026 it said "in the last 12 days" of counts that went back five dates."""
+        js = {f: (ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("clock.js", "core.js")}
+        piece = lambda text, a, b: a + text.split(a, 1)[1].split(b, 1)[0] + b
+        got = self.painted(piece(js["clock.js"], "const ET = ", "\n") + piece(js["clock.js"], "const etDay = ", "\n") + piece(js["core.js"], "const sday = ", "\n")
+                           + piece(DR, "const drTh = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const esc = v => v, flipName = () => "flip", EMBED = false, market = "NQ", S = scene({bars: flat(60, 990).map((b, i) => i === 20 ? bar(i, 990, 1001, 989, 990) : b), steps: [step(0, {C1: 1000}), step(5, {C1: 1000})]});
+        const say = session => drSay({S, s: {kind: "level", k: "C1", run: S.runs.C1[0]}, t: 50 * M, price: 990, lv: {C1: 1000}, live: true}, {S: session})[1].split(".").slice(1).join(".");
+        const stats = {C1: {n: 9, held: 5}}, since = Date.parse("2026-12-18T02:30:00Z") / 1000;
+        console.log(JSON.stringify([say({stats, stats_since: since}), say({stats}), say({stats: {}, stats_since: since})]));""")
+        self.assertEqual(got, [" Since Dec 17 it held for an hour at 5 of 9 touches.", "", ""])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_nothing_runs_behind_the_words_in_the_small_windows_corner(self):
         """28 Dec 2026: in the window that stands on top of TradingView the call wall ran through "levels as of 6:31 AM ET"."""
         hit, words = self.painted("""

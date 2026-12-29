@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -139,6 +139,17 @@ class NothingFromLater(unittest.TestCase):
         r = self.chart(self.prices(T), "%5ENDX", "interval=5m&range=5d")
         q = r["indicators"]["quote"][0]
         self.assertEqual((q["open"][-1], q["high"][-1], q["low"][-1], q["close"][-1], q["volume"][-1]), (155.0, 160.0, 154.0, 159.5, 50))
+
+    def test_the_reaction_counts_get_the_month_they_ask_for(self):
+        """Without a kept file they ask for range=1mo (gexsys/heatmap.py counted_bars). It was read as int("1m") until 29 Dec 2026, so a
+        replay and the demo had no counts."""
+        from gexsys import heatmap
+        c = R.Clock()
+        c.set(T)
+        p = R.Prices({"NQF": [[int(T - d * 86400), 90.0, 91.0, 89.0, 90.5, 1] for d in (40, 11, 2, 1)]}, c)
+        ask = lambda sym, tf, rng=None: heatmap.parse_candles(p(heatmap.YAHOO.format(sym=sym, tf=tf, rng=rng or heatmap.RANGE[tf])))
+        got = heatmap.counted_bars(ROOT / "nowhere", "NQ", datetime.fromtimestamp(T, timezone.utc), ask)
+        self.assertEqual([(T - b[0]) / 86400 for b in got], [11, 2])                 # not the one before the month, nor the newest
 
     def test_what_was_not_saved_fails_as_a_source_would(self):
         p = self.prices(T)

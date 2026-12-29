@@ -335,6 +335,7 @@ def later_expiries(out: Path, max_dte: dict, limiter, now: datetime) -> dict:
     return dict(rec, error=got.get("error") or (None if got else f"not finished in {FAR_WAIT_S} s"))
 
 
+@functools.lru_cache(maxsize=4096)                    # Data health counts them all at every look
 def capture_time(name: str) -> Optional[datetime]:
     """When a capture started (UTC), from its asset name cloud-YYYYMMDD-HHMMSS.tar.gz (ET); None for any other name."""
     m = CAPTURE_NAME.match(name)

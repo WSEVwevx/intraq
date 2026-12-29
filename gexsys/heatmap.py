@@ -24,7 +24,7 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional, Sequence, Union
 
 from . import kept, marketcal
 
@@ -36,6 +36,10 @@ MAX_COLUMNS = 700
 HOSTED = "https://wsevwevx.github.io/intraq/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
 HOSTED_TTL_S = 600
 AGAIN_S = 30             # after a source that did not answer: until it is asked again
+HOSTED_WAIT_S = 0.3      # a chart waits this long for the hosted copy once its candles are there
+LATE_S = 5               # one made before the first copy came is made again after this
+OLD_S, WAIT_S = 60, 1.0       # an answer up to this much over its minute is shown, marked "late", when a new one takes longer than a second (it was
+                              # 19 s once, 29 Dec 2026): the page asks again a few seconds later. Not older: a page opened again waits for the new one
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
 SETTLE_S = 180         # and only this long after its time: both start together, and the backup is saved first. 24 Dec 2026, 1:22 PM
@@ -51,6 +55,7 @@ BESIDE = 3e-4          # beside a hole the live feed's close is the candle's to 
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
                 "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
 HOSTED_LABEL = "hosted build"
+NOT_YET = "still being read"
 CLOUD_LABEL = "GitHub: Tradier cloud capture"   # captured in the private repo while this PC was off (gexpro/cloud_capture.py)
 
 
@@ -190,6 +195,40 @@ def contract_bars(market: str, tf: str, held: list, now: datetime, fetch=_fetch)
         raise ValueError(f"no bars of {sym}")
     of = lambda b: yahoo_contract(market, datetime.fromtimestamp(b[0], timezone.utc))
     return bars if of(bars[0]) == sym else [b for b in bars if of(b) == sym]
+
+
+def merge_bars(old: list, new: list, now_ts: float) -> list:
+    """Every bar by its open time, as the newest fetch has it: Yahoo goes on filling a bar after the next one has begun
+    (741 of the 1,856 NQ bars kept at first sight from 14 to 23 Dec 2026 were unfinished, closes up to 100 points off).
+    Yahoo's futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even
+    when its 5 minutes are over: it is not kept (the next fetch brings it)."""
+    have = {b[0]: b for b in old}
+    for b in new[:-1]:
+        if b[0] + 300 <= now_ts:
+            have[b[0]] = b
+    return [have[k] for k in sorted(have)]
+
+
+def kept_bars(root: Path, market: str) -> Path:
+    """The file of every such bar this PC has seen: written by the Quant tab (gexpro/quant.py), read by the reaction counts too."""
+    return Path(root) / "quant" / f"contract-bars-{market}.json"
+
+
+def counted_bars(root: Path, market: str, now: datetime, fetch=_fetch) -> list:
+    """The 5-minute candles the reaction counts are made on (service.py _stats): the kept ones with the source's answer of now over them.
+    The answer alone goes back five dates, and in the first hours of 29 Dec 2026 it lacked the evening's last hour: the call wall's
+    touches there were in no count. Without a kept file (the hosted build) a month is asked for (contract_bars)."""
+    try:
+        held = json.loads(kept_bars(root, market).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        held = []
+    try:
+        return merge_bars(held, contract_bars(market, "5m", held, now, fetch), now.timestamp())
+    except Exception as e:                   # noqa: BLE001 - the kept ones still serve
+        if not held:
+            raise
+        log.info("reaction counts %s: the kept candles alone (%s: %s)", market, type(e).__name__, e)
+        return held
 
 
 # market -> why the levels' contract's candles were not usable when Yahoo's continuous NQ=F / ES=F last stood in for
@@ -417,15 +456,18 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
     return sorted(cols + add, key=lambda c: c["t"])
 
 
-def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
+def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Union[list, Callable[[], tuple], None] = None,
           hosted_error: Optional[str] = None, minutes: Optional[Callable[[], dict]] = None, feed: Optional[Callable[[float], list]] = None) -> dict:
     """The page's payload for one worker (one market) and one candle timeframe.
 
     hosted=None: the hosted build itself (its own state folder only, as before). With a list (the local app): every
-    source folder on this PC, plus the hosted columns for the times this PC was off. minutes(): the 1-minute answer, for bars the source left
+    source folder on this PC, plus the hosted columns for the times this PC was off; it can be the function that has them and why they
+    failed, asked once the candles are there. minutes(): the 1-minute answer, for bars the source left
     out (fill_from_minutes). feed(since): this PC's own minutes, for those it left out even there (with_feed; "own" in the answer)."""
     market, bar_s, own = worker.cfg.market, 60 * int(tf.rstrip("m")), []
     candles, last = split_last(candles if candles is not None else fetch_candles(market, tf), bar_s)
+    if callable(hosted):
+        hosted, hosted_error = hosted()
     if feed and tf == "1m":
         candles, own = with_feed(candles, feed)
     elif minutes:
@@ -485,6 +527,7 @@ class HeatmapCache:
         self._data: dict = {}
         self._building: dict = {}         # the same key -> its lock: a second ask waits for the build under way, never repeats it
         self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
+        self._asking: dict = {}           # the same key, and (worker key, tf): the thread that asks the hosted site, or makes the answer
         self.get_hosted = get_hosted
         self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
@@ -519,6 +562,32 @@ class HeatmapCache:
             hs.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
         return cols or [], err
 
+    def _once(self, key: tuple, what: Callable, *args) -> threading.Thread:
+        """`what` in a thread of its own, or the one that is at it already."""
+        with self._lock:
+            t = self._asking.get(key)
+            if t is None or not t.is_alive():
+                t = self._asking[key] = threading.Thread(target=what, args=args, daemon=True, name=f"heat-{key[0]}-{key[-1]}")
+                t.start()
+        return t
+
+    def _hosted_soon(self, market: str, tf: str) -> Callable[[], tuple]:
+        """Asks for the hosted copy beside the candles. What it returns gives (columns, error): the new copy if it came by then, else the
+        last good one. It only fills times this PC was off, and reading it held up the first chart after a start by about 2 s."""
+        k = (market, tf)
+        with self._lock:
+            h = self._hosted.get(k)
+        if h and time.time() - h[0] < HOSTED_TTL_S:
+            return lambda: (h[1] or [], h[2])
+        t = self._once(("hosted", *k), self.hosted, market, tf)
+
+        def got() -> tuple:
+            t.join(HOSTED_WAIT_S)
+            with self._lock:
+                x = self._hosted.get(k)
+            return (x[1] or [], x[2]) if x else ([], NOT_YET)
+        return got
+
     def get(self, worker, tf: str) -> dict:
         key = (worker.key, tf)
         with self._lock:
@@ -526,6 +595,15 @@ class HeatmapCache:
             if got and time.time() - got[0] < self.ttl_s:
                 return got[1]
             building = self._building.setdefault(key, threading.Lock())
+        if got and time.time() - got[0] < self.ttl_s + OLD_S:
+            t = self._once(key, self._made, worker, tf, key, building)
+            t.join(WAIT_S)
+            with self._lock:
+                out = self._data[key][1]
+            return dict(out, late=True) if t.is_alive() and out is got[1] else out
+        return self._made(worker, tf, key, building)
+
+    def _made(self, worker, tf: str, key: tuple, building) -> dict:
         with building:
             return self._make(worker, tf, key)
 
@@ -545,11 +623,11 @@ class HeatmapCache:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:      # made while this ask waited
                 return got[1]
-        hc, herr = self.hosted(worker.cfg.market, tf)
+        hosted = self._hosted_soon(worker.cfg.market, tf)
         # with a feed the bigger candles always look at the 1-minute answer: at the newest there is, so that a slow one holds up nothing
         ones = lambda: self.feed and self.last(worker, "1m") or self.get(worker, "1m")
         try:
-            out = build(worker, tf, hosted=hc, hosted_error=herr, minutes=None if tf == "1m" else ones,
+            out = build(worker, tf, hosted=hosted, minutes=None if tf == "1m" else ones,
                         feed=self.feed and (lambda since: self.feed(worker.cfg.market, since)))
             self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
@@ -559,7 +637,8 @@ class HeatmapCache:
                 with self._lock:                   # asked again in half a minute, not by everybody who waited for this try
                     self._data[key] = (time.time() - self.ttl_s + min(self.ttl_s, AGAIN_S), got[1])
                 return got[1]
-            out = build(worker, tf, candles=[], hosted=hc, hosted_error=herr)
+            out = build(worker, tf, candles=[], hosted=hosted)
+        late = (out.get("counts") or {}).get("hosted_error") == NOT_YET
         with self._lock:
-            self._data[key] = (time.time(), out)
+            self._data[key] = (time.time() - (self.ttl_s - LATE_S if late else 0), out)
         return out

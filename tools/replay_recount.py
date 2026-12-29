@@ -2,6 +2,7 @@
 recount passes since it hasn't passed in 5 days").
 
     python tools/replay_recount.py [--day 20261207] [--every 10 | --at 0920,0931,1030] [--market NQ|ES|both] [--base <folder>]
+                                   [--check tradier|greeks]
 
 Without --day: the newest day whose saved responses hold a regular-session pass (tools/check.py runs it so when the
 newest live pass is older than the current rules, with --every 1000: the day's first and last pass).
@@ -24,6 +25,7 @@ recounts each one:
      answers as the replayed passes asked for them: the provider keeps them in a temporary raw store at the replay's times,
      as the app does (the replay need not ask for a far expiry in the same pass as the live app did, so the PC's own store does
      not say which answer it held). --any-age is right here: the snapshot is the current code's, whatever day it priced.
+     --check greeks: tools/verify_greeks.py recounts its vanna, charm and charm clock instead.
 Every pass in the regular session is eligible (--night: every pass outside it); --every n takes every n-th, plus the day's last;
 --at takes the first pass at or after each ET time instead, in or outside the session. Prints one line per
 pass and "ALL MATCH (n passes)" when every recount matches; exit 1 on any mismatch, 2 when nothing could be checked.
@@ -131,7 +133,7 @@ def at_times(starts: list, day: str, times: list) -> list:
     return sorted(set(pick))
 
 
-def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = ()) -> tuple[bool | None, str]:
+def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = (), check: str = "tradier") -> tuple[bool | None, str]:
     """The pass from t0 to the next one's start t1, after the passes [(start, end)] before it on the same provider. (True: ALL
     MATCH, False: a mismatch or a failure, None: nothing to recount, as the app made no levels from this pass live, or as the
     rules since ask for an answer that it had not asked for)."""
@@ -154,8 +156,8 @@ def one(market: str, day: Day, t0: datetime, t1: datetime, before: list = ()) ->
                 if t0 < RULES_SINCE and str(e).startswith("replay: no saved response"):
                     return None, f"SKIP made by earlier rules, and today's ask for more than was saved then: {e}"
                 return False, f"could not rebuild: {type(e).__name__}: {e}"
-        out = subprocess.run([sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market,
-                              "--any-age", "--night", "--base", tmp], capture_output=True, text=True, encoding="utf-8")
+        out = subprocess.run([sys.executable, str(ROOT / "tools" / f"verify_{check}.py"), "--market", market, "--any-age",
+                              *(["--night"] if check == "tradier" else ["--no-app", "--no-counts"]), "--base", tmp], capture_output=True, text=True, encoding="utf-8")
     text = out.stdout.strip()
     if "MATCH" not in text:                                # the recount itself failed (exit code 1, as a mismatch): show why
         text += "\ncould not recount: " + (out.stderr.strip().splitlines() or ["no output"])[-1]
@@ -171,6 +173,7 @@ def main(argv=None) -> int:
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
     ap.add_argument("--night", action="store_true", help="the passes outside the regular session instead (ES: SPXW trades overnight)")
+    ap.add_argument("--check", default="tradier", choices=("tradier", "greeks"), help="which recount: tools/verify_<name>.py")
     a = ap.parse_args(argv)
     raw_root = Path(a.base) / "tradier_raw"
     ok_n, bad, none = 0, 0, 0
@@ -197,7 +200,7 @@ def main(argv=None) -> int:
             print(f"{m} {day}: {len(chosen)} of {len(passes(all_starts, 1, a.night))} {'night' if a.night else 'session'} passes")
         ends = dict(zip(all_starts, [*all_starts[1:], datetime.max.replace(tzinfo=timezone.utc)]))
         for t0 in chosen:
-            good, text = one(m, saved, t0, ends[t0], [(x, ends[x]) for x in all_starts if t0 - WARM_UP <= x < t0])
+            good, text = one(m, saved, t0, ends[t0], [(x, ends[x]) for x in all_starts if t0 - WARM_UP <= x < t0], a.check)
             et = t0.astimezone(marketcal.NY).strftime("%I:%M:%S %p ET").lstrip("0")
             detail = " | ".join(l.strip() for l in text.splitlines() if l.strip().startswith(("OK", "FAIL", "SKIP", "could")))
             print(f"  {'NO PASS ' if good is None else 'MATCH   ' if good else 'MISMATCH'} {et}  {detail}")

@@ -17,14 +17,16 @@ from __future__ import annotations
 
 import os
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Protocol
 
 from briefings.component import BriefingsComponent
 from feeds.component import FeedsComponent
-from gexsys import basis, marketcal, publish
+from gexsys import basis, kept, marketcal, publish
 from gexsys.component import GexComponent
 from gexsys.helper import once
 from gexsys.providers import lse, lse_stream
+from trackrecord import files as record_files
 from trackrecord.component import TrackRecordComponent
 from trackrecord.joined import AlphaLedger
 from trackrecord.occ_series import OccMirror, OccPublicRecord
@@ -119,7 +121,8 @@ def default_components(gex_configs) -> list:
     # the Alpha Ledger (21 Dec 2026): the records above read as one, a plan per session and market, never rewritten
     # (trackrecord/joined.py); hosted, the public ones only. After them, so its build finds what theirs just wrote
     alpha = AlphaLedger([("cboe", track), *([("tradier", trad[0])] if trad else []), *([("occ", occ[-1])] if occ else [])],
-                        close, compare=[("smile", s) for s in smile])
+                        close, compare=[("smile", s) for s in smile],
+                        keep=record_files.keep, code=[Path(marketcal.__file__)])       # its two answers wait for the next start of the app
     # the levels ledger (14 Dec 2026): one row per market, source and paste slot, kept for good; this PC only here
     led = [ledger_component(gex, cloud)] if occ_series_on() else []
     # the hosted build's OCC estimate: its rows in the build's state, finished days added to the public archive branch
@@ -279,6 +282,8 @@ def quant_component(gex, state=None, ledger=None) -> QuantComponent:
     return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider, move_dir=tradier_dir(),
                           quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state, ledger=ledger, call=once)
 
+
+record_files.keep = lambda: kept.FOLDER        # beside what the readers of the snapshots keep: None but in the running app
 
 PROOF_URL = "https://github.com/WSEVwevx/intraq/commits/track-record"   # every plan and grade, committed as it happens
 

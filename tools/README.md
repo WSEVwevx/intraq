@@ -21,6 +21,7 @@ number and both values. They read only.
 | File | Recounts |
 |---|---|
 | `verify_tradier.py`, `replay_recount.py` | the levels, from Tradier's raw answers |
+| `verify_greeks.py` | vanna, charm, the charm clock and the reaction counts, from the raw answers and the saved candles and levels |
 | `verify_math.py`, `verify_smile.py`, `verify_livevol.py` | the levels on the free path, from OCC, Yahoo and LSE |
 | `verify_agree.py` | that every page, paste and brief shows the same levels |
 | `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |

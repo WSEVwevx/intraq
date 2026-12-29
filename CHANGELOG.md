@@ -23,6 +23,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   tabs beside the chart stand at its top, so all of them are in view. (#476)
 - Developer dashboard, Looks: "The whole app" also lists the drawings that are for every page. (#476)
 - Documents: the project map is one short line a row (a test holds it), what this PC keeps where is a table in ARCHITECTURE, and the outdated status page is gone. (#476)
+- Faster start: the price shows sooner, the Alpha Ledger opens at once after a restart, also while the morning's backtest is rebuilt, and no page asks for the same data
+  twice. (#477)
+- Math check: vanna, charm, the charm clock and the counts of how often a level held have their own recount now, with code that shares nothing with the app's. (#477)
 
 #### Fixed
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
@@ -30,6 +33,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Data health: a night's option quotes that make no Quant panel no longer count as a failed source. The row says why there is none. (#474, #475)
 - TradingView indicator: a long name at a line no longer pushes the bars under the price scale. It is written shorter where the bar needs the room, first without what
   price did there, then in letters (`C1, CW, HV`); the hover text keeps all of it. Copy the script again to get it. (#476)
+- Quant, "Who bought, who sold", on this PC: the dealer-sign test can count sessions again. It works a day's 11:00 AM ET calculation out a second time from the saved
+  quotes and counts the day only when both give the same net gamma. Since the change of 27 Dec they did not: the second one gave every later expiry the price of 11:00,
+  while the app keeps some of them for a few minutes, at the price of then. 28 Dec stays out of the test, by name. The second calculation now runs beside the app, so the
+  live levels do not wait for it. (#477)
+- TradingView paste and Director: how often a level held is counted on the candles this PC keeps, over 12 days instead of five dates, and only where level and candles are
+  of the same futures contract. Director says from which day on. (#477)
 
 ### 28 Dec 2026
 

@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Optional
 
@@ -44,9 +46,9 @@ class NotifyGate:
             return True
 
 
-def _futures_candles(market: str) -> list:
-    from .heatmap import fetch_candles            # Yahoo 5-minute futures candles, last 5 days
-    return fetch_candles(market, "5m")
+def _futures_candles(root: Path, market: str) -> list:
+    from .heatmap import counted_bars             # the 5-minute futures candles this PC keeps, and the free source's newest
+    return counted_bars(root, market, datetime.now(timezone.utc))
 
 
 def _fv(payload: str) -> str:
@@ -133,7 +135,7 @@ class MarketWorker(threading.Thread):
         self.next_run = 0.0
         self.took: deque = deque(maxlen=400)       # seconds of each calculation's parts, a session of them (gexpro/dev.py)
         self._pruned_at = 0.0
-        self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else _futures_candles   # reaction stats
+        self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else partial(_futures_candles, self.store.root.parent)   # reaction stats
         self.published: Optional[dict] = None
         self.published_slot: Optional[datetime] = None
         # the first fresh calculation after a start replaces the current slot's paste on this PC: a restart after an
@@ -233,7 +235,8 @@ class MarketWorker(threading.Thread):
         own = lambda fm: (fm["factor"], fm.get("offset") or 0.0) if m.get("factor") and fm and fm.get("factor") else (f, o)
         fut = lambda p, fo=(f, o): _fut(p, fo)
         opened = session.open_levels(every, now)
-        stats = self._stats(folder, now, f, o)
+        counts = self._stats(folder, now, f, o)
+        stats = counts.get("stats") or {}
         steady = session.changes(snaps)
         steps: dict = {}                              # {level: how many of its changes were the ETF ratio alone}
         for c in steady:
@@ -243,7 +246,7 @@ class MarketWorker(threading.Thread):
         r["session"] = {"changes": moves(steady, own), "ratio_steps": steps,
                         "unconfirmed": [in_futures(c, own(c["map"])) for c in session.unconfirmed(snaps)], "since": since.isoformat(),
                         "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} | {"factor": op[0], "offset": op[1]} if opened else None,
-                        "stats": stats,
+                        "stats": stats, "stats_at": counts.get("at"), "stats_since": counts.get("since"),      # unix seconds: when they were made, their first candle
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}
         if r.get("pine"):
             r["pine"] = add_tokens(r["pine"], {"O": session.open_token(opened) if opened else "", "fo": session.ratio_token(opened),
@@ -262,28 +265,36 @@ class MarketWorker(threading.Thread):
             return ""
 
     def _stats(self, folder: Path, now: datetime, f: float, o: float) -> dict:
-        """Reaction stats, recomputed at most hourly (cached beside the snapshots, so hosted builds share it)."""
+        """The reaction counts on the levels of the last 12 days, made again at most hourly (kept beside the snapshots, so hosted builds
+        share them): {"at": when, "since": the first candle they look at, both unix seconds, "stats": session.reaction_stats}, {}
+        when they cannot be made: they never cost the calculation its levels. A calculation in another contract's prices than the
+        candles' is left out. A file without "since" is from before 29 Dec 2026, when they covered the source's five dates only."""
+        from .heatmap import _elsewhere
         cache = self.store.root / f"stats-{self.key}.json"
         try:
             c = json.loads(cache.read_text(encoding="utf-8"))
-            if time.time() - c["at"] < 3600:
-                return c["stats"]
-        except (OSError, ValueError, KeyError):
+            if 0 <= now.timestamp() - c["at"] < 3600 and "since" in c:
+                return c
+        except (OSError, ValueError, KeyError, TypeError):
             pass
         if not self.candles_fn:
             return {}
         try:
             candles = self.candles_fn(self.cfg.market)
+            snaps = [s for s in session.summaries_since(folder, now - timedelta(days=12))
+                     if not _elsewhere(s.get("futures_map") or {}, datetime.fromisoformat(s["asof"]))]
+            first = datetime.fromisoformat(snaps[0]["asof"]).timestamp() if snaps else math.inf
+            made = {"at": now.timestamp(), "since": next((c[0] for c in candles[1:] if c[0] >= first), None),
+                    "stats": session.reaction_stats(snaps, candles, f, o)}
         except Exception as e:
-            log.info("reaction stats: no candles for %s: %s", self.key, e)
+            log.info("reaction stats: none for %s: %s: %s", self.key, type(e).__name__, e)
             return {}
-        stats = session.reaction_stats(session.summaries_since(folder, now - timedelta(days=12)), candles, f, o)
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps({"at": time.time(), "stats": stats}), encoding="utf-8")
+            cache.write_text(json.dumps(made), encoding="utf-8")
         except OSError:
             pass
-        return stats
+        return made
 
     def run(self) -> None:
         self._republish = not os.environ.get("GITHUB_ACTIONS")
@@ -311,7 +322,8 @@ class MarketWorker(threading.Thread):
         zg = (s.get("zero_gamma") or {}).get("price")
         info = {"slot_et": slot.strftime("%Y-%m-%d %H:%M"), "published_at": now.isoformat(),
                 "regime": s.get("regime"), "zero_gamma": zg, "status": s.get("status"), "provider": self.label,
-                "space": "futures" if self.result["mapped"] else "options-underlying"}
+                "space": "futures" if self.result["mapped"] else "options-underlying",
+                "counted": (self.result.get("session") or {}).get("stats_at")}          # when the paste's reaction counts were made (unix s)
         self.published = dict(info, payload=self.result["pine"])
         self._republish = bool(getattr(getattr(self, "provider", None), "oi_coming", False))   # half the new open interest: replaced by the next
         self.published_slot = slot

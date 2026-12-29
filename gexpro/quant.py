@@ -37,6 +37,7 @@ from typing import Callable, Optional
 
 from gexsys import atomic, freshness, heatmap, marketcal, session_move
 from gexsys.bias import rest_of_day
+from gexsys.heatmap import kept_bars, merge_bars
 from gexsys.helper import here
 from gexsys.quant import day, desk, edge, garch, odds, options, regime, strategies
 from gexsys.quant.history import DailyHistory
@@ -71,18 +72,6 @@ def definition() -> dict:
         return json.loads(DEF_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-
-
-def merge_bars(old: list, new: list, now_ts: float) -> list:
-    """Every bar by its open time, as the newest fetch has it: Yahoo goes on filling a bar after the next one has begun
-    (741 of the 1,856 NQ bars kept at first sight from 14 to 23 Dec 2026 were unfinished, closes up to 100 points off).
-    Yahoo's futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even
-    when its 5 minutes are over: it is not kept (the next fetch brings it)."""
-    have = {b[0]: b for b in old}
-    for b in new[:-1]:
-        if b[0] + 300 <= now_ts:
-            have[b[0]] = b
-    return [have[k] for k in sorted(have)]
 
 
 def read_sessions(dirs, market: str) -> tuple[list, Optional[str]]:
@@ -151,7 +140,7 @@ class QuantComponent:
 
     # ------------------------------------------------------------------ inputs
     def bars_path(self, market: str) -> Path:
-        return self.root / "quant" / f"contract-bars-{market}.json"
+        return kept_bars(self.root, market)
 
     def bars(self, market: str, now: datetime) -> list:
         p = self.bars_path(market)

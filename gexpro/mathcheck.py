@@ -15,6 +15,7 @@ the raw inputs with the engine (CLAUDE.md, Proof):
   edge      the Edge tests' tables: every real and random level judged again from the raw records
   livevol   the LSE stream's newest saved day recounted
   tradier   the newest Tradier pass recounted (or the newest saved session replayed on today's code)
+  greeks    vanna, charm, the charm clock and the reaction counts, from the saved answers, candles and levels
   quant     the Quant tab's panels from this PC's saved Quant files
   heatmap   every Heatmap column against the snapshot it comes from
   ledger    every levels-ledger row against the snapshot it names
@@ -62,6 +63,7 @@ CHECKS = (("Pricing formulas", "pricing"),
           ("Edge tests' tables", "edge"),
           ("LSE live stream, newest day", "livevol"),
           ("Tradier pass", "tradier"),
+          ("Vanna, charm, charm clock, reaction counts", "greeks"),
           ("Expected move", "em"),
           ("Quant tab", "quant"),
           ("Heatmap columns", "heatmap"),
