@@ -499,7 +499,7 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         touches, first = sum(_tally(r)[1] for r in fe_real(fe)), fe_sample(fe)
         out[m]["first_expiry_levels"] = entry(
             "first_expiry_levels", m, len(fe), FE_MIN, dict(left, **{"no 9:30 paste": n} if (n := sum(not g["paste"] for g in got)) else {}),
-            f"{FE_MIN} sessions and {FE_TOUCHES} touches: {touches} touches so far", first and (lambda: fe_test(first, m)))
+            f"{FE_MIN} sessions and {FE_TOUCHES} touches: {touches} touch{'' if touches == 1 else 'es'} so far", first and (lambda: fe_test(first, m)))
     per, left, none, gaps = {}, {}, 0, set()
     for m in STEP:
         got, why = tradier_rows(files, m, any_rule=True)
@@ -522,7 +522,7 @@ def run(joined: list[dict], files: dict[str, bytes], snapshots: Path, state: Pat
         return lo_test(take)
     n = {k: sum(q == k for _, x in take for v in x.values() for q, _ in v["touches"]) for k in ("level", "mirror")}
     both = entry("level_overshoot", "NQ+ES", len(take), LO_MIN, dict(left, **{"half hours without a calculation": none} if none else {}),
-                 f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touches of a level so far, {n['mirror']} of the price as far off on the other side",
+                 f"NQ and ES together, {LO_MIN} sessions with a touch: {n['level']} touch{'' if n['level'] == 1 else 'es'} of a level so far, {n['mirror']} of the price as far off on the other side",
                  once if len(take) >= LO_MIN else None)
     try:
         x = T.state_of(state)
