@@ -89,7 +89,7 @@ class TestPineStatic(unittest.TestCase):
             "map.contains": set(), "map.get": set(), "map.put": set(),
             "math.abs": set(), "math.ceil": set(), "math.floor": set(), "math.max": set(), "math.min": set(), "math.round": set(), "math.round_to_mintick": set(),
             "request.security": {"gaps", "ignore_invalid_symbol", "lookahead"}, "request.security_lower_tf": {"ignore_invalid_symbol"},
-            "str.contains": set(), "str.format_time": set(), "str.length": set(), "str.pos": set(), "str.repeat": set(), "str.split": set(), "str.startswith": set(),
+            "str.contains": set(), "str.format_time": set(), "str.length": set(), "str.pos": set(), "str.repeat": set(), "str.replace_all": set(), "str.split": set(), "str.startswith": set(),
             "str.substring": set(), "str.tonumber": set(), "str.tostring": set(), "str.trim": set(), "str.upper": set(),
             "ta.cross": set(), "ta.highest": set(), "ta.lowest": set(), "timeframe.change": set(), "timeframe.in_seconds": set(),
             "table.cell": {"bgcolor", "text_color", "text_font_family", "text_halign", "text_size", "tooltip"}, "table.clear": set(),
@@ -554,6 +554,52 @@ class TestByWeight(unittest.TestCase):
         for size in ("tiny", "small", "normal", "large"):
             for price in ("1", "7,045.5", "29,900", "29,900.25"):
                 self.assertGreater(gap(price, size) * pt(name(size)), len(price) * pt(size), f"{price} at {size}")
+
+    def test_a_bar_ends_before_the_price_scale_whatever_the_name(self):
+        # the guide asks for 75 bars of room and the words start 16 bars on: 59 bars of 6 px, and a letter of the Small size is 6 px wide
+        text = SimpleNamespace(repeat=lambda s, n: s * n, length=len, tostring=str, replace_all=lambda s, a, b: s.replace(a, b), substring=lambda s, a, b: s[a:b])
+        bar, visits = pine_fn("barOf"), ("", "turned 2:10 PM", "through 12:45 PM", "reached 10:05 AM")
+        names = ("C1", "C1, call wall", "C1, put wall, P2", "Call wall, C2", "C1, heaviest line", "C1, call wall, 0DTE flip", "C1, call wall, heaviest line",
+                 "C1, call wall, zero gamma, 0DTE flip, heaviest line, absolute gamma, 0DTE call wall")
+        for label, pt in (("Tiny", 7), ("Small", 10), ("Normal", 12)):
+            known = {"ptOf": pine_fn("ptOf"), "lSz": label.lower(), "str": text, "ROOM": 58}
+            known["nameSz"] = pine_fn("nameSz")
+            known["gapOf"] = pine_fn("gapOf", **known)
+            known["inLetters"] = pine_fn("inLetters", **known)
+            for f in ("lastCol", "fitName", "colOf", "barTop"):
+                known[f] = pine_fn(f, **known)
+            fit, col, room = known["fitName"], known["colOf"], known["lastCol"](0)
+            size = pine_fn("sizeOf", lblSize=label, lSz=label.lower())
+            px = lambda c, blocks: (c + 5 + blocks) * pt * 0.6
+            for top in (12, 30, 45, 98):
+                blocks = len(bar(top, top))
+                for price in ("29,900", "29,900.25"):
+                    for share in {top, top / 2, 1}:
+                        for mark in ("", " (12/23)"):
+                            for name in names:
+                                for did in visits if "heaviest" in name else ("",):
+                                    full, big = name.replace("heaviest line", "heaviest line, " + did) if did else name, size(share)
+                                    lab = fit(full, did, mark, price, big, blocks)
+                                    says = f"{label} {price} {share}% beside {top}%: {full}{mark} -> {lab}"
+                                    at = col(price, len(lab), big)
+                                    longest = len(bar(top, known["barTop"](top, top, blocks, room - at)))
+                                    self.assertLessEqual(px(at, longest), 59 * 6, says)
+                                    self.assertGreaterEqual(longest, min(blocks, 5), says)
+                                    self.assertTrue(lab.endswith(mark) and lab[:2] in (name[:2], "CW"), says)
+                                    if px(col(price, len(full + mark), big), blocks) <= 57 * 6:
+                                        self.assertEqual((lab, longest), (full + mark, blocks), says)  # what fits is as before
+            if label == "Small":
+                said = lambda name, did, top: fit(name, did, "", "29,900", size(top), len(bar(top, top)))
+                self.assertEqual(said("C1, call wall", "", 98), "C1, call wall")
+                self.assertEqual(said("C1, heaviest line, turned 2:10 PM", "turned 2:10 PM", 30), "C1, heaviest line")
+                self.assertEqual(said("C1, call wall, 0DTE flip", "", 98), "C1, CW, 0D ZG")
+                self.assertEqual(said("C1, call wall, heaviest line, turned 12:45 PM", "turned 12:45 PM", 98), "C1, CW, HV")
+        self.assertEqual([known["barTop"](60, 60, 15, 15), known["barTop"](60, 20, 5, 9)], [60, 60])   # room enough: measured by the largest share
+        self.assertIn("int blocks = str.length(barOf(shown, most))", self.DRAW)                    # a longer bar that is only in a corner takes no room here
+        self.assertIn("ROOM = 74 - math.min(16, math.max(lblX, 7))", CODE)                         # 58 at the offset of 16, more at a smaller one
+        self.assertEqual(CODE.count("barOf(r.share, array.get(gTop, 0))"), 2)                      # the corners' bars by the same measure
+        self.assertIn("r.lab, cInk", self.DRAW)
+        self.assertIn('r.tip := px + "  " + r.name', self.DRAW)                                    # the hover text keeps the whole name
 
     def test_a_level_with_next_to_nothing_is_named_not_drawn(self):
         self.assertIn("THIN = 0.05", CODE)                                                         # the website's rule
