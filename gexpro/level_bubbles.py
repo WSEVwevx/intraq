@@ -19,7 +19,7 @@ after heavy trading or refilled orders. No level, grade or alert's rule reads it
 
 Every time is the exchange's own: this PC's clock runs seconds ahead and is never compared with them. No look-ahead: an answer as of a minute reads nothing
 after it. The looks at the book and the ETFs' trades are kept in memory only, for the running day, never written down: about 0.6 kB a look (some
-28,000 in a session, 17 MB) and 16 bytes a trade (some 10 MB a day for both), with MOST_LOOKS and MOST_TRADES as the end of it.
+54,000 in a session, 32 MB) and 16 bytes a trade (some 10 MB a day for both), with MOST_LOOKS and MOST_TRADES as the end of it.
 Recount: tools/verify_level_bubbles.py.
 """
 from __future__ import annotations
