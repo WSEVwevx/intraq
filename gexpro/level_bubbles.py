@@ -57,6 +57,7 @@ OLD_S, LOOKS = 10.0, 5                       # the look before price came is no 
 MOST = 0.7                                   # of the orders still there: they stood
 LATE_S = 15.0                                # a trade of the ETF has come by then; a stream silent for longer is taken as away
 FRESH_S = 15.0                               # the newest look is told as now for so long, by when it came
+WAIT_S = 15.0                                # what waits now is the middle of so many seconds: orders come and go within one (30 Dec 2026)
 STEP_S, HOUR_S, ENOUGH = 10.0, 3600.0, 60    # the last hour's looks for what usually waits: one every STEP_S, so many at least
 PRICES = 24                                  # a page may ask for
 DAYS = 4                                     # futures days of trades kept in memory
@@ -320,15 +321,17 @@ def told(before: int, after: int, traded: int) -> dict:
     return {"told": "eaten", "pulled": 0} if gone <= 0 else {"told": "pulled", "pulled": gone}
 
 
-def waits(now: Look, hour: Sequence, prices: Iterable[float], band: float) -> list:
-    """[{"price", "side", "shares", "times"}] of the orders at these prices now; a price outside the book's reach is left out. hour: [(Look, its
-    sides())] of the last hour, one every STEP_S or more. times: against the median of what stood on that side as far from the middle."""
-    out, sides = [], now.sides()
+def waits(last: Sequence, hour: Sequence, prices: Iterable[float], band: float) -> list:
+    """[{"price", "side", "shares", "times"}] of the orders at these prices now: the median over `last`, the looks of the last WAIT_S, the newest at
+    the end, as far as the futures stood within half a band of where they are now; a price outside its reach is left out. hour: [(Look, its sides())] of the last hour, one every STEP_S or more. times: against the
+    median of what stood on that side as far from the middle."""
+    now = last[-1]
+    out, each = [], [(x, x.sides()) for x in last if abs(x.fut - now.fut) <= band / 2 + EPS]
     for v in prices:
         side, (a, z) = 1 if v <= now.fut else -1, now.zone(v, band)
-        n = now.shares(side, a, z, sides)
-        if n is None:
+        if a < now.lo - EPS or z > now.hi + EPS:
             continue
+        n = round(statistics.median(x for look, s in each if (x := look.shares(side, *look.zone(v, band), s)) is not None))
         stood = [x for look, s in hour if (x := look.shares(side, a - now.mid + look.mid, z - now.mid + look.mid, s)) is not None]
         mid = statistics.median(stood) if len(stood) >= ENOUGH else 0
         out.append({"price": v, "side": side, "shares": n, "times": round(n / mid, 1) if mid else None})
@@ -581,9 +584,14 @@ class LevelBubbles:
                                                       "heard": [list(x) for x in self.tapes[SYMBOL[m]].on],
                                                       "trades": self._tape(m, "between", looks[s[0]].t, looks[s[3]].t)})
         if newest and out["login"] and out["live"]:
-            out["waiting"] = {"asof": newest.t, "list": waits(newest, hour, list(at)[:PRICES], BAND[m])}
+            last = looks[-1:]
+            for x in reversed(looks[-int(WAIT_S) * 2:-1]):
+                if newest.t - x.t > WAIT_S:
+                    break
+                last.insert(0, x)
+            out["waiting"] = {"asof": newest.t, "list": waits(last, hour, list(at)[:PRICES], BAND[m])}
             if raw is not None:
-                out["hour"] = {"now": newest.raw(), "looks": [x.raw() for x, _ in hour]}
+                out["hour"] = {"now": [x.raw() for x in last], "looks": [x.raw() for x, _ in hour]}
         return 200, out
 
     def _tape(self, m: str, what: str, *a):

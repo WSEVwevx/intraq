@@ -275,11 +275,12 @@ class Orders(unittest.TestCase):
         hour = [look(1000 + 10 * i, V + 100 + i, buy=400, sell=100) for i in range(60)]
         pairs = [(x, x.sides()) for x in map(Look, hour)]
         now = look(1700, V + 10, buy=1000, sell=50)
-        got = B.waits(Look(now), pairs, [V, V + 20, V - 500], 5.0)
+        got = B.waits([Look(now)], pairs, [V, V + 20, V - 500], 5.0)
         self.assertEqual([(x["price"], x["side"], x["times"]) for x in got], [(V, 1, 2.5), (V + 20, -1, .5)])
-        self.assertIsNone(B.waits(Look(now), pairs[1:], [V], 5.0)[0]["times"])      # 59 looks
+        self.assertIsNone(B.waits([Look(now)], pairs[1:], [V], 5.0)[0]["times"])      # 59 looks
+        self.assertEqual(B.waits([Look(look(1690 + i, V + 10, buy=b, sell=50)) for i, b in enumerate((1000, 9000, 1000, 40, 1000))], pairs, [V], 5.0)[0]["times"], 2.5)      # one large order for a second, one gap
         for x in got:
-            side, n, times = recount.waiting({"now": Look(now).raw(), "looks": [Look(y).raw() for y in hour]}, x["price"], 5.0)
+            side, n, times = recount.waiting({"now": [Look(now).raw()], "looks": [Look(y).raw() for y in hour]}, x["price"], 5.0)
             self.assertEqual((side, n, round(times, 1)), (x["side"], x["shares"], x["times"]))
 
     def test_a_look_is_kept_whole(self):

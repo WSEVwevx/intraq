@@ -261,6 +261,14 @@ class LineTest(unittest.TestCase):
         ln.hear(push(code="NSDQ", bids=deep[:20], asks=deep[:20]))      # a third of what it had been: no whole book
         self.assertIsNone(ln.answer("QQQ"))
 
+    def test_in_a_fast_minute_half_the_prices_do_if_the_other_exchange_has_none_of_them(self):
+        """At the open of 30 Dec 2026 orders changed between an answer and the line: .60 to .82 alike, and the line was refused for minutes."""
+        a, b = push(code="NSDQ"), push(code="ARCA", bids=(5, 6, 7, 8), asks=(8, 7, 6, 5))
+        moved = push(bids=(100, 200, 301, 401), asks=(150, 250, 351, 451))
+        self.assertTrue(self.open(a, b).check("QQQ", asked(NASDAQ=moved, ARCA=b)))
+        near = push(code="ARCA", bids=(100, 6, 7, 8), asks=(150, 7, 6, 5))      # a quarter of them stand there too: whose is it?
+        self.assertFalse(self.open(a, near).check("QQQ", asked(NASDAQ=moved, ARCA=near)))
+
     def test_a_book_that_names_its_market_makers_is_nasdaqs(self):
         a, b = push(code="NSDQ"), push(code="ARCA", bids=(5, 6, 7, 8), asks=(8, 7, 6, 5))
         a["data"]["bid_list"][1]["mpid"] = "MAKE"

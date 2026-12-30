@@ -132,7 +132,8 @@ class Picture(unittest.TestCase):
             const arcs = [], cx = new Proxy({}, {get: (o, k) => k in o ? o[k] : k === "arc" ? (x, y, r) => arcs.push([x, y, r]) : () => {}, set: (o, k, x) => { o[k] = x; return true; }}), look = () => { arcs.length = 0; const s = lbPaint(cx, v); lbDots(cx, v); return {wait: s.filter(q => q.wait).length, bubbles: s.filter(q => q.b && q.x != null).map(q => q.txt), dots: s.filter(q => q.b && q.x == null).length, arcs: arcs.length, old: s.some(q => q.b && q.b.old)}; };
             answer = given; await lbAsk(); lbTick(); const live = look(), dot = lbViews.chart.spots.find(s => s.b && s.b.at === 1000); lbMark(dot); const on = look(); lbMark(null);
             answer = null; clock += 7000; await lbAsk(); const n = drawn; lbTick(); const asked = drawn - n; lbTick(); const quiet = drawn - n - asked, gone = look();
-            v.boxes = () => [[600, 0, 300, 400]]; v.key = "other"; answer = given; await lbAsk(); lbTick(); return {live, on, asked, quiet, gone, full: look().wait};"""
+            v.boxes = () => [[600, 0, 300, 400]]; v.key = "other"; answer = given; await lbAsk(); lbTick(); const full = look().wait;
+            v.boxes = () => [[820, 0, 80, 400]]; v.key = "room"; const left = look().wait; v.end = 810; v.key = "now"; return {live, on, asked, quiet, gone, full, left, past: look().wait};"""
         js = page + STUB.replace("obClock = s => `X${s}`", "obClock = String") + JS + f"\nconst given = {json.dumps({'market': 'NQ', 'day': '2026-01-05', 'live': True, 'asof': 5000, 'symbol': 'QQQ', 'bubbles': got, 'login': True, 'waiting': {'asof': 5001, 'list': [{'price': 106, 'side': 1, 'shares': 9, 'times': 2.0}, {'price': 108, 'side': -1, 'shares': 9, 'times': 2.0}]}})};\n(async () => {{{body}}})().then(x => console.log(JSON.stringify(x)));"
         r = subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
@@ -141,6 +142,7 @@ class Picture(unittest.TestCase):
         self.assertEqual(r["on"]["arcs"] - r["live"]["arcs"], 2)   # its ring, only while it is pointed at
         self.assertEqual([r["asked"], r["quiet"], r["gone"]["wait"], r["gone"]["old"], r["gone"]["dots"]], [1, 0, 0, True, 2])      # one repaint, and nothing waits "now" any more, with the picture itself unchanged
         self.assertEqual(r["full"], 0)                             # no free spot at the edge: no ring over something else
+        self.assertEqual((r["left"], r["past"]), (2, 0))          # nor one back among the candles: it tells of now (30 Dec 2026)
 
 
 if __name__ == "__main__":

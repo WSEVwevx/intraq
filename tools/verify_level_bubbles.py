@@ -215,10 +215,11 @@ def fate(raw: dict, b: dict, band: float) -> dict:
 
 
 def waiting(h: dict, price: float, band: float) -> tuple:
-    """(side, shares, times) at a price now, from the newest look and those of the last hour."""
-    now = h["now"]
-    side, n = 1 if price <= now["fut"] else -1, None
-    n = shares(now, side, price, band)
+    """(side, shares, times) at a price now: the middle of the looks of the last 15 s with the futures where they are now, against those of the last hour."""
+    now = h["now"][-1]
+    side = 1 if price <= now["fut"] else -1
+    seen = [q for x in h["now"] if now["t"] - x["t"] <= 15 and abs(now["fut"] - x["fut"]) <= band / 2 + 1e-6 and (q := shares(x, side, price, band)) is not None]
+    n = middle(seen) if seen and shares(now, side, price, band) is not None else None
     k, stood = now["mid"] / now["fut"], []
     for x in h["looks"]:
         a, z = (price - band) * k - now["mid"] + x["mid"], (price + band) * k - now["mid"] + x["mid"]
@@ -253,7 +254,7 @@ def differences(a: dict, watch: dict, c: Count, raws: dict) -> list:
         out.append(f"the part of the contracts heard: recounted {part}, shown {a['heard']}")
     for w in (a.get("waiting") or {}).get("list", []) if "hour" in raws else []:
         side, n, times = waiting(raws["hour"], w["price"], c.b)
-        if (side, n) != (w["side"], w["shares"]) or (times is None) != (w["times"] is None) or times is not None and abs(times - w["times"]) > .0501:
+        if side != w["side"] or n is None or abs(n - w["shares"]) > .51 or (times is None) != (w["times"] is None) or times is not None and abs(times - w["times"]) > .0501:
             out.append(f"waiting at {w['price']} does not agree")
     return out
 
