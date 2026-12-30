@@ -28,7 +28,7 @@ PAGE = """let market = "NQ", page = "cockpit", data = {}, ckReplay = null, ckHm 
 const said = [], kept = {}, store = {get: k => kept[k], set: (k, v) => said.push(k + "=" + v)}, CKC = {chart: null, reset: () => said.push("anew")};
 const ckOn = () => ckScreen === "director", tfMark = () => 0, renderCockpit = () => said.push("draw"), ckSetView = v => said.push(v), stateAt = () => state;"""
 SRC = "\n".join([PAGE,
-                 *[line(x) for x in ("let livePx", "let liveOff", "const hmTickPx", "const CK_LIVE_MS", "const ckLive ", "const CK_TF", "const tfKept", "const ckStep")],
+                 *[line(x) for x in ("let livePx", "let liveOff", "const hmPaid", "const hmTickPx", "const CK_LIVE_MS", "const ckLive ", "const CK_TF", "const tfKept", "const ckStep")],
                  "let ckTf = '1m', drTf = '1m', ckBars = null;",
                  *[piece(x) for x in ("function hmReach(", "function estBars(", "function liveClock(", "function ckLeft(", "function hmVwap(", "function hmGroup(", "function hmVwapOf(",
                                       "function ckShown(", "function ckBarAt(", "function ckForming(", "function ckRange(", "function ckSetTf(")]])

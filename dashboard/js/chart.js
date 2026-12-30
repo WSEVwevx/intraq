@@ -39,7 +39,7 @@ function hmAsOf(h, tf, live = true, est = "", name = tf){      // name: the size
   const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
   const at = c && Math.max(c[0], h.last ? h.last[0] : 0);  // in a longer bar the last trade says how far they reach
   const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
-  return `${name} candles, delayed${c ? `, last ${tmET(at * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
+  return `${name} candles, ${h.feed_from ? `this PC's live feed from ${tmET(h.feed_from * 1000)} ET (the free source sends none)` : "delayed"}${c ? `, last ${tmET(at * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}${est}${hmHoleTxt(h)}`
     + ` · ${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${tmET(s.t * 1000)} ET` : ""}${sOld ? ` (${sOld})` : ""}`;
 }
 // cash opens (9:30 AM ET, a marker each day) and where a futures session's bars start: the first one after 18:00 ET or after an
@@ -85,6 +85,8 @@ function hmVwap(candles, starts){
   });
   return out;
 }
+// where Yahoo has stopped, this PC's own minutes go on without a volume (feed_from: gexsys/heatmap.py stand_in): the VWAP ends there
+const hmPaid = h => h.feed_from ? h.candles.filter(c => c[0] < h.feed_from) : h.candles;
 // 1-minute data as candles of `min` minutes, on the clock's own marks (owner, 28 Dec 2026: 2, 3, 5 and 15 in the Cockpit). Put together on the page,
 // every size is made of the same minutes and a change waits for nothing. last: how far the minutes reach, so that the live ones go on in the candle
 // still open; _of: the data they are, whose VWAP is drawn
@@ -99,9 +101,9 @@ function hmGroup(h, min){
 }
 // a chart's VWAP. Of grouped candles it is the minutes' own, as it stood at the end of each: one line, whatever the size
 function hmVwapOf(h){
-  if(!h._of) return hmVwap(h.candles, h._starts || [0]);
+  if(!h._of) return hmVwap(hmPaid(h), h._starts || [0]);
   const step = parseInt(h.tf, 10) * 60, at = new Map();
-  for(const p of hmVwap(h._of.candles, h._of._starts || [0])){ const t = Math.floor(p.time / step) * step; at.set(t, {...p, time: t}); }
+  for(const p of hmVwap(hmPaid(h._of), h._of._starts || [0])){ const t = Math.floor(p.time / step) * step; at.set(t, {...p, time: t}); }
   return [...at.values()];
 }
 window.__chartMark = chartSetMark; chartSetMark();     // set once lcVar exists (the theme is set earlier, in shell.js)

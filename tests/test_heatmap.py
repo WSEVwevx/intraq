@@ -81,6 +81,44 @@ class TestHeatmap(unittest.TestCase):
         self.assertEqual(heatmap.with_feed(free, feed), (free, []))
         self.assertEqual(heatmap.with_feed(free, lambda since: [heard[at(0, 1, 29)]]), (free, []))              # heard neither minute beside it: nobody can say
 
+    def test_where_yahoo_has_stopped_this_pcs_feed_goes_on(self):
+        """30 Dec 2026: from about 10 AM CT on Yahoo sent no futures candle at all, and every chart was empty."""
+        at = lambda h, mi: int(datetime(2026, 12, 30, h, mi, tzinfo=marketcal.NY).timestamp())
+        bar = lambda t, v=7: [t, 100, 102, 99, 101, v]
+        free, now = [bar(t) for t in range(at(9, 30), at(11, 0), 60)], at(13, 0) + 30
+        free[-1] = [free[-1][0], 100, 100.5, 100, 100.5, 1]                                                     # half a minute
+        heard = [[t, 100, 102, 99, 101.01, t != at(12, 0)] for t in range(at(9, 0), at(13, 1), 60)]              # the stream broke off at noon
+        got, since = heatmap.stand_in(free, lambda lo: [m for m in heard if m[0] >= lo], now)
+        self.assertEqual((since, got[:89]), (at(10, 59), free[:89]))                                            # what Yahoo gave stays, but for its half one
+        self.assertEqual([c[0] for c in got[89:]], [t for t in range(at(10, 59), at(13, 0), 60) if t != at(12, 0)])      # not the one still running
+        self.assertEqual({tuple(c[1:]) for c in got[89:]}, {(100, 102, 99, 101.01, 0)})
+        none = lambda lo: self.fail("asked for nothing")
+        self.assertEqual(heatmap.stand_in(free, none, at(11, 12)), (free, None))                                # its usual 11 minutes
+        shut = free + [bar(t) for t in range(at(16, 0), at(17, 0), 60)]
+        self.assertEqual(heatmap.stand_in(shut, none, at(18, 10)), (shut, None))                                # the daily break is no stop
+        other = [[*m[:4], 102.1, m[5]] for m in heard]                                                          # another contract's prices, 1% off
+        self.assertEqual(heatmap.stand_in(free, lambda lo: other, now), (free, None))
+        got, since = heatmap.stand_in([], lambda lo: heard, now)                                                # after a start there is nothing of Yahoo's
+        self.assertEqual((since, len(got)), (at(9, 0), 239))
+        self.assertEqual(heatmap.stand_in([], lambda lo: [], now), ([], None))
+
+    def test_the_bigger_candles_go_on_with_it_too(self):
+        at = lambda h, mi: int(datetime(2026, 12, 30, h, mi, tzinfo=marketcal.NY).timestamp())
+        r, now = random.Random(30), at(13, 3) + 20
+        ones = [[t, *(lambda o, c: (o, max(o, c) + r.randint(0, 3), min(o, c) - r.randint(0, 3), c))(r.randint(95, 105), r.randint(95, 105)),
+                 5 if t < at(11, 2) else 0] for t in range(at(9, 32), at(13, 3), 60)]
+        five = [[t, 1, 1, 1, 1, 9] for t in range(at(9, 0), at(11, 5), 300)]                                     # the last one ends in the middle of its minutes
+        got, since = heatmap.stand_in_bars(five, 300, {"candles": ones, "feed_from": at(11, 2)}, now)
+        self.assertEqual((since, got[:-24]), (at(11, 0), five[:-1]))
+        want = []
+        for t in range(at(11, 0), at(13, 0), 300):                                                               # 1:00 PM's is still running
+            m = [o for o in ones if t <= o[0] < t + 300]
+            want.append([t, m[0][1], max(x[2] for x in m), min(x[3] for x in m), m[-1][4], sum(x[5] for x in m)])
+        self.assertEqual(got[-24:], want)
+        self.assertEqual(heatmap.stand_in_bars([], 300, {"candles": ones, "feed_from": at(11, 2)}, now)[0][0][0], at(9, 35))      # 9:30's lacks minutes
+        self.assertEqual(heatmap.stand_in_bars(five, 300, {"candles": ones, "feed_from": None}, now), (five, None))
+        self.assertEqual(heatmap.stand_in_bars(five, 300, None, now), (five, None))
+
     def test_an_hour_is_filled_and_a_longer_hole_is_named(self):
         t0 = int(datetime(2026, 12, 28, 20, 0, tzinfo=marketcal.NY).timestamp())
         full = [[t0 + 60 * i, 100, 101, 99, 100, 1] for i in range(90)]
