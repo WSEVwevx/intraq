@@ -15,8 +15,9 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             PC sleeps nothing is saved: the gap is recorded, never filled.
   which     PER_MARKET contracts of NDX + QQQ and of SPX + SPY: expiring within 7 days, strike within 5% of the price; the
             most traded so far today first (contracts x price level), then the soonest and nearest. Chosen again every
-            PICK_S from the newest saved chains, so it costs no request. The 400 most traded hold nearly all of
-            that range's volume (21 Dec 2026). Tradier publishes no limit and asks to take only what is needed.
+            PICK_S from the newest saved chains, so it costs no request; an expiration whose chain has not come in yet keeps its
+            contracts. The 400 most traded hold nearly all of that range's volume (21 Dec 2026). Tradier publishes no limit and
+            asks to take only what is needed.
   where     tradier_raw_stream/{NDX,SPX}/{ET date}/, one file a minute, each line as Tradier sent it (tradier_raw.RawStore);
             the list of contracts beside it whenever it changes. The nightly archive packs it as {NDX,SPX}_STREAM into
             the private repo (gexpro/tradier_archive.py). A crash loses at most FLUSH_S.
@@ -103,6 +104,13 @@ def root_of(symbol: str) -> str:
     return symbol[:i]
 
 
+def chain_of(symbol: str) -> tuple[str, str]:
+    """The saved chain that lists a contract, as (symbol, expiration): NDXP261207C13000000 -> ("NDX", "2026-12-07")."""
+    root = root_of(symbol)
+    d = symbol[len(root):len(root) + 6]
+    return {"NDXP": "NDX", "SPXW": "SPX"}.get(root, root), f"20{d[:2]}-{d[2:4]}-{d[4:]}"
+
+
 def trade_day(now: datetime) -> Optional[date]:
     """The trading day whose option day holds now, or None: from the futures' reopen the evening before (6 PM ET; 8:15 PM, when
     SPX options begin, until 27 Dec 2026), since the live futures price needs the ETFs' evening trades."""
@@ -114,9 +122,9 @@ def trade_day(now: datetime) -> Optional[date]:
     return None
 
 
-def newest_chains(root: Path, under: str, now: datetime, d: date) -> tuple[dict, dict]:
-    """({symbol: price}, {(symbol, expiration): rows}) from the newest saved answers of the levels' own passes."""
-    look = LOOK_RTH if marketcal.session_state(now) == "RTH" else LOOK
+def newest_chains(root: Path, under: str, now: datetime, d: date, look: Optional[timedelta] = None) -> tuple[dict, dict]:
+    """({symbol: price}, {(symbol, expiration): rows}) from the newest saved answers of the levels' own passes, none older than `look`."""
+    look = look or (LOOK_RTH if marketcal.session_state(now) == "RTH" else LOOK)
     et, since = now.astimezone(marketcal.NY), (now - look).astimezone(marketcal.NY)
     last = (d + timedelta(days=NEAR_DAYS)).isoformat()
     price: dict = {}
@@ -322,11 +330,17 @@ class TradeStream:
                 log.warning("trade stream: %s's past minutes: %s", s, f"{type(e).__name__}: {e}"[:160])
 
     def _pick(self, d: date, now: datetime) -> bool:
-        """Choose the contracts again; True when they changed. A market without a recent saved chain keeps its own."""
+        """Choose the contracts again; True when they changed. What has no recent saved chain keeps its own, a whole market or one expiration:
+        a pass takes a minute to come in. On 29 Dec 2026 at 9:30:56 AM ET the session's first one had NDX and not yet QQQ, and QQQ's trades
+        were left out until 9:36."""
         changed = False
         for m in MARKETS:
-            new = choose(*newest_chains(self.base, m, now, d))
-            if new and set(new) != set(self.symbols[m]):
+            own = self.symbols[m]
+            price, chains = newest_chains(self.base, m, now, d, None if own else LOOK)      # the first choice takes what there is
+            chains = {k: v for k, v in chains.items() if v and price.get(k[0])}
+            keep = [s for s in own if chain_of(s) not in chains and chain_of(s)[1] >= d.isoformat()]
+            new = keep + choose(price, chains, PER_MARKET - len(keep))
+            if new and set(new) != set(own):
                 self.symbols[m], changed = new, True
         return changed
 
@@ -516,7 +530,8 @@ class TradeStream:
             now = self._now()
             self.connected, self.down_since, self.why, self.alive = now, None, None, now
             self._day(d)["on"].append([now.isoformat(), now.isoformat()])
-            heard = flushed = picked = looked = now
+            heard = flushed = looked = now
+            picked = now - timedelta(seconds=PICK_S - FLUSH_S)     # the second choice after a minute: a start may meet a pass still coming in
             while not self._stop.is_set():
                 text = ws.recv()
                 now = self._now()
