@@ -143,7 +143,10 @@ between, each second's highest and lowest included, times the scale. The chart, 
 the price as computed). The free candles stand up to the minute of Yahoo's last trade and the live ones start with the next: Yahoo repeats that trade
 as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.py` `split_last`). Minutes Yahoo leaves out before that (11:59 PM to
 12:08 AM ET in the night to 29 Dec 2026) are the live feed's on this PC (`with_feed`): holes of up to an hour, where the feed's close beside the hole is
-within 0.03% of the candle's. They have no volume, so VWAP goes by the others. The feed remembers them for 50 hours, after a restart from the start of
+within 0.03% of the candle's. They have no volume, so VWAP goes by the others. Where
+Yahoo has stopped (no candle for over 30 minutes of trading: 30 Dec 2026, from about 10 AM CT on, not even the morning's), the feed's whole minutes go on
+from its last candle (`stand_in`), if the closes of the ten before agree to 0.03%; VWAP and the auction's value end there. Against Yahoo's 5-minute
+candles of that day, before it stopped: median 1 tick for open, high, low and close, 95% within 2 points (NQ, n = 201) and 0.5 (ES, n = 203). The feed remembers them for 50 hours, after a restart from the start of
 the futures day on show; an older night has its hole again. After a start or a sleep the minutes nobody
 here heard come from Tradier's 1-minute bars, now with their highs and lows, though never more than 10 typical bars beyond the open and close: a trade
 reported late, at an old price, can be one. An ETF market over 3 times as wide as usual, and over 0.02% of the price, moves the candle but draws

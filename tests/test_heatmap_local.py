@@ -161,6 +161,36 @@ class Build(unittest.TestCase):
                          {((102, 98), 10, True)})
         self.assertEqual([len(after[tf]["candles"]) for tf in H.RANGE], [80, 16, 6])
 
+    def test_an_empty_answer_never_takes_the_place_of_the_candles(self):
+        """30 Dec 2026: Yahoo answered without a single futures candle, and the charts were empty for hours, Data health said ok."""
+        now = datetime(2026, 12, 30, 18, 0, 30, tzinfo=UTC).timestamp()                                          # 1 PM ET
+        t0, n = int(now) - 30 - 4 * 3600, 240
+        ones = [[t0 + 60 * i, 100, 101, 99, 100, 5] for i in range(n)]
+        old = [[t0 - 7200 + 300 * i, 100, 101, 99, 100, 5] for i in range(48)]                                   # the 5-minute ones kept on disk, two hours of them the feed's too
+        answers = {"1m": ones[:n - 11], "5m": old}
+        clock = SimpleNamespace(time=lambda: now, sleep=time.sleep)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(H, "fetch_candles", lambda market, tf: answers[tf]), mock.patch.object(H, "time", clock):
+            state = Path(tmp)
+            (state / "snapshots").mkdir()
+            (state / "quant").mkdir()
+            H.kept_bars(state, "NQ").write_text(json.dumps(old), encoding="utf-8")
+            snap(state / "snapshots", "NQ-TRADIER", T0)
+            w = worker(state / "snapshots", "NQ-TRADIER")
+            feed = lambda market, since: [[*b[:5], True] for b in ones if b[0] >= since]
+            running, started = H.HeatmapCache(get_hosted=lambda url: b"{}"), H.HeatmapCache(get_hosted=lambda url: b"{}")
+            running.feed = started.feed = feed
+            self.assertEqual([running.get(w, "1m")[k] for k in ("feed_from", "candles")], [None, ones[:n - 11]])
+            answers.update({"1m": [], "5m": []})
+            running._data.clear()
+            after = running.get(w, "1m")
+            self.assertEqual((after["feed_from"], after["candles"]), (None, ones[:n - 11]))                      # the last good ones: they are 11 minutes old, as ever
+            fresh = {tf: started.get(w, tf) for tf in H.RANGE}
+        self.assertIn("Yahoo sent no candles; the charts go on with this PC's live feed", running.status["NQ"]["error"])
+        self.assertEqual((fresh["1m"]["feed_from"], len(fresh["1m"]["candles"])), (t0, n))
+        self.assertEqual([c[0] for c in fresh["5m"]["candles"]], [t0 - 7200 + 300 * i for i in range(24 + n // 5)])
+        self.assertEqual(len(fresh["15m"]["candles"]), n // 15)
+        self.assertIn("ET on it sent none: this PC's live feed", fresh["5m"]["source"])
+
     def test_a_slow_minute_answer_holds_up_no_bigger_candles(self):
         t0, go = int(datetime(2026, 12, 29, 1, 0, tzinfo=UTC).timestamp()), threading.Event()
         def fetch(market, tf):

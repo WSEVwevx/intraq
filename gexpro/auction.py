@@ -204,10 +204,12 @@ class Auction:
         """As it stands now, or as it stood at `to`: nothing later is counted."""
         w = next((w for w in self.workers().values() if w.cfg.market == m), None)
         h = w and self.heat.last(w, "1m")
-        if not h or not h.get("candles"):
-            return 200, {"market": m, "why": "the futures' minutes are not here yet"}
+        # value is made of volume, and the minutes that stand in where Yahoo has stopped have none
+        cs = [c for c in (h or {}).get("candles") or [] if not h.get("feed_from") or c[0] < h["feed_from"]]
+        if not cs:
+            return 200, {"market": m, "why": "Yahoo sends no futures volume at the moment" if h and h.get("feed_from") else "the futures' minutes are not here yet"}
         now = to or self.clock()
-        cs, built = h["candles"], datetime.fromisoformat(h["built"]).timestamp()
+        built = datetime.fromisoformat(h["built"]).timestamp()
         bars = [b for b in cs if b[0] + 60 <= now and (b is not cs[-1] or built >= b[0] + WHOLE_S)]
         row, today = ROW[m], marketcal.shown_day(datetime.fromtimestamp(now, timezone.utc))
         days, d = [], today

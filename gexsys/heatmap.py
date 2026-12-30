@@ -2,7 +2,7 @@
 
   candles   NQ / ES futures from Yahoo Finance's public chart data (about 10 minutes delayed), in the contract the
             levels are mapped to (fetch_candles: NQH27.CME from the 10 Dec 2026 roll date, not Yahoo's NQ=F); on the
-            owner's PC the minutes it leaves out come from the live feed (with_feed)
+            owner's PC the minutes it leaves out come from the live feed (with_feed), and so do all from where it stops (stand_in)
   columns   one per saved snapshot: net GEX ($M per 1%) by price band (base, w, v) and strike by strike (k, g: what the
             page draws; snapshots saved before 26 Dec 2026 have the bands only), from the snapshot's "heat", with its "half"
             (ladder.heat_profile: which band has a strike halfway between two); older
@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import statistics
 import threading
 import time
 import urllib.request
@@ -52,6 +53,8 @@ SETTLE_S = 180         # and only this long after its time: both start together,
 NIGHT_GAP_S = 3900
 HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)
 BESIDE = 3e-4          # beside a hole the live feed's close is the candle's to within this, else it is another contract's (0.9 to 1.1% off, Dec 2026)
+STOPPED_S = 1800       # Yahoo's candles are about 11 minutes old: none for this much trading time, and it has stopped (stand_in)
+FEED_LATE_S = 5        # a trade reaches this PC within this long, so the feed's minute is whole then
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
                 "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
@@ -159,6 +162,43 @@ def fill_from_minutes(candles: list, bar_s: int, minutes: Callable[[], list], ow
         elif not was and candles[0][0] < at < candles[-1][0] and at + bar_s <= ones[-1][0]:
             out[at] = [at, b[0][1], max(m[2] for m in b), min(m[3] for m in b), b[-1][4], sum(m[5] for m in b)]
     return sorted(out.values())
+
+
+def _stopped(candles: list, bar_s: int, now: float) -> bool:
+    return not candles or 900 * len(_traded(candles[-1][0] + bar_s, int(now))) > STOPPED_S
+
+
+def stand_in(candles: list, feed: Callable[[float], list], now: float) -> tuple[list, Optional[int]]:
+    """(the 1-minute candles, gone on with this PC's own minutes from where Yahoo has stopped; when these begin, None where it has not). On
+    30 Dec 2026 it sent no futures candle from about 10 AM CT on, not even the morning's, and every chart was empty while the feed ran.
+    Only whole minutes, and only if the feed's closes are those of Yahoo's last candles to within BESIDE; without one to compare, the feed's
+    own check of its contract has to do (gexpro/live_price.py `fit`). They have no volume, so no VWAP and no value area goes on over them."""
+    if not _stopped(candles, 60, now):
+        return candles, None
+    at = candles[-1][0] if candles else 0
+    own = {m[0]: m for m in feed(max(0, at - 600)) if m[5] and m[0] + 60 + FEED_LATE_S <= now}
+    beside = [abs(own[c[0]][4] / c[4] - 1) for c in candles[-11:-1] if c[0] in own]
+    if beside and statistics.median(beside) > BESIDE:
+        return candles, None
+    out = [[*own[t][:5], 0] for t in sorted(own) if t >= at]              # Yahoo's last one may be half a minute: the feed's takes its place
+    return (candles[:-1] if at in own else candles) + out, out[0][0] if out else None
+
+
+def stand_in_bars(candles: list, bar_s: int, one: Optional[dict], now: float) -> tuple[list, Optional[int]]:
+    """The same for bigger candles, made of the 1-minute answer (one) once that has gone on with the feed's: whole ones only."""
+    since = (one or {}).get("feed_from")
+    if not since or not _stopped(candles, bar_s, now):
+        return candles, None
+    ones, bars = one["candles"], {}
+    lo, end = max(candles[-1][0] if candles else 0, -(-ones[0][0] // bar_s) * bar_s), ones[-1][0] + 60
+    for m in ones:
+        t = m[0] - m[0] % bar_s
+        if t >= lo and t + bar_s <= end:
+            bars.setdefault(t, []).append(m)
+    out = [[t, b[0][1], max(m[2] for m in b), min(m[3] for m in b), b[-1][4], sum(m[5] for m in b)] for t, b in sorted(bars.items())]
+    if not out:
+        return candles, None
+    return [c for c in candles if c[0] < out[0][0]] + out, max(out[0][0], since - since % bar_s)
 
 
 def holes(candles: list, bar_s: int) -> list:
@@ -459,24 +499,29 @@ def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datet
     return sorted(cols + add, key=lambda c: c["t"])
 
 
-def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Union[list, Callable[[], tuple], None] = None,
+def build(worker, tf: str = "5m", candles: Union[list, Callable[[], list], None] = None, hosted: Union[list, Callable[[], tuple], None] = None,
           hosted_error: Optional[str] = None, minutes: Optional[Callable[[], dict]] = None, feed: Optional[Callable[[float], list]] = None) -> dict:
     """The page's payload for one worker (one market) and one candle timeframe.
 
     hosted=None: the hosted build itself (its own state folder only, as before). With a list (the local app): every
     source folder on this PC, plus the hosted columns for the times this PC was off; it can be the function that has them and why they
     failed, asked once the candles are there. minutes(): the 1-minute answer, for bars the source left
-    out (fill_from_minutes). feed(since): this PC's own minutes, for those it left out even there (with_feed; "own" in the answer)."""
-    market, bar_s, own = worker.cfg.market, 60 * int(tf.rstrip("m")), []
-    candles, last = split_last(candles if candles is not None else fetch_candles(market, tf), bar_s)
+    out (fill_from_minutes). feed(since): this PC's own minutes, for those it left out even there (with_feed; "own" in the answer) and for
+    all of them from where it stopped (stand_in; "feed_from" in the answer)."""
+    market, bar_s, own, feed_from = worker.cfg.market, 60 * int(tf.rstrip("m")), [], None
+    candles, last = split_last(candles() if callable(candles) else candles if candles is not None else fetch_candles(market, tf), bar_s)
     if callable(hosted):
         hosted, hosted_error = hosted()
     if feed and tf == "1m":
         candles, own = with_feed(candles, feed)
+        candles, feed_from = stand_in(candles, feed, time.time())
     elif minutes:
         one = minutes() if feed else None
         own = one["own"] if one else []
         candles = fill_from_minutes(candles, bar_s, lambda: (one or minutes())["candles"], own)
+        candles, feed_from = stand_in_bars(candles, bar_s, one, time.time())
+    if feed_from:
+        last = None                                   # the newest candle is a whole one of this PC's, not Yahoo's last trade
     r = worker.result or {}
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
@@ -503,10 +548,11 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Union[
         candles = [c for c in candles if c[0] >= cut]
     out = {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
            "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "last": last, "columns": cols,
-           "missing": holes(candles, bar_s), "own": own,
+           "missing": holes(candles, bar_s), "own": own, "feed_from": feed_from,
            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
     if local:
-        free = "candles: Yahoo Finance (delayed)" + (f", {len(own)} minutes it left out from this PC's live feed" if own else "")
+        free = "candles: Yahoo Finance (delayed)" + (f", {len(own)} minutes it left out from this PC's live feed" if own else "") \
+            + (f"; from {marketcal.clock(datetime.fromtimestamp(feed_from, timezone.utc))} ET on it sent none: this PC's live feed" if feed_from else "")
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
         out["counts"] = {"local": len(cols) - n_h, "hosted": n_h, "hosted_error": hosted_error}
         n_b = sum(1 for c in cols if c.get("backup"))
@@ -531,6 +577,7 @@ class HeatmapCache:
         self._building: dict = {}         # the same key -> its lock: a second ask waits for the build under way, never repeats it
         self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
         self._asking: dict = {}           # the same key, and (worker key, tf): the thread that asks the hosted site, or makes the answer
+        self._good: dict = {}             # (worker key, tf) -> the last candles Yahoo gave
         self.get_hosted = get_hosted
         self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
@@ -621,6 +668,29 @@ class HeatmapCache:
             threading.Thread(target=self.get, args=(worker, tf), daemon=True, name=f"candles-{worker.key}-{tf}").start()
         return got and got[1]
 
+    def _yahoo(self, worker, tf: str, key: tuple) -> list:
+        """Yahoo's candles, or while it sends none the last there are: this app's, after a start the 5-minute ones the Quant tab keeps on disk.
+        An empty answer took the place of the good candles until 30 Dec 2026. Raises when there is nothing to go on with."""
+        market, bar_s = worker.cfg.market, 60 * int(tf.rstrip("m"))
+        try:
+            got, why = fetch_candles(market, tf), "Yahoo sent no candles"
+        except Exception as e:                         # noqa: BLE001 - said in Data health; the last good ones go on
+            got, why = [], f"{type(e).__name__}: {e}"
+        if got:
+            self._good[key] = got
+            self.note(market, newest=split_last(got, bar_s)[0][-1][0], bar_s=bar_s)
+            return got
+        if not self.feed:
+            raise ValueError(why)
+        self.note(market, f"{why}; the charts go on with this PC's live feed")
+        if key not in self._good and tf == "5m":
+            try:
+                held = json.loads(kept_bars(Path(worker.store.root).parent, market).read_text(encoding="utf-8"))
+                return [b for b in held if b[0] >= time.time() - 5 * 86400]
+            except (OSError, ValueError):
+                pass
+        return self._good.get(key, [])
+
     def _make(self, worker, tf: str, key: tuple) -> dict:
         with self._lock:
             got = self._data.get(key)
@@ -630,9 +700,8 @@ class HeatmapCache:
         # with a feed the bigger candles always look at the 1-minute answer: at the newest there is, so that a slow one holds up nothing
         ones = lambda: self.feed and self.last(worker, "1m") or self.get(worker, "1m")
         try:
-            out = build(worker, tf, hosted=hosted, minutes=None if tf == "1m" else ones,
+            out = build(worker, tf, candles=lambda: self._yahoo(worker, tf, key), hosted=hosted, minutes=None if tf == "1m" else ones,
                         feed=self.feed and (lambda since: self.feed(worker.cfg.market, since)))
-            self.note(worker.cfg.market, newest=out["candles"][-1][0] if out["candles"] else None, bar_s=60 * int(tf.rstrip("m")))
         except Exception as e:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)
             self.note(worker.cfg.market, f"{type(e).__name__}: {e}")

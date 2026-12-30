@@ -165,6 +165,16 @@ class Part(unittest.TestCase):
         self.assertEqual(got["asof"], to)
         self.assertTrue(all(q["t"] + 60 <= to for q in got["heavy"]["list"]))
 
+    def test_minutes_without_a_volume_are_no_auction(self):
+        """Where Yahoo has stopped the feed's minutes go on in the charts, without a volume: value ends with the last one that has it."""
+        to = int(self.now) - 5400 - int(self.now) % 60
+        whole, had = self.heat, self.part.answer("NQ", to)[1]
+        self.heat = {**whole, "candles": [b if b[0] < to else [*b[:5], 0] for b in whole["candles"]], "feed_from": to}
+        got = self.part.answer("NQ")[1]
+        self.assertEqual((got["asof"], got["days"][-1]["value"]), (to, had["days"][-1]["value"]))
+        self.heat = {**self.heat, "feed_from": whole["candles"][0][0]}
+        self.assertEqual(self.part.answer("NQ")[1]["why"], "Yahoo sends no futures volume at the moment")
+
     def test_every_file_is_read_once(self):
         self.part.answer("NQ")
         with unittest.mock.patch.object(A.gzip, "decompress", side_effect=AssertionError("read again")):

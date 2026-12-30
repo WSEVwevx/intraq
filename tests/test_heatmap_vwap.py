@@ -143,7 +143,7 @@ class Toggle(unittest.TestCase):
         self.assertLess(HTML.index('id="hmLevels"'), HTML.index('id="hmVwap"'))
         self.assertIn('store.set("gex.hmvw"', JS)
         self.assertIn("const vw = hmVwapOf(hm); hmVw.setData(vw);", JS)
-        self.assertIn("if(!h._of) return hmVwap(h.candles, h._starts || [0]);", JS)
+        self.assertIn("if(!h._of) return hmVwap(hmPaid(h), h._starts || [0]);", JS)
 
 
 if __name__ == "__main__":
