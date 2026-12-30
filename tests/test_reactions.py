@@ -176,6 +176,19 @@ class TestStudy(unittest.TestCase):
                               "outcome": {"open": 2000.0}}, bars)
         self.assertEqual((r["ratio"], r["bars"][0]), (1.001, [0, 2004.0, 2001.0, 2003.0]))
 
+    def test_an_answer_without_a_bar_is_asked_for_once_more_from_further_back(self):
+        """30 Dec 2026: Yahoo answered for the day alone without a bar, and with all of them when asked for almost 8 days."""
+        d, asked = date(2026, 12, 14), []
+        o = int(datetime(2026, 12, 14, 9, 30, tzinfo=R.NY).timestamp())
+
+        def get(url):
+            p1, p2 = (int(url.split(f"{k}=")[1].split("&")[0]) for k in ("period1", "period2"))
+            asked.append(((o - p1) / 3600, p2 - o))
+            q = {k: [1.0, 2.0] for k in ("open", "high", "low", "close")}
+            return json.dumps({"chart": {"result": [{"timestamp": [o - 86400, o], "indicators": {"quote": [q]}} if p1 < o - 1800 else {"indicators": {"quote": [{}]}}]}}).encode()
+        self.assertEqual(R.fetch_minutes("NQ", d, get=get), [[0, 2.0, 2.0, 2.0, 2.0]])
+        self.assertEqual(asked, [(0.5, 7.5 * 3600), (0.5 + 7 * 24 + 14, 7.5 * 3600)])
+
     def test_an_expired_contract_s_session_comes_from_the_continuous_series(self):
         raw, asked = json.dumps({"chart": {"result": [{"indicators": {"quote": [{}]}}]}}).encode(), []
 
@@ -185,7 +198,7 @@ class TestStudy(unittest.TestCase):
                 raise urllib.error.HTTPError(url, code, "", None, None)
             return raw
         self.assertEqual(R.fetch_minutes("NQ", date(2026, 12, 8), get=get), [])
-        self.assertEqual(asked, ["NQZ26.CME", "NQ%3DF"])
+        self.assertEqual(asked, ["NQZ26.CME", "NQ%3DF", "NQ%3DF"])        # without a bar: once more, from further back
         with self.assertRaises(urllib.error.HTTPError):                   # any other failure waits for the next try
             R.fetch_minutes("NQ", date(2026, 12, 14), get=lambda u: get(u, 500))
 

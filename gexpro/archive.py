@@ -176,8 +176,12 @@ def _get(url: str) -> bytes:
 
 
 def fetch_bars(sym: str, lo: datetime, hi: datetime, get: Callable[[str], bytes] = _get) -> list[list]:
-    url = YAHOO.format(sym=urllib.request.quote(sym, safe=""), p1=int(lo.timestamp()), p2=int(hi.timestamp()))
-    return [b for b in parse_bars(get(url)) if lo.timestamp() <= b[0] < hi.timestamp()]
+    """The bars of [lo, hi). On 30 Dec 2026 Yahoo answered for a day of the futures without a single bar, while an answer that went back
+    almost 8 days, its most for these bars, held all of them: an empty answer is asked for once more that way."""
+    def ask(since: datetime) -> list[list]:
+        url = YAHOO.format(sym=urllib.request.quote(sym, safe=""), p1=int(since.timestamp()), p2=int(hi.timestamp()))
+        return [b for b in parse_bars(get(url)) if lo.timestamp() <= b[0] < hi.timestamp()]
+    return ask(lo) or ask(min(lo, hi - timedelta(days=7, hours=22)))
 
 
 def bar_record(m: str, sym: str, d: date, lo: datetime, hi: datetime, bars: list[list]) -> dict:

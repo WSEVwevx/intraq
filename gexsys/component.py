@@ -270,6 +270,7 @@ class GexComponent:
         if store is not None:
             kept.keep_in(store.root.parent / "kept")          # what the readers took from the snapshots, for the next start
         for w in self.workers.values():
+            w.feed = lambda market, since: self.heat.feed(market, since) if self.heat.feed else []
             w.start()
         if store is not None and not _BANDS_STARTED:      # the level bands' background pass (gexsys/bands.py)
             from . import bands

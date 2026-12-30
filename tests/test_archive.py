@@ -50,6 +50,23 @@ def fake_get(url):
     return yahoo(p1, 5)
 
 
+class TestFetch(unittest.TestCase):
+    def test_an_empty_answer_is_asked_for_once_more_from_further_back(self):
+        """30 Dec 2026: the futures' day alone came without a bar, an answer that went back almost 8 days with all of them."""
+        lo, hi, asked = *A.futures_window(D), []
+
+        def get(url, empty=lambda p1: p1 == lo.timestamp()):
+            p1, p2 = (int(url.split(f"{k}=")[1].split("&")[0]) for k in ("period1", "period2"))
+            asked.append((p1, p2))
+            return json.dumps({"chart": {"result": [{"indicators": {"quote": [{}]}}]}}).encode() if empty(p1) else yahoo(int(lo.timestamp()) - 120, 5)
+        self.assertEqual([b[0] - lo.timestamp() for b in A.fetch_bars("ES=F", lo, hi, get)], [0, 60, 120])      # cut to the day
+        self.assertEqual(asked, [(int(lo.timestamp()), int(hi.timestamp())), (int((hi - timedelta(days=7, hours=22)).timestamp()), int(hi.timestamp()))])
+        self.assertEqual(A.fetch_bars("ES=F", lo, hi, lambda u: get(u, lambda p1: True)), [])
+        self.assertEqual(len(asked), 4)
+        A.fetch_bars("ES=F", lo, hi, lambda u: get(u, lambda p1: False))
+        self.assertEqual(len(asked), 5)                                   # an answer with bars is asked for once
+
+
 class TestChoose(unittest.TestCase):
     def test_open_is_last_usable_before_0930(self):
         cs = [cand(et(D, 9, 0)), cand(et(D, 9, 29, 59)), cand(et(D, 9, 29, 59) + timedelta(microseconds=1), usable=False),

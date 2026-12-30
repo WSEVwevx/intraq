@@ -163,21 +163,24 @@ def at_plan_ratio(rec: Optional[dict], plan: Optional[dict]) -> Optional[dict]:
 def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:
     """Yahoo keeps 1-minute bars for about 30 days, so each session is saved soon after its close."""
     o = int(datetime.combine(d, time(9, 0), NY).timestamp())
-    url = lambda sym: YAHOO.format(sym=sym, p1=o, p2=o + 8 * 3600)
+    url = lambda sym, back=0: YAHOO.format(sym=sym, p1=o - back, p2=o + 8 * 3600)
     if get is None:
         def get(u):
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (INTRAQ track record)"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
+    sym = contract(market, d)
     try:
-        raw = get(url(contract(market, d)))
+        raw = get(url(sym))
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
         # Yahoo drops a contract once it expires. Its sessions were before the roll date, when the continuous series
         # showed that same contract and still does
-        raw = get(url(f"{FUTURES[market]}%3DF"))
-    return parse_minutes(raw, d, end)
+        sym = f"{FUTURES[market]}%3DF"
+        raw = get(url(sym))
+    # on 30 Dec 2026 a day's answer had not a single bar, one that went back almost 8 days (its most) all of them
+    return parse_minutes(raw, d, end) or parse_minutes(get(url(sym, 7 * 86400 + 14 * 3600)), d, end)
 
 
 def minutes_record(session: dict, bars: list[list], end: int = 390) -> Optional[dict]:

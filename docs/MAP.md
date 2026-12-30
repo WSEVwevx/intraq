@@ -27,7 +27,8 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/basis.py` | index → futures: the contract (`marketcal.chart_contract`), its measured basis, else its carry; the overnight futures-implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
 | `gexsys/helper.py` | long calculations (level bands, edge tests, pin counts) in a second, low-priority process |
-| `gexsys/kept.py` | what the readers of saved snapshots took from them, kept for the next start (`kept`) |
+| `gexsys/counted.py` | the touch counts' 5-minute candles: Yahoo's or this PC's feed's |
+| `gexsys/kept.py` | what readers took from saved snapshots, for the next start (`kept`) |
 | `gexsys/component.py` | the market workers and their Data health rows; hosted `all.json` `indicator.json` `hedging.json`, the paste files |
 | `gexsys/component.py` | routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` |
 | `gexsys/component.py` | routes `/api/levels-at` (replay: a past time), `/api/levels-day` (a whole futures day), `/api/hedging` (hedging dates) |
@@ -53,7 +54,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/bands.py` | level bands: how far each level moves with other open interest, quotes and ETF ratios; the background runner (METHODOLOGY 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; METHODOLOGY 4e) |
 | `gexsys/freshness.py` | how old each number may be before the site says it is behind, by session state; sent to the page as `freshness` |
-| `gexsys/heatmap.py` | Heatmap data: candles (gaps filled from this PC's live feed, `with_feed`) + GEX history; local and hosted columns |
+| `gexsys/heatmap.py` | candles (holes: this PC's feed, `with_feed`), GEX history, columns |
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
@@ -342,7 +343,7 @@ All append-only: never rewrite them.
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (step registered) |
 | `tools/verify_alpha.py` | recount of the Alpha Ledger: plans, grades, walls, past pastes |
 | `tools/verify_heavy.py` | recount of the heavy lines and their trial |
-| `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (step heatmap) |
+| `tools/verify_heatmap.py` | every Heatmap column of this PC against its snapshot, exact (step heatmap) |
 | `tools/verify_agree.py` | every page shows the Cockpit's levels, and every touch, hold and bias count its sessions give (step agree) |
 | `tools/verify_em.py` | recount of the session's, the week's and the month's expected move (step em) |
 | `tools/verify_bias.py` | recount of the Daily Bias, live and the last 3 days' snapshots (step bias) |

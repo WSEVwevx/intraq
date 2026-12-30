@@ -261,23 +261,6 @@ def kept_bars(root: Path, market: str) -> Path:
     return Path(root) / "quant" / f"contract-bars-{market}.json"
 
 
-def counted_bars(root: Path, market: str, now: datetime, fetch=_fetch) -> list:
-    """The 5-minute candles the reaction counts are made on (service.py _stats): the kept ones with the source's answer of now over them.
-    The answer alone goes back five dates, and in the first hours of 29 Dec 2026 it lacked the evening's last hour: the call wall's
-    touches there were in no count. Without a kept file (the hosted build) a month is asked for (contract_bars)."""
-    try:
-        held = json.loads(kept_bars(root, market).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        held = []
-    try:
-        return merge_bars(held, contract_bars(market, "5m", held, now, fetch), now.timestamp())
-    except Exception as e:                   # noqa: BLE001 - the kept ones still serve
-        if not held:
-            raise
-        log.info("reaction counts %s: the kept candles alone (%s: %s)", market, type(e).__name__, e)
-        return held
-
-
 # market -> why the levels' contract's candles were not usable when Yahoo's continuous NQ=F / ES=F last stood in for
 # them (it rolls on its own day, so in a roll week it can be the other contract); None once the contract's bars are back
 STOOD_IN: dict = {}
