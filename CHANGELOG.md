@@ -10,6 +10,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 30 Dec 2026
 
 #### Fixed
+- INTRAQ closes itself again when its last window is closed and no session is near. Since 29 Dec that check failed every five seconds without a window, so the app would
+  have gone on in the background, over a weekend too. (#486)
 - Director: level 2 works with a real moomoo login, at night too, and the words no longer say it ends at 8 PM ET. How old an exchange's orders are is told by moomoo's
   clock now: this PC's runs a little ahead, and after some days the orders would have counted as standing still. (#484)
 - Saved option trades: right after the open QQQ's could be left out for up to five minutes, when INTRAQ chose its contracts while its first reading of the session was still

@@ -225,7 +225,7 @@ class TheComponent(unittest.TestCase):
 
     def ask(self, m="NQ"):
         code, first = self.c.serve({"market": [m]})
-        while self.c.busy:
+        while self.c.counting:
             time.sleep(.01)
         return code, first, self.c.latest(m) if code == 200 else None
 

@@ -259,7 +259,7 @@ class ZeroCauses:
         self.kept: dict = {}                     # market -> the last answer
         self.tried: dict = {}                    # market -> (half-hour slot, the pass's time) of the last calculation begun
         self.far: dict = {}                      # market -> (the sweep's end, its packed rows)
-        self.busy: set = set()
+        self.counting: set = set()               # the markets being counted. Not "busy": that is a question the server asks every part
 
     def routes(self) -> dict:
         return {"/api/zero-causes": self.serve}
@@ -289,11 +289,11 @@ class ZeroCauses:
         with self._lock:
             mark = int(self.now().timestamp() // SLOT_S), asof
             last = self.tried.get(m)
-            if not late and m not in self.busy and (last is None or last[0] != mark[0] and last[1] != mark[1]):
+            if not late and m not in self.counting and (last is None or last[0] != mark[0] and last[1] != mark[1]):
                 self.tried[m] = mark
-                self.busy.add(m)
+                self.counting.add(m)
                 threading.Thread(target=self._run, args=(m, inp), daemon=True, name=f"zero-causes-{m}").start()
-            got, working = self.kept.get(m), m in self.busy
+            got, working = self.kept.get(m), m in self.counting
         if got and asof - datetime.fromisoformat(got["asof"]) > OLD:
             got = None
         if not got:
@@ -310,7 +310,7 @@ class ZeroCauses:
             out = {"status": "unavailable", "why": f"the calculation failed ({type(e).__name__})"}
         with self._lock:
             self.kept[m] = {"market": m, "asof": inp["res"].asof.isoformat(), **out}
-            self.busy.discard(m)
+            self.counting.discard(m)
 
     def work(self, m: str, inp: dict) -> dict:
         res, snap, cfg = inp["res"], inp["snap"], inp["cfg"]

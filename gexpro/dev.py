@@ -112,6 +112,7 @@ MEANS = (
     ("using trumpstruth.org archive", "Truth Social refused; posts came from its public archive.", "fine"),
     ("stands in", "Yahoo did not answer for this contract, so its continuous contract was used.", "fine"),
     ("tick calls failed in a row", "Tradier refused or was slow during the nightly trade record. It goes on later that night.", "watched"),
+    ("being used by another process", "Another program had this file open for a moment. INTRAQ writes it again on its next round.", "watched"),
     ("page error on", "A page's own code failed. The message names the file and line.", "look"),
     ("tradier archive", "The nightly copy to the private repo failed. It tries again by itself.", "watched"),
     ("trade stream: Closed", "The line of the live option trades dropped. INTRAQ connects again by itself.", "watched"),

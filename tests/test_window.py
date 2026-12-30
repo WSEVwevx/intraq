@@ -61,6 +61,18 @@ class Busy(unittest.TestCase):
         self.assertFalse(server.busy([C(False), object()]))
         self.assertTrue(server.busy([C(False), C(True)]))
 
+    def test_every_part_of_the_app_answers_whether_it_is_busy(self):
+        """30 Dec 2026: a part of the app kept a set under this name. The idle check failed every five seconds, and with its
+        last window closed the app would never have ended. With Tradier's own parts too: they exist only on the owner's PC."""
+        from gexpro import components
+        from gexsys import config
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"LOCALAPPDATA": tmp, "GEX_NO_LSE": "1", "GITHUB_ACTIONS": ""}), \
+                mock.patch.object(components, "tradier_series_on", lambda: True):
+            parts = components.default_components([config.load(ROOT / "configs/free_nq.json")])
+            self.assertIn("zero-causes", {c.name for c in parts})
+            for c in parts:
+                self.assertIn(server.busy([c]), (True, False), c.name)
+
     def test_the_gex_component_is_busy_while_a_worker_steps(self):
         g = GexComponent.__new__(GexComponent)
         w = type("W", (), {"stepping": False})()

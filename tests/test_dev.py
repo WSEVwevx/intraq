@@ -99,7 +99,7 @@ class Log(Folder):
     def test_every_explained_message_is_still_one_the_app_writes(self):
         said = "\n".join(f.read_text(encoding="utf-8") for d in ("gexsys", "feeds", "briefings", "trackrecord", "gexpro")
                          for f in (ROOT / d).rglob("*.py") if f.name != "dev.py")
-        others = {"Too Many Requests", "Service Unavailable", "Service Temporarily Unavailable", "timed out", "WinError 100", "MemoryError"}      # a site's, Windows' or Python's own words
+        others = {"Too Many Requests", "Service Unavailable", "Service Temporarily Unavailable", "timed out", "WinError 100", "MemoryError", "being used by another process"}      # a site's, Windows' or Python's own words
         written = {"ALERT {": "ALERT %s", "using trumpstruth.org archive": "using %s", "trade stream: Closed": "trade stream: %s"}
         gone = [p for p, _, _ in dev.MEANS if p not in others and written.get(p, p) not in said]
         self.assertEqual(gone, [], "reworded in the code: change it in gexpro/dev.py MEANS too")
