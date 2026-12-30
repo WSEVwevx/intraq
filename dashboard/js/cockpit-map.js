@@ -80,7 +80,7 @@ function ckRoomHtml(rows, k, line, from, loading){
   const side = (xs, word) => { const [a, b] = xs;
     return `<div class="ck-ro ck-side ${word}"><span class="eyebrow" title="${ckReplay == null ? "Of the levels on the chart: the list on Levels, Levels near price" : "The levels saved for this time"}">Next level ${word}</span><b class="ck-big${a ? "" : " dim"}">${a ? num(a.p, 0) : "none"}</b><span class="ck-tag">${
       a ? ckNames(a) + weak(a) : `every ${ckReplay == null ? "" : "saved "}level is ${word === "above" ? "below" : "above"} the price`}</span><span class="ck-tag"${b ? ` title="then ${num(b.p, 0)} · ${esc(b.name)}"` : ""}>${b ? `then ${num(b.p, 0)} · ${ckNames(b)}${weak(b)}` : a ? "then none" : "&nbsp;"}</span></div>`; };      // three lines always: both prices stand on one line
-  const flips = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
+  const dS = from != null && calDay(etDay(new Date((from + 6 * 3600) * 1000))), flips = ckCrossings(line, dS ? Date.parse(dS.close) / 1000 : null), since = from != null ? `since ${esc(tmET(from * 1000))} ET` : "";
   const say = [m.field.max > 0 ? `<span><i class="sw ck-sw-f"></i>modeled gamma</span>` : "",
     range ? `<span><i class="sw ck-sw-em"></i>expected range</span>` : "",
     loading ? "<span>loading the 1-minute bars</span>" : traded ? `<span><i class="sw ck-sw-tr"></i>traded ${num(traded[0], 0)}–${num(traded[1], 0)} ${since}${hole}</span>` : "<span>traded range unavailable: no 1-minute bars</span>",

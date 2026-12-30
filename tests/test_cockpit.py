@@ -259,6 +259,18 @@ class RegimeLine(unittest.TestCase):
         # in futures: zg x factor + offset
         self.assertEqual(self.line([{"t": 1125, "zg": 50.0}], factor=2.0, offset=-5.0), [[1125, (110 - 95) / 10]])
 
+    def test_a_crossing_is_price_on_the_other_side(self):
+        """30 Dec 2026: a touch to the tick counted as two crossings, and the next session's zero gamma at the close as one."""
+        js = piece("const ckCrossings = ", ";\n")
+        at = lambda vs, close="null": json.loads(subprocess.run(["node"], input=f"{js}\nconsole.log(JSON.stringify(ckCrossings({json.dumps([[i, v] for i, v in enumerate(vs)])}, {close}).map(x => x[0])));",
+                                                                capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(at([1, 1, -1, -1, 1]), [2, 4])
+        self.assertEqual(at([1, 0, 1, 0, 0, -1, 0]), [5])                     # on it and back, on it and through
+        self.assertEqual(at([0, 0, 1, -1]), [3])                              # no side yet
+        self.assertEqual(at([-1, -1, 1, 1, -1], 2), [4])                      # the close at 2: other levels, then a crossing of these
+        self.assertEqual(at([-1, 0, 0, 1], 2), [])
+        self.assertEqual((at([]), at([1, -1], 5), at([1, -1], "undefined")), ([], [1], [1]))
+
     def test_no_look_ahead_and_no_stale_candle(self):
         self.assertEqual(self.line([{"t": 1059, "zg": 100.0}]), [])           # no candle has closed yet
         self.assertEqual(self.line([{"t": 3000, "zg": 100.0}]), [])           # the last close is 1,820 s old
@@ -484,7 +496,7 @@ class RoomToTheNextLevel(unittest.TestCase):
         """26 Dec 2026, a Saturday: Thursday's price with no day, and "0 first touches · 0 level moves" that nobody had counted."""
         js = chr(10).join(["const ET = {timeZone: 'America/New_York'}, chgPair = () => '', whyShort = () => '', flipName = () => '0DTE flip', CK_TALL = {};",
                            "const esc = x => String(x ?? ''), num = x => String(Math.round(x)), tmET = t => new Date(t).toISOString().slice(11, 16), ckReplay = null, noCal = () => false; let wide = 1600; const $ = () => ({clientWidth: wide});",
-                           piece("const ckTlW = ", "|| 1600;"), piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("function ckRibbon("), """
+                           piece("const ckTlW = ", "|| 1600;"), piece("const ckHr = ", ";\n"), piece("function ckShape("), piece("const ckCrossings = ", ";\n"), piece("function ckRibbon("), """
 const from = Date.parse("2026-12-24T14:30:00Z") / 1000, to = from + 12600, bars = [...Array(210).keys()].map(i => [from + i * 60, 100, 101 + i % 7, 99, 100]);
 const day = {bars, open: [["C1", 100]], close: "2026-12-24T18:00:00Z", moves: [], name: "Thu, Dec 24"}, line = [[from + 60, 0.5], [from + 120, 0.6]];
 const say = d => ckRibbon(from, to, to, [], {}, "2026-12-24T14:30:00Z", line, false, {...day, ...d});
