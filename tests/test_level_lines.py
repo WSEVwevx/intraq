@@ -237,7 +237,7 @@ class ByWeight(unittest.TestCase):
                 continue                                              # Director measures the 0.03% from the level, the ladder from the price
             cases.append((at, price, shares))
         got = run(self.SRC + "\n".join([line("const DR_MIN"), line("const drNear"), line("const drAt"), line("const drSame"), line("function drSince("), line("const drRank"), line("const drShare"), piece("function drRows("), piece("function drLevels("), piece("function drMore(")]) + f"\nconst cases = {json.dumps(cases)};" + """
-            const weak = n => /^[CP][3-9]$/.test(n), named = r => { const main = r.names.filter(n => !weak(n)), bar = r.names.find(n => r.share != null && n[1] > 0); return !main.length ? [r.names[0]] : bar && weak(bar) ? [...main, bar] : main; };
+            const weak = n => /^[CP][3-9]$/.test(n), named = r => { const main = r.names.filter(n => !weak(n)), bar = r.names.find(n => r.share != null && n[1] > 0); return !main.length ? r.names : bar && weak(bar) ? [...main, bar] : main; };
             console.log(JSON.stringify(cases.map(([lv, p, sh]) => [ckWeight(lv, sh, p, "flip").map(r => [r.p, named(r).sort(), r.share]),
               [...drLevels(null, 0, lv, sh), ...drMore({steps: []}, 0, lv, 0, sh)].map(l => [l.v, [l.k, ...l.also].sort(), drShare({shares: sh}, l)]).sort((a, b) => b[0] - a[0])])));""")
         for case, (ladder, film) in zip(cases, got):
