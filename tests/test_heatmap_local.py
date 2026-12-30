@@ -191,6 +191,25 @@ class Build(unittest.TestCase):
         self.assertEqual(len(fresh["15m"]["candles"]), n // 15)
         self.assertIn("ET on it sent none: this PC's live feed", fresh["5m"]["source"])
 
+    def test_right_after_a_start_an_empty_chart_is_made_again_soon(self):
+        t0 = int(time.time()) // 60 * 60 - 1200
+        ones, heard = [[t0 + 60 * i, 100, 101, 99, 100, True] for i in range(15)], []                            # the feed has not read its files yet
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(H, "fetch_candles", lambda market, tf: []):
+            cache, w = H.HeatmapCache(get_hosted=lambda url: b"{}"), worker(Path(tmp), "NQ-TRADIER")
+            cache.feed = lambda market, since: [b for b in heard if b[0] >= since]
+            self.assertEqual(cache.get(w, "1m")["candles"], [])
+            heard += ones
+            age = lambda: time.time() - cache._data[w.key, "1m"][0]
+            self.assertGreaterEqual(age(), cache.ttl_s - H.LATE_S - .01)                                         # it counts as nearly old
+            cache._data.clear()
+            self.assertEqual(len(cache.get(w, "1m")["candles"]), 15)
+            self.assertLess(age(), 30)                                                                           # a full one lasts its minute
+            heard.clear()
+            cache._data.clear()
+            cache._born -= H.FEED_START_S
+            cache.get(w, "1m")
+            self.assertLess(age(), 30)                                                                           # later on nobody is asked every five seconds
+
     def test_a_slow_minute_answer_holds_up_no_bigger_candles(self):
         t0, go = int(datetime(2026, 12, 29, 1, 0, tzinfo=UTC).timestamp()), threading.Event()
         def fetch(market, tf):
