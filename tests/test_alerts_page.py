@@ -111,8 +111,8 @@ class TwoWindows(unittest.TestCase):
           console.log(JSON.stringify(out));"""], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         says = "QQQ orders for 96k shares wait there now on Nasdaq and NYSE Arca, 2.4 times the usual this far from price."
-        self.assertEqual(json.loads(got.stdout), [None, "Price.", {"row": "96k waiting, 2.4\u00d7", "says": says, "big": True},
-            {"row": "31k waiting", "says": "QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", "big": False}, "Price. " + says,
+        self.assertEqual(json.loads(got.stdout), [None, "Price.", {"row": "96k waiting, 2.4\u00d7", "brief": "96k, 2.4\u00d7", "says": says, "big": True},
+            {"row": "31k waiting", "brief": "31k", "says": "QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", "big": False}, "Price. " + says,
             "Price. QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", *["Price."] * 5])
 
     def test_every_look_takes_a_turn(self):
