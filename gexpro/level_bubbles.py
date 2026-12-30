@@ -60,6 +60,7 @@ FRESH_S = 15.0                               # the newest look is told as now fo
 STEP_S, HOUR_S, ENOUGH = 10.0, 3600.0, 60    # the last hour's looks for what usually waits: one every STEP_S, so many at least
 PRICES = 24                                  # a page may ask for
 DAYS = 4                                     # futures days of trades kept in memory
+AHEAD_S = 120.0                              # this PC's clock is never so far behind the exchange's
 MOST_LOOKS, MOST_TRADES = 60_000, 1_500_000  # a market
 READ_S, PAUSE = 10.0, 40                     # how often the running day's new files are read; files before other threads get a turn
 AGAIN_S = 900                                # a day the archive does not have yet is looked for again after this long
@@ -462,6 +463,8 @@ class LevelBubbles:
         if not got.get("rows") or not (got.get("at") or got.get("t")):
             return
         x = Look(got)
+        if x.t > self.clock() + AHEAD_S:                       # a time from the future would shut out all that follow
+            return
         with self._lock:
             mine = self.looks[m]
             if mine and x.t <= mine[-1].t:

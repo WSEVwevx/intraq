@@ -32,6 +32,14 @@ LIVE_S = 10.0                            # a book that has not come for so long 
 KEEP = 40                                # messages kept of each book, to find the one of the same moment as an asked answer
 NEAR_MS = 2000                           # and how far apart the two may be
 SAME = 0.6                               # the share of an asked book's prices that must stand in the line's with the same shares
+ROWS = 0.7                               # and how much of its rows at least, one way or the other: a part of a book is no book
+TRUST_S = 660.0                          # a check holds for so long: two of order_book's
+LAG_S = 3.0                              # a message that took so much longer than this line's quickest is an old one
+CREEP = 0.02                             # a second of it is forgiven in 50: a PC clock that is set anew does not shut the line out for good
+BAN_S = 300.0                            # a symbol whose books could not be used is not believed again for so long, whatever the check says
+TOKEN_S = 600.0                          # a new token before its time is asked for this often at most
+AGAIN_S = 30.0                           # a renewal that failed is tried again after this, long before moomoo hangs up
+NO_USE = ("", "SEVERAL")                # names that do not say whose a book is
 LONG_S = 120.0                           # a line that stood so long is opened again at once, else after a pause that doubles
 PAUSE_S = 60.0                           # up to this
 
@@ -66,6 +74,10 @@ def alike(asked: dict, told: dict) -> float:
     return same / n if n else 0.0
 
 
+def rows(book: dict) -> int:
+    return len(book.get("bid_list") or []) + len(book.get("ask_list") or []) or 1
+
+
 class Line:
     """One connection for all symbols. `answer(symbol)` gives its newest books in the shape of an asked answer, or None while they cannot be used."""
 
@@ -75,13 +87,15 @@ class Line:
         self._lock, self._stop = threading.Lock(), threading.Event()
         self.why: Optional[str] = "not opened yet"
         self.since: Optional[float] = None         # when the books were subscribed to; None: the line is not open
-        self._new_token = False                    # the next sign-in needs one
+        self._new_token, self._renewed = False, -1e12      # the next sign-in needs a new one; when the last was asked for
         self._empty()
 
     def _empty(self) -> None:
         with self._lock:
             self._books: dict = {s: {} for s in self.symbols}      # {symbol: {label: the last messages, each (received, message)}}
-            self._whose: dict = {s: {} for s in self.symbols}      # {symbol: {exchange as an asked answer names it: label}}, from `check`
+            self._whose: dict = {s: {} for s in self.symbols}      # {symbol: {exchange as an asked answer names it: (label, its rows then)}}, from `check`
+            self._quick: Optional[tuple] = None                    # (the least that this PC's clock was ahead of a message's own time, when)
+            self._banned: dict = getattr(self, "_banned", {})      # {symbol: until when}, kept over a new connection
             self.checked: dict = {}                                # {symbol: (when, the smaller share that fitted)}
             self.kinds: dict = {}                                  # {what came: how often}, for Data health when nothing usable does
 
@@ -93,49 +107,74 @@ class Line:
             deep = kind == "ORDER_BOOK" and s in self._books and isinstance(d, dict) and len(d.get("bid_list") or []) > 1 and len(d.get("ask_list") or []) > 1
             name = label(msg) if deep else ""
             k = f"{s} {name or 'no name'}" if deep else kind if kind != "ORDER_BOOK" else f"{s} best price only"
+            now, sent = self.clock(), msg.get("timestamp")
+            if deep and isinstance(sent, (int, float)):
+                took = now - sent / 1000
+                least = took if self._quick is None else self._quick[0] + CREEP * max(0.0, now - self._quick[1])
+                self._quick = min(took, least), now
+                if took - least > LAG_S:
+                    deep, k = False, f"{s} came late"
             self.kinds[k] = self.kinds.get(k, 0) + 1
             if deep:
-                self._books[s].setdefault(name, deque(maxlen=KEEP)).append((self.clock(), msg))
+                self._books[s].setdefault(name, deque(maxlen=KEEP)).append((now, msg))
 
     def check(self, symbol: str, data) -> bool:
         """Holds the line against `data`, an answer asked for just now: whose book is whose, and do they fit? Without a book of the same moment
-        nothing is decided and what was known stays."""
+        nothing is decided and what was known stays, unless the line is behind the answer."""
         try:
             asked = [b for b in ((data or [{}])[0] or {}).get("books") or [] if len(b.get("bid_list") or []) > 1 and len(b.get("ask_list") or []) > 1]
             with self._lock:
-                came = {name: list(q) for name, q in self._books.get(symbol, {}).items()}
-            fit: dict = {}
+                came = {name: list(q) for name, q in self._books.get(symbol, {}).items() if name not in NO_USE}
+                had = {x: n for x, (n, _) in self._whose.get(symbol, {}).items()}
+            fit, parts = {}, False
             for b in asked:
                 t, mine = b.get("exchange_data_time_ms") or b.get("server_send_to_client_time_ms"), read_book([{"books": [b]}])
                 for name, q in came.items():
                     near = [m for _, m in q if t and abs((m["data"].get("data_time_ms") or m.get("timestamp") or 0) - t) <= NEAR_MS]
-                    for m in near:
+                    for m in sorted(near, key=lambda m: abs((m["data"].get("data_time_ms") or m.get("timestamp") or 0) - t))[:3]:
+                        if not ROWS <= rows(m["data"]) / rows(b) <= 1 / ROWS:
+                            parts |= had.get(str(b.get("exchange"))) == name
+                            continue
                         share = alike(next(iter(mine.values())), next(iter(read_book([{"books": [as_asked(m, "x")]}]).values())))
                         fit[str(b.get("exchange")), name] = max(share, fit.get((str(b.get("exchange")), name), 0.0))
         except (AttributeError, IndexError, KeyError, StopIteration, TypeError, ValueError) as e:
             log.warning("order books of the line not comparable: %s", type(e).__name__)
             return False
         if not asked or len({x for x, _ in fit}) < len(asked):
+            sent = max((b.get("server_send_to_client_time_ms") or 0 for b in asked), default=0)
+            last = max((m.get("timestamp") or 0 for q in came.values() for _, m in q), default=0)
+            if asked and (sent - last > NEAR_MS or parts):
+                self.drop(symbol)
             return symbol in self.checked
         whose = {x: max((n for y, n in fit if y == x), key=lambda n: fit[x, n]) for x, _ in fit}
         least = min(fit[x, n] for x, n in whose.items())
         good = least >= SAME and len(set(whose.values())) == len(whose)
         with self._lock:
             if good:
-                self._whose[symbol], self.checked[symbol] = whose, (self.clock(), least)
-            else:
-                self._whose[symbol] = {}
-                self.checked.pop(symbol, None)
+                size = {str(b.get("exchange")): rows(b) for b in asked}
+                self._whose[symbol], self.checked[symbol] = {x: (n, size[x]) for x, n in whose.items()}, (self.clock(), least)
+        if not good:
+            self.drop(symbol)
         return good
+
+    def drop(self, symbol: str, ban: bool = False) -> None:
+        """Its books are not used until the next good check; `ban`: nor for some minutes, because they passed one and still were no use."""
+        with self._lock:
+            self._whose[symbol] = {}
+            self.checked.pop(symbol, None)
+            if ban:
+                self._banned[symbol] = self.clock() + BAN_S
 
     def answer(self, symbol: str) -> Optional[list]:
         """The newest book of every exchange as one asked answer; None while the line is closed, not checked, or one of them has not come lately."""
         now = self.clock()
         with self._lock:
             whose, came = self._whose.get(symbol) or {}, self._books.get(symbol) or {}
-            if self.since is None or not whose or any(not came.get(n) or now - came[n][-1][0] > LIVE_S for n in whose.values()):
+            if self.since is None or not whose or now < self._banned.get(symbol, 0) or not 0 <= now - self.checked.get(symbol, (-1e12,))[0] <= TRUST_S:
                 return None
-            newest = {x: came[n][-1][1] for x, n in whose.items()}
+            if any(not came.get(n) or not 0 <= now - came[n][-1][0] <= LIVE_S or rows(came[n][-1][1]["data"]) < ROWS * ROWS * k for n, k in whose.values()):
+                return None
+            newest = {x: came[n][-1][1] for x, (n, _) in whose.items()}
         sent = max((m.get("timestamp") or 0 for m in newest.values()), default=0)     # the line is in order: what came last says all of it still stands
         return [{"code": f"US.{symbol}", "books": [dict(as_asked(m, x), **({"server_send_to_client_time_ms": sent} if sent else {})) for x, m in newest.items()]}]
 
@@ -143,11 +182,15 @@ class Line:
         """For Data health and the settings: no price, no size."""
         with self._lock:
             return {"open": self.since is not None, "why": self.why, "kinds": dict(self.kinds), "checked": {s: round(x, 2) for s, (_, x) in self.checked.items()},
-                    "whose": {s: {VENUES.get(x, x): n for x, n in w.items()} for s, w in self._whose.items() if w}}
+                    "whose": {s: {VENUES.get(x, x): n for x, (n, _) in w.items()} for s, w in self._whose.items() if w}}
 
     # ---------------------------------------------------------------- the connection
     def _frame(self, action: str, new: bool = False) -> str:
-        return json.dumps({"id": action, "action": action, "data": {"auth_type": "oauth2", "authorization": f"Bearer {self.token(new)}"}})
+        if new:
+            self._renewed = self.clock()
+        text = json.dumps({"id": action, "action": action, "data": {"auth_type": "oauth2", "authorization": f"Bearer {self.token(new)}"}})
+        self._new_token = False
+        return text
 
     def _until(self, ws, done: Callable[[dict], bool]) -> dict:
         """Reads until `done` says yes. A refusal of the line ends it."""
@@ -173,11 +216,12 @@ class Line:
             ws.sock.settimeout(1.0)
             ws.send(hello)
             self._until(ws, lambda m: bool(m.get("session_id")))
-            self._new_token = False
             ws.send(json.dumps({"id": "books", "action": "subscribe", "order_book": [f"US.{s}" for s in self.symbols]}))
             got = self._until(ws, lambda m: "ret_code" in m)
-            if got["ret_code"] != 0 or got.get("skipped"):
-                raise Wait(f"moomoo's live line does not give these order books ({(got.get('error') or {}).get('code') or got['ret_code']})", 600)
+            skipped = {str(x.get("code")).rpartition(".")[2] for x in got.get("skipped") or []}      # that one is asked for, the other comes
+            if got["ret_code"] != 0 or skipped >= set(self.symbols):
+                raise Wait(f"moomoo's live line does not give these order books ({(got.get('error') or {}).get('code') or got['ret_code']})",
+                           600 if got["ret_code"] in (0, -8, -9, -12) else 60)
             self.since, self.why = self.clock(), None
             told = pinged = moved = self.clock()
             seen = ws.received
@@ -186,7 +230,9 @@ class Line:
                 msg = json.loads(text) if text else None
                 if isinstance(msg, dict):
                     if msg.get("code") not in (0, None):
-                        raise Denied(int(msg["code"]))
+                        if msg.get("id") != "refresh" or int(msg["code"]) == 4002:
+                            raise Denied(int(msg["code"]))
+                        told = now - RENEW_S + AGAIN_S         # the line still stands: told again soon
                     if msg.get("type"):
                         self.hear(msg)
                 if ws.received != seen:
@@ -197,8 +243,11 @@ class Line:
                     ws._send(0x9, b"")
                     pinged = now
                 if now - told >= RENEW_S:
-                    ws.send(self._frame("refresh"))
                     told = now
+                    try:
+                        ws.send(self._frame("refresh"))
+                    except Wait:
+                        told = now - RENEW_S + AGAIN_S
             self.why = "closed: nobody looks and the session is over"
         finally:
             self.since = None
@@ -208,15 +257,17 @@ class Line:
     def run(self) -> None:
         pause = 1.0
         while not self._stop.is_set():
-            if not self.wanted():
-                self._stop.wait(1.0)
-                continue
             began, wait = self.clock(), 0.0
             try:
+                if not self.wanted():
+                    self._stop.wait(1.0)
+                    continue
                 self._turn()
             except Denied as e:
-                self.why, self._new_token = f"moomoo's live line refused ({e.code})", e.code == 4002      # the token is over before its time: a new one
-                wait = 600.0 if e.code == 4003 else 0.0
+                self.why = f"moomoo's live line refused ({e.code})"
+                fresh = not 0 <= self.clock() - self._renewed < TOKEN_S
+                self._new_token = e.code == 4002 and fresh         # the token is over before its time: a new one, but not over and over
+                wait = 600.0 if e.code == 4003 or e.code == 4002 and not fresh else 0.0
             except (Refused, Wait) as e:
                 self.why, wait = str(e), getattr(e, "seconds", PAUSE_S)
             except (Closed, OSError, ValueError, KeyError, TypeError) as e:

@@ -169,7 +169,8 @@ class EveryPage(unittest.TestCase):
                 self.assertEqual(json.loads(b.js(over)), [2, []], (width, letters or "the page's own letters"))
 
     def test_the_orders_at_a_level_stand_in_their_own_row(self):
-        """30 Dec 2026: at 1366 and 900 px the ladder's "229k waiting" of one level lay on the next row, on the live price too, and read as that one's."""
+        """30 Dec 2026: at 1366 and 900 px the ladder's "229k waiting" of one level lay on the next row, on the live price too, and read as that one's.
+        With the wide letters of GitHub's computer it ran into a long name of its own row."""
         look_at = """(() => { const out = [], box = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, rows = [...document.querySelectorAll('#ckLad .ck-row')];
           lbOrders = () => ({side: 1, shares: 229000, times: 12.1}); ckWaits();
           const words = rows.flatMap(row => [...row.querySelectorAll('.ck-n,.ck-sh,.ck-p,.ck-d,.ck-hv,.ck-bar,.ck-ow')].filter(e => e.textContent.trim() || e.matches('.ck-bar')).map(e => [row, e, e.matches('.ck-bar') ? e.getBoundingClientRect() : box(e)])), ow = words.filter(w => w[1].matches('.ck-ow'));
@@ -183,7 +184,9 @@ class EveryPage(unittest.TestCase):
             for m in ("NQ", "ES"):
                 b.js(f"setMarket('{m}'), true")
                 b.wait("document.querySelectorAll('#ckLad .ck-ow').length > 3", 20, f"{m}'s ladder")
-                self.assertEqual(json.loads(b.js(look_at)), [True, []], (width, m))
+                for letters in ("", "Courier New"):
+                    b.js(f"for(const x of ['--num', '--sans', '--mono']) document.documentElement.style.setProperty(x, '{letters}'); document.querySelectorAll('#ckLad .ck-ow').forEach(e => {{ e.dataset.t = '' }}), true")
+                    self.assertEqual(json.loads(b.js(look_at)), [True, []], (width, m, letters or "the page's own letters"))
 
 
 class Numbers(unittest.TestCase):

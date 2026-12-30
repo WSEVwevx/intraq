@@ -452,7 +452,7 @@ class OverTheLine(Turns):
     def setUp(self):
         super().setUp()
         test = self
-        self.came, self.checked = {}, []
+        self.came, self.checked, self.dropped = {}, [], []
 
         class Line(Shut):
             def answer(self, symbol):
@@ -461,6 +461,10 @@ class OverTheLine(Turns):
             def check(self, symbol, data):
                 test.checked.append(symbol)
                 return True
+
+            def drop(self, symbol, ban=False):
+                test.dropped.append(symbol)
+                test.came.pop(symbol, None)
 
             def state(self):
                 return {"why": None if test.came else "the live line was cut (Closed)"}
@@ -514,11 +518,32 @@ class OverTheLine(Turns):
         self.t, self.on = self.CASH, False
         self.assertFalse(self.part.wanted())
 
-    def test_a_book_of_the_line_that_cannot_be_read_costs_nothing(self):
-        self.came["QQQ"] = [{"books": [{"exchange": "NASDAQ", "bid_list": [{}], "ask_list": [{}]}]}]
-        with self.assertLogs("gexpro.order_book", "WARNING"):
-            self.part.take()
-        self.assertEqual(self.told, [])
+    def test_a_book_of_the_line_that_is_no_use_is_dropped_and_asked_for(self):
+        old = [{"books": [venue("NASDAQ", 500, 500.01, t=self.t - 900)]}]
+        old[0]["books"][0]["server_send_to_client_time_ms"] = round(self.t * 1000)
+        for bad, logs in (([{"books": [{"exchange": "NASDAQ", "bid_list": [{}], "ask_list": [{}]}]}], True), (old, False)):
+            self.dropped.clear()
+            self.came["QQQ"] = bad
+            if logs:
+                with self.assertLogs("gexpro.order_book", "WARNING"):
+                    self.part.take()
+            else:
+                self.part.take()
+            self.assertEqual((self.told, self.dropped), ([], ["QQQ"]))
+            self.assertNotIn("QQQ", self.came)
+        self.assertIsNotNone(self.part.late("NQ"))
+
+    def test_a_clock_set_back_stops_nothing(self):
+        self.flow("QQQ")
+        self.part.take()
+        self.run_for(10, lambda i: ("NQ",))
+        self.t -= 600
+        n = len(self.told)
+        self.flow("QQQ")
+        self.part.take()
+        self.assertEqual(len(self.told), n + 1)
+        self.came.clear()
+        self.assertIsNotNone(self.part.late("NQ"))
 
 
 class Numbers(unittest.TestCase):

@@ -186,8 +186,111 @@ class LineTest(unittest.TestCase):
         far = push(code="AAA", t=T + 60_000)
         self.assertFalse(ln.check("QQQ", asked(NASDAQ=far)))
         self.assertTrue(ln.check("QQQ", asked(NASDAQ=a)))
-        self.assertTrue(ln.check("QQQ", asked(NASDAQ=far)))
+        near = push(code="AAA", t=T - 9000, sent=T + 900)             # another moment of the book, yet the line is not behind
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=near)))
         self.assertIsNotNone(ln.answer("QQQ"))
+
+    def test_a_line_that_is_behind_is_not_used(self):
+        a = push(code="AAA")
+        ln = self.open(a)
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=a)))
+        self.assertFalse(ln.check("QQQ", asked(NASDAQ=push(code="AAA", t=T + 90_000))))
+        self.assertIsNone(ln.answer("QQQ"))
+
+    def test_messages_that_come_late_are_not_taken_for_now_but_a_clock_set_anew_is_forgiven(self):
+        self_t = lambda k: push(code="AAA", t=T + k * 1000)
+        ln = self.line(Server())
+        ln.since = self.now = T / 1000 + 4                             # this PC runs 4 s ahead
+        ln.hear(self_t(0))
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=self_t(0))))
+        self.now += 100                                                # asleep: then what had piled up
+        ln.hear(self_t(1))
+        self.assertIsNone(ln.answer("QQQ"))
+        self.assertEqual(ln.state()["kinds"]["QQQ came late"], 1)
+        ln.hear(self_t(100))
+        self.assertIsNotNone(ln.answer("QQQ"))
+        for k in range(101, 221):                                      # the clock is set 5 s ahead
+            self.now = T / 1000 + 9 + k
+            ln.hear(self_t(k))
+        self.assertIsNotNone(ln.answer("QQQ"))
+
+    def test_trust_ends_and_a_ban_outlasts_a_good_check(self):
+        a = push(code="AAA")
+        ln = self.open(a)
+        ln.check("QQQ", asked(NASDAQ=a))
+        self.now += mp.TRUST_S + 1
+        a = push(code="AAA", t=T + 661_000)
+        ln.hear(a)
+        self.assertIsNone(ln.answer("QQQ"))
+        ln.check("QQQ", asked(NASDAQ=a))
+        self.assertIsNotNone(ln.answer("QQQ"))
+        ln.drop("QQQ", ban=True)
+        ln.check("QQQ", asked(NASDAQ=a))
+        self.assertIsNone(ln.answer("QQQ"))
+        self.now += mp.BAN_S + 1
+        a = push(code="AAA", t=T + 962_000)
+        ln.hear(a)
+        ln.check("QQQ", asked(NASDAQ=a))
+        self.assertIsNotNone(ln.answer("QQQ"))
+
+    def test_a_part_after_a_whole_book_is_not_the_book(self):
+        whole = push(code="AAA", bids=(1, 2, 3, 4, 5, 6), asks=(1, 2, 3, 4, 5, 6))
+        ln = self.open(whole)
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=whole)))
+        ln.hear(push(code="AAA", bids=(1, 2), asks=(1, 2)))
+        self.assertIsNone(ln.answer("QQQ"))
+
+    def test_a_name_that_says_nothing_is_never_believed(self):
+        for code in (None, "SEVERAL"):
+            a = push(code=code)
+            ln = self.open(a)
+            self.assertFalse(ln.check("QQQ", asked(NASDAQ=a)))
+
+    def test_one_symbol_left_out_does_not_cost_the_other(self):
+        s = Server(then=[push()], script={"auth": {"session_id": "1"}, "subscribe": {"ret_code": 0, "skipped": [{"code": "US.SPY", "reason": "unsupported"}]}})
+        left = iter([True, True, False])
+        ln = self.line(s, wanted=lambda: next(left))
+        ln._turn()                                                     # no Wait
+        self.assertEqual(s.queue, [])
+
+    def test_a_new_token_is_not_asked_for_over_and_over(self):
+        s = Server(script={"auth": {"id": "auth", "code": 4002, "msg": "made-up"}})
+        ln = self.line(s)
+        end = self.now + 6 * 3600
+
+        def wait(w):
+            self.now += w
+            if self.now > end:
+                ln._stop.set()
+        ln._stop.wait = wait
+        ln.run()
+        self.assertLessEqual(sum(self.tokens), 37)                     # one in ten minutes
+        self.assertGreater(sum(self.tokens), 5)
+
+    def test_a_renewal_that_fails_once_does_not_close_the_line(self):
+        for how in ("no token", 5003):
+            s = Server()
+            ln = self.line(s)
+            n, real, fail = iter(range(40)), ln.token, [True]
+
+            def token(new=False):
+                if self.now > 1100 and fail and how == "no token":
+                    fail.clear()
+                    raise mp.Wait("made-up", 10)
+                return real(new)
+            ln.token = token
+            if how == 5003:
+                s.script["refresh"] = {"id": "refresh", "code": 5003}
+
+            def wanted():
+                self.now += 20
+                s.received += 1
+                if self.now > 1330:
+                    s.script["refresh"] = {"id": "refresh", "session_id": "1"}
+                return next(n) < 39
+            ln.wanted = wanted
+            ln._turn()
+            self.assertGreaterEqual(sum(m["action"] == "refresh" for m in s.sent), 2, how)
 
     def test_one_code_for_both_exchanges_is_no_answer(self):
         a, b = push(code="AAA"), push(code="AAA", bids=(10, 20, 30, 40), asks=(50, 60, 70, 80))

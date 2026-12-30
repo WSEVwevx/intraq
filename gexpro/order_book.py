@@ -99,6 +99,7 @@ class OrderBook:
         self._came: dict = {m: deque(maxlen=120) for m in SYMBOL}      # when the last looks came, for Data health
         self.rights: Optional[dict] = None
         self.why, self.after, self.last = None, 0.0, None
+        self._on: tuple = (-1.0, False)            # (when, whether there was a login)
 
     # ---------------------------------------------------------------- a look
     def session(self, now: float) -> bool:
@@ -129,21 +130,30 @@ class OrderBook:
         if every is None or now < self.after or len(self._asked) == MOST and 0 <= now - self._asked[0] < 60 or self._asked and 0 <= now - self._asked[-1] < self.pace:
             return None
         over = now - self._looked.get(m, 0) - every
-        return over if over >= 0 else None
+        return over if over >= 0 else 0.0 if now < self._looked.get(m, 0) else None      # a clock set back does not stop it
 
     def wanted(self) -> bool:
         """Whether the live line has to be open."""
         now = self.clock()
-        return (self.session(now) or any(now - t < LINGER_S for t in self.watched.copy().values())) and self.api.connected()
+        if not 0 <= now - self._on[0] < 1:         # the line asks at every message: the login's file is read once a second
+            self._on = now, self.api.connected()
+        return self._on[1] and (self.session(now) or any(now - t < LINGER_S for t in self.watched.copy().values()))
 
     def take(self) -> None:
         """The loop's: a look a second at every book that comes over the live line."""
         for m, symbol in SYMBOL.items():
-            if self.clock() - (self.books.get(m) or {}).get("got", 0) >= TAKE_S and (data := self.line.answer(symbol)) is not None:
-                try:
-                    self._got(m, data)
-                except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
-                    log.warning("a book of the live line is not readable: %s", type(e).__name__)
+            fut = self.price(m)
+            if not fut or 0 <= self.clock() - (self.books.get(m) or {}).get("got", 0) < TAKE_S or (data := self.line.answer(symbol)) is None:
+                continue
+            try:
+                got = merged(read_book(data), fut, self.clock())
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
+                log.warning("a book of the live line is not readable: %s", type(e).__name__)
+                got = {"rows": []}
+            if got["rows"]:
+                self._got(m, data, got)
+            else:                                  # what the page has stays, and it is asked for
+                self.line.drop(symbol, ban=True)
 
     def look(self, m: str) -> None:
         """A page shows m's book: it is asked for if it is time to. While somebody else is asking, the newest look there is does."""
@@ -186,9 +196,9 @@ class OrderBook:
             self._one.release()
         self._got(m, data)
 
-    def _got(self, m: str, data) -> None:
+    def _got(self, m: str, data, got: Optional[dict] = None) -> None:
         """A look has come, asked for or over the line."""
-        got = merged(read_book(data), self.price(m), self.clock())
+        got = got or merged(read_book(data), self.price(m), self.clock())
         if got.get("shut") and self.rights and not (self.rights["nasdaq"] or self.rights["arca"]):
             got["why"] = "this login reads only the best price: moomoo has not opened the order depth for it"
         self.why, self.last = None, self.clock()
@@ -221,7 +231,7 @@ class OrderBook:
             return 200, self.state()
         self.look(m)
         b = self.books.get(m) or {"rows": [], "why": self.why or "being asked for"}
-        if self.clock() - b.get("got", 0) > HOLD_S if b["rows"] else self.why:
+        if not 0 <= self.clock() - b.get("got", 0) <= HOLD_S if b["rows"] else self.why:
             b = {"rows": [], "why": self.why or "no answer in the last seconds"}
         return 200, {**self.state(), "market": m, "symbol": SYMBOL[m], **{k: v for k, v in b.items() if k != "raw" or q.get("raw")}}
 
