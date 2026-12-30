@@ -28,6 +28,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
+- Touch counts keep up when Yahoo's candles are late or missing: the live feed's stand in after 15 minutes. (#497)
+- The archive and the levels' record get a day's futures minutes from Yahoo also when its answer for that day alone is empty. (#497)
 - A crossing of zero gamma is price on its other side: a touch to the tick no longer counts, nor does the close, when the levels become the next session's. (#496)
 - The Cockpit counts how often price crossed zero gamma from every saved calculation of the session: until now from one in five minutes, which missed those in between. (#495)
 - Level 2 stays a look a second in the fastest minutes: a moment in which the two exchanges' books cross is passed over, it no longer puts the live line aside for five minutes. (#494)

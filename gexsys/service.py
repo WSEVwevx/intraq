@@ -13,9 +13,8 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from functools import partial
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from . import atomic, marketcal, publish, session
 from .export import add_tokens
@@ -46,9 +45,9 @@ class NotifyGate:
             return True
 
 
-def _futures_candles(root: Path, market: str) -> list:
-    from .heatmap import counted_bars             # the 5-minute futures candles this PC keeps, and the free source's newest
-    return counted_bars(root, market, datetime.now(timezone.utc))
+def _futures_candles(root: Path, market: str, feed: Optional[Callable[[str, float], list]] = None) -> list:
+    from .counted import counted_bars             # the 5-minute futures candles this PC keeps, the free source's newest, and its own feed's
+    return counted_bars(root, market, datetime.now(timezone.utc), feed=feed)
 
 
 def _fv(payload: str) -> str:
@@ -135,7 +134,8 @@ class MarketWorker(threading.Thread):
         self.next_run = 0.0
         self.took: deque = deque(maxlen=400)       # seconds of each calculation's parts, a session of them (gexpro/dev.py)
         self._pruned_at = 0.0
-        self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else partial(_futures_candles, self.store.root.parent)   # reaction stats
+        self.feed: Optional[Callable[[str, float], list]] = None       # feed(market, since): this PC's own minutes; set by the component
+        self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else lambda m: _futures_candles(self.store.root.parent, m, self.feed)   # reaction stats
         self.published: Optional[dict] = None
         self.published_slot: Optional[datetime] = None
         # the first fresh calculation after a start replaces the current slot's paste on this PC: a restart after an

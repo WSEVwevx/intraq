@@ -9,7 +9,8 @@ Written from docs/METHODOLOGY.md (4e, "Second-order exposures", "Reaction counts
            option price. Per market: the newest pass, as the running app answers it (without the app, as it was saved), and, when
            that one's clock has fewer than FULL times left, the newest that has them (about 2:30 PM ET); with --day and --at the
            first saved pass at or after each ET time.
-  counts   the free 5-minute futures candles this PC keeps (quant/contract-bars-<M>.json) and the levels saved with each
+  counts   the free 5-minute futures candles this PC keeps (quant/contract-bars-<M>.json), for those that never came or came late the
+           ones made of its own feed (quant/own-bars-<M>.json, each with when it was made and replaced), and the levels saved with each
            calculation: the newest counts (snapshots/stats-<M>-TRADIER.json) and the candle they begin at, the app's answer, and the
            counts in every paste kept of the last --pastes ledger days that says when they were made ("counted"). Levels saved in
            another contract's prices than the candles of their time are not used (other_contract).
@@ -66,6 +67,7 @@ WIDTHS = (1, 2, 2.5, 5, 10, 20, 25, 40, 50, 100, 200, 250, 500)
 KINDS = ("C1", "P1", "Ab1", "flip", "ZG", "CW", "PW")
 NEAR, BEYOND, HOUR, GAP, ENOUGH, UNFINISHED = 0.0002, 0.0005, 12, 6, 6, 900      # the reaction counts' rule (in candles), and Yahoo's delay (s)
 UTC = timezone.utc
+LATER = 120.0                                           # a calculation takes seconds, from its time to its counts
 BACK = 12 * 86400.0                                     # the counts' levels: of the calculations of the last 12 days
 FULL = 4                                                # a clock with this many times left has the half hour, a full hour, close - 15 and - 1 min
 
@@ -379,6 +381,13 @@ def reactions(bars: list, saved: list, at: float) -> dict:
     return out
 
 
+def as_of(bars: list, own: list, at: float) -> list:
+    """The candles a count made at `at` had: the free ones, and in the place of one that was not there yet the PC's own, from when it was made
+    until the free one took its place. A count reads its candles within LATER seconds of its own time, and there is one an hour."""
+    then = {b[0]: b[:6] for b in own if b[6] <= at + LATER and (b[7] is None or b[7] > at + LATER)}
+    return sorted([b for b in bars if b[0] not in then] + list(then.values()))
+
+
 def fits(app: dict, rows: list) -> bool:
     """Do these touches make the app's {n, held, bounce} of one level? The settled ones must all be in it, the others may be."""
     settled, more = [r for r in rows if r[0]], sum(not r[0] for r in rows)
@@ -530,6 +539,8 @@ def check_counts(base: Path, m: str, days: int, answer: dict | None) -> tuple:
     """(the reaction counts' checks that failed, what was not checked)"""
     kept, stats, pastes = base / "quant" / f"contract-bars-{m}.json", base / "snapshots" / f"stats-{m}-TRADIER.json", base / "ledger" / "pastes" / m
     bars, texts = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else [], []
+    late = kept.with_name(f"own-bars-{m}.json")
+    own = json.loads(late.read_text(encoding="utf-8")) if late.is_file() else []
     for f in sorted(pastes.glob("*.jsonl"))[-days:] if days and pastes.is_dir() else []:
         texts += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
     texts = [p for p in texts if p.get("prov") == "TRADIER" and counts_in(p["text"]) is not None]
@@ -547,11 +558,11 @@ def check_counts(base: Path, m: str, days: int, answer: dict | None) -> tuple:
     if not ends:
         return [], left
     saved = saved_levels(base / "snapshots" / f"{m}-TRADIER", datetime.fromtimestamp(min(ends) - BACK, UTC))
-    rows, counted = [], functools.lru_cache(maxsize=None)(lambda at: reactions(bars, saved, at))
+    rows, counted = [], functools.lru_cache(maxsize=None)(lambda at: reactions(as_of(bars, own, at), saved, at))
     if now:
         ok, wrong, n, loose = counts_fit(now["stats"], counted(now["at"]))
         rows.append(("reaction counts", ok, f"those of {datetime.fromtimestamp(now['at'], NY):%a %I:%M %p} ET: {n} touches, {loose} not settled then" + (f"; not {', '.join(wrong)}" if wrong else "")))
-        first, said = begins(bars, saved, now["at"]), now["since"]
+        first, said = begins(as_of(bars, own, now["at"]), saved, now["at"]), now["since"]
         rows.append(("counts since", first == said, " against ".join("none" if t is None else f"{datetime.fromtimestamp(t, NY):%a %d %b %I:%M %p} ET" for t in dict.fromkeys((said, first)))))
         if answer:
             same = (answer.get("session") or {}).get("stats") == now["stats"] == counts_in(answer.get("pine") or "")

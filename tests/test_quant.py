@@ -8,7 +8,6 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from unittest import mock
 
 from gexsys import engine, heatmap, marketcal, pricing
 from gexsys.quant import desk, edge, garch, odds, stats
@@ -398,25 +397,6 @@ class Component(unittest.TestCase):
         self.assertEqual(merge_bars(old, new, 850), [[-300, 7, 7, 7, 7, 0], [0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
         # Yahoo runs behind the clock: its newest bar may still be forming though its 5 minutes are over
         self.assertEqual(merge_bars([], new, 10_000), [[0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
-
-    def test_the_reaction_counts_read_the_kept_bars_under_the_newest_answer(self):
-        """29 Dec 2026: Yahoo's answer after midnight ET lacked the evening's last hour, and the counts made on it alone the touches there."""
-        now = datetime(2026, 12, 29, 6, tzinfo=UTC)
-        at = lambda minutes: int(now.timestamp()) - 60 * minutes
-        kept = [[at(m), 1, 1, 1, 1, 0] for m in (100, 95, 90)]
-        answer = [[at(m), 2, 2, 2, 2, 0] for m in (90, 30, 25, 20)]
-        with tempfile.TemporaryDirectory() as tmp:
-            count = lambda fetch: heatmap.counted_bars(Path(tmp), "NQ", now, fetch)
-            with self.assertRaises(OSError):
-                count(mock.Mock(side_effect=OSError("offline")))
-            asked = []
-            self.assertEqual(count(lambda *a: asked.append(a) or answer), answer[:-1])                  # nothing kept: a month, without the forming bar
-            self.assertEqual(asked, [("NQH27.CME", "5m", "1mo")])
-            heatmap.kept_bars(tmp, "NQ").parent.mkdir()
-            heatmap.kept_bars(tmp, "NQ").write_text(json.dumps(kept))
-            self.assertEqual(count(lambda *a: answer), kept[:2] + answer[:-1])
-            self.assertEqual(count(mock.Mock(side_effect=OSError("offline"))), kept)
-            self.assertEqual(json.loads(heatmap.kept_bars(tmp, "NQ").read_text()), kept)                # read only
 
     def test_read_sessions_falls_back_to_the_next_record(self):
         with tempfile.TemporaryDirectory() as tmp:

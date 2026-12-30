@@ -330,6 +330,15 @@ class Folder(unittest.TestCase):
         bad, _, _ = self.counts(good, [paste("CW:1:1:3.0"), paste("CW:1:0:", "2026-12-09 12:30")])
         self.assertEqual(bad, ["ES counts in the pastes: 1 of 2, 2026-12-09 12:00 to 2026-12-09 12:30 ET; not 2026-12-09 12:30"])
 
+    def test_a_count_is_made_again_from_the_candles_it_had(self):
+        """30 Dec 2026: Yahoo was hours late. A candle of the PC's own feed counts from when it was made until Yahoo's took its place."""
+        bars = [[300 * i, 1.0, 1.0, 1.0, 1.0, 9] for i in (0, 1, 3)]
+        own = [[300 * i, 2.0, 2.0, 2.0, 2.0, 0, made, gone] for i, made, gone in ((1, 5000.0, 8600.0), (2, 5000.0, None), (4, 8600.0, None))]
+        had = lambda at: [(b[0] // 300, b[4]) for b in G.as_of(bars, own, at)]
+        self.assertEqual(had(1400.0), [(0, 1.0), (1, 1.0), (3, 1.0)])
+        self.assertEqual(had(4990.0), [(0, 1.0), (1, 2.0), (2, 2.0), (3, 1.0)])                            # its candles came seconds after its time
+        self.assertEqual(had(8590.0), [(0, 1.0), (1, 1.0), (2, 2.0), (3, 1.0), (4, 2.0)])
+
     def test_counts_that_are_not_recounted_are_named(self):
         good = {"at": self.NOON, "since": self.T0 + 300, "stats": self.ONE}
         for a, k in (((good,), {"candles": False}), ((None,), {}), (({"at": self.NOON, "stats": self.ONE},), {})):

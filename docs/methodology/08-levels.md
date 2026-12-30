@@ -134,7 +134,8 @@ How often price came to C1, P1, Ab1, the 0DTE flip, zero gamma and the two walls
 (level:touches:held:median bounce) and Director's line under a level. A count of the past without a comparison, so no proof of anything.
 
 * **Prices:** the free 5-minute futures candles, day and night, that this PC keeps (`quant/contract-bars-<M>.json`), with the source's newest
-  answer over them. The hosted build keeps none and asks for a month.
+  answer over them. A candle that has not come 15 minutes after its end is made of the live feed's minutes, if it heard all five and its closes
+  are the source's to within 0.03%; such ones are kept beside (`quant/own-bars-<M>.json`). The hosted build keeps none and asks for a month.
 * **The level** at a candle is the one of the newest calculation saved before the candle began, in futures with the mapping saved with it.
   The calculations of the last 12 days count (the hosted site keeps 7 days of them); Director says from which day on there were
   candles too. One in another contract's prices than the candles of its time is left out: until 18 Dec 2026, 9:30 AM ET the levels
