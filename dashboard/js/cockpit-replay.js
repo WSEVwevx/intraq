@@ -17,6 +17,9 @@ function ckRegimeLine(candles, columns, factor, offset, sigma, tfS, from, to){
   }
   return out;
 }
+// the readings at which price had changed its side of zero gamma. One exactly on it has no side: a touch is no crossing. At the cash close (unix s)
+// the levels become the next session's: there zero gamma moves, not price
+const ckCrossings = (line, close) => { let side = 0, was = null; return line.filter(([t, v]) => { if(was < close && t >= close) side = 0; was = t; const s = Math.sign(v), hit = s && side && s !== side; if(s) side = s; return hit; }); };
 // the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
 let ckRpLv = null, ckRpTimer = 0;
 // the answers had, by market and minute, for CK_RP_KEEP_MS (a cloud capture pulled later can add a snapshot to a past
@@ -100,7 +103,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line, loading, day = 
   // what price did at the levels: every visit of the day (watch.js), or on a copy without that the first touches since the open. [names, time, how it ended, price, visit]
   const at0 = Object.fromEntries(day.open || []), tc = day.tests ? day.tests.filter(v => v.at >= from && v.at <= to).map(v => [v.names.map(n => n === "flip" ? flipName(v.at * 1000) : n).join(" · "), v.at, {through: "break", turned: "bounce"}[v.ended], v.price, v])
     : Object.entries(touches).filter(() => o != null).map(([n, r]) => [n, o + r.minute * 60, r.out, at0[n]]);
-  const fl = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0);
+  const fl = ckCrossings(line, day.close ? Date.parse(day.close) / 1000 : null);
   const mk = (t, cls, label, style = "") => `<button type="button" class="ck-mk ${cls}" data-t="${t}" style="left:${X(t)}${style}" aria-label="${esc(label)}" title="${esc(label)}"></button>`;
   const S = ckShape(day.bars || [], from, to), c1 = day.close ? Date.parse(day.close) / 1000 : null;
   const nm = {ZG: "zero gamma", CW: "call wall", PW: "put wall", regime: "the regime"}, moves = (day.moves || []).map(c => [Date.parse(c.t) / 1000, c]).filter(x => x[0] >= from && x[0] <= to);
