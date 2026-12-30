@@ -3,7 +3,7 @@ moomoo login while its promotion lasts (owner, 29 Dec 2026: free level 2). This 
 
   read      https://open.moomoo.com/api on 29 Dec 2026: overview/getting-started, overview/api-authority, overview/rate-limit,
             quote/realtime/order-book, quote/basic-data/permissions. That day the address answered this PC with a refusal for want of a login.
-            No answer with a login was seen yet: the shapes below are its documents'.
+            The first answers with a login (30 Dec 2026) have the shapes its documents show.
   sign-in   OAuth 2.1 with PKCE, on moomoo's own page in the owner's own browser (`start`, `finish`): no password ever comes here. The token
             for asking lasts 2 hours and stays in memory; the one that renews it (14 days, by its documents) is kept in ~/.moomoo_login.
   never     a sign-in that allows more than reading quotes. One that could trade or read an account is thrown away (`only_quotes`), and no
@@ -62,12 +62,13 @@ def only_quotes(scope: str) -> None:
 
 
 def read_book(data) -> dict:
-    """{exchange: {"t": its own time (epoch s) or None, "bids": {price in UNITs: shares}, "asks": the same}} from an answer's `data`. An exchange
-    may list a price more than once: its rows are added up. One without orders is left out."""
+    """{exchange: {"t": its own time (epoch s) or None, "sent": when moomoo sent it, "bids": {price in UNITs: shares}, "asks": the same}} from an
+    answer's `data`. An exchange may list a price more than once: its rows are added up. One without orders is left out."""
     out: dict = {}
     for b in ((data or [{}])[0] or {}).get("books") or []:
         size = 10 ** int(b.get("order_volume_precision") or 0)
-        t = b.get("exchange_data_time_ms") or b.get("server_send_to_client_time_ms")
+        sent = b.get("server_send_to_client_time_ms")
+        t = b.get("exchange_data_time_ms") or sent
         side = {"bids": {}, "asks": {}}
         for name, rows in (("bids", b.get("bid_list")), ("asks", b.get("ask_list"))):
             for r in rows or []:
@@ -76,7 +77,7 @@ def read_book(data) -> dict:
                     side[name][p] = side[name].get(p, 0) + n
         if side["bids"] or side["asks"]:
             name = str(b.get("exchange") or "")
-            out[VENUES.get(name, name)] = {"t": t / 1000 if t else None, **side}
+            out[VENUES.get(name, name)] = {"t": t / 1000 if t else None, "sent": sent / 1000 if sent else None, **side}
     return out
 
 

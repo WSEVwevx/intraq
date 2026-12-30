@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 import urllib.request
 from decimal import Decimal
 
@@ -23,8 +24,8 @@ def differences(got: dict) -> list:
     for b in got["raw"][0]["books"]:
         if len(b.get("bid_list") or []) < 2 or len(b.get("ask_list") or []) < 2:
             continue
-        ms = b.get("exchange_data_time_ms") or b.get("server_send_to_client_time_ms")
-        if ms and got["got"] - ms / 1000 > 30:
+        own, sent = b.get("exchange_data_time_ms"), b.get("server_send_to_client_time_ms") or got["got"] * 1000
+        if own and sent - own > 30_000 or got["got"] * 1000 - sent > 120_000:
             continue
         venues[b["exchange"]] = b
     if set(venues) & set(OWN):
@@ -73,8 +74,12 @@ def main() -> int:
     bad = seen = 0
     for m in ("NQ", "ES"):
         try:
-            with urllib.request.urlopen(f"{a.url}/api/order-book?market={m}&raw=1", timeout=20) as r:
-                got = json.load(r)
+            for left in (2, 1, 0):                 # a page that asks at the same moment gets the answer, this one a moment later
+                with urllib.request.urlopen(f"{a.url}/api/order-book?market={m}&raw=1", timeout=20) as r:
+                    got = json.load(r)
+                if got.get("rows") or got.get("shut") or not got.get("on") or not left:
+                    break
+                time.sleep(1.2)
         except (OSError, ValueError) as e:
             print(f"SKIP the app does not answer ({type(e).__name__})")
             return 0

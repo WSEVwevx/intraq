@@ -5,7 +5,7 @@ baskets, and their books on Nasdaq and NYSE Arca are free with a moomoo login (g
 SPY's, and the page says so: they are not the futures' own.
 
   when      only while a page asks, once a second at most and half as often with both markets watched: 67 requests a minute, of 100.
-            Nobody looking, nothing is asked. Outside 4 AM to 8 PM ET only the best price is left: then once a minute.
+            Nobody looking, nothing is asked. While the exchanges show only their best price: once a minute. At night they show orders too, fewer.
   price     an order at the ETF's price p stands at  futures now x p / the middle of the ETF's market now, both of the same moment.
   reach     each exchange shows its 60 best prices. Past the nearer one's last price only a part of the orders is known: those are left out.
   numbers   shares by price, added over the exchanges; the bars are made of them on the page (dashboard/js/order-book.js).
@@ -31,9 +31,10 @@ EVERY_S = 0.9
 SHUT_S = 60.0                            # how often it is asked while there is no depth
 WATCHED_S = 5.0                          # a market a page asked for this lately is being watched
 OLD_S = 5.0                              # a look older than this is not shown as now
-STILL_S = 30.0                           # nor is an exchange whose own time is older than this: its book stands still
+STILL_S = 30.0                           # nor is an exchange whose own time is older than this when moomoo sends it: its book stands still
+CLOCK_S = 120.0                          # this PC's clock runs seconds ahead, more each day: only an answer sent this long ago by it is an old one
 CROSS = UNIT // 20                       # 5 cents: exchanges overlap by a cent or two for an instant, more is no market
-SHUT = "shown from 4 AM to 8 PM ET"          # only the best price is left in between
+SHUT = "the exchanges show none now"         # only the best price is left
 
 
 def merged(books: dict, fut: Optional[float], now: float) -> dict:
@@ -41,7 +42,7 @@ def merged(books: dict, fut: Optional[float], now: float) -> dict:
     sell, price, shares]]}, or {"t", "venues", "why"} without rows. books: `read_book`; fut: the futures price of the same moment."""
     deep = {v: b for v, b in books.items() if len(b["bids"]) > 1 and len(b["asks"]) > 1}
     own = {v: b for v, b in deep.items() if v in VENUES.values()} or deep      # an exchange's own book before a joined one, never both: orders would count twice
-    full = {v: b for v, b in own.items() if b["t"] is None or now - b["t"] <= STILL_S}
+    full = {v: b for v, b in own.items() if b["t"] is None or (b["sent"] or now) - b["t"] <= STILL_S and now - (b["sent"] or now) <= CLOCK_S}
     times = [b["t"] for b in (full or own or books).values() if b["t"]]
     head = {"t": min(times) if times else None, "venues": sorted(full or own or books), "rows": []}
     if not full:
@@ -140,7 +141,7 @@ class OrderBook:
         except (Refused, Wait) as e:
             return 400, f"Not connected: {e}."
         self._new()
-        return 200, "Connected. You can close this tab. The orders stand beside the price in Director, from 4 AM to 8 PM ET on trading days."
+        return 200, "Connected. You can close this tab. The orders stand beside the price in Director, at night too while the exchanges show them."
 
     def connect(self, q: dict) -> tuple[int, dict]:
         port = (q.get("port") or [""])[0]
