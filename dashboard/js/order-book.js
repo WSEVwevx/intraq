@@ -51,10 +51,10 @@ async function obAsk(q = ""){
   return r.json();
 }
 async function obTick(){
-  if(obBusy || !obWant() || Date.now() < obPause || obLogin && !obLogin.on && !(obLogin.ended && (!obBook || obBook.market !== market))) return;
+  if(obBusy || !obWant() || Date.now() < obPause || obLogin && !obLogin.on && !obOpen() && !(obLogin.ended && (!obBook || obBook.market !== market))) return;
   obBusy = true; const m = market;
   try {
-    const b = obLogin = await obAsk("?market=" + m);
+    const b = obLogin = await obAsk("?market=" + m); if(b.on) obUrl = "";
     if(m === market){ obBook = b.on ? {...b, at: Date.now()} : b.ended ? {market: m, symbol: CK_ETF[m], rows: [], why: "the sign-in ran out, connect again in Settings", at: Infinity} : null; drSoon(); }
   } catch(e) { obPause = Date.now() + 5000; }
   obBusy = false;
@@ -62,6 +62,7 @@ async function obTick(){
 
 // Settings: connect and disconnect
 let obUrl = "", obBad = "", obTill = 0;                       // moomoo's page while it is open, why it did not, and how long its answer is waited for
+const obOpen = () => !!obUrl && Date.now() < obTill;          // here and in Director: Settings may be left before the sign-in is done
 function obCard(){
   const s = obLogin || {}, when = t => { const d = new Date(t); return d.toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) + ", " + etTime(d); };
   $("obSub").textContent = s.on ? `connected since ${when(s.since)} ET` : "not connected";
@@ -73,13 +74,13 @@ function obCard(){
 async function obLook(){
   try { obLogin = await obAsk(); } catch(e) {}
   if(obLogin && obLogin.on) obUrl = "";
-  obCard(); if(obUrl && Date.now() < obTill && page === "settings") setTimeout(obLook, 2000);
+  obCard(); if(obOpen() && page === "settings") setTimeout(obLook, 2000);
 }
 async function obPress(){
   const off = obLogin && obLogin.on; obBad = ""; $("obBtn").disabled = true;
   try {
     const r = await (await fetch(off ? "/api/order-book/off" : `/api/order-book/connect?port=${location.port || 80}`, {method: "POST", headers: {"X-GEX-Action": "1"}})).json();
-    if(off){ obLogin = r; obBook = null; } else if(r.url){ obUrl = r.url; obTill = Date.now() + 15 * 60000; window.open(obUrl, "_blank", "noopener"); setTimeout(obLook, 2000); } else obBad = r.error || "no answer";
+    if(off){ obLogin = r; obBook = null; } else if(r.url){ obUrl = r.url; obTill = Date.now() + 60 * 60000; window.open(obUrl, "_blank", "noopener"); setTimeout(obLook, 2000); } else obBad = r.error || "no answer";
   } catch(e) { obBad = "no answer from INTRAQ on this PC"; }
   $("obBtn").disabled = false; obCard();
 }

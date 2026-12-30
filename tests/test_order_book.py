@@ -351,9 +351,9 @@ class Numbers(unittest.TestCase):
 class Page(unittest.TestCase):
     JS = (ROOT / "dashboard" / "js" / "order-book.js").read_text(encoding="utf-8")
 
-    def node(self, body):
-        code = self.JS[:self.JS.index("// Director calls it")]
-        r = subprocess.run(["node", "-e", f"const ET = {{timeZone: 'America/New_York'}};\n{code}\nconsole.log(JSON.stringify((() => {{{body}}})()))"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    def node(self, body, whole=False, before=""):
+        code = self.JS if whole else self.JS[:self.JS.index("// Director calls it")]
+        r = subprocess.run(["node", "-e", f"const ET = {{timeZone: 'America/New_York'}};\n{before}\n{code}\n(async () => {{{body}}})().then(x => console.log(JSON.stringify(x)))"], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         return json.loads(r.stdout)
 
@@ -373,6 +373,21 @@ class Page(unittest.TestCase):
         self.assertRegex(got[2], r"^QQQ orders on Nasdaq only, \d+:\d\d:\d\d [AP]M$")
         self.assertRegex(got[3], r"^SPY orders, \d+:\d\d:\d\d [AP]M$")
         self.assertEqual(got[4], "SPY orders: shut")
+
+    def test_director_asks_with_a_login_and_while_a_sign_in_is_open(self):
+        page = """const STATIC = true, CK_ETF = {NQ: "QQQ", ES: "SPY"}, document = {hidden: false}, card = {}, $ = () => card, ckOn = () => true, drSoon = () => {};
+            let market = "NQ", page = "cockpit", drNow = {live: true}, asked = [], answer = {on: false};
+            const fetch = async u => { asked.push(u.split("=").pop()); return {ok: true, status: 200, json: async () => answer}; };"""
+        got = self.node("""const said = [], tick = async () => { asked = []; await obTick(); said.push([asked.length, !!obBook]); };
+            await tick(); await tick();                                  // no login: asked once, then no more
+            obUrl = "https://moomoo.test"; obTill = Date.now() + 9000; await tick(); await tick();      // Settings left while moomoo's page is open: asked on
+            answer = {on: true, market: "NQ", rows: [], why: "being asked for"}; await tick(); said.push([obUrl]);
+            document.hidden = true; await tick(); document.hidden = false; drNow = {live: false}; await tick(); drNow = {live: true}; await tick();      // only what is looked at
+            answer = {on: false, ended: "2026-12-29T20:00:00+00:00"}; await tick(); await tick(); said.push([obBook.why]);      // it ran out: said, asked no more
+            market = "ES"; await tick(); await tick(); said.push([obBook.symbol]);
+            return said;""", whole=True, before=page)
+        self.assertEqual(got, [[1, False], [0, False], [1, False], [1, False], [1, True], [""], [0, True], [0, True], [1, True], [1, True], [0, True],
+                               ["the sign-in ran out, connect again in Settings"], [1, True], [0, True], ["SPY"]])
 
 
 if __name__ == "__main__":

@@ -191,7 +191,8 @@ free anywhere, so these are QQQ's orders for NQ and SPY's for ES, on Nasdaq (Tot
 login. The page says whose they are and when. No level, grade, study or alert reads them.
 
 - **An order's place.** Price p of the ETF stands at `F x p / M`: F the live futures price and M the middle of the ETF's best bid and best ask over
-  both exchanges, both of the same look. One cent of QQQ is about 0.4 NQ points.
+  both exchanges, both of the same look. F's own last trade is at most 10 seconds old in the session and 2 minutes outside it, else nothing is drawn.
+  One cent of QQQ is about 0.4 NQ points.
 - **How far.** Each exchange shows its 60 best prices a side. The shares at a price are added over the exchanges as far as both still show orders: down to
   the higher of their two lowest bids, up to the lower of their two highest offers. Past that only a part is known, and it is left out. With an order at
   every cent that is 60 cents each way, about 25 NQ points or 6 ES points.

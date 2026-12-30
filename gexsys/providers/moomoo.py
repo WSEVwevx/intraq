@@ -35,7 +35,7 @@ FILE = ".moomoo_login"
 LEVELS = 60                              # prices a side, the most it gives
 UNIT = 10_000                            # a price is kept as a whole number of hundredths of a cent
 EARLY_S = 300                            # a token is renewed this long before it ends
-SIGN_IN_S = 900                          # a sign-in that takes longer is started again
+SIGN_IN_S = 3600                         # a sign-in that takes longer is started again: the first one has a login to make and questions to answer
 VENUES = {"NASDAQ": "Nasdaq", "ARCA": "NYSE Arca"}
 
 
