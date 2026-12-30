@@ -198,8 +198,10 @@ login. The page says whose they are and when. No level, grade, study or alert re
   every cent that is 60 cents each way, about 25 NQ points or 6 ES points.
 - **Bars.** Whole steps of 1, 2, 5, 10, 20, 50 ... cents of the ETF's price, the smallest that is 6 pixels high. A step partly past the reach is left out;
   the one in which the market stands is split at M. The heaviest bar of each side has its shares, and the bar at the level the picture is about.
-- **Not shown as now**: a look older than 5 seconds; an exchange whose own time is more than 30 seconds old (then the words name the other one alone);
-  prices of the two exchanges more than 5 cents over each other; no live futures price. Outside 4 AM to 8 PM ET only the best price is left.
+- **Not shown as now**: a look older than 5 seconds; an exchange whose own time is more than 30 seconds before moomoo sent it (then the words name the other
+  one alone; this PC's clock has no part in it, as long as it is less than two minutes ahead); prices of the two exchanges more than 5 cents over each other; no
+  live futures price; exchanges that show only their best price.
+- **At night** both show orders too. They are fewer and stand further apart, so 60 prices reach further than by day.
 - **Asked** once a second at most, only while Director shows a live picture, half as often for each with both markets on screens. Nothing is stored.
 
 What a book does not say: hidden orders and the other exchanges are missing, and orders are pulled. Published studies find it tells about the next

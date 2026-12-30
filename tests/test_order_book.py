@@ -1,6 +1,6 @@
 """Level 2 (gexsys/providers/moomoo.py, gexpro/order_book.py, dashboard/js/order-book.js) against a server of its own with made-up prices.
 
-No answer of moomoo's with a login had been seen when this was written (29 Dec 2026): the server here answers as moomoo's documents say."""
+The server here answers as moomoo's documents say; the first answers with a login (30 Dec 2026) look the same."""
 import base64
 import hashlib
 import json
@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
-from gexpro.order_book import OrderBook, merged
+from gexpro.order_book import SHUT, OrderBook, merged
 from gexpro.server import ExclusiveHTTPServer, make_handler
 from gexsys.providers import moomoo
 from gexsys.providers.moomoo import FILE, Moomoo, only_quotes, read_book
@@ -277,7 +277,7 @@ class Asking(Case):
         self.fake.book = [venue("US", 500, 500.01, n=1)]
         got = self.get()
         self.assertEqual((got["rows"], got["shut"]), ([], True))
-        self.assertIn("4 AM to 8 PM ET", got["why"])
+        self.assertEqual(got["why"], SHUT)
         n = self.books()
         self.t += 30
         self.get()
@@ -325,6 +325,19 @@ class Numbers(unittest.TestCase):
         self.assertEqual(merged(self.book(a, b), 1, NOW)["venues"], ["Nasdaq"])
         got = merged(self.book(b), 1, NOW)
         self.assertEqual((got["rows"], got["why"]), ([], "the book has not moved for half a minute"))
+
+    def test_its_age_is_told_by_moomoos_clock(self):
+        """30 Dec 2026: this PC ran 4 seconds ahead, and gains about two a day. At 30 the orders would have gone for good."""
+        a, b = venue("NASDAQ", 500, 500.01, t=NOW - 40.4), venue("ARCA", 500, 500.01, t=NOW - 75)
+        for v in (a, b):
+            v["server_send_to_client_time_ms"] = int((NOW - 40) * 1000)      # the PC is 40 seconds ahead; ARCA stood still for 35 before it was sent
+        raw = [{"books": [a, b]}]
+        got = merged(read_book(raw), 1, NOW)
+        self.assertEqual((got["venues"], len(got["rows"])), (["Nasdaq"], 120))
+        self.assertEqual(verify_order_book.differences({**got, "raw": raw, "got": NOW}), [])
+        late = merged(read_book(raw), 1, NOW + 90)                            # sent over two minutes ago: no clock is off by that much, it is an old answer
+        self.assertEqual(late["rows"], [])
+        self.assertEqual(verify_order_book.differences({**late, "raw": raw, "got": NOW + 90}), [])
 
     def test_no_futures_price_and_prices_that_do_not_fit(self):
         self.assertIn("no live futures price", merged(self.book(venue("NASDAQ", 500, 500.01)), None, NOW)["why"])
