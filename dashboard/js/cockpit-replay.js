@@ -4,6 +4,8 @@ const CK_FRESH_S = 180;                             // a candle that closed over
                                                     // (candles come about 10 minutes late: the point waits for its own)
 // σ to zero gamma at each saved snapshot: (close of the last candle that had closed by the snapshot − that snapshot's ZG in
 // futures) ÷ today's σ. candles [[open time s, o, h, l, c]], tfS their length; columns [{t, zg (index)}], only from..to
+// zero gamma at every saved calculation (hm.zg, [time s, futures price]) where the answer's columns are only some of them
+const ckZg = hm => hm.zg ? hm.zg.map(x => ({t: x[0], zg: x[1], f: 1, o: 0})) : hm.columns;
 function ckRegimeLine(candles, columns, factor, offset, sigma, tfS, from, to){
   if(!(sigma > 0) || !candles.length) return [];
   const out = []; let i = -1;
@@ -59,7 +61,7 @@ function ckRpWant(t){
 }
 // replay: the 1-minute data as it stood at t (unix s): only candles that had closed and snapshots saved by then
 function ckAt(hm, t, tfS = 60){
-  return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), last: null, columns: hm.columns.filter(c => c.t <= t),
+  return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), last: null, columns: hm.columns.filter(c => c.t <= t), zg: hm.zg && hm.zg.filter(x => x[0] <= t),
     _key: hm._key, _cols: null, _times: null, _starts: null, _days: null, _atlas: null, _atlasKey: null, _replay: t, missing: (hm.missing || []).filter(x => x[1] <= t)};
 }
 // the levels a past moment can show: only zero gamma and the walls are saved with each snapshot (in futures)

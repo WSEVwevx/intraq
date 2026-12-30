@@ -28,6 +28,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
+- The Cockpit counts how often price crossed zero gamma from every saved calculation of the session: until now from one in five minutes, which missed those in between. (#495)
 - Level 2 stays a look a second in the fastest minutes: a moment in which the two exchanges' books cross is passed over, it no longer puts the live line aside for five minutes. (#494)
 - The charts no longer go empty when Yahoo stops sending futures candles, as on 30 Dec from about 10 AM CT: this PC's own live feed goes on from there, says so, and the last good candles stay.
   VWAP and the auction's value end where the volume ends. Data health names the outage; it said ok. (#492)
