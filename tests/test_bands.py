@@ -327,11 +327,13 @@ class OiHistory(unittest.TestCase):
         known = sorted(set(keys))[:-1]                                     # one bucket without a contract on both days
         ch = {k: (np.array([0.5, 2.0, 5.0]), np.array([0.3, 0.9, 1.0])) for k in known}
         hist = {"pairs": [{"from": "a", "to": "b", "factors": {k: 1.0 + 0.01 * i for i, k in enumerate(known)}, "changes": ch, "empty": 1}]}
-        D = B.Draws(P, hist, None, None, sig)
+        usual = {k: (1.0 + 0.01 * i) / (1.0 + 0.02 * i) for i, k in enumerate(known)}       # the bucket's change over it: 1 + 0.02 i
+        with mock.patch.object(B, "usual_growth", lambda pairs: usual):
+            D = B.Draws(P, hist, None, None, sig)
         f = D.draw(np.random.default_rng(3), {"oi"})[0]
         for i, k in enumerate(known):
             m = keys == k
-            self.assertAlmostEqual((f[m] * P.oi0[m]).sum() / P.oi0[m].sum(), 1.0 + 0.01 * i, places=12)     # the bucket's own factor
+            self.assertAlmostEqual((f[m] * P.oi0[m]).sum() / P.oi0[m].sum(), 1.0 + 0.02 * i, places=12)     # the bucket's own factor over its usual one
             r = f[m] / f[m].min()
             self.assertTrue(all(min(abs(x - y) for y in (1, 2.5, 4, 10)) < 1e-9 for x in r), r)             # and only real changes in it
         self.assertTrue((f[~np.isin(keys, known)] == 1.0).all())
@@ -341,11 +343,33 @@ class OiHistory(unittest.TestCase):
         x = x[x.max(axis=1) == 10]                                         # where all three were drawn
         self.assertAlmostEqual(float((x == 1).mean()), 0.3, delta=0.05)    # as often as their share of the open interest
 
+    def test_a_buckets_usual_growth_is_taken_out(self):
+        """29 Dec 2026: every session's options on their last day grew, so every draw had more open interest than the calculation and
+        NQ's zero gamma lay outside its own band in most of a day's calculations."""
+        g = B.usual_growth([{"factors": {"a": 2.0, "b": 3.0}}, {"factors": {"a": 8.0}}, {"factors": {"a": 4.0, "b": 12.0}}])
+        self.assertAlmostEqual(g["a"], 4.0, places=12)                     # the geometric mean over the pairs that have the bucket
+        self.assertAlmostEqual(g["b"], 6.0, places=12)
+        snap, cfg, res, sm = calc(n_strikes=60)
+        sig = sm["extras"]["expected_move"]["daily_points"]
+        P = B.Prep(res, snap, cfg, sm)
+        keys = np.array([B.oi_key(r.contract.option_type == OptionType.CALL, r.contract.strike, P.s, sig, r.dte) for r in P.rows])
+        day0 = np.array([k.endswith("|0DTE") for k in keys])
+        self.assertTrue(day0.any())
+        same = np.array([1.0]), np.array([1.0])
+        one = lambda grew: {"from": "a", "to": "b", "changes": {k: same for k in set(keys[day0])}, "empty": 0,
+                            "factors": {k: grew * (1 if k[0] == "C" else 0.8) for k in set(keys[day0])}}
+        D = B.Draws(P, {"pairs": [one(5.0), one(5.0)]}, None, None, sig)
+        for s in range(4):                                                 # grew alike in every session: no doubt, so no change
+            np.testing.assert_allclose(D.draw(np.random.default_rng(s), {"oi"})[0], 1.0, rtol=1e-12)
+        D = B.Draws(P, {"pairs": [one(4.0), one(9.0), {**one(1.0), "factors": {}, "changes": {}}]}, None, None, sig)
+        got = {round(float(D.draw(np.random.default_rng(s), {"oi"})[0][day0][0]), 9) for s in range(30)}
+        self.assertEqual(got, {round(4 / 6, 9), 1.5, 1.0})                 # around no change; a pair without the bucket keeps 1
+
     def test_the_first_contract_whose_share_is_above_the_number(self):
         D = B.Draws.__new__(B.Draws)
         D.P, D.oi_b, D.oi_ix, D.oi_sum = mock.Mock(oi0=np.ones(4)), np.array(["a", "b"]), np.array([0, 0, 1, 1]), np.array([2.0, 2.0])
         D.oi_pairs = [D._oi_pair({"factors": {"a": 1.0, "b": 1.0}, "changes": {"a": (np.array([1.0, 3.0]), np.array([0.5, 1.0])),
-                                                                           "b": (np.array([2.0, 6.0]), np.array([0.25, 1.0]))}})]
+                                                                           "b": (np.array([2.0, 6.0]), np.array([0.25, 1.0]))}}, {"a": 1.0, "b": 1.0})]
         rng = mock.Mock(integers=lambda n: 0, random=lambda n: np.array([0.5, 0.49, 0.25, 1 - 2 ** -53]))
         r = D._oi_draw(rng)
         self.assertEqual((r[0] / r[1], r[2] / r[3]), (3.0, 1.0))           # 0.5 is past the first one's share; the last stays in its bucket
@@ -470,7 +494,7 @@ class Row(unittest.TestCase):
     def test_a_row_says_its_version_roll_week_and_inputs_time(self):
         snap, cfg, res, sm = calc(n_strikes=40, forward=True)
         out = B.compute(res, snap, cfg, sm, "ES", n_draws=6, n_group=2, inputs_by=res.asof + timedelta(seconds=95))
-        self.assertEqual(out["version"], "bands-v3")
+        self.assertEqual(out["version"], "bands-v4")
         self.assertEqual(out["inputs_by"], (res.asof + timedelta(seconds=95)).isoformat())
         self.assertEqual(out["roll_week"], B.marketcal.roll_week(res.asof.astimezone(NY).date()))
         self.assertEqual(out["numpy"], np.__version__)
@@ -520,9 +544,9 @@ class LogAndStudies(unittest.TestCase):
         import band_studies
         with tempfile.TemporaryDirectory() as td:
             r = B.Runner(Path(td))
-            v3 = {"status": "ok", "version": "bands-v3"}
-            pre = dict(v3, asof="2026-12-14T14:20:00+00:00", inputs_by="2026-12-14T14:22:00+00:00")   # 9:20 AM ET, a Monday
-            late = dict(v3, asof="2026-12-14T15:00:00+00:00", inputs_by="2026-12-14T15:01:00+00:00")  # after the open
+            v4 = {"status": "ok", "version": "bands-v4"}
+            pre = dict(v4, asof="2026-12-14T14:20:00+00:00", inputs_by="2026-12-14T14:22:00+00:00")   # 9:20 AM ET, a Monday
+            late = dict(v4, asof="2026-12-14T15:00:00+00:00", inputs_by="2026-12-14T15:01:00+00:00")  # after the open
             r.append_log("ES", "tradier", pre)
             r.append_log("ES", "tradier", late)
             r.append_log("ES", "tradier", {"status": "unavailable", "asof": pre["asof"]})   # never logged
@@ -530,8 +554,9 @@ class LogAndStudies(unittest.TestCase):
             self.assertEqual(len(lines), 2)
             self.assertEqual(band_studies.band_sessions(Path(td)), {("ES", "tradier"): ["2026-12-14"]})
             r.append_log("NQ", "tradier", late)                                 # only after the open: not a session
-            r.append_log("NQ", "tradier", dict(pre, version="bands-v1"))        # a v1 or v2 row belongs to its own study
+            r.append_log("NQ", "tradier", dict(pre, version="bands-v1"))        # an older row belongs to its own study
             r.append_log("NQ", "tradier", dict(pre, version="bands-v2"))
+            r.append_log("NQ", "tradier", dict(pre, version="bands-v3"))
             r.append_log("NQ", "tradier", dict(pre, inputs_by="2026-12-14T14:31:00+00:00"))   # started 9:20, done 9:31
             self.assertNotIn(("NQ", "tradier"), band_studies.band_sessions(Path(td)))
 
@@ -545,6 +570,14 @@ class LogAndStudies(unittest.TestCase):
         self.assertIn("bands-v2", v2["inputs"]["bands"])
         self.assertIn("bands-v3", bw["inputs"]["bands"])               # v3 the rows and the groups, not how a touch is graded
         self.assertEqual({k for k in bw["inputs"] if bw["inputs"][k] != v2["inputs"][k]}, {"bands", "rules"})
+        v4 = json.loads((root / "band_width" / "v4.json").read_text(encoding="utf-8"))
+        self.assertIn(B.VERSION + " only", v4["inputs"]["bands"])      # v4 the rows and the groups again, nothing of the grading
+        self.assertEqual({k for k in v4["inputs"] if v4["inputs"][k] != bw["inputs"][k]}, {"bands", "rules", "levels"})
+        self.assertTrue(v4["inputs"]["levels"].startswith(bw["inputs"]["levels"] + "; a wall the row marks as held "))      # the one thing left out more
+        self.assertEqual({k: v for k, v in v4["statistics"].items() if k != "interval"}, {k: v for k, v in bw["statistics"].items() if k != "interval"})
+        self.assertIn("never from the sample", v4["groups"]["cut_points"])
+        self.assertEqual(v4["first_session"], "2026-12-30")
+        self.assertIn("ended on 29 Dec 2026, ungraded", v4["supersedes"])
         self.assertIn("inputs_by", bw["inputs"]["bands"])
         self.assertIn("roll_week", bw["robustness"][0])
         self.assertEqual(set(pf["baselines"]), {"price_at_10", "most_oi", "round_strike"})

@@ -14,9 +14,10 @@ indicator("INTRAQ - NQ / ES", shorttitle = "INTRAQ", overlay = true,
 // VISUAL SYSTEM: everything drawn follows this table, and the website uses the same colours.
 //   VIEW    By weight, the main one: a level is as heavy as its share of the modeled gamma. A pixel of line for every 6.5%
 //           (at least one), a larger price from 10% and from 25%, and beside it the percentage and a bar, a block for every
-//           3% (for more when one level holds over 45%, so that the bar stays left of the price scale). Two levels at one price are one line with both names. Zero gamma and the 0DTE flip are crossings and hold
+//           3% (for more when one level holds over 45%, so that the bar stays left of the price scale). Two levels at one price are one line with both names,
+//           at the strike whose share the bar shows; the hover text tells the other's own price. Zero gamma and the 0DTE flip are crossings and hold
 //           no gamma of their own: dashed, no bar. A ranked level with under a twentieth of the strongest's share is no
-//           line of its own: it is named on the line at its price, or else a tick beside the last bar and a name at the
+//           line of its own: it is named on the line at its price (no bar, and the line stays), or else a tick beside the last bar and a name at the
 //           foot. A level off the screen is named in the corner, above or below. Each earlier session's 9:30 levels are
 //           faint dots across its own bars, named on hover. The heaviest line of all expiries has its own row and says what
 //           price did there.
@@ -650,7 +651,8 @@ var array<float>  gDist  = array.new<float>()
 var array<float>  fP     = array.new<float>()
 var array<string> fN     = array.new<string>()
 tagMode = lblMode == "Tags + hover info"
-// By weight: one row per price (rowP: the same prices), and the ranked levels too small for a line
+// By weight: one row per price (rowP: where each began, by which others join it; rowAt: where it stands), and the ranked levels too
+// small for a line
 type Row
     float  p                                             // its price on this chart
     string name                                          // every level that stands there, e.g. "Call wall, C2"
@@ -669,6 +671,7 @@ type Row
     string lab = ""                                      // the name as written at the line: shorter than name where the bar needs the room
 var array<Row>    rows  = array.new<Row>()
 var array<float>  rowP  = array.new<float>()
+var array<float>  rowAt = array.new<float>()
 var array<float>  gTop  = array.from(0.0)               // the share the bars are measured by
 var array<string> thinN = array.new<string>()
 var array<float>  thinP = array.new<float>()
@@ -754,6 +757,7 @@ clearAll() =>
     array.clear(fN)
     array.clear(rows)
     array.clear(rowP)
+    array.clear(rowAt)
     array.clear(thinN)
     array.clear(thinP)
     array.clear(thinS)
@@ -1292,20 +1296,25 @@ clockTxt(float t, string lead) =>
 cap(string t) =>
     str.upper(str.substring(t, 0, 1)) + str.substring(t, 1)
 
-// a level on its row. The first one at a price gives the price, the colour and the capital letter, the others join its name;
-// the first that has a share gives the bar
+// a level on its row. The first one at a price gives the colour, the dash and the capital letter, the others join its name; the
+// first that has a share gives the bar, and the row then stands at that strike's price (until 29 Dec 2026 at the first one's, up to
+// 0.03% from the strike the bar belongs to). Who joins is measured from the first one's price, which stays in rowP, so a row that
+// moves changes no other. Each name's hover text begins with its own price; drawRows takes it off where it is the row's
 joinRow(float p, string name, color col, float share, color side, string st, int tr, string tip) =>
     int i = nearIdx(rowP, p)
     if i >= 0
         Row r = array.get(rows, i)
         r.name := r.name + ", " + name
-        r.tip := r.tip + "\n" + (fmtPx(p) == fmtPx(r.p) ? "" : fmtPx(p) + "  ") + tip
+        r.tip := r.tip + "\n" + fmtPx(p) + "  " + tip
         if na(r.share) and not na(share)
+            r.p := p
+            array.set(rowAt, i, p)
             r.share := share
             r.side := side
     else if not na(p)
         array.push(rowP, p)
-        array.push(rows, Row.new(p, cap(name), col, share, side, st, tr, tip))
+        array.push(rowAt, p)
+        array.push(rows, Row.new(p, cap(name), col, share, side, st, tr, fmtPx(p) + "  " + tip))
     true
 
 // what a row's hover text says of one name, with its record from the paste's S field
@@ -1398,13 +1407,13 @@ fillRows(Snap s, float f, float o) =>
     if showMax
         joinRow(mapP(s.mp, f, o), says("+GEX", "largest +GEX"), cPos, na, na, line.style_solid, T_LIGHT, "Largest +GEX: the strike with the most positive gamma, all expiries")
         joinRow(mapP(s.mn, f, o), says("-GEX", "largest -GEX"), cNeg, na, na, line.style_solid, T_LIGHT, "Largest -GEX: the strike with the most negative gamma, all expiries")
-    // a ranked level with next to nothing: where another line stands at its price it joins that one, else a tick and its name at the foot
+    // a ranked level with next to nothing: where another line stands at its price that one names it (no bar, and the line stays), else a tick and its name at the foot
     for [j, k] in kN
         float sh = array.get(kS, j)
         float p = array.get(kP, j)
         if sh < top * THIN and not na(p)
             if nearIdx(rowP, p) >= 0
-                joinRow(p, k, cZG, sh, str.startswith(k, "C") ? cPos : cNeg, line.style_solid, 20, withStat(s, k, k + ": " + str.tostring(sh, "0.0") + ofAll))
+                joinRow(p, k, cZG, na, na, line.style_solid, 20, withStat(s, k, k + ": " + str.tostring(sh, "0.0") + ofAll))
             else
                 array.push(thinN, k)
                 array.push(thinP, p)
@@ -1516,7 +1525,7 @@ drawRows(int t0, string mark, string foot) =>
     array<int> up = array.new<int>()
     array<int> down = array.new<int>()
     float need = 0.0
-    for i in array.sort_indices(rowP)
+    for i in array.sort_indices(rowAt)
         Row r = array.get(rows, i)
         string big = sizeOf(r.share)
         r.out := r.p > viewHi ? 1 : r.p < viewLo ? -1 : 0
@@ -1565,7 +1574,7 @@ drawRows(int t0, string mark, string foot) =>
         float y = moved ? r.y : r.p
         string px = fmtPx(r.p)
         string big = sizeOf(r.share)
-        r.tip := px + "  " + r.name + "\n" + r.tip + (drawn ? "" : "\nFar from price: named without a line") + foot
+        r.tip := px + "  " + r.name + str.replace_all("\n" + r.tip, "\n" + px + "  ", "\n") + (drawn ? "" : "\nFar from price: named without a line") + foot
         if drawn
             array.push(gLines, line.new(stub ? bar_index : t0, r.p, stub ? xEnd : time + 2 * barMs, r.p, xloc = stub ? xloc.bar_index : xloc.bar_time, color = color.new(r.col, na(r.share) ? r.tr : r.share >= 10 ? 25 : 40),
                  width = math.max(widthOf(r.share), r.w), style = r.st))
@@ -2055,7 +2064,7 @@ if isWt and barstate.islast
         said(t, 0, 1, rest, rc, tSz, font.family_default, tip)
         a := tabPos == "Top right" ? 2 : 0
         b := tabPos == "Bottom right" ? 2 : 0
-    for i in array.sort_indices(rowP, order.descending)
+    for i in array.sort_indices(rowAt, order.descending)
         Row r = array.get(rows, i)
         int n = r.out > 0 ? a : b
         if r.out != 0 and lblMode != "Off" and n < CORNER

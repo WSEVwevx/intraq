@@ -113,8 +113,15 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
 
     # 3 Charm
     g = ex.get("greeks") or {}
-    flow = px(g.get("charm_flow_usd_per_day"))
+    if "charm_to_close_usd" in g:                              # saved since 27 Dec 2026: the trade from now to the close; none in its last 15 minutes
+        flow = px(g["charm_to_close_usd"])
+        if flow is None:
+            factors.append(["Charm flow", 0.0])
+            trace["charm_lean"] = 0
+    else:
+        flow = px(g.get("charm_flow_usd_per_day"))
     if flow is not None and flow != 0:
+        trace["charm_lean"] = 1 if flow > 0 else -1
         cut = date.fromisoformat(cfg["charm_cut"])
         cw_ = 0.0 if o.date() >= cut else cfg["charm_weight"]
         s = (cw_ if flow > 0 else -cw_) + 0.0
@@ -267,6 +274,9 @@ def compare(mine, claim, trace):
     else:
         for i, ((n, a), (_, b)) in enumerate(zip(mine["factors"], cf)):
             num(f"factor[{n}]", a, b, trace["factor_raw"][i])
+    lean = next((f.get("lean") for f in claim.get("factors") or [] if f.get("name") == "Charm flow"), None)
+    if lean is not None and lean != trace.get("charm_lean"):              # counted 0, so the score cannot show its side
+        out.append(("factor[Charm flow].lean", trace.get("charm_lean"), lean, "mismatch"))
     for key, raws in (("path", trace.get("path_raw")), ("cone", trace.get("cone_raw"))):
         mp, cp = mine[key], claim.get(key) or []
         if len(mp) != len(cp):

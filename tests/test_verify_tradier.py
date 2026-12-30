@@ -78,6 +78,15 @@ class TheHeatmap(unittest.TestCase):
         self.assertIn("4 strikes, 0.00%; largest left out 0.71%", text)                   # 7211: 5 of 700
         self.assertTrue(V.heat_ok({k: v for k, v in self.heat().items() if k not in "kg"}, self.MINE)[0])      # one saved before had rows only
 
+    def test_a_strike_halfway_is_taken_by_the_rule_the_profile_names(self):
+        # 29 Dec 2026: halves always go up. 7195 stays with 7200, 7205 goes to 7210; the same rows by the other rule are wrong, each way
+        up = dict(half="up", v=[40.0, 0.0, 600.0, 305.0])
+        ok, text = V.heat_ok(self.heat(**up), self.MINE)
+        self.assertTrue(ok, text)
+        self.assertFalse(V.heat_ok(self.heat(half="up"), self.MINE)[0])
+        self.assertFalse(V.heat_ok(self.heat(v=up["v"]), self.MINE)[0])
+        self.assertFalse(V.heat_ok(self.heat(**{**up, "half": "down"}), self.MINE)[0])
+
     def test_a_wrong_row_strike_or_a_missing_one_fails(self):
         self.assertFalse(V.heat_ok(self.heat(v=[40.0, 0.0, 906.0, 5.0]), self.MINE)[0])
         self.assertFalse(V.heat_ok(self.heat(g=[40.0, -100.0, 700.0, 296.0]), self.MINE)[0])

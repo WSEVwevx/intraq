@@ -58,6 +58,28 @@ class TestLadder(unittest.TestCase):
         E = ladder.build_ladder(res, snap)["expirations"]
         self.assertEqual((E[1]["oi"], E[1]["vol"]), ([20.0, 30.0], [1.0, 6.0]))
 
+    def test_each_row_holds_as_many_strikes_as_the_next(self):
+        # 29 Dec 2026: a strike halfway between two rows went to the even row, so the S&P 500's 10-point rows held three strikes and one in
+        # turn. Made-up chain: a call of 1.0 at every 5 points from 7,300 to 7,400
+        C, e = OptionType.CALL, datetime(2026, 12, 14, 21, 0, tzinfo=timezone.utc)
+        asof = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)
+        cs = [OptionContract(f"X{k}", "SPXW", "SPX", C, k, e, 100.0, 1.0, 0.0, iv=0.2) for k in range(7300, 7401, 5)]
+        res = SimpleNamespace(spot=7350.0, asof=asof, basket=["2026-12-14"], unit="usd_per_1pct",
+                              rows=[SimpleNamespace(contract=c, exposure=1e6, sign=1, t_years=0.01, iv=0.2) for c in cs],
+                              by_strike={float(c.strike): {"net": 1e6} for c in cs})
+        L = ladder.build_ladder(res, ChainSnapshot("SPX", SourceKind.INDEX, 7350.0, asof, Quality.REALTIME, cs, "test"))
+        self.assertEqual([(r["k"], sum(x[2] for x in r["x"].values())) for r in L["rows"]],
+                         [(7400, 2.0), *((k, 2.0) for k in range(7390, 7300, -10)), (7300, 1.0)])    # 7,400 has 7,395 and itself, 7,300 itself
+        h = ladder.heat_profile(res)
+        at = {h["base"] + i * h["w"]: v for i, v in enumerate(h["v"]) if v}
+        self.assertEqual(at, {7300: 1.0, **{k: 2.0 for k in range(7310, 7400, 10)}, 7400: 2.0})
+        self.assertEqual(h["half"], "up")
+
+    def test_a_row_ends_below_the_strike_halfway(self):
+        self.assertEqual([ladder.row_of(k, 10) for k in (7354.99, 7355, 7364.99, 7365)], [735, 736, 736, 737])
+        self.assertEqual([ladder.row_of(k, 40) for k in (27459.5, 27460, 27499, 27500)], [686, 687, 687, 688])
+        self.assertEqual([ladder.row_of(k, 2.5) for k in (1.25, 3.75, 6.25)], [1, 2, 3])
+
     def test_expiry_strip_selection(self):
         ny = timezone(timedelta(hours=-4))
         days = [datetime(2026, 10, d, 16, tzinfo=ny) for d in (26, 27, 28, 29, 30)] + \

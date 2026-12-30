@@ -213,6 +213,9 @@ class Desk(unittest.TestCase):
         at = datetime(2026, 12, 11, 17, tzinfo=UTC)                                                             # in the session: no "now" row either
         live = lambda *a, **k: desk.vol_desk([plan(days[3], *a, **k)], bars, at, None, None, None, [], [])["live"]
         self.assertEqual((live(4.0), live(23.7)["session"]), (None, "2026-12-11"))
+        w = live(23.7)                                                                                         # charged for the time behind it, not for the afternoon
+        self.assertAlmostEqual(w["elapsed"], (12 + 18 * 12) / 276)
+        self.assertAlmostEqual(w["gamma_pnl"], 50 * w["net"] * ((w["realized"] / w["ref"]) ** 2 - w["elapsed"] * (w["implied"] / w["ref"]) ** 2), delta=1e-3)
 
     def test_vrp_uses_only_completed_windows(self):
         days = [f"2026-01-{i:02d}" for i in range(1, 31)]
@@ -533,10 +536,6 @@ class Odds(unittest.TestCase):
         want = stats.ncdf((m - b) / s) + stats.ncdf((-b - m) / s) / 1.01
         self.assertAlmostEqual(odds.touch(100, 101, s), want, places=15)
 
-    def test_first_hit_is_the_martingale_ratio(self):
-        self.assertAlmostEqual(odds.first_hit(100, 90, 140), 0.2)
-        self.assertIsNone(odds.first_hit(100, 101, 140))
-
     def test_record_rates_holds_and_no_look_ahead(self):
         out = {"high": 20450.0, "low": 19900.0, "close": 20420.0}        # reached ZG? no (20500); CW yes, closed beyond
         ss = [plan_sess("2026-12-08", outcome=out), plan_sess("2026-12-09", outcome={"high": 20100.0, "low": 19650.0, "close": 19800.0}),
@@ -563,7 +562,7 @@ class Odds(unittest.TestCase):
         self.assertEqual(pre["mode"], "plan")
         self.assertEqual(pre["nearest"], "Ab1")
         self.assertAlmostEqual(next(x for x in pre["levels"] if x["key"] == "CW")["p"], odds.touch(20000, 20400, 0.015), places=15)
-        self.assertAlmostEqual(pre["first_hit"]["p_upper"], (20000 - 19700) / (20150 - 19700))
+        self.assertEqual(pre["first_hit"], {"upper": "Ab1", "lower": "PW", **odds.first_hit(20000, 19700, 20150, 0.015)})
         mid = OPEN + (CLOSE - OPEN) * 0.75
         now = {"price": 20100.0, "asof": (mid - timedelta(minutes=1)).isoformat()}
         live = odds.level_odds(ss, mid, now, {"session": "2026-12-10", "low": 19990.0, "high": 20160.0, "since": OPEN.isoformat()})
@@ -753,7 +752,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v17.json", "quant-v17"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v18.json", "quant-v18"))
         # v9 only points the band-width row at band_width v2 (bands-v2 rows); every other section is v8's
         v8, v9 = (json.loads((ROOT / "studies" / "quant" / f).read_text(encoding="utf-8")) for f in ("v8.json", "v9.json"))
         self.assertEqual(v9["version"], 9)

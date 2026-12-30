@@ -126,7 +126,7 @@ record, is in it. An older zip restores as before; a file that is there is never
 | `trackrecord-smile/` | the same of the OCC + LSE estimate | `trackrecord/smile_series.py` | Alpha Ledger (comparison), Quant where the Ledger has no plan | as above | yes |
 | `trackrecord-occ/` | the free estimate's record as this PC wrote it until 4 Dec 2026 | nobody now | Quant where the others have no plan | never | yes |
 | `registered/` | the closed days of a running trial, `heavy_lines_v1/{day}.json`; a study's one saved result; `close_odds_v17/{M}.jsonl`, the two chances of a close past each level, kept on the hour for their test | `gexpro/heavy_trial.py`, `gexpro/registered.py`, `gexpro/quant.py` | Edge tests, Pro strategies | never; the last one grows | yes |
-| `bands/{M}-{chain}/{day}.jsonl` | a line for each calculation: how far each level could sit off. `resid-{M}.json`: the last days' difference between the two chains | `gexsys/bands.py` | Quant and the band study count its days | grows; `resid` each time | yes |
+| `bands/{M}-{chain}/{day}.jsonl` | a line for each calculation: how far each level moves when open interest changes more or less than usual, and other quotes and ratios are drawn. `resid-{M}.json`: the last days' difference between the two chains | `gexsys/bands.py` | Quant and the band study count its days | grows; `resid` each time | yes |
 | `briefings/` | `{day}-{asia or nyam}.json`, the last 40; `{day}-weekly.json` and the grades, `scores.jsonl`, for good | `briefings/component.py` | Briefings | never; the grades grow | yes |
 | `tradier_raw/{index}/{day}/{time}.gz` | every Tradier answer byte for byte | `gexsys/providers/tradier_raw.py` | the nightly trades, who bought, Quant, every recount | never | no: in the private repository each night |
 | `tradier_raw_far/` | the same of the expiries past 45 days, about hourly | `gexpro/far_chain.py` | only the archive | never | no: private repository |
@@ -187,7 +187,7 @@ the window, skips what is no calculation, and reads each one once. These have th
 | `gexsys/session.py` `_session_snapshot` | the plan and the close: from the back, stops at the first that fits |
 | `gexsys/session_move.py` `_newest_first` | the day's expected move, from the back; part of the levels, guarded by tests that are running |
 | `gexsys/heatmap.py` `_day_columns` | whole days for the chart, each kept as one file in `kept/` |
-| `gexsys/bands.py` `_snapshots` | names first, opens only the ones it draws from; input of band_width v3 |
+| `gexsys/bands.py` `_snapshots` | names first, opens only the ones it draws from; input of band_width v4 |
 | `gexpro/context.py` `_saved` | stops at the first; reading all kept the Alpha Ledger waiting 35 s |
 | `gexpro/ledger.py` `calcs` | names only, its callers open one; input of level_overshoot v1 |
 | `gexpro/flow_study.py` `saved_between` | the calculations of a few minutes, Tradier's only; input of positioning_v2 |

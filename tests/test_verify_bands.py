@@ -256,14 +256,23 @@ class EachContractsOwnChange(unittest.TestCase):
         from bands_recount import oi_factors
         # three contracts of a past pair, 10 -> 20, 30 -> 30 and 60 -> 30: x 2, 1, 1/2, shares .1, .4, 1, F = 80 / 100
         a, b = np.array([10., 30., 60.]), np.array([20., 30., 30.])
-        change = {"k": (b / a, np.cumsum(a) / a.sum(), b.sum() / a.sum())}
+        change, no = {"k": (b / a, np.cumsum(a) / a.sum(), b.sum() / a.sum())}, {"k": 1.0}
         oi, u = np.array([100., 50., 70.]), np.array([.05, .4, .9])
-        f = oi_factors(change, {"k": np.array([0, 1]), "none": np.array([2])}, oi, u)
+        f = oi_factors(change, {"k": np.array([0, 1]), "none": np.array([2])}, oi, u, no)
         # .05 takes the first (2); .4 is not below the share .4, so the third (1/2): 150 x .8 / (100 x 2 + 50 x .5) = .5333
         np.testing.assert_allclose(f, [2 * .8 * 150 / 225, .5 * .8 * 150 / 225, 1.0], rtol=1e-15)
         self.assertAlmostEqual((oi * f)[:2].sum(), .8 * 150, places=9)                # the bucket's total changes by F
-        self.assertEqual(oi_factors(change, {"k": np.array([0, 1])}, oi, np.array([.1, .0999, 0.]))[0] /
-                         oi_factors(change, {"k": np.array([0, 1])}, oi, np.array([.1, .0999, 0.]))[1], .5)
+        self.assertEqual(oi_factors(change, {"k": np.array([0, 1])}, oi, np.array([.1, .0999, 0.]), no)[0] /
+                         oi_factors(change, {"k": np.array([0, 1])}, oi, np.array([.1, .0999, 0.]), no)[1], .5)
+
+    def test_the_usual_growth_by_hand(self):
+        from bands_recount import oi_factors, usual_growth
+        one = lambda F: (np.array([1.]), np.array([1.]), F)
+        g = usual_growth([{"change": {"k": one(2.), "z": one(.5)}}, {"change": {"k": one(8.)}}, {"change": {}}])
+        self.assertAlmostEqual(g["k"], 4.0, places=12)                                # the root of 2 x 8: the third pair has none
+        self.assertAlmostEqual(g["z"], .5, places=12)
+        f = oi_factors({"k": one(2.)}, {"k": np.array([0, 1])}, np.array([10., 30.]), np.array([.2, .7]), g)
+        np.testing.assert_allclose(f, .5, rtol=1e-12)                                 # half of what it usually does
 
 
 @NEEDS_NP
@@ -534,7 +543,8 @@ class TheWholeTool(unittest.TestCase):
         res, snap, cfg, sm, raw = self.calc
         top = sm["call_wall"]["price"]
         claim, inp = self.claimed(res, snap, cfg, {**sm, "call_wall": {**sm["call_wall"], "price": top + 50, "top": top}}, raw)
-        self.assertEqual(claim["levels"]["CW"]["point"], top + 50)
+        self.assertEqual((claim["levels"]["CW"]["point"], claim["levels"]["CW"]["held"]), (top + 50, True))      # said beside its band
+        self.assertNotIn("held", claim["levels"]["PW"])
         self.assertEqual(V.compare(claim, V.recount(copy.deepcopy(inp), 40, 10)), [])
         inp["largest"]["CW"] = top + 5
         self.assertTrue(any("CW.point(recomputed)" in p for p in V.compare(claim, V.recount(inp, 40, 10))))
@@ -636,15 +646,15 @@ class Harness(unittest.TestCase):
             self.assertEqual(V.main(["--root", tmp]), 0)
         said.seek(0)
         lines = said.read().splitlines()
-        self.assertEqual(lines[-3:], ["SKIP NQ: no bands-v3 row on the Tradier chain yet",
-                                      "SKIP ES: no bands-v3 row on the Tradier chain yet", "SKIP no bands-v3 pass to recount yet"])
+        self.assertEqual(lines[-3:], ["SKIP NQ: no bands-v4 row on the Tradier chain yet",
+                                      "SKIP ES: no bands-v4 row on the Tradier chain yet", "SKIP no bands-v4 pass to recount yet"])
 
-    def test_only_bands_v3_rows_are_read(self):
+    def test_only_bands_v4_rows_are_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp) / "bands" / "ES-tradier"
             d.mkdir(parents=True)
-            rows = [{"version": "bands-v2", "status": "ok", "asof": "a"}, {"version": "bands-v3", "status": "ok", "asof": "b"},
-                    {"version": "bands-v3", "status": "unavailable", "asof": "c"}, {"version": "bands-v3", "status": "ok", "asof": "d"}]
+            rows = [{"version": "bands-v3", "status": "ok", "asof": "a"}, {"version": "bands-v4", "status": "ok", "asof": "b"},
+                    {"version": "bands-v4", "status": "unavailable", "asof": "c"}, {"version": "bands-v4", "status": "ok", "asof": "d"}]
             (d / "20261228.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
             self.assertEqual([r["asof"] for r in V.live_rows(Path(tmp), "ES", 5)], ["d", "b"])
             self.assertEqual([r["asof"] for r in V.live_rows(Path(tmp), "ES", 1)], ["d"])

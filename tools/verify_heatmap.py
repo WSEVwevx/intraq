@@ -6,6 +6,7 @@ and the page's answer (/api/heatmap). For every column this PC made (not the hos
 saved at the column's second and checks, with its own reading of the file:
   t        the snapshot's "asof", to the second
   bands    base, width and values: the snapshot's "heat" profile, else its relative profile (the column says "rel")
+  half     which band has a strike halfway between two: the "heat" profile's own word (none until 29 Dec 2026)
   strikes  k and g: the "heat" profile's own, as many of one as of the other, lowest strike first
   levels   zero gamma, the call wall and the put wall: the snapshot's own (index points)
   mapping  f / o: the futures factor and offset saved with that snapshot (never a later ratio); for one saved in the expiring
@@ -86,7 +87,7 @@ def expected(s: dict) -> dict:
     """The column this file reading says the snapshot makes."""
     heat = s.get("heat") or {}
     if heat.get("v"):
-        col = {"base": heat["base"], "w": heat["w"], "v": heat["v"], "k": heat.get("k") or None, "g": heat.get("g") or None}
+        col = {"base": heat["base"], "w": heat["w"], "v": heat["v"], "half": heat.get("half"), "k": heat.get("k") or None, "g": heat.get("g") or None}
     else:
         pr = (s.get("extras") or {}).get("profile") or {}
         col = {"base": pr.get("base"), "w": pr.get("width"), "v": pr.get("values"), "rel": True}
@@ -104,7 +105,7 @@ def expected(s: dict) -> dict:
 def diff(col: dict, s: dict, mapping: bool = True, now: tuple = ()) -> list:
     e, out = expected(s), []
     many = ("v", "k", "g")
-    for k in ("base", "w", "v", "k", "g", "zg", "cw", "pw"):
+    for k in ("base", "w", "half", "v", "k", "g", "zg", "cw", "pw"):
         if col.get(k) != e.get(k):
             out.append(f"{k} {col.get(k) if k not in many else len(col.get(k) or [])} != {e.get(k) if k not in many else len(e.get(k) or [])}"
                        + (" (values differ)" if k in many and len(col.get(k) or []) == len(e.get(k) or []) else ""))

@@ -258,11 +258,14 @@ class CandleSizes(unittest.TestCase):
                 want.update({name: at(x["price"]) for name, x in (("CW", s["call_wall"]), ("PW", s["put_wall"]), ("ZG", s["zero_gamma"]), ("flip", s["extras"]["nearest"]["zero_gamma"])) if x})
                 self.assertGreater(len(want), 8, m)
                 own = {f"{side}{i}": share for side in "CP" for i, (_, _, share) in enumerate([x for x in ranks if x[0] == side], 1)}
+                strike = {**want, **{f"{side}{i}": at(price) for side in "CP" for i, (_, price, _) in enumerate([x for x in ranks if x[0] == side], 1)}}
                 rows = b.js("ckWeights.map(r => ({p: r.p, names: r.names.map(n => n === ckState().flip ? 'flip' : n), share: r.share, line: r.line !== false, since: r.since ?? null}))")
                 px = b.js("ckState().price")
-                for name, price in want.items():                      # one row for a price: levels within 0.03% of it share one, as there
+                for name, price in want.items():                      # one row for a price: levels within 0.03% of its first one share it, as there
                     row = next(r for r in rows if name in r["names"])
-                    self.assertLess(abs(row["p"] - price), px * 3e-4 + .26, (m, name))
+                    self.assertLess(abs(want[row["names"][0]] - price), px * 3e-4 + .26, (m, name))
+                    bar = next((n for n in row["names"] if n in own), row["names"][0])      # and it stands at the strike its bar is of
+                    self.assertLess(abs(row["p"] - strike[bar]), .26, (m, name))
                     self.assertTrue(row["line"], (m, name))
                     self.assertTrue(own.get(name) is None or row["share"] in [own.get(n) for n in row["names"]], (m, name))
                     self.assertTrue(row["since"] is None or row["since"] / 1000 <= utc(s["asof"]), (m, name))

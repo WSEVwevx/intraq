@@ -32,7 +32,7 @@ class Names(unittest.TestCase):
     def odds(self, alpha, sessions):
         one = {"n": 4, "touched": 3, "rate": .75, "ci": [.3, .95], "model": .6, "brier": .2, "held": 1, "hold_n": 3, "hold_rate": 1 / 3, "hold_ci": [.1, .8]}
         o = {"status": "ok", "mode": "final", "session": "2026-03-04", "nearest": "CW", "ref": 100, "sigma_points": 2, "em": 2, "alpha": alpha,
-             "levels": [{"key": "Ab1", "name": "largest |gamma| strike", "price": 99, "p": .5, "p_plan": .5}], "first_hit": {"lower": "Ab1", "upper": "CW", "p_upper": .4},
+             "levels": [{"key": "Ab1", "name": "largest |gamma| strike", "price": 99, "p": .5, "p_plan": .5}], "first_hit": {"lower": "Ab1", "upper": "CW", "p_lower": .3, "p_upper": .2, "p_neither": .5},
              "record": {"sessions": sessions, "first": "2026-03-02", "last": "2026-03-03", "roll_week_sessions": 0, "types": {"Ab1": one}, "all": one}}
         src = "".join(piece("quant", s, "\n") for s in ("const QT_NOW = ", "const qtPc = ", "const qtLt1 = ", "const qtCi = ", "const qtCn = ", "const qtTouch = "))
         return node("const qtFut = () => null, qtWhen = x => x, etTime = x => x;\n" + src + piece("quant", "function qtOdds(O, L){")
@@ -49,7 +49,8 @@ class Names(unittest.TestCase):
 
     def test_quant_calls_the_strike_ag_everywhere(self):
         got = self.odds(True, 2)
-        self.assertIn("AG first 60%", got)
+        for part in ("AG first 30%", "CW first 20%", "neither by the close 50%"):
+            self.assertIn(part, got)
         self.assertNotIn("Ab1", got)
 
     def test_director_uses_the_same_names(self):

@@ -60,6 +60,12 @@ class Columns(unittest.TestCase):
         s["heat"].update(k=[26750.5, 26700])
         self.assertIn("not in order", ok(k=[26750.5, 26700])[0])
 
+    def test_the_page_says_the_snapshots_own_row_rule(self):
+        s = snap()
+        self.assertEqual(V.diff(col(half="up"), s), ["half up != None"])
+        s["heat"]["half"] = "up"
+        self.assertEqual((V.diff(col(half="up"), s), V.diff(col(), s)), ([], ["half None != up"]))
+
     def test_a_saved_calculation_the_page_leaves_out_is_a_mismatch(self):
         """24 Dec 2026: thinning dropped the night's, and the backup stood in where Tradier had been saved."""
         s = dict(snap(), provider="TRADIER")

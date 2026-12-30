@@ -6,11 +6,12 @@ draws (numpy's default linear interpolation). What is drawn, and from what data:
 
 * oi    - open interest. One past session pair per draw, a whole session at once. Each contract changes as one real
           contract of its bucket (call/put, moneyness ln(K/S) in 0.5 sigma steps, DTE bucket) did over that session in the
-          OCC files, drawn in proportion to its open interest; then the bucket is scaled so that its total changes as it did
-          (pair_changes, pair_factors: the error of using one close's open interest a session later). A bucket with no
-          contract on both days stays as it is, counted. One OCC publication per session, dated by the earliest expiry
-          it lists; pairs only of consecutive sessions. Until bands-v3 a whole bucket moved by its one factor, so two strikes
-          of it could never change places, and the bands held the level the next file gave less often than they claim.
+          OCC files, drawn in proportion to its open interest; then the bucket is scaled so that its total changes by more or
+          less than it usually does: its change over that session (pair_changes, pair_factors) divided by its usual one, the
+          geometric mean over the pairs (usual_growth). A bucket with no contract on both days stays as it is, counted.
+          One OCC publication per session, dated by the earliest expiry it lists; pairs only of consecutive sessions.
+          Until bands-v4 the usual change stayed in. Open interest mostly grows, above all in options on their last day, so
+          the bands showed the next file's bigger count and leaned to one side of the level in use.
 * iv    - implied vol. Tradier: at every strike whose out-of-the-money option gave the engine its volatility (gexsys/
           strike_vol.py; QQQ and SPY in their own prices), a price uniform in [bid, ask], solved on the expiry's own forward and
           discount (vectorized Newton from the point IV; one that does not converge keeps the point IV and is counted). The
@@ -58,7 +59,7 @@ from .models import OptionType
 
 log = logging.getLogger(__name__)
 
-VERSION = "bands-v3"              # 26 Dec 2026: one IV per strike, each contract its own open-interest change (docs/METHODOLOGY.md 4f)
+VERSION = "bands-v4"              # 29 Dec 2026: a bucket's usual growth in open interest is taken out of the draws (docs/METHODOLOGY.md 4f)
 N_DRAWS = 400
 N_GROUP = 100                     # draws that vary one group alone: its width, for "most"
 GROUPS = ("oi", "iv", "ratio")
@@ -136,6 +137,16 @@ def pair_changes(a: dict, b: dict, day: date, s: float, sigma_pts: float) -> dic
         share[-1] = 1.0
         out[bk] = ob / oa, share
     return out
+
+
+def usual_growth(pairs: list) -> dict:
+    """{bucket: how much its open interest usually changes over a session}: the geometric mean of its factors over the pairs
+    that have it. Taken out of every draw, so that a band shows the doubt about the open interest in use, not its growth."""
+    logs: dict[str, list] = {}
+    for p in pairs:
+        for bk, f in p["factors"].items():
+            logs.setdefault(bk, []).append(math.log(f))
+    return {bk: math.exp(sum(xs) / len(xs)) for bk, xs in logs.items()}
 
 
 def _stamp(folder: str, stem: str) -> Optional[datetime]:
@@ -446,7 +457,8 @@ class Draws:
             keys = [oi_key(r.contract.option_type == OptionType.CALL, r.contract.strike, P.s, sigma_pts, r.dte) for r in rows]
             self.oi_b, self.oi_ix = np.unique(np.array(keys), return_inverse=True)
             self.oi_sum = np.bincount(self.oi_ix, weights=P.oi0)
-            self.oi_pairs = [self._oi_pair(p) for p in pairs]
+            usual = usual_growth(pairs)
+            self.oi_pairs = [self._oi_pair(p, usual) for p in pairs]
             self.info["oi"] = {"pairs": len(pairs), "from": pairs[0]["from"], "to": pairs[-1]["to"],
                                "empty_buckets": sum(p["empty"] for p in pairs)}
         if oi_hist:
@@ -467,17 +479,18 @@ class Draws:
         for g in GROUPS:
             self.why.setdefault(g, None)
 
-    def _oi_pair(self, p: dict) -> tuple:
-        """One day pair for this calculation's buckets: (each bucket's factor; every contract's share of its bucket's open
+    def _oi_pair(self, p: dict, usual: dict) -> tuple:
+        """One day pair for this calculation's buckets: (each bucket's factor over its usual one; every contract's share of its bucket's open
         interest, cumulative, plus the bucket's number; every contract's own change; the last contract of each bucket)."""
         one = np.ones(1), np.ones(1)                             # no contract on both days: no change
         each = [p["changes"].get(b, one) for b in self.oi_b]
-        return (np.array([p["factors"].get(b, 1.0) for b in self.oi_b]), np.concatenate([n + s for n, (_, s) in enumerate(each)]),
+        f = p["factors"]
+        return (np.array([f[b] / usual[b] if b in f else 1.0 for b in self.oi_b]), np.concatenate([n + s for n, (_, s) in enumerate(each)]),
                 np.concatenate([r for r, _ in each]), np.cumsum([len(r) for r, _ in each]) - 1)
 
     def _oi_draw(self, rng):
-        """The open interest's factor per row: a day pair, each contract as one of its bucket's changed, the bucket's total as
-        its own did."""
+        """The open interest's factor per row: a day pair, each contract as one of its bucket's changed, the bucket's total by
+        more or less than it usually does."""
         total, share, change, last = self.oi_pairs[rng.integers(len(self.oi_pairs))]
         ix = self.oi_ix
         r = change[np.minimum(np.searchsorted(share, ix + rng.random(len(ix)), side="right"), last[ix])]
@@ -697,7 +710,7 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
     from .session import key_levels
     t0 = time.perf_counter()
     base = {"version": VERSION, "asof": res.asof.isoformat(), "market": market, "chain": snap.source, "held": HELD,
-            "label": "model: how far each level moves when open interest, IV and the ETF ratio move",
+            "label": "model: how far each level moves when open interest changes more or less than usual, and other quotes and ETF ratios are drawn",
             "inputs_by": inputs_by.isoformat() if inputs_by else None,
             "roll_week": marketcal.roll_week(res.asof.astimezone(marketcal.NY).date())}
     if np is None:
@@ -745,6 +758,9 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
         w = {g: x for g, x in widths.get(k, {}).items() if x is not None}
         most = max(w, key=w.get) if w and max(w.values()) > 0 else None
         out_lv[k] = {"point": point[k], **b, "width_by_group": w, "most": most}
+        wall = summary.get({"CW": "call_wall", "PW": "put_wall"}.get(k)) or {}
+        if wall.get("top", wall.get("price")) != wall.get("price"):      # held (gexsys/steady.py): a draw takes its own largest strike
+            out_lv[k]["held"] = True
         if k in ("ZG", "flip"):
             out_lv[k]["no_crossing"] = sum(x is None for x in allv[k]) / n_draws
     if "iv" in groups and groups["iv"]["on"]:
@@ -852,8 +868,8 @@ class Runner:
         write_text(p, json.dumps({"version": VERSION, "days": days}))
 
     def log_path(self, market: str, chain: str, day: date) -> Path:
-        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v3.json; v1 and v2 for the rows of bands-v1
-        and bands-v2). This PC only."""
+        """Every pass, one JSON line, by ET day: the band study's input (studies/band_width/v4.json; v1 to v3 for the rows of bands-v1
+        to bands-v3). This PC only."""
         return self.root / "bands" / f"{market}-{chain.replace('+', '')}" / f"{day:%Y%m%d}.jsonl"
 
     def append_log(self, market: str, chain: str, out: dict) -> None:

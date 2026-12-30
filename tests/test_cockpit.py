@@ -28,7 +28,7 @@ def piece(start, end="\n}"):
 SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
                 + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function ckWeight("), *[next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const wtLine", "const drSame")],
+                + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function lvJoin("), piece("function ckWeight("), *[next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const wtLine", "const drSame")],
                    next(l for l in CK.splitlines() if l.startswith("const ckNewest")), piece("const ckPassPrice", "};"),
                    *[next(l for l in CK.splitlines() if l.startswith(x)) for x in ("let livePx", "const hmTickPx", "const ckLive ", "const ckPxTxt", "const ckAtTxt", "const ckSide", "function ckLevels(")]])
 
@@ -459,6 +459,18 @@ class RoomToTheNextLevel(unittest.TestCase):
              "tests": [{"price": 21101, "ended": "through", "end": 1000}, {"price": 20900, "ended": "through", "end": 1000}, {"price": 20901, "ended": "turned", "end": 2000}]}
         by = {r["name"]: r for r in run(f'ckRows({json.dumps(k)}, {{"P1": {{"broke": 9}}}}, 1e12)')}
         self.assertEqual([(by[n]["state"], by[n]["over"]) for n in ("C1", "P1")], [("broken", 1000 * 1000), ("", None)])
+
+    def test_a_row_that_moved_to_its_strike_keeps_the_visits_to_its_first_level(self):
+        """29 Dec 2026: the row stands at C2's strike, the visit was counted at zero gamma's own price (made-up prices)."""
+        k = {"lv": {"C1": 21100, "ZG": 21005, "C2": 21000}, "shares": {"C1": 30, "C2": 12}, "price": 21030, "sigma": 200, "flip": "Flip", "tests": [{"price": 21005, "ended": "through", "end": 1000}]}
+        row = next(r for r in run(f"ckRows({json.dumps(k)}, {{}}, 0)") if "C2" in r["names"])
+        self.assertEqual((row["p"], row["names"], row["state"], row["over"]), (21000, ["ZG", "C2"], "broken", 1000 * 1000))
+        # the newest visit counts, whichever of the two prices it was at (21,006: too far from 21,000 to be the same place)
+        k["lv"]["ZG"] = 21006
+        for tests, want in (([(21000, "turned", 1), (21006, "through", 9)], ("broken", 9000)), ([(21000, "through", 1), (21006, "turned", 9)], ("", None))):
+            k["tests"] = [{"price": p, "ended": e, "end": t} for p, e, t in tests]
+            row = next(r for r in run(f"ckRows({json.dumps(k)}, {{}}, 0)") if "C2" in r["names"])
+            self.assertEqual((row["state"], row["over"]), want)
 
     def test_the_heaviest_line_is_one_row(self):
         """Of all expiries, so without a share of the first one's; at a level's own price it is that level's row (made-up prices)."""

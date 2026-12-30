@@ -41,6 +41,16 @@ class AgainstTheEngine(unittest.TestCase):
         n, bad, ties = V.check(items)
         self.assertEqual((n, bad, ties), (960, [], []))           # 4 times x 5 zero gammas x 2 x 2 x 3 x 2 x 2
 
+    def test_charm_to_the_close_and_its_side(self):
+        t, items = datetime(2026, 12, 28, 14, 43, tzinfo=NY), []
+        for x in (3e7, -3e7, None):
+            L = levels()
+            L["extras"]["greeks"]["charm_to_close_usd"] = x
+            items.append((str(x), L, t, engine.compute(L, t)))
+        self.assertEqual(V.check(items), (3, [], []))
+        old = [(n, L, t, engine.compute(levels(), t)) for n, L, t, _ in items]           # the day's rate: buying, whatever the trade to the close
+        self.assertEqual(len(V.check(old)[1]), 2)
+
     def test_no_result_when_the_engine_has_none(self):
         for L in ({"status": "UNAVAILABLE"}, levels(em=0.0), {}):
             self.assertIsNone(V.bias(L, datetime(2026, 12, 18, 11, 0, tzinfo=NY)))

@@ -20,7 +20,7 @@ const num = (x, d) => x.toFixed(d), tmET = t => new Date(t).toISOString().slice(
 const STATIC = false, data = null, dur = ms => Math.round(ms / 60000) + "m";
 """ + "\n".join(re.search(rf"^{p}.*?^\}}\n" if p.startswith("function") else rf"^{p}.*?\n", JS, re.S | re.M).group(0)
                for p in ("function stateAt", "function stateSpan", "const STATE_WORD", "function ageLimit", "function overAge", "const DR_MIN",
-                         "const drSame", "const drNear", "const drName", "const alTold", "function drLevels")) + """
+                         "const drSame", "const drNear", "const drName", "const alTold", "const THIN", "const CK_ORDER", "function lvJoin", "const drRank", "function drRows", "function drLevels")) + """
 const ckPhase = (now, cal, asof) => ({key: cal.key, open: cal.open, old: cal.old || ""});
 """ + FN + """
 const T = Date.parse("2026-12-23T16:00:00Z"), iso = m => new Date(T - m * 60000).toISOString();

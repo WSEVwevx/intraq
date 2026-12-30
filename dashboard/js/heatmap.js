@@ -58,6 +58,13 @@ function hmPerBar(cols, times){
   }
   return out;
 }
+// the row of a snapshot that has a strike's gamma (at: its index price, to a quarter point). Halfway between two rows it is the upper one,
+// or the even one in a snapshot saved until 29 Dec 2026, which has no "half" (gexsys/ladder.py row_of)
+function hmRowAt(c, at){
+  const x = (at - c.base) / c.w, low = Math.floor(x);
+  if(Math.abs(x - low - .5) > .25 / c.w) return Math.round(x);
+  return c.half === "up" || ((c.rel ? 0 : Math.round(c.base / c.w)) + low) % 2 ? low + 1 : low;
+}
 // each band averaged with the same price band in the snapshots around it (same kind only), so
 // back-to-back snapshots that differ slightly don't paint as stripes; the tooltip keeps the raw values
 const hmAlike = (c, o) => !!o.rel === !!c.rel && !o.k === !c.k && o.w === c.w;

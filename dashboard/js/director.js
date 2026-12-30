@@ -38,25 +38,22 @@ function drNamed(paths, a, z){
   });
 }
 const drPlace = (S, k, t) => { const run = drAt(S.runs[k] || [], t); if(!run) return null; let v = run.pts[0][1]; for(const p of run.pts){ if(p[0] > t) break; v = p[1]; } return v; };
-// the levels at t, one for each price: joined in the ladder's order (CK_ORDER), where C1 and P1 come before the walls, so a line has the price it has there; its names in
-// Director's. lv: a reading's own levels, for the picture that shows now or a replayed minute (the ladder's)
-function drLevels(S, t, lv){
-  const rows = [], names = Object.keys(DR_KEYS);
-  for(const k of ["C1", "P1", ...names.filter(k => k !== "C1" && k !== "P1")]){
-    const v = lv ? lv[k] : drPlace(S, k, t); if(v == null) continue;
-    const row = rows.filter(r => drNear(r.v, v)).sort((a, b) => Math.abs(a.v - v) - Math.abs(b.v - v))[0]; row ? row.ks.push(k) : rows.push({v, ks: [k]});
-  }
-  return rows.map(r => { const [k, ...also] = names.filter(k => r.ks.includes(k)); return {k, v: r.v, also}; }).sort((a, b) => names.indexOf(a.k) - names.indexOf(b.k));
+// the levels at t as the ladder joins them (lvJoin): a line stands at the strike whose share it is as thick as. lv, shares: a reading's own, for the picture that shows now or
+// a replayed minute (the ladder's); else each where it stood then, with that reading's shares
+const drRank = k => /^[CP][3-9]$/.test(k);
+function drRows(S, t, lv, shares){
+  const s = lv ? null : drAt(S.steps, t) || {levels: {}}, at = lv || {...Object.fromEntries(Object.entries(s.levels).filter(([k]) => drRank(k))), ...Object.fromEntries(Object.keys(DR_KEYS).map(k => [k, drPlace(S, k, t)]))};
+  return lvJoin(at, lv ? shares : s.shares, drNear);
+}
+// one line for each price, its names in Director's order. A weaker rank is named where the line has its price and its share (by). own: each one's own price
+function drLevels(S, t, lv, shares){
+  const names = Object.keys(DR_KEYS);
+  return drRows(S, t, lv, shares).filter(r => !r.names.every(drRank)).map(r => { const [k, ...also] = names.filter(k => r.names.includes(k)); return {k, v: r.p, also: r.by && drRank(r.by) ? [...also, r.by] : also, by: r.by, own: r.own, at: r.own[k]}; }).sort((a, b) => names.indexOf(a.k) - names.indexOf(b.k));
 }
 // the weaker ranks (C3 to C7, P3 to P7) at t where none of the others stands near: a thin line and a small name in the picture, no shot of their own. They
 // trade names all day, so `since` belongs to the price: from when some level has stood there without a break. asof: of lv, a price no reading had yet
-function drMore(S, t, lv, asof = t){
-  const now = lv || (drAt(S.steps, t) || {levels: {}}).levels, main = drLevels(S, t, lv), out = [];
-  for(const [k, v] of Object.entries(now)){
-    if(!/^[CP][3-9]$/.test(k) || v == null || [...main, ...out].some(l => drNear(l.v, v))) continue;
-    out.push({k, v, since: drSince(S.steps, v, t) ?? Math.min(t, asof), also: [], more: true});
-  }
-  return out;
+function drMore(S, t, lv, asof = t, shares){
+  return drRows(S, t, lv, shares).filter(r => r.names.every(drRank)).map(r => ({k: r.by || r.names[0], v: r.p, since: drSince(S.steps, r.p, t) ?? Math.min(t, asof), also: [], more: true}));
 }
 // every visit of price to a place a level stood: candles that reached it, up to ten minutes apart, are one visit. up: price came from below;
 // n: which visit to that place it is
@@ -138,8 +135,8 @@ function drCandles(bars, n, t){
 // where the camera stands: the time from t0 to t1, the prices from p0 to p1; lo and hi must stay in the picture. free: the share of its width kept
 // clear right of the last candle, for the names. px: the price now, which the candles can be ten minutes behind. n: the minutes in a candle; of the
 // bigger ones the camera stands further back. fit: the most minutes a wide shot spans, so that each candle can be seen. lines: prices a close shot shows too
-function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n = 1, fit = Infinity, lines = []){
-  const em = S.em, on = free / (1 - free), back = n > 1 ? 4 : 1, seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv).map(l => l.v); let t0, t1, lo, hi;
+function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n = 1, fit = Infinity, lines = [], shares){
+  const em = S.em, on = free / (1 - free), back = n > 1 ? 4 : 1, seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv, shares).map(l => l.v); let t0, t1, lo, hi;
   if(s.kind === "wide"){
     t0 = Math.max(S.a - 3 * DR_MIN, t - fit * DR_MIN); t1 = s.ahead ? S.z + (S.z - Math.max(S.a, t0)) * .5 : Math.max(S.a + 30 * back * DR_MIN, t + (t - t0) * on); if(next && next > t && next < t + 45 * DR_MIN) t1 = Math.max(t1, next + (t1 - t0) * .04);      // a release soon to come is in the picture
     const shown = seen.filter(b => b.t >= t0 - DR_MIN); lo = Math.min(c, ...shown.map(b => b.l)); hi = Math.max(c, ...shown.map(b => b.h));
@@ -197,7 +194,7 @@ function drMoment(k, scenes){
   let s = ahead ? S.shots[0] : drShotAt(S, t); if(s.kind !== "wide" && lv && !drSame(lv[s.k], drPlace(S, s.k, t))) s = {kind: "wide", start: s.start, still: t};      // one new reading, not yet a move
   const x = s.kind === "level" && drWatch(S), fin = x ? drFinish(lwAt(x, t / 1000), s, lv ? lv[s.k] : drPlace(S, s.k, t)) : null;
   const asof = Date.parse(same ? (live || ahead ? k.s.asof : ckRpLv.asof) : step.asof);
-  return {S, s, t, live, ahead, lv, asof, fin, shares: same ? k.shares : step.shares, more: drMore(S, t, lv, asof), price: live || ahead ? k.price ?? shut.c : shut.c, at: live || ahead ? k.priceT ?? shut.t + DR_MIN : shut.t + DR_MIN,
+  return {S, s, t, live, ahead, lv, asof, fin, shares: same ? k.shares : step.shares, more: drMore(S, t, lv, asof, k.shares), price: live || ahead ? k.price ?? shut.c : shut.c, at: live || ahead ? k.priceT ?? shut.t + DR_MIN : shut.t + DR_MIN,
     regime: same ? (live || ahead) && k.M ? k.lv.regime || k.M.regime : k.lv.regime : step.regime, why: live || ahead ? regWhy(k.s.regime_vote, k.s.etf) : "", sigma: same && k.sigma || step.sigma || S.em};
 }
 const drEvents = () => ((news && news.events) || []).filter(e => e.country === "USD" && e.impact === "High").map(e => ({t: Date.parse(e.time), title: e.title}));
@@ -211,14 +208,14 @@ function drSpot(w, h, spots, full, W, H, keep = 1){
 // which place the live price's words took last, and in which candle. Beside the moving dot they keep it while it is free (they hopped from one to another); a new candle starts from the first again
 let drSeat = [0, 0];
 const drSeats = t => [...new Set([drSeat[1] === t ? drSeat[0] : 0, 0, 1, 2, 3, 4])];
-// the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the first that has one
-const drShare = (m, l) => { const own = m.shares || {}, k = [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] : null; };
+// the share of the modeled gamma a level holds in the picture's own reading, in percent; of two at one price the one whose strike the line stands at (by)
+const drShare = (m, l) => { const own = m.shares || {}, k = l.own ? l.by : [l.k, ...(l.also || [])].find(k => own[k] != null); return k ? own[k] ?? null : null; };
 // a level's name as the picture writes it (that it is the heaviest line too, the sentence says), and the size of its words: they grow with the picture
 const drTag = (ks, v, t) => `${ks.filter((k, i) => !i || k !== "heavy").slice(0, 3).map(k => drName(k, t)).join(", ")}  ${drWhole(v)}`, drUnit = H => Math.max(.8, Math.min(1.25, H / 700)), drFont = (big, u) => `400 ${Math.round((big ? 34 : 18) * u)}px ${drInk("font-num")}`;
 // the share of its width the picture c has to keep clear right of the price: the widest name of a level in it, and the price's own dot beside that
 function drNeed(cx, m, c, W, u){
   const told = m.s.kind === "wide" ? null : m.s.k, tv = told && (m.lv && m.lv[told] != null ? m.lv[told] : drPlace(m.S, told, m.t)), wide = (txt, big) => { cx.font = drFont(big, u); return cx.measureText(txt).width; };
-  const names = drLevels(m.S, m.t, m.lv).filter(l => l.v > c.p0 && l.v < c.p1 && !(tv != null && ([l.k, ...l.also].includes(told) || drSame(l.v, tv)))).map(l => wide(drTag([l.k, ...l.also], l.v, m.t)));
+  const names = drLevels(m.S, m.t, m.lv, m.shares).filter(l => l.v > c.p0 && l.v < c.p1 && !(tv != null && ([l.k, ...l.also].includes(told) || drSame(l.v, tv)))).map(l => wide(drTag([l.k, ...l.also], l.v, m.t)));
   return (Math.max(0, ...names, tv != null ? wide(drTag([told], tv, m.t), true) : 0) + 52 + 6 * u) / W;
 }
 // one picture: the same painter for the big screen and the small ones. eye: how much each level counts, 0 to 1
@@ -228,8 +225,8 @@ function drShoot(cx, W, H, c, m, eye, small){
   const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, top = small ? H * .09 : Math.max(46, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
   const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
   cx.clearRect(0, 0, W, H); cx.fillStyle = P; cx.fillRect(0, 0, W, H);
-  const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || ![l.k, ...l.also].includes(told) && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
-  const zg = (all.find(l => l.k === "ZG" || l.also.includes("ZG")) || {}).v;
+  const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv, m.shares), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || ![l.k, ...l.also].includes(told) && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
+  const zg = ((all.find(l => l.own.ZG != null) || {}).own || {}).ZG;      // the colours change sides at its own price
   if(zg != null && zg > c.p0 && zg < c.p1){ const yz = Math.max(0, Math.min(H, y(zg))); cx.globalAlpha = .055; cx.fillStyle = drInk("--pos"); cx.fillRect(0, 0, W, yz); cx.fillStyle = drInk("--neg"); cx.fillRect(0, yz, W, H - yz); cx.globalAlpha = 1; }
   cx.save(); if(head){ cx.beginPath(); cx.rect(0, 0, W, H); cx.rect(0, 0, m.clear - 34, head); cx.clip("evenodd"); }      // nothing runs behind the words in the corner of the small window
   if(!small){                                                // round prices as hairlines
@@ -237,7 +234,7 @@ function drShoot(cx, W, H, c, m, eye, small){
     for(let p = Math.ceil(c.p0 / step) * step; p <= c.p1; p += step){ cx.beginPath(); cx.moveTo(0, y(p)); cx.lineTo(W, y(p)); cx.stroke(); } cx.globalAlpha = 1;
   }
   const last = S.bars.findLast(b => b.t < t) || S.bars[0], tip = m.live ? Math.min(t, Math.max(last.t + DR_MIN, m.at)) : Math.min(t, last.t + DR_MIN), R1 = x(tip) + Math.min(10, pm * .2);      // price stands at its own time: without the estimate it is ten minutes behind
-  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drNear(l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
+  const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drNear(l.own ? l.own[l.k] : l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
     cx.save(); cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
   const low = top + room + 14, seen = l => small || y(l.v) > top - 23 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn
@@ -332,7 +329,7 @@ function drHeaviest(x, a, t){
 function drSay(m, k){
   const {S, s, t} = m, more = m.more || [], ref = m.price, met = more.flatMap(l => S.bars.filter(b => b.t < t && b.t >= l.since && b.l <= l.v && b.h >= l.v).slice(-1).map(b => ({l, t: b.t}))).sort((a, b) => a.t - b.t).at(-1);
   const on = s.kind === "wide" && !s.ahead && !s.open && !s.close && met && t - met.t <= 2 * DR_MIN ? met.l : null;      // price is at a level that gets no shot: told by its name, or the headline changed sides with every tick
-  const L = [...drLevels(S, t, m.lv), ...more].filter(l => l !== on), up = L.filter(l => l.v > ref).sort((a, b) => a.v - b.v)[0], dn = L.filter(l => l.v <= ref).sort((a, b) => b.v - a.v)[0];
+  const L = [...drLevels(S, t, m.lv, m.shares), ...more].filter(l => l !== on).map(l => ({...l, v: l.at ?? l.v})), up = L.filter(l => l.v > ref).sort((a, b) => a.v - b.v)[0], dn = L.filter(l => l.v <= ref).sort((a, b) => b.v - a.v)[0];      // a level is told at its own price, though its line can stand at the strike beside it
   const name = q => `<b class="${{call: "c-pos", put: "c-neg", mid: "c-zg", all: ""}[drSide(q)]}">${esc(drUp(drThe(q, t)))}</b>`, both = `${dn ? `${drUp(drThe(dn.k, t))} ${drWhole(dn.v)} below` : ""}${up && dn ? ", " : ""}${up ? `${dn ? drThe(up.k, t) : drUp(drThe(up.k, t))} ${drWhole(up.v)} above` : ""}`;
   const mood = EMBED || drOwn != null ? ` ${{POSITIVE: "Positive gamma", NEGATIVE: "Negative gamma"}[m.regime] || "No clear regime"}: ${drMeans(m.regime, m.why)}.` : "", seen = drSeen(S, t);      // where nothing beside it tells the regime of the time shown
   const vw = drVwap(S, t), side = vw && (m.live ? Math.sign(ref - vw.v) : vw.side), over = side > 0 ? "above" : "below", vwap = side ? ` ${market} ${side !== vw.side ? `is ${over} VWAP` : `has been ${over} VWAP ${vw.since ? "since " + drClock(vw.since) : S.kind === "night" ? "since the reopen" : "all session"}`}.` : "";
@@ -366,7 +363,7 @@ function drBoard(m){
   if(key !== drMade){ drMade = key; box.innerHTML = drRow.map((x, i) => `<button type="button" class="dr-f" data-i="${i}"><canvas width="352" height="198"></canvas><span><b>${x.s.ahead ? "Now" : (x.S === main ? "" : new Date(drWhen(x.s)).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ") + drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}</span></button>`).join(""); }
   const keep = new Map(); drRow.forEach((x, i) => {          // a picture that is done is kept: only new ones are drawn
     const t = at(x), id = [drInks.key, x.id, t, x.s.ahead ? k_asof() : ""].join(), spot = box.children[i].firstElementChild, old = drKept.get(id); if(old){ if(old !== spot) spot.replaceWith(old); keep.set(id, old); return; }
-    const lv = x.s.ahead ? ckState().lv : null, e = Object.fromEntries(Object.keys(DR_KEYS).map(q => [q, q === x.s.k ? 1 : 0])), c = drFrame(x.S, x.s, t, lv), cx = spot.getContext("2d"); cx.setTransform(2, 0, 0, 2, 0, 0); drShoot(cx, 176, 99, c, {S: x.S, s: x.s, t, lv, ahead: x.s.ahead, shares: x.s.ahead ? ckState().shares : (drAt(x.S.steps, t) || {}).shares, size: drSize(c, 176, 2.6)}, e, true); keep.set(id, spot);
+    const lv = x.s.ahead ? ckState().lv : null, e = Object.fromEntries(Object.keys(DR_KEYS).map(q => [q, q === x.s.k ? 1 : 0])), c = drFrame(x.S, x.s, t, lv, null, undefined, undefined, 1, Infinity, [], lv && ckState().shares), cx = spot.getContext("2d"); cx.setTransform(2, 0, 0, 2, 0, 0); drShoot(cx, 176, 99, c, {S: x.S, s: x.s, t, lv, ahead: x.s.ahead, shares: x.s.ahead ? ckState().shares : (drAt(x.S.steps, t) || {}).shares, size: drSize(c, 176, 2.6)}, e, true); keep.set(id, spot);
   }); drKept = keep;
   [...box.children].forEach((b, i) => { b.setAttribute("aria-current", String(drRow[i] === now)); const tale = b.querySelector("br").nextSibling, say = drTale(drRow[i].S, drRow[i].s); if(tale.textContent !== say) tale.textContent = say; });
 }

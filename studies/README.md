@@ -20,7 +20,7 @@ How to add one, step by step: `.claude/skills/backtest-study/SKILL.md`.
 | `level_overshoot/v1.json` | does price go less far past a level than past an ordinary price? | `gexpro/registered.py` |
 | `heavy_lines/v1.json` | does price turn more often at a heavy line, and does a trade there pay? | `gexpro/heavy_trial.py`, `gexpro/registered.py` |
 | `wall_slip/v1.json` | how often does a wall hold when a small slip is allowed? | `trackrecord/wall_slip.py` |
-| `band_width/v3.json` | do levels with a narrow band hold more often? | `tools/band_studies.py` |
+| `band_width/v4.json` | do levels with a narrow band hold more often? | `tools/band_studies.py` |
 
 ## Does the regime, or the bias, say anything?
 

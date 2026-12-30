@@ -100,6 +100,20 @@ class TestBiasScenarios(unittest.TestCase):
             self.assertAlmostEqual(old["score"] - new["score"], 0.25 if flow > 0 else -0.25)
         self.assertEqual([charm_weight(date(2026, 12, d)) for d in (18, 20, 21, 22)], [0.25, 0.25, 0.0, 0.0])
 
+    def test_charm_is_the_trade_to_the_close(self):
+        """28 Dec 2026, in the afternoon: a purchase a day here, a sale to the close on Levels (made-up amounts)."""
+        def read(**k):
+            L = levels(charm=5e9)
+            L["extras"]["greeks"].update(k)
+            b = compute(L, datetime(2026, 12, 28, 14, 43, tzinfo=NY))
+            f = next(f for f in b["factors"] if f["name"] == "Charm flow")
+            return f["lean"], f["score"], f["why"].split(";")[0], b["score"]
+        rate, sale, late = read(), read(charm_to_close_usd=-12e6), read(charm_to_close_usd=None)
+        self.assertEqual(rate[:3], (1, 0.0, "time decay alone has modeled dealers buying about $5,000M of exposure a day"))      # an old snapshot
+        self.assertEqual(sale[:3], (-1, 0.0, "time decay alone has modeled dealers selling about $12M of exposure by the close"))
+        self.assertEqual(late[:3], (0, 0.0, "not in the last 15 minutes: a strike at the price decides it"))
+        self.assertEqual(len({rate[3], sale[3], late[3]}), 1)
+
     def test_a_saturday_plan_uses_the_next_session_weight(self):
         # a plan read on Sat 19 Dec is for Mon 21 Dec's session: charm is context
         b = compute(levels(), datetime(2026, 12, 19, 16, 0, tzinfo=NY))

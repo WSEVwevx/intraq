@@ -1,6 +1,6 @@
 """The Quant tab's Vol desk and the session's move, from plain inputs (no I/O here: gexpro/quant.py gathers them).
 
-Vol desk (studies/quant/v17.json "vol"):
+Vol desk (studies/quant/v18.json "vol"):
   * implied vs realized over one window: a frozen pre-open plan's expected move `em` prices one whole session, from the
     last cash close (e.g. one session at VIX1D), so the move beside it is realized from the previous session's cash close
     to this one's: ref * sqrt(sum r^2) of 5-minute futures log returns, the overnight halt's and a weekend's jumps
@@ -9,7 +9,8 @@ Vol desk (studies/quant/v17.json "vol"):
     Parkinson inside the same bars beside it. A window counts only when its bars cover >= MIN_COVER of the 5-minute
     steps futures traded, and only when the plan's move covers the session too (whole_session, quant-v16). Key number: implied - realized (points) for the newest complete window.
   * dealer gamma P&L over that window (a model): 50 * net * ((realized/ref)^2 - (em/ref)^2) dollars, net = the plan's
-    net gamma exposure in $ per 1% move (so 1/2 Gamma S^2 = 50 * net).
+    net gamma exposure in $ per 1% move (so 1/2 Gamma S^2 = 50 * net). In the session's own row, still running, only the share of
+    (em/ref)^2 whose time has gone is charged (elapsed: its 5-minute steps), or decay yet to come reads as lost.
   * GARCH(1,1)-t next-session vol (gexsys/quant/garch.py) on the last GARCH_N daily index returns, in % and points.
   * variance premium: VIX at a close against the S&P 500's realized vol over the next VRP_DAYS sessions,
     100 * sqrt(252 * mean(r^2)) (RMS, zero mean, as VIX is defined); completed windows only (no look-ahead).
@@ -52,6 +53,11 @@ def open_steps(start: int, end: int) -> int:
                for t in range(start, end - stats.BAR_S + 1, stats.BAR_S))
 
 
+def gamma_pnl(net: Optional[float], real: float, ref: float, em: float, gone: float = 1.0) -> Optional[float]:
+    """Dollars; gone: the share of the window behind, whose implied variance alone is charged."""
+    return 50.0 * net * ((real / ref) ** 2 - gone * (em / ref) ** 2) if net is not None else None
+
+
 def window(plan: dict, bars: Sequence, end_ts: float) -> Optional[dict]:
     """Implied vs realized from the previous session's close to end_ts (the close, or now for a live session)."""
     start = _start_ts(plan["session"])
@@ -67,7 +73,7 @@ def window(plan: dict, bars: Sequence, end_ts: float) -> Optional[dict]:
     real = ref * math.sqrt(rv["var"])
     park = ref * math.sqrt(rv["parkinson_var"]) if rv.get("parkinson_var") is not None else None
     net = plan.get("net")
-    gpl = 50.0 * net * ((real / ref) ** 2 - (em / ref) ** 2) if net is not None else None
+    gpl = gamma_pnl(net, real, ref, em)
     return {"status": "ok", "session": plan["session"], "asof": plan["asof"], "from": start, "ref": ref, "implied": em,
             "em_iv": plan.get("em_iv"), "realized": real, "parkinson": park, "diff": em - real,
             "ratio": em / real if real > 0 else None, "n": rv["n"], "steps": steps, "net": net, "gamma_pnl": gpl,
@@ -105,6 +111,7 @@ def vol_desk(sessions: Sequence[dict], bars: Sequence, now: datetime, index_now:
             w = window(p, bars, now_ts)
             if w and w["status"] == "ok":
                 w["elapsed"] = w["steps"] / open_steps(int(w["from"]), int(close))
+                w["gamma_pnl"] = gamma_pnl(w["net"], w["realized"], w["ref"], w["implied"], w["elapsed"])
                 live = w
     done.sort(key=lambda x: x["session"])
     shown = done[-RECENT:]

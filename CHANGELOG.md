@@ -23,6 +23,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Alpha Ledger, Quant, Director and Edge tests: where two pages count a wall apart, the page says why, in a sum you can add up. On this PC only. (#478)
 
 #### Changed
+- A level's range now lies around the level. Open interest usually grows over a session, and that growth was in every draw, so NQ's zero gamma mostly lay outside its own
+  range. The usual growth is taken out. The range says how far a level moves when open interest changes more or less than it usually does, and with other quotes and
+  ratios; it is no forecast of tomorrow's level. No level moves. The study of narrow and wide ranges starts again on 30 Dec. (#480)
+- Levels names the expiration of its at-the-money volatility, and the put / call ratios say that QQQ and SPY contracts count at index size. (#480)
 - Cockpit: a bigger chart. On a 1920 x 1080 screen Director, the price chart and Telescope take a third of the screen instead of a fifth and end inside it; on a laptop
   nearly twice as much of the chart is in view, and in a narrow window it comes before the ladder. The regime card, the page bar, the ladder and the gaps are a little
   smaller, and no number or word is gone. What changed stands under the chart at its full width; its newest line, with its time, is in the regime card. The three view
@@ -49,6 +53,15 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   word of the math changed. (#478)
 
 #### Fixed
+- By weight, on TradingView and on the Cockpit: a level's bar stands at its own strike. Until now a ranked strike within 0.03% of zero gamma, the flip or a wall was
+  drawn at that line's price, up to about 8 points away on NQ and 2 on ES. Names, colors and order are as before, and pointing at the line tells the price of every other
+  level on it. Alerts do not change. Copy the script again to get it on TradingView. (#480)
+- Live table and Heatmap: a strike halfway between two rows always counts in the upper one, so every ES row holds two strikes. Until now rows held three and one in turn.
+  No level changes, and rows saved before stay as they were. (#480)
+- Quant, Level odds: which of two levels comes first now ends at the close, with "neither by the close" as its own part. Until now it was the chance of a day without an
+  end: late in the day it named large chances for levels that the same card gave under 1%. (#480)
+- Quant, Vol desk: the running row takes off only the implied variance whose time has gone, and compares the whole day's move after the close only. (#480)
+- Bias reads charm as the modeled trade to the close, like Levels, and the Cockpit's charm clock shows no hourly rate in the last 15 minutes. (#480)
 - The charts on this PC: the ten minutes around midnight ET that the free candles leave out (11:59 PM to 12:08 AM) come from the live feed. The night's range, Director's
   visits and the bigger candles count them too. (#474, #475)
 - Data health: a night's option quotes that make no Quant panel no longer count as a failed source. The row says why there is none. (#474, #475)

@@ -70,14 +70,16 @@ first source).
   first without what price did at the heaviest line, then in letters (`C1, CW, HV`); after that all bars get shorter. The
   hover text has all of it. You see which line holds something before you read a number.
 * **The price comes first, in the level's colour, then who stands there**: `29,900 Call wall, C2`. Two levels within 0.03% of
-  each other are one line with both names. Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
+  each other are one line with both names. It stands at the strike whose share the bar shows, and where another name on it has
+  a price of its own, the hover text says which. Alerts go by each level's own price.
+  Blue is calls, orange is puts, grey is where gamma changes sign. The bar has the
   colour of the side whose gamma it counts, so a put wall on a call level has a blue bar. Hover any of it for the exact
   share, the level's record and the time of the levels.
 * **Zero gamma and the 0DTE flip are dashed and have no bar**: the modeled gamma changes sign there, they hold none of their
   own. A wall where no ranked level stands is a thin solid line without a bar.
 * **Levels with next to nothing** (under a twentieth of the strongest one's share) are no line. Each is a small tick beside the
   last bar, and one line at the foot of the screen names them: `C6, C7, P1 to P7: under 3% each, not drawn`. Hover it for
-  their prices and shares. Where one stands on another level's line it is named there: `29,500 Put wall, P1 <1%`. The foot
+  their prices and shares. Where one stands on another level's line it is named there, without a bar: `29,500 Put wall, P1`. The foot
   also says when there is no zero gamma or flip near price.
 * **Levels off the screen** are named in the corners: `↑ 30,000 C4 8%` top right, `↓` bottom right. The script takes
   the price range of the last 170 bars for the screen: what a 1920 px wide TradingView shows at its normal zoom with the
