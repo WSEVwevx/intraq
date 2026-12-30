@@ -78,6 +78,13 @@ def rows(book: dict) -> int:
     return len(book.get("bid_list") or []) + len(book.get("ask_list") or []) or 1
 
 
+def shape(d) -> str:
+    """The names of the fields of a message, its first row's too: what it is made of, without a price or a size."""
+    if isinstance(d, dict):
+        return "{" + ", ".join(f"{k}: {shape(v)}" if isinstance(v, (dict, list)) else str(k) for k, v in sorted(d.items())) + "}"
+    return f"[{len(d)} of {shape(d[0])}]" if isinstance(d, list) and d and isinstance(d[0], dict) else f"[{len(d)}]" if isinstance(d, list) else type(d).__name__
+
+
 class Line:
     """One connection for all symbols. `answer(symbol)` gives its newest books in the shape of an asked answer, or None while they cannot be used."""
 
@@ -94,6 +101,7 @@ class Line:
         with self._lock:
             self._books: dict = {s: {} for s in self.symbols}      # {symbol: {label: the last messages, each (received, message)}}
             self._whose: dict = {s: {} for s in self.symbols}      # {symbol: {exchange as an asked answer names it: (label, its rows then)}}, from `check`
+            self._told: dict = {}                                  # {symbol: when the log last got the reason why it is not believed}
             self._quick: Optional[tuple] = None                    # (the least that this PC's clock was ahead of a message's own time, when)
             self._banned: dict = getattr(self, "_banned", {})      # {symbol: until when}, kept over a new connection
             self.checked: dict = {}                                # {symbol: (when, the smaller share that fitted)}
@@ -140,6 +148,7 @@ class Line:
         except (AttributeError, IndexError, KeyError, StopIteration, TypeError, ValueError) as e:
             log.warning("order books of the line not comparable: %s", type(e).__name__)
             return False
+        self._tell(symbol, asked, came, fit)
         if not asked or len({x for x, _ in fit}) < len(asked):
             sent = max((b.get("server_send_to_client_time_ms") or 0 for b in asked), default=0)
             last = max((m.get("timestamp") or 0 for q in came.values() for _, m in q), default=0)
@@ -156,6 +165,23 @@ class Line:
         if not good:
             self.drop(symbol)
         return good
+
+    def _tell(self, symbol: str, asked: list, came: dict, fit: dict) -> None:
+        """Into the log, once a minute at most and only while the line is not believed: what was compared, without a price or a size."""
+        now = self.clock()
+        if symbol in self.checked or 0 <= now - self._told.get(symbol, -1e12) < 60:
+            return
+        self._told[symbol] = now
+        with self._lock:
+            kinds, every = dict(self.kinds), {n: list(q) for n, q in self._books.get(symbol, {}).items()}
+        when = lambda m: (m.get("data") or {}).get("data_time_ms") or m.get("timestamp") or 0
+        for b in asked:
+            t = b.get("exchange_data_time_ms") or b.get("server_send_to_client_time_ms") or 0
+            near = {n or "no name": f"{min((abs(when(m) - t) for _, m in q), default=0)} ms apart, {rows(q[-1][1]['data'])} rows, {fit.get((str(b.get('exchange')), n), 0):.2f} alike" for n, q in every.items() if q}
+            log.info("the live line's %s is not believed yet: asked %s of %d rows, %d ms old when sent; on the line %s", symbol, b.get("exchange"), rows(b),
+                     (b.get("server_send_to_client_time_ms") or t) - t, near or "no book")
+        last = next((q[-1][1] for q in every.values() if q), None)
+        log.info("came over the live line so far: %s; the last book is made of %s", kinds, shape(last) if last else "nothing")
 
     def drop(self, symbol: str, ban: bool = False) -> None:
         """Its books are not used until the next good check; `ban`: nor for some minutes, because they passed one and still were no use."""
