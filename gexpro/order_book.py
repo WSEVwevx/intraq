@@ -36,6 +36,7 @@ PACE_S, SLOWEST_S = 2.4, 15.0            # between two requests, whoever they ar
 CALM_S = 120.0                           # so long without a refusal: a tenth faster again
 SHOWN, OTHER, EACH = 1.4, 3.5, 2.0       # paces between two looks at the market a page shows, at the other; at each of two shown, or of two not shown
 MOST = 30                                # requests in any 60 s, whatever happens
+USELESS_S = 5.0                          # books of the live line that no look can be made of for so long: it is put aside for some minutes (take)
 TAKE_S, CHECK_S = 1.0, 300.0             # a look is taken from the live line this often, and one is asked for to check it
 LINGER_S = 120.0                         # the line stays open so long after the last page
 LEAD_S = 1800                            # the session's looks begin so long before the cash open
@@ -96,6 +97,7 @@ class OrderBook:
         self.books: dict = {}                      # {market: what the page gets, with "got" (when) and "raw" (the answer it is made from)}
         self.watched: dict = {}                    # {market: when a page last asked for it}
         self._looked: dict = {}                    # {market: when it was last asked for with an answer}
+        self._useless: dict = {}                   # {market: since when no look can be made of the live line's books}
         self._came: dict = {m: deque(maxlen=120) for m in SYMBOL}      # when the last looks came, for Data health
         self.rights: Optional[dict] = None
         self.why, self.after, self.last = None, 0.0, None
@@ -140,20 +142,26 @@ class OrderBook:
         return self._on[1] and (self.session(now) or any(now - t < LINGER_S for t in self.watched.copy().values()))
 
     def take(self) -> None:
-        """The loop's: a look a second at every book that comes over the live line."""
+        """The loop's: a look a second at every book that comes over the live line. In a fast minute the two exchanges' newest books are of two
+        moments and can cross: that one is passed over, the next comes within a quarter of a second. Until 30 Dec 2026 a single one put the line
+        aside for five minutes, ten minutes before the close too."""
         for m, symbol in SYMBOL.items():
             fut = self.price(m)
             if not fut or 0 <= self.clock() - (self.books.get(m) or {}).get("got", 0) < TAKE_S or (data := self.line.answer(symbol)) is None:
+                self._useless.pop(m, None)
                 continue
             try:
                 got = merged(read_book(data), fut, self.clock())
             except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
                 log.warning("a book of the live line is not readable: %s", type(e).__name__)
-                got = {"rows": []}
-            if got["rows"]:
+                got = None
+            if got and got["rows"]:
+                self._useless.pop(m, None)
                 self._got(m, data, got)
-            else:                                  # what the page has stays, and it is asked for
-                self.line.drop(symbol, ban=True)
+            elif not got or not 0 <= self.clock() - self._useless.setdefault(m, self.clock()) < USELESS_S:
+                if self._useless.pop(m, None) is not None and got:
+                    log.warning("the live line's %s is put aside for some minutes: %s", symbol, got["why"])
+                self.line.drop(symbol, ban=True)   # what the page has stays, and it is asked for
 
     def look(self, m: str) -> None:
         """A page shows m's book: it is asked for if it is time to. While somebody else is asking, the newest look there is does."""
