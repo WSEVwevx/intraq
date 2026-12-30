@@ -104,6 +104,8 @@ belongs to the levels. The level the picture is about is large and bright, the o
 (owner, 28 Dec 2026), no line runs through the headline or behind the words in the small window's corner, and only the camera moves.
 Telescope is the third view of that place (28 Dec 2026): one row of equally wide candles whose minutes grow with age, one, five, fifteen; the older, the more
 shade on the ground. Levels, price tag and time left are the price chart's own painters, so both look alike.
+Auction is the fourth (29 Dec 2026): all that is volume is the volume colour, the piles, value and the bubbles; the bubbles touch the candles and never cover them, the
+times under the picture stand still all day.
 The price chart shows weight, not marks (28 Dec 2026): a level's line, type and bar grow with its share of the modeled gamma, and what little
 else there is to say of a level is said when it is pointed at.
 In "Today against the sessions before" only today has a colour, its regime's; the others are grey, the older the fainter. Its line glows

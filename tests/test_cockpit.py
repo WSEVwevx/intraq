@@ -25,7 +25,7 @@ def piece(start, end="\n}"):
     return start + JS.split(start, 1)[1].split(end, 1)[0] + end
 
 
-SRC = "\n".join(["var ckReplay = null;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
+SRC = "\n".join(["var ckReplay = null, STATIC = false;", next(l for l in JS.splitlines() if l.startswith("const lvPrice")), piece("function rankedLevels("), next(l for l in JS.splitlines() if l.startswith("const THIN")), piece("function thinLevels(")]
                 + [next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
                 + [piece("const futPx = ", ";\n"), piece("const colMap = ", ";\n"), piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckKept("), piece("function ckRows("), piece("function lvJoin("), piece("function ckWeight("), *[next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const wtLine", "const drSame")],
@@ -572,7 +572,7 @@ class Page(unittest.TestCase):
         # by weight, as TradingView's view (owner, 28 Dec 2026): no lines of the chart library's own, no σ grid, no gamma bars
         self.assertIn("weight: () => ckWeights, tell: q => ckTell(q)", CK)
         self.assertNotIn("createPriceLine", CK)
-        self.assertEqual(JS.count("new WeightRows("), 2)                         # this chart's, and Telescope's with the same painter
+        self.assertEqual(JS.count("new WeightRows("), 3)                         # this chart's, Telescope's and Auction's with the same painter
 
     def test_replay_resets_on_another_market(self):
         self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)

@@ -130,7 +130,14 @@ class Director(unittest.TestCase):
         b.js(press % "v")
         b.wait("teNow && teAt", 20, "Telescope, the next one round")
         self.assertEqual(b.js(seen), ["field-ladder", "telescope", "changes"])
-        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"]])
+        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"], ["Auction", "false"]])
+        b.js(press % "v")
+        b.wait("auNow && auNow.a", 20, "Auction, the last one round")
+        self.assertEqual(b.js(seen), ["field-ladder", "auction", "changes"])
+        a = self.server.get("/api/auction?market=NQ")
+        self.assertRegex(b.js("document.getElementById('auSay').innerText"), rf"^Price is (inside|above|below) [\w ']+, {a['days'][-1]['value']['low']:,.0f} to ")
+        self.assertIn("rows of 10 points", b.js("auSub.innerText"))
+        self.assertTrue(b.js("(() => { const p = auPic.getContext('2d').getImageData(0, 0, auPic.width, auPic.height).data, seen = new Set(); for(let i = 0; i < p.length; i += 4 * 97) seen.add(p[i] << 16 | p[i + 1] << 8 | p[i + 2]); return seen.size > 8; })()"))      # drawn, not a blank
         b.js(press % "v")
         b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
         live = b.js("drNow.live && drH.innerText")
@@ -156,11 +163,11 @@ class Director(unittest.TestCase):
 class ChartFirst(unittest.TestCase):
     """The owner, 29 Dec 2026: "make the chart bigger on the cockpit screen. Make all the other things a little smaller." The chart's height counts on where it
     begins (--ck-top): a line more above it pushes its end out of the first screen, and nothing else would say so."""
-    AT = """(() => { const on = s => [...document.querySelectorAll(s)].find(e => e.offsetParent), r = e => e.getBoundingClientRect(), d = r(on('.ck-chart .ck-hm, .ck-chart .dr-set')), n = r(ckNew);
+    AT = """(() => { const on = s => [...document.querySelectorAll(s)].find(e => e.offsetParent), r = e => e.getBoundingClientRect(), d = r(on('.ck-chart .ck-hm, .ck-chart .dr-set')), over = (on('.au-say') || {offsetHeight: 0}).offsetHeight, n = r(ckNew);
       const bar = r(on('.area')).top - 112;                              // the purple bar of a made-up day, which the real app has not
-      return {top: d.top - bar, bottom: d.bottom - bar, share: 100 * d.width * d.height / innerWidth / innerHeight, says: parseFloat(getComputedStyle(cockpitView).getPropertyValue('--ck-top')),
+      return {top: d.top - bar, bottom: d.bottom - bar, share: 100 * d.width * (d.height + over) / innerWidth / innerHeight, says: parseFloat(getComputedStyle(cockpitView).getPropertyValue('--ck-top')),
         ladder: r(on('.ck-lad')).top - bar, bar: Math.min(...[...document.querySelectorAll('.ck-row .ck-bar')].map(e => e.clientWidth)), side: document.documentElement.scrollWidth - innerWidth + Math.max(0, on('.area').scrollWidth - on('.area').clientWidth),
-        news: [n.top >= 0 && n.bottom <= innerHeight && n.height >= 12, ckNew.innerText, ...[ckNew, ckChg.firstElementChild].map(x => [...x.querySelectorAll('.ck-ct, .ck-chg b, .ck-chg .m')].map(e => e.textContent))]}; })()"""
+        over, news: [n.top >= 0 && n.bottom <= innerHeight && n.height >= 12, ckNew.innerText, ...[ckNew, ckChg.firstElementChild].map(x => [...x.querySelectorAll('.ck-ct, .ck-chg b, .ck-chg .m')].map(e => e.textContent))]}; })()"""
 
     # five moves of one reading, one of them for the third time: what the newest line shows of them, and the words of the regime's curve
     FIVE = """(() => { const S = curW().result.session, was = S.changes, un = S.unconfirmed, t = curW().result.summary.asof, at = n => new Date(Date.parse(t) - n * 6e4).toISOString();
@@ -175,14 +182,14 @@ class ChartFirst(unittest.TestCase):
         go(b, "cockpit")
         for w, h, share, seen in ((1920, 1080, 30, 500), (1366, 768, 20, 245), (900, 1000, 24, 300)):
             b.size(w, h)
-            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope")):
+            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope"), ("NQ", "auction")):
                 b.js(f"setMarket('{m}'), ckSetView('{view}'), true")
                 b.wait(f"ckHm && ckHm._key === '{m}' && !!document.querySelector('.ck-row .ck-bar')", 20, "the ladder")
                 time.sleep(.3)
                 at, where = b.js(self.AT), (w, m, view)
                 self.assertGreaterEqual(at["share"], share, where)
-                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"], seen - slack, where)
-                self.assertLess(abs(at["says"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place
+                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"] + at["over"], seen - slack, where)      # Auction's sentence is part of its place
+                self.assertLess(abs(at["says"] + at["over"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; Auction's sentence stands over it
                 if w == 1920:
                     self.assertLessEqual(at["bottom"], h + slack, where)
                 if w == 900:

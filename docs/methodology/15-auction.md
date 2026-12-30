@@ -1,0 +1,38 @@
+## 15. The session as an auction (`gexpro/auction.py`, 29 Dec 2026, this PC only)
+The Cockpit's Auction view (`dashboard/js/auction.js`, `/api/auction`). Market Profile, a way of reading a day from the 1980s, takes a market for an
+auction: it goes up and down until it finds the prices where most trade is done, and a day is read against the value of the day before. All of it is
+counted from NQ's and ES's own trades. No option, level, grade, study or alert is in it or reads it.
+
+- **Volume by price.** The futures' one-minute candles with the exchange's volume (Yahoo, about 10 minutes late, the contract the levels are in). A
+  minute's volume is spread evenly over the ticks from its low to its high, and added up in rows of 10 NQ or 2 ES points.
+- **Most traded** (point of control): the row with the most contracts, shown as its middle. Of equal ones the nearest to the middle of the day's rows,
+  then the lower.
+- **Value** (value area): from there the next row above or the next below is taken in, whichever holds more, both when they are equal, until 70% of the
+  session's contracts are inside: the steps [Sierra Chart](https://www.sierrachart.com/index.php?page=doc%2FStudiesReference%2FTimePriceOpportunityCharts.html)
+  documents. Other programs differ: [TradingView](https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/) stops
+  before the row that would pass 70%. Its edges go no further than price did. Only the cash session counts, by the exchange's calendar.
+- **Two centers.** Another row at least 4 rows away with 90% or more of the most traded one's contracts is named as well. Which of the two leads can
+  then turn on a few contracts, and value turns with it.
+- **Value as it grew**: the same count every five minutes, from half an hour after the open.
+- **First hour** (initial balance): its high and low, and the first minute that traded past each.
+- **Where it opened**: against the value and the range of the session before.
+- **Heavy trading** (absorption). There is no standard rule: [Bookmap](https://bookmap.com/knowledgebase/docs/KB-Indicators-Absorption) marks size above a
+  threshold at one price, [ATAS](https://atas.net/volume-analysis/strategies-and-trading-patterns/absorption-of-demand-and-supply-in-the-footprint-chart)
+  unusual volume at a candle's end with little progress. Ours: a finished minute whose low is no higher than the lows of the 10 minutes before (a high
+  the other way round), with at least twice the usual size within 5 NQ or 1 ES points of it. The usual is the median of the same count at both ends of
+  the up to 60 minutes before; the first 15 minutes have none. If one of the next five minutes trades more than half that distance past it, price
+  **went through**, else it **held**.
+  Counted on the live feed's trades with their sizes, from the files on this PC. The feed does not say who was the aggressor, so the view does not either.
+  It hears only a part of the session's contracts: the share is shown, and under half of them there are no bubbles.
+
+**What is known about it.** No peer-reviewed test of value, the point of control or the first hour on index futures was found.
+- "80% of the days that come back into value cross it": public counts found
+  [45% on NQ and 57% on ES](https://pitmate.io/odds/80-percent-rule) (49 of 108 and 58 of 102, by QQQ and SPY) and
+  [39% on ES](https://teamlbr.blogspot.com/2008/09/mp-value-area-rule-80-rule.html) (16 of 41).
+- Yesterday's most traded price is [reached about as often as another price as far away](https://pitmate.io/odds/point-of-control): near the open 81%
+  against 82% on NQ (n = 163), 85% against 80% on ES (n = 177).
+- The first hour's range is [left on nearly every day](https://tradingstats.net/initial-balance-breakout-statistics/), 96% on NQ and 98% on ES (2,833 and 2,686 days),
+  which by itself says little.
+- That absorption makes price turn: no test found. So the view says what traded and what price then did, and nothing about what comes next.
+
+Recount: `tools/verify_auction.py` (check.py step `auction`), from the same candles and the saved trades, with code of its own.

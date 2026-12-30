@@ -28,6 +28,7 @@ number and both values. They read only.
 | `verify_agree.py` | that every page, paste and brief shows the same levels, and that pages counting the same thing agree or say why not |
 | `verify_basis.py`, `verify_live_price.py` | index prices turned into futures prices, and the live futures price |
 | `verify_order_book.py` | level 2, the orders beside the price in Director, from moomoo's answer as it came |
+| `verify_auction.py` | the Cockpit's Auction view, from the futures' minutes and saved trades |
 | `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` (with `first_walk.py`) | what its name says |
 | `verify_zero_causes.py` | the Levels page's line on what zero gamma hangs on, from Tradier's saved answers and the written formula |
 | `verify_ghosts.py` | the Cockpit's "Today against the sessions before" |

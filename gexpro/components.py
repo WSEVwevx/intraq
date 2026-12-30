@@ -39,6 +39,7 @@ from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord, 
 
 from .about import AboutComponent, data_dir
 from .archive import ArchiveComponent
+from .auction import Auction
 from .catchup import CatchUpComponent
 from . import occ_seed
 from .context import estimates_only, pre_open, snapshot, snapshot_before_open, week_data
@@ -162,6 +163,8 @@ def default_components(gex_configs) -> list:
         # and level 2: the orders waiting in QQQ and SPY at that price, once the owner has connected moomoo in Settings (owner, 29 Dec 2026)
         now = lambda m, live=far[-1]: live.payload({"since": [time.time()]})["markets"].get(m, {}).get("price")
         far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds, OrderBook(now)]
+        # the session as an auction: value, the first hour, heavy trading at new lows and highs, from the futures' own trades (owner, 29 Dec 2026)
+        far.append(Auction(lambda: gex.workers, gex.heat, lambda: lse.default_cache_dir() / "futures" if lse.enabled() else None))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # every result of a level on a day in one row: why Alpha Ledger, Quant and the Edge tests count a wall apart (29 Dec 2026)

@@ -1,5 +1,5 @@
 // The Cockpit's price chart (CKC, drawn by heatChart in chart.js): its candle size, the line above it, and the switch between chart,
-// Director and Telescope.
+// Director, Telescope and Auction.
 
 // the price chart's candle size and Director's (owner, 28 Dec 2026), each this browser's own choice. The page's touches, timeline and prices stay on the minutes
 const CK_TF = ["1m", "2m", "3m", "5m", "15m"], DR_TF = ["1m", "5m"];
@@ -27,15 +27,15 @@ function ckTfRead(){
 }
 ckTfRead();
 // the countdowns, on the page that shows
-const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && ({director: drCount, telescope: teClock}[ckScreen] || CKC.clock)();
+const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && ({director: drCount, telescope: teClock, auction: auClock}[ckScreen] || CKC.clock)();
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   weight: () => ckWeights, tell: q => ckTell(q), now: (px, end) => ckTagPx(px, end), redraw: () => renderCockpit(), until: () => ckReplay, est: ckEst, key: () => market});
-// the chart's place: Director (director.js), the price chart or Telescope (telescope.js), by the three buttons along the card's edge or V, one after the other.
-// This browser remembers it
-const CK_VIEWS = [["director", "Director"], ["chart", "Price chart"], ["telescope", "Telescope"]], ckViewOf = v => CK_VIEWS.some(x => x[0] === v) ? v : "director";
-let ckScreen = EMBED ? {"cockpit.director": "director", "cockpit.telescope": "telescope"}[EMBED.card] || "chart" : ckViewOf(store.get("gex.ck.screen", "director"));
+// the chart's place: Director (director.js), the price chart, Telescope (telescope.js) or Auction (auction.js, this PC only), by the buttons along the card's edge or V,
+// one after the other. This browser remembers it
+const CK_VIEWS = [["director", "Director"], ["chart", "Price chart"], ["telescope", "Telescope"], ...(STATIC ? [] : [["auction", "Auction"]])], ckViewOf = v => CK_VIEWS.some(x => x[0] === v) ? v : "director";
+let ckScreen = EMBED ? {"cockpit.director": "director", "cockpit.telescope": "telescope", "cockpit.auction": "auction"}[EMBED.card] || "chart" : ckViewOf(store.get("gex.ck.screen", "director"));
 const ckOn = () => ckScreen === "director";
-const ckMark = () => { $("cockpitView").classList.toggle("ck-film", ckOn()); $("cockpitView").classList.toggle("ck-tele", ckScreen === "telescope"); };
+const ckMark = () => { $("cockpitView").classList.toggle("ck-film", ckOn()); $("cockpitView").classList.toggle("ck-tele", ckScreen === "telescope"); $("cockpitView").classList.toggle("ck-auct", ckScreen === "auction"); };
 ckMark();
 document.querySelectorAll(".ck-chart").forEach(c => { c.insertAdjacentHTML("beforeend", `<div class="ck-swap" role="tablist" aria-orientation="vertical" aria-label="The chart's place">${CK_VIEWS.map(([v, name]) => `<button type="button" role="tab" data-v="${v}" aria-selected="${v === c.dataset.v}" title="${name} (V: the next view)">${name}</button>`).join("")}</div>`);
   c.querySelectorAll(".ck-swap button").forEach(b => b.onclick = () => { if(b.dataset.v !== ckScreen) ckSetView(b.dataset.v); }); });

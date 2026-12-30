@@ -66,6 +66,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.level_watch.LevelWatch` | `/api/level-watch` | this PC, with Tradier |
 | `gexpro.holders.Holders` | none: which fund sold a heavy line, for the level watch | this PC, with Tradier |
 | `gexpro.order_book.OrderBook` | `/api/order-book`, `/api/order-book/signed-in`, POST `/api/order-book/connect` and `/api/order-book/off` | this PC, with Tradier; asks nothing before the owner has signed in to moomoo |
+| `gexpro.auction.Auction` | `/api/auction` | this PC, with Tradier and the LSE feed: the session's value, first hour and heavy trading, for the Cockpit's Auction view |
 | `gexpro.page_errors.PageErrors` | `/api/page-error` (POST): script errors of the page, into the log folder | this PC |
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |
 | `gexpro.record_backup.RecordBackup` | none: that record's files and the levels ledger's, copied to the private repository | this PC, with Tradier |
@@ -136,7 +137,7 @@ record, is in it. An older zip restores as before; a file that is there is never
 | `tradier_compact/` | the archived days of `tradier_raw/`, `tradier_raw_far/` and `tradier_raw_stream/`, packed small | `gexpro/tradier_archive.py` | nobody in the app: kept for studies | never | no: private repository |
 | `tradier_archive_staging/` | a day on its way there, empty in between | `gexpro/tradier_archive.py` | the same | each time | no |
 | `flow/` | who bought, who sold: `v2/` and `pass/` a session of the test (its first version's beside them), `today/` the page's count, `stream/` its trades counted | `gexpro/flow_study.py`, `gexpro/trade_stream.py` | Quant | `v2/` never, the others each time | no: counted again from the answers |
-| `lse/` | LSE's answers: `chains/`, `stream/{day}/` its option trades and `futures/{day}/` its NQ and ES trades by minute, for good; `calls-…`, `landing.json` and `stream-…` count what was asked | `gexsys/providers/lse.py`, `gexsys/providers/lse_stream.py` | the estimate, Quant's options panel, the live price after a start | the trades never | no: may not leave this PC |
+| `lse/` | LSE's answers: `chains/`, `stream/{day}/` its option trades and `futures/{day}/` its NQ and ES trades by minute, for good; `calls-…`, `landing.json` and `stream-…` count what was asked | `gexsys/providers/lse.py`, `gexsys/providers/lse_stream.py` | the estimate, Quant's options panel, the live price after a start, the Cockpit's Auction view | the trades never | no: may not leave this PC |
 | `live_price/{day}.jsonl` | the live futures price, a row a minute, for its daily miss | `gexpro/live_price.py` | Data health | grows | no: LSE's prices |
 | `fund_lists/{fund}/{UTC time}.csv` | the six funds' daily lists; `state.json` when each was asked | `feeds/holdings.py` | the level watch (who sold a line) | never; the state each time | no: this PC only |
 | `occ_cache/raw/{UTC day}/` | each distinct open-interest and vol file, gzipped; beside `raw/` the newest | `gexsys/providers/occ.py` | the estimate, the bands, when open interest came | never; the newest each time | no: the public repository has its own |

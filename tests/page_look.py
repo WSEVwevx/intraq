@@ -18,7 +18,7 @@ PAGES = ("cockpit", "the price chart", "sandbox", "levels", "ladder", "heatmap",
          "indicator", "library", "glossary", "health", "settings",
          "past levels", "a lesson", "a stock's chart")
 # what a click further in opens, by the page's own functions
-OPEN = {"cockpit": "ckSetView('director')", "the price chart": "ckSetView('chart')", "telescope": "ckSetView('telescope')", "past levels": "showPastes()", "a lesson": "openLesson('walls')", "a stock's chart": "setPage('screener'), openStockChart('NVDA')"}
+OPEN = {"cockpit": "ckSetView('director')", "the price chart": "ckSetView('chart')", "telescope": "ckSetView('telescope')", "auction": "ckSetView('auction')", "past levels": "showPastes()", "a lesson": "openLesson('walls')", "a stock's chart": "setPage('screener'), openStockChart('NVDA')"}
 
 LOOK = """(() => {
   const v = document.querySelector("#scChart:not([hidden])") || document.querySelector("[id$=View]:not([hidden])"), seen = e => !!e.getClientRects().length;

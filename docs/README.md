@@ -14,7 +14,7 @@
 |---|---|
 | [LIMITATIONS.md](LIMITATIONS.md) | what the levels are not, the main sources of error, what happens on bad data |
 | [METHODOLOGY.md](METHODOLOGY.md) | the math of every number: every heading, with the way to its file below |
-| [01-basics](methodology/01-basics.md), [04a-greeks](methodology/04a-greeks.md), [04b-volatility](methodology/04b-volatility.md), [04e-charm-clock](methodology/04e-charm-clock.md), [04f-bands](methodology/04f-bands.md), [05-zero-gamma](methodology/05-zero-gamma.md), [08-bias](methodology/08-bias.md), [08-levels](methodology/08-levels.md), [09-changes](methodology/09-changes.md), [11-futures](methodology/11-futures.md), [11-live-price](methodology/11-live-price.md), [12-record](methodology/12-record.md), [13-quant](methodology/13-quant.md), [14-news](methodology/14-news.md) | the math itself, one file per topic |
+| [01-basics](methodology/01-basics.md), [04a-greeks](methodology/04a-greeks.md), [04b-volatility](methodology/04b-volatility.md), [04e-charm-clock](methodology/04e-charm-clock.md), [04f-bands](methodology/04f-bands.md), [05-zero-gamma](methodology/05-zero-gamma.md), [08-bias](methodology/08-bias.md), [08-levels](methodology/08-levels.md), [09-changes](methodology/09-changes.md), [11-futures](methodology/11-futures.md), [11-live-price](methodology/11-live-price.md), [12-record](methodology/12-record.md), [13-quant](methodology/13-quant.md), [14-news](methodology/14-news.md), [15-auction](methodology/15-auction.md) | the math itself, one file per topic |
 | [DATA_PROVIDERS.md](DATA_PROVIDERS.md) | every outside source: what is asked, how often, what each number is built from |
 | [VISION.md](VISION.md) | who it is for, and what it refuses to be |
 

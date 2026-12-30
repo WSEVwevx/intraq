@@ -291,6 +291,19 @@ window.GEX_LIBRARY = (() => {
       example: `NVDA at 12.4% of the Nasdaq-100 falls 0.6% with NQ at 29,100: 0.124 × 0.006 × 29,100 ≈ −22 NQ points.`,
       gex: ["screener", "Open the Screener"],
       quiz: {q: "A stock is 5% of the index and rises 2%, with the future at 30,000. Roughly how many points does it add?", choices: ["3", "30", "300"], answer: 1, why: "0.05 × 0.02 × 30,000 = 30 points."}}),
+    L({id: "auction", chapter: "use", title: "The session as an auction", minutes: 3,
+      oneLiner: "Price moves until it finds where most trade is done: the day's value.",
+      body: `<p>Auction market theory reads a day by where its volume traded. The Cockpit's <b>Auction</b> view (V) counts it from the futures' trades:</p>
+        <ul><li><b>Most traded price</b> (POC): the row with the most contracts.</li>
+        <li><b>Value area</b> (VAL to VAH): the prices around it with 70% of the contracts.</li>
+        <li><b>First hour</b> (initial balance): its high and low, 9:30 to 10:30 AM ET.</li>
+        <li><b>Absorption</b>: heavy trading at a new low or high, and whether price held there or went through.</li></ul>
+        <p>Two questions: did today open inside yesterday's value, and is there business at the new prices? Waiting orders (level 2) are in Director.</p>
+        <p><b>No forecast.</b> The best known rule says 80% of the days that come back into value cross it; public counts found 39 to 57%.</p>`,
+      points: ["Value is where 70% of contracts traded.", "Opening outside it is a question, not a signal.", "Absorption shows what happened, not what comes next."],
+      example: `Yesterday's value ended at 20,220 and today opens at 20,260. Back under 20,220, the higher prices found no business; volume building above moves value up.`,
+      gex: ["cockpit", "Open the Cockpit (V)"],
+      quiz: {q: "Price comes back into yesterday's value. How often does it reach the other side?", choices: ["80% of the time", "About half the time", "Never"], answer: 1, why: "Public counts found 39 to 57%."}}),
     L({id: "daily-routine", chapter: "use", title: "A trading day with INTRAQ", minutes: 4,
       oneLiner: "Know the regime, the levels and the range before the open, then manage the session around them.",
       body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, zero gamma, the walls and the day's expected range. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
@@ -327,6 +340,11 @@ window.GEX_LIBRARY = (() => {
     ["ATM / ITM / OTM", "At, in or out of the money: whether an option would be worth anything if exercised at today's price.", "calls-and-puts", "Options basics", "Library"],
     ["Multiplier", "How many units one contract covers: 100 for stock and index options; $20 per point for NQ, $50 for ES ($2 / $5 for MNQ / MES).", "what-is-an-option", "Options basics", "Hedge sizes in contracts"],
     ["Open interest (OI)", "Contracts still open, reported once a day (as of yesterday's close). The weight behind every GEX level.", "open-interest-volume", "Options basics", "Live table Net OI, OI walls"],
+    ["Value area (VAH, VAL)", "The prices around the most traded one with 70% of a session's contracts. VAH is its high, VAL its low.", "auction", "Futures & data", "Auction view"],
+    ["Point of control (POC)", "The price where a session traded the most contracts.", "auction", "Futures & data", "Auction view"],
+    ["Initial balance", "High and low of the session's first hour, 9:30 to 10:30 AM ET.", "auction", "Futures & data", "Auction view"],
+    ["Absorption", "Heavy trading at a price that then holds. It says what happened, not what comes next.", "auction", "Futures & data", "Auction view"],
+    ["Level 2 (order book)", "The orders waiting at each price, not only the best. They can be pulled before price is there.", "auction", "Futures & data", "Director"],
     ["Volume", "Contracts traded today. Unlike open interest it updates during the session.", "open-interest-volume", "Options basics", "Live table Net volume, volume walls"],
     // ---- greeks
     ["Delta", "How much an option's price moves per $1 move in the underlying; also how much stock or futures a dealer holds to hedge it.", "delta", "Greeks", "Library"],
@@ -410,7 +428,7 @@ window.GEX_LIBRARY = (() => {
   const forHelp = {regime: "positive-negative-gamma", reference: "index-etf-futures", net_gex: "what-is-gex", stats: "vanna-charm",
     ladder: "walls", livetable: "walls", by_strike: "walls", max_pain: "max-pain", by_expiry: "zero-dte",
     bias: "daily-routine", cockpit: "daily-routine", plan: "daily-routine", clock: "vanna-charm", level_map: "gamma-zones",
-    ladder_strip: "zero-dte", ladder_side: "dealers", ladder_levels: "ranked-levels", ladder_activity: "open-interest-volume",
+    auction: "auction", ladder_strip: "zero-dte", ladder_side: "dealers", ladder_levels: "ranked-levels", ladder_activity: "open-interest-volume",
     backtest: "iv-bands", backtest_year: "iv-bands", backtest_vol: "iv-bands", track_moves: "implied-volatility",
     quant_vol: "implied-volatility", quant_options: "skew", track_reactions: "walls", pastes: "indicator-setup", pastes_week: "indicator-setup",
     bias_chart: "implied-volatility", factors: "vanna-charm", briefings: "daily-routine", calendar: "limits", posts: "limits",
@@ -433,6 +451,7 @@ window.GEX_LIBRARY = (() => {
     "implied-volatility": ["8. Levels", "4b. Inputs and missing IV"],
     "ranked-levels": ["Additional levels (`gexsys/extras.py`)"],
     "first-expiry": ["Additional levels (`gexsys/extras.py`)"],
+    "auction": ["15. The session as an auction (`gexpro/auction.py`, 29 Dec 2026, this PC only)"],
   };
 
   return {chapters, lessons, glossary, diagrams, forHelp, methodFor};

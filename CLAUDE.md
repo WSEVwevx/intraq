@@ -50,6 +50,7 @@ When goals pull against each other: correct, then current, then clear, then fast
     which archives it nightly and captures it while this PC is off with its own `TRADIER_KEY` secret.
   - The daily lists of NEOS (QQQI, SPYI, QQQH, CSHI) and Global X (QYLD, XYLD): this PC only, each once a trading day. A refusal is
     written down, never tried another way.
+  - moomoo (`~/.moomoo_login`, made by the owner's own sign-in, reading quotes only): QQQ's and SPY's order books, this PC only, never stored.
   - None of these ever reaches the public repo, the hosted site or a log. Public workflows may start the private capture but
     never hold its key or data.
 - This PC never requests cboe.com or api.nasdaq.com; it uses the hosted copy, labelled with its time.

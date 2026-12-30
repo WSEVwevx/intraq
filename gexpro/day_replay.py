@@ -415,6 +415,7 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
     from gexsys import marketcal
 
     from .about import AboutComponent, data_dir
+    from .auction import Auction
     from .dev import DevComponent
     from .health import HealthComponent
     from .ledger import Ledger
@@ -439,7 +440,8 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
     errors = PageErrors(lambda: base / "logs")
     dev = DevComponent(lambda: gex.workers, data_dir, DASHBOARD / "dev", notes or ROOT / "notes")
     watch = LevelWatch(base, lambda: gex.workers, gex.heat, clock=replay.clock.now)          # on the free candles: no live price is saved with a day
-    parts = [gex, feeds, about, errors, led, watch, dev]
+    auction = Auction(lambda: gex.workers, gex.heat, lambda: None, clock=replay.clock.now)      # the same: its volume, and no bubbles
+    parts = [gex, feeds, about, errors, led, watch, auction, dev]
     taken = {p for c in parts for p in c.routes()}
 
     class Gex:                                           # the paste's routes answer "not part of a replay"
@@ -447,7 +449,7 @@ def components(replay: Replay, pages: Optional[dict] = None, commit: str = "", n
 
         def routes(self) -> dict:
             return {p: fn for p, fn in gex.routes().items() if p not in NOT_HERE and p not in pages}
-    return [Gex(), feeds, about, errors, led, watch, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)), dev,
+    return [Gex(), feeds, about, errors, led, watch, auction, Extras(replay, led.run_once, pages, taken - set(NOT_HERE)), dev,
             HealthComponent([gex, feeds, errors])]
 
 

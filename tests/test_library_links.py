@@ -69,7 +69,7 @@ class Links(unittest.TestCase):
 
     def test_every_panel_a_lesson_names_is_a_real_help_entry(self):
         keys = node("const window = {};\n" + LIBJS + "\nconsole.log(JSON.stringify(Object.keys(window.GEX_LIBRARY.forHelp)))")
-        helps = set(re.findall(r"^  (\w+): \{title:", JS.split("const HELP = {", 1)[1].split("\n};", 1)[0], re.M))
+        helps = set(re.findall(r"^  (\w+): \{title:", JS.split("const HELP = {", 1)[1].split("\n};", 1)[0], re.M)) | set(re.findall(r"^HELP\.(\w+) = \{title:", JS, re.M))
         self.assertTrue(helps)
         self.assertEqual([k for k in keys if k not in helps], [])
 

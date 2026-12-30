@@ -202,6 +202,9 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
           <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's futures candles and the levels, each as thick as its share of the modeled gamma; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
         <section class="card ck-chart te" data-help="telescope" data-v="telescope" data-card="cockpit.telescope"><div class="head"><h2>Telescope</h2><span class="sub" id="teSub"></span><button class="btn ghost sm" id="tePop" type="button" title="A small window with this picture, to keep beside your chart">Pop out</button></div>
           <div class="hm-chart ck-hm" id="teSet"><canvas id="tePic" role="img" aria-label="The last minutes in one-minute candles, the hours before in five-minute ones, the day before that in fifteen-minute ones, on one price scale, with the levels through all three; the field ladder lists the same levels as text"></canvas><div class="hm-msg" id="teMsg"><span class="skeleton sk-line">Loading the picture</span></div><div class="tip hm-tip" id="teTip"></div></div></section>
+        <section class="card ck-chart au" data-help="auction" data-v="auction" data-card="cockpit.auction"><div class="head"><h2>Auction</h2><span class="sub" id="auSub"></span><button class="btn ghost sm" id="auPop" type="button" title="A small window with this picture, to keep beside your chart">Pop out</button></div>
+          <p class="au-say" id="auSay"></p>
+          <div class="hm-chart ck-hm" id="auSet"><canvas id="auPic" role="img" aria-label="The session's candles with the prices where most was traded, what traded at each price at both sides, and heavy trading at new lows and highs; the sentence above says the same"></canvas><div class="hm-msg" id="auMsg"><span class="skeleton sk-line">Counting the session's trades</span></div><div class="tip hm-tip" id="auTip"></div></div></section>
         <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2></div><div class="ck-chgb"><div id="ckChg"><div class="skeleton">Loading</div></div></div></section>
       </div>
       <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session timeline</h2><span class="sub" title="Click a mark to see it on the chart">drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
@@ -725,6 +728,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
 <script src="js/director-frame.js"></script>
 <script src="js/order-book.js"></script>
 <script src="js/telescope.js"></script>
+<script src="js/auction.js"></script>
 <script src="js/ghosts.js"></script>
 <script src="js/screener.js"></script>
 <script src="js/news.js"></script>
