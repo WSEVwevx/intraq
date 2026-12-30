@@ -265,7 +265,7 @@ class Futures(unittest.TestCase):
         return LS.LiveStream(key=lambda: KEY, cache=self.tmp, connect=connect, clock=clk, sleep=sleep), feeds, clk
 
     def bars(self, s, m="NQ"):
-        return [(datetime.fromtimestamp(b[0], marketcal.NY).strftime("%H:%M"), *b[1:]) for b in s.futures(m)["bars"]]
+        return [(datetime.fromtimestamp(b[0], marketcal.NY).strftime("%H:%M"), *b[1:6]) for b in s.futures(m)["bars"]]
 
     def test_the_futures_stream_from_the_evening_open_to_the_next_close(self):
         for now, until in (("2026-12-27 17:59:00", None), ("2026-12-27 18:00:00", "2026-12-28 17:00:00"), ("2026-12-28 16:59:59", "2026-12-28 17:00:00"),
@@ -335,10 +335,47 @@ class Futures(unittest.TestCase):
         self.assertEqual([b[0] for b in self.bars(late)], ["04:30"])
         self.assertEqual([(b[1], b[5]) for b in late.minutes("NQ", T("02:03:00").timestamp())], [(102.0, False), (102.5, False), (104.0, False), (105.0, False)])
         evening = datetime(2026, 12, 28, 21, 0, tzinfo=marketcal.NY)                              # the next futures day has begun: not read
-        self.assertEqual(self.make(evening)[0].reseed_futures(evening), 0)
+        again = self.make(evening)[0]
+        self.assertEqual(again.reseed_futures(evening), 0)
+        # but asked for by its time, out of the files: with the contracts heard, whole only where the stream stood all through
+        got = [(datetime.fromtimestamp(b[0], marketcal.NY).strftime("%H:%M"), *b[4:]) for b in again.saved("NQ", T("02:01:00").timestamp(), T("02:06:00").timestamp())]
+        self.assertEqual(got, [("02:01", 102.5, True, 2), ("02:02", 101.0, True, 1), ("02:03", 102.0, False, 1), ("02:05", 102.5, False, 1), ("02:06", 104.0, False, 1)])      # the last file was saved in 2:06
+        self.assertEqual(again.saved("NQ", T("02:02:00").timestamp(), T("02:02:59").timestamp())[0][4], 101.0)
+        self.assertEqual(again.minutes("NQ", 0), [])                                              # the memory is as it was
         for f in (self.tmp / "futures" / "2026-12-28").glob("*.gz"):
             f.write_bytes(f.read_bytes()[:-9])                                                 # cut off: skipped, no error
         self.assertEqual(self.make("02:05:10")[0].reseed_futures(T("02:05:10")), 0)
+
+    def test_a_minute_that_lost_its_end_is_not_whole_though_this_pcs_clock_is_ahead(self):
+        # 30 Dec 2026: 5.86 s ahead. The line broke at 2:02:02 by this PC's clock, which was 2:01:56, and was back at 2:03:03, which was 2:02:57
+        T, ahead = self.at, timedelta(seconds=5.86)
+        s, _, clk = self.make("02:00:10", [(T(a) + ahead, future(T(a), p)) for a, p in (("02:00:20", 100.0), ("02:01:05", 101.0), ("02:01:55", 102.0))])
+        s.session(T("02:02:02"))
+        s._heard = T("02:02:02").timestamp()
+        s._futures_off()
+        self.assertEqual([(b[0], b[5]) for b in self.bars(s)], [("02:00", False), ("02:01", False)])
+        self.assertAlmostEqual(s.late(), 5.86, delta=0.05)
+        again, _, _ = self.make("02:03:03", [(T(a) + ahead, future(T(a), p)) for a, p in (("02:02:58", 103.0), ("02:03:10", 104.0), ("02:04:01", 105.0))])
+        again.session(T("02:05:09"))
+        again.save_futures(again.now())
+        want = {"02:00": False, "02:01": False, "02:02": False, "02:03": False}
+        for one in (again, self.make("02:06:00")[0]):                                             # as it heard them, and read back after a start
+            one.reseed_futures(T("02:06:00")) if one is not again else None
+            got = {b[0]: b[5] for b in self.bars(one)}
+            self.assertEqual({k: v for k, v in got.items() if k in want}, {k: v for k, v in want.items() if k in got})
+        self.assertIn("02:01", got)
+
+    def test_it_stays_on_past_the_close_and_takes_no_trade_of_the_future(self):
+        close = datetime(2026, 12, 28, 17, 0, 0, tzinfo=marketcal.NY).astimezone(UTC)
+        at = lambda s: close + timedelta(seconds=s)
+        s, _, _ = self.make(at(-90), [(at(-30), future(at(-31), 100.0)), (at(-20), future(at(3600), 90.0)), (at(5), future(at(-1), 101.0))])      # this PC 6 s ahead: the last trade comes after its 5:00:00
+        s.session(close)
+        s._futures_off()
+        self.assertEqual(self.bars(s), [("16:59", 100.0, 101.0, 100.0, 101.0, True)])
+        end = self.make("02:00:10", [(self.at("02:00:20"), future(self.at("02:00:20"), 100.0))])[0]
+        end.session(self.at("02:00:30"))
+        end.end()                                                                                 # the app ends within the minute: nothing is lost
+        self.assertEqual(self.make("02:01:00")[0].reseed_futures(self.at("02:01:00")), 1)
 
     def test_the_last_trade_before_a_connection_is_no_candle(self):                       # LSE sends it first: at the evening's open it is an hour old
         early = datetime(2026, 12, 27, 17, 58, 40, tzinfo=marketcal.NY)

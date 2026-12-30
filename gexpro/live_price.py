@@ -186,23 +186,23 @@ def fed(feed: Optional[dict], f: Optional[dict], now: datetime, lead: float = 0.
     """The feed's last price, {"price", "t", "way": "feed", "k", "k_to"}; None without one of the last seconds. feed: LSE's
     futures(market); f: `fit`; lead: `ahead`, which makes every trade look that much older. On 29 Dec 2026 this PC's clock was 2.9 s
     ahead and gained 2.3 a day: at FEED_S no price of the session would have counted any more."""
-    state, last = marketcal.session_state(now), (feed or {}).get("last")
+    state, last = marketcal.session_state(now - timedelta(seconds=lead)), (feed or {}).get("last")
     if not f or not last or state not in ("RTH", "ETH") or last[0] < opened(now) or now.timestamp() - lead - last[0] > (FEED_S if state == "RTH" else FEED_OFF_S):
         return None
     return {"price": round(last[1] * f["k"], 2), "t": last[0], "way": "feed", "k": f["k"], "k_to": f["to"], "credit": lse_.CREDIT}
 
 
 def joined(est: list, bars: list, k: float, since: float) -> list:
-    """[[minute, open, high, low, close, live]] after the minute `since` is in: the feed's of every minute the stream stood all
-    through, live when it is in the levels' contract; of a minute it heard only in part, what it and the estimate saw; the
+    """[[minute, open, high, low, close, live, contracts the feed heard]] after the minute `since` is in: the feed's of every minute the stream
+    stood all through, live when it is in the levels' contract; of a minute it heard only in part, what it and the estimate saw; the
     estimate (est) of one it did not hear."""
     out = {c[0]: [*c, False] for c in est}
-    for m, *p, whole in bars:
+    for m, *p, whole, heard in ([*b[:6], b[6:]] for b in bars):
         if m >= int(since // 60 + 1) * 60:
             o, h, lo, c = (round(v * k, 2) for v in p)
             e = out.get(m)
             if whole or not e:
-                out[m] = [m, o, h, lo, c, whole and k == 1]
+                out[m] = [m, o, h, lo, c, whole and k == 1, *heard]
             else:
                 e[2], e[3] = max(e[2], h), min(e[3], lo)
                 e[4] = c if m == bars[-1][0] else e[4]                  # the running minute ends at the price itself
@@ -299,6 +299,12 @@ class LivePrice:
         self.offsets = {o: t for o in new if o is not None} | {o: at for o, at in self.offsets.items() if 0 <= t - at < LEAD_OF_S}
         return ahead(list(self.offsets))
 
+    def _lead(self) -> Optional[float]:
+        """The same to some hundredths of a second, for the page's countdown: how old the feed's trades are at the least, but no more than the
+        whole second `ahead` leaves open, for a feed that is late is no clock that is fast."""
+        late, least = self.lse and getattr(self.lse, "late", lambda: None)(), self._ahead()
+        return None if late is None else round(max(0.0, min(late, least + 1.0 if self.offsets else LEAD_MAX)), 3)
+
     def _fit(self, m: str, now: datetime) -> Optional[dict]:
         f = self.fits.get(m)
         return f if f and f["day"] == opened(now) else fit([], [], now)
@@ -311,7 +317,7 @@ class LivePrice:
             since = float(((q or {}).get("since") or [0])[0])
         except ValueError:
             since = 0.0
-        lead = self._ahead()
+        lead, day = self._ahead(), marketcal.globex_day(marketcal.shown_day(now))[0].timestamp()
         for m, w in self._markets().items():
             recent, sc, feed = self.recent(ETF[m]), self.scales.get(m), self.lse.futures(m) if self.lse else None
             got = price(w.result, recent, now, sc)
@@ -322,18 +328,24 @@ class LivePrice:
                 est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
                 got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
             out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
-            if real or cs:
-                out[m]["candles"] = joined(cs, [b for b in feed["bars"] if b[0] >= opened(now)] if real else [], f["k"] if real else 1.0, since)
+            mine = [b for b in feed["bars"] if b[0] >= day] if feed and f else []      # its candles stay when it has nothing newer to say, at the close too
+            if mine or cs:
+                out[m]["candles"] = joined(cs, mine, f["k"] if mine else 1.0, since)
             self.why[m] = got.get("why")
             if got["price"]:
                 self.last[m] = got["t"]
-        return {"at": now.timestamp(), "markets": out}
+        return {"at": now.timestamp(), "lead": self._lead(), "markets": out}
 
     def minutes(self, m: str, since: float) -> list:
-        """The feed's own [[minute, open, high, low, close, whole]] from `since` (epoch s) on, the running one last, for who may not take an
+        """The feed's own [[minute, open, high, low, close, whole, contracts]] from `since` (epoch s) on, the running one last, for who may not take an
         estimate (gexpro/level_watch.py). None at all while its prices are not in the levels' contract (`fit`)."""
         f = self.lse and self._fit(m, self._now())
         return self.lse.minutes(m, since) if f and f["k"] == 1 else []
+
+    def saved(self, m: str, lo: float, hi: float) -> list:
+        """The same of the minutes from lo to hi out of its files, of whatever contract it was in then: who takes them compares the closes
+        (gexsys/heatmap.py BESIDE)."""
+        return self.lse.saved(m, lo, hi) if self.lse else []
 
     # ------------------------------------------------------------------------------------------- the open line
     def ticks(self, now: datetime) -> tuple[dict, dict]:
@@ -579,6 +591,8 @@ class LivePrice:
 
     def stop(self) -> None:
         self._stop.set()
+        if self.lse and hasattr(self.lse, "end"):
+            self.lse.end()
 
     def build_static(self, data, state) -> dict:
         return {}

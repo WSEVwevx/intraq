@@ -27,10 +27,10 @@ def line(start):
 PAGE = """let market = "NQ", page = "cockpit", data = {}, ckReplay = null, ckHm = null, ckScreen = "chart", state = "GLOBEX";
 const said = [], kept = {}, store = {get: k => kept[k], set: (k, v) => said.push(k + "=" + v)}, CKC = {chart: null, reset: () => said.push("anew")};
 const ckOn = () => ckScreen === "director", tfMark = () => 0, renderCockpit = () => said.push("draw"), ckSetView = v => said.push(v), stateAt = () => state;"""
-SRC = "\n".join([PAGE,
-                 *[line(x) for x in ("let livePx", "let liveOff", "const hmPaid", "const hmTickPx", "const CK_LIVE_MS", "const ckLive ", "const CK_TF", "const tfKept", "const ckStep")],
+SRC = "\n".join([PAGE, "const etDay = d => d.toLocaleDateString('en-CA', {timeZone: 'America/New_York'}), hmFmt = {hm: new Intl.DateTimeFormat('en-GB', {timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit'})};",
+                 *[line(x) for x in ("let livePx", "let liveOff", "const hmTail", "const hmTickPx", "const CK_LIVE_MS", "const ckLive ", "const CK_TF", "const tfKept", "const ckStep")],
                  "let ckTf = '1m', drTf = '1m', ckBars = null;",
-                 *[piece(x) for x in ("function hmReach(", "function estBars(", "function liveClock(", "function ckLeft(", "function hmVwap(", "function hmGroup(", "function hmVwapOf(",
+                 *[piece(x) for x in ("function hmReach(", "function estBars(", "function liveClock(", "function ckLeft(", "function hmVwap(", "function hmPaid(", "function hmSessions(", "function hmGroup(", "function hmVwapOf(",
                                       "function ckShown(", "function ckBarAt(", "function ckForming(", "function ckRange(", "function ckSetTf(")]])
 
 
@@ -141,6 +141,12 @@ class TimeLeft(unittest.TestCase):
         self.assertEqual(got, [[self.want(x, n) for n in (1, 2, 3, 5, 15)] for x in at])
         self.assertEqual((got[0][0], got[5][0], got[7][3]), ("01:00", "00:01", "00:01"))      # a new candle starts whole, and it is never 00:00
 
+    def test_the_apps_own_measure_of_the_lead_counts_at_once(self):
+        # 30 Dec 2026: this PC 5.9 s ahead, and a page that had just opened took 3 s of it, then 20 ms a second
+        got = run("""const out = []; Date.now = () => (OPEN + 100) * 1000; livePx = {NQ: {price: 1, way: 'feed', t: OPEN + 93}}; livePxT = Date.now();
+            liveClock(5.9); out.push(liveOff); livePxT += 1000; livePx.NQ.t += .5; liveClock(); out.push(liveOff); livePxT += 1000; livePx.NQ.t += 2.9; liveClock(); out.push(liveOff); return out""", OPEN=OPEN)
+        self.assertEqual([round(x) for x in got], [5900, 5920, 5600])      # between two measures a trade that comes in younger still says so
+
     def test_by_the_feeds_clock_not_this_pcs(self):
         # this PC 2.3 s ahead; each second's newest trade is some tenths old, in one quiet stretch up to 6 seconds
         ages = [.4, .2, .9, .3] + [i + .3 for i in range(1, 7)] + [.2] * 20
@@ -158,6 +164,42 @@ class TimeLeft(unittest.TestCase):
         body = piece("function heatChart(").split("function clock(){", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn('!past && hm && hm._key === hmDrawn && hm._end + min * 120 > Date.now() / 1000 ? ckLeft(min) : ""', body)      # not in a replay, not beside an old candle
         self.assertIn("setInterval(() => { if(!document.hidden && data) ckClocks(); }, 250);", JS.split("if(!STATIC){", 1)[1])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Late(unittest.TestCase):
+    """The minutes after the last free candle (30 Dec 2026)."""
+    FREE = [[OPEN + 60 * i, 100 + i, 104 + i, 98 + i, 102 + i, 0 if i == 2 else 50] for i in range(8)]
+    LIVE = [[OPEN + 60 * i, 100 + i, 105 + i, 97 + i, 101 + i, True, 10 * i] for i in range(6, 13)]
+    HAVE = "livePx = {NQ: {price: 1, way: 'feed', t: 1, candles: LIVE}}; livePxT = Date.now(); const h = {_key: 'NQ', tf: '1m', candles: FREE, last: null, paid: [[FREE[2][0], 80]], vol_k: 2, _starts: [0]};"
+
+    def test_the_vwap_goes_on_to_the_live_price(self):
+        pv = vol = 0.0
+        want = {}
+        for t, _, hi, lo, c, v in [[*b[:5], b[5] or 80] for b in self.FREE] + [[*b[:5], b[6] * 2] for b in self.LIVE if b[0] > self.FREE[-1][0]]:
+            pv, vol = pv + (hi + lo + c) / 3 * v, vol + v
+            want[t] = pv / vol
+        got = run(self.HAVE + "return [1, 5].map(n => hmVwapOf(n === 1 ? h : hmGroup(h, n), hmTail(h)))", FREE=self.FREE, LIVE=self.LIVE)
+        self.assertEqual([p["time"] for p in got[0]], sorted(want))
+        for p in got[0]:
+            self.assertLessEqual(abs(p["value"] - want[p["time"]]), 0.0051)
+        self.assertEqual([p["value"] for p in got[1]][-1], got[0][-1]["value"])                              # the same line at every size
+        got = run(self.HAVE + "const n = x => hmVwapOf({...h, ...x}, hmTail({...h, ...x})).length; return [n({vol_k: null}), n({vol_k: null, feed_from: FREE[5][0]}), n({feed_from: FREE[5][0]}), (livePxT -= 21000, n({}))]", FREE=self.FREE, LIVE=self.LIVE)
+        self.assertEqual(got, [8, 5, 13, 8])                                                                  # no share known: it ends with the exchange's volume
+
+    def test_an_evening_begins_anew_in_the_live_minutes(self):
+        free = [[OPEN - 7200 + 60 * i, 200, 201, 199, 200, 50] for i in range(5)]
+        got = run("livePx = {NQ: {price: 1, candles: LIVE}}; livePxT = Date.now(); const h = {tf: '1m', candles: FREE, vol_k: 1, _starts: [0]}; return hmVwapOf(h, hmTail(h))",
+                  FREE=free, LIVE=[[OPEN + 60 * i, 100, 103, 97, 100, True, 5] for i in range(3)])
+        self.assertEqual([p.get("value") for p in got], [200] * 5 + [None, 100, 100])
+
+    def test_a_whole_live_minute_does_not_shrink_to_yahoos_half(self):
+        have = "livePx = {NQ: {price: 5, candles: LIVE}}; livePxT = Date.now(); const h = {tf: '1m', candles: FREE, last: [LAST, 101]};"
+        free, live = [[OPEN, 100, 101, 100, 101, 5]], [[OPEN, 100, 110, 90, 105, True, 9], [OPEN + 60, 105, 106, 104, 105, True, 9]]
+        go = lambda live, size=1: run(have + f"return estBars({size} === 1 ? h : hmGroup(h, {size}))", FREE=free, LIVE=live, LAST=OPEN + 20)
+        self.assertEqual(go(live), [[OPEN, 100, 110, 90, 105, 1], [OPEN + 60, 105, 106, 104, 105, 1]])
+        self.assertEqual(go(live, 5), [[OPEN, 100, 110, 90, 105, 1]])
+        self.assertEqual(go([[*live[0][:5], False], live[1]]), [[OPEN + 60, 105, 106, 104, 105, 1]])          # heard in part itself: Yahoo's stays
 
 
 class Around(unittest.TestCase):

@@ -86,10 +86,10 @@ function teRender(k, every = true){
     const fs = parseFloat(cssVar("--fs-xs")) || 10.5, font = cssVar("--mono"), cx = teHot(); cx.font = `600 ${fs}px ${font}`;
     const axis = Math.ceil(cx.measureText(num(run[4], 2)).width) + 20, W = W0 - axis, H = H0 - Math.round(fs * 3.4 + 12), w = W - teRoom(W, fs) - 26 - obGap(), n = teLens(w), cut = teCut(mins, n), P = tePlace(cut, n, w);
     const span = teSpanWas && teSpanWas.key === market ? teSpanWas : null, px = ckReplay == null && k.price != null ? k.price : run[4], [lo, hi] = teSpan(P.at.map(x => x[1]), ckWeights.map(r => r.p), px, k.sigma || px * .009, span); teSpanWas = Object.assign([lo, hi], {key: market});
-    const H_ = ckHm, vw = H_._vw || (H_._vw = new Map(hmVwap(hmPaid(H_), H_._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value]))), last = vw.get([...vw.keys()].at(-1));
+    const H_ = ckHm, vw = hmVwMap(H_), last = vw.get([...vw.keys()].at(-1));
     const starts = (H_._starts || []).map(i => H_._times[i]), opens = (H_._opens || []).map(x => x[0]);
     teNow = {...P, key, market, fs, font, W, H, W0, H0, axis, lo, hi, vw, starts, opens, cut, y: p => (hi - p) / (hi - lo) * H, one: cut[0], css: {bg: chBg(), up: chUp(), dn: chDn(), vw: chVw(), fg: cssVar("--fg-rgb"), ink2: lcVar("--ink2"), ink3: lcVar("--ink3"), raise: lcVar("--raise"), ink: lcVar("--ink"), tag: cssVar("--tag"), tagInk: cssVar("--tag-ink"), num: cssVar("--num"), dark: document.documentElement.dataset.theme !== "light"},
-      rows: [...ckWeights.map(r => ({...r, since: r.names[0] === CK_HEAVY ? r.since : teSince(r.p, k)})), ...(last != null && ckReplay == null && !H_.feed_from ? [{p: last, says: [hmVwName(H_), "VWAP"], css: chVw(), share: null, line: false}] : [])],
+      rows: [...ckWeights.map(r => ({...r, since: r.names[0] === CK_HEAVY ? r.since : teSince(r.p, k)})), ...(last != null && ckReplay == null && !(H_.feed_from && !H_.vol_k) ? [{p: last, says: [hmVwName(H_), "VWAP"], css: chVw(), share: null, line: false}] : [])],
       tags: teTags};
     cx.font = `${fs}px ${font}`; teNow.marks = teMarks(teNow, teMinute, new Set([...starts, ...opens]), t => cx.measureText(teClockAt(t)).width);
     $("teSub").textContent = timesWhole(`${EMBED ? market + ", " : ""}${ckChartSays(k, tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)), est, "1, 5 and 15-minute")}`); $("teSub").title = ckChartTitle(est, "1m");

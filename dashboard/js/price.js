@@ -32,6 +32,7 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
 // without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Sent at each trade on an open
 // line (lineOpen); without one asked every second; no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
+const CK_OFF = {NQ: "mostly a tick, at times six", ES: "mostly a tick, at times two"};      // open, high, low or close: the largest of the four, in 95% of 1,170 minutes of 28 to 30 Dec 2026
 let liveOff = null, liveOffT = 0;                            // how far this PC's clock runs ahead of the feed's, ms: the smallest age a live price came in with
 const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
 // how far the free prices reach (epoch s): the last bar's end or, while it is open, the end of the minute their last trade was in (h.last); 0 without a bar
@@ -45,11 +46,11 @@ const liveSince = () => { const h = page === "heatmap" ? hm && hm._key === marke
 async function loadLivePx(){
   const now = Date.now(); lineOpen(); if(lineOn()) return;
   if(STATIC || !data || now < livePxNext || now - livePxBusy < 10000) return;      // one question at a time
-  let got = null; livePxBusy = now;
-  try { got = (await okJson(await fetchFresh("/api/live-price" + liveSince()))).markets || {}; } catch(e){}
+  let got = null, lead = null; livePxBusy = now;
+  try { const a = await okJson(await fetchFresh("/api/live-price" + liveSince())); got = a.markets || {}; lead = a.lead; } catch(e){}
   livePxBusy = 0; if(lineOn()) return;                       // the line spoke meanwhile, and knows better
   livePx = got || {}; if(!got) livePxNext = Date.now() + 30000;
-  else { livePxT = Date.now(); if(!Object.values(got).some(x => x.price != null)) livePxNext = livePxT + 10000; liveClock(); }
+  else { livePxT = Date.now(); if(!Object.values(got).some(x => x.price != null)) livePxNext = livePxT + 10000; liveClock(lead); }
   if(calcNew()) load();
 }
 // the open line (gexpro/live_line.py; the owner, 28 Dec 2026: "smoother, faster, more low latency"): the app sends the price at each trade, and nothing
@@ -69,7 +70,7 @@ function lineTake(text){
   const msg = JSON.parse(text), now = Date.now(); if(!msg.markets && TILE && TILE.live && !Object.keys(livePx).length) return TILE.live(window, lineTake);      // a tile that opened while the line was silent: all prices first
   lineSaid = livePxT = now; livePxNext = 0;
   for(const [w, hear] of lineEars) try { if(w.closed) lineEars.delete(w); else hear(text); } catch(e){ lineEars.delete(w); }
-  livePx = lineJoin(livePx, msg); liveClock();
+  livePx = lineJoin(livePx, msg); liveClock(msg.lead);
   if(msg.markets && data && !(TILE && TILE.shown && !TILE.shown()) && calcNew()) load();      // a tile nobody sees reads it when it is seen again
   if(now - lineLook >= 1000){ lineLook = now; lwTurn(); alertsTurn(); }        // a window behind another one hears the line too: the alert comes with the trade
   if(msg.markets || msg.ticks) ckSoon();
@@ -83,8 +84,10 @@ function lineJoin(have, msg){
   return have;
 }
 // a candle ends by the feed's clock, and this PC's can be up to 3 s ahead of it. The lead falls at once and rises by 20 ms a second, so that a
-// quiet second, whose price is only old, moves nothing
-function liveClock(){
+// quiet second, whose price is only old, moves nothing. lead: the app's own measure of it (s), better than what one page has heard: on 30 Dec 2026, 5.9 s ahead, a
+// page that had just opened ended every candle 2 to 3 s early for its first minutes
+function liveClock(lead){
+  if(lead != null){ liveOff = lead * 1000; liveOffT = livePxT; }
   const ages = Object.values(livePx).filter(x => x.way === "feed" && x.price != null).map(x => livePxT - x.t * 1000);
   if(ages.length){ liveOff = Math.min(...ages, liveOff == null ? 3000 : liveOff + .02 * Math.min(1000, livePxT - liveOffT)); liveOffT = livePxT; }
 }
@@ -110,7 +113,9 @@ const ckLive = m => { const x = livePx[m], own = !!x && x.way === "feed" && x.k 
 // the minutes the free candles do not reach yet, in the bars of the chart's own timeframe: a free bar that is still open goes on in the first of them.
 // [] without. The sixth value: 1 when all of it is the futures' own, 0 when some of it is estimated the way the price is
 function estBars(h){
-  const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, end = hmReach(h), out = [];
+  // the minute Yahoo's last trade is in can be half a one there: a candle that was whole shrank for a minute. The feed's, where it is whole, goes on top of it
+  const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, L = (h._of || h).last, half = L ? Math.floor(L[0] / 60) * 60 : 0, out = [];
+  const end = half && half === hmReach(h) - 60 && x && (x.candles || []).some(c => c[0] === half && c[5]) ? half : hmReach(h);
   const more = !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end);
   if(!more.length) return [];
   const from = Math.floor(end / step) * step;
@@ -135,7 +140,8 @@ const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.ca
   return c && (L && L[0] >= c[0] + 60 ? {price: L[1], t: L[0] * 1000, src: "Yahoo's last trade, delayed"} : {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}); };
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
 // 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
-const ckNowPx = (m, r) => ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
+// The feed's own price is the newest there is: this PC's clock, which stamps NQ's calculation, can run ahead of the exchange's, which stamps a trade
+const ckNowPx = (m, r) => (q => q && (livePx[m] || {}).way === "feed" ? q : null)(ckLive(m)) || ckNewest([ckBar(ckHm, m), ckQuote(m), r && ckPassPrice(r, ckPhase(Date.now(), data.calendar, r.summary.asof).key), ckLive(m)]);
 // what a chart's tag says while its candles are delayed: the last one's close px, or the market's price now if that is newer than the candle's end (s)
 const ckTagPx = (px, end) => { const w = curW(), q = ckNowPx(market, w && w.result); return q && q.price != null && q.t / 1000 > end ? q.price : px; };
 // the price of the pages drawn from a calculation (Levels, Live table): the same one and, while there is none, the price that calculation was made at, the

@@ -28,6 +28,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
+- VWAP runs up to the live price. It ended with the last free candle, about 11 minutes ago, and could be 16 NQ points off in a fast market. (#498)
+- Minutes Yahoo leaves out are filled from the live feed at any length, beside the 5 PM CT break and on nights before a restart too. (#498)
+- The live candles stay on the chart at the close and when the feed is quiet for a moment, and the last seconds before the close are in them. (#498)
+- The candle's countdown is right from the first second also when this PC's clock is fast. (#498)
+- The tape and the Screener show no day change for futures from the evening's open to midnight ET: Yahoo measures it from an older close then. (#498)
+- The Cockpit's picture no longer stops for a moment every 15 seconds, and Director's candle follows each trade as fast as the price chart's. (#498)
 - Touch counts keep up when Yahoo's candles are late or missing: the live feed's stand in after 15 minutes. (#497)
 - The archive and the levels' record get a day's futures minutes from Yahoo also when its answer for that day alone is empty. (#497)
 - A crossing of zero gamma is price on its other side: a touch to the tick no longer counts, nor does the close, when the levels become the next session's. (#496)

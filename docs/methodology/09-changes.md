@@ -127,14 +127,14 @@ futures mapping, and the day's moves as "What changed" lists them. *em* is the d
 - **The picture:** candles of 1 or 5 minutes, as the reader chose (the small pictures: as many minutes as can be seen). It spans the last 32 minutes
   at a level and 46 at a move, with 5-minute candles four times that; between levels the whole scene, or as much of it as fits with 2.4 px for a candle.
   Since 29 Dec 2026 two candles are never more than 11 px apart between levels, or 18 close: a scene of a few minutes has the candles before it, paler, left
-  of a dotted line, with their own times. The futures' hour of rest and weekends are left out. Those candles count for no visit and no VWAP. After a jump
+  of a dotted line, with their own times. The futures' hour of rest and weekends are left out. Those candles count for no visit. After a jump
   of over 0.8 *em* (a contract roll) there are none (`drLead`).
 - **Levels in it:** between levels the picture makes room for C1 to C3, P1 to P3, the walls, zero gamma and the flip, the nearest first, up to 1.3 *em* or
   while the candles keep two fifths of its height. Every other level is named with its price at the upper or lower edge (`drEdge`), as TradingView names those off the screen.
   C3 to C7 and P3 to P7 (section 8, "Levels drawn") count in the sentence, but cut no shot and have no visits. A line is as thick as its level's
   share of the modeled gamma (section 8, "By weight").
 - **Words on it:** "was ..." and the live price stand where they cover no candle and no name (`drSpot`), and no name is blurred.
-- **VWAP:** the heatmap's, from the candles that have closed. "Above since 10:12 AM" counts from the first close across it that
+- **VWAP:** the heatmap's, up to the live price (section 11). "Above since 10:12 AM" counts from the first close across it that
   no close has undone.
 
 The limits (0.13 *em*, 14 minutes and the others) were picked by eye on two days in December: they choose pictures, not levels.

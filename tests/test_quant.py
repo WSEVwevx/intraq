@@ -397,6 +397,7 @@ class Component(unittest.TestCase):
         self.assertEqual(merge_bars(old, new, 850), [[-300, 7, 7, 7, 7, 0], [0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
         # Yahoo runs behind the clock: its newest bar may still be forming though its 5 minutes are over
         self.assertEqual(merge_bars([], new, 10_000), [[0, 9, 9, 9, 9, 0], [300, 2, 2, 2, 2, 0]])
+        self.assertEqual(merge_bars([], [*new, [new[-1][0] + 72, 4, 4, 4, 4, 0]], 10_000), merge_bars([], new, 10_000))      # its last trade is no bar: the one it lies in still runs
 
     def test_read_sessions_falls_back_to_the_next_record(self):
         with tempfile.TemporaryDirectory() as tmp:

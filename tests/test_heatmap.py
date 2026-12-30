@@ -75,7 +75,7 @@ class TestHeatmap(unittest.TestCase):
             return sorted(heard.values())
         mine = [at(23, 59), at(0, 1, 29)]
         got, own = heatmap.with_feed(free, feed)
-        self.assertEqual((own, asked), (mine, [at(23, 58)]))                                                    # not in the daily break, nor in the hours without a candle
+        self.assertEqual((own, asked), (mine, [at(18, 0)]))                                                     # not in the daily break, nor where it did not hear the minutes beside it
         self.assertEqual(got, sorted(free + [[*heard[t][:5], 0] for t in mine]))                                # what Yahoo gave stays, and theirs have no volume
         self.assertEqual(heatmap.with_feed(free[2:4], lambda since: self.fail("asked for nothing")), (free[2:4], []))
         heard[at(23, 58)][4] = 1012.0                                                                           # another contract's prices, 1% off
@@ -135,12 +135,49 @@ class TestHeatmap(unittest.TestCase):
         self.assertEqual(heatmap.stand_in_bars(five, 300, {"candles": ones, "feed_from": None}, now), (five, None))
         self.assertEqual(heatmap.stand_in_bars(five, 300, None, now), (five, None))
 
-    def test_an_hour_is_filled_and_a_longer_hole_is_named(self):
+    def test_a_hole_of_any_length_is_filled(self):
         t0 = int(datetime(2026, 12, 28, 20, 0, tzinfo=marketcal.NY).timestamp())
         full = [[t0 + 60 * i, 100, 101, 99, 100, 1] for i in range(90)]
-        for gone, filled, named in ((60, 60, 0), (61, 0, 1)):
+        for gone in (1, 60, 61, 80):                                     # until 30 Dec 2026 none of more than an hour
             got, own = heatmap.with_feed(full[:5] + full[5 + gone:], lambda since: [[*m[:5], True] for m in full])
-            self.assertEqual((len(own), len(heatmap.holes(got, 60))), (filled, named), gone)
+            self.assertEqual((len(own), heatmap.holes(got, 60)), (gone, []), gone)
+        free = full[:5] + full[70:]
+        self.assertEqual(len(heatmap.holes(heatmap.with_feed(free, lambda since: [])[0], 60)), 1)                # not heard either: named
+
+    def test_minutes_beside_the_break_and_those_of_days_ago(self):
+        at = lambda h, mi, d=29: int(datetime(2026, 12, d, h, mi, tzinfo=marketcal.NY).timestamp())
+        bar = lambda t, last=5: [t, 1000, 1002, 998, 1001, last]
+        full = [bar(t) for t in [*range(at(16, 30), at(17, 0), 60), *range(at(18, 0), at(18, 30), 60)]]
+        gone = {at(16, 59), at(18, 0), at(18, 1)}                                                               # 63 minutes on the clock, three of them traded
+        free, heard = [b for b in full if b[0] not in gone], [bar(b[0], True) for b in full]
+        self.assertEqual(heatmap.with_feed(free, lambda since: heard)[1], sorted(gone))
+        asked = []                                                                                              # no longer in memory: out of the files, the half hours beside it too
+        def saved(lo, hi):
+            asked.append((lo, hi))
+            return heard
+        got, own = heatmap.with_feed(free, lambda since: [], saved)
+        self.assertEqual((own, len(got), asked), (sorted(gone), 60, [(at(16, 29), at(18, 31))]))
+        sunday = [bar(at(16, 59, 24)), bar(at(18, 0, 27))]
+        self.assertEqual(heatmap.with_feed(sunday, lambda since: self.fail("asked for nothing"), saved), (sunday, []))
+
+    def test_the_vwap_takes_the_feeds_contracts_where_the_exchanges_are_missing(self):
+        at = lambda h, mi: int(datetime(2026, 12, 29, h, mi, tzinfo=marketcal.NY).timestamp())
+        rng, mins = random.Random(30), range(at(10, 0), at(11, 30), 60)
+        heard = {t: rng.randint(50, 200) for t in mins}
+        many = {t: round(heard[t] * (1.2 if t < at(10, 45) else 1.5)) for t in mins}                            # the feed's share changes over the day
+        none = {at(10, 20), at(11, 10), at(11, 11)}
+        cs = [[t, 100, 101, 99, 100, 0 if t in none else many[t]] for t in mins]
+        cs[-1][5] = 1                                                                                           # the newest, seconds old
+        feed = lambda since: [[t, 100, 101, 99, 100, True, n] for t, n in heard.items()]
+        got, k = heatmap.volumes(cs, feed)
+        self.assertEqual([t for t, _ in got], sorted(none))
+        for t, v in got:
+            self.assertLessEqual(abs(v / many[t] - 1), 0.02, t)
+        self.assertAlmostEqual(k, 1.5, delta=0.02)
+        self.assertEqual(heatmap.volumes(cs, lambda since: [], lambda lo, hi: feed(0)), (got, k))               # out of the files
+        self.assertEqual(heatmap.volumes(cs, lambda since: [m[:6] for m in feed(0)]), ([], None))               # no contracts known
+        self.assertEqual(heatmap.volumes(cs, lambda since: feed(0)[:9]), ([], None))                            # nine minutes say too little
+        self.assertEqual(heatmap.volumes([], feed), ([], None))
 
     def test_a_bar_with_such_a_minute_is_made_of_all_of_its_minutes(self):
         rng, t0 = random.Random(29), int(datetime(2026, 12, 28, 23, 30, tzinfo=marketcal.NY).timestamp())

@@ -52,6 +52,6 @@ function ckSetView(v = CK_VIEWS[(CK_VIEWS.findIndex(x => x[0] === ckScreen) + 1)
 const ckChartTitle = (est, size) => timesWhole(`${hmAsOf(ckView, "1m", ckReplay == null, liveTail(est), size)}. A level's line starts when it came to stand at that price; its width, the percentage and the bar are its share of the first expiry's modeled net gamma.`);
 function ckChartSays(k, asof, est, size = ckTf){
   const c = ckView.candles.at(-1), at = tmET(Math.max(c[0], ckView.last ? ckView.last[0] : 0) * 1000), n = est.filter(x => !x[5]).length, old = ckReplay == null ? overAge(Date.parse(k.s.asof), "levels") : k.rpOld;
-  const cs = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : !est.length ? `delayed, last ${at} ET${(x => x ? ` (${x})` : "")(overAge((c[0] + 60) * 1000, "candles"))}` : n ? "live, partly estimated (faded)" : "live";
+  const cs = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : !est.length ? `delayed, last ${at} ET${(x => x ? ` (${x})` : "")(overAge((c[0] + 60) * 1000, "candles"))}` : n ? "live, partly estimated (faded)" : ckLive(market) ? "live" : `to ${tmET((est.at(-1)[0] + 60 * parseInt(size, 10)) * 1000)} ET`;
   return `${size} candles, ${cs} · levels of ${asof} ET${old ? ` (${old})` : ""}`;
 }

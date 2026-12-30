@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import atomic
-from .heatmap import BESIDE, _fetch, contract_bars, kept_bars, merge_bars
+from .heatmap import _fetch, contract_bars, kept_bars, merge_bars
+from .own_minutes import BESIDE
 
 log = logging.getLogger("gexsys.counted")
 UNSENT_S = 900         # a candle Yahoo has not sent this long after its end is made of the feed's minutes: its own come about 11 minutes late

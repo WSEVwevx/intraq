@@ -257,6 +257,29 @@ class Component(unittest.TestCase):
         self.assertEqual((got["NQ"]["price"], got["NQ"]["way"], "candles" in got["NQ"], got["ES"]["way"]), (28280.0, "calculation", False, "feed"))
         self.assertEqual((n, self.c.row(self.now)["note"]), ([1], "NQ estimated from QQQ for now"))
 
+    def test_its_candles_stay_when_it_falls_silent_and_at_the_close(self):
+        # until 30 Dec 2026 every live candle vanished 1 s after the close, and after 10 s without a trade in the session
+        get = lambda: self.c.routes()["/api/live-price"]({"since": ["0"]})[1]["markets"]["NQ"]
+        t = lambda *a: et(*a).timestamp()
+        bars = [[t(28, 15, 58) + 60 * i, 100.0, 102.0, 99.0, 101.0, True, 40] for i in range(62)]              # to 4:59 PM ET
+        self.c.lse = SimpleNamespace(futures=lambda k: {"bars": bars, "last": (t(28, 16, 59, 59), 101.0), "trades": 9, "since": None, "why": None})
+        got = {}
+        for name, at in (("before", et(28, 16, 59, 59)), ("after", et(28, 17, 0, 40)), ("later", et(28, 17, 30))):
+            self.now = at
+            got[name] = get()
+        self.assertEqual([len(x["candles"]) for x in got.values()], [62] * 3)
+        self.assertEqual(got["after"]["candles"], got["before"]["candles"])
+        self.assertEqual((got["before"]["price"], got["before"]["candles"][0][5:]), (101.0, [True, 40]))
+        self.assertIsNone(got["later"]["price"])                                                               # the price itself is over
+        self.now = et(28, 18, 0, 5)
+        self.assertFalse(get().get("candles"))                                                                 # a new futures day: none of the old one's
+
+    def test_the_lead_is_the_feeds_within_the_second_tradier_leaves_open(self):
+        say = lambda late, offsets: (setattr(self.c, "lse", SimpleNamespace(late=lambda: late)), setattr(self.c, "offsets", {o: self.c.clock() for o in offsets}), self.c._lead())[2]
+        self.assertEqual(say(5.88, [-6.4, -6.1]), 5.88)
+        self.assertEqual(say(9.0, [-6.4, -6.1]), 6.1)                                                          # the feed itself 3 s late: no clock that is fast
+        self.assertEqual((say(5.88, []), say(None, [-6.4]), say(-0.4, [0.2])), (5.88, None, 0.0))
+
     def test_who_may_not_take_an_estimate_gets_the_feeds_own_minutes(self):
         """gexpro/level_watch.py: whether price came to a line is never decided by an estimate, nor by another contract's price."""
         asked = []
