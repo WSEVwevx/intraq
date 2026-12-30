@@ -273,7 +273,7 @@ class InThePage(unittest.TestCase):
     def painted(self, js):
         """What `js` prints of the calls the painter made on a canvas that only writes them down."""
         code = DR.split("// ---------- Director: the picture", 1)[1].split("\n", 1)[1].split("// the camera: a jump in time", 1)[0]
-        js = """let news = null; const cssVar = () => "12", lcVar = () => "rgb(1, 2, 3)", chVw = lcVar, num = (v, d) => v.toFixed(d), document = {documentElement: {dataset: {theme: "dark"}}}, wtLine = () => 2, tmET = {}, etTime = String;
+        js = """let news = null; const cssVar = () => "12", lcVar = () => "rgb(1, 2, 3)", chVw = lcVar, num = (v, d) => v.toFixed(d), document = {documentElement: {dataset: {theme: "dark"}}}, wtLine = () => 2, tmET = {}, etTime = String, lbFilm = () => null, lbDots = () => {}, lbSpot = () => false, lbTale = () => "";      // the level bubbles have a test of their own
         """ + STORY + HELP + code + """
         const calls = [], cx = new Proxy({}, {set: (o, k, v) => { o[k] = v; return true; }, get: (o, k) => k in o ? o[k] : k === "measureText" ? s => ({width: s.length * 8}) : k === "createLinearGradient" ? () => ({addColorStop(){}}) : (...a) => { calls.push(k === "fillText" ? [k, ...a, o.textAlign] : [k, ...a]); }});
         """ + js

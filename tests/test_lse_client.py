@@ -304,8 +304,9 @@ class LocalOnly(unittest.TestCase):
         users = [p.relative_to(ROOT).as_posix() for p in (ROOT / "gexsys").rglob("*.py")
                  if "providers import lse" in p.read_text(encoding="utf-8") or "from .lse" in p.read_text(encoding="utf-8")]
         # its Data health row; the factory, which builds a client only with GEX_LSE=1 and never on GitHub or in the
-        # hosted build (tests/test_occ_lse.py Switch); the OCC chain, which uses only a client it is handed
-        self.assertEqual(sorted(users), ["gexsys/component.py", "gexsys/config.py", "gexsys/providers/occ.py"])
+        # hosted build (tests/test_occ_lse.py Switch); the OCC chain, which uses only a client it is handed; moomoo's live
+        # line, which borrows the WebSocket class and nothing else
+        self.assertEqual(sorted(users), ["gexsys/component.py", "gexsys/config.py", "gexsys/providers/moomoo_push.py", "gexsys/providers/occ.py"])
 
     def test_the_data_health_row_is_local_and_keyed(self):
         from types import SimpleNamespace

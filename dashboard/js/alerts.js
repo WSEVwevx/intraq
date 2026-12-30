@@ -46,6 +46,11 @@ function alSay(fresh, primed, on){
   const out = fresh.filter(e => e.kind === "news" || e.kind === "data" || primed && !e.first), covers = (a, b) => ["sound", "pop"].every(w => !(on[b] || {})[w] || (on[a] || {})[w]);
   return out.filter(e => !(e.kind === "level" && covers("heavy", "level") && out.some(h => h.kind === "heavy" && !h.quiet && h.m === e.m && drSame(h.px, e.v))));
 }
+// a level's words, with the orders waiting there now if level 2 knows them. They decide nothing about when it rings, and a fault in them silences no alert
+function alWaits(e){
+  try { const w = (e.kind === "level" || e.kind === "heavy" && !e.quiet) && ckWait(e.kind === "heavy" ? e.px : e.v, e.m); return w ? {...e, line: `${e.line} ${w.says}`} : e; }
+  catch(err){ return e; }
+}
 // what is already true when the page opens is not news: the first look only notes it. The list of what was reported is
 // kept in this browser, so a reload or a second window does not report it again
 function alertsRun(){
@@ -59,7 +64,7 @@ function alertsRun(){
   if(fresh.length){
     fresh.forEach(e => { seen[e.key] = now; });
     store.set("intraq.alerts.seen", JSON.stringify(Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < day))));
-    alSay(fresh, alPrimed, alSet.on).forEach((e, i) => alertTell(e, i));
+    alSay(fresh, alPrimed, alSet.on).forEach((e, i) => alertTell(alWaits(e), i));
   }
   alPrimed = true;
 }

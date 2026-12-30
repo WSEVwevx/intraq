@@ -51,7 +51,7 @@ WHY = "not part of a replay: it was not saved with the day's option chains"
 NOT_HERE = ("/api/briefings", "/api/trackrecord", "/api/pastes", "/api/alpha-ledger", "/api/alpha-pastes", "/api/level-days",
             "/api/trackrecord-occ", "/api/trackrecord-smile", "/api/trackrecord-tradier", "/api/archive", "/api/studies",
             "/api/flow", "/api/quant", "/api/ghosts", "/api/mathcheck", "/api/passcheck", "/api/live-price", "/api/live", "/api/pine", "/api/pine/all",
-            "/api/zero-causes", "/api/order-book", "/api/order-book/signed-in")
+            "/api/zero-causes", "/api/order-book", "/api/order-book/signed-in", "/api/level-bubbles")
 SECRETS = ("TRADIER_KEY", "LSE_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 
 
@@ -393,7 +393,7 @@ class Extras:
 
     def routes(self) -> dict:
         out = {p: (lambda q: (503, {"status": "unavailable", "why": WHY, "error": WHY})) for p in NOT_HERE if p not in self.taken}
-        out.update({p: (lambda q, body=body: (200, body)) for p, body in self.pages.items()})
+        out.update({p: body if callable(body) else (lambda q, body=body: (200, body)) for p, body in self.pages.items()})
         return dict(out, **{"/api/replay": lambda q: (200, self.replay.state())})
 
     def actions(self) -> dict:
@@ -479,6 +479,8 @@ html:not(.embed) body{padding-top:24px;box-sizing:border-box}html:not(.embed) .t
     };
     tell(); setInterval(tell, 250);
     setInterval(function(){ if(!rate) return; try { load(); if(page === "cockpit") loadCockpit(); } catch(e) {} }, 3000);
+    /* at 30 times the speed the orders of a second ago (the demo's) would count as half a minute old */
+    setInterval(function(){ if(rate > 1) try { if(obBook && obBook.at) obBook.at = Date.now(); if(lbGot[market] && lbGot[market].x) lbGot[market].at = Date.now() - 2500; } catch(e) {} }, 100);
   });
 })();
 </script>"""
@@ -563,6 +565,9 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     end = et(a.end) if a.end else marketcal.rth_close_dt(day) + timedelta(minutes=15)
     prices = Prices(saved_bars(day, a.bars), clock)
     pages = json.loads(a.pages.read_text(encoding="utf-8")) if a.pages else None
+    if a.made_up:                                        # the demo: orders and level bubbles, invented as its prices are
+        from tests import replay_fixture
+        pages = {**(pages or {}), **replay_fixture.level2(clock.now)}
     fence(prices)
     replay = Replay(raw, day, start, end, clock, a.speed, tuple(et(x) for x in a.fail.split("-")) if a.fail else None, a.every)
     if not replay.passes:

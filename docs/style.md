@@ -46,7 +46,7 @@ them:
 - `--neg`: negative gamma and puts (orange);
 - `--zg`: zero gamma and the flip;
 - `--ag`: abs gamma;
-- `--vol`: volume;
+- `--vol`: volume, and what traded at a level (the disc of a level bubble);
 - `--oi`: open interest;
 - `--mp`: max pain;
 - `--em`: the expected move.
@@ -106,6 +106,9 @@ Telescope is the third view of that place (28 Dec 2026): one row of equally wide
 shade on the ground. Levels, price tag and time left are the price chart's own painters, so both look alike.
 Auction is the fourth (29 Dec 2026): all that is volume is the volume colour, the piles, value and the bubbles; the bubbles touch the candles and never cover them, the
 times under the picture stand still all day.
+A level bubble (30 Dec 2026) is round, off the candles, tied by a thin stem to the spot on the level. Full is turned back, hollow is through, dashed is undecided:
+the shape says it, never green or red. Its ring is the waiting orders, in the ink of the order bars. Only its number stands inside; the rest is said when it is pointed at.
+Under twice the usual it is a dot on the level.
 The price chart shows weight, not marks (28 Dec 2026): a level's line, type and bar grow with its share of the modeled gamma, and what little
 else there is to say of a level is said when it is pointed at.
 In "Today against the sessions before" only today has a colour, its regime's; the others are grey, the older the fainter. Its line glows

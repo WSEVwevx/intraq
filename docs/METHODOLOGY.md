@@ -106,6 +106,9 @@ Which source is shown, how old it may be, how candles are joined: [11-live-price
 ### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
 Whose orders, at which futures price, how far: [11-live-price.md](methodology/11-live-price.md#level-2-beside-the-price-gexproorder_bookpy-29-dec-2026-this-pc-only).
 
+### Level bubbles (`gexpro/level_bubbles.py`, 30 Dec 2026, this PC only)
+What traded at a level against the usual, and what became of the orders that waited there: [11-live-price.md](methodology/11-live-price.md#level-bubbles-gexprolevel_bubblespy-30-dec-2026-this-pc-only).
+
 ## 12. Calibration and evaluation
 How steady the calculations are; nothing about trading results: [12-record.md](methodology/12-record.md#12-calibration-and-evaluation).
 

@@ -67,8 +67,9 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 **Where will price react?**
 - **Cockpit** (the start page): regime, zero gamma, the expected range, the next level each way, a map of today's gamma,
   every level as a ladder with its first touch, the chart, and what changed. `F` keeps the essentials, `M` puts NQ and
-  ES side by side. A slider plays the day back. With your own free moomoo login (**Settings**, Level 2) the orders
-  waiting in QQQ or SPY stand beside the price in Director. `V` goes to **Auction**: value area, first hour, volume by
+  ES side by side. A slider plays the day back. Bubbles mark each level that price came to: how much
+  traded there and how it ended. With your own free moomoo login (**Settings**, Level 2) the orders waiting in QQQ or SPY
+  stand beside the price, round each bubble and in the ladder. `V` goes to **Auction**: value area, first hour, volume by
   price and heavy trading at new lows and highs, from the futures' own trades.
 - **Levels**: today's plan in words, the level map, the list, gamma by price and by expiry, and how past sessions
   traded around their levels.
@@ -154,8 +155,24 @@ Open interest is counted once a day in every source. Positions opened today are 
 The futures price is about 10 minutes old on the hosted copy. On this PC it is live (with an LSE key), a few ticks off the
 exchange's at most times, and says when it is only an estimate. Read the levels here and the price on your chart.
 
-The bars at Director's right edge, once you connected moomoo, are orders waiting in QQQ (for NQ) and SPY (for ES) on two exchanges. They
-are not the futures' own book, orders are often pulled before price gets there, and no level uses them.
+A **level bubble** is one visit of price to a level (command `BUBBLES` switches them off and on; this PC only):
+
+| You see | It means |
+|---|---|
+| a full disc | price turned back there |
+| a hollow disc | price went through |
+| a dashed edge | not decided yet |
+| its size and number, `3.6x` | what traded at the level against the usual for that time of day |
+| a small dot on the level | under 2x the usual, or the usual is not known; point at it for its ring and numbers |
+| the ring round it | how much of what waited there is still there |
+| an empty ring at the right edge | price is not there yet: the orders waiting at the nearest level above and below, against the usual |
+
+So a big disc with a full ring: much traded and the orders are still there. A big disc with an empty ring: they were traded away. A dot with an
+empty ring: they were pulled. No ring: the orders are not known. Point at a bubble for its numbers, or press `B` for the newest one. It says what happened, not what comes next.
+
+The rings and the bars at the right edge need your moomoo login. They are orders waiting in QQQ (for NQ) and SPY (for ES) on two exchanges, not the
+futures' own book. Orders are often pulled before price gets there, and no level uses them. The app watches them from half an hour before the open
+to the close while it runs, and forgets them when it closes.
 
 ## When something looks wrong
 

@@ -9,7 +9,25 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 30 Dec 2026
 
+#### Added
+- Level bubbles in Director, the price chart and Telescope: one round bubble for each time price comes to a level, off the candles and tied to the spot. Its size and number
+  say how much traded there against the usual for that time of day; under twice the usual it is only a small dot on the level. It is full where price turned back, hollow where it went through, dashed while that is open. BUBBLES
+  switches them off and on. It says what happened, not what comes next. On this PC only. (#487)
+- Level 2 in the bubbles: a ring shows how much of what waited at the level is still there, and pointing at it says whether the orders refilled, stood, were traded away or were pulled.
+  The nearest level above and below price has a ring before price is there. The orders are QQQ's (for NQ) and SPY's (for ES) on Nasdaq and NYSE Arca. (#487)
+- Cockpit: the ladder shows the orders waiting at each level near price, against the usual, and a level's alert says it too. When an alert rings has not changed. (#487)
+- The order bars beside the price also stand in the price chart, Telescope and Auction. (#487)
+- `tools/demo.py`: a made-up order book and level bubbles, so that they show without a login. (#487)
+
+#### Changed
+- Level 2 is read for both markets from 30 minutes before the cash open to the cash close while the app runs, not only while Director shows it: what waited at a level before
+  price came cannot be asked for later. Still never stored. (#487)
+- Level 2 now comes by itself over moomoo's live line, a look a second at both markets, instead of being asked for all the time. While that line is shut the app asks at most
+  30 times a minute, and more slowly after each refusal. (#487)
+
 #### Fixed
+- The orders beside the price vanished every few seconds behind "moomoo's limit of requests is reached": an order book may be asked for far less often than moomoo's
+  documents say. A short pause now leaves the last orders on screen, with their own time, for up to 15 seconds. (#487)
 - INTRAQ closes itself again when its last window is closed and no session is near. Since 29 Dec that check failed every five seconds without a window, so the app would
   have gone on in the background, over a weekend too. (#486)
 - Director: level 2 works with a real moomoo login, at night too, and the words no longer say it ends at 8 PM ET. How old an exchange's orders are is told by moomoo's

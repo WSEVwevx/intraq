@@ -162,6 +162,77 @@ def write_notes(root: Path) -> None:
     (root / "looks" / "skin.css").write_text("body{letter-spacing:7px}", encoding="utf-8")
 
 
+# what the demo's level bubbles say: from which minute after the open to which, when most of it traded, the side price came from, how it ended, the
+# names, a heavy line, times the usual (or why there is none), and the orders in thousands: before, after, traded
+BUBBLES = ((3, 14, 7, "below", "turned", ("C2",), True, 3.6, None, (152, 134, 412)),
+           (15, 21, 17, "above", "through", ("Ab1",), False, 4.1, None, (120, 18, 131)),
+           (24, 33, 27, "above", "turned", ("P2",), False, 1.4, None, (90, 81, 40)),
+           (43, 50, 46, "above", "through", (), True, 2.2, None, (140, 21, 35)),
+           (57, 61, 59, "above", "through", ("P3",), False, 2.8, None, None),
+           (68, 74, 71, "above", "through", ("P1",), False, None, "the live feed was away for some of these minutes", (80, 60, 30)),
+           (87, 101, 91, "above", "turned", ("PW",), True, 11.5, None, (210, 175, 650)))
+
+
+def level2(clock) -> dict:
+    """{route: answer(query)} for the demo (tools/demo.py): an order book round the made-up path and a bubble of every kind on it."""
+    etf, wide = {"NQ": "QQQ", "ES": "SPY"}, {"NQ": 5.0, "ES": 1.0}
+    first = marketcal.rth_open_dt(DAY)
+
+    def fut(m: str, t: datetime) -> float:
+        sym = {"NQ": "NDX", "ES": "SPX"}[m]
+        return price(sym, t) * model_basis(sym, first)
+
+    def book(q: dict) -> tuple:
+        now, m = clock(), (q.get("market") or [""])[0]
+        out = {"on": True, "since": first.timestamp() - 3600, "ended": None, "why": None}
+        if m not in etf:
+            return 200, out
+        t = datetime.fromtimestamp(now, timezone.utc)
+        mid = round(price(etf[m], t), 2) + 0.005
+        rows = []
+        for side in (1, -1):
+            for k in range(60):
+                cents = round((mid - side * (0.005 + k / 100)) * 100)
+                rnd = random.Random(cents * 7 + int(now // 20))
+                rows.append([side, cents / 100, round(rnd.uniform(300, 2500) * (9 if cents % 25 == 0 else 1))])
+        return 200, dict(out, market=m, symbol=etf[m], t=now, venues=["NYSE Arca", "Nasdaq"], bid=round(mid - 0.005, 2), ask=round(mid + 0.005, 2),
+                         mid=mid, fut=round(fut(m, t), 2), reach=[round(mid - 0.595, 2), round(mid + 0.595, 2)], rows=rows, got=now)
+
+    def bubbles(q: dict) -> tuple:
+        now, m = clock(), (q.get("market") or [""])[0]
+        if m not in etf:
+            return 400, {"error": "market is NQ or ES"}
+        out = []
+        for i, (a, z, mid, came, ended, names, heavy, times, why, orders) in enumerate(BUBBLES):
+            at, end, t = (int(first.timestamp()) + 60 * k for k in (a, z, mid))
+            if at > now:
+                break
+            over, usual = now >= end, 400 + 30 * i
+            grown = 1.0 if over else min(1.0, (now - at) / max(1, end - at))
+            told = times is not None and now >= at + 300
+            b = {"price": round(4 * fut(m, datetime.fromtimestamp(t, timezone.utc))) / 4, "names": list(names), "heavy": heavy, "from": came, "at": at,
+                 "end": end if over else None, "ended": ended if over else None, "n": i + 1, "t": min(t, int(now)), "size": round(usual * (times or 1) * grown),
+                 "usual": usual if told else None, "times": round(times * grown, 2) if told else None, "why": None if told else why or "its first five minutes are not over", "orders": None}
+            if orders:
+                before, after, traded = (1000 * x for x in orders)
+                after, traded = round(before - (before - after) * grown), round(traded * grown)
+                left = after / before
+                word = ("refilled" if traded >= before else "stood") if left >= 0.7 else "eaten" if traded >= before - after else "pulled"
+                b["orders"] = {"before": before, "after": after, "traded": traded, "left": round(left, 2), "told": word,
+                               "pulled": max(0, before - after - traded) if word == "pulled" else 0, "to": int(min(now, end))}
+            out.append(b)
+        look, waiting = book({"market": [m]})[1], []
+        for p in [float(x) for x in ",".join(q.get("at") or []).split(",") if x][:24]:
+            side, f = 1 if p < look["fut"] else -1, look["mid"] / look["fut"]
+            lo, hi = (p - wide[m]) * f, (p + wide[m]) * f
+            if look["reach"][0] <= lo and hi <= look["reach"][1]:
+                shares = sum(n for s, c, n in look["rows"] if s == side and lo <= c <= hi)
+                waiting.append({"price": p, "side": side, "shares": shares, "times": round(shares / (2000 * 100 * (hi - lo)), 2)})
+        return 200, {"market": m, "day": DAY.isoformat(), "live": True, "asof": int(now), "band": wide[m], "symbol": etf[m], "heard": 0.7, "why": None,
+                     "bubbles": out, "waiting": {"asof": now, "list": waiting}, "login": True}
+    return {"/api/order-book": book, "/api/level-bubbles": bubbles}
+
+
 def write_day(folder: Path) -> None:
     write_raw(folder / "raw")
     write_bars(folder / "bars")

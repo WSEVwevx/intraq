@@ -102,8 +102,9 @@ function wtPlaces(rows, H, fs){
   const y = tagPlaces(on.map(q => Math.max(0, Math.min(H, q.at))), on.map(q => q.h), on[0].h / 2, H - on.at(-1).h / 2); return on.map((q, i) => ({...q, y: y[i]}));
 }
 class WeightRows {
-  // rows(): the levels; edge(t): where the candle of time t begins in the picture, or the last one ends; until(): the replay's time (s), or null; room: the column's width
-  constructor(rows, edge, until, room = wtRoom){ const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); Object.assign(this, {levels: rows, edge, until, room}); this._views = [view("bottom", x => this.draw(x, this.lines)), view("top", x => this.draw(x, this.words))]; }
+  // rows(): the levels; edge(t): where the candle of time t begins in the picture, or the last one ends; until(): the replay's time (s), or null; room: the column's width; strip: how wide the orders waiting stand
+  // left of it (order-book.js), and the lines run on through them
+  constructor(rows, edge, until, room = wtRoom, strip = () => 0){ const view = (z, draw) => ({zOrder: () => z, renderer: () => ({draw})}); Object.assign(this, {levels: rows, edge, until, room, strip}); this._views = [view("bottom", x => this.draw(x, this.lines)), view("top", x => this.draw(x, this.words))]; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
   detached(){ this.series = null; }
   updateAllViews(){}
@@ -116,7 +117,7 @@ class WeightRows {
   // x1: where the lines end
   layout(W, H){
     const {fs, room, end, x0} = this.place(W);
-    return {fs, room, x0, x1: Math.min((end ?? W) + 4, x0 - 20), rows: wtPlaces(this.levels().map(q => ({...q, at: this.series.priceToCoordinate(q.p)})).filter(q => q.at != null).sort((a, b) => b.p - a.p), H, fs)};
+    return {fs, room, x0, x1: Math.min((end ?? W) + 4 + this.strip(), x0 - 20), rows: wtPlaces(this.levels().map(q => ({...q, at: this.series.priceToCoordinate(q.p)})).filter(q => q.at != null).sort((a, b) => b.p - a.p), H, fs)};
   }
   draw(target, paint){ if(this.series) target.useMediaCoordinateSpace(({context: cx, mediaSize: {width: W, height: H}}) => { cx.save(); paint.call(this, cx, this.layout(W, H), W); cx.restore(); }); }
   from(q, x1){ return q.line === false || q.out || q.since === undefined ? null : Math.min(x1 - 14, q.since == null ? -4 : Math.max(-4, this.edge(q.since / 1000) ?? -4)); }      // a level that has just come still shows how heavy it is

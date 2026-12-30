@@ -84,14 +84,14 @@ class Closed(Exception):
 class WebSocket:
     """A minimal client socket: connect, send text, receive text (None on a read timeout). Pings are answered."""
 
-    def __init__(self, url: str, timeout: float = 10.0, connect=socket.create_connection):
+    def __init__(self, url: str, timeout: float = 10.0, connect=socket.create_connection, agent: str = "gexsys"):
         u = urllib.parse.urlsplit(url)
         host, port = u.hostname, u.port or (443 if u.scheme == "wss" else 80)
         raw = connect((host, port), timeout)
         self.sock = ssl.create_default_context().wrap_socket(raw, server_hostname=host) if u.scheme == "wss" else raw
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall((f"GET {u.path or '/'} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: gexsys\r\n\r\n").encode())
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: {agent}\r\n\r\n").encode())
         self.buf, self.received = bytearray(), 0
         while b"\r\n\r\n" not in self.buf:
             if not self._fill() or len(self.buf) > 65536:

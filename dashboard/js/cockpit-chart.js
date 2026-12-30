@@ -29,7 +29,10 @@ ckTfRead();
 // the countdowns, on the page that shows
 const ckClocks = () => page === "heatmap" ? HMC.clock() : page === "cockpit" && ({director: drCount, telescope: teClock, auction: auClock}[ckScreen] || CKC.clock)();
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckShown(), span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
+  layer: at => new LbLayer(at), first: p => ckOver("chart", p),      // the level bubbles and the orders waiting beside the price
   weight: () => ckWeights, tell: q => ckTell(q), now: (px, end) => ckTagPx(px, end), redraw: () => renderCockpit(), until: () => ckReplay, est: ckEst, key: () => market});
+// what the pointer reads before anything else in a picture: a bubble, then (when it is on no name or line) the orders waiting
+const ckOver = (view, p) => { if(lbPick >= 0) lbHide(); const s = lbHit(view, p); lbMark(s); return s ? lbHtml(s) : obTell(p); };
 // the chart's place: Director (director.js), the price chart, Telescope (telescope.js) or Auction (auction.js, this PC only), by the buttons along the card's edge or V,
 // one after the other. This browser remembers it
 const CK_VIEWS = [["director", "Director"], ["chart", "Price chart"], ["telescope", "Telescope"], ...(STATIC ? [] : [["auction", "Auction"]])], ckViewOf = v => CK_VIEWS.some(x => x[0] === v) ? v : "director";

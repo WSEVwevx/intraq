@@ -139,22 +139,25 @@ that one of them made, the seller has a name (METHODOLOGY, "Price at the heavy l
   GitHub run.
 * A list says what a fund held at one time of one day. What it traded since is not in it. Data health: "Fund lists".
 
-## The order books of QQQ and SPY (`gexsys/providers/moomoo.py`, `gexpro/order_book.py`, this PC only, since 29 Dec 2026)
+## The order books of QQQ and SPY (`gexsys/providers/moomoo.py`, `gexsys/providers/moomoo_push.py`, `gexpro/order_book.py`, this PC only, since 29 Dec 2026)
 
-Level 2: the orders waiting in QQQ (for NQ) and SPY (for ES) on Nasdaq and NYSE Arca, up to 60 prices a side, as bars beside the price in Director. Off until the
-owner connects their own free moomoo login (Settings, Level 2). No level, grade, study or alert reads it.
+Level 2: the orders waiting in QQQ (for NQ) and SPY (for ES) on Nasdaq and NYSE Arca, up to 60 prices a side, as bars beside the price in the Cockpit's views,
+and what waits at a level in its bubble, in the ladder and in a level's alert. Off until the owner connects their own free moomoo login (Settings, Level 2). No level, grade
+or study reads it, and it decides nothing about when an alert rings.
 
 | Address at `https://webapi.moomoo.com` | Used for | How often |
 |---|---|---|
 | `/oauth2/register`, `/oauth2/token` | the sign-in, on moomoo's own page (OAuth with PKCE) | when Connect is pressed; renewed every two hours while it is used |
 | `/api/v1.0/quote/permissions` | what this login may read, for Data health | once after a start |
-| `/api/v1.0/quote/order-book` | the book | once a second at most, only while Director shows a live picture: 67 requests a minute of the 100 allowed |
+| `wss://webapi-quote.moomoo.com/ws` | the books, sent by moomoo as they change (one line, `order_book` of QQQ and SPY and nothing else) | open from 30 minutes before the cash open to the cash close while the app runs, at other times while a view of the Cockpit shows a live picture and two minutes after; a look a second is taken from it |
+| `/api/v1.0/quote/order-book` | the book, asked for | every 5 minutes for each market, to check the line; while the line is shut or does not fit, at most 30 requests a minute in all, and more slowly after each refusal: the limit is far under the 100 a minute of moomoo's documents, and its number is not published |
 
 * Reading quotes only (`quote:read`). A sign-in that also allows trading or an account is thrown away, and no other address is ever asked.
 * `%USERPROFILE%\.moomoo_login` holds what renews the sign-in for about two weeks, never a password. Disconnect deletes it.
-* Nothing of the book is stored, and it never leaves this PC: moomoo gives it for personal, non-commercial use, and free "during the promotion period".
-* Not yet tried with a real login: its answers are known from moomoo's documents only (read 29 Dec 2026). Data health: "Level 2 order book". Recount:
-  `tools/verify_order_book.py`. The math: [Level 2 beside the price](methodology/11-live-price.md#level-2-beside-the-price-gexproorder_bookpy-29-dec-2026-this-pc-only).
+* Nothing of the book is stored: the looks of the day are in memory until the app closes, and it never leaves this PC: moomoo gives it for personal, non-commercial use, and free "during the promotion period".
+* Its answers were known from moomoo's documents (read 29 Dec 2026); the first with a login, on 30 Dec 2026, look the same. Data health: "Level 2 order book", which also says whether the line or the asking gives the book. Recount:
+  `tools/verify_order_book.py`. The math: [Level 2 beside the price](methodology/11-live-price.md#level-2-beside-the-price-gexproorder_bookpy-29-dec-2026-this-pc-only) and
+  [Level bubbles](methodology/11-live-price.md#level-bubbles-gexprolevel_bubblespy-30-dec-2026-this-pc-only).
 
 ## Why SPY and QQQ are included
 

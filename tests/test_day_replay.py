@@ -192,12 +192,41 @@ class TheDemo(unittest.TestCase):
                     page = r.read().decode("utf-8")
                 self.assertIn("a made-up day, every number is invented", page)
                 self.assertNotIn("saved data of", page)
+                self.level2(lambda path: json.loads(urllib.request.urlopen(url + path, timeout=20).read()))
                 p.stdin.close()
                 self.assertEqual(p.wait(20), 0)
             finally:
                 p.kill()
                 p.stdout.close()
             self.assertEqual([x.name for x in Path(tmp).iterdir() if x.name.startswith("intraq-")], [], "nothing of it is kept")
+
+
+    def level2(self, get):
+        book = get("/api/order-book?market=NQ")
+        self.assertTrue(book["on"] and book["rows"] and book["symbol"] == "QQQ")
+        near = round(book["fut"]) - 10
+        got = get(f"/api/level-bubbles?market=NQ&at={near},100")
+        self.assertEqual(([w["price"] for w in got["waiting"]["list"]], got["bubbles"]), ([near], []))      # only a level in the book's reach; no visit before the open
+
+    def test_its_bubbles_are_of_every_kind_and_none_is_from_later(self):
+        now = [marketcal.rth_open_dt(F.DAY).timestamp() + 60 * 104]
+        ask = F.level2(lambda: now[0])["/api/level-bubbles"]
+        for m in ("NQ", "ES"):
+            now[0] = marketcal.rth_open_dt(F.DAY).timestamp() + 60 * 104
+            bubbles = ask({"market": [m]})[1]["bubbles"]
+            self.assertEqual({b["orders"]["told"] for b in bubbles if b["orders"]}, {"refilled", "stood", "eaten", "pulled"})
+            self.assertEqual({b["ended"] for b in bubbles}, {"turned", "through"})
+            self.assertTrue(any(b["times"] is None and b["why"] for b in bubbles) and any(b["orders"] is None for b in bubbles) and any((b["times"] or 9) < 2 for b in bubbles))
+            for b in bubbles:
+                o = b["orders"]
+                if o:
+                    left = o["after"] / o["before"]
+                    word = ("refilled" if o["traded"] >= o["before"] else "stood") if left >= .7 else "eaten" if o["traded"] >= o["before"] - o["after"] else "pulled"
+                    self.assertEqual((o["told"], o["pulled"]), (word, o["before"] - o["after"] - o["traded"] if word == "pulled" else 0))
+            now[0] -= 60 * 14                                # 11:00 AM: the last one is under way
+            early = ask({"market": [m]})[1]["bubbles"]
+            self.assertEqual((early[-1]["ended"], early[-1]["end"], early[-1]["times"]), (None, None, None))
+            self.assertLessEqual(max(b["t"] for b in early), now[0])
 
 
 class TheMadeUpDay(unittest.TestCase):

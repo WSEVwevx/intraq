@@ -167,8 +167,9 @@ function ckRender(){
     if(r.price) return `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><span class="ck-d">${k.priceT ? `<span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span>` : ""}</span><b class="ck-p" data-px="${market}">${ckPxTxt(market, k)}</b></div>`;
     const g = gAt(r.p), grew = fresh && pcol && pcol.half === col.half && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0, few = r.names.every(n => thin[n]);
     const tip = [...(r.over != null ? [`Price went through it at ${tmET(r.over)} ET.`] : []), ...ckFacts(k, r, bands), ...(few ? r.names.map(n => thinTip(n, thin[n])) : []), ...(grew ? ["Its gamma grew since the reading before."] : [])];
-    return ckRowHtml(r, tip.join("\n"), grew ? " moved" : "", ckHeavy(r, k.hx));
+    return ckRowHtml(r, tip.join("\n"), grew ? " moved" : "", ckHeavy(r, k.hx), !STATIC);
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
+  ckWaits();
   $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"

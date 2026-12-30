@@ -54,7 +54,8 @@
 .ck-row{display:grid;grid-template-columns:100px minmax(0,1fr) 30px 58px;align-items:center;gap:var(--sp-2);min-height:30px;padding:0 var(--sp-2);border-radius:var(--r-2)}
 .ck-row.weak{min-height:24px}.ck-row.weak .ck-p{font-size:var(--fs-base);font-weight:500;color:var(--ink2)}.ck-sh{text-align:right;font-size:var(--fs-sm);color:var(--ink2);font-variant-numeric:tabular-nums}
 .ck-n{font-size:var(--fs-sm);color:var(--ink2)}.ck-n b{font-weight:650}.ck-p{text-align:right;font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
-.ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}.ck-bar{display:block;width:100%;height:4px}
+.ck-mid2{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;position:relative}.ck-ow{position:absolute;right:calc(-30px - var(--sp-2));top:50%;font-family:var(--sans);font-size:var(--fs-xs);line-height:1.1;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}.ck-ow.much{color:var(--ink);font-weight:600}.ck-row:has(.ck-ow) .ck-hv{margin-top:0}.ck-row:has(.ck-ow:not(:empty)) :is(.ck-bar,.ck-sh){transform:translateY(-6px)}      /* the orders waiting there, in the lower half of their own row: the bar and its share stand over them */
+.ck-bar{display:block;width:100%;height:4px}
 .ck-bar .pos{fill:var(--pos)}.ck-bar .neg{fill:var(--neg)}.ck-d{font-size:var(--fs-sm);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-hv{grid-column:1/-1;margin:calc(-1*var(--sp-3)) 0 var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}      /* the heaviest line's row: what price did there */
 .ck-row.ck-px{grid-template-columns:46px minmax(0,1fr) auto;background:var(--raise)}      /* only the price stands out: with four boxes near it none did */
@@ -150,6 +151,8 @@
 .ck-swap{position:absolute;inset:0 0 0 auto;display:grid;grid-auto-rows:max-content;align-content:start;width:24px;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);overflow:hidden}
 .ck-swap button{padding:var(--sp-4) 0;writing-mode:vertical-rl;border:0;background:none;color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}.ck-swap button{border-bottom:1px solid var(--line)}
 .ck-swap button:hover,.ck-swap [aria-selected="true"]{background:var(--raise);color:var(--ink)}
+/* the level bubbles' key in the help */
+.lb-key text{text-anchor:middle;font:var(--fs-sm) var(--sans);fill:var(--ink2)}.lb-key text[class]{font:600 var(--fs-md) var(--num);fill:var(--ink)}.lb-key text.full{fill:var(--panel)}
 #tePic,#auPic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 .au{--au:calc(2.9*var(--fs-md))}.au-say{height:var(--au);margin:0 0 var(--sp-2);overflow:hidden;color:var(--ink2);font-size:var(--fs-md);line-height:1.45}.au-say b{color:var(--ink);font-weight:600}.au .ck-hm{height:calc(clamp(var(--ck-min),calc(100vh - var(--ck-top)),640px) - var(--au) - var(--sp-2))}@media(max-width:1100px){.au{--au:calc(4.35*var(--fs-md))}}
 /* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */

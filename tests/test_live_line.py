@@ -335,7 +335,7 @@ class ThePagesHalf(unittest.TestCase):
         market or size, not drawn yet, moves nothing on the chart that shows."""
         got = node("""const set = [], frames = [], hmCandles = {update: b => set.push(b), coordinateToPrice: y => -y / 4}, estBar = c => c.slice(0, 5);
           const requestAnimationFrame = f => frames.push(f), REDUCED = false; let est = [];
-          let hm = {_end: 60, _est: 60, _own: new Map([[60, 1]])}; const cfg = {data: () => hm, est: () => est}, hmDrawnT = [0, 60];
+          let hm = {_end: 60, _est: 60, _own: new Map([[60, 1]])}; const cfg = {data: () => hm, est: () => est}, hmDrawnT = [0, 60], hmBars = new Map();
           let hmOf = hm, hmLast = null, hmAt = [60, 10, 11, 9, 10, 1], hmTo = null, hmGo = 0, hmThen = 0;
           """ + piece("function onWay(") + "\n" + next(x for x in JS.splitlines() if x.startswith("const GLIDE_MS")) + "\n"
           + piece("  function grow(){", "\n  }") + piece("  function glideTo(", "\n") + piece("  function glide(now){", "\n  }") + """

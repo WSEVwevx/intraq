@@ -52,7 +52,8 @@ from .passcheck import PassCheck
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
-from .level_watch import LevelWatch
+from .level_bubbles import LevelBubbles
+from .level_watch import WITH_FEED_S, LevelWatch
 from .live_price import LivePrice
 from .order_book import OrderBook
 from .trade_stream import TradeStream
@@ -153,7 +154,8 @@ def default_components(gex_configs) -> list:
     if tradier_series_on():
         # what zero gamma hangs on: the newest calculation counted again with one assumption changed at a time (29 Dec 2026)
         far.append(ZeroCauses(tradier_root(gex.configs), lambda chain=far[0]: chain.state))
-        far.append(TradeStream(tradier_root(gex.configs)))
+        stream = TradeStream(tradier_root(gex.configs))
+        far.append(stream)
         # the futures price between two calculations, from the same stream's SPY and QQQ trades (24 Dec 2026)
         far.append(LivePrice(tradier_root(gex.configs), lambda: gex.workers, far[-1].recent_mids, asked=far[-1].asked, lse=lse_stream.shared() if lse.enabled() else None))
         gex.heat.feed = far[-1].minutes                                  # the charts: the minutes the free candles leave out (29 Dec 2026)
@@ -162,9 +164,15 @@ def default_components(gex_configs) -> list:
         funds = Holders(tradier_root(gex.configs))
         # and level 2: the orders waiting in QQQ and SPY at that price, once the owner has connected moomoo in Settings (owner, 29 Dec 2026)
         now = lambda m, live=far[-1]: live.payload({"since": [time.time()]})["markets"].get(m, {}).get("price")
-        far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds, OrderBook(now)]
+        watch, book = LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), OrderBook(now)
+        far += [watch, funds, book]
         # the session as an auction: value, the first hour, heavy trading at new lows and highs, from the futures' own trades (owner, 29 Dec 2026)
-        far.append(Auction(lambda: gex.workers, gex.heat, lambda: lse.default_cache_dir() / "futures" if lse.enabled() else None))
+        trades = lambda: lse.default_cache_dir() / "futures" if lse.enabled() else None
+        far.append(Auction(lambda: gex.workers, gex.heat, trades))
+        # what traded at each level while price was there, and what became of the orders that waited there (owner, 30 Dec 2026)
+        candles = lambda m: (w := dict(gex.workers).get(f"{m}-TRADIER")) and gex.heat.last(w, "1m", WITH_FEED_S)
+        far.append(LevelBubbles(watch.answer, candles, trades, login=book.api.connected))
+        stream.tap, stream.cut, book.tell = far[-1].trade, far[-1].cut, far[-1].look
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # every result of a level on a day in one row: why Alpha Ledger, Quant and the Edge tests count a wall apart (29 Dec 2026)

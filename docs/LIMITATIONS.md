@@ -10,7 +10,7 @@ level as a *modeled concentration of option gamma*.
 
 | Label | Meaning |
 |---|---|
-| RT | real-time value. On this PC only: Tradier's live option quotes and QQQ / SPY trades, and on LSE's stream each option trade and, since 28 Dec 2026, NQ's and ES's price (item 12 below). No free source gives real-time open interest |
+| RT | real-time value. On this PC only: Tradier's live option quotes and QQQ / SPY trades, and on LSE's stream each option trade and, since 28 Dec 2026, NQ's and ES's price (item 13 below). No free source gives real-time open interest |
 | DL / DELAYED | exchange-delayed quote |
 | EOD | end-of-day value. **Open interest is always EOD**: trading during the day does not change it. A close's open interest reaches the levels at about 6:30 AM ET the next trading day on Tradier's chain, between about 9:30 and 11:00 PM ET that evening on the OCC estimate. Until then they rest on the close before it. |
 | PROV | Greek/IV computed by the vendor (LSE, this PC only; cross-checked against our own IV solve) |
@@ -62,13 +62,15 @@ level as a *modeled concentration of option gamma*.
     forward. Levels group each ETF strike with the nearest listed index strike. On the morning SPY or QQQ first trades without
     its quarterly dividend, their strikes are converted with the evening's price until 9:30 AM ET and sit that dividend (about 0.3%
     for SPY, 0.15% for QQQ) off; next on 19 and 22 March 2027.
-12. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC the price and the newest candles come from a
+12. **Ranks can hop.** C1 to C7 and P1 to P7 go to the heaviest strikes of each calculation. Where two are nearly as heavy, a name can hop from one to the
+    other and back with little change in the market. Only the walls and the strike with the most gamma are held by a rule (METHODOLOGY section 8).
+13. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC the price and the newest candles come from a
     live feed of NQ and ES that stands a tick high or low at random and leaves out some of the trades: 95% of its one-minute highs and lows
     were within 0.75 NQ and 0.25 ES points of the exchange's, until the official candle takes their place (METHODOLOGY section 11). When the feed is
     away they are an estimate from QQQ and SPY, a few NQ points off, faded, and named so. For three sessions a quarter, from the evening
     before the roll date, the feed still has the old contract: its price is converted and counts as an estimate, and on those two evenings
     there is none for about 13 minutes.
-13. **Set rates.** Interest of 4% and dividend yields of 0.7% (NDX), 0.6% (QQQ) and 1.3% (SPX, SPY) are fixed numbers. The OCC
+14. **Set rates.** Interest of 4% and dividend yields of 0.7% (NDX), 0.6% (QQQ) and 1.3% (SPX, SPY) are fixed numbers. The OCC
     estimate prices everything with them. Quoted options need them only where the quotes give no forward, to discount an ETF's
     options and for the interest between two sessions; the futures ratio only when it cannot be measured.
 
@@ -79,8 +81,10 @@ level as a *modeled concentration of option gamma*.
 - Every index and ETF option but NDX, NDXP, SPX, SPXW, QQQ and SPY: no XSP, XND, VIX or FLEX options, no other or
   leveraged ETFs, no single stocks.
 - Expirations more than 45 days away (`max_dte`).
-- The futures' own order book. The bars beside the price in Director are orders in QQQ and SPY on Nasdaq and NYSE Arca: other exchanges and
-  hidden orders are missing, any order can be gone before price is there, and no test here says that price turns where many wait.
+- The futures' own order book. The bars beside the price and the rings of the level bubbles are orders in QQQ and SPY on Nasdaq and NYSE Arca: other
+  exchanges and hidden orders are missing, any order can be gone before price is there, and no test here says that price turns where many wait.
+- Who traded. A level bubble counts both sides of each trade and cannot tell buying from selling. Its contracts are those the live feed heard, a part of
+  the exchange's. It says what happened at a level; nothing has shown that it forecasts. What it knows of the orders is lost when the app closes.
 - How options were combined. Calls get one sign and puts the other at every strike, expiry and product, so spreads,
   collars and overwriting are not told apart.
 - A zero gamma more than 5% from the price: it shows as none.

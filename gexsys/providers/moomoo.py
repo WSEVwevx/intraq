@@ -8,7 +8,8 @@ moomoo login while its promotion lasts (owner, 29 Dec 2026: free level 2). This 
             for asking lasts 2 hours and stays in memory; the one that renews it (14 days, by its documents) is kept in ~/.moomoo_login.
   never     a sign-in that allows more than reading quotes. One that could trade or read an account is thrown away (`only_quotes`), and no
             address but those in PATHS is ever asked: none of them can place an order or see an account.
-  limits    100 requests a minute from one address, and its own rules besides: a refusal says how long to wait (`Wait`).
+  limits    100 requests a minute from one address, and a tighter one for the order book whose number is not published (30 Dec 2026): a refusal
+            says how long to wait (`Wait`). So the books come over the live line (moomoo_push.py), and asking is only the way when that is shut.
 """
 from __future__ import annotations
 
@@ -49,6 +50,10 @@ class Wait(Exception):
     def __init__(self, why: str, seconds: float):
         super().__init__(why)
         self.seconds = seconds
+
+
+class Busy(Wait):
+    """Asked too often: from here on more slowly."""
 
 
 def only_quotes(scope: str) -> None:
@@ -206,6 +211,11 @@ class Moomoo:
         self._token = got["access_token"], self.clock() + float(got.get("expires_in") or 7200)
         return self._token[0]
 
+    def token(self, new: bool = False) -> str:
+        """The token for asking, renewed in time: the live line signs in with it (moomoo_push.py)."""
+        with self._lock:
+            return self._access(new)
+
     # ---------------------------------------------------------------- quotes
     def _data(self, path: str, body: Optional[dict] = None):
         with self._lock:
@@ -215,7 +225,7 @@ class Moomoo:
         code = got.get("ret_code", got.get("code"))
         if status == 429 or code == -11:
             after = head.get("retry-after") or ""
-            raise Wait("moomoo's limit of requests is reached", max(2.0, float(after)) if after.isdigit() else 10)
+            raise Busy("moomoo's limit of requests is reached", max(2.0, float(after)) if after.isdigit() else 10)
         if code == -9:
             raise Wait("moomoo gives this login no order book", 600)
         if status != 200 or code not in (0, None) or "data" not in got:

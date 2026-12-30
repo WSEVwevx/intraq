@@ -8,14 +8,16 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
-from gexpro.order_book import SHUT, OrderBook, merged
+from gexpro.order_book import HOLD_S, MOST, PACE_S, SHUT, SLOWEST_S, OrderBook, merged
 from gexpro.server import ExclusiveHTTPServer, make_handler
 from gexsys.providers import moomoo
 from gexsys.providers.moomoo import FILE, Moomoo, only_quotes, read_book
@@ -97,7 +99,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.fake, self.home, self.t, self.fut = Fake(), Path(tempfile.mkdtemp()), NOW, 25_000.0
         self.api = Moomoo(self.home, self.fake.host, lambda: self.t)
-        self.part = OrderBook(lambda m: self.fut, self.api, lambda: self.t)
+        self.part = OrderBook(lambda m: self.fut, self.api, lambda: self.t, line=Shut())
 
     def tearDown(self):
         self.api._hang_up()
@@ -225,44 +227,71 @@ class Asking(Case):
     def books(self):
         return self.fake.paths().count(moomoo.BOOK)
 
-    def test_once_a_second_in_all_and_only_what_is_looked_at(self):
-        for i in range(100):                                       # ten seconds of ten pages a second
+    def test_a_quiet_pace_and_only_what_is_looked_at(self):
+        for i in range(300):                                       # half a minute of ten pages a second
             self.get()
             self.t += 0.1
-        self.assertLessEqual(self.books(), 12)
-        self.assertGreaterEqual(self.books(), 10)
+        self.assertTrue(12 <= self.books() <= 13, self.books())
         self.assertEqual({f["code"] for p, f, _ in self.fake.asked if p == moomoo.BOOK}, {"US.QQQ"})
         self.fake.asked.clear()
-        for i in range(100):
+        for i in range(300):
             self.get("NQ")
             self.get("ES")
             self.t += 0.1
         self.assertLessEqual(self.books(), 13)
         self.assertEqual({f["code"] for p, f, _ in self.fake.asked if p == moomoo.BOOK}, {"US.QQQ", "US.SPY"})
 
-    def test_a_refusal_is_said_and_waited_for(self):
-        self.assertTrue(self.get()["rows"])
+    def test_a_refusal_is_waited_for_and_said_once_the_last_look_is_old(self):
         for refuse, wait, word in (((429, {}, (("Retry-After", "7"),)), 7, "limit"), ((200, {"ret_code": -11}), 10, "limit"),
-                                   ((200, {"ret_code": -9}), 600, "no order book"), ((500, {}), 15, "500"), ((200, {"ret_code": 0, "data": [{"books": [{"exchange": "NASDAQ", "bid_list": [{}]}]}]}), 60, "could not be read")):
-            self.fake.refuse = refuse
-            self.t += 1
-            got = self.get()
-            self.assertEqual(got["rows"], [])
-            self.assertIn(word, got["why"])
-            self.assertEqual(self.part.sources()[0]["error"], got["why"])
-            n = self.books()
-            self.t += wait - 0.5
-            self.get()
-            self.assertEqual(self.books(), n, "asked again too early")
-            self.fake.refuse, self.t = None, self.t + 1
-            self.fake.book = [venue("NASDAQ", 500, 500.01, t=self.t)]
-            self.assertTrue(self.get()["rows"])
+                                   ((200, {"ret_code": -9}), 600, "no order book"), ((500, {}), 15, "500"),
+                                   ((200, {"ret_code": 0, "data": [{"books": [{"exchange": "NASDAQ", "bid_list": [{}]}]}]}), 60, "could not be read")):
+            with self.subTest(word=word, wait=wait):
+                self.part.pace = PACE_S
+                self.t += 700
+                self.fake.refuse, self.fake.book = None, [venue("NASDAQ", 500, 500.01, t=self.t)]
+                first = self.get()
+                self.assertTrue(first["rows"])
+                self.fake.refuse = refuse
+                self.t += 4
+                held = self.get()
+                self.assertEqual((held["rows"], held["t"]), (first["rows"], first["t"]))     # still there, with its own time
+                self.assertIn(word, self.part.sources()[0]["error"])
+                n = self.books()
+                self.t += min(wait, HOLD_S - 4) - 0.5
+                self.assertTrue(self.get()["rows"])
+                self.assertEqual(self.books(), n, "asked again too early")
+                self.t += 600
+                got = self.get()                                       # asked again, refused again, and nothing young is left
+                self.assertEqual(got["rows"], [])
+                self.assertIn(word, got["why"])
 
-    def test_no_answer_at_all_is_no_old_book(self):
+    def test_every_refusal_for_the_limit_slows_the_asking_and_calm_brings_it_back(self):
+        self.get()
+        self.fake.refuse = (429, {}, (("Retry-After", "2"),))
+        paces = []
+        for _ in range(8):
+            self.t += 60
+            self.get()
+            paces.append(round(self.part.pace, 2))
+        self.assertEqual(paces[:3], [3.6, 5.4, 8.1])
+        self.assertEqual(paces[-1], SLOWEST_S)
+        self.fake.refuse = None
+        for _ in range(60):
+            self.t += 130
+            self.get()
+        self.assertEqual(self.part.pace, PACE_S)
+
+    def test_a_limit_met_with_the_first_question_is_kept_too(self):
+        with unittest.mock.patch.object(self.api, "rights", side_effect=moomoo.Busy("moomoo's limit of requests is reached", 9)):
+            self.assertEqual(self.get()["rows"], [])
+        self.assertEqual(self.books(), 0)
+        self.assertEqual(self.part.after, self.t + 9)
+
+    def test_no_answer_at_all_is_no_old_book_for_long(self):
         self.assertTrue(self.get()["rows"])
         self.api._hang_up()
         self.fake.close()
-        self.t += 1
+        self.t += HOLD_S + 1
         got = self.get()
         self.assertEqual((got["rows"], "does not answer" in got["why"]), ([], True))
         self.fake = Fake()                                         # for tearDown
@@ -270,7 +299,7 @@ class Asking(Case):
     def test_a_dropped_connection_is_opened_again(self):
         self.get()
         self.api._http.sock.close()
-        self.t += 1
+        self.t += 3
         self.assertTrue(self.get()["rows"])
 
     def test_only_the_best_price_at_night(self):
@@ -300,6 +329,198 @@ class Asking(Case):
         self.assertEqual([p.name for p in self.home.iterdir()], [FILE])
 
 
+class Shut:
+    """A live line that never opens: no test reaches for the real one."""
+    why = "shut"
+
+    def answer(self, symbol):
+        return None
+
+    def check(self, symbol, data):
+        return False
+
+    def state(self):
+        return {"why": self.why}
+
+    def start(self):
+        pass
+    stop = start
+
+
+class Turns(unittest.TestCase):
+    """Whose turn it is, over simulated minutes: the loop looks five times a second, each page asks every second."""
+    CASH = 1_800_024_300.0                                          # Friday 15 Jan 2027, 9:45 AM ET
+    NIGHT = NOW                                                     # the same day, 3:00 AM ET
+
+    def setUp(self):
+        self.t, self.asked, self.told, self.on, self.fail = self.CASH, [], [], True, None
+        test = self
+
+        class Api:
+            def connected(self):
+                return test.on
+
+            def kept(self):
+                return {"renew": "r"}
+
+            def rights(self):
+                return {"granted": True, "nasdaq": True, "arca": True}
+
+            def book(self, symbol):
+                test.asked.append((test.t, symbol))
+                if test.fail:
+                    raise test.fail
+                return [{"code": symbol, "books": [venue("NASDAQ", 500, 500.01, n=test.n, t=test.t)]}]
+        self.n = 60
+        self.part = OrderBook(lambda m: 25_000.0, Api(), lambda: self.t, lambda m, got: self.told.append((m, got["t"])), Shut())
+
+    def run_for(self, seconds, shown=lambda i: ()):
+        """{symbol: requests}, and never more than MOST in any 60 s."""
+        self.asked.clear()
+        for i in range(round(seconds * 10)):
+            if i % 2 == 0:
+                self.part.turn()
+            for m in shown(i / 10) if i % 10 == 5 else ():
+                self.part.page({"market": [m]})
+            self.t += 0.1
+        ts = [t for t, _ in self.asked]
+        self.assertLessEqual(max((sum(a <= t < a + 60 for t in ts) for a in ts), default=0), MOST)
+        return {s: sum(x == s for _, x in self.asked) for s in ("QQQ", "SPY")}
+
+    def test_every_mix_of_pages_stays_under_the_limit(self):
+        for start, shown, qqq, spy in ((self.CASH, ("NQ",), (14, 18), (6, 8)), (self.CASH, ("ES",), (6, 8), (14, 18)), (self.CASH, ("NQ", "ES"), (11, 13), (11, 13)),
+                                       (self.CASH, (), (11, 13), (11, 13)), (self.NIGHT, (), (0, 0), (0, 0)), (self.NIGHT, ("NQ",), (23, 25), (0, 0)), (self.NIGHT, ("NQ", "ES"), (11, 13), (11, 13))):
+            with self.subTest(shown=shown, night=start == self.NIGHT):
+                self.setUp()
+                self.t = start
+                self.run_for(30, lambda i, s=shown: s)
+                got = self.run_for(60, lambda i, s=shown: s)
+                self.assertTrue(qqq[0] <= got["QQQ"] <= qqq[1] and spy[0] <= got["SPY"] <= spy[1], got)
+
+    def test_pages_that_come_and_go(self):
+        self.run_for(300, lambda i: ("NQ",) if i // 3 % 2 else ("ES",))
+        self.run_for(300, lambda i: (("NQ",), ("NQ", "ES"), (), ("ES",))[int(i // 7) % 4])
+
+    def test_from_half_an_hour_before_the_open_to_the_close(self):
+        o = self.CASH - 900
+        for t, on in ((o - 1801, False), (o - 1800, True), (o + 6.5 * 3600 - 1, True), (o + 6.5 * 3600, False), (o + 86400, False), (o + 3 * 86400, False), (o + 4 * 86400, True)):      # a weekend and Martin Luther King Day
+            self.assertEqual(self.part.session(t), on, t - o)
+
+    def test_each_readable_look_is_handed_on_and_a_fault_there_costs_the_page_nothing(self):
+        self.run_for(20)
+        self.assertEqual(len(self.told), len(self.asked))
+        self.assertEqual({m for m, _ in self.told}, {"NQ", "ES"})
+        self.n = 1                                                  # only the best price: nothing to hand on, and once a minute
+        had = len(self.told)
+        self.run_for(10)
+        self.assertEqual((self.run_for(120), len(self.told)), ({"QQQ": 2, "SPY": 2}, had))
+
+        def breaks(m, got):
+            raise ZeroDivisionError
+        self.setUp()
+        self.part.tell = breaks
+        with self.assertLogs("gexpro.order_book", "ERROR"):
+            self.assertTrue(self.part.page({"market": ["NQ"]})[1]["rows"])
+
+    def test_quiet_while_moomoo_says_wait_or_no(self):
+        for fail, still in ((moomoo.Wait("a limit", 30), 29), (moomoo.Refused("no"), 59)):
+            self.setUp()
+            self.fail = fail
+            self.run_for(1)
+            self.assertEqual(len(self.asked), 1)
+            self.run_for(still - 1, lambda i: ("NQ", "ES"))
+            self.assertEqual(self.asked, [])
+            self.fail = None
+            self.run_for(12)
+            self.assertTrue(self.asked)
+
+    def test_the_loop_asks_nothing_without_a_login_and_ends(self):
+        self.on = False
+        with unittest.mock.patch("gexpro.order_book.TURN_S", .01), unittest.mock.patch("gexpro.order_book.NO_LOGIN_S", .01), unittest.mock.patch("gexpro.order_book.PACE_S", 0):
+            self.part.start()
+            time.sleep(1.2)
+            self.assertEqual(self.asked, [])
+            self.on, self.part.pace = True, 0
+            time.sleep(.3)
+            self.part.stop()
+        self.assertEqual({s for _, s in self.asked}, {"QQQ", "SPY"})
+
+
+class OverTheLine(Turns):
+    """The same clock with moomoo's live line open: `came` is what it gives, `fits` what the check says."""
+
+    def setUp(self):
+        super().setUp()
+        test = self
+        self.came, self.checked = {}, []
+
+        class Line(Shut):
+            def answer(self, symbol):
+                return test.came.get(symbol)
+
+            def check(self, symbol, data):
+                test.checked.append(symbol)
+                return True
+
+            def state(self):
+                return {"why": None if test.came else "the live line was cut (Closed)"}
+        self.part.line = Line()
+
+    def flow(self, *symbols):
+        for x in symbols:
+            self.came[x] = [{"code": x, "books": [venue("NASDAQ", 500, 500.01, t=self.t), venue("ARCA", 500, 500.01, t=self.t)]}]
+
+    def test_a_look_a_second_and_hardly_a_request(self):
+        self.asked.clear()
+        for i in range(6000):                                       # ten minutes
+            self.flow("QQQ", "SPY")
+            if i % 2 == 0:
+                self.part.take()
+                self.part.turn()
+            if i % 10 == 5:
+                self.assertTrue(self.part.page({"market": ["NQ"]})[1]["rows"])
+            self.t += .1
+        self.assertLessEqual(len(self.asked), 6)
+        self.assertEqual(set(self.checked), {"QQQ", "SPY"})
+        for m in ("NQ", "ES"):
+            ts = [t for x, t in self.told if x == m]
+            self.assertGreaterEqual(len(ts), 480)
+            self.assertLess(max(b - a for a, b in zip(ts, ts[1:])), 1.6)
+        detail = self.part.sources()[0]["detail"]
+        self.assertIn("QQQ and SPY: the book comes over moomoo's live line", detail)
+
+    def test_when_the_line_is_cut_it_is_asked_for_within_seconds(self):
+        self.flow("QQQ", "SPY")
+        self.part.take()
+        self.part.turn()
+        self.run_for(20, lambda i: ("NQ",))
+        n = len(self.told)
+        self.came.clear()
+        got = self.run_for(60, lambda i: ("NQ",))
+        self.assertGreaterEqual(got["QQQ"], 14)
+        self.assertGreater(len(self.told), n + 14)
+        self.assertIn("the live line was cut", self.part.sources()[0]["detail"])
+
+    def test_the_line_is_open_in_the_session_and_a_while_after_the_last_page(self):
+        self.assertTrue(self.part.wanted())
+        self.t = self.NIGHT
+        self.assertFalse(self.part.wanted())
+        self.part.page({"market": ["ES"]})
+        self.assertTrue(self.part.wanted())
+        self.t += 119
+        self.assertTrue(self.part.wanted())
+        self.t += 2
+        self.assertFalse(self.part.wanted())
+        self.t, self.on = self.CASH, False
+        self.assertFalse(self.part.wanted())
+
+    def test_a_book_of_the_line_that_cannot_be_read_costs_nothing(self):
+        self.came["QQQ"] = [{"books": [{"exchange": "NASDAQ", "bid_list": [{}], "ask_list": [{}]}]}]
+        with self.assertLogs("gexpro.order_book", "WARNING"):
+            self.part.take()
+        self.assertEqual(self.told, [])
+
+
 class Numbers(unittest.TestCase):
     def book(self, *venues):
         return read_book([{"code": "US.QQQ", "books": list(venues)}])
@@ -313,6 +534,9 @@ class Numbers(unittest.TestCase):
         self.assertEqual((rows[1, 500], rows[1, 499.99], rows[1, 499.8], rows[-1, 500.01], rows[-1, 500.02], rows[-1, 500.21]), (100, 130, 130, 100, 130, 130))
         self.assertEqual(len(rows), 21 + 21)
         self.assertEqual((got["t"], got["venues"]), (NOW - 2, ["NYSE Arca", "Nasdaq"]))      # as old as its older half
+        self.assertEqual(got["at"], max(x["sent"] or x["t"] for x in self.book(a, b).values()))      # all of it stood when the newest was sent
+        a["server_send_to_client_time_ms"], b["server_send_to_client_time_ms"] = int((NOW - .5) * 1000), int((NOW - .4) * 1000)
+        self.assertEqual({k: merged(self.book(a, b), 1, NOW)[k] for k in ("t", "at")}, {"t": NOW - 2, "at": NOW - .4})
 
     def test_a_joined_book_is_never_added_to_an_exchange_s_own(self):
         a, u = venue("NASDAQ", 500, 500.01, size=100), venue("UTP", 500, 500.01, size=900)
@@ -387,10 +611,25 @@ class Page(unittest.TestCase):
         self.assertRegex(got[3], r"^SPY orders, \d+:\d\d:\d\d [AP]M$")
         self.assertEqual(got[4], "SPY orders: shut")
 
+    def test_directors_caption_never_lies_on_a_levels_name(self):
+        """30 Dec 2026: at 1366 px it cut into the price of the name beside it, because only one place under the bars was tried."""
+        seats = "".join(f"function {f}(" + self.JS.split(f"function {f}(", 1)[1].split("\n}\n", 1)[0] + "\n}\n" for f in ("obSeats", "obCaption"))
+        spot = "function drSpot(" + (ROOT / "dashboard" / "js" / "director.js").read_text(encoding="utf-8").replace("\r\n", "\n").split("function drSpot(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        got = self.node("""const W = 700, w = 124, low = 260, names = [[470, 80, 140, 20], [470, 200, 140, 24]], bars = [W - 110, 120, 110, 60];
+            const b = {symbol: "SPY", venues: ["Nasdaq", "NYSE Arca"], rows: [1], t: 1798560000}, all = [330, 50, 260, 210];
+            return [...[names, [...names, [560, 225, 60, 40]]].map(n => drSpot(w, 18, obSeats(120, 180, W - w - 4, 100, low), [...n, bars], W, low, 1).slice(0, 2)), ...[names, [all]].map(n => obCaption(b, t => t.length * 5.5, 120, 180, W, 100, low, [...n, bars]))];""", before=spot + seats)
+        self.assertEqual(got[0], [572, 226])                       # under the bars and under the name
+        for (x, y), names in zip(got, ([[470, 80, 140, 20], [470, 200, 140, 24]], [[470, 200, 140, 24], [560, 225, 60, 40]])):
+            for left, top, wide, high in [*names, [590, 120, 110, 60]]:
+                self.assertFalse(x < left + wide and left < x + 124 and y < top + high and top < y + 18, (x, y))
+        self.assertRegex(got[2][0], r"^SPY orders, ")
+        self.assertRegex(got[3][0], r"^SPY, \d+:\d\d:\d\d [AP]M$")      # names from top to bottom: shorter, beside them
+        self.assertGreaterEqual(got[3][2], 590)
+
     def test_director_asks_with_a_login_and_while_a_sign_in_is_open(self):
-        page = """const STATIC = true, CK_ETF = {NQ: "QQQ", ES: "SPY"}, document = {hidden: false}, card = {}, $ = () => card, ckOn = () => true, drSoon = () => {};
+        page = """const STATIC = true, CK_ETF = {NQ: "QQQ", ES: "SPY"}, document = {hidden: false}, card = {}, $ = () => card, ckOn = () => true, ckSeen = () => page === "cockpit" && !document.hidden, lbPast = () => !drNow.live, lbDraw = () => {}, store = {get: () => null, set: () => {}}, CKC = {reset: () => {}}, data = null, drSoon = () => {};
             let market = "NQ", page = "cockpit", drNow = {live: true}, asked = [], answer = {on: false};
-            const fetch = async u => { asked.push(u.split("=").pop()); return {ok: true, status: 200, json: async () => answer}; };"""
+            const fetchFresh = async u => { asked.push(u.split("=").pop()); return {ok: true, status: 200, json: async () => answer}; };"""
         got = self.node("""const said = [], tick = async () => { asked = []; await obTick(); said.push([asked.length, !!obBook]); };
             await tick(); await tick();                                  // no login: asked once, then no more
             obUrl = "https://moomoo.test"; obTill = Date.now() + 9000; await tick(); await tick();      // Settings left while moomoo's page is open: asked on
