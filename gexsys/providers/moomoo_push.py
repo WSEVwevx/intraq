@@ -32,7 +32,7 @@ LIVE_S = 10.0                            # a book that has not come for so long 
 KEEP = 40                                # messages kept of each book, to find the one of the same moment as an asked answer
 NEAR_MS = 2000                           # and how far apart the two may be
 SAME = 0.6                               # the share of an asked book's prices that must stand in the line's with the same shares
-ROWS = 0.7                               # and how much of its rows at least, one way or the other: a part of a book is no book
+ROWS = 0.7                               # and how much of its rows at least: a part of a book is no book. More are welcome: the line is deeper (30 Dec 2026)
 TRUST_S = 660.0                          # a check holds for so long: two of order_book's
 LAG_S = 3.0                              # a message that took so much longer than this line's quickest is an old one
 CREEP = 0.02                             # a second of it is forgiven in 50: a PC clock that is set anew does not shut the line out for good
@@ -45,12 +45,13 @@ PAUSE_S = 60.0                           # up to this
 
 
 def label(msg: dict) -> str:
-    """What a message calls its exchange: a field of that name, else the one code all its rows carry, "" without one."""
+    """What a message calls its exchange: a field of that name, else the one code all its rows carry, "" without one. NYSE Arca's rows all carry its own;
+    Nasdaq names the market makers in some books (SPY's, 30 Dec 2026), so several codes are its book unless Arca's is among them. `check` decides."""
     d = msg.get("data") or {}
     if d.get("exchange") or msg.get("exchange"):
         return str(d.get("exchange") or msg["exchange"]).upper()
     codes = {str(r.get("mpid") or "").upper() for name in ("bid_list", "ask_list") for r in d.get(name) or []}
-    return codes.pop() if len(codes) == 1 else "SEVERAL"
+    return codes.pop() if len(codes) == 1 else "SEVERAL" if not codes or "ARCA" in codes else "NSDQ"
 
 
 def as_asked(msg: dict, exchange: str) -> dict:
@@ -100,7 +101,7 @@ class Line:
     def _empty(self) -> None:
         with self._lock:
             self._books: dict = {s: {} for s in self.symbols}      # {symbol: {label: the last messages, each (received, message)}}
-            self._whose: dict = {s: {} for s in self.symbols}      # {symbol: {exchange as an asked answer names it: (label, its rows then)}}, from `check`
+            self._whose: dict = {s: {} for s in self.symbols}      # {symbol: {exchange as an asked answer names it: (label, the line's rows then)}}, from `check`
             self._told: dict = {}                                  # {symbol: when the log last got the reason why it is not believed}
             self._quick: Optional[tuple] = None                    # (the least that this PC's clock was ahead of a message's own time, when)
             self._banned: dict = getattr(self, "_banned", {})      # {symbol: until when}, kept over a new connection
@@ -140,7 +141,7 @@ class Line:
                 for name, q in came.items():
                     near = [m for _, m in q if t and abs((m["data"].get("data_time_ms") or m.get("timestamp") or 0) - t) <= NEAR_MS]
                     for m in sorted(near, key=lambda m: abs((m["data"].get("data_time_ms") or m.get("timestamp") or 0) - t))[:3]:
-                        if not ROWS <= rows(m["data"]) / rows(b) <= 1 / ROWS:
+                        if rows(m["data"]) < ROWS * rows(b):
                             parts |= had.get(str(b.get("exchange"))) == name
                             continue
                         share = alike(next(iter(mine.values())), next(iter(read_book([{"books": [as_asked(m, "x")]}]).values())))
@@ -160,7 +161,7 @@ class Line:
         good = least >= SAME and len(set(whose.values())) == len(whose)
         with self._lock:
             if good:
-                size = {str(b.get("exchange")): rows(b) for b in asked}
+                size = {x: rows(came[n][-1][1]["data"]) for x, n in whose.items()}
                 self._whose[symbol], self.checked[symbol] = {x: (n, size[x]) for x, n in whose.items()}, (self.clock(), least)
         if not good:
             self.drop(symbol)
