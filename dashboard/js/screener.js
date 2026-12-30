@@ -70,7 +70,7 @@ const earnSub = (s, at) => {
 };
 function renderScreener(){
   if(!scr || !scr.stocks){ return; }
-  const k = market === "ES" ? "es" : "nq", T = (scr.totals || {})[market] || {}, F = T.futures;
+  const k = market === "ES" ? "es" : "nq", T = (scr.totals || {})[market] || {}, q = T.futures, F = q && q.time && tapeEve(q.time) ? {...q, change: null, note: "the day's change comes at 12:00 AM ET"} : q;
   let rows = scr.stocks.filter(r => r["w_" + k]);
   if(!rows.length){ $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">No ${market} drivers yet. They appear after the next refresh.</td></tr>`; return; }
   const key = {impact: r => r["pts_" + k], weight: r => r["w_" + k], ext: r => r.ext && r.ext.pct, spark: r => r.spark && r.spark.length > 1 ? r.spark[r.spark.length - 1] / r.spark[0] : null,

@@ -343,15 +343,17 @@ async function loadQuotes(){
   renderTape();
   renderTicker();
 }
-const tapeNow = q => { const x = q.kind === "future" && q.prev > 0 ? ckLive(q.label) : null; return x ? {...q, price: x.price, change: x.price - q.prev, pct: (x.price / q.prev - 1) * 100, stale: false, live: x} : q; };
+// from the futures' open at 6 PM ET to midnight Yahoo still measures from the close before the last one: no change is shown then (30 Dec 2026: -0.9% where -0.1% was right)
+const tapeEve = t => etDay(new Date(+new Date(t) + 216e5)) !== etDay(new Date(t));
+const tapeNow = q => { const x = q.kind === "future" && q.prev > 0 ? ckLive(q.label) : null; if(q.kind === "future" && (tapeEve(q.time) || x && tapeEve(x.t))) return {...q, ...(x ? {price: x.price, stale: false, live: x} : {}), change: null, pct: null, eve: true}; return x ? {...q, price: x.price, change: x.price - q.prev, pct: (x.price / q.prev - 1) * 100, stale: false, live: x} : q; };
 function tapeTxt(q){
-  const still = (q.kind === "future" || q.label === "DXY") && noChange(q) && !q.live;
+  const still = (q.kind === "future" || q.label === "DXY") && noChange(q) && !q.live && !q.eve;
   const pc = q.pct == null || still ? null : Math.round(q.pct * 100) / 100, up = pc > 0, dn = pc < 0;
   const when = q.live ? ckAtTxt(q.live) : new Date(q.time).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
   // like a trading desk tape: $ on every price, whole dollars from 1,000 up, cents below
   return {px: q.kind === "yield" ? num(q.price, 2) + "%" : "$" + num(q.price, q.price >= 1000 ? 0 : 2), cls: up ? "up" : dn ? "dn" : "",
     chg: `${up ? "▲ " : dn ? "▼ " : ""}${pc == null ? "–" : (pc === 0 ? "+0.00" : signed(pc, 2)) + "%"}`,
-    tip: `${q.symbol} · ${q.live ? q.live.src + "," : "last"} ${when} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}`};
+    tip: `${q.symbol} · ${q.live ? q.live.src + "," : "last"} ${when} ET${q.stale ? " (could not refresh)" : ""}${still ? " · no change to show: Yahoo measures it from this same price, and the market has been shut since" : q.eve ? " · the day's change comes at 12:00 AM ET: until then Yahoo measures it from an older close" : pc == null ? " · change unavailable: Yahoo has no close for the day before" : ""}`};
 }
 function renderTape(){
   const qs = (quotes && quotes.quotes) || [];

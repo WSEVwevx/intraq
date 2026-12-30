@@ -45,14 +45,13 @@ Screener too, with that contract's own previous close (`feeds/quotes.py`; Yahoo'
 Beside Yahoo's own 5- and 15-minute candles of 22 to 28 Dec 2026, for NQ and ES alike 693 of 695 and 230 of 232 are the same; the others lack the last
 trades in the 1-minute data (24 Dec's early close; 27 Dec, 11:40 PM ET). VWAP is the minutes' own as it stood at each candle's end: one line at every
 size. The time left runs to the candle's end by the feed's clock, which is this PC's less its lead: the smallest age a live price came in with (3 s at
-most to begin with), allowed to rise by 20 ms an answer.
+most to begin with), allowed to rise by 20 ms an answer. The app sends its own measure of it: the least age of the feed's trades in five minutes,
+within the second that Tradier's answers leave open (30 Dec 2026: 5.9 s, and a page just opened had ended its candles 2 to 3 s early).
 
-*Names at the chart's edge (28 Dec 2026).* The chart library moves labels that would touch away from the middle of the axis, so with a few levels around
-it the live price's stood up to 24 px off its own line. Ours (`tagLayout`) keep it at its height; the others share the room above and below it, each as
-near to its own price as the rest allow (least sum of squares), with a short line back to it. Where there is no room for all, the thin ones go first.
-The time left stands under the live price, as on TradingView. On the Cockpit's chart the levels are the By weight column beside the newest candle instead
-(`WeightRows`, `wtPlaces`): each at its own height as far as the others leave room, none over another. Of more than four outside the picture on one
-side the three heaviest keep their rows and one line names the others.
+*Names at the chart's edge (28 Dec 2026).* The live price's label stands at its own height (`tagLayout`); the others share the room above and below it, each as
+near to its own price as the rest allow (least sum of squares), with a short line back to it. Without room for all, the thin ones go first.
+On the Cockpit's chart the levels are the By weight column beside the newest candle (`WeightRows`, `wtPlaces`): of more than four outside the picture on one side
+the three heaviest keep their rows and one line names the others.
 
 **Without the feed**, the estimate below stands in, drawn faded and named "live estimate"; it is kept beside the feed in the record. Free futures
 prices are about 10 minutes old; QQQ and SPY trade live on this PC:
@@ -142,12 +141,13 @@ How a live candle is printed (28 Dec 2026). It opens and closes at its first and
 between, each second's highest and lowest included, times the scale. The chart, the price above it and the tape show whole ticks (0.25; the record keeps
 the price as computed). The free candles stand up to the minute of Yahoo's last trade and the live ones start with the next: Yahoo repeats that trade
 as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.py` `split_last`). Minutes Yahoo leaves out before that (11:59 PM to
-12:08 AM ET in the night to 29 Dec 2026) are the live feed's on this PC (`with_feed`): holes of up to an hour, where the feed's close beside the hole is
-within 0.03% of the candle's. They have no volume, so VWAP goes by the others. Where
+12:08 AM ET in the night to 29 Dec 2026) are the live feed's on this PC (`gexsys/own_minutes.py` `with_feed`): holes of any length, the first and last minutes
+beside the hour's break too, where the feed's close beside the hole is within 0.03% of the candle's. Where
 Yahoo has stopped (no candle for over 30 minutes of trading: 30 Dec 2026, from about 10 AM CT on, not even the morning's), the feed's whole minutes go on
-from its last candle (`stand_in`), if the closes of the ten before agree to 0.03%; VWAP and the auction's value end there. Against Yahoo's 5-minute
+from its last candle (`stand_in`), if the closes of the ten before agree to 0.03%; the auction's value ends there. Against Yahoo's 5-minute
 candles of that day, before it stopped: median 1 tick for open, high, low and close, 95% within 2 points (NQ, n = 201) and 0.5 (ES, n = 203). The feed remembers them for 50 hours, after a restart from the start of
-the futures day on show; an older night has its hole again. After a start or a sleep the minutes nobody
+the futures day on show; an older night's come out of its saved files (since 28 Dec 2026). A minute counts as whole only if the feed stood all through it, by this
+PC's clock and by the trades' own time. After a start or a sleep the minutes nobody
 here heard come from Tradier's 1-minute bars, now with their highs and lows, though never more than 10 typical bars beyond the open and close: a trade
 reported late, at an old price, can be one. An ETF market over 3 times as wide as usual, and over 0.02% of the price, moves the candle but draws
 no wick. Those minutes' highs and lows against the futures' own, 21 to 24 Dec 2026, E's bars and F 11 minutes old:
@@ -186,7 +186,26 @@ shows the day's median and 95% miss, before the bell, in the session and in the 
 The Cockpit's two charts and the Heatmap page draw the same: after the last free candle the feed's minutes, in full colour, or the estimate's, faded,
 up to now. Each trade of the feed is sent to the page as it comes in, at most 60 times a second; without that line the page asks once a second. The running
 candle glides to the last trade in about a fifth of a second and never past a price that traded; the number beside it is that trade's at once. An estimated candle's
-high and low are E's, not the futures' own prints. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
+high and low are E's, not the futures' own prints. The regime line and the first touches use the free candles only; the traded range uses both.
+
+*VWAP up to now (30 Dec 2026).* A minute without the exchange's volume (one of the feed's, the first after the 6 PM ET reopen, those after the last free candle)
+counts by an estimate:
+
+    contracts(t) = heard(t) x sum of V(s) / sum of heard(s) over the 30 nearest minutes s that have both (at least 10)
+
+V the exchange's volume, heard the feed's contracts. Without them the line ends with the last free candle, as it always did until then. Beside a VWAP counted
+from TradingView's minutes, every 15th minute of the cash session (n = 26 a day; the feed's first hours on 28 Dec were not saved):
+
+| | off by before, median / worst | now |
+|---|---|---|
+| NQ, 28 / 29 / 30 Dec | 1.50 / 9.30, 1.63 / 4.67, 4.73 / 16.06 points | 0.46 / 1.42, 0.04 / 0.23, 0.14 / 0.47 |
+| ES, 28 / 29 / 30 Dec | 0.31 / 2.36, 0.39 / 0.98, 1.33 / 3.97 points | 0.05 / 0.14, 0.01 / 0.07, 0.04 / 0.11 |
+
+*Our candles beside TradingView's (23 to 30 Dec 2026, 5,399 minutes a market).* The finished ones are Yahoo's: highs and lows are the same in 99%; opens in 70% (NQ) and 88% (ES),
+closes in 81% and 91%, the others mostly a tick or two off. The live ones close on the same price in 37% (NQ) and 43% (ES), within a tick in about
+80% and 97%: the random tick above. Taking it out with QQQ and SPY, by a rule written before its day (30 Dec, 390 minutes), gave NQ nothing (35% before and after); ES
+went from 40 to 64% of closes (95% interval 59 to 70), but more highs were two ticks off (4.6%, before 0.8): left out. The price on screen is for reading the market;
+an order goes by the broker's quote.
 
 ### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
 The orders waiting in the market, as bars at the right edge of the live picture in the Cockpit's four views (`dashboard/js/order-book.js`). NQ's and ES's own book is not

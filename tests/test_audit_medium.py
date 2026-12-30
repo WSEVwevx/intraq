@@ -62,6 +62,7 @@ class Times(unittest.TestCase):
         # Yahoo gave none; both carry their day when it is not today (tmET)
         self.assertIn('const fAt = F && F.time ? ` · ${tmET(Date.parse(F.time))} ET` : scr.fetched ? ` · fetched ${tmET(Date.parse(scr.fetched))} ET` : "";', JS)
         self.assertIn('${market} future${fAt}', JS)
+        self.assertIn('F = q && q.time && tapeEve(q.time) ? {...q, change: null', JS)          # the tape's rule for the evening (30 Dec 2026)
         self.assertIn('F.change == null || noChange(F) ? `<span class="dim">${esc(F.note || (F.change == null ? "change unavailable" : "no change to show: shut since then"))}</span>`', JS)
         self.assertIn("const when = tmET(Date.parse(scr.prices_asof || scr.fetched));", JS)
 

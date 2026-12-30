@@ -191,7 +191,7 @@ setInterval(() => { if(page === "track") loadTrack(); }, 5 * 60 * 1000);
 setInterval(() => { if(page === "screener") loadScreener(); }, STATIC ? 5 * 60 * 1000 : 2 * 60 * 1000);
 setInterval(() => { if(page === "heatmap") loadHeatmap(); }, STATIC ? 5 * 60 * 1000 : 60 * 1000);
 setInterval(() => { if(page === "cockpit") loadCockpit(); }, STATIC ? 5 * 60 * 1000 : 15 * 1000);   // as live as the free data gets: Yahoo refreshes about every minute
-setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => data && renderCockpit()); }, 15 * 1000);
+setInterval(() => { if(page === "cockpit" && !STATIC) loadQuotes().then(() => data && !ckLive(market) && renderCockpit()); }, 15 * 1000);      // with a live price its quote has nothing to add
 let hiddenTick = null;
 if(!STATIC){
   if(TILE && TILE.live) TILE.live(window, lineTake); else lineOpen();

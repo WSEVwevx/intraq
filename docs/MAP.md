@@ -48,13 +48,14 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute returns, the Bayes switch chance after a big print |
 | `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
-| `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level, from every strike's IV |
+| `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level |
 | `gexsys/quant/trials.py` | Quant tab: the arithmetic of its two registered tests: the day's clock, closes beyond |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far levels move each half-hour, touch odds against what happened |
 | `gexsys/bands.py` | level bands: how far each level moves with other open interest, quotes and ETF ratios; the background runner (METHODOLOGY 4f) |
-| `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; METHODOLOGY 4e) |
+| `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (METHODOLOGY 4e) |
 | `gexsys/freshness.py` | how old each number may be before the site says it is behind, by session state; sent to the page as `freshness` |
-| `gexsys/heatmap.py` | candles (holes: this PC's feed, `with_feed`), GEX history, columns |
+| `gexsys/heatmap.py` | candles, GEX history, columns |
+| `gexsys/own_minutes.py` | minutes and volume Yahoo lacks: this PC's feed |
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |

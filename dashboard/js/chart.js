@@ -85,8 +85,15 @@ function hmVwap(candles, starts){
   });
   return out;
 }
-// where Yahoo has stopped, this PC's own minutes go on without a volume (feed_from: gexsys/heatmap.py stand_in): the VWAP ends there
-const hmPaid = h => h.feed_from ? h.candles.filter(c => c[0] < h.feed_from) : h.candles;
+// what the VWAP is made of: the candles, one without the exchange's volume with the contracts estimated for it (paid: gexsys/own_minutes.py volumes). Where Yahoo has
+// stopped and this PC's own minutes go on (feed_from) without such an estimate, it ends
+function hmPaid(h){
+  if(h.feed_from && !h.vol_k) return h.candles.filter(c => c[0] < h.feed_from);
+  const est = new Map(h.paid || []); return est.size ? h.candles.map(c => c[5] || !est.has(c[0]) ? c : [...c.slice(0, 5), est.get(c[0])]) : h.candles;
+}
+// ... and the live minutes after the last candle: what the feed heard, times what the exchange counted for each of it lately (vol_k). Until 30 Dec 2026 the line ended
+// with the last candle, 11 minutes ago and up to 16 NQ points away. An estimated minute, and one of a feed whose share is not known, is not in it
+const hmTail = h => { const x = livePx[market], end = hmReach(h); return !h.vol_k || !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end && c[6] > 0).map(c => [...c.slice(0, 5), c[6] * h.vol_k]); };
 // 1-minute data as candles of `min` minutes, on the clock's own marks (owner, 28 Dec 2026: 2, 3, 5 and 15 in the Cockpit). Put together on the page,
 // every size is made of the same minutes and a change waits for nothing. last: how far the minutes reach, so that the live ones go on in the candle
 // still open; _of: the data they are, whose VWAP is drawn
@@ -100,11 +107,16 @@ function hmGroup(h, min){
   return {...got, tf: min + "m", candles, last: end ? [hmReach(h) - 1, end[4]] : null, _key: h._key, _of: h, _times: candles.map(c => c[0])};
 }
 // a chart's VWAP. Of grouped candles it is the minutes' own, as it stood at the end of each: one line, whatever the size
-function hmVwapOf(h){
-  if(!h._of) return hmVwap(hmPaid(h), h._starts || [0]);
-  const step = parseInt(h.tf, 10) * 60, at = new Map();
-  for(const p of hmVwap(hmPaid(h._of), h._of._starts || [0])){ const t = Math.floor(p.time / step) * step; at.set(t, {...p, time: t}); }
+function hmVwapOf(h, late = []){
+  const of = h._of || h, step = (parseInt(h.tf, 10) || 1) * 60, all = late.length ? [...hmPaid(of), ...late] : hmPaid(of), at = new Map();
+  for(const p of hmVwap(all, late.length ? hmSessions(all.map(c => c[0])).starts : of._starts || [0])){ const t = Math.floor(p.time / step) * step; at.set(t, {...p, time: t}); }
   return [...at.values()];
+}
+// ... by its minute, for the pictures that draw candles of their own (Director, Telescope): made again once a second while there is a live price
+function hmVwMap(h){
+  const late = ckReplay == null ? hmTail(h) : [], key = late.length ? Math.floor(Date.now() / 1000) : 0;
+  if(!h._vw || h._vwKey !== key){ h._vwKey = key; h._vw = new Map(hmVwapOf(h, late).filter(x => x.value != null).map(x => [x.time, x.value])); }
+  return h._vw;
 }
 window.__chartMark = chartSetMark; chartSetMark();     // set once lcVar exists (the theme is set earlier, in shell.js)
 function hmColors(){
@@ -180,7 +192,14 @@ function heatChart(el, tip, msg, cfg){
     for(const c of more){ if(c !== run) hmCandles.update(estBar(c)); if(hm._est == null){ hm._est = c[0]; hm._first = true; } hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); hmBars.set(c[0], c); }
     if(run[0] !== from){ hm._more = true; hmAt = [run[0], run[1], run[1], run[1], run[1], ...run.slice(5)]; hmCandles.update(estBar(hmAt)); }      // a new candle is on the chart at once, at its open: what stands beside the last one finds its place by it
     hmLast = run; hm._end = run[0];
-    glideTo(run);
+    glideTo(run); vwGrow(hm, run[0] !== from);
+  }
+  let hmVwT = 0, hmVwEnd = 0;      // when the VWAP last went on (once a second is enough, and at each new candle), and its last bar
+  const vwLast = p => { hmVwEnd = p ? p.time : 0; hmVwNow = p && p.value != null ? p : null; };      // a session's first bar has none yet
+  function vwGrow(hm, now){
+    if(!cfg.showVw() || !now && performance.now() - hmVwT < 1000) return; hmVwT = performance.now();
+    const late = hmTail(hm._of || hm); if(!late.length) return;
+    for(const p of hmVwapOf(hm, late).slice(-30)) if(p.time >= hmVwEnd && p.time <= hm._end){ hmVw.update(p); hmVwAt.set(p.time, p.value); vwLast(p); }
   }
   let hmAt = null, hmTo = null, hmGo = 0, hmThen = 0;       // the running candle as drawn and as it is, the frame asked for, and when the last one was
   function glideTo(c){ hmTo = c; if(!hmGo && !atRest(hmAt, c)){ hmThen = performance.now() - 16; hmGo = requestAnimationFrame(glide); } }
@@ -264,7 +283,7 @@ function heatChart(el, tip, msg, cfg){
     if(run) glideTo(run); else hmTo = null;
     hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmOf = hm; hmDrawn = hm._key; hmDrawnT = times; hmBars = new Map([...real, ...est].map(c => [c[0], c]));
     hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
-    const vw = hmVwapOf(hm); hmVw.setData(vw); hmVwAt = new Map(vw.map(p => [p.time, p.value])); hmVwNow = vw.at(-1) || null;
+    const vw = hmVwapOf(hm, est.length ? hmTail(hm._of || hm) : []); hmVw.setData(vw); hmVwAt = new Map(vw.map(p => [p.time, p.value])); vwLast(vw.at(-1));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
     const C = hm._cols;
@@ -316,8 +335,8 @@ function heatChart(el, tip, msg, cfg){
     const held = !col.held ? "" : col.moved
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options were not trading, so the levels stood still until they reopened</span>`;
-    const step = (parseInt(hm.tf, 10) || 1) * 60, heard = (hm.own || []).filter(t => t >= p.time && t < p.time + step).length, est = hm._est != null && p.time >= hm._est ? `<br><span class="c-ink3">${hm._own && hm._own.get(p.time) ? `a live candle, a tick or two from the official one that takes its place in about 10 minutes${(livePx[market] || {}).credit ? `. ${livePx[market].credit}` : ""}` : "an estimated candle: the free ones have not come this far yet"}</span>`
-      : heard ? `<br><span class="c-ink3">${heard < step / 60 ? "in part " : ""}from the live feed, a tick or two from the official candle: the free ones leave minutes out here${(livePx[market] || {}).credit ? `. ${livePx[market].credit}` : ""}</span>` : "";
+    const step = (parseInt(hm.tf, 10) || 1) * 60, heard = (hm.own || []).filter(t => t >= p.time && t < p.time + step).length, est = hm._est != null && p.time >= hm._est ? `<br><span class="c-ink3">${hm._own && hm._own.get(p.time) ? `a live candle: ${CK_OFF[market] || ""} from the exchange's, whose own takes its place in about 10 minutes${(livePx[market] || {}).credit ? `. ${livePx[market].credit}` : ""}` : "an estimated candle: the free ones have not come this far yet"}</span>`
+      : heard ? `<br><span class="c-ink3">${heard < step / 60 ? "in part " : ""}from the live feed, ${CK_OFF[market] || ""} from the exchange's: the free candles leave minutes out here${(livePx[market] || {}).credit ? `. ${livePx[market].credit}` : ""}</span>` : "";
     tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}${est}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX${where} <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%${col.k ? "" : ` in this ${num(col.w, 0)}-point row`}${than}`}`
       + (cfg.weight ? "" : `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`);
     hmTipAt(p.point);

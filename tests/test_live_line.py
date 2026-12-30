@@ -336,13 +336,14 @@ class ThePagesHalf(unittest.TestCase):
         got = node("""const set = [], frames = [], hmCandles = {update: b => set.push(b), coordinateToPrice: y => -y / 4}, estBar = c => c.slice(0, 5);
           const requestAnimationFrame = f => frames.push(f), REDUCED = false; let est = [];
           let hm = {_end: 60, _est: 60, _own: new Map([[60, 1]])}; const cfg = {data: () => hm, est: () => est}, hmDrawnT = [0, 60], hmBars = new Map();
-          let hmOf = hm, hmLast = null, hmAt = [60, 10, 11, 9, 10, 1], hmTo = null, hmGo = 0, hmThen = 0;
+          let hmOf = hm, hmLast = null, hmAt = [60, 10, 11, 9, 10, 1], hmTo = null, hmGo = 0, hmThen = 0; const vw = [], vwGrow = (h, now) => vw.push(now);
           """ + piece("function onWay(") + "\n" + next(x for x in JS.splitlines() if x.startswith("const GLIDE_MS")) + "\n"
           + piece("  function grow(){", "\n  }") + piece("  function glideTo(", "\n") + piece("  function glide(now){", "\n  }") + """
           est = [[60, 10, 11, 9, 10.5, 1], [120, 20, 22, 19, 21, 1]]; grow(); const first = JSON.parse(JSON.stringify(set));
           let t = performance.now(); while(frames.length) frames.shift()(t += 16);
           const last = set.at(-1), n = set.length; hm = {_end: 60}; est = [[60, 1, 1, 1, 1, 1]]; grow();
-          console.log(JSON.stringify({first, last, more: hmOf._more, end: hmOf._end, times: hmDrawnT, still: set.length === n && !frames.length}));""")
+          console.log(JSON.stringify({first, last, more: hmOf._more, end: hmOf._end, times: hmDrawnT, still: set.length === n && !frames.length, vw}));""")
+        self.assertEqual(got.pop("vw"), [True])                                         # the VWAP goes on with the new candle, and not for another market's data
         self.assertEqual(got, {"first": [[60, 10, 11, 9, 10.5], [120, 20, 20, 20, 20]], "last": [120, 20, 22, 19, 21], "more": True, "end": 120, "times": [0, 60, 120], "still": True})
 
     def test_the_line_is_tried_again_and_a_silent_one_given_up(self):

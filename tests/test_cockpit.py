@@ -116,16 +116,20 @@ class LivePrice(unittest.TestCase):
     def test_the_running_tape_shows_the_same_price(self):
         # 27 Dec 2026: the tape ran at Yahoo's 28,117 of 10 minutes ago above a bar that said 28,121 (made-up prices here)
         src = 'const ET = {timeZone: "America/New_York"}, tmET = t => "T" + t, etTime = t => "T" + t, noChange = () => true;' + "\n".join(
-            [next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const num = ", "const signed = ", "const tapeNow = ")] + [piece("function tapeTxt(")])
-        q = '{label: "NQ", symbol: "NQ=F", kind: "future", price: 28000, prev: 28200, change: -200, pct: -0.709, time: "2026-12-28T04:07:02+00:00", stale: true}'
+            [next(l for l in JS.splitlines() if l.startswith(x)) for x in ("const num = ", "const signed = ", "const etDay = ", "const tapeEve = ", "const tapeNow = ")] + [piece("function tapeTxt(")])
+        q = '{label: "NQ", symbol: "NQ=F", kind: "future", price: 28000, prev: 28200, change: -200, pct: -0.709, time: "2026-12-28T16:07:02+00:00", stale: true}'
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"console.log(JSON.stringify({x}));", capture_output=True, encoding="utf-8", check=True).stdout)
-        got = go(self.HAVE.replace("AGE", "3000").replace("X)", f"(x => [x, tapeTxt(x)])(tapeNow({q})))"))
+        have = self.HAVE.replace("t: Date.now() / 1000 - 1}", 't: Date.parse("2026-12-28T16:18:00Z") / 1000}')
+        got = go(have.replace("AGE", "3000").replace("X)", f"(x => [x, tapeTxt(x)])(tapeNow({q})))"))
         self.assertEqual((got[0]["price"], round(got[0]["pct"], 4), got[0]["stale"]), (28143.5, round((28143.5 / 28200 - 1) * 100, 4), False))
         self.assertEqual((got[1]["px"], got[1]["chg"], got[1]["cls"]), ("$28,144", "▼ -0.20%", "dn"))
         self.assertTrue(got[1]["tip"].startswith("NQ=F · live estimate, "), got[1]["tip"])
-        old = go(self.HAVE.replace("AGE", "21000").replace("X)", f"tapeNow({q}))"))                       # no answer for 21 s: Yahoo's again
+        old = go(have.replace("AGE", "21000").replace("X)", f"tapeNow({q}))"))                       # no answer for 21 s: Yahoo's again
         self.assertEqual((old["price"], old["pct"], old["stale"]), (28000, -0.709, True))
         self.assertEqual(go(self.HAVE.replace("AGE", "0").replace("X)", 'tapeNow({label: "Gold", kind: "future", price: 3600, prev: 3646}))'))["price"], 3600)
+        for age, px in ((3000, 28143.5), (21000, 28000)):                 # 6 PM ET to midnight: Yahoo measures from an older close
+            x = go(have.replace("AGE", str(age)).replace("X)", f"(x => [x, tapeTxt(x)])(tapeNow({q.replace('T16', 'T23')})))"))
+            self.assertEqual((x[0]["price"], x[0]["pct"], x[1]["chg"], "comes at 12:00 AM ET" in x[1]["tip"]), (px, None, "–", True))
         self.assertIn('both("ticker"); tapeTick();', CK)
 
     def test_a_newer_calculation_is_read_at_once_and_only_once(self):

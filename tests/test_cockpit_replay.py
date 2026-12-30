@@ -195,7 +195,7 @@ class NothingAfterTheSlider(unittest.TestCase):
     def test_the_hover_says_which_candles_hold_minutes_of_the_live_feed(self):
         # the free candles leave out 11:59 PM to 12:08 AM ET (29 Dec 2026): a candle made of such minutes alone is not "in part" from the feed
         line = piece("    const step = (parseInt(hm.tf, 10)", ': "";')
-        js = "const livePx = {}, market = 'NQ', out = {}, T = 1798520340;\n" + \
+        js = "const livePx = {}, CK_OFF = {}, market = 'NQ', out = {}, T = 1798520340;\n" + \
              "for(const [tf, from] of [['1m', 0], ['1m', 60], ['1m', 660], ['2m', -60], ['2m', 60], ['5m', -240], ['5m', 60], ['5m', 360], ['5m', 660], ['15m', 60]]){\n" + \
              "  const hm = {tf, own: Array.from({length: 10}, (x, i) => T + 60 * i)}, p = {time: T + from};\n" + line + \
              "\n  out[tf + ' ' + from] = /in part from the live feed/.test(est) ? 'part' : /from the live feed/.test(est) ? 'all' : est; }\n" + \

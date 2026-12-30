@@ -7,6 +7,7 @@
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
 let ckHm = null, ckHmBad = null, ckView = null, ckWeights = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time; ckWeights: the chart's levels (ckWeight)
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
+let ckHmAt = 0;              // when the picture's data last changed
 let ckAsked = null;          // the market whose chart is on its way: opening the page asked for it twice
 async function loadCockpit(){
   ckAsked = market;
@@ -17,7 +18,8 @@ async function ckFetch(){
   const want = market;
   if(ckHm && ckHm._key !== want) CKC.hold();
   if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
-  try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; ckHm = got; ckHm._key = want; ckHmBad = null; }
+  // the same answer as before, with a live price that keeps the picture going: nothing is drawn again. A whole drawing holds the moving candle up for 50 ms, and four a minute were for nothing
+  try { const got = await okJson(await fetchFresh(ckUrl())); if(want !== market) return; if(ckHm && ckHm._key === want && !ckHmBad && got.built === ckHm.built && ckLive(want) && Date.now() - ckHmAt < 60000) return; ckHmAt = Date.now(); ckHm = got; ckHm._key = want; ckHmBad = null; }
   catch(e){ if(want === market) ckHmBad = want; $("ckMsg").textContent = "Chart: " + offline(e); $("ckMsg").hidden = false; }
   if(want === market && data){ renderCockpit(); renderTicker(); }
 }
@@ -78,8 +80,13 @@ let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0, ckL
 // a new price: the candle sets out for it at once, the words change at most ten times a second, always to the newest
 function ckSoon(){
   if(document.hidden || TILE && TILE.shown && !TILE.shown()) return;
-  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && ckScreen === "chart" ? CKC : null; if(chart) chart.grow(); else { teGrow(); auGrow(); }
+  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && ckScreen === "chart" ? CKC : null; if(chart) chart.grow(); else { drGrow(); teGrow(); auGrow(); }
   if(!ckTickT) ckTickT = setTimeout(ckTick, Math.max(0, ckTickAt + 100 - performance.now()));
+}
+// the last trade moves Director's running candle at once, as in the price chart; the words and the camera follow ten times a second (ckTick)
+function drGrow(){
+  const m = drNow, run = m && m.live && ckOn() && ckReplay == null && ckHm && ckHm._key === market && m.S.id.split(",")[0] === market ? ckEst(ckHm).at(-1) : null, b = run && m.S.bars.at(-1), q = run && ckLive(market); if(!b || !q || b.t !== run[0] * 1000) return;
+  Object.assign(b, {h: run[2], l: run[3], c: run[4]}); m.price = q.price; drSoon();
 }
 document.addEventListener("visibilitychange", ckSoon);      // a window that comes back shows the price of now at once, not with the next trade
 function ckTick(){

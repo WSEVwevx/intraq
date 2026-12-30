@@ -63,6 +63,9 @@ URL = "wss://data-ws.londonstrategicedge.com"
 ROOTS = ("NDXP", "NDX", "QQQ", "SPXW", "SPX", "SPY")
 FUTURES = {"NASDAQ100.F": "NQ", "SP500.F": "ES"}
 KEEP_S = 7200                           # how far back `futures` gives the 1-minute candles
+STAY = timedelta(seconds=30)            # it stays on after the close: by this PC's clock, 6 s ahead, it left before the last trades (30 Dec 2026)
+AHEAD_S = 300                           # a trade stamped further ahead of this PC's clock than this is no trade
+LEAD_S = 20                             # the most this PC's clock runs ahead
 DAY_S = 50 * 3600                       # how long they stay in memory: a futures day with a holiday in it lasts 47 hours
 SILENT_S = 60
 EARLY_S = 90                            # connected this long before the futures' evening open
@@ -75,6 +78,45 @@ OUTSIDE = "outside the session (streams from 5 minutes before the open to 5 afte
 FATAL = ("QUOTA_EXCEEDED", "INVALID_KEY", "MISSING_KEY")
 WAIT_LONG = ("LIMIT_REACHED", "TOO_MANY_CONNECTIONS")
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def _add(bars: list, t: float, p: float, size=None) -> bool:
+    """One trade into its minute's candle, by its own time: [minute, open, high, low, close, first, last, trades, contracts]. One a moment
+    late does not become the close. True: it began a new candle."""
+    k, n = int(t) // 60 * 60, size if isinstance(size, (int, float)) and size > 0 else 0
+    b = next((x for x in reversed(bars[-2:]) if x[0] == k), None)
+    if b is None:
+        bars.append([k, p, p, p, p, t, t, 1, n])
+        bars.sort(key=lambda x: x[0])
+        return True
+    b[2], b[3], b[7], b[8] = max(b[2], p), min(b[3], p), b[7] + 1, b[8] + n
+    if t < b[5]:
+        b[1], b[5] = p, t
+    if t >= b[6]:
+        b[4], b[6] = p, t
+    return False
+
+
+def _trades(t: float) -> bool:
+    return marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) in ("RTH", "ETH")
+
+
+def _cuts(got: list) -> set:
+    """The minutes the stream did not stand all through, by the files (_files): where a connection ended or began, or a file is missing. By this
+    PC's clock and by the trades' own time: the two were 6 s apart on 30 Dec 2026, and a minute without its last 4 s was called whole."""
+    cut, before, tail = set(), None, []
+    for x in got:
+        if x is None:
+            before, tail = None, []
+            continue
+        at, since, rec = x
+        if before is None or since > before:             # a new connection, or a hole before this file
+            cut |= {int(t) // 60 * 60 for t in (before, since, at - 60) if t}
+            if before and _trades(before):               # it ended while they traded, and not with the day
+                cut |= {int(t) // 60 * 60 for t in tail}
+            cut |= {rec[m][0][0] // 60000 * 60 for m in FUTURES.values() if rec.get(m) and since - LEAD_S < rec[m][0][0] / 1000 < since}
+        before, tail = at, [rec[m][-1][0] / 1000 for m in FUTURES.values() if rec.get(m)] or tail
+    return cut | ({before // 60 * 60} if before else set()) | {int(t) // 60 * 60 for t in tail if _trades(before)}
 
 
 class Closed(Exception):
@@ -213,8 +255,9 @@ class LiveStream:
         self._heard = 0.0                          # when it last said anything
         self.futures_since: Optional[datetime] = None                # connected since, for the futures
         self.futures_why: Optional[str] = "not connected yet"
-        self._bars: dict = {m: [] for m in FUTURES.values()}         # market: [[minute, open, high, low, close, first, last, trades]]
+        self._bars: dict = {m: [] for m in FUTURES.values()}         # market: [[minute, open, high, low, close, first, last, trades, contracts]]
         self._cut: set = set()                                       # the minutes the stream did not stand all through
+        self._late: dict = {}                                        # minute: the least a trade was old when it came in (late)
         self._lines: dict = {m: [] for m in FUTURES.values()}        # market: its trades not saved yet
         self._odd: dict = {}                                         # market: a price far from the last, not believed yet
         self._news, self._count = threading.Condition(), 0           # told at each trade of the futures (wait)
@@ -238,20 +281,41 @@ class LiveStream:
             state["reason"] = "no trade received for 5 minutes" if newest else "no trade received yet"
         return ticks, state
 
+    def late(self) -> Optional[float]:
+        """The least a trade of the last five minutes was old when it came in, s: how far this PC's clock runs ahead of the exchange's, to some
+        hundredths, or how late the feed is. None without one."""
+        with self._lock:
+            return min(self._late.values(), default=None)
+
+    def end(self) -> None:
+        """The app ends: what was heard since the last minute's save is kept too."""
+        self._stop.set()
+        self.save_futures(self.now())
+
     def futures(self, market: str, newest: int = 0) -> dict:
         """NQ's or ES's price at each trade of the last KEEP_S, in LSE's contract: {"bars": [[minute, open, high, low, close, whole]], "last":
         (epoch s, price) or None, "trades": how many in the newest full minute, "since": connected since or None, "why": why not}.
-        whole: the stream stood all through that minute. newest: only so many of the bars."""
+        whole: the stream stood all through that minute; after it the contracts it heard in it. newest: only so many of the bars."""
         with self._lock:
             bars = self._bars[market]
             near = bars[-newest:] if newest else [b for b in bars[-(KEEP_S // 60 + 1):] if b[0] >= bars[-1][0] - KEEP_S]
-            return {"bars": [[*b[:5], b[0] not in self._cut] for b in near], "last": (bars[-1][6], bars[-1][4]) if bars else None,
+            return {"bars": [[*b[:5], b[0] not in self._cut, b[8]] for b in near], "last": (bars[-1][6], bars[-1][4]) if bars else None,
                     "trades": bars[-2][7] if len(bars) > 1 else None, "since": self.futures_since, "why": self.futures_why}
 
     def minutes(self, market: str, since: float) -> list:
-        """[[minute, open, high, low, close, whole]] of every minute there is from `since` (epoch s) on: a futures day at most."""
+        """[[minute, open, high, low, close, whole, contracts]] of every minute in memory from `since` (epoch s) on."""
         with self._lock:
-            return [[*b[:5], b[0] not in self._cut] for b in self._bars[market] if b[0] >= since]
+            return [[*b[:5], b[0] not in self._cut, b[8]] for b in self._bars[market] if b[0] >= since]
+
+    def saved(self, market: str, lo: float, hi: float) -> list:
+        """The same of the minutes from lo to hi, out of the files: for the days that are no longer in memory, or were not read back after a
+        start (reseed_futures). The files of one hour take 0.1 s."""
+        got, bars = self._files(datetime.fromtimestamp(lo, timezone.utc), datetime.fromtimestamp(hi + 180, timezone.utc)), []
+        for x in got:
+            for t, p, *more in (x[2].get(market) or []) if x else []:
+                _add(bars, t / 1000, p, more[0] if more else None)
+        cut = _cuts(got)
+        return [[*b[:5], b[0] not in cut, b[8]] for b in bars if lo <= b[0] <= hi]
 
     @property
     def count(self) -> int:
@@ -428,7 +492,7 @@ class LiveStream:
             ws.send(json.dumps({"action": "auth", "api_key": key}))
             while not self._stop.is_set():
                 now = self.now()
-                if now > until:
+                if now > until + STAY:
                     self._down("the session is over")
                     return 0.0
                 if self.clock() - last_ping >= PING_INTERVAL:
@@ -519,37 +583,32 @@ class LiveStream:
             return
         with self._lock:
             b = self._bars[m][-1] if self._bars[m] else None
-            if not math.isfinite(p) or p <= 0 or b and t < b[6] - 5 or b and t == b[6] and p == b[4] and not self._lines[m]:
+            if not math.isfinite(p) or p <= 0 or t > self.now().timestamp() + AHEAD_S or b and t < b[6] - 5 or b and t == b[6] and p == b[4] and not self._lines[m]:
                 return
             far = lambda q: q is not None and abs(p / q - 1) > 0.03
             if b and far(b[4]) and (self._odd.get(m) is None or far(self._odd[m])):
                 self._odd[m] = p
                 return
             self._odd.pop(m, None)
-            if self.futures_since and t < self.futures_since.timestamp() and (b is None or b[0] != int(t) // 60 * 60):
-                self._cut.add(int(t) // 60 * 60)             # one trade of a minute nobody heard
+            if self.futures_since and t < self.futures_since.timestamp() and (b is None or b[0] != int(t) // 60 * 60 or t > b[6]):
+                self._cut.add(int(t) // 60 * 60)             # one trade of a minute nobody heard, or the rest of one after a break
+            late = now - t if (now := self.now().timestamp()) - t < 60 else None
+            if late is not None:
+                k = int(now) // 60
+                self._late = {x: v for x, v in self._late.items() if x > k - 5} | {k: min(late, self._late.get(k, late))}
             self._lines[m].append([int(t * 1000), p, msg.get("volume"), msg.get("bid"), msg.get("ask")])
-            self._bar(m, t, p)
+            self._bar(m, t, p, msg.get("volume"))
         with self._news:                                     # the lock is free again: who waits reads the candle at once
             self._count += 1
             self._news.notify_all()
 
-    def _bar(self, m: str, t: float, p: float) -> None:
-        """The trade into its minute's candle, by its own time (under the lock). One a moment late does not become the close."""
-        bars, k = self._bars[m], int(t) // 60 * 60
-        b = next((x for x in reversed(bars[-2:]) if x[0] == k), None)
-        if b is None:
-            bars.append([k, p, p, p, p, t, t, 1])
-            bars.sort(key=lambda x: x[0])
+    def _bar(self, m: str, t: float, p: float, size=None) -> None:
+        """The trade into its minute's candle (under the lock); the days that are over leave the memory."""
+        bars = self._bars[m]
+        if _add(bars, t, p, size):
             while bars[0][0] < bars[-1][0] - DAY_S:
                 bars.pop(0)
             self._cut = {x for x in self._cut if x >= bars[0][0]}
-            return
-        b[2], b[3], b[7] = max(b[2], p), min(b[3], p), b[7] + 1
-        if t < b[5]:
-            b[1], b[5] = p, t
-        if t >= b[6]:
-            b[4], b[6] = p, t
 
     def _futures_off(self) -> None:
         """The connection ended: what it brought is saved, and the minutes since it last said something are not whole."""
@@ -559,6 +618,8 @@ class LiveStream:
         with self._lock:
             if self.futures_since:
                 self._cut.update(range(int(self._heard) // 60 * 60, int(now.timestamp()) + 1, 60))
+                if _trades(self._heard):                     # by the trades' own time too, which this PC's clock can be seconds ahead of
+                    self._cut.update(b[-1][0] for b in self._bars.values() if b)
             self.futures_since, self.futures_why = None, self.reason
 
     def save_futures(self, now: datetime) -> None:
@@ -586,33 +647,29 @@ class LiveStream:
     def reseed_futures(self, now: datetime) -> int:
         """After a start, the futures' trades as this PC saved them, of the futures day on show (marketcal.shown_day) and of the last KEEP_S.
         Returns how many. A whole day is some 1,100 files, 1.5 s."""
-        lo = min(marketcal.globex_day(marketcal.shown_day(now))[0], now - timedelta(seconds=KEEP_S)).astimezone(marketcal.NY)
-        got, n, before = [], 0, None
-        for d in sorted(d for d in (self.cache / "futures").glob("????-??-??") if f"{lo:%Y-%m-%d}" <= d.name <= f"{now.astimezone(marketcal.NY):%Y-%m-%d}"):
+        got, n = self._files(min(marketcal.globex_day(marketcal.shown_day(now))[0], now - timedelta(seconds=KEEP_S)), now), 0
+        with self._lock:
+            self._cut |= _cuts(got)
+            for x in got:
+                for m in self._bars if x else ():
+                    for t, p, *more in x[2].get(m) or []:
+                        self._bar(m, t / 1000, p, more[0] if more else None)
+                        n += 1
+        return n
+
+    def _files(self, lo: datetime, hi: datetime) -> list:
+        """[(saved at, connected since, what is in it)] of every file saved from lo to hi, in order; None for one that can't be read."""
+        lo, hi, got = lo.astimezone(marketcal.NY), hi.astimezone(marketcal.NY), []
+        for d in sorted(d for d in (self.cache / "futures").glob("????-??-??") if f"{lo:%Y-%m-%d}" <= d.name <= f"{hi:%Y-%m-%d}"):
             for f in sorted(d.glob("*.json.gz")):
-                if f"{d.name}{f.name[:6]}" >= f"{lo:%Y-%m-%d%H%M%S}":
+                if f"{lo:%Y-%m-%d%H%M%S}" <= f"{d.name}{f.name[:6]}" <= f"{hi:%Y-%m-%d%H%M%S}":
                     try:
                         with gzip.open(f, "rt", encoding="utf-8") as fh:
                             rec = json.load(fh)
                         got.append((*(int(datetime.fromisoformat(rec[k]).timestamp()) for k in ("saved_at", "since")), rec))
                     except (OSError, ValueError, KeyError, TypeError, EOFError):
                         got.append(None)                 # its minutes are missing: neither end of the hole is whole
-        with self._lock:
-            for x in got:
-                if x is None:
-                    before = None
-                    continue
-                at, since, rec = x
-                if before is None or since > before:     # a new connection, or a hole before this file
-                    self._cut |= {x // 60 * 60 for x in (before, since, at - 60) if x}
-                before = at
-                for m in self._bars:
-                    for t, p, *_ in rec.get(m) or []:
-                        self._bar(m, t / 1000, p)
-                        n += 1
-            if before:
-                self._cut.add(before // 60 * 60)
-        return n
+        return got
 
     def reseed(self, now: datetime) -> int:
         """Load today's saved minutes back into memory when the app starts mid-session. LSE resends no earlier trades
