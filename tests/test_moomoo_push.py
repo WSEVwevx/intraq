@@ -214,6 +214,17 @@ class LineTest(unittest.TestCase):
             ln.hear(self_t(k))
         self.assertIsNotNone(ln.answer("QQQ"))
 
+    def test_the_log_says_why_the_line_is_not_believed_and_no_price(self):
+        ln = self.open(push(code=None))
+        with self.assertLogs("gexsys.moomoo_push", "INFO") as got:
+            ln.check("QQQ", asked(NASDAQ=push(code="AAA", bids=(7, 8, 9))))
+            ln.check("QQQ", asked(NASDAQ=push(code="AAA")))                # not again within the minute
+        text = " ".join(got.output)
+        self.assertEqual(len(got.output), 2)
+        self.assertIn("no name", text)
+        self.assertIn("bid_list: [4 of {", text)
+        self.assertNotRegex(text, r"\b50\d\b|\d{3}\.\d\d")
+
     def test_trust_ends_and_a_ban_outlasts_a_good_check(self):
         a = push(code="AAA")
         ln = self.open(a)
