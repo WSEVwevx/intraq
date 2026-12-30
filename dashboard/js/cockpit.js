@@ -139,7 +139,7 @@ function ckRender(){
   const ok = ckView && ckView._key === market && ckView.candles.length, wait = !(ckHm && ckHm._key === market) && ckHmBad !== market;
   if(ok && !ckView._starts) ckPrep(ckView);
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
-  const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
+  const line = ok && from != null ? ckRegimeLine(ckView.candles, ckZg(ckView), ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   if(k.pricePass && sz != null && line.length && k.priceT / 1000 > line[line.length - 1][0]) line.push([k.priceT / 1000, sz]);      // the reading beside it
   ckGoNow = ckReplay == null ? ckGo(k.w.result, k.zg, k.price, k.sigma) : null; ckGoPx = k.price; if(ckGoNow) ckGoNow.rows = every;
   if(!ckGoNow || ckGoAt < ckGoNow.lo || ckGoAt > ckGoNow.hi) ckGoAt = null; const goHeld = document.activeElement && document.activeElement.id === "ckGo" && [ckGoAt, ckGoKeys];      // the other market, or a past time

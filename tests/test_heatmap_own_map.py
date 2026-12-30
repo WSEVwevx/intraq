@@ -9,6 +9,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import heatmap
 from gexpro.site import page_js
@@ -68,7 +69,8 @@ def piece(start, end="\n}"):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class OnThePage(unittest.TestCase):
     def run_js(self, expr):
-        js = (piece("const futPx = ", ";\n") + piece("const colMap = ", ";\n") + piece("function colFut(") + "\nconst CK_FRESH_S = 900;\n" + piece("function ckRegimeLine(") + "\n"
+        js = (piece("const futPx = ", ";\n") + piece("const colMap = ", ";\n") + piece("function colFut(") + "\nconst CK_FRESH_S = 900;\n" + piece("const ckZg = ", ";\n") + piece("function ckRegimeLine(") + "\n"
+              + piece("function ckAt(") + "\n"
               + piece("function hmSteady(") + "\n" + piece("function hmLevelRuns(") + "\n"
               + piece("function ckSavedLevels(") + f"\nconsole.log(JSON.stringify({expr}));")
         return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
@@ -86,6 +88,22 @@ class OnThePage(unittest.TestCase):
         # close 110 at the column's time, zg 50 mapped x2 - 5 = 95 by its own map, sigma 10: 1.5 (the file's map would give 6.0)
         got = self.run_js('ckRegimeLine([[1000, 0, 0, 0, 100], [1060, 0, 0, 0, 110]], [{t: 1125, zg: 50, f: 2, o: -5}], 1, 0, 10, 60, 0, 1e9)')
         self.assertEqual(got, [[1125, 1.5]])
+
+    def test_every_saved_zero_gamma_counts_not_only_the_columns(self):
+        """Until 30 Dec 2026 the Cockpit counted price's crossings of zero gamma from the columns, 5 or 6 minutes apart, and missed those in between."""
+        t0, price = 1_800_000_000, [100, 100, 90, 110, 90, 90, 90]
+        with mock.patch.object(heatmap, "columns_from", lambda *a, **k: [{"t": t0 + 60 * i, "zg": 50, "base": 0, "w": 1, "v": [1], "f": 2.0, "o": 0.0} for i in range(1400)]):
+            w = SimpleNamespace(cfg=SimpleNamespace(market="NQ", source="OCC"), store=SimpleNamespace(root=Path(".")), key="NQ-OCC", result=None)
+            bars = [[t0 + 60 * i - 60, 0, 0, 0, price[i % 7]] for i in range(1400)]
+            one, five = heatmap.build(w, "1m", candles=bars), heatmap.build(w, "5m", candles=bars)
+        self.assertEqual((len(one["zg"]), one["zg"][0], len(one["columns"]) <= heatmap.MAX_COLUMNS, "zg" in five), (1400, [t0, 100.0], True, False))
+        hm = {"candles": bars[:14], "zg": one["zg"][:14], "columns": one["columns"][:7], "factor": 1, "offset": 0}
+        run = lambda h: self.run_js(f"ckRegimeLine(({h}).candles, ckZg({h}), 1, 0, 10, 60, 0, 1e12)")
+        self.assertEqual([round(x[1]) for x in run(json.dumps(hm))], [0, 0, -1, 1, -1, -1, -1] * 2)
+        past = run(f"ckAt({json.dumps(hm)}, {t0 + 180})")                                       # a replay knows none of the later ones
+        self.assertEqual([x[0] for x in past], [t0 + 60 * i for i in range(4)])
+        few = run(json.dumps({k: v for k, v in hm.items() if k != "zg"}))                       # few enough: the columns are all of them
+        self.assertEqual([x[0] for x in few], [c["t"] for c in one["columns"][:7] if c["t"] <= t0 + 60 * 13])
 
     def test_a_wall_stays_one_run_while_the_basis_drifts(self):
         # the review's case: the call wall at index 26700 all day while the factor moves; 12 equal-price bars were needed

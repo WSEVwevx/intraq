@@ -477,14 +477,15 @@ def _gap(t: int) -> int:
     return GAP_S if rth else NIGHT_GAP_S
 
 
-def fill_from_hosted(cols: list, hosted: list, since: datetime) -> list:
+def fill_from_hosted(cols: list, hosted: list, since: datetime, thin: bool = True) -> list:
     """`cols` plus the hosted columns for the times this PC saved nothing (no local column within GAP_S in the cash
     session, NIGHT_GAP_S outside it): the PC was off, the hosted build kept going. Hosted columns are marked
     src="hosted"."""
     ts = sorted(c["t"] for c in cols)
     lo = int(since.timestamp())
     add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], _gap(c["t"]))]
-    return _thin(sorted(cols + add, key=lambda c: c["t"]))
+    out = sorted(cols + add, key=lambda c: c["t"])
+    return _thin(out) if thin else out
 
 
 def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datetime) -> list:
@@ -540,13 +541,17 @@ def build(worker, tf: str = "5m", candles: Union[list, Callable[[], list], None]
         # same folder fill in, labelled: the page showed a whole session as "no saved GEX" while the backup ran
         cols = fill_from_backup(cols, worker.store.root, market, worker.key, since)
         # and where this PC saved nothing at all (asleep: 8 Dec 2026, 5:51 am to 12:30 pm CT), GitHub's hosted estimate
-        cols = fill_from_hosted(cols, hosted or [], since)
+        cols = fill_from_hosted(cols, hosted or [], since, thin=False)
     elif local:
-        cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
+        cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since, thin=False)
     else:
-        cols = columns_from(worker.store.root / worker.key, since)
+        cols = columns_from(worker.store.root / worker.key, since, thin=False)
     if cols and m:
         cols = _with_map(cols, m, worker.cfg.source, datetime.fromisoformat(r["summary"]["asof"]))
+    # zero gamma of every saved calculation, [time, futures price], where the columns below are fewer: price can cross it and come back in
+    # the minutes between two columns, which are 5 or 6 minutes apart over a week (the Cockpit's count, until 30 Dec 2026)
+    every = [[c["t"], round(c["zg"] * c.get("f", 1.0) + c.get("o", 0.0), 2)] for c in cols if c.get("zg") is not None]
+    cols, all_of = _thin(cols), len(cols)
     if cols and candles:
         # candles from before the saved GEX history would sit on an empty background: start an hour before the
         # first snapshot, but always keep at least the last two days of price action
@@ -556,6 +561,8 @@ def build(worker, tf: str = "5m", candles: Union[list, Callable[[], list], None]
            "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "last": last, "columns": cols,
            "missing": holes(candles, bar_s), "own": own, "feed_from": feed_from,
            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
+    if tf == "1m" and all_of > len(cols):
+        out["zg"] = every
     if local:
         free = "candles: Yahoo Finance (delayed)" + (f", {len(own)} minutes it left out from this PC's live feed" if own else "") \
             + (f"; from {marketcal.clock(datetime.fromtimestamp(feed_from, timezone.utc))} ET on it sent none: this PC's live feed" if feed_from else "")

@@ -52,5 +52,6 @@ then, and paths are those of the day: the journal, `docs/prompts/` and `docs/red
 |---|---|
 | [JOURNAL.md](history/JOURNAL.md) | what was tried, kept and cut from October to December 2026, with study results |
 | [status-until-2026-12-23.md](history/status-until-2026-12-23.md) | the status tables of the first two months |
+| [changelog-until-2026-12-20.md](history/changelog-until-2026-12-20.md) | what changed for users, up to 20 Dec 2026 |
 | [prompt-redesign-2040.md](history/prompt-redesign-2040.md), [redesign-phase0-study.md](history/redesign-phase0-study.md) | the November redesign: its brief and its first study |
 | [prompt-next-level.md](history/prompt-next-level.md) | the brief for the work after it |
