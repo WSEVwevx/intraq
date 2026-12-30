@@ -79,6 +79,8 @@ level as a *modeled concentration of option gamma*.
 - Every index and ETF option but NDX, NDXP, SPX, SPXW, QQQ and SPY: no XSP, XND, VIX or FLEX options, no other or
   leveraged ETFs, no single stocks.
 - Expirations more than 45 days away (`max_dte`).
+- The futures' own order book. The bars beside the price in Director are orders in QQQ and SPY on Nasdaq and NYSE Arca: other exchanges and
+  hidden orders are missing, any order can be gone before price is there, and no test here says that price turns where many wait.
 - How options were combined. Calls get one sign and puts the other at every strike, expiry and product, so spreads,
   collars and overwriting are not told apart.
 - A zero gamma more than 5% from the price: it shows as none.

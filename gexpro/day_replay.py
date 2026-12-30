@@ -51,7 +51,7 @@ WHY = "not part of a replay: it was not saved with the day's option chains"
 NOT_HERE = ("/api/briefings", "/api/trackrecord", "/api/pastes", "/api/alpha-ledger", "/api/alpha-pastes", "/api/level-days",
             "/api/trackrecord-occ", "/api/trackrecord-smile", "/api/trackrecord-tradier", "/api/archive", "/api/studies",
             "/api/flow", "/api/quant", "/api/ghosts", "/api/mathcheck", "/api/passcheck", "/api/live-price", "/api/live", "/api/pine", "/api/pine/all",
-            "/api/zero-causes")
+            "/api/zero-causes", "/api/order-book", "/api/order-book/signed-in")
 SECRETS = ("TRADIER_KEY", "LSE_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 
 

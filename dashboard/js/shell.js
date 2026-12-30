@@ -62,6 +62,7 @@ function setPage(p, part){
   if(p === "news"){ renderNews(); pageLoad(p, loadMacro()); }
   if(p === "indicator") pageLoad(p, loadIndicator());
   if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));
+  if(p === "settings" && !STATIC) obLook();
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") pageLoad(p, loadTrack());
@@ -210,6 +211,7 @@ const COMMANDS = [
   {code: "WIRES", desc: "Data health, Patch bay: every provider, every page and the wires between", run: () => { setPage("health"); hlShow("board"); }},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose, Quiet, Blueprint, Salmon) and the theme", run: () => setPage("settings")},
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
+  ...(STATIC ? [] : [{code: "LEVEL2", desc: "Settings: level 2, the orders waiting beside the price in Director (connect or disconnect moomoo)", run: () => { setPage("settings"); $("obCard").scrollIntoView({block: "center"}); }}]),
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "HEAVY", desc: "Pro strategies: the heaviest line of all expiries, what price did there, and the trial's count", run: () => setPage("strategies")},

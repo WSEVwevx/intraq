@@ -75,6 +75,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
 | `gexsys/providers/lse_stream.py` | LSE's live WebSocket: NQ and ES at each trade (`futures`), the option chains in the session; local only |
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, refresh tiers, OCC fallback; read-only, local only (`~/.tradier_key`) |
+| `gexsys/providers/moomoo.py` | QQQ's and SPY's order books by the owner's moomoo login (`~/.moomoo_login`); read-only, local |
 | `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider, no network (`tools/replay_recount.py`, the flow test) |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`) |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
@@ -150,7 +151,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
 | `gexpro/server.py` | the local website, http://127.0.0.1:8765: the start in two steps, every address, the page's files |
-| `gexpro/server.py` | `/api/heartbeat` (the page, every 15 s) and the app window's idle stop (`watch_idle`; its hold: `stay_up`) |
+| `gexpro/server.py` | `/api/heartbeat` (the page, every 15 s), the app window's idle stop (`watch_idle`, `stay_up`) |
 | `gexpro/awake.py` | keeps the PC and its screen from idle sleep around a session; state in `/api/about` `awake` |
 | `gexpro/dev.py` | the developer dashboard's server, this PC only: the pages under `/dev`, what a log message means (`MEANS`) |
 | `gexpro/dev.py` | its answers `/api/dev/run` `/api/dev/log` `/api/dev/files` `/api/dev/notes` `/api/dev/since` `/api/dev/works` |
@@ -170,7 +171,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/tradier_archive.py` | the Tradier archive: each day packed at night, uploaded to the PRIVATE repo intraq-data, checked back; local only |
 | `gexpro/far_chain.py` | the expiries past the levels' 45 days, saved about hourly, archived as `NDX_FAR` `SPX_FAR`; no level reads them |
 | `gexpro/trade_stream.py` | every option trade near the money with its bid and ask, Tradier's stream; archived as `NDX_STREAM` `SPX_STREAM`; local |
-| `gexpro/trade_stream.py` | QQQ's and SPY's own newest prices for the live price (`recent_mids`, `look`) |
+| `gexpro/trade_stream.py` | QQQ's and SPY's newest prices (`recent_mids`, `look`) |
 | `gexpro/live_line.py` | a line that stays open between the app and a page (a WebSocket), for the addresses a component names in `lines()` |
 | `gexpro/live_price.py` | the live futures price: the futures' own feed (`fit`, `fed`), else an estimate from QQQ or SPY; live candles (`candles`) |
 | `gexpro/live_price.py` | routes `/api/live` (the open line, `ticks`) and `/api/live-price` (asked once a second); its daily miss; local only |
@@ -179,9 +180,9 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/level_days.py` | every result of a level on a day in one row, route `/api/level-days`; why two pages count a wall apart (`counts`); local only |
 | `gexpro/level_watch.py` | the level watch, route `/api/level-watch`: today's visits to the heavy lines and the named levels; local only |
 | `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v1.json`): each day's first visits, one test at 300 visits |
+| `gexpro/order_book.py` | level 2: `/api/order-book` (`merged`), the sign-in; local |
 | `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`); when a day's lists are out (`day_out`); this PC only |
-| `gexpro/day_replay.py` | replay mode (`--day 2026-12-21`): a saved day through the real app on port 8770 |
-| `gexpro/day_replay.py` | its routes `/api/replay`, POST `/api/replay/next` and `/api/replay/stop` |
+| `gexpro/day_replay.py` | replay (`--day 2026-12-21`): a saved day through the real app, port 8770; `/api/replay`, POST its `/next`, `/stop` |
 | `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl`; this PC only |
 | `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (`slots`, `night_slots`), the capture run in the PRIVATE repo intraq-data |
 | `gexpro/cloud_capture.py` | the `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, this PC's pull (`pull`, `cloud_seal`), the Actions minutes |
@@ -230,6 +231,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/cockpit-changes.js` | What changed, for Cockpit and Levels |
 | `dashboard/js/cockpit-map.js` | the Cockpit's price map of today with the gamma field |
 | `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), painter (`drShoot`), words (`drSay`) |
+| `dashboard/js/order-book.js` | level 2 in Director (`obDraw`), its card in Settings (`obCard`) |
 | `dashboard/js/director-frame.js` | Director's camera: the candles before a scene (`drLead`), frame (`drFrame`), levels outside the picture (`drEdge`) |
 | `dashboard/js/telescope.js` | Telescope, the third view there: 1, 5 and 15-minute candles in one picture (`teLens`, `teCut`, `tePaint`) |
 | `dashboard/js/ghosts.js` | Today against the sessions before: its numbers (`ghoPath`, `ghoState`), words (`ghoSays`), drawing (`ghoPlot`) |
@@ -327,6 +329,7 @@ All append-only: never rewrite them.
 | `tools/first_walk.py` | its recount of which of two levels is reached first, by a walk on a grid |
 | `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, measured basis (check.py step basis) |
 | `tools/verify_holders.py` | recount of the fund lists and who sold a heavy line (check.py step holders) |
+| `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
 | `tools/verify_live_price.py` | recount of the live futures price and its daily miss (check.py step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (check.py step edge) |
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (check.py step registered) |
