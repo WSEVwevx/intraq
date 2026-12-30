@@ -73,7 +73,7 @@ HOLDS = {
     "registered": ("the trials' closed days, a running test's hourly chances and the finished studies", "only here, until you run the backup"),
     "fund_lists": ("what six funds say they hold, a list a trading day", "only here: the lists stay on this PC"),
     "flow": ("who bought, who sold: the test's rows", "made again from the trades"),
-    "bands": ("how far each level could sit off, per calculation", "only here, until you run the backup"),
+    "bands": ("how far each level moves with other open interest, quotes and ratios, per calculation", "only here, until you run the backup"),
     "kept": ("what the charts read from the snapshots, so a start need not read them again", "made again from the snapshots"),
     "quant": ("price history for the Quant page", "loaded again when missing"),
     "live_price": ("the live futures price, a row a minute, against the free candles", "only here: LSE data stays on this PC"),

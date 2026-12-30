@@ -1,12 +1,12 @@
-"""The Quant tab's Level odds panel (studies/quant/v17.json "odds"), from plain inputs (no I/O here).
+"""The Quant tab's Level odds panel (studies/quant/v18.json "odds"), from plain inputs (no I/O here).
 
 Model: the price is a martingale, ln S a Brownian motion with drift -sigma^2/2 whose total standard deviation over the
 plan's window is s = em / ref (the frozen plan's implied move in decimals; plan_sigma). The chance of reaching a level H before
 the window ends is the first-passage probability (b = ln(H/S), m = -s^2/2):
     above:  Phi((m - b)/s) + (S/H) Phi((-b - m)/s)
     below:  Phi((b - m)/s) + (S/H) Phi((b + m)/s)
-(e^(2 nu b / sigma^2) = e^-b = S/H for this drift.) For the two nearest levels not yet reached, the chance that the
-upper one is reached first is (S - L)/(U - L) (a martingale stopped at either).
+(e^(2 nu b / sigma^2) = e^-b = S/H for this drift.) For the two nearest levels not yet reached, first_hit gives three
+chances that add to 1: the lower first, the upper first, neither by the end of the window (the same price and s).
 
 In the cash session the window is what is left of it, and s the move today's own options price for that time.
 
@@ -62,11 +62,32 @@ def touch(S: float, H: float, s: float) -> Optional[float]:
     return min(1.0, max(0.0, p))
 
 
-def first_hit(S: float, lower: float, upper: float) -> Optional[float]:
-    """Chance the upper level is reached before the lower one (a martingale, either eventually reached)."""
-    if not (lower < S < upper):
+def first_hit(S: float, lower: float, upper: float, s: float) -> Optional[dict]:
+    """The chances that the lower level is reached first, the upper one first, and neither within a window of total log sd s, for
+    touch's price: Brownian motion with drift -s^2/2 between two barriers. In log distances d to the level, w between the two, a
+    path that reaches it first weighs e^(-+d/2) times
+        a short window   sum over k of +-G(|d + 2kw|), G(c) = e^(c/2) Phi((-c - s^2/2)/s) + e^(-c/2) Phi((-c + s^2/2)/s)   (images)
+        a long one       its chance without an end, (S - L)/(U - L) for the upper, less the sine series of what is still to come
+    Each runs out within a few terms on its side of s = w/2. Until 29 Dec 2026 this was the chance without an end alone, so
+    minutes before the close two levels out of reach read about even chances."""
+    if not (0 < lower < S < upper and s > 0) or not all(map(math.isfinite, (S, lower, upper, s))):
         return None
-    return (S - lower) / (upper - lower)
+    dn, up, v = math.log(S / lower), math.log(upper / S), s * s
+    w = dn + up
+
+    def part(d: float, tilt: float, ever: float) -> float:
+        if s <= w / 2:
+            G = lambda c: math.exp(c / 2) * stats.ncdf((-c - v / 2) / s) + math.exp(-c / 2) * stats.ncdf((-c + v / 2) / s)
+            return tilt * (G(d) + sum(G(2 * k * w + d) - G(2 * k * w - d) for k in range(1, 4)))
+        to_come = 0.0
+        for n in range(1, 9):
+            a = n * math.pi / w
+            rate = (a * a + 0.25) / 2
+            to_come += a / w * math.sin(a * d) * math.exp(-rate * v) / rate
+        return ever - tilt * to_come
+    lo = min(max(part(dn, math.exp(dn / 2), (upper - S) / (upper - lower)), 0.0), touch(S, lower, s))
+    hi = min(max(part(up, math.exp(-up / 2), (S - lower) / (upper - lower)), 0.0), touch(S, upper, s))
+    return {"p_lower": lo, "p_upper": hi, "p_neither": max(0.0, 1.0 - lo - hi)}
 
 
 def reached(level: float, ref: float, low: float, high: float) -> bool:
@@ -190,7 +211,8 @@ def level_odds(sessions: Sequence[dict], now: datetime, index_now: Optional[dict
     open_ = [x for x in levels if not x["touched"] or mode == "final"]
     up = next((x for x in open_ if x["price"] > S), None)
     dn = next((x for x in open_ if x["price"] < S), None)
-    fh = {"upper": up["key"], "lower": dn["key"], "p_upper": first_hit(S, dn["price"], up["price"])} if up and dn else None
+    first = first_hit(S, dn["price"], up["price"], s) if up and dn else None
+    fh = {"upper": up["key"], "lower": dn["key"], **first} if first else None
     nearest = open_[0] if open_ else None
     return {"status": "ok", "session": p["session"], "asof": p["asof"], "mode": mode, "note": note, "price": S,
             "price_asof": (index_now or {}).get("asof") if mode == "live" else p["asof"],

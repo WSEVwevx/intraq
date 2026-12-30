@@ -1,7 +1,7 @@
 """The level bands recounted with independent code (the recount, tools/bands_recount.py, was written by the
-verifier from docs/METHODOLOGY.md 4f alone, 20 Dec 2026; bands-v3 26 Dec 2026):
+verifier from docs/METHODOLOGY.md 4f alone, 20 Dec 2026; bands-v3 26 Dec 2026, bands-v4 29 Dec 2026):
 
-    python tools/verify_bands.py [--root <gexsys folder>] [--n 1]           the newest bands-v3 Tradier rows, per market
+    python tools/verify_bands.py [--root <gexsys folder>] [--n 1]           the newest bands-v4 Tradier rows, per market
     python tools/verify_bands.py --replay 20261218 --at 15:30 [--market NQ]  a saved session pass on today's code
                                  (--replay newest --at last: the newest saved session's last pass, as tools/check.py;
                                  --at open: the day's last saved pass before 9:30 AM ET, this PC's or the cloud capture's;
@@ -21,7 +21,7 @@ relative 1e-9.
 The bid, the ask and the bid's time of every option, and the lists of expirations, come from the saved answers themselves, not
 from the calculation; of its volatilities the recount takes only each expiry's forward, discount and time, and works out the
 rest (4b; which expirations take part: section 6), which must agree with the calculation's on every contract (relative 1e-6).
-Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v3 row (or no saved answers) to recount.
+Prints ALL MATCH, or each mismatch; SKIP when there is no bands-v4 row (or no saved answers) to recount.
 """
 from __future__ import annotations
 
@@ -233,7 +233,7 @@ def _saved(snaps: Path, market: str, asof: datetime):
 
 
 def live_rows(root: Path, market: str, n: int) -> list[dict]:
-    """The newest n bands-v3 rows of this market's Tradier chain."""
+    """The newest n bands-v4 rows of this market's Tradier chain."""
     folder = root / "bands" / f"{market}-tradier"
     out = []
     for f in sorted(folder.glob("*.jsonl"), reverse=True) if folder.is_dir() else []:
@@ -242,7 +242,7 @@ def live_rows(root: Path, market: str, n: int) -> list[dict]:
                 r = json.loads(line)
             except ValueError:
                 continue
-            if r.get("version") == "bands-v3" and r.get("status") == "ok":
+            if r.get("version") == "bands-v4" and r.get("status") == "ok":
                 out.append(r)
                 if len(out) >= n:
                     return out
@@ -264,7 +264,7 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
     sym = MARKETS[market][0]
     rows = live_rows(root, market, n)
     if not rows:
-        print(f"SKIP {market}: no bands-v3 row on the Tradier chain yet")
+        print(f"SKIP {market}: no bands-v4 row on the Tradier chain yet")
         return 0, 0, 1
     good = bad = 0
     for row in rows:
@@ -463,7 +463,7 @@ def main(argv=None) -> int:
         print(f"{bad} MISMATCH(ES), {good} match")
         return 1
     if not good:
-        print("SKIP no bands-v3 pass to recount yet")
+        print("SKIP no bands-v4 pass to recount yet")
         return 0
     print(f"ALL MATCH ({good} pass{'es' if good != 1 else ''})")
     return 0

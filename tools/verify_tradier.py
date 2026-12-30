@@ -831,12 +831,15 @@ def per_strike(calls: dict, puts: dict) -> dict:
 
 def heat_ok(heat: dict, strikes: dict) -> tuple:
     """The heatmap's rows (each the sum of the strikes nearest its centre) and its single strikes against the recount's own
-    strikes, in $M; a strike the app left out must hold under 2% of the largest one, give or take the tolerance."""
-    w, base = heat["w"], heat["base"]
+    strikes, in $M; a strike the app left out must hold under 2% of the largest one, give or take the tolerance. A strike halfway
+    between two rows: in the upper one where the profile says half "up", in the even one where it says nothing (until 29 Dec 2026)."""
+    w, base, half = heat["w"], heat["base"], heat.get("half")
+    if half not in (None, "up"):
+        return False, f"rows made by a rule this recount does not know: {half}"
     rows = [0.0] * len(heat["v"])
     inside = {}
     for k, v in strikes.items():
-        i = round(k / w) - round(base / w)
+        i = int((k - base + w / 2) // w) if half else round(k / w) - round(base / w)
         if 0 <= i < len(rows):
             rows[i] += v / 1e6
             inside[k] = v / 1e6

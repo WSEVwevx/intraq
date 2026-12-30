@@ -162,6 +162,7 @@ class TestHeatmap(unittest.TestCase):
             c = out["columns"][0]
             self.assertEqual((c["base"], c["w"], c["v"], c["k"], c["g"]), (h["base"], h["w"], h["v"], h["k"], h["g"]))
             self.assertNotIn("rel", c)
+            self.assertEqual((h["half"], c["half"]), ("up", "up"))         # which row has a strike halfway: one saved before says nothing
             self.assertIsNotNone(c["zg"] if s.get("zero_gamma") else 0)
             # candles long before the GEX history are dropped, but the last two days of price action stay
             bar = lambda h: [int((t0 + timedelta(hours=h)).timestamp()), 1, 2, 0.5, 1.5]
@@ -185,6 +186,7 @@ class TestHeatmap(unittest.TestCase):
                 (day / f"{ts:%H%M%S}_{i:06d}.json").write_text(json.dumps({"asof": ts.isoformat(), "status": "OK",
                                                                             "heat": {"base": 0, "w": 1, "v": [1]}}))
             cols = heatmap.columns_from(Path(tmp), t - timedelta(hours=1))
+            self.assertNotIn("half", cols[0])
             self.assertLessEqual(len(cols), heatmap.MAX_COLUMNS + 1)
             self.assertEqual(cols[-1]["t"], int((t + timedelta(seconds=heatmap.MAX_COLUMNS + 49)).timestamp()))   # newest kept
 

@@ -53,6 +53,16 @@ class LiveTablePutCall(unittest.TestCase):
         got = self.run_js([{"oi": [0, 5], "vol": [0, 3]}], [], self.ROWS)
         self.assertEqual((got["pcOI"], got["pcV"]), (None, None))
 
+    def test_a_level_halfway_stands_on_the_row_that_counts_it(self):
+        """29 Dec 2026: strikes 5 points apart, rows of 10: the upper row counts the one between two, whichever way the three prices were rounded."""
+        put = re.search(r"\n(  const at = new Map\(\);\n  lv\.forEach.*?push\(l\); \}\);\n)", JS, re.S)[1]
+        fut = next(x for x in JS.splitlines() if x.startswith("const futPx = "))
+        js = (fut + "\nconst got = []; for(let i = 0; i < 400; i++){ const fac = 1 + i / 20000, off = 0, LD = {width: 10}, fut = k => futPx(k, fac, off);"
+              " const rows = [7380, 7370, 7360, 7350, 7340].map(k => ({f: fut(k)})), lv = [7365, 7360, 7355, 7352].map(k => ({p: fut(k), code: k}));\n"
+              + put + "got.push(JSON.stringify([...at].map(([i, ls]) => [i, ls.map(l => l.code)]))); }\nconsole.log(JSON.stringify([...new Set(got)]));")
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([json.loads(x) for x in got], [[[1, [7365]], [2, [7360, 7355]], [3, [7352]]]])
+
     def test_the_biggest_strike_is_a_strike_not_a_row(self):
         """26 Dec 2026: "Biggest net GEX strike" gave the middle of a 40-point row, a price with no option on it, not the
         strike +G1 named beside it. Made-up numbers: the rows hold less than the strike 1,234 has on its own."""

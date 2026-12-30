@@ -545,6 +545,18 @@ def main() -> int:
             check(f"{m} {w['session']} implied - realized", p["em"] - rv, w["diff"])
             if p.get("net") is not None:
                 check(f"{m} {w['session']} gamma P&L", 50 * p["net"] * ((rv / p["ref"]) ** 2 - (p["em"] / p["ref"]) ** 2), w["gamma_pnl"], 1e-9)
+        # the running row, charged for its time
+        w = v["live"]
+        if w and w["net"] is not None:
+            p = next(s["plan"] for s in sessions if s["plan"]["session"] == w["session"])
+            before = date.fromisoformat(p["session"]) - timedelta(days=1)
+            while not marketcal.is_trading_day(before):
+                before -= timedelta(days=1)
+            start = close_of(before.isoformat())
+            gone = [t + 300 <= now.timestamp() for t in range(int(start), int(close_of(p["session"])), 300)
+                     if marketcal.session_state(datetime.fromtimestamp(t, NY)) in ("RTH", "ETH")]
+            var = sum(x * x for x in my_returns(bars, start, now.timestamp())[1])
+            check(f"{m} {w['session']} gamma P&L so far", 50 * p["net"] * (var - sum(gone) / len(gone) * (p["em"] / p["ref"]) ** 2), w["gamma_pnl"], 1e-9)
         # garch: the likelihood at the fitted point, by this file's own formula, and no better neighbour
         if fit and fit.get("status") == "ok":
             mu = sum(rr) / len(rr)
@@ -593,6 +605,9 @@ def main() -> int:
                 mine = (phi((-x - sd * sd / 2) / sd) + pl["ref"] / lv["price"] * phi((-x + sd * sd / 2) / sd)) if up \
                     else (phi((x + sd * sd / 2) / sd) + pl["ref"] / lv["price"] * phi((x - sd * sd / 2) / sd))
                 check(f"{m} {lo['session']} {lv['key']} plan touch chance", mine, lv["p_plan"])
+            if lo["first_hit"]:
+                from tools import first_walk
+                first_walk.recount(check, f"{m} {lo['session']}", lo["first_hit"], pl["ref"], {x["key"]: x["price"] for x in lo["levels"]}, sd)
             tally = {}
             for s in sessions:
                 o, p = s.get("outcome") or {}, s["plan"]

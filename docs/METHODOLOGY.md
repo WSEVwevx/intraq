@@ -40,8 +40,8 @@ The same from today's trades: [04b-volatility.md](methodology/04b-volatility.md#
 ### 4e. The charm clock (`gexsys/clock.py`, clock-v1, 9 Dec 2026)
 The levels later today, if only time passes: [04e-charm-clock.md](methodology/04e-charm-clock.md#4e-the-charm-clock-gexsysclockpy-clock-v1-9-dec-2026).
 
-### 4f. Level bands (`gexsys/bands.py`, bands-v3, 26 Dec 2026)
-How far a level could sit off: 400 recalculations with other open interest, quotes and ratios: [04f-bands.md](methodology/04f-bands.md#4f-level-bands-gexsysbandspy-bands-v3-26-dec-2026).
+### 4f. Level bands (`gexsys/bands.py`, bands-v4, 29 Dec 2026)
+How far a level moves in 400 recalculations when open interest changes more or less than usual, and other quotes and ratios are drawn: [04f-bands.md](methodology/04f-bands.md#4f-level-bands-gexsysbandspy-bands-v4-29-dec-2026).
 
 ## 5. Aggregation
 Contracts added up by strike and expiry: [05-zero-gamma.md](methodology/05-zero-gamma.md#5-aggregation).
@@ -118,8 +118,8 @@ A second reading: a wall that held to within 5% of the expected move: [12-record
 ### Backtesting studies (website: Alpha Ledger, Edge tests; `gexpro/studies.py`)
 Levels against random prices, with sample size and correction for many tries: [12-record.md](methodology/12-record.md#backtesting-studies-website-alpha-ledger-edge-tests-gexprostudiespy).
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v17.json`)
-Every panel of the Quant tab: odds, volatility, edge lab, regime, options, levels through the day: [13-quant.md](methodology/13-quant.md#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv17json).
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v18.json`)
+Every panel of the Quant tab: odds, volatility, edge lab, regime, options, levels through the day: [13-quant.md](methodology/13-quant.md#13-quant-tab-gexproquantpy-gexsysquant-definition-studiesquantv18json).
 
 ## 14. The News backdrop (`feeds/macro.py`, 21 Dec 2026)
 The figures behind the News page: [14-news.md](methodology/14-news.md#14-the-news-backdrop-feedsmacropy-21-dec-2026).

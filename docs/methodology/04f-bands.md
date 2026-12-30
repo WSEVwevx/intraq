@@ -2,33 +2,46 @@
 
 Part of [METHODOLOGY.md](../METHODOLOGY.md), which has every heading.
 
-### 4f. Level bands (`gexsys/bands.py`, bands-v3, 26 Dec 2026)
+### 4f. Level bands (`gexsys/bands.py`, bands-v4, 29 Dec 2026)
 
-Each level's 80% band: the 10th to 90th percentile of 400 recalculations in which the uncertain inputs move. Every
+Each level's 80% band: how far the level moves when open interest changes more or less than it usually does, and other quotes
+and ETF ratios are drawn: the 10th to 90th percentile of 400 recalculations. It tells how firm the level of this calculation
+is; it is not a forecast of tomorrow's level. Every
 draw recomputes zero gamma, the walls, the nearest expiry's C1, C2, P1, P2, Ab1 and its 0DTE flip with the engine's
 own rules. The bands are computed in the background on this PC, at most every 5 minutes per market and chain, from the
 newest calculation (the OCC path only while the Tradier chain is not fresh: no Tradier calculation in the last
 10 minutes); the Cockpit tells a level's band when it is pointed at, in the ladder or on the chart, mapped to futures with
 the result's own mapping. This section is the definition: `tools/verify_bands.py` regenerates passes from it alone.
 
+**bands-v4 (29 Dec 2026).** The usual growth of open interest is taken out of the draws. Over a session open interest mostly
+grows, above all in options on their last day. Up to and including bands-v3 each draw had a session's whole change in it, so nearly every
+draw had more open interest than the calculation, and the band showed the next file's bigger count instead of the doubt about
+the one in use: on NQ zero gamma mostly lay outside its own band. Now a bucket's change is divided by its usual one ("Its usual
+growth", below). That lean of zero gamma's band was the reason for the change, and on saved calculations of three December days the
+rule was seen to put it inside before it was adopted; whether price held at any level was not looked at. Nothing else changed,
+the order of the random numbers included.
+
+**No claim about the next file.** The bands no longer hold the level that the next file's open interest gives as often as
+80% of the time, and are not meant to. Measured on the 18 session pairs of 1 to 28 Dec 2026 in each market, each with the other
+pairs' changes only (index options, one volatility, open interest alone): the walls of the next file lay inside about two times
+in three, with the rule of bands-v3 about nine in ten; zero gamma about two times in five, before two in three. So the older
+claim is dropped.
+
 **bands-v3 (26 Dec 2026).** The IVs are drawn as the engine now makes them (4b): one price per quoted strike, that of its
 out-of-the-money option; the strikes between and past the quoted ones follow, and the call and the put at a strike share one
 IV. And each contract's open interest changes as one real contract's did, no longer by its bucket's one factor: with that,
-two strikes of one bucket could never change places. Tested on the December sessions, each with the other sessions' changes only:
-the old bands held the wall that the next file's open interest gave clearly less often than the 80% they claim, these about
-as often. v2 rows are kept as they were.
+two strikes of one bucket could never change places. v2 rows are kept as they were.
 
 **bands-v2 (20 Dec 2026), after an independent check of the bands-v1 rows (11 Dec 2026).** OCC files are dated by the session they
 report and paired only across consecutive sessions (v1 paired capture-day folders: two of 14 pairs were weekend
 copies of one file, factor 1 everywhere); the ETF-ratio range comes from the saved snapshots (v1 kept it in memory:
 lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held them, at times most of NQ's nearest-expiry
 gamma); each row says its roll week, when its inputs were all in and the numpy that drew it. The rows of a
-version are never changed and belong to that version's study: `studies/band_width/v1.json`, `v2.json`, `v3.json`.
+version are never changed and belong to that version's study: `studies/band_width/v1.json` to `v4.json`.
 
-**A level outside its own band.** The draws also move open interest near the price by what past sessions did, and it mostly
-grows, so all 80% of them can sit on one side of the level. That is not an error: today's new positions show only in
-tomorrow's open interest, so the level may lag. The Cockpit marks such a band with ↑ or ↓ and says so. A wall that is held
-([below](08-levels.md#8-levels)) can lie outside its band as well: a draw has no hold, its wall is the biggest strike of that draw.
+**A level outside its own band.** Two cases remain, and the Cockpit says which when the level is pointed at. A wall that is held
+([below](08-levels.md#8-levels)): a draw has no hold, its wall is the biggest strike of that draw. And now and then a ranked strike
+that is only just ahead of the next one, such as C2: most draws give its place to another.
 
 **Inputs of one pass.** The calculation (`engine.compute`): its contracts in the engine's order (`res.rows`: contract,
 `t_years`, `dte`, `iv`, `sign`, `exposure`, `carry`), its price S (`res.spot`, the price gamma is priced
@@ -75,7 +88,7 @@ as drawn; on its forward (carry (c_T, DF)): drift = ln c_T + vol^2 t / 2, D = DF
   (`nearest.ranked.call[0]`), C2 the second, P1 / P2 the puts, Ab1 the first abs strike. A side with too few: none.
 
 **OI.** One past session pair per draw, a whole session at once: each contract changes as one real contract of its bucket did,
-and the bucket's total as its own total did.
+and the bucket's total by more or less than it usually does.
 * Files: each `occ_cache/raw/<UTC capture day>/occ_<NDX|SPX>-*.txt.gz` (`providers/occ.parse_series`: tab-separated
   product, year, month, day, strike integer and thousandths, C/P, call OI, put OI). A file's session is the earliest expiry it lists: OCC still lists the series that
   expired that day in that evening's file and drops them in the next (every NDX and SPX file of 1-18 Dec 2026).
@@ -99,13 +112,16 @@ and the bucket's total as its own total did.
   product the file lists: NDX, NDXP, ... or SPX, SPXW, ..., FLEX-style series such as 2NDX included) with OI above 0 in both files. A bucket with contracts
   on b (OI above 0 in b's file) but none in both: no factor, counted (`empty_buckets`, over all pairs). A contract whose bucket
   has no factor: 1. QQQ / SPY options take part in the index root's bucket, with their converted open interest.
+* Its usual growth G = the geometric mean of the bucket's factors: exp of the mean of ln F over the pairs of this pass in which
+  the bucket has a factor (F is above 0, both sums being so). In a draw the bucket's total changes by F / G, so its changes over
+  the pairs are centered on no change. A bucket with a factor in only one pair never changes its total.
 * Each contract's own change. The bucket's contracts with OI above 0 in both files, in the order of product, expiry and
   strike, have each a ratio x = OI on b / OI on a and a share of their summed OI on a. For every contract of the pass (row order)
   one uniform number u in [0, 1): it takes the x of the first of them whose cumulative share is above u. The OI factor of the
-  pass's contract is then x F (sum of OI) / (sum of OI x), F the bucket's factor and both sums over the pass's contracts of that
-  bucket, so the bucket's total changes by F.
+  pass's contract is then x (F / G) (sum of OI) / (sum of OI x), F the bucket's factor in the drawn pair, G its usual growth and both
+  sums over the pass's contracts of that bucket, so the bucket's total changes by F / G.
 * Measured 2-11 Dec (7 pairs): the typical bucket changes 1-4%; 0DTE at the money grows 1.4x to 24x over its last
-  session, so 0DTE-driven levels get wide bands. That is real, not noise.
+  session. Its usual growth is taken out; what differs from session to session stays, so 0DTE-driven levels still get wide bands.
 
 **IV, Tradier.** One price per quoted strike; every other IV follows from those as in the engine (4b).
 * Drawn: every strike of a (root, expiration) whose IV is its own quote's (4b, "quote"): the bid and the ask of its
@@ -172,7 +188,8 @@ calculation reached the bands, after every chain response of it had arrived: Tra
 after asof), `roll_week` (`marketcal.roll_week` of asof's ET date), numpy, seed, draws, the groups (on, why, counts:
 pairs, from, to, empty_buckets, gaps, no_price, not_session; quoted, etf_quoted (strikes), held (contracts), held_share,
 held_share_nearest, refused_share; lo, hi, now, snapshots) and per level the point, p10-p90, n, width_by_group and
-most. `studies/band_width/v3.json` reads the bands-v3 rows; the pin candidate's study is
+most, and `held` on a wall that is held. `studies/band_width/v4.json` reads the bands-v4 rows (first session 30 Dec 2026; v3 ended
+on 29 Dec 2026, ungraded, because the rows' meaning changed); the pin candidate's study is
 `studies/pin_forecast/v1.json`. The pin study needs 40 sessions, the band study 40 graded touches in each width group; the Quant
 tab and `tools/band_studies.py` count sessions against 40 for both.
 

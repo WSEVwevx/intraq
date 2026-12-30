@@ -2,7 +2,7 @@
 
 Part of [METHODOLOGY.md](../METHODOLOGY.md), which has every heading.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v17.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v18.json`)
 
 "Session move" is measured against the one expected move the Cockpit shows (`gexsys/session_move.py`), from the Tradier plan of
 the same session, and counts from the last cash close saved with it (`em_anchor`), overnight included. Without that plan it uses the record's own and names it. The Vol desk and the Level odds read the Alpha Ledger's plans
@@ -25,7 +25,8 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   only about 9:20 AM ET to the close: they are left out, and the card says how many. Parkinson inside the same bars
   (not the jumps between them): `sum (ln H/L)^2 / (4 ln 2)`.
 * **Dealer gamma P&L (a model).** The engine's net exposure is `G = sum s * OI * M * Gamma * S^2 * 0.01`, so
-  `1/2 Gamma S^2 = 50 G` and the P&L over the window is `50 G ((realized/ref)^2 - (em/ref)^2)`. It assumes one vol for
+  `1/2 Gamma S^2 = 50 G` and the P&L over the window is `50 G ((realized/ref)^2 - (em/ref)^2)`; in the row of a session
+  still running, `(em/ref)^2` times the share of the window's 5-minute steps behind. It assumes one vol for
   every strike. Checked against a Black-76 repricing of a delta-hedged book, the up and down moves averaged
   (`tests/test_quant.py`).
 * **GARCH(1,1), Student-t.** Daily index log returns (Tradier `/markets/history`, the last 1,000), mean fixed at the
@@ -45,8 +46,13 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   `Phi((m - b)/s) + (S/H) Phi((-b - m)/s)` above (mirrored below), `b = ln(H/S)`, `m = -s^2/2`; in cash hours from the
   index now with `s` = the at-the-money IV of the options expiring at this close x sqrt(time left), from the newest quoted
   calculation (at most 15 minutes old), carried to now by the square root of the time left; without one, the plan's `s` by
-  the square root of the share of the session left. For the nearest level above and below, the upper is reached first with
-  chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan: touched (the level between the plan's price
+  the square root of the share of the session left. For the nearest level not yet reached above and below, three
+  chances that add to 1: the lower first, the upper first, neither by the close, the same price between two barriers with the same `s`
+  (`first_hit`; `w = ln(U/L)`, `d` = the log distance to the level, a factor `e^(d/2)` for the lower and `e^(-d/2)` for the upper): for
+  `s <= w/2` the images `G(d) + sum over k of G(2kw + d) - G(2kw - d)`, `G(c) = e^(c/2) Phi((-c - s^2/2)/s) + e^(-c/2) Phi((-c + s^2/2)/s)`;
+  for a longer window the chance without an end, `(S - L)/(U - L)` for the upper, less the sine series of what is still to come. Each part is at
+  most its touch chance. Until 29 Dec 2026 the card gave the chance without an end alone: minutes before the close two levels out of reach read
+  about even chances. Beside it, over graded sessions before the plan: touched (the level between the plan's price
   and the cash high/low), held (the close on the plan's side), with Wilson intervals, the model's mean chance and its
   Brier score. Checked by a seeded Monte Carlo (the discrete-step paths against the Broadie-Glasserman-shifted barrier,
   within 3 standard errors). The index is seen only in cash hours (overnight it shows up as the opening gap), so a path
@@ -74,7 +80,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   price of a call spread (or 1 less a put spread, parity) from about 0.35 of a move under the strike to as far over it, divided by its width: the average
   chance over that stretch. The card's chance is averaged over the same stretch first. They may then differ by the room the spread's own bids and asks leave, plus half a point for the card's straight line;
   where that is over 5 points nothing is concluded. No pair of out-of-the-money strikes may be tradable against the number either.
-* **Two tests written down before their first session** (v17, 29 Dec 2026; `gexsys/quant/trials.py`; `verify_quant.py` prints their
+* **Two tests written down before their first session** (v17, 29 Dec 2026, carried over unchanged in v18; `gexsys/quant/trials.py`; `verify_quant.py` prints their
   count, and no result before a look). *Closes beyond against one volatility* (`odds.close_test`): Brier scores of the chances kept
   each hour from 10 AM to 3 PM ET, both markets as one answer, whole sessions resampled, judged at 40, 120 and 250 sessions. The two lie
   close together, so even a right one seldom wins by then: the test is there to catch a number that is badly wrong. Each kept row

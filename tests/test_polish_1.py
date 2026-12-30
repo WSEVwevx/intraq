@@ -47,7 +47,12 @@ class CharmSign(unittest.TestCase):
                + '\nconst h = {t: "2026-12-14T15:00:00Z", contracts: 10, zero_gamma: 1, call_wall: 2, put_wall: 0, levels: {P1: -0.001}};'
                + '\nconst c = {status: "ok", asof: "2026-12-14T07:30:00Z", levels_at: {P1: 26507}, horizons: [{...h, flow_per_hour: -88.4e6}, {...h, flow_per_hour: 1.5e6}]};'
                + "\nconsole.log(JSON.stringify(ckClock(c, false)))")
-        html = node(src)
+        late = node(src.replace("{...h, flow_per_hour: 1.5e6}", "{...h, flow_per_hour: 1.5e6}, {...h, t: '2026-12-14T15:45:00Z', flow_per_hour: -3e6}, {...h, t: '2026-12-14T15:59:00Z', flow_per_hour: 9e9}"))
+        self.assertIn("+$3M", late)                                 # 15 minutes before the close is still shown
+        self.assertNotIn("$9", late)                                # a minute before it no hourly rate, and the hover says why
+        self.assertIn(">-</span>", late)
+        self.assertIn("Not in the last 15 minutes", late)
+        html = node(src.replace("{...h, flow_per_hour: 1.5e6}]", "{...h, flow_per_hour: 1.5e6}, {...h, t: '2026-12-14T20:59:00Z'}]"))
         self.assertIn('<span class="pos">+$88M</span>', html)       # delta change -88M: dealers buy 88M an hour
         self.assertIn('<span class="neg">-$2M</span>', html)
         self.assertNotIn("−0%", html)                               # a -0.1% strength change reads 0%

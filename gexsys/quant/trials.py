@@ -1,5 +1,5 @@
-"""The Quant tab's two registered tests (studies/quant/v17.json): the arithmetic only, from plain inputs. tools/verify_quant.py counts
-their sessions from this PC's saved files and prints a count, never a result, until a look is due.
+"""The Quant tab's two registered tests (written in studies/quant/v17.json, unchanged in the versions since): the arithmetic only, from
+plain inputs. tools/verify_quant.py counts their sessions from this PC's saved files and prints a count, never a result, until a look is due.
 
   clock  "day.clock", "day.clock_test": a measured clock against the even one in Levels through the day
   close  "odds.close_test": every strike's volatility against one, for a close beyond a level

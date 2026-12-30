@@ -15,7 +15,9 @@ from tests.util import cockpit_js
 ROOT = Path(__file__).resolve().parents[1]
 DR, WATCH = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js"))
 STORY = DR.split("// ---------- Director: the story", 1)[1].split("\n", 1)[1].split("// ---------- Director: the picture", 1)[0]
-HELP = """
+LADDER = (ROOT / "dashboard" / "js" / "cockpit-ladder.js").read_text(encoding="utf-8")      # which levels are one line: the ladder says
+JOIN = "const THIN = 0.05;\n" + next(x for x in LADDER.splitlines() if x.startswith("const CK_ORDER")) + "\nfunction lvJoin(" + LADDER.split("\nfunction lvJoin(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+HELP = JOIN + """
 const M = 60e3, bar = (i, o, h, l, c, vw) => ({t: i * M, o, h, l, c, vw}), flat = (n, p, from = 0) => Array.from({length: n}, (_, i) => bar(from + i, p, p + 1, p - 1, p));
 const step = (i, levels, sigma = 100) => ({t: i * M, levels, sigma, regime: "POSITIVE", asof: ""});
 const scene = o => drScene({id: "x", kind: "day", a: 0, z: 390 * M, done: false, moves: [], ...o});
@@ -113,7 +115,7 @@ class Story(unittest.TestCase):
 
     def test_levels_at_one_price_are_one_line(self):
         got = self.run_js("""const S = scene({bars: flat(9, 1000), steps: [step(0, {CW: 1040, C1: 1040.1, C2: 1060, Ab1: 1060})]});
-            return [drLevels(S, 3 * M), drLevels(S, 3 * M, {C1: 1010, PW: 990})]""")
+            return [drLevels(S, 3 * M), drLevels(S, 3 * M, {C1: 1010, PW: 990})].map(L => L.map(({k, v, also}) => ({k, v, also})))""")
         self.assertEqual(got[0], [{"k": "CW", "v": 1040.1, "also": ["C1"]}, {"k": "C2", "v": 1060, "also": ["Ab1"]}])      # at C1's price, as on the ladder
         self.assertEqual(got[1], [{"k": "PW", "v": 990, "also": []}, {"k": "C1", "v": 1010, "also": []}])      # now: the ladder's own reading
 
@@ -122,7 +124,7 @@ class Story(unittest.TestCase):
         got = self.run_js("""const bars = flat(90, 990).map((b, i) => [20, 60].includes(i) ? bar(i, 990, 1001, 989, 990) : i === 40 ? bar(i, 990, 991, 974, 990) : b), at = (m, v) => [m * 60, v];
             const S = scene({bars, steps: [step(0, {C1: 1100}), step(5, {C1: 1100})], named: [[at(-90, 940)], [at(-60, 999.8), at(-30, 1000), at(25, 1000.1)], [at(35, 975)], [at(50, 1000)]]});
             const one = scene({bars, steps: [step(0, {C1: 1000}), step(5, {C1: 1000})], named: [[at(-60, 1000)]]});
-            return [told(S), S.runs.heavy.map(r => [r.v, r.pts.map(p => [p[0] / M, p[1]])]), [10, 30, 36, 55].map(m => drPlace(S, "heavy", m * M)), told(one).filter(s => s[1] === "heavy"), drLevels(one, 30 * M)]""")
+            return [told(S), S.runs.heavy.map(r => [r.v, r.pts.map(p => [p[0] / M, p[1]])]), [10, 30, 36, 55].map(m => drPlace(S, "heavy", m * M)), told(one).filter(s => s[1] === "heavy"), drLevels(one, 30 * M).map(({k, v, also}) => ({k, v, also}))]""")
         self.assertEqual([s for s in got[0] if s[0] == "level"], [["level", "heavy", 20, 34], ["level", "heavy", 40, 45], ["level", "heavy", 60, 74]])
         self.assertEqual(got[1], [[1000.1, [[0, 1000], [25, 1000.1]]], [975, [[35, 975]]], [1000, [[50, 1000]]]])      # one that had lost the name before the scene is not in it
         self.assertEqual(got[2], [1000, 1000.1, 975, 1000])           # each minute's own, never a later one
@@ -148,6 +150,12 @@ class Story(unittest.TestCase):
         got = self.run_js("""const see = lv => drMore(scene({bars: flat(9, 5010), steps: [step(0, lv)]}), 3 * M).map(x => [x.k, x.v]);
             return [see({flip: 5000, P3: 4998.6, P4: 4990}), see({flip: 5000, P3: 4998.4})]""")
         self.assertEqual(got, [[["P4", 4990]], [["P3", 4998.4]]])
+
+    def test_a_line_stands_at_the_strike_whose_share_it_shows(self):
+        """29 Dec 2026: with C2 beside it, zero gamma's line was as thick as C2's share at zero gamma's price. Visits and shots keep each level's own (made-up prices)."""
+        got = self.run_js("""const S = scene({bars: [...flat(5, 5010), ...flat(9, 5001.5, 5)], steps: [{...step(0, {ZG: 5001.5, C2: 5000, C1: 5050, PW: 4950, P3: 4951}), shares: {C1: 30, C2: 12, P3: 4}}]});
+            return [drLevels(S, 9 * M).map(l => [l.k, l.v, l.also, l.own.ZG ?? null]), drMore(S, 9 * M), S.visits.filter(v => v.k === "ZG").map(v => v.v)]""")
+        self.assertEqual(got, [[["PW", 4951, ["P3"], None], ["C1", 5050, [], None], ["ZG", 5000, ["C2"], 5001.5]], [], [5001.5]])
 
     def test_which_side_of_the_vwap_and_since_when(self):
         got = self.run_js("""const S = {bars: [[10, 11], [12, 11], [13, 11], [11, 11], [10, 11], [9, null]].map(([c, vw], i) => bar(i, c, c, c, c, vw))};
@@ -337,6 +345,12 @@ class InThePage(unittest.TestCase):
         none = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
         const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 990), steps: []});
         console.log(JSON.stringify(drSay({S, s: {kind: "wide", open: true}, t: 50 * M, price: 990}, {})));""")
+        # a level is told at its own price, though its line stands at the strike beside it (made-up prices)
+        own = self.painted(piece(DR, "const drTh = ", "\n") + piece(DR, "const drMeans = ", "\n") + piece(DR, "function drSay(", "\n}\n") + """
+        const flipName = () => "flip", esc = v => v, EMBED = true, market = "NQ", S = scene({bars: flat(60, 21003), steps: []}), lv = {ZG: 21006, C2: 21000, P1: 20900}, shares = {C2: 12, P1: 30};
+        console.log(JSON.stringify([drLevels(S, 0, lv, shares).map(l => [l.k, l.v]), drSay({S, s: {kind: "wide"}, t: 50 * M, price: 21003, lv, shares}, {})]));""")
+        self.assertEqual(own[0], [["P1", 20900], ["ZG", 21000]])
+        self.assertIn("P1 20900 below, zero gamma 21006 above", own[1][1])
         self.assertNotRegex(none[1], r"\.\s*\.", none)                       # no level at all: "The session opened at 990. . Positive gamma"
         self.assertTrue(got[3].endswith(", the first visit as a level since the reopen") and got[4].endswith(", the first visit as a heavy line since the reopen"), got[3:])
 

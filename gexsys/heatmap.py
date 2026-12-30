@@ -4,7 +4,8 @@
             levels are mapped to (fetch_candles: NQH27.CME from the 10 Dec 2026 roll date, not Yahoo's NQ=F); on the
             owner's PC the minutes it leaves out come from the live feed (with_feed)
   columns   one per saved snapshot: net GEX ($M per 1%) by price band (base, w, v) and strike by strike (k, g: what the
-            page draws; snapshots saved before 26 Dec 2026 have the bands only), from the snapshot's "heat"; older
+            page draws; snapshots saved before 26 Dec 2026 have the bands only), from the snapshot's "heat", with its "half"
+            (ladder.heat_profile: which band has a strike halfway between two); older
             snapshots without it fall back to the relative profile (marked rel)
   levels    zero gamma and the call / put walls at each snapshot, as step lines
 
@@ -321,6 +322,8 @@ def _column(f: Path) -> Optional[list]:
         col = {"t": int(t.timestamp()), "base": heat["base"], "w": heat["w"], "v": heat["v"]}
         if heat.get("k"):
             col.update(k=heat["k"], g=heat["g"])
+        if heat.get("half"):
+            col["half"] = heat["half"]
     else:
         pr = (s.get("extras") or {}).get("profile")
         if not pr:

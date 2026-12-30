@@ -85,6 +85,14 @@ class Paint(unittest.TestCase):
         lines = [i for i in range(1, len(got)) if got[i] and not got[i - 1]]
         self.assertEqual([round(1130 - i - 5) for i in lines], k[::-1])
 
+    def test_a_strike_halfway_is_read_from_the_row_that_has_it(self):
+        # rows 10 points high from 7,180 (0), 7,190 (1), 7,200 (2), 7,210 (3). A price to a quarter point can miss the middle by an eighth
+        got = self.js("[{half: 'up'}, {}, {rel: true}].map(o => [7184, 7185, 7184.88, 7195.12, 7195, 7204.88, 7206].map(at => hmRowAt({base: 7180, w: 10, ...o}, at)))",
+                      piece("function hmRowAt("))
+        self.assertEqual(got, [[0, 1, 1, 2, 2, 3, 3], [0, 0, 0, 2, 2, 2, 3], [0, 0, 0, 2, 2, 2, 3]])
+        odd = self.js("[{half: 'up'}, {}, {rel: true}].map(o => [7175, 7185].map(at => hmRowAt({base: 7170, w: 10, ...o}, at)))", piece("function hmRowAt("))
+        self.assertEqual(odd, [[1, 2], [1, 1], [0, 2]])                                    # even by price; the older relative ones counted from their base
+
 
 class Legend(unittest.TestCase):
     def test_the_legend_is_right_in_both_themes(self):

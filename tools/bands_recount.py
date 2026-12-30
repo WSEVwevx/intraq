@@ -1,6 +1,7 @@
-"""Independent recount of one bands-v3 pass from docs/METHODOLOGY.md section 4f (with 4, 4a and 4b) alone, by the
+"""Independent recount of one bands-v4 pass from docs/METHODOLOGY.md section 4f (with 4, 4a and 4b) alone, by the
 verifier: bands-v2 on 20 Dec 2026, bands-v3 on 26 Dec 2026, both without reading gexsys/bands.py or the code that makes the
-volatilities. Used by tools/verify_bands.py.
+volatilities; each bucket's usual growth (bands-v4, 29 Dec 2026) from the document's words, sharing no code with bands.py.
+Used by tools/verify_bands.py.
 
 Only numpy, the standard library and gexsys.marketcal.  No gexsys engine code is used.
 recount(inp) -> row of the claim's shape;  compare(claim, mine) -> list of differences.
@@ -209,9 +210,18 @@ def occ_pairs(inp, checks):
     return out, dict(gaps=gaps, no_price=no_price, not_session=not_session, empty_buckets=empty)
 
 
-def oi_factors(change, buckets, oi, u):
+def usual_growth(pairs):
+    """{bucket: G} (4f, "Its usual growth"): the n-th root of the product of its F over the n pairs that have one."""
+    of = collections.defaultdict(list)
+    for p in pairs:
+        for bk, (_, _, F) in p["change"].items():
+            of[bk].append(F)
+    return {bk: float(np.exp(np.mean(np.log(fs)))) for bk, fs in of.items()}
+
+
+def oi_factors(change, buckets, oi, u, growth):
     """Each contract's OI factor (4f, "Each contract's own change"): its own x by its uniform number, all of a bucket
-    scaled so that the bucket's total changes by F. buckets: {key: the pass's contracts of it}; no factor: 1."""
+    scaled so that the bucket's total changes by F / G. buckets: {key: the pass's contracts of it}; no factor: 1."""
     f = np.ones(len(oi))
     for bk, idx in buckets.items():
         if bk not in change:
@@ -220,7 +230,7 @@ def oi_factors(change, buckets, oi, u):
         x = xs[np.minimum(np.searchsorted(cum, u[idx], side="right"), len(xs) - 1)]     # the first share above u
         total, moved = oi[idx].sum(), (oi[idx] * x).sum()
         if moved > 0:
-            f[idx] = x * F * total / moved
+            f[idx] = x * (F / growth[bk]) * total / moved
     return f
 
 
@@ -573,6 +583,7 @@ def recount(inp: dict, draws: int = N_DRAWS, per_group: int = N_GROUP) -> dict:
 
     # ---- OI
     pairs, oic = occ_pairs(inp, checks)
+    growth = usual_growth(pairs)
     sigma = inp.get("sigma")
     buckets = {}
     if sigma:
@@ -670,7 +681,7 @@ def recount(inp: dict, draws: int = N_DRAWS, per_group: int = N_GROUP) -> dict:
         fac, kf, vols = ones, 1.0, None
         if "oi" in on:
             pair = pairs[int(rng.integers(len(pairs)))]
-            fac = oi_factors(pair["change"], buckets, P.oi, rng.random(P.n))
+            fac = oi_factors(pair["change"], buckets, P.oi, rng.random(P.n), growth)
         if "ratio" in on:
             kf = float(rng.uniform(lo, hi)) / now
         if "iv" in on:
@@ -789,6 +800,7 @@ def compare(claim: dict, mine: dict) -> list:
             rel(f"levels.{name}.point(recomputed)", c.get("point"), m.get("point_recomputed"), 1e-6)
         ex(f"levels.{name}.n", c.get("n"), m.get("n"))
         ex(f"levels.{name}.most", c.get("most"), m.get("most"))
+        ex(f"levels.{name}.held", bool(c.get("held")), name in ("CW", "PW") and m.get("largest") != m.get("point"))
         if name in ("ZG", "flip"):
             ex(f"levels.{name}.no_crossing", c.get("no_crossing"), m.get("no_crossing"))
         cw, mw = c.get("width_by_group") or {}, m.get("width_by_group") or {}

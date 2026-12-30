@@ -156,16 +156,16 @@ function ckRender(){
   ckGoFill(); ckGoWire(); if(goHeld && $("ckGo")){ $("ckGo").focus({preventScroll: true}); ckGoTo(...goHeld); }
   // the field ladder: the chart's levels as a list, each with the share it is drawn by
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
-  const gAt = p => col && ckView.factor ? col.v[Math.round(((p - ckView.offset) / ckView.factor - col.base) / col.w)] ?? 0 : 0;
+  const gAt = p => col && ckView.factor ? col.v[hmRowAt(col, (p - ckView.offset) / ckView.factor)] ?? 0 : 0;
   const pcol = ckView && ckView.columns && ckView.columns[ckView.columns.length - 2], fresh = col && ckReplay == null && col.t !== ckPulseT && ckPulseT != null && !REDUCED;
-  const gPrev = p => pcol ? pcol.v[Math.round(((p - ckView.offset) / ckView.factor - pcol.base) / pcol.w)] ?? 0 : 0;
+  const gPrev = p => pcol ? pcol.v[hmRowAt(pcol, (p - ckView.offset) / ckView.factor)] ?? 0 : 0;
   if(ckReplay == null) ckPulseT = col ? col.t : ckPulseT;
   const all = k.price != null ? [...rows, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : rows;
   const thin = ckReplay == null ? thinLevels(k.M) : {};     // the latest pass only: a replay has no strengths
   const bands = ckReplay == null ? ckBandsOf(k) : null;      // the bands are the latest pass only, never a past time
   if(!lwWait(market)) $("ckLad").innerHTML = all.map(r => {
     if(r.price) return `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><span class="ck-d">${k.priceT ? `<span data-pxt="${market}">${esc(ckAtTxt({t: k.priceT, live: k.live}))}</span>` : ""}</span><b class="ck-p" data-px="${market}">${ckPxTxt(market, k)}</b></div>`;
-    const g = gAt(r.p), grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0, few = r.names.every(n => thin[n]);
+    const g = gAt(r.p), grew = fresh && pcol && pcol.half === col.half && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0, few = r.names.every(n => thin[n]);
     const tip = [...(r.over != null ? [`Price went through it at ${tmET(r.over)} ET.`] : []), ...ckFacts(k, r, bands), ...(few ? r.names.map(n => thinTip(n, thin[n])) : []), ...(grew ? ["Its gamma grew since the reading before."] : [])];
     return ckRowHtml(r, tip.join("\n"), grew ? " moved" : "", ckHeavy(r, k.hx));
   }).join("") || `<div class="expl">No levels in this reading.</div>`;

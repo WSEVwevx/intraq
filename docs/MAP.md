@@ -41,7 +41,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
-| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v17.json`) |
+| `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v18.json`) |
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile, the straddle's Greeks, a one-day Taylor P&L, the parity gap; local only |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute returns, the Bayes switch chance after a big print |
@@ -50,7 +50,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level, from every strike's IV |
 | `gexsys/quant/trials.py` | Quant tab: the arithmetic of its two registered tests: the day's clock, closes beyond |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far levels move each half-hour, touch odds against what happened |
-| `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
+| `gexsys/bands.py` | level bands: how far each level moves with other open interest, quotes and ETF ratios; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
 | `gexsys/freshness.py` | how old each number may be before the site says it is behind, by session state; sent to the page as `freshness` |
 | `gexsys/heatmap.py` | Heatmap data: candles (gaps filled from this PC's live feed, `with_feed`) + GEX history; local and hosted columns |
@@ -309,7 +309,7 @@ All append-only: never rewrite them.
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per minute, quota, V1-V4, disk; fetches nothing |
 | `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
-| `tools/band_studies.py` | the level-band studies (band_width v3, pin_forecast): sessions so far against each minimum |
+| `tools/band_studies.py` | the level-band studies (band_width v4, pin_forecast): sessions so far against each minimum |
 | `tools/verify_golden.py` | the golden case from docs/METHODOLOGY.md alone; writes `tests/fixtures/golden/expected.json` (`tests/test_golden.py`) |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/verify_greeks.py` | recount of vanna, charm, the charm clock and the reaction counts, from the saved answers and candles (check.py step greeks) |
@@ -323,6 +323,7 @@ All append-only: never rewrite them.
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
+| `tools/first_walk.py` | its recount of which of two levels is reached first, by a walk on a grid |
 | `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, measured basis (check.py step basis) |
 | `tools/verify_holders.py` | recount of the fund lists and who sold a heavy line (check.py step holders) |
 | `tools/verify_live_price.py` | recount of the live futures price and its daily miss (check.py step liveprice) |

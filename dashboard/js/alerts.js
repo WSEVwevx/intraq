@@ -12,7 +12,7 @@ const alRead = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k,
 let alSet = alRead("intraq.alerts", {...AL_DEF, on: {}}), alPrimed = false, alPrev = {}, alAt = 0, alCtx = null;      // alPrev: the prices at this window's last look, at alAt
 const alOn = k => !!alSet.on[k] && (!!alSet.on[k].sound || !!alSet.on[k].pop);
 // the events that hold now: [{kind, key, title, line}]; a key is reported once (alertsRun). x = {now, workers, news, calendar, price(w)}
-// A level speaks as Director draws it: the levels of now with their names and prices (drLevels), and of several near price the nearest alone, once price is
+// A level speaks as Director joins it: the levels of now with their names, at the price of the first (drLevels without shares: not at the strike a bar stands at), and of several near price the nearest alone, once price is
 // at the place it holds (drSame). 28 Dec 2026, the owner: an alert named C1 while Director stood at P2. It spoke of the levels of the 9:30 open then, knew
 // no P2, and called every level within 5% of the day's expected move "at"
 function alertEvents(x, prev){

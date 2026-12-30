@@ -116,18 +116,20 @@ class WhyText(unittest.TestCase):
         self.assertIn("Left out: 25 one-strike steps (Put wall 24, P1 1).<span class=\"note\"> The QQQ ratio alone", got[0])
         self.assertEqual(got[1:], ["", ""])
 
-    def test_a_band_to_one_side_of_its_level_says_so(self):
+    def test_a_band_says_what_it_is_and_when_its_level_lies_outside(self):
         src = "\n".join(["const esc = x => x, num = x => String(Math.round(x)), tmET = () => '1:38 PM', ckBandHeld = () => '', CK_GROUP = {oi: 'OI'};",
                          "const ckBandFor = (b, r) => b.levels[r];", cut(r"\nfunction ckBandTip\(.*?\n\}\n"),
-                         "const b = {draws: 400, asof: '2026-12-23T18:38:08Z', levels: {PW: {point: 26642.25, p10: 26844.25, p90: 26965.5, most: 'oi'},"
-                         " C1: {point: 27056.5, p10: 27056.5, p90: 27056.5}, P1: {point: 27100, p10: 26844, p90: 26966, most: 'iv'}}};",
-                         "console.log(JSON.stringify(['PW', 'C1', 'P1'].map(r => ckBandTip(b, r, 196))));"])
-        pw, c1, p1 = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertIn("80% band 26844–26966, a wide one, from 400 draws (model)", pw)
-        self.assertIn("the level sits below its own band: on past sessions open interest near the price grew", pw)
+                         "const b = {draws: 400, asof: '2026-12-23T18:38:08Z', levels: {PW: {point: 20100.25, p10: 20300.25, p90: 20421.5, most: 'oi', held: true},"
+                         " C1: {point: 20500.5, p10: 20500.5, p90: 20500.5}, P1: {point: 20600, p10: 20300, p90: 20422, most: 'oi'},"
+                         " CW: {point: 20600, p10: 20300, p90: 20422, held: true}}};",
+                         "console.log(JSON.stringify(['PW', 'C1', 'P1', 'CW'].map(r => ckBandTip(b, r, 196))));"])
+        pw, c1, p1, cw = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertIn("80% band 20300–20422, a wide one: how far the level moves when open interest changes more or less than it usually does, "
+                      "and other quotes and ratios are drawn (model, 400 draws)", pw)
+        self.assertIn("the level sits below its own band: a wall stays until another strike is clearly bigger", pw)
         self.assertNotRegex(c1, "a wide one|own band")
-        self.assertIn("the level sits above its own band", p1)
-        self.assertIn("the inputs that can move it", p1)
+        self.assertIn("the level sits above its own band: nine draws in ten put it lower", p1)
+        self.assertIn("the level sits above its own band", cw)
 
     def test_a_level_with_next_to_nothing_behind_it_is_thin(self):
         src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst THIN = [^\n]*"), cut(r"\nfunction thinLevels\(M\)\{\n.*?\n\}\n"),

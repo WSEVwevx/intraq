@@ -76,22 +76,22 @@ class ByWeight(unittest.TestCase):
     """The rows of the Cockpit's chart and ladder against the indicator's rules: joinRow and fillRows of the Pine file, done again here."""
     ORDER = re.search(r'for k in array\.from\(("C1", "P1", [^)]*)\)', PINE)[1].replace('"', "").split(", ")
     MERGE, THIN = (float(re.search(rf"^{name}\s*= ([\d.]+)", PINE, re.M)[1]) for name in ("mergePct", "THIN"))
-    SRC = "\n".join([line("const num = "), line("const THIN"), line("const CK_ORDER"), line("const wtLine"), piece("function ckWeight(")])
+    SRC = "\n".join([line("const num = "), line("const THIN"), line("const CK_ORDER"), line("const wtLine"), piece("function lvJoin("), piece("function ckWeight("), line("const ckOff"), piece("function ckOwn(")])
 
     def by_hand(self, lv: dict, shares: dict, price: float) -> list:
         top, rows = max(shares.values(), default=0), []
         thin = [n for n in shares if shares[n] < top * self.THIN]
 
         def join(name, own):
-            near = [r for r in rows if abs(r["p"] - lv[name]) <= price * self.MERGE / 100]
+            near = [r for r in rows if abs(r["began"] - lv[name]) <= price * self.MERGE / 100]
             if near:
-                r = min(near, key=lambda r: abs(r["p"] - lv[name]))
+                r = min(near, key=lambda r: abs(r["began"] - lv[name]))
                 if name != "Ab1":
                     r["names"].append(name)
-                    if r["share"] is None and own is not None:
-                        r["share"], r["side"] = own, name[0]
+                    if r["share"] is None and own is not None and name not in thin:
+                        r["share"], r["side"], r["p"] = own, name[0], lv[name]      # the row goes to the strike its bar is of
                 return
-            rows.append({"p": lv[name], "names": [name], "share": own, "side": name[0], "line": name not in thin})
+            rows.append({"p": lv[name], "began": lv[name], "names": [name], "share": own, "side": name[0], "line": name not in thin})
         for name in [n for n in self.ORDER if n not in thin] + thin + ["Ab1"]:
             if lv.get(name) is not None:
                 join(name, shares.get(name))
@@ -120,23 +120,129 @@ class ByWeight(unittest.TestCase):
             thin += sum(r.get("line") is False for r in rows)
         self.assertGreater(min(joined, thin), 100)
 
+    def test_a_bar_stands_at_its_own_strike(self):
+        """29 Dec 2026: C2's bar stood at zero gamma's price, and P2's at the put wall's (made-up prices)."""
+        def of(lv, shares, price=21000):
+            return run(self.SRC + f"\nconsole.log(JSON.stringify(ckWeight({json.dumps(lv)}, {json.dumps(shares)}, {price}, '0DTE flip').map(r => ({{...r, off: ckOwn(r)}}))));")
+        top = {"C1": 40}
+        row, = [r for r in of({"C1": 21300, "ZG": 21003.25, "C2": 21000, "C3": 20998}, {**top, "C2": 12, "C3": 5}) if "C2" in r["names"]]
+        self.assertEqual((row["p"], row["names"], row["share"], row["css"], row["tone"], row["dash"]), (21000, ["ZG", "C2", "C3"], 12, "--zg", "--pos", True))
+        self.assertEqual((row["says"][0], row["off"]), ("Zero gamma, C2, C3", "At a price of its own here: zero gamma 21,003.25, C3 20,998.00."))
+        # who joins is measured from where the row began: 20,997.5 is 5.75 from zero gamma and 21,009 is, too, but 11.5 from each other
+        both = of({"C1": 21300, "ZG": 21003.25, "C2": 20997.5, "flip": 21009}, {**top, "C2": 12})
+        self.assertEqual([(r["p"], r["names"]) for r in both], [(21300, ["C1"]), (20997.5, ["ZG", "C2", "0DTE flip"])])
+        # a thin one brings no bar and moves nothing: the page has no C3 to C7 so small and the script does, so the two would draw one wall at two prices
+        thin = of({"C1": 21300, "PW": 20900, "P4": 20903, "ZG": 21100, "flip": 21104}, {**top, "P4": 0.4})
+        self.assertEqual([(r["p"], r["names"], r["share"], r.get("line", True)) for r in thin[1:]], [(21100, ["ZG", "0DTE flip"], None, True), (20900, ["PW", "P4"], None, True)])
+        self.assertEqual(thin[1]["off"], "At a price of its own here: 0DTE flip 21,104.00.")
+        # the heaviest line and Ab1 come last: they join by where the row began, bring no bar, and only the heaviest tells its price
+        late = of({"C1": 21300, "CW": 21203, "C2": 21200, "Ab1": 21206, "heavy": 21208}, {**top, "C2": 9})
+        self.assertEqual([(r["p"], r["names"], r.get("heavy")) for r in late], [(21300, ["C1"], None), (21200, ["CW", "C2"], True)])
+        self.assertEqual(late[1]["off"], "At a price of its own here: call wall 21,203.00, heaviest line 21,208.00.")
+        self.assertEqual(of({"C1": 21300, "CW": 21300}, top)[0]["off"], "")
+
+    def pine(self, price: float):
+        """joinRow and nearIdx of the script as they stand there, only written as Python, and the rows they fill."""
+        def python(name):
+            head, body = re.search(rf"^{name}\(([^)]*)\) =>\n((?:    .*\n)+)", PINE.replace("\r", ""), re.M).groups()
+            out = [f"def {name}({', '.join(p.split()[-1] for p in head.split(','))}):"]
+            for x in body.splitlines():
+                x = re.sub(r"^(\s*)(?:int|float|Row) (\w+ =)", r"\1\2", x).split("  //")[0].replace(":=", "=").replace("else if", "elif")
+                x = re.sub(r"^(\s*)for \[i, q\] in a", r"\1for i, q in enumerate(a)", x)
+                if re.match(r"\s*//", x):
+                    continue
+                out.append(x + ":" if re.match(r"\s*(if|elif|else|for)\b", x) else x)
+            out[-1] = "    return " + out[-1].strip()
+            return "\n".join(out).replace("true", "True")
+
+        class Rows(dict):
+            __getattr__, __setattr__ = dict.__getitem__, dict.__setitem__
+        space = type("space", (), {})
+        array, math_, row, ticks = space(), space(), space(), space()
+        array.get, array.set, array.push = lambda a, i: a[i], lambda a, i, v: a.__setitem__(i, v), lambda a, v: a.append(v)
+        math_.max, math_.abs, ticks.mintick = max, abs, 0.25
+        row.new = lambda *a: Rows(zip(("p", "name", "col", "share", "side", "st", "tr", "tip"), a))
+        class na:                                                     # na is a value and a function there
+            def __new__(cls, x):
+                return x is None
+        env = {"array": array, "math": math_, "Row": row, "syminfo": ticks, "na": na, "close": price, "mergePct": self.MERGE, "rows": [], "rowP": [], "rowAt": [],
+               "cap": lambda t: t[:1].upper() + t[1:], "fmtPx": lambda p: f"{p:,.2f}".rstrip("0").rstrip(".")}
+        exec(python("nearIdx").replace("best = na\n", "best = None\n") + "\n" + python("joinRow"), env)
+        return env
+
+    def pine_rows(self, lv: dict, shares: dict, price: float, late=()) -> list:
+        """fillRows' order: the lines, the late ones (HV, AG), and then the thin ranks, each only where a line stands."""
+        env, top = self.pine(price), max(shares.values(), default=0)
+        join = lambda n, share: env["joinRow"](lv[n], n, n, share, None if share is None else n[0], "dash" if n in ("ZG", "flip") else "solid", 20, f"about {n}")
+        for n in [n for n in self.ORDER if n in lv and not shares.get(n, top) < top * self.THIN] + [n for n in late if n in lv]:
+            join(n, shares.get(n))
+        for n in [n for n in shares if shares[n] < top * self.THIN]:
+            if env["nearIdx"](env["rowP"], lv[n]) >= 0:
+                join(n, None)
+        self.assertEqual(env["rowAt"], [r["p"] for r in env["rows"]])      # what the drawing sorts by
+        for r in env["rows"]:                                         # the hover text as drawRows ends it
+            px = env["fmtPx"](r["p"])
+            r["tip"] = ("\n" + r["tip"]).replace("\n" + px + "  ", "\n")[1:].split("\n")
+        return sorted(env["rows"], key=lambda r: -r["p"])
+
+    def test_the_script_and_the_page_on_made_up_levels(self):
+        self.assertIn('str.replace_all("\\n" + r.tip, "\\n" + px + "  ", "\\n")', PINE)
+        self.assertEqual(PINE.count("array.sort_indices(rowAt"), 2)
+        self.assertNotIn("array.sort_indices(rowP", PINE)
+        self.assertIn("joinRow(p, k, cZG, na, na, ", PINE)                 # a thin rank: only its name
+        small = lambda n, sh: re.fullmatch("[CP][3-7]", n) and sh.get(n, 99) < self.THIN * max(sh.values())      # the page never has these (rankedLevels)
+        rnd, cases = random.Random(29), []
+        for _ in range(500):
+            price = rnd.uniform(24000, 26000)
+            ranks = [f"{s}{i}" for s in "CP" for i in range(1, 8) if rnd.random() < .8]
+            at = dict(zip(ranks, (float(x) for x in rnd.sample(range(24000, 26000, 10), len(ranks)))))      # a strike has one rank
+            shares = {n: round(rnd.choice((.2, 3, 12, 40)) * rnd.random(), 1) for n in ranks}
+            for n in ("CW", "PW", "ZG", "flip", "HV", "AG"):
+                if rnd.random() < .85:
+                    at[n] = (rnd.choice(list(at.values())) if at and rnd.random() < .8 else price) + rnd.choice((0, 1.5, 3.25, 6.5, 7, 9)) * rnd.choice((1, -1))
+            cases.append((at, shares, price))
+        page = run(self.SRC + f"\nconsole.log(JSON.stringify({json.dumps([[{n: p for n, p in lv.items() if n not in ('HV', 'AG') and not small(n, sh)}, sh, p] for lv, sh, p in cases])}.map(([lv, sh, p]) => ckWeight(lv, sh, p, 'flip'))));")
+        moved = 0
+        for (lv, shares, price), rows in zip(cases, page):
+            pine = self.pine_rows(lv, shares, price)
+            self.assertEqual([(r["p"], [n for n in r["name"].split(", ") if not small(n, shares)], r["share"], r["st"] == "dash") for r in pine],
+                             [(r["p"], r["names"], r["share"], r["dash"]) for r in rows if r.get("line") is not False] if "flip" not in [r["name"][:4].lower() for r in pine] else
+                             [(r["p"], [r["names"][0].capitalize() if r["names"][0] == "flip" else r["names"][0], *r["names"][1:]], r["share"], r["dash"]) for r in rows if r.get("line") is not False])
+            for r in [*pine, *self.pine_rows(lv, shares, price, ("HV", "AG"))]:
+                names = [n[0].lower() + n[1:] if n == "Flip" else n for n in r["name"].split(", ")]
+                bar = next((n for n in names if n in shares and shares[n] >= self.THIN * max(shares.values())), None)
+                self.assertEqual((r["p"], r["share"]), (lv[bar or names[0]], shares.get(bar)))      # the bar is at its strike, and a row without one at its first name's price
+                own = lambda n: "" if lv[n] == r["p"] else f"{lv[n]:,.2f}".rstrip("0").rstrip(".") + "  "
+                self.assertEqual(r["tip"], [f"{own(n)}about {n}" for n in names])      # and no other price is lost
+                moved += lv[names[0]] != r["p"]
+            for r in rows:
+                self.assertEqual(r["own"], {n: lv[n] for n in r["names"]})
+            self.assertEqual(len({r["p"] for r in rows}), len(rows))      # no two rows end at one price
+        self.assertGreater(moved, 300)
+
     def test_directors_lines_are_the_ladders(self):
         """29 Dec 2026: beside the ladder's one row of zero gamma and the flip Director drew two lines, and a line of C1 and the call wall stood at the
         wall's price, not at C1's as on the ladder and on TradingView."""
         rnd, cases = random.Random(8), []
         for _ in range(400):
             price, at = rnd.uniform(20000, 30000), {}
-            for n in ("C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip"):
+            for n in ("C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip", "C3", "P3", "P4"):
                 if rnd.random() < .8:
                     base = rnd.choice(list(at.values())) if at and rnd.random() < .5 else price * (1 + rnd.uniform(-.01, .01))
                     at[n] = base + price * rnd.choice((0, 1.1e-4, 2.3e-4, 2.7e-4, 3.3e-4, 5e-4)) * rnd.choice((1, -1))
-            cases.append((at, price))
-        got = run(self.SRC + "\n".join([line("const DR_MIN"), line("const drNear"), piece("function drLevels(")]) + f"\nconst cases = {json.dumps(cases)};" + """
-            console.log(JSON.stringify(cases.map(([lv, p]) => [ckWeight(lv, undefined, p, "flip").map(r => [r.p, r.names.sort()]),
-              drLevels(null, 0, lv).map(l => [l.v, [l.k, ...l.also].sort()]).sort((a, b) => b[0] - a[0])])));""")
+            shares = {n: round(rnd.uniform(6, 40), 1) for n in at if n[1:].isdigit()} if rnd.random() < .8 else {}
+            if "P1" in shares and rnd.random() < .3:
+                shares["P1"] = .2                                     # next to nothing: it joins last
+            if any(2.95e-4 < abs(a - b) / price < 3.05e-4 for a in at.values() for b in at.values()):
+                continue                                              # Director measures the 0.03% from the level, the ladder from the price
+            cases.append((at, price, shares))
+        got = run(self.SRC + "\n".join([line("const DR_MIN"), line("const drNear"), line("const drAt"), line("const drSame"), line("function drSince("), line("const drRank"), line("const drShare"), piece("function drRows("), piece("function drLevels("), piece("function drMore(")]) + f"\nconst cases = {json.dumps(cases)};" + """
+            const weak = n => /^[CP][3-9]$/.test(n), named = r => { const main = r.names.filter(n => !weak(n)), bar = r.names.find(n => r.share != null && n[1] > 0); return !main.length ? [r.names[0]] : bar && weak(bar) ? [...main, bar] : main; };
+            console.log(JSON.stringify(cases.map(([lv, p, sh]) => [ckWeight(lv, sh, p, "flip").map(r => [r.p, named(r).sort(), r.share]),
+              [...drLevels(null, 0, lv, sh), ...drMore({steps: []}, 0, lv, 0, sh)].map(l => [l.v, [l.k, ...l.also].sort(), drShare({shares: sh}, l)]).sort((a, b) => b[0] - a[0])])));""")
         for case, (ladder, film) in zip(cases, got):
             self.assertEqual(film, ladder, case)
-        self.assertGreater(sum(len(names) > 1 for ladder, _ in got for _, names in ladder), 100)
+        self.assertGreater(sum(len(names) > 1 for ladder, _ in got for _, names, _ in ladder), 100)
 
     def test_the_words_and_no_shares(self):
         rows = run(self.SRC + """\nconsole.log(JSON.stringify(ckWeight({C2: 104, flip: 104.01, P1: 96, PW: 96, ZG: 90, Ab1: 96, CW: 120}, undefined, 101, "0DTE flip")))""")

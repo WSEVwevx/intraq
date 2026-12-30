@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from gexpro import quant
 from gexpro.quant import QuantComponent
 from gexsys import marketcal, parity, why as levels_why
 from gexsys.models import OptionContract, OptionType
@@ -414,6 +415,16 @@ class Trials(unittest.TestCase):
         self.assertEqual({k for k in v17["odds"] if v17["odds"][k] != v16["odds"].get(k)}, {"close", "close_test"})
         self.assertEqual({k for k in v17["day"] if v17["day"][k] != v16["day"].get(k)}, {"clock", "clock_test"})
         self.assertEqual(v17["written"], trials.WRITTEN)
+        now = json.loads(quant.DEF_PATH.read_text(encoding="utf-8"))          # a later version carries both tests on: not a word changed,
+        self.assertEqual((now["written"], {**now["odds"], "first_hit": v17["odds"]["first_hit"]}, now["day"]), (v17["written"], v17["odds"], v17["day"]))       # the same first session
+        self.assertEqual(co.FORMULA, 1)                                        # and the count of its kept chances not begun again
+        # v18 points the band-width row at band_width v4 (bands-v4 rows), ends first_hit at the close and charges the running session's row for its time
+        v18 = json.loads((ROOT / "studies" / "quant" / "v18.json").read_text(encoding="utf-8"))
+        self.assertEqual({k for k in {**v17, **v18} if v18.get(k) != v17.get(k)}, {"version", "changes", "edge", "odds", "vol"})
+        self.assertEqual({k for k in v18["odds"] if v18["odds"][k] != v17["odds"].get(k)}, {"first_hit"})
+        self.assertEqual({k for k in v18["vol"] if v18["vol"][k] != v17["vol"].get(k)}, {"gamma_pnl"})
+        self.assertEqual({k for k in v18["edge"] if v18["edge"][k] != v17["edge"].get(k)}, {"band_width"})
+        self.assertEqual(v18["edge"]["band_width"], {"file": "studies/band_width/v4.json", "min_n": 40})
         o, d = v17["odds"], v17["day"]
         for t, text in ((trials.CLOCK, d["clock_test"]), (trials.CLOSE, o["close_test"])):
             self.assertIn("seed %d" % t["seed"], text)

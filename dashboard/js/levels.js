@@ -268,6 +268,8 @@ function renderStats(w, s, L, X){
   // what modeled dealers do, one color per side of the trade: blue they buy, orange they sell. Over the whole 1% and until the close
   // (hedge_trades, gexsys/extras.py): the slopes at the price, shown until 27 Dec 2026, can have the other side
   const deal = (k, x, sub, none = "unavailable") => tile(k + " (model)", x == null ? "-" : (x >= 0 ? "Dealers buy " : "Dealers sell ") + num(Math.abs(x), 0) + " " + market, x == null ? none : sub, x == null ? "" : x >= 0 ? "var(--pos)" : "var(--neg)");
+  // the next session's expiration, by its date: the tile beside says "next" of today's while today's options trade
+  const iv = em.iv_now ?? em.daily_iv, ivExp = em.expiry_now || em.daily_iv_expiry;
   const end = g.charm_until ? new Date(g.charm_until) : null, endDay = end && etDay(end) !== etDay(new Date()) ? end.toLocaleDateString("en-US", {...ET, weekday: "short"}) + "'s" : "the";
   $("stats").innerHTML = [
     deal("If price falls 1%", fall, `modeled hedging, ${fall >= 0 ? "against" : "with"} the fall`),
@@ -275,8 +277,8 @@ function renderStats(w, s, L, X){
     deal(`Charm to ${endDay} close`, charm, "modeled hedging from time alone, price and IV unchanged", end ? "not in the last 15 minutes" : "unavailable"),
     deal("Vanna: if IV rises 1 pt", vanna, "modeled hedging; the reverse if IV falls"),
     tile("Zero gamma moved", !d || d.zero_gamma == null ? "-" : signed(d.zero_gamma * f) + " pts", `since the previous update${!d || d.net_change == null ? "" : "; net GEX " + money(d.net_change)}`, !d || d.zero_gamma == null ? "" : d.zero_gamma >= 0 ? "var(--pos)" : "var(--neg)"),
-    tile("Put / call: OI, volume", [r.pc_oi, r.pc_volume].map(x => x == null ? "-" : num(x)).join(" · "), `puts per call: open, and traded ${volDay()}`),
-    tile("ATM implied vol", (em.iv_now ?? em.daily_iv) == null ? "-" : num((em.iv_now ?? em.daily_iv) * 100, 1) + "%", "annualized, next expiration"),
+    tile("Put / call: OI, volume", [r.pc_oi, r.pc_volume].map(x => x == null ? "-" : num(x)).join(" · "), `puts per call: open, and traded ${volDay()}; ${CK_ETF[market]} counted at index size`),
+    tile("ATM implied vol", iv == null ? "-" : num(iv * 100, 1) + "%", iv == null ? "unavailable" : `annualized, ${ivExp ? new Date(ivExp + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "next"} expiration`),
     tile(`${esc(lab)} share of gamma`, near && s.gross ? num(100 * near.abs / s.gross, 0) + "%" : "-", "of all gamma expires next"),
   ].join("");
 }

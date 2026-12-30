@@ -67,8 +67,10 @@ function renderLiveTable(){
   const X = (L.extras || {}).expected_move || {};
   const emd = X.daily_points_fut || X.daily_points, ema = X.anchor_fut || X.anchor;
   if(emd && ema){ addL(ema + emd, "EM+", "Expected high", "em"); addL(ema - emd, "EM-", "Expected low", "em"); }
+  // a strike halfway between two rows is counted in the upper one (gexsys/ladder.py row_of): its chip stands there too, whichever way the
+  // three prices were rounded to a tick. The rows run from the highest down
   const at = new Map();
-  lv.forEach(l => { const i = rows.reduce((b, x, j) => Math.abs(x.f - l.p) < Math.abs(rows[b].f - l.p) ? j : b, 0);
+  lv.forEach(l => { const i = rows.reduce((b, x, j) => Math.abs(x.f - l.p) < Math.abs(rows[b].f - l.p) - .5 ? j : b, 0);
     if(Math.abs(rows[i].f - l.p) <= LD.width * fac * 0.75) (at.get(i) || at.set(i, []).get(i)).push(l); });
   const zgRow = [...at.entries()].find(([, ls]) => ls.some(l => l.code === "ZG"));
   const priceRow = ldNear(rows.map(x => x.f), px);
@@ -115,6 +117,7 @@ function renderLiveTable(){
   const pcOI = F ? (F[0] ? F[1] / F[0] : null) : T[2] ? T[3] / T[2] : null, pcV = F ? (F[2] ? F[3] / F[2] : null) : T[4] ? T[5] / T[4] : null;
   const pcWhere = F ? `Put/call: every strike of ${all ? "all expirations (the Levels page's ratios)" : "the selected expirations"}.`
     : "Put/call: only the strikes near price that the table holds (this reading has no whole-chain totals).";
+  const etfSize = ` ${CK_ETF[w.market] || "ETF"} contracts are counted at index size.`;
   const act = rows.reduce((b, x) => x.v[4] + x.v[5] > b.v[4] + b.v[5] ? x : b, rows[0]);
   // the biggest single strike of the chain, the Levels page's largest + or - GEX strike: a row's price is only the middle of its 40 or 10
   // points (26 Dec 2026: the tile named a price that is no strike). For some expirations only the rows are known, so it says row
@@ -127,5 +130,5 @@ function renderLiveTable(){
     <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? `more puts traded ${vDay}` : `more calls traded ${vDay}`}</div></div>
     <div class="metric"><div class="eyebrow">Most traded row</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + ` contracts ${vDay}`}</div></div>
     <div class="metric"><div class="eyebrow">Biggest net GEX ${big ? "strike" : "row"}</div><div class="v">${num(big ? fut(big.price) : bigR.f, 0)}</div><div class="s">${money(big ? big.value : bigR.v[0])} ${big ? "at that strike" : "in that row"}</div></div></div>
-    <div class="expl">${F ? `<span class="note">${pcWhere}</span>` : pcWhere} ${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : `Open interest is as of the previous close; volume is ${vDay === "today" ? "today's" : "the last session's"}, ${vLag}.`}</div>`;
+    <div class="expl">${F ? `<span class="note">${pcWhere}</span>` : pcWhere}${etfSize} ${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : `Open interest is as of the previous close; volume is ${vDay === "today" ? "today's" : "the last session's"}, ${vLag}.`}</div>`;
 }

@@ -142,13 +142,17 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
         add("Magnet strike", w * _clip((magnet - ref) / (0.5 * emd)),
             f"the {'strike with the most gamma (all expirations)' if magnet == ag else 'largest +GEX strike'}, {magnet:,.2f}, is {'above' if magnet >= ref else 'below'} the price; "
             + ("full weight in positive gamma" if side == "positive" else "half weight outside positive gamma"))
-    flow = g.get("charm_flow_usd_per_day")
+    # the whole trade from now to the close, as on Levels. The rate of the moment, all there is in a snapshot from before 27 Dec 2026, does
+    # not last a day when options end at 4 PM ET, and late in the session it can even have the other side (28 Dec 2026, NQ)
+    whole = "charm_to_close_usd" in g
+    flow, cwt = g.get("charm_to_close_usd" if whole else "charm_flow_usd_per_day"), charm_weight(o.date())
     if flow:
-        cwt = charm_weight(o.date())
         add("Charm flow", (cwt if flow > 0 else -cwt) or 0.0,          # never -0.0
-            f"modeled time decay alone has dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure a day; "
+            f"time decay alone has modeled dealers {'buying' if flow > 0 else 'selling'} about ${abs(flow) / 1e6:,.0f}M of exposure {'by the close' if whole else 'a day'}; "
             + (CHARM_TILT if cwt == 0 else "it points the same way most days, so it only tips a close call"),
             lean=1 if flow > 0 else -1)
+    elif whole and flow is None:
+        add("Charm flow", 0.0, "not in the last 15 minutes: a strike at the price decides it")
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
         add("Call wall overhead", -0.5, f"the call wall {cw:,.2f} is right above the price")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:

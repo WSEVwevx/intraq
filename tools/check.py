@@ -256,7 +256,7 @@ def zerocauses():
 
 
 def bands():
-    """The level bands recounted (tools/verify_bands.py): the newest bands-v2 row of each market, rebuilt from the saved
+    """The level bands recounted (tools/verify_bands.py): the newest bands-v4 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
     replayed on today's code with its first pass before it (the ETF ratios). No Tradier data here is a SKIP."""
     base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")

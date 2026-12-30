@@ -37,7 +37,7 @@ function ckKept(touches, open, now, sigma){
 // levels by the level watch's rule (watch.js), or null: then the open's first touches count}. over: since when price is past it (ms)
 function ckRows(k, touches = {}, open = 0){
   return ckWeight(k.lv, k.shares, k.price, k.flip).map(r => {
-    const pts = k.price == null ? null : r.p - k.price, sig = pts != null && k.sigma > 0 ? pts / k.sigma : null, v = k.tests && k.tests.findLast(v => drSame(v.price, r.p)), t = k.tests ? null : r.names.map(n => touches[n]).find(x => x && x.broke != null);
+    const pts = k.price == null ? null : r.p - k.price, sig = pts != null && k.sigma > 0 ? pts / k.sigma : null, v = k.tests && k.tests.findLast(v => drSame(v.price, r.p) || drSame(v.price, r.own[r.names[0]])), t = k.tests ? null : r.names.map(n => touches[n]).find(x => x && x.broke != null);
     const over = v && v.ended === "through" ? v.end * 1000 : t ? open + t.broke * 60000 : null;
     return {...r, name: r.names.join(" · "), pts, sig, over, state: over != null ? "broken" : sig != null && Math.abs(sig) > CK_FAR ? "dim" : "",
       weak: r.names.every(n => (r.share == null ? CK_RANK : /^[CP][1-9]$/).test(n)) && !wtSize(r.share)};      // small type: a rank with under a tenth, as on the chart
@@ -49,27 +49,37 @@ const CK_RANK = /^[CP][3-9]$/, ckRanks = M => Object.fromEntries(rankedLevels(M)
 // the levels drawn: the nine watched ones, then the weaker ranks. flip: what the first expiry's flip is called now (flipName)
 function ckLevels(lv, flip = "0DTE flip"){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], [flip, lv.flip], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW], ["Ab1", lv.Ab1], ...Object.entries(lv).filter(([n]) => CK_RANK.test(n))]; }
 // the levels by weight, one row for each price, joined as the TradingView indicator joins them: in its order each level joins the nearest row within 0.03% of
-// the price; the first at a price gives the price and the colour, the first with a share the bar. One with under a twentieth of the strongest's share gets
-// no line. Ab1 has a row only where nothing else stands: the indicator leaves it out. The heaviest line of all expiries (lv.heavy) comes last: its share is
-// of another whole, so it brings none, and at a level's price it is that level's row (heavy)
+// the price; the first at a price gives the colour and the dash, the first with a share the bar. The row stands at the strike whose share its bar shows (29 Dec
+// 2026: until then at the first one's price, so a bar stood up to 0.03% from its strike), without a bar at the first one's price; own: the price of each name.
+// Who joins is measured from the first one's price, which stays, so a row that moves to its strike changes no other. One with under a twentieth of the
+// strongest's share gets no line, and at another's price only its name: no bar, and that line stays (the page has no C3 to C7 so small, TradingView does). Ab1 has a row only where nothing else stands: the indicator leaves it out. The heaviest line of all expiries (lv.heavy)
+// comes last: its share is of another whole, so it brings none, and at a level's price it is that level's row (heavy)
 const CK_ORDER = ["C1", "P1", "CW", "PW", "ZG", "C2", "P2", "flip", "C3", "C4", "C5", "C6", "C7", "P3", "P4", "P5", "P6", "P7"], CK_WORDS = {CW: "call wall", PW: "put wall", ZG: "zero gamma"}, CK_HEAVY = "Heaviest line";
-function ckWeight(lv, shares, price, flip = "0DTE flip"){
-  const rows = [], tol = 3e-4 * (price || 0), top = Math.max(0, ...Object.values(shares || {})), thin = n => (shares || {})[n] < THIN * top, tone = n => n[0] === "C" ? "--pos" : n[0] === "P" ? "--neg" : n === "Ab1" ? "--ag" : n === "heavy" ? "--ink2" : "--zg";
-  for(const n of [...CK_ORDER.filter(n => !thin(n)), ...Object.keys(shares || {}).filter(thin), "Ab1", "heavy"]){
-    const p = lv[n], share = (shares || {})[n] ?? null, name = n === "flip" ? flip : n === "heavy" ? CK_HEAVY : n; if(p == null || !isFinite(p)) continue;
-    const at = rows.filter(r => Math.abs(r.p - p) <= tol).sort((a, b) => Math.abs(a.p - p) - Math.abs(b.p - p))[0];
-    if(!at) rows.push({p, names: [name], css: tone(n), tone: tone(n), share, dash: n === "ZG" || n === "flip", ...(n === "heavy" ? {heavy: true} : {})});
-    else if(n === "heavy") at.heavy = true;
-    else if(n !== "Ab1"){ at.names.push(name); if(at.share == null && share != null) Object.assign(at, {share, tone: tone(n)}); }
+// the rows themselves, for the ladder and Director. near(a, b): b joins the row that began at a. by: the name whose share the bar shows
+function lvJoin(lv, shares, near){
+  const of = shares || {}, top = Math.max(0, ...Object.values(of)), thin = n => of[n] < THIN * top, rows = [];
+  for(const n of [...CK_ORDER.filter(n => !thin(n)), ...Object.keys(of).filter(thin), "Ab1", "heavy"]){
+    const p = lv[n]; if(p == null || !isFinite(p)) continue;
+    let r = rows.filter(r => near(r.a, p)).sort((a, b) => Math.abs(a.a - p) - Math.abs(b.a - p))[0]; if(!r) rows.push(r = {a: p, p, names: [], own: {}, share: null, by: null});
+    r.names.push(n); r.own[n] = p; if(r.share == null && of[n] != null && (r.names.length < 2 || !thin(n))) Object.assign(r, {p, share: of[n], by: n});
   }
-  const say = (r, words) => { const t = r.names.map(n => words ? CK_WORDS[n] || n : n === flip ? "flip" : n).join(", "); return t[0].toUpperCase() + t.slice(1); };
-  return rows.sort((a, b) => b.p - a.p).map(r => ({...r, says: r.names[0] === CK_HEAVY ? [CK_HEAVY, "Heaviest"] : [say(r, true), say(r, false)], ...(r.names.every(thin) ? {line: false} : {})}));
+  return rows.map(r => ({...r, thin: r.names.every(n => thin(n) || n === "Ab1" || n === "heavy") && thin(r.names[0])}));
 }
+function ckWeight(lv, shares, price, flip = "0DTE flip"){
+  const tol = 3e-4 * (price || 0), called = n => n === "flip" ? flip : n === "heavy" ? CK_HEAVY : n, tone = n => n[0] === "C" ? "--pos" : n[0] === "P" ? "--neg" : n === "Ab1" ? "--ag" : n === "heavy" ? "--ink2" : "--zg";
+  const rows = lvJoin(lv, shares, (a, b) => Math.abs(a - b) <= tol).map(r => { const n = r.names[0], heavy = r.names.includes("heavy"), names = r.names.filter((n, i) => !i || n !== "Ab1" && n !== "heavy");
+    return {p: r.p, names: names.map(called), own: Object.fromEntries([...names, ...(heavy ? ["heavy"] : [])].map(n => [called(n), r.own[n]])), css: tone(n), tone: tone(r.by ?? n), share: r.share, dash: n === "ZG" || n === "flip", ...(heavy ? {heavy} : {}), ...(r.thin ? {line: false} : {})}; });
+  const say = (r, words) => { const t = r.names.map(n => words ? CK_WORDS[n] || n : n === flip ? "flip" : n).join(", "); return t[0].toUpperCase() + t.slice(1); };
+  return rows.sort((a, b) => b.p - a.p).map(r => ({...r, says: r.names[0] === CK_HEAVY ? [CK_HEAVY, "Heaviest"] : [say(r, true), say(r, false)]}));
+}
+// the names of a row whose own price is another than the row's, each with it: "zero gamma 21,003.25"; "" where all stand at one price
+const ckOff = (r, n) => r.own && r.own[n] != null && num(r.own[n], 2) !== num(r.p, 2);
+function ckOwn(r){ const off = Object.keys(r.own || {}).filter(n => ckOff(r, n)); return off.length ? `At a price of its own here: ${off.map(n => `${CK_WORDS[n] || (n === CK_HEAVY ? "heaviest line" : n)} ${num(r.own[n], 2)}`).join(", ")}.` : ""; }
 // what stands behind a level, a sentence each, for the pointer: its share, what a wall or a crossing is, since when a level has stood there, its band
 function ckFacts(k, r, bands){
   const near = ((k.M && k.M.extras) || {}).nearest || {}, since = ckRowSince(r, k), today = ckReplay == null && near.label === "0DTE";
   const hv = r.heavy && k.hx && k.hx.heaviest, by = hv && lwSold(lwLine(k.hx));
-  return [hv && `The heaviest line of all expiries${hv.share == null ? "" : `: ${wtPct(100 * hv.share)} of their modeled net gamma, strikes beside it included`}.`, by && `${by.title}, ${by.list}.`, r.share != null && `${wtPct(r.share)} of ${today ? "the modeled net gamma that expires today" : "the first expiry's modeled net gamma"}, strikes nearby included.`,
+  return [hv && `The heaviest line of all expiries${hv.share == null ? "" : `: ${wtPct(100 * hv.share)} of their modeled net gamma, strikes beside it included`}.`, by && `${by.title}, ${by.list}.`, r.share != null && `${wtPct(r.share)} of ${today ? "the modeled net gamma that expires today" : "the first expiry's modeled net gamma"}, strikes nearby included.`, ckOwn(r),
     r.names.includes("CW") && "Call wall: the strike above price with the most call gamma, all expiries.", r.names.includes("PW") && "Put wall: the strike below price with the most put gamma, all expiries.",
     r.names.includes("ZG") && "Zero gamma: where the modeled gamma of all expiries changes sign, an estimate.", r.names.some(n => /flip$/i.test(n)) && `${k.flip}: where the first expiry's modeled gamma changes sign, an estimate.`,
     r.names[0] === CK_HEAVY ? `It has the name since ${since ? `${tmET(since)} ET` : "before the futures reopened"}.` : since === null ? "A level has stood here since before the futures reopened." : since ? `A level has stood here since ${tmET(since)} ET.` : "", ckBandTip(bands, r, k.sigma)].filter(Boolean);
@@ -97,12 +107,12 @@ function ckMission(){
     const rows = ckRows({lv, shares: levelShares(M), price: px, sigma: sg, flip: flipName(Date.now(), (M.extras || {}).nearest)}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
     return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `<span data-pxs="${m}">${esc(q.src)}</span> · <span data-pxt="${m}">${esc(ckAtTxt(q))}</span> ET` : "reference price"}</span></h2>
       <div class="ck-mcn"><b class="ck-big" data-px="${m}">${q ? ckPxTxt(m, q) : num(px, 2)}</b><b class="ck-big ${{POSITIVE: "pos", NEGATIVE: "neg"}[lv.regime || M.regime] || "dim"}">${{POSITIVE: "+γ", NEGATIVE: "−γ"}[lv.regime || M.regime] || "<small>No clear regime</small>"}</b></div>
-      ${rows.map(r => ckRowHtml(r, "", "", ckHeavy(r, x))).join("")}
+      ${rows.map(r => ckRowHtml(r, ckOwn(r), "", ckHeavy(r, x))).join("")}
       <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET${emWindow(em) ? " · σ " + emWindow(em) : ""}</span></div>`;
   }).join("");
 }
 
-// the level bands (gexsys/bands.py): the 80% range of each level when open interest, IV and the ETF ratio move
+// the level bands (gexsys/bands.py): the 80% range of each level when open interest changes more or less than usual, and other quotes and ETF ratios are drawn
 const CK_BAND_KEY = {"0DTE flip": "flip", Flip: "flip"}, CK_GROUP = {oi: "OI", iv: "IV", ratio: "ETF ratio"};
 function ckBandsOf(k){
   const w = curW(), b = w && w.result && w.result.bands;
@@ -117,18 +127,19 @@ function ckBandFor(bands, r){
 function ckBandTip(bands, r, sigma){
   const v = ckBandFor(bands, r);
   if(!v) return "";
+  const n = (r.names || []).find(n => bands.levels[CK_BAND_KEY[n] || n]), of = n && ckOff(r, n) ? ` of ${CK_WORDS[n] || n}` : "";      // the row can stand at another one's price
   const wide = sigma > 0 && v.p90 - v.p10 > 0.5 * sigma, by = Object.entries(v.width_by_group || {});
-  const tip = `80% band ${num(v.p10, 0)}–${num(v.p90, 0)}${wide ? ", a wide one," : ""} from ${bands.draws} draws (model) · as of ${tmET(Date.parse(bands.asof))} ET${v.most ? ` · ${CK_GROUP[v.most] || v.most} moves it most` : ""} · width when only one input moves: `
+  const tip = `80% band${of} ${num(v.p10, 0)}–${num(v.p90, 0)}${wide ? ", a wide one" : ""}: how far the level moves when open interest changes more or less than it usually does, and other quotes and ratios are drawn (model, ${bands.draws} draws) · as of ${tmET(Date.parse(bands.asof))} ET${v.most ? ` · ${CK_GROUP[v.most] || v.most} moves it most` : ""} · width when only one input moves: `
     + (by.length ? by.map(([g, x]) => `${CK_GROUP[g] || g} ${num(x, 0)} pts`).join(", ") : "none")
     + Object.entries(bands.groups || {}).filter(([, g]) => !g.on).map(([n, g]) => ` · ${CK_GROUP[n] || n} not drawn: ${g.why}`).join("")
     + ckBandHeld(bands.groups && bands.groups.iv);
-  // the whole band to one side of its level: every draw moved it that way, mostly the open interest a session adds near the price
-  const out = v.point == null ? "" : v.point < v.p10 - 0.01 ? "↑" : v.point > v.p90 + 0.01 ? "↓" : "";
-  const side = out ? ` · the level sits ${out === "↑" ? "below" : "above"} its own band: ${v.most === "oi" ? "on past sessions open interest near the price grew during the day, and today's shows only tomorrow, so this level may lag" : "the inputs that can move it all move it that way"}` : "";
+  // outside its own band: a held wall (gexsys/steady.py), now and then a strike that ranks just before others
+  const out = v.point == null ? "" : v.point < v.p10 - 0.01 ? "below" : v.point > v.p90 + 0.01 ? "above" : "";
+  const side = out ? ` · the level sits ${out} its own band: ${v.held ? "a wall stays until another strike is clearly bigger, each draw takes its own biggest" : `nine draws in ten put it ${out === "below" ? "higher" : "lower"}`}` : "";
   const nc = v.no_crossing ? ` · no crossing in ${Math.round(v.no_crossing * 100)}% of draws` : "";
   return tip + side + nc + ".";
 }
-// the share of gamma whose IV the bands held (bands-v3: no strike of its expiry has a quote to draw it from)
+// the share of gamma whose IV the bands held (no strike of its expiry has a quote to draw it from)
 function ckBandHeld(iv){
   if(!iv || !iv.on || iv.held_share == null) return "";
   const p = x => `${Math.round(100 * x)}%`;

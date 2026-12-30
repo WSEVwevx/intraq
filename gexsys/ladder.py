@@ -36,6 +36,13 @@ def band_width(spot: float) -> float:
     return min(NICE, key=lambda w: abs(span / w - TARGET_ROWS))
 
 
+def row_of(k: float, w: float) -> int:
+    """The row a strike is added to, counted in rows from zero: row n holds the strikes from (n - 1/2)w up to, not including,
+    (n + 1/2)w. Until 29 Dec 2026 a strike halfway went to the even row (Python's round), so on the S&P 500, with a strike each 5
+    points and a row each 10, rows held three strikes and one in turn."""
+    return math.floor(k / w + 0.5)
+
+
 def _monthly(d: date) -> bool:
     """The standard monthly expiration: the third Friday, or the trading day before it when that Friday is a holiday
     (Good Friday, 26 Mar 2027: Thursday the 25th). Defect 27, 1 Dec 2026: Fridays only."""
@@ -97,7 +104,7 @@ def build_ladder(res, snap) -> Optional[dict]:
         dex = r.sign * c.open_interest * (delta or 0.0) * c.multiplier * s
         tot[i][0] += r.exposure
         tot[i][1] += dex
-        k = round(c.level_strike / w) * w
+        k = row_of(c.level_strike, w) * w
         if abs(k - s) > WINDOW * s:
             continue
         cell = cells.setdefault(k, {}).setdefault(i, [0.0] * 6)
@@ -137,7 +144,8 @@ def heat_profile(res) -> Optional[dict]:
     {"base": first band centre, "w": band width, "v": [net per band, ...]}: the live table's rows (40 points on NDX, 10
     on SPX), for whatever adds up a range of prices. {"k": [strike, ...], "g": [net, ...]}: the strikes one by one,
     lowest first, which is what the heatmap draws. Saved since 26 Dec 2026: a 40-point row holds up to four strikes, and
-    on 24 Dec those around the price ran together into one block."""
+    on 24 Dec those around the price ran together into one block. {"half": "up"}: a strike halfway between two rows is in the upper
+    one (row_of); a profile saved without it, until 29 Dec 2026, has it in the even one."""
     s = res.spot
     if not res.by_strike or not s or not math.isfinite(s):
         return None
@@ -145,11 +153,11 @@ def heat_profile(res) -> Optional[dict]:
     lo, hi = math.floor(s * (1 - HEAT_WINDOW) / w), math.ceil(s * (1 + HEAT_WINDOW) / w)
     v, one = [0.0] * (hi - lo + 1), {}
     for k, d in res.by_strike.items():
-        i = round(k / w) - lo
+        i = row_of(k, w) - lo
         if 0 <= i < len(v):
             v[i] += d["net"]
             one[k] = d["net"]
     least = HEAT_SHARE * max(map(abs, one.values()), default=0.0)
     kept = sorted(k for k, x in one.items() if x and abs(x) >= least)
-    return {"base": lo * w, "w": w, "v": [round(x / 1e6, 1) for x in v],
+    return {"base": lo * w, "w": w, "half": "up", "v": [round(x / 1e6, 1) for x in v],
             "k": [int(k) if float(k).is_integer() else round(k, 2) for k in kept], "g": [round(one[k] / 1e6, 1) for k in kept]}

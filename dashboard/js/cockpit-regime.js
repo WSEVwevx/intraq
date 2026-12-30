@@ -37,7 +37,7 @@ function ckClock(c, replay){
   if(replay) return `<div class="expl">The clock shows the latest calculation; it is not saved for past times.</div>`;
   if(!c) return `<div class="expl">Unavailable: this calculation has no clock yet (the engine computes it from the next snapshot after a restart).</div>`;
   if(c.status !== "ok") return `<div class="expl">Unavailable: ${esc(c.reason || "no clock")}.</div>`;
-  const H = c.horizons, pct = x => { if(x == null) return "-"; const r = Math.round(x * 100); return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%"; };   // never "−0%"
+  const H = c.horizons, ends = Date.parse(H[H.length - 1].t) + 6e4, pct = x => { if(x == null) return "-"; const r = Math.round(x * 100); return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%"; };   // never "−0%"
   // levels on the same strike have the same strength change: one row per strike, its names joined
   const byK = {}; Object.keys(c.levels_at || {}).filter(n => H.some(h => h.levels[n] != null)).forEach(n => (byK[c.levels_at[n]] = byK[c.levels_at[n]] || []).push(n));
   const names = Object.entries(byK).sort((x, y) => y[0] - x[0]).map(([, ns]) => ns);
@@ -48,7 +48,8 @@ function ckClock(c, replay){
     + names.map(ns => row(`${esc(ns.join(" · "))} <i>${num(c.levels_at[ns[0]], 0)}</i>`, h => { const v = h.levels[ns[0]]; return `<span class="${v > 0.05 ? "pos" : v < -0.05 ? "neg" : ""}">${pct(v)}</span>`; })).join("")
     // the hedge flow, + = demand (dealers' purchases): the engine's number is their delta change, the opposite sign, so
     // the clock read -$88M in red beside a positive charm flow on Levels and Bias for the same hour (sweep, 14 Dec 2026)
-    + row(`<span title="Modeled dealers' hedge flow from time decay alone: + is demand (their purchases), − is supply (their sales)">Charm flow / h</span>`, h => { const f = h.flow_per_hour == null ? null : -h.flow_per_hour; return `<span class="${f >= 0 ? "pos" : "neg"}">${money(f)}</span>`; })
+    // no rate in a column under 15 minutes before the close (the last column is the close less a minute), as Levels has no charm then
+    + row(`<span title="Modeled dealers' hedge flow from time decay alone: + is demand (their purchases), − is supply (their sales)">Charm flow / h</span>`, h => { if(ends - Date.parse(h.t) < 9e5) return `<span class="c-ink3" title="Not in the last 15 minutes: a strike at the price decides it">-</span>`; const f = h.flow_per_hour == null ? null : -h.flow_per_hour; return `<span class="${f >= 0 ? "pos" : "neg"}">${money(f)}</span>`; })
     + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}${H[0].contracts.toLocaleString()} contracts in the first column</div>`;
 }
 // the day's expected range: the session's one move either side of the close it is priced from, and a warning when price is outside it.

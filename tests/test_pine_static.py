@@ -606,7 +606,7 @@ class TestByWeight(unittest.TestCase):
         self.assertIn("THIN = 0.05", CODE)                                                         # the website's rule
         self.assertIn("if sh >= top * THIN\n                joinRow(", self.FILL)                   # a line only from there on
         # every other one joins the line that stands at its price, so a wall says how little it holds, or else goes in the list
-        self.assertIn("if sh < top * THIN and not na(p)\n            if nearIdx(rowP, p) >= 0\n                joinRow(p, k, cZG, sh, ", self.FILL)
+        self.assertIn("if sh < top * THIN and not na(p)\n            if nearIdx(rowP, p) >= 0\n                joinRow(p, k, cZG, na, na, ", self.FILL)      # only its name: no bar, and the line stays
         self.assertIn("else\n                array.push(thinN, k)", self.FILL)
         self.assertGreater(self.FILL.index("if sh < top * THIN and not na(p)"), self.FILL.index('"largest -GEX"'))                       # so after all the others
         self.assertIn('(n == 1 ? "%, not drawn" : "% each, not drawn")', self.PART)
