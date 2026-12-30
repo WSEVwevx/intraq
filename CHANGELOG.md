@@ -24,6 +24,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   price came cannot be asked for later. Still never stored. (#487)
 - Level 2 now comes by itself over moomoo's live line, a look a second at both markets, instead of being asked for all the time. While that line is shut the app asks at most
   30 times a minute, and more slowly after each refusal. (#487)
+- The orders waiting now at a level are the middle of the last 15 seconds, no longer one look: a large order that stands for a second does not double the number. The empty ring
+  for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
 - The orders beside the price vanished every few seconds behind "moomoo's limit of requests is reached": an order book may be asked for far less often than moomoo's

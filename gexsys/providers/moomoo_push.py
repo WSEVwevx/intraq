@@ -31,7 +31,8 @@ ANSWER_S = 10.0                          # a sign-in or a subscription is answer
 LIVE_S = 10.0                            # a book that has not come for so long is not used: it is asked for
 KEEP = 40                                # messages kept of each book, to find the one of the same moment as an asked answer
 NEAR_MS = 2000                           # and how far apart the two may be
-SAME = 0.6                               # the share of an asked book's prices that must stand in the line's with the same shares
+SAME, APART = 0.35, 3.0                  # the share of an asked book's prices that must stand in the line's with the same shares, and how much more than in
+#                                          another exchange's: at the open of 30 Dec 2026 the right ones had .60 to .82, orders change within ms, the wrong ones 0 to .11
 ROWS = 0.7                               # and how much of its rows at least: a part of a book is no book. More are welcome: the line is deeper (30 Dec 2026)
 TRUST_S = 660.0                          # a check holds for so long: two of order_book's
 LAG_S = 3.0                              # a message that took so much longer than this line's quickest is an old one
@@ -158,7 +159,7 @@ class Line:
             return symbol in self.checked
         whose = {x: max((n for y, n in fit if y == x), key=lambda n: fit[x, n]) for x, _ in fit}
         least = min(fit[x, n] for x, n in whose.items())
-        good = least >= SAME and len(set(whose.values())) == len(whose)
+        good = least >= SAME and len(set(whose.values())) == len(whose) and all(fit[x, whose[x]] >= APART * s for (x, n), s in fit.items() if n != whose[x])
         with self._lock:
             if good:
                 size = {x: rows(came[n][-1][1]["data"]) for x, n in whose.items()}

@@ -205,7 +205,8 @@ login. The page says whose they are and when. No level, grade or study reads the
 - **Read** for both markets from 30 minutes before the cash open to the cash close while the app runs, because what waited before price came cannot be
   asked for later; at other times only while a view of the Cockpit shows a live picture. The books come by themselves over moomoo's live line, and a
   look a second is taken from it. The line does not say which exchange a book is from, so it is held against an asked answer when it opens and every
-  5 minutes: over the prices both reach, at least 60% must carry the same shares at the same exchange time (within 2 seconds). Before that, and when it
+  5 minutes: over the prices both reach, at least 35% must carry the same shares at the same exchange time (within 2 seconds), and three times as many as in
+  the other exchange's book (at the open of 30 Dec 2026: 60 to 82% against 0 to 11%; orders change within milliseconds). Before that, and when it
   does not fit or a book has not come for 10 seconds, the books are asked for: at most 30 requests a minute in all, the market on screen about every
   3.4 seconds and the other every 8.4, and half as slow again after each refusal. Nothing is stored: the looks of the day are in
   memory until the app closes.
@@ -245,7 +246,8 @@ One round bubble for each visit of price to a level: how much traded there again
 | pulled | left under 0.7, and more are missing than traded: at least that many were taken back |
 
   The trades count both sides, so "at least" holds. A visit with fewer than 5 looks has no orders.
-- **Waiting now**, against the usual: the shares in the zone over the median of the shares that stood as far from the middle on that side in the last
+- **Waiting now**, against the usual: the shares in the zone, the median of the looks of the last 15 seconds in which the futures stood within half a band
+  (2.5 NQ, 0.5 ES points) of where they are now, over the median of the shares that stood as far from the middle on that side in the last
   hour, a look every 10 seconds or more, 60 at least.
 - **The side of a trade is not told.** It was tested on 28 and 29 Dec 2026, also for Nasdaq's and Arca's trades alone, and had no relation to the
   price move. So no bubble says who bought or sold.
