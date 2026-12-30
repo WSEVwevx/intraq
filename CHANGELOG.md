@@ -12,6 +12,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Fixed
 - Director: level 2 works with a real moomoo login, at night too, and the words no longer say it ends at 8 PM ET. How old an exchange's orders are is told by moomoo's
   clock now: this PC's runs a little ahead, and after some days the orders would have counted as standing still. (#484)
+- Saved option trades: right after the open QQQ's could be left out for up to five minutes, when INTRAQ chose its contracts while its first reading of the session was still
+  coming in. It happened on 23 and 29 Dec, from about 9:31 AM ET, and those minutes cannot be had back. Now a contract stays until a newer answer replaces it. (#485)
 
 ### 29 Dec 2026
 

@@ -142,6 +142,45 @@ class Which(Base):
         self.assertEqual(price, {"SPX": 7300.0})
         self.assertEqual({k: v[0]["volume"] for k, v in chains.items()}, {("SPX", "2026-12-22"): 3})
 
+    def test_a_pass_still_coming_in_drops_nothing(self):
+        # 29 Dec 2026, 9:30:56 AM ET: the session's first pass had saved NDX, QQQ came six seconds later, and QQQ was not listened to for five minutes
+        qqq = dict(sym="QQQ", root="QQQ", strikes=(490, 500), last=495.0)
+        ndx = dict(sym="NDX", root="NDXP", strikes=(20000, 20100), last=20050.0)
+        roots = lambda: sorted({f"{ts.root_of(x)} {ts.chain_of(x)[1]}" for x in s.symbols["NDX"]})
+        for n, exp in enumerate(("2026-12-22", "2026-12-23")):               # each answer its own second: its file's name
+            self.saved_chain(at(f"09:00:1{n}"), exp=exp, **qqq)
+            self.saved_chain(at(f"09:00:0{n}"), exp=exp, **ndx)
+        s = self.make()
+        s._pick(DAY, at("09:25:56"))
+        four = ["NDXP 2026-12-22", "NDXP 2026-12-23", "QQQ 2026-12-22", "QQQ 2026-12-23"]
+        self.assertEqual(roots(), four)
+        self.saved_chain(at("09:30:40"), **dict(ndx, strikes=(20000, 20200)))
+        self.assertTrue(s._pick(DAY, at("09:30:56")))
+        self.assertEqual(roots(), four)
+        self.assertIn("NDXP261222C20200000", s.symbols["NDX"])               # what did come in is chosen from
+        self.assertNotIn("NDXP261222C20100000", s.symbols["NDX"])
+        self.saved_chain(at("09:31:02"), **dict(qqq, strikes=()))            # an empty answer is no chain either
+        s._pick(DAY, at("09:31:30"))
+        self.assertEqual(roots(), four)
+        with mock.patch.object(ts, "PER_MARKET", 7):                         # the kept ones count too: never more than the limit
+            self.saved_chain(at("09:32:00"), **dict(ndx, strikes=(19900, 20000, 20100, 20200)))
+            s._pick(DAY, at("09:32:10"))
+            self.assertEqual((roots(), len(s.symbols["NDX"])), (four, 7))
+        s._pick(date(2026, 12, 23), at("18:05:00"))                          # the next option day: what has expired goes
+        self.assertEqual(roots(), ["NDXP 2026-12-23", "QQQ 2026-12-23"])
+
+    def test_a_start_takes_what_there_is_and_chooses_again_after_a_minute(self):
+        self.saved_chain(at("09:30:00"))                                     # half an hour old: better than none
+        s = self.make([trade()] + [30, trade()] * 3)
+
+        def pick(d, now, real=s._pick):
+            if now > at("10:00:30"):
+                self.saved_chain(at("10:00:40"), sym="SPY", root="SPY", strikes=(728, 730), last=729.0)
+            return real(d, now)
+        s._pick = pick
+        s.turn(0)
+        self.assertEqual([len(x["symbols"]) - 2 for x in self.sock.sent], [3, 5])
+
     def test_after_midnight_the_evening_folder_is_still_read(self):
         self.saved_chain(at("23:40:00"), exp="2026-12-23")
         now = at("00:10:00", date(2026, 12, 23))
