@@ -229,7 +229,8 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/cockpit-regime.js` | the Cockpit's gauges, expected range, charm clock, the curve if price goes there |
 | `dashboard/js/cockpit-changes.js` | What changed, for Cockpit and Levels |
 | `dashboard/js/cockpit-map.js` | the Cockpit's price map of today with the gamma field |
-| `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), frame (`drFrame`), painter (`drShoot`), words (`drSay`) |
+| `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), painter (`drShoot`), words (`drSay`) |
+| `dashboard/js/director-frame.js` | Director's camera: the candles before a scene (`drLead`), frame (`drFrame`), levels outside the picture (`drEdge`) |
 | `dashboard/js/telescope.js` | Telescope, the third view there: 1, 5 and 15-minute candles in one picture (`teLens`, `teCut`, `tePaint`) |
 | `dashboard/js/ghosts.js` | Today against the sessions before: its numbers (`ghoPath`, `ghoState`), words (`ghoSays`), drawing (`ghoPlot`) |
 | `dashboard/dev/index.html` | `/dev`: the developer dashboard's page (command `DEV`) |

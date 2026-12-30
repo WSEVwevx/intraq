@@ -23,6 +23,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Alpha Ledger, Quant, Director and Edge tests: where two pages count a wall apart, the page says why, in a sum you can add up. On this PC only. (#478)
 
 #### Changed
+- Director: the levels outside the picture are named with their prices at its upper and lower edge, as TradingView names those off the screen, and between levels the
+  picture makes room for C1 to C3 and P1 to P3 where they are near enough. Weaker ranks that share a price are all named. (#481)
 - A level's range now lies around the level. Open interest usually grows over a session, and that growth was in every draw, so NQ's zero gamma mostly lay outside its own
   range. The usual growth is taken out. The range says how far a level moves when open interest changes more or less than it usually does, and with other quotes and
   ratios; it is no forecast of tomorrow's level. No level moves. The study of narrow and wide ranges starts again on 30 Dec. (#480)
@@ -53,6 +55,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   word of the math changed. (#478)
 
 #### Fixed
+- Director: after the reopen and the bell the picture begins with the candles before it, so candles have a normal size from the first minute. For about an hour a few
+  candles had filled the whole width. Close shots stand a little further back, too. (#481)
 - By weight, on TradingView and on the Cockpit: a level's bar stands at its own strike. Until now a ranked strike within 0.03% of zero gamma, the flip or a wall was
   drawn at that line's price, up to about 8 points away on NQ and 2 on ES. Names, colors and order are as before, and pointing at the line tells the price of every other
   level on it. Alerts do not change. Copy the script again to get it on TradingView. (#480)

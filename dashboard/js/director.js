@@ -53,7 +53,7 @@ function drLevels(S, t, lv, shares){
 // the weaker ranks (C3 to C7, P3 to P7) at t where none of the others stands near: a thin line and a small name in the picture, no shot of their own. They
 // trade names all day, so `since` belongs to the price: from when some level has stood there without a break. asof: of lv, a price no reading had yet
 function drMore(S, t, lv, asof = t, shares){
-  return drRows(S, t, lv, shares).filter(r => r.names.every(drRank)).map(r => ({k: r.by || r.names[0], v: r.p, since: drSince(S.steps, r.p, t) ?? Math.min(t, asof), also: [], more: true}));
+  return drRows(S, t, lv, shares).filter(r => r.names.every(drRank)).map(r => ({k: r.by || r.names[0], v: r.p, since: drSince(S.steps, r.p, t) ?? Math.min(t, asof), also: r.names.filter(n => n !== (r.by || r.names[0])), more: true}));
 }
 // every visit of price to a place a level stood: candles that reached it, up to ten minutes apart, are one visit. up: price came from below;
 // n: which visit to that place it is
@@ -113,7 +113,7 @@ function drScene(o){
   const S = {...o, steps, em: (steps.find(s => s.sigma) || {}).sigma || o.em || (o.bars.length ? o.bars[0].o * .009 : 1), ...drRuns(steps)};
   for(const m of S.moves) m.said = (o.moves || []).filter(c => c.what === m.k && !c.since && c.t > m.t - 10 * DR_MIN && c.t <= m.t + DR_MIN && drSame(c.to, m.to)).sort((x, y) => y.t - x.t)[0];      // the app's own record of it: its minute, its prices and why (one with `since` is a drift over several readings, no step)
   for(const m of S.moves) if(m.said) S.runs[m.k].find(r => r.t === m.t).t = Math.max(m.said.t, S.a);      // so it stands there from that minute on, not from the next reading
-  S.runs.heavy = drNamed(o.named || [], S.a, S.z); S.visits = drVisits(S); S.shots = drShots(S);
+  S.lead = drLead(o.before || [], S.a, S.em, S.bars.length ? S.bars[0].o : null); S.runs.heavy = drNamed(o.named || [], S.a, S.z); S.visits = drVisits(S); S.shots = drShots(S);
   return S;
 }
 // the VWAP at t, which side of it price closed on last, and since when it has: from the candles that had closed by then
@@ -132,23 +132,7 @@ function drCandles(bars, n, t){
   }
   return out;
 }
-// where the camera stands: the time from t0 to t1, the prices from p0 to p1; lo and hi must stay in the picture. free: the share of its width kept
-// clear right of the last candle, for the names. px: the price now, which the candles can be ten minutes behind. n: the minutes in a candle; of the
-// bigger ones the camera stands further back. fit: the most minutes a wide shot spans, so that each candle can be seen. lines: prices a close shot shows too
-function drFrame(S, s, t, lv, next, free = s.kind === "wide" ? .17 : .25, px, n = 1, fit = Infinity, lines = [], shares){
-  const em = S.em, on = free / (1 - free), back = n > 1 ? 4 : 1, seen = S.bars.filter(b => b.t < t), late = n => seen.filter(b => b.t >= t - n * DR_MIN), c = px ?? seen.at(-1).c, L = drLevels(S, t, lv, shares).map(l => l.v); let t0, t1, lo, hi;
-  if(s.kind === "wide"){
-    t0 = Math.max(S.a - 3 * DR_MIN, t - fit * DR_MIN); t1 = s.ahead ? S.z + (S.z - Math.max(S.a, t0)) * .5 : Math.max(S.a + 30 * back * DR_MIN, t + (t - t0) * on); if(next && next > t && next < t + 45 * DR_MIN) t1 = Math.max(t1, next + (t1 - t0) * .04);      // a release soon to come is in the picture
-    const shown = seen.filter(b => b.t >= t0 - DR_MIN); lo = Math.min(c, ...shown.map(b => b.l)); hi = Math.max(c, ...shown.map(b => b.h));
-    const up = Math.min(...L.filter(v => v > c)), dn = Math.max(...L.filter(v => v <= c)); if(up - c < em * 1.2) hi = Math.max(hi, up); if(c - dn < em * 1.2) lo = Math.min(lo, dn);
-  } else {
-    const keep = late((s.kind === "level" ? 14 : 22) * back), at = lv && lv[s.k] != null ? lv[s.k] : drPlace(S, s.k, t), v = (s.kind === "level" ? [at] : [s.move.from, at]).map(p => Math.max(c - em * .6, Math.min(c + em * .6, p)));
-    t0 = Math.max(S.a - 3 * DR_MIN, t - (s.kind === "level" ? 32 : 46) * back * DR_MIN); t1 = Math.max(t + (t - t0) * on, t0 + 26 * back * DR_MIN); lo = Math.min(c, ...v, ...lines, ...keep.map(b => b.l)); hi = Math.max(c, ...v, ...lines, ...keep.map(b => b.h));
-  }
-  const span = Math.max(hi - lo, em * (s.kind === "level" ? .22 : .3)), mid = (hi + lo) / 2; return {t0, t1, p0: mid - span * .56, p1: mid + span * .56, lo, hi};
-}
-// the camera stands still while its picture still works: it moves when price nears an edge or the frame has become much too wide
-const drHolds = (a, b, t) => a && b.lo > a.p0 && b.hi < a.p1 && a.t1 - t > (b.t1 - t) * .7 && (a.t1 - t) / (a.t1 - a.t0) >= (b.need || 0) && Math.abs(a.t0 - b.t0) < (a.t1 - a.t0) * .12 && a.p1 - a.p0 < (b.p1 - b.p0) * 1.35 && a.t1 - a.t0 < (b.t1 - b.t0) * 1.35;
+// where the camera stands then: director-frame.js
 
 // ---------- Director: the picture, the words and the row of pictures
 const drUp = x => x[0].toUpperCase() + x.slice(1), drWhole = v => num(v, 0), drSide = k => (DR_KEYS[k] || [k, k[0] === "C" ? "call" : "put"])[1], drSmooth = () => !REDUCED;
@@ -173,7 +157,7 @@ function drScenes(k){
   const bars = (a, z) => [...H.candles.map(c => [c, 1]), ...ckEst(H).map(c => [c, c[5]])].filter(([c]) => c[0] * 1000 >= a && c[0] * 1000 < z).map(([c, own]) => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !own && !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
   const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, named = ((drWatch(d) || {}).names || []).map(lwPath), key = [d.at, b.length, e.h, e.l, z, now >= z, named.length, named.flat().length].join();
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
-    return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, steps: d.steps, moves: d.moves, em: k.sigma, named}), key}; };
+    return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, before: bars(a - 4 * 864e5, a).slice(-720), steps: d.steps, moves: d.moves, em: k.sigma, named}), key}; };
   const out = [];
   if(now < D.open && !STATIC){ if(P && P.steps){ out.push(make(P, "day")); if(!lwGot[market + P.day]) lwLoad(market, P.day); } else drLoad(D.prev); }
   const rung = now >= D.open && bars(D.open, D.z).length;      // until the session's first candle is in, the night goes on: at the bell the free ones are ten minutes behind
@@ -222,7 +206,7 @@ function drNeed(cx, m, c, W, u){
 let drInks = {};
 const drInk = n => drInks[n] || (drInks[n] = n === "vwap" ? chVw() : /^font/.test(n) ? cssVar("--" + n.slice(5)) : lcVar(n)), drTone = k => drInk({call: "--pos", put: "--neg", mid: "--zg", all: "--ink2"}[drSide(k)]);
 function drShoot(cx, W, H, c, m, eye, small){
-  const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, top = small ? H * .09 : Math.max(46, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
+  const {S, s, t, lv} = m, head = small ? 0 : m.head || 0, rim = small ? 0 : m.rim || 0, top = small ? H * .09 : Math.max(46 + rim, head), room = small ? H * .8 : Math.max(H * .35, H - top - m.cap - 26 - rim), x = q => (q - c.t0) / (c.t1 - c.t0) * W, y = p => top + (c.p1 - p) / (c.p1 - c.p0) * room, pm = DR_MIN / (c.t1 - c.t0) * W;
   const I = drInk("--ink"), I3 = drInk("--ink3"), P = drInk("--panel"), dark = document.documentElement.dataset.theme !== "light", u = small ? .42 : drUnit(H), sans = drInk("font-sans"), type = drInk("font-num");
   cx.clearRect(0, 0, W, H); cx.fillStyle = P; cx.fillRect(0, 0, W, H);
   const told = s.kind === "wide" ? null : s.k, all = drLevels(S, t, lv, m.shares), tv = told && (lv && lv[told] != null ? lv[told] : drPlace(S, told, t)), L = [...all.filter(l => !told || ![l.k, ...l.also].includes(told) && !drSame(l.v, tv)), ...(tv != null && told ? [{k: told, v: tv, also: []}] : [])];
@@ -237,6 +221,7 @@ function drShoot(cx, W, H, c, m, eye, small){
   const line = (l, f) => { const run = drAt(S.runs[l.k] || [], t), since = m.ahead ? S.z : l.more ? l.since : run && drNear(l.own ? l.own[l.k] : l.v, run.v) ? Math.max(run.t, S.a) : m.asof, heavy = Math.max(l.more ? 1.2 : 1.6, Math.min(6, wtLine(drShare(m, l)))), w = (heavy + (told ? 2.4 * f : 0)) * (small ? .7 : 1);
     cx.save(); cx.globalAlpha = (told ? .34 + .66 * f : .9) * (l.more ? .7 : 1); cx.strokeStyle = drTone(l.k); cx.lineWidth = w; if(f > .5 && told && dark){ cx.shadowColor = drTone(l.k); cx.shadowBlur = 16 * u; }
     if(drSide(l.k) === "mid") cx.setLineDash([8 * u, 6 * u]); cx.beginPath(); cx.moveTo(Math.max(-20, x(since)), y(l.v)); cx.lineTo(W, y(l.v)); cx.stroke(); cx.restore(); };
+  if(!small && S.lead && S.lead.bars.length && x(S.a) > 0){ cx.save(); cx.strokeStyle = I3; cx.globalAlpha = .35; cx.lineWidth = 1; cx.setLineDash([2, 5]); cx.beginPath(); cx.moveTo(x(S.a), 0); cx.lineTo(x(S.a), top + room + 14); cx.stroke(); cx.restore(); }      // where the scene begins: the reopen or the bell
   const low = top + room + 14, seen = l => small || y(l.v) > top - 23 && y(l.v) < low;      // a line under the headline is no line of this picture: neither it nor its name is drawn
   for(const l of [...(m.more || []), ...L]) if(l.k !== told && seen(l)) line(l, eye[l.k] ?? 0);
   const vw = S.bars.filter(b => b.t < t && b.vw != null && x(b.t + DR_MIN) > -20);      // the VWAP, and dotted on from its last value
@@ -255,26 +240,34 @@ function drShoot(cx, W, H, c, m, eye, small){
   if(fin){ const X = Math.max(0, x(fin.at * 1000)), a = y(fin.turned), b = y(fin.through); cx.save(); cx.fillStyle = cx.strokeStyle = I; cx.globalAlpha = .05; cx.fillRect(X, Math.min(a, b), W - X, Math.abs(a - b)); cx.globalAlpha = .5; cx.lineWidth = 1.2; for(const Y of [a, b]){ cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(W, Y); cx.stroke(); } cx.restore(); }
   // candles without a colour of their own: hollow rose, solid fell. m.size: the minutes in one, chosen for the film, as many as can be seen in a small picture
   const n = m.size, bw = Math.max(1, pm * n * .62); cx.lineWidth = Math.max(1, Math.min(2.4, pm * n * .13)); cx.strokeStyle = I;
-  for(const b0 of drCandles(S.bars, n, t)){ const on = m.now && m.now[0] === b0.t, b = on ? {...b0, h: m.now[2], l: m.now[3], c: m.now[4]} : b0, X = x(b.t + n * DR_MIN / 2); if(X < -bw) continue; const a = y(Math.max(b.o, b.c)), h = Math.max(1, y(Math.min(b.o, b.c)) - a), up = b.c >= b.o; full.push([X - bw / 2, y(b.h), bw, y(b.l) - y(b.h)]);
-    cx.globalAlpha = (up ? .97 : .82) * (m.ahead ? .5 : .4 + .6 * Math.max(0, Math.min(1, X / x(tip))) ** 1.5) * (b.est ? .7 : 1); cx.beginPath(); cx.moveTo(X, y(b.h)); cx.lineTo(X, a); cx.moveTo(X, a + h); cx.lineTo(X, y(b.l)); cx.stroke();
+  if(rim){ cx.save(); cx.beginPath(); cx.rect(0, top - 14, W, low - top + 14); cx.clip(); }      // no candle runs into the headline or the names above
+  const early = ((S.lead || {}).bars || []).filter(b => b.t >= c.t0 - 2 * n * DR_MIN);
+  for(const b0 of drCandles(early.length ? [...early, ...S.bars] : S.bars, n, t)){ const on = m.now && m.now[0] === b0.t, b = on ? {...b0, h: m.now[2], l: m.now[3], c: m.now[4]} : b0, X = x(b.t + n * DR_MIN / 2); if(X < -bw) continue; const a = y(Math.max(b.o, b.c)), h = Math.max(1, y(Math.min(b.o, b.c)) - a), up = b.c >= b.o; full.push([X - bw / 2, y(b.h), bw, y(b.l) - y(b.h)]);
+    cx.globalAlpha = (up ? .97 : .82) * (m.ahead ? .5 : .4 + .6 * Math.max(0, Math.min(1, X / x(tip))) ** 1.5) * (b.est ? .7 : 1) * (b.t < S.a ? .6 : 1); cx.beginPath(); cx.moveTo(X, y(b.h)); cx.lineTo(X, a); cx.moveTo(X, a + h); cx.lineTo(X, y(b.l)); cx.stroke();
     if(up && bw > 3) cx.strokeRect(X - bw / 2, a, bw, h); else { cx.fillStyle = up ? I : I3; cx.fillRect(X - bw / 2, a, bw, h); } }
-  cx.globalAlpha = 1;
+  if(rim) cx.restore(); cx.globalAlpha = 1;
   if(s.kind === "level") for(const h of drSeen(S, t)) if(h.run === s.run){ cx.beginPath(); cx.arc(x(h.t + DR_MIN / 2), y(h.v), 8 * u, 0, 7); cx.lineWidth = 2.6 * u; cx.strokeStyle = P; cx.stroke(); cx.lineWidth = 1.8 * u; cx.strokeStyle = I; cx.stroke(); }
   if(fin && (fin.ended === "turned" || fin.ended === "through")){ const X = x(fin.end * 1000 + DR_MIN / 2), Y = y(fin[fin.ended]); cx.beginPath(); cx.arc(X, Y, 10 * u, 0, 7); cx.lineWidth = 5 * u; cx.strokeStyle = P; cx.stroke(); cx.lineWidth = 3 * u; cx.strokeStyle = I; cx.stroke(); }      // the minute it was
   cx.restore(); if(small) return;
   if(head) full.push([0, 0, m.clear - 34, head]);
   const soft = `${drPx("--fs-sm")}px ${sans}`, f = cx.createLinearGradient(0, 0, 0, 34); f.addColorStop(0, P); f.addColorStop(.6, P); f.addColorStop(1, P.replace(/^rgb\(/, "rgba(").replace(/\)$/, ",0)")); cx.fillStyle = f; cx.fillRect(0, 0, W, 34);
   cx.font = soft; cx.fillStyle = I3; cx.textAlign = "center"; cx.textBaseline = "alphabetic";
-  const tick = [5, 10, 15, 30, 60, 120, 180].find(q => q * pm > 92) || 240; if(!m.ahead) for(let q = Math.ceil(c.t0 / (tick * DR_MIN)) * tick * DR_MIN; q < c.t1; q += tick * DR_MIN){ const X = x(q); if(X > m.clear && X < W - 34 && q <= t) cx.fillText(drClock(q), X, 14); }
-  for(const e of drEvents()) if(e.t > c.t0 && e.t < c.t1 && !m.ahead){ const X = x(e.t); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; const txt = `${drClock(e.t)} ${e.title}`, end = X > W * .7, Y = head && (end ? X - 8 - cx.measureText(txt).width : X) < m.clear ? top : 34; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = end ? "right" : "left"; cx.fillText(txt, X + (end ? -8 : 8), Y + 10); cx.restore(); }
+  const tick = [5, 10, 15, 30, 60, 120, 180].find(q => q * pm > 92) || 240; if(!m.ahead) for(let q = Math.ceil(c.t0 / (tick * DR_MIN)) * tick * DR_MIN; q < c.t1; q += tick * DR_MIN){ const X = x(q); if(X > m.clear && X < W - 34 && q <= t) cx.fillText(drClock(drOwnTime(S, q)), X, 14); }
+  for(const e of drEvents()){ const te = drSpotOf(S, e.t); if(te == null || te <= c.t0 || te >= c.t1 || m.ahead) continue; const X = x(te); cx.save(); cx.strokeStyle = cx.fillStyle = drInk("--warn"); cx.globalAlpha = .7; cx.setLineDash([3, 5]); cx.lineWidth = 1.5; const txt = `${drClock(e.t)} ${e.title}`, end = X > W * .7, Y = head && (end ? X - 8 - cx.measureText(txt).width : X) < m.clear ? top : 34 + rim; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X, top + room); cx.stroke(); cx.globalAlpha = 1; cx.textAlign = end ? "right" : "left"; cx.fillText(txt, X + (end ? -8 : 8), Y + 10); cx.restore(); }
   // the names at the right end of their lines, moved apart where two would touch
-  const edge = v => Math.max(46, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k], l.v, t)})), ...(fin ? [["Turned", fin.turned], ["Through", fin.through]] : []).map(([w, v]) => ({k: w, v, more: true, css: I3, txt: `${w}  ${drWhole(v)}`})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
+  const edge = v => Math.max(46 + rim, Math.min(top + room + 12, v)), show = [...L.map(l => ({...l, big: l.k === told, css: drTone(l.k), txt: drTag([l.k, ...(l.k === told ? [] : l.also)], l.v, t)})), ...(m.more || []).map(l => ({...l, css: drTone(l.k), txt: drTag([l.k, ...l.also], l.v, t)})), ...(fin ? [["Turned", fin.turned], ["Through", fin.through]] : []).map(([w, v]) => ({k: w, v, more: true, css: I3, txt: `${w}  ${drWhole(v)}`})), ...(vw.length > 1 ? [{k: "VWAP", v: vw.at(-1).vw, css: drInk("vwap"), txt: `${S.vwName}  ${drWhole(vw.at(-1).vw)}`}] : [])]
     .filter(l => l.big || seen(l)).sort((a, b) => b.v - a.v);
   const hs = show.map(l => (l.big ? 54 : l.more ? 20 : 25) * u), ys = show.map(l => edge(y(l.v)));
   for(let r = 0; r < 60; r++) for(let i = 0; i < show.length - 1; i++){ const need = (hs[i] + hs[i + 1]) / 2 - (ys[i + 1] - ys[i]); if(need > .1){ const hold = show[i].big ? 0 : show[i + 1].big ? 1 : .5; ys[i] -= need * hold; ys[i + 1] += need * (1 - hold); } }
   cx.textAlign = "right"; cx.textBaseline = "middle";
   show.forEach((l, i) => { const q = l.k === "VWAP" ? .8 : told ? eye[l.k] ?? (l.big ? 1 : 0) : 1, size = Math.round((l.big ? 34 : l.k === "VWAP" || l.more ? 15 : 18) * u), txt = l.txt; cx.save();
     cx.font = l.k === "VWAP" || l.more ? `400 ${size}px ${type}` : drFont(l.big, u); const w = cx.measureText(txt).width + 20; cx.fillStyle = P; cx.fillRect(W - 16 - w, ys[i] - size * .64, w, size * 1.28); full.push([W - 16 - w, ys[i] - size * .64, w, size * 1.28]); cx.globalAlpha = told ? .7 + .3 * q : 1; cx.fillStyle = l.css; cx.fillText(txt, W - 26, ys[i]); cx.restore(); });
+  if(rim){                                                   // the levels outside the picture, named at its upper and lower edge
+    const px = Math.max(12, Math.round(14 * u)), font = `400 ${px}px ${type}`, gap = 18 * u, arrow = 16 * u; cx.font = font;
+    const out = [...L, ...(m.more || [])].filter(l => l.k !== told && !seen(l)).map(l => { const txt = drTag([l.k, ...l.also], l.v, t); return {...l, txt, first: drFirst([l.k, ...l.also]), wide: cx.measureText(txt).width + gap}; });
+    [0, 1].forEach(i => { const end = W - 26 - (i ? 0 : m.side || 0), row = drEdge(out, (c.p0 + c.p1) / 2, end - 34 - arrow - (i ? 0 : m.clear))[i]; if(!row.length) return; const Y = i ? top + room + 26 + rim * .5 : 28 + rim * .5; let X = end - arrow - row.reduce((a, l) => a + l.wide, 0) + gap;
+      cx.textAlign = "left"; cx.textBaseline = "middle"; cx.fillStyle = P; cx.fillRect(X - 6, Y - px * .7, end - X + 12, px * 1.4); cx.fillStyle = I3; cx.fillText(i ? "\u2193" : "\u2191", X, Y); X += arrow; for(const l of row){ cx.fillStyle = drTone(l.k); cx.fillText(l.txt, X, Y); X += l.wide; } });
+  }
   // words among the candles: each where it covers none of them, nor a name, on a ground of the picture's own colour. The live price has the time left in the candle under it
   const write = (rows, spots, keep) => { let w = 0, h = 0; for(const r of rows){ cx.font = r.font; w = Math.max(w, cx.measureText(r.txt).width); h += r.h; }
     const [X, Y, which] = drSpot(w + 8, h, spots(w + 8, h), full, W, top + room + 20, keep); let Q = Y; full.push([X, Y, w + 8, h]); cx.globalAlpha = .88; cx.fillStyle = P; cx.fillRect(X, Y, w + 8, h); cx.globalAlpha = 1; cx.textAlign = "left"; cx.textBaseline = "middle";
@@ -290,10 +283,10 @@ let drCam = null, drAim = null, drSharp = {}, drRaf = 0, drThen = 0, drWas = nul
 function drDraw(m){
   const el = $("drFilm"), W = el.clientWidth, mode = document.documentElement.dataset.theme + document.documentElement.dataset.ui + chVw(); if(!W) return;
   if(drInks.key !== mode) drInks = {key: mode};
-  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, n = m.size = parseInt(drTf, 10), frame = free => drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4, m.fin ? [m.fin.turned, m.fin.through] : []); m.left = drLeft(m);
+  const next = m.S.kind === "ahead" ? null : (drEvents().find(e => e.t > m.t) || {}).t, n = m.size = parseInt(drTf, 10), frame = free => drFrame(m.S, m.s, m.t, m.lv, next, free, m.live ? m.price : undefined, n, n * W * (1 - free) / 2.4, m.fin ? [m.fin.turned, m.fin.through] : [], m.shares, {least: n * W * (1 - free) / 11, near: n * W * (1 - free) / 18, all: true}); m.rim = 18; m.left = drLeft(m);
   const least = m.s.kind === "wide" ? .17 : .25, need = drNeed(el.getContext("2d"), m, frame(least), W, drUnit(el.clientHeight)), free = Math.max(least, Math.min(.45, need * 1.12)), aim = {...frame(free), need: Math.min(need, free * .9)}, id = [m.S.id, m.s.kind, m.s.start, n].join(), cut = !drWas || drWas.S.id.split(",")[0] !== m.S.id.split(",")[0] || drWas.S.a !== m.S.a || Math.abs(m.t - drWas.t) > 4 * DR_MIN || !drSmooth();
   drAim = drWas && drWas.id === id && !cut && drHolds(drAim, aim, m.t) ? drAim : aim; if(cut || !drCam){ drCam = {...drAim}; drSharp = {}; }
-  const box = $("drPxBox").getBoundingClientRect(), at = el.getBoundingClientRect(); m.clear = 34 + (box.width && box.right - at.left); m.head = box.width && box.bottom - at.top; m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
+  const box = $("drPxBox").getBoundingClientRect(), at = el.getBoundingClientRect(); m.clear = 34 + (box.width && box.right - at.left); m.head = box.width && box.bottom - at.top; m.side = box.width && Math.max(0, at.right - $("drTfs").getBoundingClientRect().left - 14); m.cap = $("drCap").offsetHeight - parseFloat(getComputedStyle($("drCap")).paddingTop);
   drWas = {S: m.S, t: m.t, id}; drNow = m; drSoon();
 }
 const drSoon = () => { if(!drRaf){ drThen = performance.now() - 16; drRaf = requestAnimationFrame(drTurn); } };
@@ -363,7 +356,7 @@ function drBoard(m){
   if(key !== drMade){ drMade = key; box.innerHTML = drRow.map((x, i) => `<button type="button" class="dr-f" data-i="${i}"><canvas width="352" height="198"></canvas><span><b>${x.s.ahead ? "Now" : (x.S === main ? "" : new Date(drWhen(x.s)).toLocaleDateString("en-US", {...ET, weekday: "short"}) + " ") + drClock(drWhen(x.s))}</b><br>${esc(drTale(x.S, x.s))}</span></button>`).join(""); }
   const keep = new Map(); drRow.forEach((x, i) => {          // a picture that is done is kept: only new ones are drawn
     const t = at(x), id = [drInks.key, x.id, t, x.s.ahead ? k_asof() : ""].join(), spot = box.children[i].firstElementChild, old = drKept.get(id); if(old){ if(old !== spot) spot.replaceWith(old); keep.set(id, old); return; }
-    const lv = x.s.ahead ? ckState().lv : null, e = Object.fromEntries(Object.keys(DR_KEYS).map(q => [q, q === x.s.k ? 1 : 0])), c = drFrame(x.S, x.s, t, lv, null, undefined, undefined, 1, Infinity, [], lv && ckState().shares), cx = spot.getContext("2d"); cx.setTransform(2, 0, 0, 2, 0, 0); drShoot(cx, 176, 99, c, {S: x.S, s: x.s, t, lv, ahead: x.s.ahead, shares: x.s.ahead ? ckState().shares : (drAt(x.S.steps, t) || {}).shares, size: drSize(c, 176, 2.6)}, e, true); keep.set(id, spot);
+    const lv = x.s.ahead ? ckState().lv : null, e = Object.fromEntries(Object.keys(DR_KEYS).map(q => [q, q === x.s.k ? 1 : 0])), c = drFrame(x.S, x.s, t, lv, null, undefined, undefined, 1, Infinity, [], lv && ckState().shares, {least: 60}), cx = spot.getContext("2d"); cx.setTransform(2, 0, 0, 2, 0, 0); drShoot(cx, 176, 99, c, {S: x.S, s: x.s, t, lv, ahead: x.s.ahead, shares: x.s.ahead ? ckState().shares : (drAt(x.S.steps, t) || {}).shares, size: drSize(c, 176, 2.6)}, e, true); keep.set(id, spot);
   }); drKept = keep;
   [...box.children].forEach((b, i) => { b.setAttribute("aria-current", String(drRow[i] === now)); const tale = b.querySelector("br").nextSibling, say = drTale(drRow[i].S, drRow[i].s); if(tale.textContent !== say) tale.textContent = say; });
 }

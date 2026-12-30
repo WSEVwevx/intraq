@@ -13,8 +13,8 @@ from pathlib import Path
 from tests.util import cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
-DR, WATCH = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js"))
-STORY = DR.split("// ---------- Director: the story", 1)[1].split("\n", 1)[1].split("// ---------- Director: the picture", 1)[0]
+DR, WATCH, FRAME = ((ROOT / "dashboard" / "js" / f).read_text(encoding="utf-8") for f in ("director.js", "watch.js", "director-frame.js"))
+STORY = DR.split("// ---------- Director: the story", 1)[1].split("\n", 1)[1].split("// ---------- Director: the picture", 1)[0] + FRAME
 LADDER = (ROOT / "dashboard" / "js" / "cockpit-ladder.js").read_text(encoding="utf-8")      # which levels are one line: the ladder says
 JOIN = "const THIN = 0.05;\n" + next(x for x in LADDER.splitlines() if x.startswith("const CK_ORDER")) + "\nfunction lvJoin(" + LADDER.split("\nfunction lvJoin(", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
 HELP = JOIN + """
