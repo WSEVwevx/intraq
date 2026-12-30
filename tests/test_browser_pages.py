@@ -35,9 +35,9 @@ class EveryPage(unittest.TestCase):
         numbers on its axes and its list of 21 days. The Indicator page has no limit (the owner, 27 Dec 2026). On 28 Dec the heaviest line took a
         row of the ladder (Cockpit, 5), a card of its own (Quant, 18) and an alert with two switches (Settings, 20).
         The Cockpit's by one word the same day: Director's button Record; and by 24 on 29 Dec, when What changed went under the bigger chart and its
-        newest line, with up to five moves of one reading, into the regime card."""
+        newest line, with up to five moves of one reading, into the regime card. Settings by 20 on 29 Dec too, for its card Level 2."""
         cut = {"cockpit": 755, "levels": 925, "ladder": 398, "heatmap": 84, "screener": 381, "bias": 421, "track": 895,
-               "backtest": 428, "quant": 138, "strategies": 296, "briefings": 677, "news": 370, "health": 546, "settings": 220,
+               "backtest": 428, "quant": 138, "strategies": 296, "briefings": 677, "news": 370, "health": 546, "settings": 240,
                "past levels": 179}
         b, words = open_page(MAIN), {}
         shut_folds(b)

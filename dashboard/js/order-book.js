@@ -66,8 +66,8 @@ function obCard(){
   const s = obLogin || {}, when = t => { const d = new Date(t); return d.toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) + ", " + etTime(d); };
   $("obSub").textContent = s.on ? `connected since ${when(s.since)} ET` : "not connected";
   $("obSay").innerHTML = obBad ? esc(`Not connected: ${obBad}.`) : obUrl && !s.on ? `Sign in on moomoo's page and allow only market data (quote:read). <a href="${esc(obUrl)}" target="_blank" rel="noopener">Open the page again</a>`
-    : s.on ? esc(`The orders waiting in QQQ and SPY stand beside the price in Director, from 4 AM to 8 PM ET.${s.why ? ` Now: ${s.why}.` : ""}`)
-    : esc(`${s.ended ? `The sign-in ran out on ${when(s.ended)} ET. ` : ""}The orders waiting in QQQ (for NQ) and SPY (for ES), beside the price in Director. Free with your own moomoo login. INTRAQ can only read prices with it, and they stay on this PC.`);
+    : s.on ? esc(`Orders waiting in QQQ and SPY, beside the price in Director from 4 AM to 8 PM ET.${s.why ? ` Now: ${s.why}.` : ""}`)
+    : esc(`${s.ended ? `The sign-in ran out on ${when(s.ended)} ET. ` : ""}Orders waiting in QQQ and SPY, beside Director's price. Needs your own free moomoo login.`);
   $("obBtn").textContent = s.on ? "Disconnect" : "Connect moomoo";
 }
 async function obLook(){
