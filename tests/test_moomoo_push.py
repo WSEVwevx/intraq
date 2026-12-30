@@ -216,9 +216,10 @@ class LineTest(unittest.TestCase):
 
     def test_the_log_says_why_the_line_is_not_believed_and_no_price(self):
         ln = self.open(push(code=None))
-        with self.assertLogs("gexsys.moomoo_push", "INFO") as got:
+        with self.assertLogs("gexsys.moomoo_push", "WARNING") as got:              # the app's log keeps nothing below
+            ln.since = self.now - 21
             ln.check("QQQ", asked(NASDAQ=push(code="AAA", bids=(7, 8, 9))))
-            ln.check("QQQ", asked(NASDAQ=push(code="AAA")))                # not again within the minute
+            ln.check("QQQ", asked(NASDAQ=push(code="AAA")))                # not again within the half hour
         text = " ".join(got.output)
         self.assertEqual(len(got.output), 2)
         self.assertIn("no name", text)

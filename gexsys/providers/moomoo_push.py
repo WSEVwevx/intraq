@@ -167,9 +167,10 @@ class Line:
         return good
 
     def _tell(self, symbol: str, asked: list, came: dict, fit: dict) -> None:
-        """Into the log, once a minute at most and only while the line is not believed: what was compared, without a price or a size."""
+        """Into the log, 20 s after the line opened and every half hour, only while it is not believed: what was compared, without a price or a size.
+        A warning, as the app's log keeps nothing below."""
         now = self.clock()
-        if symbol in self.checked or 0 <= now - self._told.get(symbol, -1e12) < 60:
+        if symbol in self.checked or self.since is None or now - self.since < 20 or 0 <= now - self._told.get(symbol, -1e12) < 1800:
             return
         self._told[symbol] = now
         with self._lock:
@@ -178,10 +179,10 @@ class Line:
         for b in asked:
             t = b.get("exchange_data_time_ms") or b.get("server_send_to_client_time_ms") or 0
             near = {n or "no name": f"{min((abs(when(m) - t) for _, m in q), default=0)} ms apart, {rows(q[-1][1]['data'])} rows, {fit.get((str(b.get('exchange')), n), 0):.2f} alike" for n, q in every.items() if q}
-            log.info("the live line's %s is not believed yet: asked %s of %d rows, %d ms old when sent; on the line %s", symbol, b.get("exchange"), rows(b),
+            log.warning("the live line's %s is not believed yet: asked %s of %d rows, %d ms old when sent; on the line %s", symbol, b.get("exchange"), rows(b),
                      (b.get("server_send_to_client_time_ms") or t) - t, near or "no book")
         last = next((q[-1][1] for q in every.values() if q), None)
-        log.info("came over the live line so far: %s; the last book is made of %s", kinds, shape(last) if last else "nothing")
+        log.warning("came over the live line so far: %s; the last book is made of %s", kinds, shape(last) if last else "nothing")
 
     def drop(self, symbol: str, ban: bool = False) -> None:
         """Its books are not used until the next good check; `ban`: nor for some minutes, because they passed one and still were no use."""
