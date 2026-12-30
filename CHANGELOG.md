@@ -30,6 +30,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Fixed
 - The charts no longer go empty when Yahoo stops sending futures candles, as on 30 Dec from about 10 AM CT: this PC's own live feed goes on from there, says so, and the last good candles stay.
   VWAP and the auction's value end where the volume ends. Data health names the outage; it said ok. (#492)
+- When Yahoo's usual answer holds no futures candle it is asked for a longer stretch, which had them on 30 Dec: volume, VWAP, the auction and Quant go on, up to an hour behind. (#493)
 - The orders beside the price vanished every few seconds behind "moomoo's limit of requests is reached": an order book may be asked for far less often than moomoo's
   documents say. A short pause now leaves the last orders on screen, with their own time, for up to 15 seconds. (#487)
 - INTRAQ closes itself again when its last window is closed and no session is near. Since 29 Dec that check failed every five seconds without a window, so the app would

@@ -1,4 +1,5 @@
 """Heatmap data: candle parsing, the per-snapshot heat profile, and columns read back from saved snapshots."""
+import io
 import json
 import random
 import tempfile
@@ -80,6 +81,21 @@ class TestHeatmap(unittest.TestCase):
         heard[at(23, 58)][4] = 1012.0                                                                           # another contract's prices, 1% off
         self.assertEqual(heatmap.with_feed(free, feed), (free, []))
         self.assertEqual(heatmap.with_feed(free, lambda since: [heard[at(0, 1, 29)]]), (free, []))              # heard neither minute beside it: nobody can say
+
+    def test_an_answer_without_a_bar_is_asked_for_over_a_longer_range(self):
+        bar = {"timestamp": [1798640000], "indicators": {"quote": [{"open": [1.0], "high": [2.0], "low": [1.0], "close": [2.0], "volume": [3]}]}}
+        none, asked = {"meta": {}, "indicators": {"quote": [{}]}}, []
+        def answers(empty):
+            def urlopen(req, timeout):
+                asked.append(req.full_url.split("range=")[1])
+                return io.BytesIO(json.dumps({"chart": {"result": [none if asked[-1] in empty else bar]}}).encode())
+            return mock.patch.object(heatmap.urllib.request, "urlopen", urlopen)
+        got = [[1798640000, 1.0, 2.0, 1.0, 2.0, 3]]
+        for empty, tf, rng, want, tried in (((), "1m", None, got, ["5d"]), (("5d",), "1m", None, got, ["5d", "7d"]), (("5d",), "5m", None, got, ["5d", "10d"]),
+                                            (("5d", "7d"), "1m", None, [], ["5d", "7d"]), (("1mo",), "5m", "1mo", [], ["1mo"])):
+            asked.clear()
+            with answers(empty):
+                self.assertEqual((heatmap._fetch("NQH27.CME", tf, rng), asked), (want, tried))
 
     def test_where_yahoo_has_stopped_this_pcs_feed_goes_on(self):
         """30 Dec 2026: from about 10 AM CT on Yahoo sent no futures candle at all, and every chart was empty."""

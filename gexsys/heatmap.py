@@ -34,6 +34,7 @@ log = logging.getLogger("gexsys.heatmap")
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={tf}&range={rng}"
 SYMBOL = {"NQ": "NQ%3DF", "ES": "ES%3DF"}
 RANGE = {"1m": "5d", "5m": "5d", "15m": "10d"}     # 1m: a full 2-session view even on Mondays
+LONGER = {"1m": "7d", "5m": "10d", "15m": "1mo"}   # asked for when an answer of the usual range holds no bar (_fetch)
 MAX_COLUMNS = 700
 HOSTED = "https://wsevwevx.github.io/intraq/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
 HOSTED_TTL_S = 600
@@ -54,6 +55,7 @@ NIGHT_GAP_S = 3900
 HOLE_S = 3600          # trading hours without a single candle, longer than this, are named on the chart (holes)
 BESIDE = 3e-4          # beside a hole the live feed's close is the candle's to within this, else it is another contract's (0.9 to 1.1% off, Dec 2026)
 STOPPED_S = 1800       # Yahoo's candles are about 11 minutes old: none for this much trading time, and it has stopped (stand_in)
+FEED_START_S = 120     # the feed has read its saved minutes of the day by then (HeatmapCache._make)
 FEED_LATE_S = 5        # a trade reaches this PC within this long, so the feed's minute is whole then
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
@@ -217,9 +219,13 @@ def holes(candles: list, bar_s: int) -> list:
 
 
 def _fetch(sym: str, tf: str, rng: Optional[str] = None) -> list:
-    req = urllib.request.Request(YAHOO.format(sym=sym, tf=tf, rng=rng or RANGE[tf]), headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return parse_candles(r.read())
+    """One answer's candles. On 30 Dec 2026 Yahoo sent the futures of the last 5 days without a single bar for hours, and those of 7 or 10 days
+    with all but the newest (up to an hour behind): an answer without a bar is asked for once more, over the longer range."""
+    def ask(rng: str) -> list:
+        req = urllib.request.Request(YAHOO.format(sym=sym, tf=tf, rng=rng), headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return parse_candles(r.read())
+    return ask(rng) if rng else ask(RANGE[tf]) or ask(LONGER[tf])
 
 
 def contract_bars(market: str, tf: str, held: list, now: datetime, fetch=_fetch) -> list:
@@ -578,6 +584,7 @@ class HeatmapCache:
         self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
         self._asking: dict = {}           # the same key, and (worker key, tf): the thread that asks the hosted site, or makes the answer
         self._good: dict = {}             # (worker key, tf) -> the last candles Yahoo gave
+        self._born = time.time()
         self.get_hosted = get_hosted
         self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
@@ -711,6 +718,8 @@ class HeatmapCache:
                 return got[1]
             out = build(worker, tf, candles=[], hosted=hosted)
         late = (out.get("counts") or {}).get("hosted_error") == NOT_YET
+        # in the first seconds after a start the feed has not read its saved minutes yet: a chart without them is made again soon
+        late = late or bool(self.feed) and not out.get("candles") and time.time() - self._born < FEED_START_S
         with self._lock:
             self._data[key] = (time.time() - (self.ttl_s - LATE_S if late else 0), out)
         return out
