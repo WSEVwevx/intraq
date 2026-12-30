@@ -132,7 +132,7 @@ class SignIn(Case):
         self.sign_in()
         self.part.page({"market": ["NQ"]})
         sent = json.dumps(self.fake.asked).lower()
-        for word in ("intraq", "gexpro", "gexsys", "justf", "wsev", "@"):
+        for word in ("intraq", "gexpro", "gexsys", "wsev", "@", Path.home().name.lower()):
             self.assertNotIn(word, sent)
 
     def test_a_sign_in_from_elsewhere_an_old_one_and_a_refused_one(self):
