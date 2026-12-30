@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
-from gexpro.order_book import HOLD_S, MOST, PACE_S, SHUT, SLOWEST_S, OrderBook, merged
+from gexpro.order_book import HOLD_S, MOST, PACE_S, SHUT, SLOWEST_S, USELESS_S, OrderBook, merged
 from gexpro.server import ExclusiveHTTPServer, make_handler
 from gexsys.providers import moomoo
 from gexsys.providers.moomoo import FILE, Moomoo, only_quotes, read_book
@@ -521,17 +521,33 @@ class OverTheLine(Turns):
     def test_a_book_of_the_line_that_is_no_use_is_dropped_and_asked_for(self):
         old = [{"books": [venue("NASDAQ", 500, 500.01, t=self.t - 900)]}]
         old[0]["books"][0]["server_send_to_client_time_ms"] = round(self.t * 1000)
-        for bad, logs in (([{"books": [{"exchange": "NASDAQ", "bid_list": [{}], "ask_list": [{}]}]}], True), (old, False)):
+        for bad, after in (([{"books": [{"exchange": "NASDAQ", "bid_list": [{}], "ask_list": [{}]}]}], 0), (old, USELESS_S)):
             self.dropped.clear()
             self.came["QQQ"] = bad
-            if logs:
-                with self.assertLogs("gexpro.order_book", "WARNING"):
-                    self.part.take()
-            else:
+            end = self.t + after
+            while self.t < end:
+                self.part.take()
+                self.assertEqual(self.dropped, [])
+                self.t += .25
+            with self.assertLogs("gexpro.order_book", "WARNING"):
                 self.part.take()
             self.assertEqual((self.told, self.dropped), ([], ["QQQ"]))
             self.assertNotIn("QQQ", self.came)
         self.assertIsNotNone(self.part.late("NQ"))
+
+    def test_a_moment_in_which_the_exchanges_cross_is_passed_over(self):
+        """30 Dec 2026, 2:50 PM CT: one such look of thousands had put the line aside for five minutes."""
+        crossed = [{"books": [venue("NASDAQ", 500, 500.01, t=self.t), venue("ARCA", 500.2, 500.21, t=self.t)]}]
+        for i in range(400):                                        # every other quarter of a second for 100 s, never two seconds on end
+            self.flow("QQQ")
+            if i % 2:
+                self.came["QQQ"] = crossed
+            self.part.take()
+            self.t += .25
+        ts = [t for x, t in self.told if x == "NQ"]
+        self.assertEqual(self.dropped, [])
+        self.assertGreaterEqual(len(ts), 95)
+        self.assertLess(max(b - a for a, b in zip(ts, ts[1:])), 1.6)
 
     def test_a_clock_set_back_stops_nothing(self):
         self.flow("QQQ")
