@@ -252,6 +252,24 @@ class LineTest(unittest.TestCase):
         ln.hear(push(code="AAA", bids=(1, 2), asks=(1, 2)))
         self.assertIsNone(ln.answer("QQQ"))
 
+    def test_a_line_that_is_deeper_than_an_answer_is_believed(self):
+        """The first real minutes, 30 Dec 2026: 60 prices a side over the line, some 35 in an answer; it was refused as not alike in length."""
+        deep = [(i * 7) % 900 + 100 for i in range(60)]
+        ln = self.open(push(code="NSDQ", bids=deep, asks=deep), push(code="ARCA", bids=deep[::-1], asks=deep[::-1]))
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=push(bids=deep[:35], asks=deep[:35]), ARCA=push(bids=deep[::-1][:35], asks=deep[::-1][:35]))))
+        self.assertEqual([len(b["bid_list"]) for b in ln.answer("QQQ")[0]["books"]], [60, 60])
+        ln.hear(push(code="NSDQ", bids=deep[:20], asks=deep[:20]))      # a third of what it had been: no whole book
+        self.assertIsNone(ln.answer("QQQ"))
+
+    def test_a_book_that_names_its_market_makers_is_nasdaqs(self):
+        a, b = push(code="NSDQ"), push(code="ARCA", bids=(5, 6, 7, 8), asks=(8, 7, 6, 5))
+        a["data"]["bid_list"][1]["mpid"] = "MAKE"
+        self.assertEqual((mp.label(a), mp.label(b)), ("NSDQ", "ARCA"))
+        ln = self.open(a, b)
+        self.assertTrue(ln.check("QQQ", asked(NASDAQ=a, ARCA=b)))
+        a["data"]["ask_list"][0]["mpid"] = "ARCA"
+        self.assertEqual(mp.label(a), "SEVERAL")
+
     def test_a_name_that_says_nothing_is_never_believed(self):
         for code in (None, "SEVERAL"):
             a = push(code=code)
@@ -331,7 +349,7 @@ class LineTest(unittest.TestCase):
         self.assertEqual(mp.label(push(code="abc", exchange="ARCA")), "ARCA")
         m = push(code="abc")
         m["data"]["bid_list"][0]["mpid"] = "x"
-        self.assertEqual(mp.label(m), "SEVERAL")
+        self.assertEqual(mp.label(m), "NSDQ")                          # market makers: only Nasdaq names them
 
     def test_the_state_holds_no_price(self):
         ln = self.open(push())
