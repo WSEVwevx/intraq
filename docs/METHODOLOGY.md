@@ -132,3 +132,6 @@ How often a move of this size was reached since 2017: [14-news.md](methodology/1
 
 ### In the session briefs (`briefings/backdrop.py`)
 Context the briefs quote and nobody grades, such as the 0DTE share of volume: [14-news.md](methodology/14-news.md#in-the-session-briefs-briefingsbackdroppy).
+
+## 15. The session as an auction (`gexpro/auction.py`, 29 Dec 2026, this PC only)
+Value area, most traded price, first hour, heavy trading at new lows and highs, and what is known of them: [15-auction.md](methodology/15-auction.md#15-the-session-as-an-auction-gexproauctionpy-29-dec-2026-this-pc-only).

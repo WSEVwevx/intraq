@@ -10,6 +10,12 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 29 Dec 2026
 
 #### Added
+- Cockpit: Auction, a fourth view of the chart's place (V, or type AUCTION). It reads the session as an auction, from the futures' own trades: what traded at each price, in
+  the session before at the left and in this one at the right; the value area, which holds 70% of the contracts, as it grew; the most traded price, and a second one where
+  two are almost equal; the first hour and when price left it. Bubbles mark heavy trading at a new low or high: full where price held for five minutes, hollow where it went
+  through. One sentence says where price is against value and how the day opened. It describes what traded and forecasts nothing; its "?" says what public counts found.
+  On this PC only. (#483)
+- Library: a lesson on the session as an auction, and five new words in the Glossary: value area, point of control, initial balance, absorption, level 2. (#483)
 - Director: level 2. Bars at the picture's right edge show the orders waiting around the price, so that a level's line runs into the orders at its price. The heaviest on
   each side has its size in shares, and so has the one at the level the picture is about. They are orders in QQQ (for NQ) and SPY (for ES) on Nasdaq and NYSE Arca, not the
   futures' own book, from 4 AM to 8 PM ET. It is off until you connect your own free moomoo login in Settings, on this PC only; INTRAQ can only read prices with it. Not
@@ -27,6 +33,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Alpha Ledger, Quant, Director and Edge tests: where two pages count a wall apart, the page says why, in a sum you can add up. On this PC only. (#478)
 
 #### Changed
+- Director: in small windows the live price's words keep clear of the names of the levels. (#482)
 - Director: the levels outside the picture are named with their prices at its upper and lower edge, as TradingView names those off the screen, and between levels the
   picture makes room for C1 to C3 and P1 to P3 where they are near enough. Weaker ranks that share a price are all named. (#481)
 - A level's range now lies around the level. Open interest usually grows over a session, and that growth was in every draw, so NQ's zero gamma mostly lay outside its own

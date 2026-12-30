@@ -68,7 +68,8 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 - **Cockpit** (the start page): regime, zero gamma, the expected range, the next level each way, a map of today's gamma,
   every level as a ladder with its first touch, the chart, and what changed. `F` keeps the essentials, `M` puts NQ and
   ES side by side. A slider plays the day back. With your own free moomoo login (**Settings**, Level 2) the orders
-  waiting in QQQ or SPY stand beside the price in Director.
+  waiting in QQQ or SPY stand beside the price in Director. `V` goes to **Auction**: value area, first hour, volume by
+  price and heavy trading at new lows and highs, from the futures' own trades.
 - **Levels**: today's plan in words, the level map, the list, gamma by price and by expiry, and how past sessions
   traded around their levels.
 - **Live table**: gamma, delta, open interest and volume strike by strike, for the expirations you pick.
@@ -94,7 +95,7 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 
 **And:** **Quant** (chances of touching each level, option trades, volatility; this PC only), **Pro strategies** (price at the
 heaviest strikes, no edge found so far; this PC only), **Sandbox** (your own
-screen, built from any card), **Indicator** (the TradingView script), **Library** (26 short lessons), **Glossary** (80
+screen, built from any card), **Indicator** (the TradingView script), **Library** (27 short lessons), **Glossary** (87
 words), **Settings** (alerts, look, colours, level 2).
 
 ## Keys and commands
@@ -107,7 +108,7 @@ words), **Settings** (alerts, look, colours, level 2).
 | `X` | explain this page |
 | `C` | copy the paste for TradingView |
 | `T`, `D` | light or dark, notes under the numbers |
-| `F`, `M`, `V` | on the Cockpit: focus, NQ and ES side by side, the next chart view (price chart, Director, Telescope) |
+| `F`, `M`, `V` | on the Cockpit: focus, NQ and ES side by side, the next chart view (Director, price chart, Telescope, Auction) |
 | `?` | this list |
 
 In the search bar, `CW`, `ZG` or `C1` shows today's price of that level. `COPYNQ` and `COPYES` copy one market,

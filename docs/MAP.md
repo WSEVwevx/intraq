@@ -176,14 +176,15 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/live_price.py` | the live futures price: the futures' own feed (`fit`, `fed`), else an estimate from QQQ or SPY; live candles (`candles`) |
 | `gexpro/live_price.py` | routes `/api/live` (the open line, `ticks`) and `/api/live-price` (asked once a second); its daily miss; local only |
 | `gexpro/visits.py` | the one rule for what price did at a line: came to it, turned, went through |
-| `gexpro/level_rules.py` | the register: every rule for what price did at a level, its numbers, who uses it, its copies and why |
-| `gexpro/level_days.py` | every result of a level on a day in one row, route `/api/level-days`; why two pages count a wall apart (`counts`); local only |
+| `gexpro/level_rules.py` | the register: every rule for what price did at a level, its numbers, who uses it |
+| `gexpro/level_days.py` | every result of a level on a day in one row, `/api/level-days`; why two pages count apart (`counts`); local |
 | `gexpro/level_watch.py` | the level watch, route `/api/level-watch`: today's visits to the heavy lines and the named levels; local only |
-| `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v1.json`): each day's first visits, one test at 300 visits |
+| `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v1.json`), one test at 300 visits |
 | `gexpro/order_book.py` | level 2: `/api/order-book` (`merged`), the sign-in; local |
-| `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`); when a day's lists are out (`day_out`); this PC only |
-| `gexpro/day_replay.py` | replay (`--day 2026-12-21`): a saved day through the real app, port 8770; `/api/replay`, POST its `/next`, `/stop` |
-| `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl`; this PC only |
+| `gexpro/auction.py` | value area, absorption: `/api/auction` (`value`, `heavy`) |
+| `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`, `day_out`); local |
+| `gexpro/day_replay.py` | `--day 2026-12-21`: a saved day through the real app, port 8770; `/api/replay`, POST `/next`, `/stop` |
+| `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl` |
 | `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (`slots`, `night_slots`), the capture run in the PRIVATE repo intraq-data |
 | `gexpro/cloud_capture.py` | the `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, this PC's pull (`pull`, `cloud_seal`), the Actions minutes |
 | `gexpro/zero_causes.py` | what zero gamma hangs on, route `/api/zero-causes`: one assumption changed at a time (Levels page `zcSay`); local only |
@@ -225,16 +226,17 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/chart.js` | the candle chart of Heatmap and Cockpit (`heatChart`), its library (`needCharts`), theme colours (`cssVar`), `tipAt` |
 | `dashboard/js/chart-axis.js` | a chart's axes: New York time, names and prices at the right edge, the By weight column |
 | `dashboard/js/cockpit-ladder.js` | the Cockpit's levels: rows, weight, bands, first touches, mission control |
-| `dashboard/js/cockpit-chart.js` | the Cockpit's price chart: candle size, its line, the three views' switch |
+| `dashboard/js/cockpit-chart.js` | the Cockpit's price chart: candle size, its line, the views' switch |
 | `dashboard/js/cockpit-replay.js` | the Cockpit's timeline and the day's replay |
 | `dashboard/js/cockpit-regime.js` | the Cockpit's gauges, expected range, charm clock, the curve if price goes there |
 | `dashboard/js/cockpit-changes.js` | What changed, for Cockpit and Levels |
 | `dashboard/js/cockpit-map.js` | the Cockpit's price map of today with the gamma field |
 | `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), painter (`drShoot`), words (`drSay`) |
 | `dashboard/js/order-book.js` | level 2 in Director (`obDraw`), its card in Settings (`obCard`) |
-| `dashboard/js/director-frame.js` | Director's camera: the candles before a scene (`drLead`), frame (`drFrame`), levels outside the picture (`drEdge`) |
-| `dashboard/js/telescope.js` | Telescope, the third view there: 1, 5 and 15-minute candles in one picture (`teLens`, `teCut`, `tePaint`) |
-| `dashboard/js/ghosts.js` | Today against the sessions before: its numbers (`ghoPath`, `ghoState`), words (`ghoSays`), drawing (`ghoPlot`) |
+| `dashboard/js/director-frame.js` | Director's camera: `drLead`, `drFrame`, levels outside the picture (`drEdge`) |
+| `dashboard/js/telescope.js` | Telescope, the third view there: three candle sizes (`teLens`, `tePaint`) |
+| `dashboard/js/auction.js` | Auction, the fourth: value, volume by price, bubbles (`auPaint`, `auSay`) |
+| `dashboard/js/ghosts.js` | Today against the sessions before (`ghoPath`, `ghoSays`, `ghoPlot`) |
 | `dashboard/dev/index.html` | `/dev`: the developer dashboard's page (command `DEV`) |
 | `dashboard/dev/dev.css` | `/dev`: its look |
 | `dashboard/dev/dev.js` | `/dev`: its tabs, one function each |
@@ -275,7 +277,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | the gamma strip | `dashboard/js/cockpit-map.js`: `ckField` |
 | the timeline, the moves with their reasons | `dashboard/js/cockpit-replay.js`: `ckRibbon`; `dashboard/js/cockpit-changes.js`: `ckChanges` |
 | the curve beside the regime, if price goes there | `dashboard/js/cockpit-regime.js`: `ckGo`, `ckGoSay` |
-| chart, Director or Telescope; candle size | `dashboard/js/cockpit-chart.js`: `ckSetView`, `ckSetTf` |
+| the chart's four views; candle size | `dashboard/js/cockpit-chart.js`: `ckSetView`, `ckSetTf` |
 | the weaker ranks | `dashboard/js/cockpit-ladder.js`: `ckRanks` |
 | the live price on the page: the bar on top, the last candle | `dashboard/js/price.js`: `ckLive`, `ckEst`, `estBars`; `dashboard/js/cockpit.js`: `ckTick` |
 | the open line to `/api/live` | `dashboard/js/price.js`: `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
@@ -327,9 +329,10 @@ All append-only: never rewrite them.
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
 | `tools/first_walk.py` | its recount of which of two levels is reached first, by a walk on a grid |
-| `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, measured basis (check.py step basis) |
+| `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, basis (check.py step basis) |
 | `tools/verify_holders.py` | recount of the fund lists and who sold a heavy line (check.py step holders) |
 | `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
+| `tools/verify_auction.py` | recount of Auction (step auction) |
 | `tools/verify_live_price.py` | recount of the live futures price and its daily miss (check.py step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (check.py step edge) |
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (check.py step registered) |

@@ -54,7 +54,7 @@ class EveryEntryHasAPlace(unittest.TestCase):
             ["node", "-e", "global.window={};require(process.argv[1]);const L=window.GEX_LIBRARY;"
                            "console.log(JSON.stringify({f:L.forHelp,l:L.lessons.map(x=>x.id)}))",
              str(ROOT / "dashboard" / "assets" / "library.js")], capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(sorted(set(lib["f"]) - set(KEYS)), [])
+        self.assertEqual(sorted(set(lib["f"]) - set(KEYS) - set(re.findall(r"HELP\.([a-z_0-9]+)\s*=", JS))), [])
         self.assertEqual(sorted(set(lib["f"].values()) - set(lib["l"])), [])
 
 
