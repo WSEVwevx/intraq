@@ -298,7 +298,7 @@ window.GEX_LIBRARY = (() => {
         <li><b>Value area</b> (VAL to VAH): the prices around it with 70% of the contracts.</li>
         <li><b>First hour</b> (initial balance): its high and low, 9:30 to 10:30 AM ET.</li>
         <li><b>Absorption</b>: heavy trading at a new low or high, and whether price held there or went through.</li></ul>
-        <p>Two questions: did today open inside yesterday's value, and is there business at the new prices? Waiting orders (level 2) are in Director.</p>
+        <p>Two questions: did today open inside yesterday's value, and is there business at the new prices? Waiting orders (level 2) are in the Cockpit.</p>
         <p><b>No forecast.</b> The best known rule says 80% of the days that come back into value cross it; public counts found 39 to 57%.</p>`,
       points: ["Value is where 70% of contracts traded.", "Opening outside it is a question, not a signal.", "Absorption shows what happened, not what comes next."],
       example: `Yesterday's value ended at 20,220 and today opens at 20,260. Back under 20,220, the higher prices found no business; volume building above moves value up.`,
@@ -344,7 +344,7 @@ window.GEX_LIBRARY = (() => {
     ["Point of control (POC)", "The price where a session traded the most contracts.", "auction", "Futures & data", "Auction view"],
     ["Initial balance", "High and low of the session's first hour, 9:30 to 10:30 AM ET.", "auction", "Futures & data", "Auction view"],
     ["Absorption", "Heavy trading at a price that then holds. It says what happened, not what comes next.", "auction", "Futures & data", "Auction view"],
-    ["Level 2 (order book)", "The orders waiting at each price, not only the best. They can be pulled before price is there.", "auction", "Futures & data", "Director"],
+    ["Level 2 (order book)", "The orders waiting at each price, not only the best. They can be pulled before price is there.", "auction", "Futures & data", "Cockpit"],
     ["Volume", "Contracts traded today. Unlike open interest it updates during the session.", "open-interest-volume", "Options basics", "Live table Net volume, volume walls"],
     // ---- greeks
     ["Delta", "How much an option's price moves per $1 move in the underlying; also how much stock or futures a dealer holds to hedge it.", "delta", "Greeks", "Library"],

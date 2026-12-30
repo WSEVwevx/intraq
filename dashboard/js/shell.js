@@ -211,12 +211,13 @@ const COMMANDS = [
   {code: "WIRES", desc: "Data health, Patch bay: every provider, every page and the wires between", run: () => { setPage("health"); hlShow("board"); }},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space, Rose, Quiet, Blueprint, Salmon) and the theme", run: () => setPage("settings")},
   {code: "ALERTS", desc: "Settings: sound and pop-up alerts for the regime, levels, big news and stopped data", run: () => { setPage("settings"); $("alRows").closest("section").scrollIntoView({block: "center"}); }},
-  ...(STATIC ? [] : [{code: "LEVEL2", desc: "Settings: level 2, the orders waiting beside the price in Director (connect or disconnect moomoo)", run: () => { setPage("settings"); $("obCard").scrollIntoView({block: "center"}); }}]),
+  ...(STATIC ? [] : [{code: "LEVEL2", desc: "Settings: level 2, the orders waiting beside the price and round the level bubbles (connect or disconnect moomoo)", run: () => { setPage("settings"); $("obCard").scrollIntoView({block: "center"}); }}]),
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "HEAVY", desc: "Pro strategies: the heaviest line of all expiries, what price did there, and the trial's count", run: () => setPage("strategies")},
   {code: "DIRECTOR", desc: "Cockpit: Director in the chart's place, the day filmed close on what matters now (V)", run: () => ckSetView("director")},
   {code: "RECORD", desc: "Cockpit: every visit of price to a level since the reopen, and what is recorded of each level", run: () => { ckSetView("director"); drRecord(true); }},
+  ...(STATIC ? [] : [{code: "BUBBLES", desc: "Cockpit: level bubbles on or off: what traded each time price came to a level, and the orders that waited there (B: the newest one's card)", run: () => { if(page !== "cockpit") setPage("cockpit"); lbSet(!lbShown, true); }}]),
   {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
   {code: "TELESCOPE", desc: "Cockpit: the last minutes, the hours before and the day before in one picture, the levels through all three (V)", run: () => ckSetView("telescope")},
   {code: "AUCTION", desc: "Cockpit: value area, most traded price, first hour, what traded at each price, and heavy trading at new lows and highs (V)", run: () => ckSetView("auction")},
@@ -280,7 +281,7 @@ $("cmd").addEventListener("keydown", e => {
 
 // ---------- keyboard
 const KEYS = [["/  or  Ctrl+K", "Search pages, levels, terms and commands"], ["1 - 9, 0", "Pages (Levels, Live table, Heatmap, Screener, Bias, Alpha Ledger, Briefings, News, Indicator, Library); GLOS opens the Glossary"],
-  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["V", "Cockpit: Director or the price chart"], ["←  →", "Director: the picture before, the one after"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
+  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["V", "Cockpit: Director, the price chart, Telescope, Auction"], ...(STATIC ? [] : [["B", "Cockpit: the newest level bubble's card, again: the one before it"]]), ["←  →", "Director: the picture before, the one after"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
 // a dialog takes the focus when it opens (its close button) and gives it back to what opened it when it closes
 var dlgFrom = null;
 function dlgShow(id, on){
@@ -307,7 +308,7 @@ document.addEventListener("keydown", e => {
 function onKeys(e){
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
   if((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)){ e.preventDefault(); $("cmd").focus(); return; }
-  if(e.key === "Escape"){ showKeys(false); closeExplain(); dlgShow("copyBox", false); closeStockChart(); sbxEscape(); return; }
+  if(e.key === "Escape"){ showKeys(false); closeExplain(); dlgShow("copyBox", false); closeStockChart(); sbxEscape(); lbHide(); return; }
   if(typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const n = e.key === "0" ? 10 : Number(e.key);
   if(n >= 1 && n <= PAGES.length) setPage(PAGES[n - 1][0]);
@@ -320,6 +321,7 @@ function onKeys(e){
   else if((e.key === "f" || e.key === "F") && page === "cockpit") ckSetMode("focus");
   else if((e.key === "m" || e.key === "M") && page === "cockpit") ckSetMode("mc");
   else if((e.key === "v" || e.key === "V") && page === "cockpit") ckSetView();
+  else if((e.key === "b" || e.key === "B") && page === "cockpit" && !STATIC) lbStep();
   else if((e.key === "ArrowLeft" || e.key === "ArrowRight") && page === "cockpit" && ckOn() && !e.defaultPrevented){ e.preventDefault(); drStep(e.key === "ArrowLeft" ? -1 : 1); }
   else if(e.key === "?") showKeys(true);
 }

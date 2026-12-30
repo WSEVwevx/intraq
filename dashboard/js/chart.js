@@ -135,7 +135,7 @@ function onWay(was, to, k, least){
 }
 const GLIDE_MS = 50, glideBy = ms => REDUCED ? 1 : 1 - Math.exp(-Math.max(0, Math.min(64, ms)) / GLIDE_MS), atRest = (a, b) => !!a && b.every((x, i) => x === a[i]);      // two thirds of the way in 50 ms, there in about 200
 function heatChart(el, tip, msg, cfg){
-  let hmChart = null, hmCandles = null, hmTags = null, hmLast = null, hmVwNow = null, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null, hmWords = null;
+  let hmChart = null, hmCandles = null, hmTags = null, hmLast = null, hmVwNow = null, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null, hmWords = null, hmLayer = null;
   let hmOf = null, hmDrawn = null, hmDrawnT = [], hmUser = false;      // the data on the chart and its key, its bars' times, and whether the reader zoomed or moved it
   let hmSpanAt = null, hmAgain = 0, hmRaf = 0, hmRoom = 0;      // the chart's own view {from, n} in bars, how often it was set again since the last draw, and the timer below
   const hmMine = () => { const t0 = hmChart.timeScale().getVisibleLogicalRange();
@@ -145,10 +145,22 @@ function heatChart(el, tip, msg, cfg){
   // the plot's real width (the chart minus its price axis); the old 300 px floor overstated a phone's plot, and the
   // profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
   const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);
-  const hmGexW = () => { const p = hmPlotW(); return cfg.weight ? wtRoom(p, hmChart.options().layout.fontSize) + 26 : Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
+  const hmGexW = () => { const p = hmPlotW(); return cfg.weight ? obGap() + wtRoom(p, hmChart.options().layout.fontSize) + 26 : Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
   // where the candle that holds time t (s) begins, in pixels; past them all, where the last one ends
   const hmEdge = t => { const T = hmDrawnT, step = (parseInt((cfg.data() || {}).tf, 10) || 1) * 60; let lo = 0, hi = T.length; while(lo < hi){ const m = lo + hi >> 1; T[m] + step <= t ? lo = m + 1 : hi = m; }
     const x = T.length ? hmChart.timeScale().logicalToCoordinate(Math.min(lo, T.length - 1)) : null; return x == null ? null : x + (hmChart.timeScale().options().barSpacing || 6) / 2 * (lo < T.length ? -1 : 1); };
+  // the scales the level bubbles and the orders beside the price are painted by (level-bubbles.js, order-book.js): the candles in the picture as boxes to keep clear of, made only
+  // when the picture asks for new places (key)
+  let hmBars = new Map(), hmVwAt = new Map();                // {time: the candle}, each as it was drawn last; {time: the VWAP}
+  function hmScales(W, H){
+    const hm = cfg.data(), T = hmDrawnT, ts = hmChart.timeScale(), r = ts.getVisibleLogicalRange(); if(!hm || hm._key !== hmDrawn || !r || !T.length || !hmWords) return null;
+    const step = 60 * (parseInt(hm.tf, 10) || 1), bar = ts.options().barSpacing || 6, y = p => hmCandles.priceToCoordinate(p), until = cfg.until(), {x0, end} = hmWords.place(W), last = hmBars.get(T[T.length - 1]) || [], fs = hmChart.options().layout.fontSize;
+    const x = t => { if(t < T[0]) return null; const e = hmEdge(t); let lo = 0, hi = T.length; while(lo < hi){ const m = lo + hi >> 1; T[m] <= t ? lo = m + 1 : hi = m; } return e == null ? null : t >= T[lo - 1] + step ? e : e + bar * (t - T[lo - 1]) / step; };
+    const boxes = () => { const out = []; for(let i = Math.max(0, Math.floor(r.from)); i < T.length && i <= r.to; i++){ if(until != null && T[i] + step > until) break; const c = hmBars.get(T[i]), a = c && y(c[2]); if(a == null) continue;
+      const X = ts.logicalToCoordinate(i), v = cfg.showVw() ? hmVwAt.get(T[i]) : null; out.push([X - bar * .35, a, bar * .7, y(c[3]) - a]); if(v != null) out.push([X - bar / 2, y(v) - 1, bar, 2]); } return out; };      // the VWAP too: it runs over the candles, and through a number
+    return {view: "chart", x, y, left: 0, right: x0 - 20 - (until == null ? obGap() : 0), x0, end, W, H, top: 4, low: H - 4, u: Math.max(.8, Math.min(1.1, fs / 11)), until, boxes, bg: chBg(), price: hmLast && hmLast[4], key: [r.from, r.to, y(last[4] || 1), y((last[4] || 1) * 1.001), W, H, x0, T.length, last[2], last[3]].join(),
+      levels: end != null && end <= x0 - 8 - obGap() ? cfg.weight().map(q => q.p) : null};      // moved into the past, the picture has no orders of now
+  }
   const fade = c => `rgba(${rgbOf(c)},.75)`;                // plain enough to follow the forming candle, still not a free one's colour
   const estBar = (c, rose = chUp(), fell = chDn()) => { const up = c[4] >= c[1] ? rose : fell, col = c[5] ? up : fade(up); return {time: c[0], open: c[1], high: c[2], low: c[3], close: c[4], color: col, wickColor: col}; };
   // the chosen span, with room beside it for the profile: hmGexW() once the candles fill the rest of the width
@@ -163,7 +175,7 @@ function heatChart(el, tip, msg, cfg){
   function grow(){
     const hm = cfg.data(); if(!hmCandles || !cfg.est || !hm || hm._end == null || hm !== hmOf) return;
     const from = hm._end, more = cfg.est(hm).filter(c => c[0] >= from), run = more.at(-1); if(!run) return;
-    for(const c of more){ if(c !== run) hmCandles.update(estBar(c)); if(hm._est == null){ hm._est = c[0]; hm._first = true; } hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); }
+    for(const c of more){ if(c !== run) hmCandles.update(estBar(c)); if(hm._est == null){ hm._est = c[0]; hm._first = true; } hm._own = (hm._own || new Map()).set(c[0], c[5]); if(c[0] > hmDrawnT[hmDrawnT.length - 1]) hmDrawnT.push(c[0]); hmBars.set(c[0], c); }
     if(run[0] !== from){ hm._more = true; hmAt = [run[0], run[1], run[1], run[1], run[1], ...run.slice(5)]; hmCandles.update(estBar(hmAt)); }      // a new candle is on the chart at once, at its open: what stands beside the last one finds its place by it
     hmLast = run; hm._end = run[0];
     glideTo(run);
@@ -218,7 +230,8 @@ function heatChart(el, tip, msg, cfg){
       hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
       hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
       hmCandles.attachPrimitive(hmTags = new AxisTags(tags));
-      if(cfg.weight){ hmCandles.attachPrimitive(hmWords = new WeightRows(weights, hmEdge, () => cfg.until())); hmPrim.column = W => hmWords.place(W).x0; }
+      if(cfg.weight){ hmCandles.attachPrimitive(hmWords = new WeightRows(weights, hmEdge, () => cfg.until(), wtRoom, () => cfg.until() == null ? obGap() : 0)); hmPrim.column = W => hmWords.place(W).x0; }
+      if(cfg.layer) hmCandles.attachPrimitive(hmLayer = cfg.layer(hmScales));      // over the levels' lines, under the candles
       hmChart.subscribeCrosshairMove(hmHover);
       // the library measures its box a frame late, and the price axis takes its width from labels drawn after the view was set: each cut the
       // day's first bars off, and the next refresh, 15 s later, moved the whole chart (26 Dec 2026). The view is set again at once
@@ -247,9 +260,9 @@ function heatChart(el, tip, msg, cfg){
     if(!keep) hmChart.timeScale().applyOptions({rightOffset: Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)))});
     const rose = chUp(), fell = chDn(); hmCandles.setData([...real.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})), ...est.map(c => estBar(c === run ? hmAt : c, rose, fell))]);
     if(run) glideTo(run); else hmTo = null;
-    hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmOf = hm; hmDrawn = hm._key; hmDrawnT = times;
+    hmLast = est.at(-1) || real.at(-1) || null; hm._end = times[times.length - 1]; hmOf = hm; hmDrawn = hm._key; hmDrawnT = times; hmBars = new Map([...real, ...est].map(c => [c[0], c]));
     hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
-    const vw = hmVwapOf(hm); hmVw.setData(vw); hmVwNow = vw.at(-1) || null;
+    const vw = hmVwapOf(hm); hmVw.setData(vw); hmVwAt = new Map(vw.map(p => [p.time, p.value])); hmVwNow = vw.at(-1) || null;
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
     const C = hm._cols;
@@ -279,7 +292,8 @@ function heatChart(el, tip, msg, cfg){
   function hmHover(p){
     const ms = performance.now(); if(p && p.point && !p.sourceEvent && ms - hmTold < 1000) return;      // the pointer rests and only the candle moves: once a second
     hmTold = ms;
-    const hm = cfg.data(), until = cfg.until && cfg.until(), lv = hmWords && hm && p && p.point && hmWords.at(p.point);
+    const hm = cfg.data(), until = cfg.until && cfg.until(), first = cfg.first && p && p.point && cfg.first(p.point), lv = !first && hmWords && hm && p && p.point && hmWords.at(p.point);
+    if(first){ tip.innerHTML = first; hmTipAt(p.point); return; }
     if(lv && cfg.tell(lv)){ tip.innerHTML = cfg.tell(lv); hmTipAt(p.point); return; }
     // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
     if(!p || !p.time || !p.point || !hm || (until != null && p.time + (parseInt(hm.tf, 10) || 1) * 60 > until)){ tip.classList.remove("on"); return; }
@@ -309,7 +323,7 @@ function heatChart(el, tip, msg, cfg){
   return {draw, grow, clock, mine: () => { hmUser = true; }, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
     // another market's (or timeframe's) data is on its way: its chart must not stand beside the new one's numbers
     hold: () => { hmReset = true; hmMarket = null; el.classList.add("hm-wait"); if(msg.hidden){ msg.innerHTML = `<span class="skeleton sk-line">Loading the chart</span>`; msg.hidden = false; } },
-    under: p => { hmCandles.attachPrimitive(p); for(const q of [hmTags, hmWords]) if(q){ hmCandles.detachPrimitive(q); hmCandles.attachPrimitive(q); } },      // drawn beneath the labels
+    under: p => { hmCandles.attachPrimitive(p); for(const q of [hmTags, hmWords, hmLayer]) if(q){ hmCandles.detachPrimitive(q); hmCandles.attachPrimitive(q); } },      // drawn beneath the labels
     tags, layout: () => hmTags.layout(hmChart.paneSize().height), words: () => { const {width, height} = hmChart.paneSize(); return hmWords.layout(width, height); },
     get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};

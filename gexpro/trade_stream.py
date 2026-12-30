@@ -29,6 +29,7 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             off, come from Tradier's 1-minute bars, one request for each ETF (past), saved here as /markets/timesales. 24 Dec 2026, 3:50 to 5:49 AM ET: a bar's close was within 0.03 of the
             last trade's middle at the median, 0.14 in 95% (QQQ, 103 minutes; SPY 0.03 and 0.08, 92). Their highs and lows make the
             live candles' wicks (WICK).
+            Each of these trades is also handed on as it comes (told): gexpro/level_bubbles.py counts what traded at a level.
   quotes    outside the session, while a page shows the live price, the bid and ask of SPY and QQQ once a second by
             /v1/markets/quotes (look): there they trade every 4 to 7 seconds, and the stream's own quotes could only be had for
             all 800 contracts at once. Only with calls the levels leave free. Into recent_mids like a trade, and saved as they
@@ -229,6 +230,8 @@ class TradeStream:
         self.unsaved = False                         # the last flush left lines it could not write
         self.lasted = 0.0                            # seconds the last connection worked
         self.started = False
+        self.tap: Optional[Callable] = None          # gets every trade of SPY and QQQ (told()): the level bubbles
+        self.cut: Optional[Callable] = None          # called when no more of them come for now: what trades until the next one is not known
         self.flow: dict = {}                         # the session's count per contract (count()), saved with each minute
         self._stop = threading.Event()
 
@@ -388,6 +391,7 @@ class TradeStream:
         t = tradier._f(e.get("date"))
         if e.get("type") != "timesale" or e.get("cancel") or e.get("correction") or not t or not tradier._f(e.get("last")):
             return
+        self.told(e, t / 1000)
         sym, sec = e["symbol"], int(t // 1000)
         ends = self.note(sym, e, t / 1000, now)
         old = self.second.get(sym)
@@ -399,6 +403,25 @@ class TradeStream:
             n[sym] = n.get(sym, 0) + 1
         wick = f'"high":{ends[0]:.4f},"low":{ends[1]:.4f},' if ends else ""
         self.second[sym] = (sec, f'{{"received":{int(now.timestamp() * 1000)},{wick}"event":{line.strip()}}}')
+
+    def told(self, e: dict, t: float) -> None:
+        """Hands a trade of SPY or QQQ on to who listens (gexpro/level_bubbles.py), each one and not only a second's last. Nothing that is kept
+        or saved here hangs on it, and a fault over there never stops the stream."""
+        if self.tap:
+            try:
+                self.tap(e["symbol"], t, tradier._f(e.get("last")) or 0.0, tradier._f(e.get("size")) or 0.0, str(e.get("exch") or ""), str(e.get("flag") or ""))
+            except Exception:                              # noqa: BLE001
+                log.exception("trade stream: the listener failed, it hears no more until the next start")
+                self.tap = None
+                self.silent()
+
+    def silent(self) -> None:
+        """Says to who listens that the trades end here for now."""
+        if self.cut:
+            try:
+                self.cut()
+            except Exception:                              # noqa: BLE001
+                log.exception("trade stream: the listener could not be told of a hole")
 
     def note(self, sym: str, e: dict, t: float, now: datetime, ends: Iterable[float] = ()) -> Optional[tuple]:
         """The middle of an ETF's market (e: its bid and ask) at t (Tradier's time), by a trade or by a look: the last of each second is
@@ -562,6 +585,7 @@ class TradeStream:
             finally:
                 self.connected = None
                 self.down_since = self._now()
+                self.silent()
                 ws.close()
 
     def turn(self, fails: int) -> tuple[int, float]:

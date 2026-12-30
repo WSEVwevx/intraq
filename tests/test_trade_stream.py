@@ -142,6 +142,16 @@ class Which(Base):
         self.assertEqual(price, {"SPX": 7300.0})
         self.assertEqual({k: v[0]["volume"] for k, v in chains.items()}, {("SPX", "2026-12-22"): 3})
 
+    def test_who_listens_is_told_when_the_connection_ends(self):
+        self.saved_chain()
+        s, got = self.make([trade("SPY", last="730"), OSError("gone")]), []
+        s.tap, s.cut = lambda *a: got.append("trade"), lambda: got.append("cut")
+        s.turn(0)
+        self.assertEqual(got, ["trade", "cut"])
+        s.cut = lambda: 1 / 0
+        with self.assertLogs("gexpro.trade_stream", "ERROR"):
+            s.silent()                                     # a fault over there stops nothing
+
     def test_a_pass_still_coming_in_drops_nothing(self):
         # 29 Dec 2026, 9:30:56 AM ET: the session's first pass had saved NDX, QQQ came six seconds later, and QQQ was not listened to for five minutes
         qqq = dict(sym="QQQ", root="QQQ", strikes=(490, 500), last=495.0)
@@ -329,6 +339,27 @@ class Stream(Base):
         self.assertIn("for the live futures price: SPY 2", s.row(self.clock_now())["detail"])
         s.handle(spy(t + 4000, "731.00"), DAY, at("10:00:30"))                               # 26 s on the way: no price of now
         self.assertEqual(len(s.recent_mids("SPY")), 3)
+
+    def test_every_trade_of_the_etfs_is_handed_on_and_a_fault_there_stops_nothing(self):
+        t = int(at("10:00:00").timestamp() * 1000)
+        lines = [trade("SPY", last="730.05", size="7", exch="P", flag="@ I", date=str(t + ms), **kw) for ms, kw in ((0, {}), (300, {}), (1200, {}), (100, {}), (1300, {"cancel": True}), (1400, {"correction": True}))]
+        kept = []
+        for tap in (None, "hears", "fails"):
+            s, got, cuts = self.make([]), [], []
+            s.cut = lambda: cuts.append(1)
+            s.tap = got.append if tap == "fails" else (lambda *a: got.append(a)) if tap else None      # "fails": append takes one thing, not six
+            if tap == "fails":
+                with self.assertLogs("gexpro.trade_stream", "ERROR") as said:
+                    for line in [*lines, trade()]:
+                        s.handle(line, DAY, at("10:00:02"))
+                self.assertEqual((len(said.output), s.tap, cuts), (1, None, [1]))                  # and it is told that it hears no more
+            else:
+                for line in [*lines, trade()]:
+                    s.handle(line, DAY, at("10:00:02"))
+            if tap == "hears":
+                self.assertEqual(got, [("SPY", (t + ms) / 1000, 730.05, 7.0, "P", "@ I") for ms in (0, 300, 1200, 100)])      # each one, the late one too
+            kept.append((s.shares["SPX"], s.second, s.recent_mids("SPY"), s.buf))
+        self.assertTrue(kept[0] == kept[1] == kept[2] and kept[0][0])
 
     def test_a_second_keeps_how_far_the_price_went_in_it(self):
         s, t = self.make([]), int(at("10:00:00").timestamp() * 1000)

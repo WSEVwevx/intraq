@@ -69,7 +69,7 @@ class TwoWindows(unittest.TestCase):
             tiles.push(...[{TILE: {}, EMBED: true}, {TILE: null, EMBED: true}].map(x => { const c = vm.createContext({navigator: {locks}, document: {hidden: false, addEventListener(){}}, setTimeout, Promise, console, data: {workers: []}, ...x}); vm.runInContext(CODE, c); return c; }));
             await trade(9); await trade(10, true);                                         // with a Sandbox tile and a card in its own window, which hear the trade first
             console.log(JSON.stringify(told)); })();
-        """.replace("CODE", json.dumps(TOLD + fn("alertsRun") + "\n" + fn("alertsTurn") + "\n" + shown)) % "{locks}"], capture_output=True, encoding="utf-8")
+        """.replace("CODE", json.dumps(TOLD + fn("alWaits") + "\n" + fn("alertsRun") + "\n" + fn("alertsTurn") + "\n" + shown)) % "{locks}"], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         told = json.loads(got.stdout)
         self.assertEqual([key for _, key in told], [f"level|{i}" for i in range(1, 11)])
@@ -99,6 +99,21 @@ class TwoWindows(unittest.TestCase):
         self.assertEqual(say([dict(line, quiet=True), level]), ["h", "l"])                                       # how the visit ended is no news of the level
         self.assertEqual(say([dict(line, first=True), level]), ["l"])                                            # the watch's first answer: noted, not told
         self.assertEqual(say([line, level, {"kind": "news", "key": "n"}], primed=False), ["n"])
+
+    def test_an_alert_says_which_orders_wait_there(self):
+        """Level 2 in a level's alert and in the Cockpit's ladder, in the same words (made-up numbers): only of the market on the page, only when it is
+        known, never in how a visit ended; and a fault in it takes no alert away."""
+        cut = lambda name: f"function {name}(" + JS.split(f"function {name}(", 1)[1].split("\n}", 1)[0] + "\n}\n"
+        got = subprocess.run(["node", "-e", "const STATIC = false, market = 'NQ', CK_ETF = {NQ: 'QQQ', ES: 'SPY'}, obSize = q => Math.round(q / 1000) + 'k', known = {25010: {side: 1, shares: 96000, times: 2.4}, 24980: {side: 1, shares: 31000, times: null}};\n"
+          + cut("ckWait") + cut("alWaits") + """const e = (kind, v, more = {}) => alWaits({kind, v, px: v, m: 'NQ', line: 'Price.', ...more}).line, out = [ckWait(25010), e('level', 25010)];
+          globalThis.lbOrders = p => { if(p === 1) throw new Error('x'); return known[p] || null; };
+          out.push(ckWait(25010), ckWait(24980), e('level', 25010), e('heavy', 9, {px: 24980}), e('level', 25100), e('level', 25010, {m: 'ES'}), e('heavy', 25010, {quiet: true}), e('news', 25010), e('level', 1));
+          console.log(JSON.stringify(out));"""], capture_output=True, encoding="utf-8")
+        self.assertEqual(got.returncode, 0, got.stderr[-800:])
+        says = "QQQ orders for 96k shares wait there now on Nasdaq and NYSE Arca, 2.4 times the usual this far from price."
+        self.assertEqual(json.loads(got.stdout), [None, "Price.", {"row": "96k waiting, 2.4\u00d7", "brief": "96k, 2.4\u00d7", "says": says, "big": True},
+            {"row": "31k waiting", "brief": "31k", "says": "QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", "big": False}, "Price. " + says,
+            "Price. QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", *["Price."] * 5])
 
     def test_every_look_takes_a_turn(self):
         self.assertEqual(len(re.findall(r"\balertsRun\b(?!\)|\()", JS)), 0)                          # never handed to a timer by itself

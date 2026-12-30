@@ -44,6 +44,8 @@
              (tools/verify_holders.py)
   orderbook  level 2 in Director recounted from moomoo's answer as it came; SKIP without a login (tools/verify_order_book.py)
   auction    the Cockpit's Auction view recounted from the futures' minutes and saved trades (tools/verify_auction.py)
+  bubbles    what traded at each level and what became of the orders there, recounted from the saved trades and the looks the app kept
+             (tools/verify_level_bubbles.py)
   liveprice  the live futures price of the newest recorded session, recounted from Tradier's saved trades and the
              snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
   site       the hosted website's data files: present, filled in, and recent
@@ -326,6 +328,7 @@ def main() -> int:
                   ("holders", lambda: run(["tools/verify_holders.py"], "ALL MATCH")),
                   ("orderbook", lambda: skippable(["tools/verify_order_book.py"], "ALL MATCH")),
                   ("auction", lambda: skippable(["tools/verify_auction.py"], "ALL MATCH")),
+                  ("bubbles", lambda: skippable(["tools/verify_level_bubbles.py"], "ALL MATCH")),
                   ("liveprice", lambda: skippable(["tools/verify_live_price.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)

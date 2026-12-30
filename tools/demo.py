@@ -3,8 +3,9 @@
   python tools/demo.py              the first hour and a half of a session in about three minutes, http://127.0.0.1:8770
 
 Prices and option chains are invented (tests/replay_fixture.py, the day the browser tests play), so no number means
-anything. They go through the real engine and the real page: gexpro/day_replay.py plays them and marks every page. Ctrl+C
-ends it, and nothing of it is kept. Its options work here too: --speed 60, --port 8790."""
+anything. They go through the real engine and the real page: gexpro/day_replay.py plays them and marks every page. The orders
+waiting (level 2) and the level bubbles are made up whole, answers and all, so they show without a login. Ctrl+C ends it, and
+nothing of it is kept. Its options work here too: --speed 60, --port 8790."""
 from __future__ import annotations
 
 import subprocess

@@ -183,6 +183,7 @@ RULES = {
         "used_by": {
             "gexpro/level_watch.py": "the level watch: the heavy lines and the levels with a name, minute by minute",
             "gexpro/heavy_trial.py": "the running test of the heavy lines: first visits only, against ordinary prices",
+            "gexpro/level_bubbles.py": "the level bubbles: takes the level watch's visits as they are and counts what traded and what waited there meanwhile",
             "dashboard/js/watch.js": "the level watch's words, and the alerts for the heaviest line",
             "dashboard/js/director.js": "Director: how a visit ended, and Visits since the reopen",
             "dashboard/js/cockpit.js": "Cockpit: visits on the day, and which levels are broken",

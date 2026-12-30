@@ -186,9 +186,9 @@ candle glides to the last trade in about a fifth of a second and never past a pr
 high and low are E's, not the futures' own prints. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
 
 ### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
-The orders waiting in the market, as bars at the right edge of Director's live picture (`dashboard/js/order-book.js`). NQ's and ES's own book is not
+The orders waiting in the market, as bars at the right edge of the live picture in the Cockpit's four views (`dashboard/js/order-book.js`). NQ's and ES's own book is not
 free anywhere, so these are QQQ's orders for NQ and SPY's for ES, on Nasdaq (TotalView) and NYSE Arca, from moomoo's Web API with the owner's own
-login. The page says whose they are and when. No level, grade, study or alert reads them.
+login. The page says whose they are and when. No level, grade or study reads them. A level's alert says how many wait there; when it rings does not hang on them.
 
 - **An order's place.** Price p of the ETF stands at `F x p / M`: F the live futures price and M the middle of the ETF's best bid and best ask over
   both exchanges, both of the same look. F's own last trade is at most 10 seconds old in the session and 2 minutes outside it, else nothing is drawn.
@@ -198,11 +198,57 @@ login. The page says whose they are and when. No level, grade, study or alert re
   every cent that is 60 cents each way, about 25 NQ points or 6 ES points.
 - **Bars.** Whole steps of 1, 2, 5, 10, 20, 50 ... cents of the ETF's price, the smallest that is 6 pixels high. A step partly past the reach is left out;
   the one in which the market stands is split at M. The heaviest bar of each side has its shares, and the bar at the level the picture is about.
-- **Not shown as now**: a look older than 5 seconds; an exchange whose own time is more than 30 seconds before moomoo sent it (then the words name the other
+- **Not shown**: a look older than 15 seconds (up to then it stays, with its own time beside it); an exchange whose own time is more than 30 seconds before moomoo sent it (then the words name the other
   one alone; this PC's clock has no part in it, as long as it is less than two minutes ahead); prices of the two exchanges more than 5 cents over each other; no
   live futures price; exchanges that show only their best price.
 - **At night** both show orders too. They are fewer and stand further apart, so 60 prices reach further than by day.
-- **Asked** once a second at most, only while Director shows a live picture, half as often for each with both markets on screens. Nothing is stored.
+- **Read** for both markets from 30 minutes before the cash open to the cash close while the app runs, because what waited before price came cannot be
+  asked for later; at other times only while a view of the Cockpit shows a live picture. The books come by themselves over moomoo's live line, and a
+  look a second is taken from it. The line does not say which exchange a book is from, so it is held against an asked answer when it opens and every
+  5 minutes: over the prices both reach, at least 60% must carry the same shares at the same exchange time (within 2 seconds). Before that, and when it
+  does not fit or a book has not come for 10 seconds, the books are asked for: at most 30 requests a minute in all, the market on screen about every
+  3.4 seconds and the other every 8.4, and half as slow again after each refusal. Nothing is stored: the looks of the day are in
+  memory until the app closes.
 
 What a book does not say: hidden orders and the other exchanges are missing, and orders are pulled. Published studies find it tells about the next
 second, not the next minutes. Recount: `tools/verify_order_book.py` (check.py step `orderbook`), exact, from the answer as it came.
+
+### Level bubbles (`gexpro/level_bubbles.py`, 30 Dec 2026, this PC only)
+One round bubble for each visit of price to a level: how much traded there against the usual, and what became of the orders that waited there
+(`/api/level-bubbles`, drawn by `dashboard/js/level-bubbles.js` in Director, the price chart and Telescope).
+
+- **Visits** are the level watch's ([09-changes.md](09-changes.md#price-at-the-heavy-lines-gexprovisitspy-gexsysheavypy-28-dec-2026-this-pc-only)), by its
+  rule: came, turned, went through. A heavy line's visit within 3 minutes and 0.03% of a named level's is that one's.
+- **Traded.** The busiest five minutes in a row within B of the level (B = 5 NQ or 1 ES points) from the visit's first minute to its last, in contracts
+  the live feed heard. It may run past the end, never past the newest whole minute. The cash session's first and last minute never count.
+- **The usual.** The same count at an ordinary price: for each minute of the hour before the visit, the busiest five minutes within B of the last price
+  before that minute, watched as long as the visit lasted (30 minutes at most). The usual is the median of at least 15 of them, and each ends before the visit
+  begins. It is multiplied by the shape of the day: the exchange's contracts a minute in the 15 minutes from this clock time on, over those in the hour
+  before it, as the median of at least 3 earlier sessions. **Times the usual** = traded / (usual x shape); 2 or more counts as heavy.
+- **None is given**, with the reason, when the feed was away for a minute that counts, when it heard under half of the exchange's contracts (known about
+  10 minutes later), or when there are too few minutes or days to compare with.
+- **Waited** = the shares on the side price came to (bids at a level under price, offers at one above it) within B of the level, set into the ETF's price by
+  the middle and the futures price of that same look. Before: the last look before the futures first came within 1% of the day's expected move of the
+  level, 10 seconds old at most. The looks have to reach back to before the visit's first minute without a pause of more than 10 seconds: after a
+  start of the app in mid-visit the orders are unknown. After: the last look up to the decision that still shows the whole zone. A look counts by
+  when moomoo sent it, because all of it still stood then.
+- **Traded against them**: QQQ's or SPY's shares traded on Nasdaq and NYSE Arca in that zone between these two looks, by Tradier's trades of the running market
+  (no auction, no late or average price, nothing cancelled or corrected). The same two exchanges as the orders. Each trade is held against the zone of the look before it. If Tradier's stream
+  was away for any part of that time, or silent for 15 seconds, nothing is said of the orders: a trade not heard would pass for orders pulled.
+- **What became of them**, from left = after / before:
+
+| Word | Rule |
+|---|---|
+| refilled | left 0.7 or more, and at least as many shares traded as had waited |
+| stood | left 0.7 or more, fewer traded |
+| eaten | left under 0.7, and at least as many traded as are missing |
+| pulled | left under 0.7, and more are missing than traded: at least that many were taken back |
+
+  The trades count both sides, so "at least" holds. A visit with fewer than 5 looks has no orders.
+- **Waiting now**, against the usual: the shares in the zone over the median of the shares that stood as far from the middle on that side in the last
+  hour, a look every 10 seconds or more, 60 at least.
+- **The side of a trade is not told.** It was tested on 28 and 29 Dec 2026, also for Nasdaq's and Arca's trades alone, and had no relation to the
+  price move. So no bubble says who bought or sold.
+
+It says what happened at a level. Nothing here has shown that a level holds more often after it. Recount: `tools/verify_level_bubbles.py`
+(check.py step `bubbles`), from the saved trades and the looks the app kept.

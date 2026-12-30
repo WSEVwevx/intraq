@@ -92,9 +92,32 @@ function ckSince(p, k){
 }
 // a line that is only the heaviest one: since when it has the name
 const ckRowSince = (r, k) => r.names[0] !== CK_HEAVY ? ckSince(r.p, k) : k.hx.heaviest.since <= k.hx.from ? null : k.hx.heaviest.since * 1000;
-// one line of a ladder: the names, the bar and the share that the chart draws the level by, the price. more: the heaviest line's second line
-function ckRowHtml(r, tip = "", cls = "", more = ""){
-  return `<div class="ck-row ${r.state}${r.weak ? " weak" : ""}${cls}"${tip ? ` title="${esc(tip)}"` : ""}><span class="ck-n">${ckNames(r)}</span><span class="ck-mid2">${r.share == null ? "" : `<svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${Math.max(2, Math.min(100, 2 * r.share)).toFixed(1)}" height="4" class="${r.tone.slice(2)}"/></svg>`}</span><span class="ck-sh">${r.share == null ? "" : wtPct(r.share)}</span><b class="ck-p">${num(r.p, 0)}</b>${more ? `<span class="ck-hv">${esc(more)}</span>` : ""}</div>`;
+// the orders that wait now at a price of m, in level 2's reach: [for a row, a sentence, twice the usual or more], or null when they are not known (level-bubbles.js: no
+// login, too far from price, the other market). The ladder and the alerts say it with these words
+function ckWait(p, m = market){
+  const o = m === market && !STATIC && typeof lbOrders === "function" ? lbOrders(p) : null; if(!o || !(o.shares >= 0)) return null;
+  const n = obSize(o.shares), x = o.times == null ? "" : o.times.toFixed(1);
+  return {row: `${n} waiting${x && `, ${x}×`}`, brief: `${n}${x && `, ${x}×`}`, says: `${CK_ETF[m]} orders for ${n} shares wait there now on Nasdaq and NYSE Arca${x && `, ${x} times the usual this far from price`}.`, big: o.times >= 2};
+}
+// the ladder's rows get them once a second, each in its own place: that place is in the row's lower half, under the bar and its share, and takes no room, so no row moves. Never on a replayed moment
+function ckWaits(){
+  if(STATIC || page !== "cockpit" || document.hidden) return;
+  const fresh = [];
+  for(const e of $("ckLad").querySelectorAll(".ck-ow")){
+    const w = ckReplay == null ? ckWait(+e.dataset.p) : null, row = e.closest(".ck-row"), t = w ? w.row : "", tip = [w && w.says, row.dataset.tip].filter(Boolean).join("\n");
+    if(e.dataset.t !== t || +e.dataset.w !== row.clientWidth){ e.textContent = e.dataset.t = t; e.dataset.w = row.clientWidth; if(t) fresh.push([e, row.querySelector(".ck-n"), w.brief]); }
+    e.classList.toggle("much", !!w && w.big);      // not "big": the cards' large number has that name, and its margin
+    if(row.title !== tip && (!row.title || !row.matches(":hover"))) row.title = tip;      // a card that is being read stays as it is
+  }
+  // a long name leaves no room for the word: the number alone, as its card says the rest. All are measured before one is changed
+  const right = n => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right; };
+  for(const [e, , brief] of fresh.filter(([e, n]) => n && e.getBoundingClientRect().left < right(n) + 4)) e.textContent = brief;
+}
+if(!STATIC) setInterval(ckWaits, 1000);
+// one line of a ladder: the names, the bar and the share that the chart draws the level by, the price. more: the heaviest line's second line. orders: with a
+// place for the orders waiting there (ckWaits)
+function ckRowHtml(r, tip = "", cls = "", more = "", orders = false){
+  return `<div class="ck-row ${r.state}${r.weak ? " weak" : ""}${cls}"${tip ? ` title="${esc(tip)}"` : ""}${orders ? ` data-tip="${esc(tip)}"` : ""}><span class="ck-n">${ckNames(r)}</span><span class="ck-mid2">${r.share == null ? "" : `<svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${Math.max(2, Math.min(100, 2 * r.share)).toFixed(1)}" height="4" class="${r.tone.slice(2)}"/></svg>`}${orders ? `<span class="ck-ow" data-p="${r.p}"></span>` : ""}</span><span class="ck-sh">${r.share == null ? "" : wtPct(r.share)}</span><b class="ck-p">${num(r.p, 0)}</b>${more ? `<span class="ck-hv">${esc(more)}</span>` : ""}</div>`;
 }
 const ckHeavy = (r, x) => r.heavy && x ? lwRow(x, r.names[0] !== CK_HEAVY) : "";
 // mission control: NQ and ES side by side, each with its regime and the nearest levels

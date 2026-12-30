@@ -84,7 +84,7 @@ function auRender(k, every = true){
   if(every || !auNow || auNow.key !== key || run[2] > auNow.hi || run[3] < auNow.lo){
     const fs = parseFloat(cssVar("--fs-xs")) || 10.5, font = cssVar("--mono"), cx = $("auPic").getContext("2d"); cx.font = `600 ${fs}px ${font}`;
     const axis = Math.ceil(cx.measureText(num(run[4], 2)).width) + 20, W = W0 - axis, H = H0 - Math.round(fs * 3.4 + 12), side = Math.round(Math.max(34, Math.min(120, W * .08))), S = auLast(a), P = auPrev(a), night = auNight(a);
-    const x0 = side + 10, x1 = W - teRoom(W, fs) - 26 - side - 8, sizes = auSizes(a, x1 - x0), slots = auSlots(a, sizes), slot = (x1 - x0) / slots.length, at = auFill(slots, mins), x = t => x0 + auAt(slots, t) * slot;
+    const x0 = side + 10, x1 = W - teRoom(W, fs) - 26 - obGap() - side - 8, sizes = auSizes(a, x1 - x0), slots = auSlots(a, sizes), slot = (x1 - x0) / slots.length, at = auFill(slots, mins), x = t => x0 + auAt(slots, t) * slot;
     const near = [S, night ? null : P].filter(d => d && d.value).map(d => [0, 0, d.value.high, d.value.low]).filter(c => Math.abs(px - c[2]) < 2.5 * (k.sigma || px * .009)), span = auNow && auNow.market === market && auNow.day === a.today + S.date ? [auNow.lo, auNow.hi] : null;
     const [lo, hi] = teSpan([...at.filter(Boolean), ...near], ckWeights.map(r => r.p), px, k.sigma || px * .009, span), vol = lcVar("--vol");
     auNow = {key, market, a, S, P, night, day: a.today + S.date, fs, font, W, H, W0, H0, axis, side, x0, x1, x, sizes, slots, slot, at, lo, hi, y: p => (hi - p) / (hi - lo) * H, heavy: a.heavy.list,
@@ -137,6 +137,7 @@ function auPaint(){
   // the bubbles beside the candles, never on them: each touches the low or the high it stands for
   T.spots = T.heavy.map(q => { const r = fs * .42 * Math.sqrt(Math.min(9, q.times)); return {q, r, cx: x(q.t + 30), cy: y(q.p) - q.side * (r + 3)}; });
   cx.strokeStyle = cx.fillStyle = css.vol; for(const {q, r, cx: X, cy: Y} of T.spots){ cx.beginPath(); cx.arc(X, Y, r, 0, 7); if(q.end === "held"){ cx.globalAlpha = .85; cx.fill(); cx.globalAlpha = 1; } cx.lineWidth = 1.6; if(q.end === "open") cx.setLineDash([2, 2]); cx.stroke(); cx.setLineDash([]); } cx.lineWidth = 1;
+  obSlim(cx, {y, x0: W - teRoom(W, fs), end: x1 + 8 + side, H});
   auTag.draw(pane, true); auRows.draw(pane, auRows.words);
   const p = auPt; if(p && p.x < W && p.y < H){ cx.strokeStyle = hair(.3); cx.setLineDash([4, 4]); line(0, mid(p.y), x1 + side + 8, mid(p.y)); if(p.x > x0 && p.x < x1) line(mid(p.x), 0, mid(p.x), H); cx.setLineDash([]); }
   cx.restore();
@@ -157,7 +158,7 @@ function auPaint(){
 // what stands under the pointer: a bubble, a level, a row of a pile, else a candle
 function auTell(){
   const tip = $("auTip"), T = auNow, p = auPt; if(!T || !T.spots || !p || p.x > T.W || p.y > T.H) return tip.classList.remove("on");
-  const b = T.spots.find(s => Math.hypot(p.x - s.cx, p.y - s.cy) <= s.r + 3), lv = !b && auRows.at(p), told = lv && !lv.value && ckTell(lv), {a, S, P, side} = T, soft = t => `<br><span class="c-ink3">${t}</span>`; let html = told || "";
+  const b = T.spots.find(s => Math.hypot(p.x - s.cx, p.y - s.cy) <= s.r + 3), lv = !b && auRows.at(p), told = !b && obTell(p) || lv && !lv.value && ckTell(lv), {a, S, P, side} = T, soft = t => `<br><span class="c-ink3">${t}</span>`; let html = told || "";
   if(b){ const q = b.q; html = `<b>${auClockAt(q.t)} ET, ${q.side < 0 ? "a new low" : "a new high"}, ${auPx(q.p)}</b><br>${q.size.toLocaleString("en-US")} contracts within ${a.heavy.band} point${a.heavy.band === 1 ? "" : "s"} of it, ${q.times} times the usual<br>${AU_END[q.end]}${soft("counted on the live feed's trades; who bought and who sold is not known")}`; }
   else if(!told && (p.x <= side && P && P.value || p.x >= T.x1 + 8 && p.x <= T.x1 + 8 + side && S.value)){
     const D = p.x <= side ? P : S, v = D.value, r = v.rows.find(r => T.y(r[0]) >= p.y && T.y(r[0] + a.row) < p.y); if(r) html = `<b>${auDay(D.date, "long")}, ${auPx(r[0])} to ${auPx(r[0] + a.row)}</b><br>${r[1].toLocaleString("en-US")} contracts, ${(100 * r[1] / v.contracts).toFixed(1)}% of the session${r[0] + a.row / 2 === v.most ? "<br>the most traded" : r[0] + a.row / 2 > v.low && r[0] + a.row / 2 < v.high ? "<br>inside value" : ""}`; }

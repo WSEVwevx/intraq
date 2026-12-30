@@ -379,7 +379,7 @@ new ResizeObserver(() => {
 const sbxShare = new Map();
 function sbxFetch(url, fresh){
   const now = Date.now(), c = sbxShare.get(url);
-  if(c && now - c.t < (/^\/api\/(live-price|level-watch)/.test(url) ? 900 : 10000)) return c.p;
+  if(c && now - c.t < (/^\/api\/(live-price|level-watch|level-bubbles|order-book)/.test(url) ? 900 : 10000)) return c.p;
   for(const [k, v] of sbxShare) if(now - v.t >= 10000) sbxShare.delete(k);
   const p = (fresh ? fetchOwn(url) : fetch(url)).then(async r => ({status: r.status, text: await r.text(), type: r.headers.get("content-type") || ""}));
   sbxShare.set(url, {t: now, p});
@@ -432,6 +432,8 @@ function embedStart(){
     else if(e.key === "gex.ui" && e.newValue) setUi(e.newValue);
     else if(e.key === "gex.notes") setNotes(e.newValue === "1");
     else if(e.key === "gex.cktf" || e.key === "gex.drtf"){ ckTfRead(); CKC.reset(); if(data) renderCockpit(); }
+    else if(e.key === "gex.bubbles") lbSet(e.newValue !== "0");
+    else if(e.key === "gex.level2") obKeep(e.newValue === "1");
     else if(e.key === "gex.chart"){ try { chartSet = Object.assign({}, CHART_DEF, JSON.parse(e.newValue || "{}")); } catch(err){} chartSetApply(); }
   });
 }

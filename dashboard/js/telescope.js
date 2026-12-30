@@ -57,7 +57,7 @@ const teOn = () => page === "cockpit" && ckScreen === "telescope", teHot = () =>
 // the level lines, the column of names and the price's tag are the price chart's own painters (chart-axis.js), standing on this picture instead of its library
 const teChart = {options: () => ({layout: {fontSize: teNow.fs, fontFamily: teNow.font}}), paneSize: () => ({width: teNow.W, height: teNow.H})}, teOver = {chart: teChart, series: {priceToCoordinate: p => teNow.y(p)}, requestUpdate: () => teSoon()};
 const teRoom = (W, fs) => Math.min(wtRoom(W, fs), 18 * fs);      // no bars beside the shares: the candles need the room, and the lines say how heavy a level is
-const teRows = new WeightRows(() => teNow.rows, t => teX(teNow, t), () => null, teRoom), teTag = new AxisTags(() => teNow.tags()); teRows.attached(teOver); teTag.attached(teOver);
+const teRows = new WeightRows(() => teNow.rows, t => teX(teNow, t), () => null, teRoom, () => ckReplay == null ? obGap() : 0), teTag = new AxisTags(() => teNow.tags()); teRows.attached(teOver); teTag.attached(teOver);
 const teMinute = t => { const [h, m] = hmFmt.hm.format(new Date(t * 1000)).split(":"); return h * 60 + +m; }, teDay = t => new Date(t * 1000).toLocaleDateString("en-US", {...ET, weekday: "short"});
 const teClockAt = t => (teMinute(t) % 1080 ? "" : teDay(t) + " ") + hmFmt.hm12.format(new Date(t * 1000));      // the day's name at midnight and at 6 PM
 // the minutes the picture is made of: the free ones, then the live ones (est); at a past time those that had closed by then
@@ -84,7 +84,7 @@ function teRender(k, every = true){
   if(!teNow || teNow.market !== market) teAt = null;      // the other market's candle is no way to this one's
   if(every || !teNow || teNow.key !== key || teTo[2] > teNow.hi || teTo[3] < teNow.lo){
     const fs = parseFloat(cssVar("--fs-xs")) || 10.5, font = cssVar("--mono"), cx = teHot(); cx.font = `600 ${fs}px ${font}`;
-    const axis = Math.ceil(cx.measureText(num(run[4], 2)).width) + 20, W = W0 - axis, H = H0 - Math.round(fs * 3.4 + 12), w = W - teRoom(W, fs) - 26, n = teLens(w), cut = teCut(mins, n), P = tePlace(cut, n, w);
+    const axis = Math.ceil(cx.measureText(num(run[4], 2)).width) + 20, W = W0 - axis, H = H0 - Math.round(fs * 3.4 + 12), w = W - teRoom(W, fs) - 26 - obGap(), n = teLens(w), cut = teCut(mins, n), P = tePlace(cut, n, w);
     const span = teSpanWas && teSpanWas.key === market ? teSpanWas : null, px = ckReplay == null && k.price != null ? k.price : run[4], [lo, hi] = teSpan(P.at.map(x => x[1]), ckWeights.map(r => r.p), px, k.sigma || px * .009, span); teSpanWas = Object.assign([lo, hi], {key: market});
     const H_ = ckHm, vw = H_._vw || (H_._vw = new Map(hmVwap(H_.candles, H_._starts || [0]).filter(x => x.value != null).map(x => [x.time, x.value]))), last = vw.get([...vw.keys()].at(-1));
     const starts = (H_._starts || []).map(i => H_._times[i]), opens = (H_._opens || []).map(x => x[0]);
@@ -134,11 +134,15 @@ function tePaint(){
   cx.save(); cx.strokeStyle = css.vw; cx.lineWidth = 2; cx.lineJoin = "round"; cx.beginPath(); let day = null;
   for(const [x, c] of at){ let v = null; for(let m = c[0] + (c[5] - 1) * 60; m >= c[0] && v == null; m -= 60) v = T.vw.get(m) ?? null; if(v == null) continue; const own = T.starts.findLast(s => s < c[0] + c[5] * 60); cx[own === day ? "lineTo" : "moveTo"](x + slot, y(v)); day = own; }
   cx.stroke(); cx.restore();
+  // the level bubbles over the lines and under the candles (level-bubbles.js), and the orders waiting now
+  const x0 = W - teRoom(W, fs), live = ckReplay == null, v = {view: "telescope", x: t => at.length && t >= at[0][1][0] ? teX(T, t) : null, y, left: 0, right: x0 - 20 - (live ? obGap() : 0), x0, end: at[at.length - 1][0] + slot, H, top: 4, low: H - 4, u: Math.max(.8, Math.min(1.1, fs / 11)), until: ckReplay, bg: css.bg, price: teTo && teTo[4], levels: T.rows.filter(r => r.names).map(r => r.p),
+    boxes: () => at.map(([x, c]) => [x + slot * .15, y(c[2]), slot * .7, y(c[3]) - y(c[2])]), key: [T.key, T.lo, T.hi, at.length, teTo && teTo[2], teTo && teTo[3], fs].join()};
+  obSlim(cx, v); lbPaint(cx, v);
   // the candles on whole device pixels: a wick is one line, a body never a blur
   const body = Math.max(1, (w => w % 2 ? w : w - 1)(Math.floor(slot * d * .7))), wick = Math.max(1, Math.round(d)); cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
   at.forEach(([x, c], i) => { const b = i === at.length - 1 && teAt && teAt[0] === c[0] ? teAt : c, m = Math.floor((x + slot / 2) * d), top = dev(y(Math.max(b[1], b[4]))), low = dev(y(Math.min(b[1], b[4]))), h = dev(y(b[2]));
     cx.globalAlpha = b[6] ? .75 : 1; cx.fillStyle = b[4] >= b[1] ? css.up : css.dn; cx.fillRect(m - (wick >> 1), h, wick, Math.max(1, dev(y(b[3])) - h)); cx.fillRect(m - (body >> 1), top, body, Math.max(1, low - top)); });
-  cx.restore(); cx.globalAlpha = 1;
+  cx.restore(); cx.globalAlpha = 1; lbDots(cx, v);
   teTag.draw(pane, true);
   teRows.draw(pane, teRows.words);
   // the pointer's cross, over the candles only: no line runs through a name
@@ -159,7 +163,7 @@ function tePaint(){
 // what stands under the pointer: a level (its row or its line), else a candle with its four prices
 function teTell(){
   const tip = $("teTip"), T = teNow, p = tePt; if(!T || !p || p.x > T.W || p.y > T.H) return tip.classList.remove("on");
-  const lv = teRows.at(p), told = lv && ckTell(lv), i = T.at.findLastIndex(([x]) => x <= p.x), c = !told && i >= 0 && p.x < T.at[T.at.length - 1][0] + T.slot ? i === T.at.length - 1 && teTo ? teTo : T.at[i][1] : null;
+  const over = ckOver("telescope", p), lv = !over && teRows.at(p), told = over || lv && ckTell(lv), i = T.at.findLastIndex(([x]) => x <= p.x), c = !told && i >= 0 && p.x < T.at[T.at.length - 1][0] + T.slot ? i === T.at.length - 1 && teTo ? teTo : T.at[i][1] : null;
   if(!told && !c) return tip.classList.remove("on");
   const clock = t => hmFmt.hm12.format(new Date(t * 1000));
   tip.innerHTML = told || `<b>${teDay(c[0])} ${clock(c[0])}${c[5] > 1 ? ` to ${clock(c[0] + c[5] * 60)}` : ""} ET</b><br>open ${num(c[1], 2)} · high ${num(c[2], 2)}<br>low ${num(c[3], 2)} · close ${num(c[4], 2)}${c[6] ? `<br><span class="c-ink3">partly estimated: the free candles have not come this far yet</span>` : ""}`;

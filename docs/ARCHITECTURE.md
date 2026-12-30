@@ -66,6 +66,7 @@ In the order they are listed (`tests/test_docs.py` keeps this table complete):
 | `gexpro.level_watch.LevelWatch` | `/api/level-watch` | this PC, with Tradier |
 | `gexpro.holders.Holders` | none: which fund sold a heavy line, for the level watch | this PC, with Tradier |
 | `gexpro.order_book.OrderBook` | `/api/order-book`, `/api/order-book/signed-in`, POST `/api/order-book/connect` and `/api/order-book/off` | this PC, with Tradier; asks nothing before the owner has signed in to moomoo |
+| `gexpro.level_bubbles.LevelBubbles` | `/api/level-bubbles` | this PC, with Tradier and the LSE feed: what traded at each level price came to, and the orders that waited there |
 | `gexpro.auction.Auction` | `/api/auction` | this PC, with Tradier and the LSE feed: the session's value, first hour and heavy trading, for the Cockpit's Auction view |
 | `gexpro.page_errors.PageErrors` | `/api/page-error` (POST): script errors of the page, into the log folder | this PC |
 | `trackrecord.tradier_series.TradierTrackRecord` | `/api/trackrecord-tradier` | this PC, with Tradier |

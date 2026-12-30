@@ -8,7 +8,8 @@ moomoo login while its promotion lasts (owner, 29 Dec 2026: free level 2). This 
             for asking lasts 2 hours and stays in memory; the one that renews it (14 days, by its documents) is kept in ~/.moomoo_login.
   never     a sign-in that allows more than reading quotes. One that could trade or read an account is thrown away (`only_quotes`), and no
             address but those in PATHS is ever asked: none of them can place an order or see an account.
-  limits    100 requests a minute from one address, and its own rules besides: a refusal says how long to wait (`Wait`).
+  limits    100 requests a minute from one address, and a tighter one for the order book whose number is not published (30 Dec 2026): a refusal
+            says how long to wait (`Wait`). So the books come over the live line (moomoo_push.py), and asking is only the way when that is shut.
 """
 from __future__ import annotations
 
@@ -51,6 +52,10 @@ class Wait(Exception):
         self.seconds = seconds
 
 
+class Busy(Wait):
+    """Asked too often: from here on more slowly."""
+
+
 def only_quotes(scope: str) -> None:
     """Raises Refused unless the sign-in allows reading quotes and nothing that trades or reads an account."""
     have = re.findall(r"[a-z]+:[a-z*]+", scope)
@@ -90,15 +95,21 @@ class Moomoo:
         self._http: Optional[http.client.HTTPConnection] = None
         self._asked: Optional[dict] = None         # a sign-in on its way: {"state", "verifier", "until"}
         self._token: Optional[tuple] = None        # (the token, when it ends)
+        self._forced = -1e12                       # when one was last renewed because moomoo refused it
 
     # ---------------------------------------------------------------- what is kept
     def kept(self) -> dict:
         """{"client", "back"} once this program was made known to moomoo, "renew" and "since" while signed in, "ended" after a sign-in ran out."""
-        try:
-            got = json.loads(self.file.read_text(encoding="utf-8"))
-            return got if isinstance(got, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        for again in (True, True, False):
+            try:
+                got = json.loads(self.file.read_text(encoding="utf-8"))
+                return got if isinstance(got, dict) else {}
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):
+                if again:                          # it is being written at this moment
+                    time.sleep(.02)
+        return {}
 
     def _keep(self, d: dict) -> None:
         atomic.write_text(self.file, json.dumps(d))
@@ -109,7 +120,13 @@ class Moomoo:
     def forget(self) -> None:
         with self._lock:
             self._token = self._asked = None
-            self.file.unlink(missing_ok=True)
+            for again in range(20):
+                try:
+                    return self.file.unlink(missing_ok=True)
+                except PermissionError:            # somebody reads it at this moment
+                    if again == 19:
+                        raise
+                    time.sleep(.02)
 
     # ---------------------------------------------------------------- one question
     def _hang_up(self) -> None:
@@ -189,7 +206,15 @@ class Moomoo:
         kept = self.kept()
         if not kept.get("renew"):
             raise Refused("not connected")
-        status, _, got = self._ask(TOKEN, form={"grant_type": "refresh_token", "refresh_token": kept["renew"], "client_id": kept["client"]})
+        good = self._token and not new and self.clock() < self._token[1]      # the one there is still serves for some minutes
+        try:
+            status, _, got = self._ask(TOKEN, form={"grant_type": "refresh_token", "refresh_token": kept["renew"], "client_id": kept["client"]})
+        except Wait:
+            if good:
+                return self._token[0]
+            raise
+        if good and (status >= 500 or status == 429):
+            return self._token[0]
         try:
             if status in (400, 401, 403):
                 raise Refused("the sign-in has run out, as it does after about two weeks: connect again")
@@ -206,16 +231,22 @@ class Moomoo:
         self._token = got["access_token"], self.clock() + float(got.get("expires_in") or 7200)
         return self._token[0]
 
+    def token(self, new: bool = False) -> str:
+        """The token for asking, renewed in time: the live line signs in with it (moomoo_push.py)."""
+        with self._lock:
+            return self._access(new)
+
     # ---------------------------------------------------------------- quotes
     def _data(self, path: str, body: Optional[dict] = None):
         with self._lock:
             status, head, got = self._ask(path, body, token=self._access())
-            if status == 401:                      # ended before its time: renewed once
+            if status == 401 and not 0 <= self.clock() - self._forced < 600:      # ended before its time: renewed once, not over and over
+                self._forced = self.clock()
                 status, head, got = self._ask(path, body, token=self._access(new=True))
         code = got.get("ret_code", got.get("code"))
         if status == 429 or code == -11:
             after = head.get("retry-after") or ""
-            raise Wait("moomoo's limit of requests is reached", max(2.0, float(after)) if after.isdigit() else 10)
+            raise Busy("moomoo's limit of requests is reached", max(2.0, float(after)) if after.isdigit() else 10)
         if code == -9:
             raise Wait("moomoo gives this login no order book", 600)
         if status != 200 or code not in (0, None) or "data" not in got:
