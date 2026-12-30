@@ -103,6 +103,9 @@ Which contract, and roll weeks: [11-futures.md](methodology/11-futures.md#the-co
 ### The live futures price (`gexpro/live_price.py`, 24 Dec 2026, this PC only)
 Which source is shown, how old it may be, how candles are joined: [11-live-price.md](methodology/11-live-price.md#the-live-futures-price-gexprolive_pricepy-24-dec-2026-this-pc-only).
 
+### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
+Whose orders, at which futures price, how far: [11-live-price.md](methodology/11-live-price.md#level-2-beside-the-price-gexproorder_bookpy-29-dec-2026-this-pc-only).
+
 ## 12. Calibration and evaluation
 How steady the calculations are; nothing about trading results: [12-record.md](methodology/12-record.md#12-calibration-and-evaluation).
 

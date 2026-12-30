@@ -53,6 +53,7 @@ from .cloud_capture import CloudCapture, when_et
 from .far_chain import FarChain
 from .level_watch import LevelWatch
 from .live_price import LivePrice
+from .order_book import OrderBook
 from .trade_stream import TradeStream
 from .page_errors import PageErrors
 from .flow_study import FlowStudy
@@ -158,7 +159,9 @@ def default_components(gex_configs) -> list:
         # what price does at the heavy lines and at the levels with a name, by one rule for every page, and that rule's trial (owner, 28 Dec 2026)
         # and which fund says in its own daily list that it sold a line (owner, 29 Dec 2026)
         funds = Holders(tradier_root(gex.configs))
-        far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds]
+        # and level 2: the orders waiting in QQQ and SPY at that price, once the owner has connected moomoo in Settings (owner, 29 Dec 2026)
+        now = lambda m, live=far[-1]: live.payload({"since": [time.time()]})["markets"].get(m, {}).get("price")
+        far += [LevelWatch(tradier_root(gex.configs), lambda: gex.workers, gex.heat, far[-1], pulled=cloud.pulled, holder=funds.of), funds, OrderBook(now)]
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # every result of a level on a day in one row: why Alpha Ledger, Quant and the Edge tests count a wall apart (29 Dec 2026)

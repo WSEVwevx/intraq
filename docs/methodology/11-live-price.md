@@ -184,3 +184,22 @@ The Cockpit's two charts and the Heatmap page draw the same: after the last free
 up to now. Each trade of the feed is sent to the page as it comes in, at most 60 times a second; without that line the page asks once a second. The running
 candle glides to the last trade in about a fifth of a second and never past a price that traded; the number beside it is that trade's at once. An estimated candle's
 high and low are E's, not the futures' own prints. VWAP, the regime line and the first touches use the free candles only; the traded range uses both.
+
+### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
+The orders waiting in the market, as bars at the right edge of Director's live picture (`dashboard/js/order-book.js`). NQ's and ES's own book is not
+free anywhere, so these are QQQ's orders for NQ and SPY's for ES, on Nasdaq (TotalView) and NYSE Arca, from moomoo's Web API with the owner's own
+login. The page says whose they are and when. No level, grade, study or alert reads them.
+
+- **An order's place.** Price p of the ETF stands at `F x p / M`: F the live futures price and M the middle of the ETF's best bid and best ask over
+  both exchanges, both of the same look. One cent of QQQ is about 0.4 NQ points.
+- **How far.** Each exchange shows its 60 best prices a side. The shares at a price are added over the exchanges as far as both still show orders: down to
+  the higher of their two lowest bids, up to the lower of their two highest offers. Past that only a part is known, and it is left out. With an order at
+  every cent that is 60 cents each way, about 25 NQ points or 6 ES points.
+- **Bars.** Whole steps of 1, 2, 5, 10, 20, 50 ... cents of the ETF's price, the smallest that is 6 pixels high. A step partly past the reach is left out;
+  the one in which the market stands is split at M. The heaviest bar of each side has its shares, and the bar at the level the picture is about.
+- **Not shown as now**: a look older than 5 seconds; an exchange whose own time is more than 30 seconds old (then the words name the other one alone);
+  prices of the two exchanges more than 5 cents over each other; no live futures price. Outside 4 AM to 8 PM ET only the best price is left.
+- **Asked** once a second at most, only while Director shows a live picture, half as often for each with both markets on screens. Nothing is stored.
+
+What a book does not say: hidden orders and the other exchanges are missing, and orders are pulled. Published studies find it tells about the next
+second, not the next minutes. Recount: `tools/verify_order_book.py` (check.py step `orderbook`), exact, from the answer as it came.

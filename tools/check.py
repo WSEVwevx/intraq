@@ -42,6 +42,7 @@
              (tools/verify_heavy.py)
   holders    who sold a heavy line: the six funds' own lists and the naming rule, on made-up cases and on this PC's own
              (tools/verify_holders.py)
+  orderbook  level 2 in Director recounted from moomoo's answer as it came; SKIP without a login (tools/verify_order_book.py)
   liveprice  the live futures price of the newest recorded session, recounted from Tradier's saved trades and the
              snapshots, and its miss against the futures' own bars (tools/verify_live_price.py)
   site       the hosted website's data files: present, filled in, and recent
@@ -322,6 +323,7 @@ def main() -> int:
                   ("registered", lambda: run(["tools/verify_registered.py"], "ALL MATCH")),
                   ("heavy", lambda: run(["tools/verify_heavy.py"], "ALL MATCH")),
                   ("holders", lambda: run(["tools/verify_holders.py"], "ALL MATCH")),
+                  ("orderbook", lambda: skippable(["tools/verify_order_book.py"], "ALL MATCH")),
                   ("liveprice", lambda: skippable(["tools/verify_live_price.py"], "ALL MATCH")),
                   ("site", site)]
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)

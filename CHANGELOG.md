@@ -10,6 +10,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 ### 29 Dec 2026
 
 #### Added
+- Director: level 2. Bars at the picture's right edge show the orders waiting around the price, so that a level's line runs into the orders at its price. The heaviest on
+  each side has its size in shares, and so has the one at the level the picture is about. They are orders in QQQ (for NQ) and SPY (for ES) on Nasdaq and NYSE Arca, not the
+  futures' own book, from 4 AM to 8 PM ET. It is off until you connect your own free moomoo login in Settings, on this PC only; INTRAQ can only read prices with it. Not
+  yet tried with a real login. (#482)
 - Pro strategies and the Cockpit: who sold a heavy line, where a fund says so itself. Six funds publish each day which options they hold. Where one of them holds at
   least half of a line's largest contract, the line says "sold by" with the fund's name; Pro strategies adds its part of the line as a bar and the date of its list.
   Most lines have no name, and a name does not say that price turns there. On this PC only. (#473)
