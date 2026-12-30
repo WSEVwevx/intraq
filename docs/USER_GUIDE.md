@@ -67,7 +67,8 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 **Where will price react?**
 - **Cockpit** (the start page): regime, zero gamma, the expected range, the next level each way, a map of today's gamma,
   every level as a ladder with its first touch, the chart, and what changed. `F` keeps the essentials, `M` puts NQ and
-  ES side by side. A slider plays the day back.
+  ES side by side. A slider plays the day back. With your own free moomoo login (**Settings**, Level 2) the orders
+  waiting in QQQ or SPY stand beside the price in Director.
 - **Levels**: today's plan in words, the level map, the list, gamma by price and by expiry, and how past sessions
   traded around their levels.
 - **Live table**: gamma, delta, open interest and volume strike by strike, for the expirations you pick.
@@ -94,7 +95,7 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
 **And:** **Quant** (chances of touching each level, option trades, volatility; this PC only), **Pro strategies** (price at the
 heaviest strikes, no edge found so far; this PC only), **Sandbox** (your own
 screen, built from any card), **Indicator** (the TradingView script), **Library** (26 short lessons), **Glossary** (80
-words), **Settings** (alerts, look, colours).
+words), **Settings** (alerts, look, colours, level 2).
 
 ## Keys and commands
 
@@ -152,6 +153,9 @@ Open interest is counted once a day in every source. Positions opened today are 
 The futures price is about 10 minutes old on the hosted copy. On this PC it is live (with an LSE key), a few ticks off the
 exchange's at most times, and says when it is only an estimate. Read the levels here and the price on your chart.
 
+The bars at Director's right edge, once you connected moomoo, are orders waiting in QQQ (for NQ) and SPY (for ES) on two exchanges. They
+are not the futures' own book, orders are often pulled before price gets there, and no level uses them.
+
 ## When something looks wrong
 
 1. Open **Data health**. Red means a source failed and says why; its page keeps the last good copy, with its time.
@@ -168,7 +172,8 @@ Everything INTRAQ keeps is in `%LOCALAPPDATA%\gexsys` on this PC: the saved calc
 python -m gexpro backup
 ```
 
-makes a zip of what is worth keeping, in the `backups` folder there (`--out D:\` puts it on another drive).
+makes a zip of what is worth keeping, in the `backups` folder there (`--out D:\` puts it on another drive). Your keys and logins are never
+in it: they are small files in your user folder (`.tradier_key`, `.lse_key`, `.moomoo_login`).
 
 ```powershell
 python -m gexpro restore C:\path\to\the.zip
