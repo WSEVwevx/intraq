@@ -139,6 +139,22 @@ class WhatIsPriced(unittest.TestCase):
                  {"symbol": "SPX", "expiration": "2026-12-07"}, {"options": {"option": [leg]}})
             self.assertEqual(V.recount(f, "ES", asof)["net"], 0.0)         # answered 4:00:19 PM: left out
 
+    def test_an_expiry_of_the_day_counts_only_when_the_pass_itself_asked_for_it(self):
+        """30 Dec 2026, 11:12 PM ET: the app, started again that evening, no longer had the strikes of the expiry that ended at 4 PM."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, at = Path(tmp), datetime(2026, 12, 31, 4, 12, tzinfo=UTC)
+            def call(name, t, day):
+                save(folder, name, t, "/v1/markets/options/chains", {"symbol": "NDX", "expiration": day}, {"options": None})
+            for i, t in enumerate((at - timedelta(minutes=12), at)):
+                save(folder, f"{i}0.gz", t, "/v1/markets/quotes", {"symbols": "NDX,QQQ"}, {})
+                call(f"{i}1.gz", t + timedelta(seconds=1), "2026-12-31")
+            for i, day in enumerate(("2026-12-30", "2027-01-15")):
+                call(f"02{i}.gz", at - timedelta(minutes=11), day)
+            quotes, chains = V.pass_files(folder, at)
+            self.assertEqual((quotes, chains), ("10.gz", {("NDX", "2026-12-31"): "11.gz", ("NDX", "2027-01-15"): "021.gz"}))
+            call("12.gz", at + timedelta(seconds=2), "2026-12-30")                       # an app that ran on still asks for it: its strikes count
+            self.assertEqual(V.pass_files(folder, at)[1][("NDX", "2026-12-30")], "12.gz")
+
     def test_a_session_has_one_set_of_expirations(self):
         """What settles by the opening bell of the date 45 days after the session's, and a session starts at 5:00 PM ET the evening before
         (docs/METHODOLOGY.md 6, since 27 Dec 2026; before, the AM-settled monthly came in at the bell itself, on a Tuesday)."""
