@@ -24,7 +24,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/__main__.py` | engine-only command line (`python -m gexsys`); the app is `python -m gexpro` |
 | `gexsys/alerts.py` | service-side alerts Pine cannot see (recalc shifts, regime change, staleness) |
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
-| `gexsys/basis.py` | index → futures: the contract (`marketcal.chart_contract`), its measured basis, else its carry; the overnight futures-implied price |
+| `gexsys/basis.py` | index → futures: the contract (`marketcal.chart_contract`), its basis, else its carry; the overnight implied price |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
 | `gexsys/helper.py` | long calculations (level bands, edge tests, pin counts) in a second, low-priority process |
 | `gexsys/counted.py` | the touch counts' 5-minute candles: Yahoo's or this PC's feed's |
@@ -43,11 +43,11 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
 | `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v18.json`) |
-| `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
+| `gexsys/quant/edge.py` | Quant tab: the Edge lab's signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile, the straddle's Greeks, a one-day Taylor P&L, the parity gap; local |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute returns, the Bayes switch chance after a big print |
-| `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
-| `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
+| `gexsys/quant/strategies.py` | Edge lab: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
+| `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's first-passage touch chances beside the graded touch and hold rates |
 | `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level |
 | `gexsys/quant/trials.py` | Quant tab: the arithmetic of its two registered tests: the day's clock, closes beyond |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far levels move each half-hour, touch odds against what happened |
@@ -130,7 +130,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 ### trackrecord
 | File | Owns |
 |---|---|
-| `trackrecord/component.py` | routes `/api/trackrecord` `/api/pastes`; hosted `trackrecord.json` `pastes.json`; plans and grades on branch `track-record` |
+| `trackrecord/component.py` | routes `/api/trackrecord` `/api/pastes`; hosted `trackrecord.json` `pastes.json`; plans, grades on branch `track-record` |
 | `trackrecord/backtest.py` | expected-move backtest from vol indexes |
 | `trackrecord/reach.py` | how often past sessions went as far as a level (the NY AM brief's odds); history in `reach.json` |
 | `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
@@ -184,12 +184,13 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/level_watch.py` | the level watch, route `/api/level-watch`: today's visits to the heavy lines and the named levels; local |
 | `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v2.json`), a test at 300 visits |
 | `gexpro/order_book.py` | level 2: `/api/order-book`, the sign-in; local |
-| `gexpro/level_bubbles.py` | level bubbles, `/api/level-bubbles`: trades and waiting orders at a level; local |
+| `gexpro/level_bubbles.py` | `/api/level-bubbles`: trades and waiting orders at a level; local |
 | `gexpro/auction.py` | value area, absorption: `/api/auction` (`value`, `heavy`) |
+| `gexpro/order_flow.py` | options bought and sold a minute: `/api/order-flow`; local |
 | `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`, `day_out`); local |
 | `gexpro/day_replay.py` | `--day 2026-12-21`: a saved day through the real app, port 8770; `/api/replay`, POST `/next`, `/stop` |
 | `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl` |
-| `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (`slots`, `night_slots`), the capture run in the PRIVATE repo intraq-data |
+| `gexpro/cloud_capture.py` | Tradier while this PC is off: capture times (`slots`, `night_slots`), the run in the PRIVATE repo |
 | `gexpro/cloud_capture.py` | the `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, this PC's pull (`pull`, `cloud_seal`), the Actions minutes |
 | `gexpro/zero_causes.py` | what zero gamma hangs on, route `/api/zero-causes`: one assumption changed at a time (Levels page `zcSay`); local |
 | `gexpro/ghosts.py` | "Today against the sessions before", route `/api/ghosts`: up to 21 sessions, each with its priced move; local |
@@ -223,7 +224,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/core.js` | text and numbers (`esc`, `num`), where data comes from (`const API`, `STATIC`), card heights (`DEFAULT_H`), toasts, copying |
 | `dashboard/js/price.js` | the price now and its text (`ckNowPx`, `pxRef`, `pxTxt`), the live price and its open line, `tmET`, time left (`ckLeft`) |
 | `dashboard/js/clock.js` | New York time, the session's phase (`sessionPhase`), too old (`overAge`), the words for a source (`srcText`) |
-| `dashboard/js/shell.js` | the pages (`PAGES`, `setPage`), ticker, market tape, look and theme (`setUi`, `setTheme`), command line (`COMMANDS`), keyboard |
+| `dashboard/js/shell.js` | pages (`PAGES`, `setPage`), ticker, tape, look and theme (`setUi`, `setTheme`), command line (`COMMANDS`), keyboard |
 | `dashboard/js/help.js` | the Explain drawer: the text behind every "?" (`HELP`) |
 | `dashboard/js/alerts.js` | sound and pop-up alerts: what holds now (`alertEvents`), what is told of it (`alSay`) |
 | `dashboard/js/watch.js` | the level watch's words (`lwRow`, `lwStory`, `lwAlerts`); the one place that asks `/api/level-watch` (`lwLoad`) |
@@ -303,7 +304,7 @@ TradingView's Pine Editor before anyone calls them done; `tests/test_pine_static
 | `.github/workflows/watchdog.yml` | every 15 min: restarts the website build if it stalled (`tools/watchdog.py`) |
 | `.github/workflows/cloud.yml` | GitHub as the database (A4): five builds a trading day; pushes nothing until the variable `CLOUD_WRITES=1` |
 | (morning.yml, removed 1 Dec 2026) | the morning save runs in every `cloud.yml` run instead (`gexpro rawsave`) |
-| `.github/workflows/capture-trigger.yml` | starts the PRIVATE repo's `capture.yml` at each Tradier capture time; no key, no data (`CAPTURE_DISPATCH_TOKEN`) |
+| `.github/workflows/capture-trigger.yml` | starts the PRIVATE repo's `capture.yml` at each capture time; no key, no data (`CAPTURE_DISPATCH_TOKEN`) |
 | `.github/workflows/probe.yml` | Sundays 23:00 UTC: does every source answer from GitHub (`tools/probe_sources.py`) |
 | `.github/scripts/tested_commit.py` | the newest commit whose tests passed, the only one the website builds |
 
@@ -323,7 +324,7 @@ All append-only: never rewrite them.
 | `tools/verify_golden.py` | the golden case from docs/METHODOLOGY.md alone; writes `tests/fixtures/golden/expected.json` (`tests/test_golden.py`) |
 | `tools/verify_tradier.py` | recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/verify_greeks.py` | recount of vanna, charm, the charm clock and the reaction counts, from the saved answers and candles (step greeks) |
-| `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
+| `tools/replay_recount.py` | a saved Tradier session through today's pipeline, recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
 | `tools/demo.py` | the app on a made-up day, for a first look (`tests/replay_fixture.py`) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/run_tests.py` | the suite side by side (GitHub's `tests` check), the files named, or `--for <files>`: only the tests that cover them |
@@ -337,9 +338,10 @@ All append-only: never rewrite them.
 | `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, basis (step basis) |
 | `tools/verify_holders.py` | recount of the fund lists and who sold a heavy line (step holders) |
 | `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
-| `tools/verify_level_bubbles.py` | recount of level bubbles (step bubbles) |
-| `tools/verify_auction.py` | recount of Auction (step auction) |
-| `tools/verify_live_price.py` | recount of the live futures price and its daily miss (step liveprice) |
+| `tools/verify_level_bubbles.py` | its recount (step bubbles) |
+| `tools/verify_auction.py` | its recount (step auction) |
+| `tools/verify_order_flow.py` | its recount (step orderflow) |
+| `tools/verify_live_price.py` | recount of the live price and its daily miss (step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (step edge) |
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (step registered) |
 | `tools/verify_alpha.py` | recount of the Alpha Ledger: plans, grades, walls, past pastes |

@@ -67,6 +67,7 @@ HOLDS = {
     "trackrecord-occ": ("the open interest estimate's record", "only here, until you run the backup"),
     "trackrecord-occ-public": ("a copy of the record GitHub writes", "public GitHub repo"),
     "trackrecord-smile": ("the LSE estimate's record", "only here, until you run the backup"),
+    "order_flow": ("option contracts bought and sold, a row a minute", "made again from the trades"),
     "lse": ("LSE option trades", "only here: LSE data stays on this PC"),
     "occ_cache": ("open interest files from OCC", "public GitHub repo has its own"),
     "briefings": ("the written briefings", "only here, until you run the backup"),
