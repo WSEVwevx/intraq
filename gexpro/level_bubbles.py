@@ -12,7 +12,8 @@ the owner, 30 Dec 2026: "make levels bubbles actually be bubbles ... have it be 
             (gexpro/trade_stream.py hands every trade on). Whether they stood, were refilled, traded away or taken back follows from these three.
             A stream that was away for a part of it, or looks that do not reach back to before the visit, and nothing is said: a trade not heard
             would pass for orders taken back.
-  waiting   the orders at the prices a page asks for, against what stood as far from the middle in the last hour.
+  waiting   the orders at the prices a page asks for, against what stood as far from the middle in the last hour, or on average anywhere on that side
+            of the book when that is more.
 
 What it is not: the side of a trade cannot be told from any of this (tested 28 and 29 Dec 2026), and nothing has shown that a level holds more often
 after heavy trading or refilled orders. No level, grade or alert's rule reads it.
@@ -221,6 +222,11 @@ class Look:
         ps, cum = (sides or self.sides())[side]
         return int(cum[bisect_right(ps, z * UNIT + 1e-6)] - cum[bisect_left(ps, a * UNIT - 1e-6)])
 
+    def strip(self, side: int, band: float, sides: Optional[dict] = None) -> float:
+        """The shares of a strip as wide as a level's zone, on average over that side of the book, from the middle to the end of its reach."""
+        far = self.mid - self.lo if side > 0 else self.hi - self.mid
+        return (sides or self.sides())[side][1][-1] * 2 * band * self.mid / self.fut / far if far > EPS else 0.0
+
     def raw(self) -> dict:
         rows = [[s, p / UNIT, cum[i + 1] - cum[i]] for s, (ps, cum) in self.sides().items() for i, p in enumerate(ps)]
         return {"t": self.t, "mid": self.mid, "fut": self.fut, "reach": [self.lo, self.hi], "rows": rows}
@@ -324,7 +330,9 @@ def told(before: int, after: int, traded: int) -> dict:
 def waits(last: Sequence, hour: Sequence, prices: Iterable[float], band: float) -> list:
     """[{"price", "side", "shares", "times"}] of the orders at these prices now: the median over `last`, the looks of the last WAIT_S, the newest at
     the end, as far as the futures stood within half a band of where they are now; a price outside its reach is left out. hour: [(Look, its sides())] of the last hour, one every STEP_S or more. times: against the
-    median of what stood on that side as far from the middle."""
+    median of what stood on that side as far from the middle, or of what a strip as wide holds on average on that side, whichever is more. At night
+    nearly all orders stand close to the price and almost none a little farther out: against the first alone, one order that nobody touched
+    grew to hundreds of times the usual as price moved away from it."""
     now = last[-1]
     out, each = [], [(x, x.sides()) for x in last if abs(x.fut - now.fut) <= band / 2 + EPS]
     for v in prices:
@@ -333,7 +341,7 @@ def waits(last: Sequence, hour: Sequence, prices: Iterable[float], band: float) 
             continue
         n = round(statistics.median(x for look, s in each if (x := look.shares(side, *look.zone(v, band), s)) is not None))
         stood = [x for look, s in hour if (x := look.shares(side, a - now.mid + look.mid, z - now.mid + look.mid, s)) is not None]
-        mid = statistics.median(stood) if len(stood) >= ENOUGH else 0
+        mid = max(statistics.median(stood), statistics.median(look.strip(side, band, s) for look, s in hour)) if len(stood) >= ENOUGH else 0
         out.append({"price": v, "side": side, "shares": n, "times": round(n / mid, 1) if mid else None})
     return out
 

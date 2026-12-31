@@ -269,9 +269,9 @@ One round bubble for each visit of price to a level: how much traded there again
 
   The trades count both sides, so "at least" holds. A visit with fewer than 5 looks has no orders.
 - **Waiting now**, against the usual: the shares in the zone, the median of the looks of the last 15 seconds in which the futures stood within half a band
-  (2.5 NQ, 0.5 ES points) of where they are now, over the median of the shares that stood as far from the middle on that side in the last
-  hour, a look every 10 seconds or more, 60 at least.
-- **The side of a trade is not told.** It was tested on 28 and 29 Dec 2026, also for Nasdaq's and Arca's trades alone, and had no relation to the
+  (2.5 NQ, 0.5 ES points) of where they are now, over the larger of two medians of the last hour (a look every 10 seconds or more, 60 at
+  least): the shares as far from the middle, and that side's mean strip as wide.
+- **The side of a trade is not told.** Tested on 28 and 29 Dec 2026, also Nasdaq's and Arca's alone: no relation to the
   price move. So no bubble says who bought or sold.
 
 It says what happened at a level. Nothing here has shown that a level holds more often after it. Recount: `tools/verify_level_bubbles.py`

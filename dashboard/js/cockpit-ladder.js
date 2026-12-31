@@ -97,7 +97,7 @@ const ckRowSince = (r, k) => r.names[0] !== CK_HEAVY ? ckSince(r.p, k) : k.hx.he
 function ckWait(p, m = market){
   const o = m === market && !STATIC && typeof lbOrders === "function" ? lbOrders(p) : null; if(!o || !(o.shares >= 0)) return null;
   const n = obSize(o.shares), x = o.times == null ? "" : o.times.toFixed(1);
-  return {row: `${n} waiting${x && `, ${x}×`}`, brief: `${n}${x && `, ${x}×`}`, says: `${CK_ETF[m]} orders for ${n} shares wait there now on Nasdaq and NYSE Arca${x && `, ${x} times the usual this far from price`}.`, big: o.times >= 2};
+  return {row: `${n} waiting${x && `, ${x}×`}`, brief: `${n}${x && `, ${x}×`}`, says: `${CK_ETF[m]} orders for ${n} shares wait there now on Nasdaq and NYSE Arca${x && `, ${x} times what usually waits near price`}.`, big: o.times >= 2};
 }
 // the ladder's rows get them once a second, each in its own place: that place is in the row's lower half, under the bar and its share, and takes no room, so no row moves. Never on a replayed moment
 function ckWaits(){

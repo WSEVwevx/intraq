@@ -110,7 +110,7 @@ class TwoWindows(unittest.TestCase):
           out.push(ckWait(25010), ckWait(24980), e('level', 25010), e('heavy', 9, {px: 24980}), e('level', 25100), e('level', 25010, {m: 'ES'}), e('heavy', 25010, {quiet: true}), e('news', 25010), e('level', 1));
           console.log(JSON.stringify(out));"""], capture_output=True, encoding="utf-8")
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
-        says = "QQQ orders for 96k shares wait there now on Nasdaq and NYSE Arca, 2.4 times the usual this far from price."
+        says = "QQQ orders for 96k shares wait there now on Nasdaq and NYSE Arca, 2.4 times what usually waits near price."
         self.assertEqual(json.loads(got.stdout), [None, "Price.", {"row": "96k waiting, 2.4\u00d7", "brief": "96k, 2.4\u00d7", "says": says, "big": True},
             {"row": "31k waiting", "brief": "31k", "says": "QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", "big": False}, "Price. " + says,
             "Price. QQQ orders for 31k shares wait there now on Nasdaq and NYSE Arca.", *["Price."] * 5])

@@ -215,17 +215,20 @@ def fate(raw: dict, b: dict, band: float) -> dict:
 
 
 def waiting(h: dict, price: float, band: float) -> tuple:
-    """(side, shares, times) at a price now: the middle of the looks of the last 15 s with the futures where they are now, against those of the last hour."""
+    """(side, shares, times) at a price now: the middle of the looks of the last 15 s with the futures where they are now, against those of the last hour:
+    as many points from the middle, or a mean strip of that side of the book, whichever holds more."""
     now = h["now"][-1]
     side = 1 if price <= now["fut"] else -1
     seen = [q for x in h["now"] if now["t"] - x["t"] <= 15 and abs(now["fut"] - x["fut"]) <= band / 2 + 1e-6 and (q := shares(x, side, price, band)) is not None]
     n = middle(seen) if seen and shares(now, side, price, band) is not None else None
-    k, stood = now["mid"] / now["fut"], []
+    k, stood, mean = now["mid"] / now["fut"], [], []
     for x in h["looks"]:
         a, z = (price - band) * k - now["mid"] + x["mid"], (price + band) * k - now["mid"] + x["mid"]
         if x["reach"][0] <= a + 1e-9 and z <= x["reach"][1] + 1e-9:
             stood.append(sum(q for s, p, q in x["rows"] if s == side and a - 1e-9 <= p <= z + 1e-9))
-    usual = middle(stood) if len(stood) >= 60 else None
+        points = abs(x["reach"][0 if side == 1 else 1] - x["mid"]) * x["fut"] / x["mid"]
+        mean.append(sum(q for s, _, q in x["rows"] if s == side) / (points / (2 * band)) if points > 1e-6 else 0)
+    usual = max(middle(stood), middle(mean)) if len(stood) >= 60 else None
     return side, n, n / usual if usual and n is not None else None
 
 

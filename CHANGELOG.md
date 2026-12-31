@@ -20,6 +20,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - `tools/demo.py`: a made-up order book and level bubbles, so that they show without a login. (#487)
 
 #### Changed
+- The ring for the orders waiting at the next level shows the shares, no longer a number like a bubble's. How many times the usual that is no longer jumps when only the price has moved away: it is told against what stands as far from the price or, if that is more, on average on that side of the book. (#501)
 - The trial of the heavy lines starts anew on Mon 4 Jan 2027, by the same rule: the futures prices of levels have a second source of bars now, and its definition asks for a new start then. Version 1 ended after its one day. (#499)
 - Level 2 is read for both markets from 30 minutes before the cash open to the cash close while the app runs, not only while Director shows it: what waited at a level before
   price came cannot be asked for later. Still never stored. (#487)
