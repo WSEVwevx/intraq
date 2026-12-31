@@ -1,12 +1,13 @@
-"""The trial of the heavy lines, by a rule that was fixed before its first day (studies/heavy_lines/v1.json): does price turn at a heavy line
+"""The trial of the heavy lines, by a rule that was fixed before its first day (studies/heavy_lines/v2.json): does price turn at a heavy line
 more often than at other prices, and does a trade there pay after its costs? On this PC only: the lines are made from Tradier's chain.
 
   count        one market's futures day: the first visit to every heavy place and to every ordinary price, by gexpro/visits.py
-  close        a day that is over, once and in order, into <state>/registered/heavy_lines_v1/<day>.json: never rewritten
+  close        a day that is over, once and in order, into <state>/registered/heavy_lines_v2/<day>.json: never rewritten
   sample       the days that count: up to the one that brings the 300th decided visit to a heavy line
   test         the two answers, worked out once, when the sample is full
 
 Until then only the number of visits is told, never how they ended. tools/verify_heavy.py counts every closed day again with code of its own.
+Version 1 ended after one day, 30 Dec 2026, when the futures' ratio got a second way to its bars (gexsys/basis.py); its day stays in heavy_lines_v1.
 """
 from __future__ import annotations
 
@@ -25,8 +26,8 @@ from .reaction_lab import read_branch
 from .rules import ARCHIVE
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFINITION = ROOT / "studies" / "heavy_lines" / "v1.json"
-START, MARKETS = date(2026, 12, 30), ("NQ", "ES")
+DEFINITION = ROOT / "studies" / "heavy_lines" / "v2.json"
+START, MARKETS = date(2027, 1, 4), ("NQ", "ES")
 NEED, LATE = 300, timedelta(days=7)
 GRID, STEP = 80, 0.05                                # ordinary prices: so many on each side of the day's first price, this part of em apart
 TICK, COST = 0.25, {"NQ": 2.0, "ES": 0.5}            # futures points: what an order at the line needs past it, and in and out together
@@ -90,7 +91,7 @@ def count(bars: Sequence, calcs: Sequence, market: str) -> dict:
 
 # ---------------------------------------------------------------- the days
 def folder(state: Path) -> Path:
-    return state / "registered" / "heavy_lines_v1"
+    return state / "registered" / f"heavy_lines_{DEFINITION.stem}"
 
 
 def rules() -> str:
@@ -131,7 +132,7 @@ def close(state: Path, snapshots: Path, minutes: Callable[[date], dict], pulled:
         got = minutes(d)
         if pulled - end < LATE and any(got.get(m) is None for m in MARKETS):
             break
-        doc: dict = {"study": "heavy_lines", "version": 1, "definition_sha256": DEFINED, "rules": RULES,
+        doc: dict = {"study": "heavy_lines", "version": int(DEFINITION.stem[1:]), "definition_sha256": DEFINED, "rules": RULES,
                      "day": d.isoformat(), "roll_week": marketcal.roll_week(d), "closed_at": now.isoformat(), "markets": {}}
         for m in MARKETS:
             bars, (calcs, move) = got.get(m) or [], heavy.day(snapshots / f"{m}-TRADIER", d, stamped=True)

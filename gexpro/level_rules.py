@@ -176,7 +176,7 @@ RULES = {
         "words": "Price came to a line when it gets within 1% of the move of it after a whole minute 10% or more away. It turned when a "
                  "later minute gets back by 25%, it went through when one goes more than 5% past it; both in one minute is through. Day and "
                  "night, as often as it happens.",
-        "fn": "gexpro/visits.py:decided", "decided": "2026-12-28", "version": "studies/heavy_lines/v1.json",
+        "fn": "gexpro/visits.py:decided", "decided": "2026-12-28", "version": "studies/heavy_lines/v2.json",
         "constants": {"FAR": 0.10, "AT": 0.01, "BACK": 0.25, "PAST": 0.05, "OLD_S": 2400, "HOLE": 15},
         "prices": "the futures' 1-minute highs and lows, live ones first; the lines of the newest calculation known then, at its own ratio",
         "kind": "live",

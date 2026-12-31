@@ -182,7 +182,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/level_rules.py` | the register: every rule for what price did at a level, its numbers, who uses it |
 | `gexpro/level_days.py` | every result of a level on a day in one row, `/api/level-days`; why two pages count apart (`counts`); local |
 | `gexpro/level_watch.py` | the level watch, route `/api/level-watch`: today's visits to the heavy lines and the named levels; local |
-| `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v1.json`), a test at 300 visits |
+| `gexpro/heavy_trial.py` | the trial of the heavy lines (`studies/heavy_lines/v2.json`), a test at 300 visits |
 | `gexpro/order_book.py` | level 2: `/api/order-book`, the sign-in; local |
 | `gexpro/level_bubbles.py` | level bubbles, `/api/level-bubbles`: trades and waiting orders at a level; local |
 | `gexpro/auction.py` | value area, absorption: `/api/auction` (`value`, `heavy`) |

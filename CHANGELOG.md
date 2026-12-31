@@ -20,6 +20,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - `tools/demo.py`: a made-up order book and level bubbles, so that they show without a login. (#487)
 
 #### Changed
+- The trial of the heavy lines starts anew on Mon 4 Jan 2027, by the same rule: the futures prices of levels have a second source of bars now, and its definition asks for a new start then. Version 1 ended after its one day. (#499)
 - Level 2 is read for both markets from 30 minutes before the cash open to the cash close while the app runs, not only while Director shows it: what waited at a level before
   price came cannot be asked for later. Still never stored. (#487)
 - Level 2 now comes by itself over moomoo's live line, a look a second at both markets, instead of being asked for all the time. While that line is shut the app asks at most
@@ -28,6 +29,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
+- The levels' futures prices follow the market also while Yahoo leaves the futures' bars out of its usual answer: until now the last ratio stood, on 30 Dec from 11 AM ET into the night, up to 2.3 NQ and 1.7 ES points off. (#499)
 - VWAP runs up to the live price. It ended with the last free candle, about 11 minutes ago, and could be 16 NQ points off in a fast market. (#498)
 - Minutes Yahoo leaves out are filled from the live feed at any length, beside the 5 PM CT break and on nights before a restart too. (#498)
 - The live candles stay on the chart at the close and when the feed is quiet for a moment, and the last seconds before the close are in them. (#498)

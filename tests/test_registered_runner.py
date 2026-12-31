@@ -304,7 +304,7 @@ class WholeRun(unittest.TestCase):
             self.assertEqual((r["turns"]["heavy"], r["days"], r["market"], r["sha256"]), ([126, 300], 30, "NQ+ES", G.sha("heavy_lines")))
             self.assertEqual((self.go({})["NQ"]["heavy_lines"]["result"], made.call_count), (r, 1))
             self.assertTrue(G.says("heavy_lines", r).startswith("Price turned at heavy lines more often than at other prices, and a trade there paid"))
-        self.assertTrue((self.root / "registered" / "heavy_lines_v1_NQ+ES.json").exists())            # where the level watch reads it
+        self.assertTrue((self.root / "registered" / "heavy_lines_v2_NQ+ES.json").exists())            # where the level watch reads it
 
     def test_a_damaged_day_of_that_trial_hides_no_other_study(self):
         want = {k: x for k, x in self.go({})["NQ"].items() if k != "heavy_lines"}
@@ -389,8 +389,8 @@ class OnThePage(unittest.TestCase):
                              [("regime_range", 0, 20, False), ("regime_half_hour", 0, 40, False), ("first_expiry_levels", 0, 40, False),
                               ("level_overshoot", 0, 60, False), ("heavy_lines", 0, 300, False)])
             # 20 sessions of each regime take 40 at best (it said 26 Jan, 24 Dec 2026)
-            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels", "heavy_lines"), "2027-02-24")
-                             | {"level_overshoot": "2027-03-24"})
+            self.assertEqual({r["study"]: r["est_date"] for r in rows}, dict.fromkeys(("regime_range", "regime_half_hour", "first_expiry_levels"), "2027-02-24")
+                             | {"level_overshoot": "2027-03-24", "heavy_lines": "2027-02-26"})      # its first day is 4 Jan 2027
             self.assertFalse((Path(tmp) / "registered").exists())
             self.assertNotIn("%", " ".join(r["basis"] for r in rows))
 

@@ -1,5 +1,6 @@
 """gexpro/heavy_trial.py: the trial of the heavy lines by its definition (studies/heavy_lines/v1.json). Made-up numbers: em is 100 points and a
 line stands at 1,000, so far is 10 points, at 1, back 25 and past 5."""
+import hashlib
 import json
 import random
 import sys
@@ -117,16 +118,16 @@ class ClosingADay(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.root, self.first = Path(d.name), T.START
-        self.assertEqual((self.first, marketcal.globex_day(self.first)[0]), (date(2026, 12, 30), datetime(2026, 12, 29, 18, tzinfo=NY)))
-        self.bars = path(datetime(2026, 12, 30, 10, 5, tzinfo=NY), (27025, 27040), (26999, 27026), (27005, 27050))
+        self.assertEqual((self.first, marketcal.globex_day(self.first)[0]), (date(2027, 1, 4), datetime(2026, 12, 31, 18, tzinfo=NY)))
+        self.bars = path(datetime(2027, 1, 4, 10, 5, tzinfo=NY), (27025, 27040), (26999, 27026), (27005, 27050))
         for m in T.MARKETS:
-            save(self.root / "snapshots", datetime(2026, 12, 30, 9, 45, tzinfo=NY), market=m, of="2026-12-30")
+            save(self.root / "snapshots", datetime(2027, 1, 4, 9, 45, tzinfo=NY), market=m, of="2027-01-04")
 
     def close(self, now, minutes, pulled="now"):
         return T.close(self.root, self.root / "snapshots", lambda d: minutes, now if pulled == "now" else pulled, now)
 
     def test_it_waits_for_both_markets_and_the_clouds_captures(self):
-        at = lambda *a: datetime(2026, 12, 30, *a, tzinfo=NY)
+        at = lambda *a: datetime(2027, 1, 4, *a, tzinfo=NY)
         both = {"NQ": self.bars, "ES": self.bars}
         self.assertIsNone(T.due(self.root, at(16, 59)))
         self.assertEqual(T.due(self.root, at(17, 0)), self.first)
@@ -137,13 +138,13 @@ class ClosingADay(unittest.TestCase):
         self.assertEqual(self.close(at(17, 30), both), [self.first])
         self.assertEqual(self.close(at(18, 30), both), [])                            # once
         day, = T.closed(self.root)
-        self.assertEqual((day["day"], day["roll_week"], day["version"], len(day["definition_sha256"]), len(day["rules"])), ("2026-12-30", False, 1, 64, 16))
+        self.assertEqual((day["day"], day["roll_week"], day["version"], len(day["definition_sha256"]), len(day["rules"])), ("2027-01-04", False, 2, 64, 16))
         x = day["markets"]["NQ"]
         self.assertEqual((x["why"], x["move"], len(x["calculations"]), x["minutes"], x["covered"], [v["ended"] for v in x["heavy"]]), (None, "held", 1, 3, 3, ["turned"]))
         self.assertEqual(x["minutes_sha256"], T.digest(self.bars))
 
     def test_after_a_week_it_closes_with_what_there_is(self):
-        late = datetime(2027, 1, 6, 17, 0, tzinfo=NY)
+        late = datetime(2027, 1, 11, 17, 0, tzinfo=NY)
         self.assertEqual(self.close(late - timedelta(minutes=1), {"ES": self.bars}), [])
         self.assertEqual(self.close(late, {"ES": self.bars}, pulled=None), [])                    # back after a week off: first the cloud's captures
         self.assertEqual(self.close(late, {"ES": self.bars}, pulled=late - timedelta(days=7, minutes=5)), [])
@@ -157,68 +158,68 @@ class ClosingADay(unittest.TestCase):
             s = json.loads(f.read_text(encoding="utf-8"))
             del s["saved"]
             f.write_text(json.dumps(s), encoding="utf-8")
-        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
+        self.close(datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
         x = T.closed(self.root)[0]["markets"]
         self.assertEqual((x["NQ"]["why"], x["NQ"]["heavy"], x["ES"]["why"], len(x["ES"]["heavy"])), ("no calculation", [], None, 1))
         self.assertEqual(len(heavy.day(self.root / "snapshots" / "NQ-TRADIER", self.first)[0]), 1)              # the pages still show it
 
     def test_files_that_are_none_of_ours_do_not_stop_it(self):
         folder = next((self.root / "snapshots" / "NQ-TRADIER").iterdir())
-        for i, text in enumerate(("null", "[]", '{"asof": "2026-12-30T14:46:00+00:00", "chain": "tradier", "ref_price": 1, "futures_map": {"factor": 1}, "extras": {"expected_move": {"daily_points": 1}}, "ranked": {"call": [null]}}')):
+        for i, text in enumerate(("null", "[]", '{"asof": "2027-01-04T14:46:00+00:00", "chain": "tradier", "ref_price": 1, "futures_map": {"factor": 1}, "extras": {"expected_move": {"daily_points": 1}}, "ranked": {"call": [null]}}')):
             (folder / f"14460{i}_000000.json").write_text(text, encoding="utf-8")
         s = json.loads((f := next(folder.glob("1445*.json"))).read_text(encoding="utf-8"))
         f.write_text(json.dumps(dict(s, heavy={"call": [{"top": []}]})), encoding="utf-8")                      # a line with an empty list of contracts
-        self.assertEqual(self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}), [self.first])
+        self.assertEqual(self.close(datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}), [self.first])
         x = T.closed(self.root)[0]["markets"]["NQ"]
         self.assertEqual((x["why"], len(x["calculations"]), [v["part"] for v in x["heavy"]]), (None, 1, [None]))
 
     def test_a_damaged_day_is_counted_again_and_a_closed_one_never(self):
-        now, both, f = datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}, T.folder(self.root) / "2026-12-30.json"
+        now, both, f = datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars}, T.folder(self.root) / "2027-01-04.json"
         self.close(now, both)
         first = json.loads(f.read_text(encoding="utf-8"))
         f.write_bytes(bytes(40))                                                       # a power loss leaves a file of zero bytes
         self.assertEqual(self.close(now, both), [self.first])
         self.assertEqual(json.loads(f.read_text(encoding="utf-8")), first)
-        self.assertTrue(f.with_name("2026-12-30.json.broken").exists())
+        self.assertTrue(f.with_name("2027-01-04.json.broken").exists())
         with mock.patch.object(T, "due", side_effect=[self.first, None]):              # a second copy of the app, a moment later and with less
             self.assertEqual(self.close(now, {"NQ": [], "ES": []}), [])
         self.assertEqual(json.loads(f.read_text(encoding="utf-8")), first)
 
     def test_days_of_another_definition_are_not_added_up(self):
-        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
-        with mock.patch.object(T, "DEFINED", "another"), self.assertRaisesRegex(ValueError, "2026-12-30 was closed under another definition"):
+        self.close(datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
+        with mock.patch.object(T, "DEFINED", "another"), self.assertRaisesRegex(ValueError, "2027-01-04 was closed under another definition"):
             T.closed(self.root)
 
     def test_minutes_outside_the_day_are_not_counted(self):
-        before = path(datetime(2026, 12, 29, 17, 50, tzinfo=NY), (27025, 27040), (26999, 27026))
-        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": before + self.bars, "ES": self.bars})
+        before = path(datetime(2026, 12, 31, 17, 50, tzinfo=NY), (27025, 27040), (26999, 27026))
+        self.close(datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": before + self.bars, "ES": self.bars})
         x = T.closed(self.root)[0]["markets"]["NQ"]
         self.assertEqual((x["minutes"], x["minutes_sha256"]), (3, T.digest(before + self.bars)))
 
     def test_in_order_and_with_a_reason_for_a_day_without(self):
-        now = datetime(2027, 1, 4, 18, tzinfo=NY)
-        self.assertEqual(self.close(now, {"NQ": self.bars, "ES": self.bars}), [date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 4)])      # New Year's Day has none
-        self.assertEqual([d["markets"]["NQ"]["why"] for d in T.closed(self.root)], [None, "no calculation", "no calculation"])
+        now = datetime(2027, 1, 5, 18, tzinfo=NY)
+        self.assertEqual(self.close(now, {"NQ": self.bars, "ES": self.bars}), [date(2027, 1, 4), date(2027, 1, 5)])
+        self.assertEqual([d["markets"]["NQ"]["why"] for d in T.closed(self.root)], [None, "no calculation"])
 
     def test_a_day_without_a_held_move_is_left_out(self):
         for f in (self.root / "snapshots").rglob("*.json"):
             s = json.loads(f.read_text(encoding="utf-8"))
             s["extras"]["expected_move"]["daily_def"] = "now"
             f.write_text(json.dumps(s), encoding="utf-8")
-        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
+        self.close(datetime(2027, 1, 4, 18, tzinfo=NY), {"NQ": self.bars, "ES": self.bars})
         x = T.closed(self.root)[0]["markets"]["NQ"]
         self.assertEqual((x["why"], x["heavy"], x["ordinary"]), ("no expected move held since the close before", [], []))
 
     def test_the_look_ahead_audit_reads_a_closed_day(self):
         both = {"NQ": self.bars, "ES": self.bars}
-        self.close(datetime(2026, 12, 30, 18, tzinfo=NY), both)
+        self.close(datetime(2027, 1, 4, 18, tzinfo=NY), both)
         go = lambda: audit.audit_heavy(self.root, lambda d: both, cuts=3)
         with mock.patch("builtins.print") as said:
             self.assertEqual(go(), [])
             self.assertEqual(said.call_args[0][0], "heavy lines: 1 day(s), 6 random minutes, 0 with a violation")
             real = T.count                                                            # a count that knows how the day went on
             with mock.patch.object(T, "count", lambda bars, calcs, m: dict(real(bars, calcs, m), ordinary=[], heavy=[dict(v, price=v["price"] + len(bars)) for v in real(bars, calcs, m)["heavy"]])):
-                self.assertTrue(all(x.startswith("L20 2026-12-30") for x in go()) and go())
+                self.assertTrue(all(x.startswith("L20 2027-01-04") for x in go()) and go())
             self.assertEqual(audit.audit_heavy(self.root / "nowhere"), [])
 
     def test_minutes_of_another_contract_are_none(self):
@@ -277,17 +278,24 @@ class TheSample(unittest.TestCase):
     def test_until_it_is_full_only_the_count_is_told(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(T, "closed", lambda s: [made_day(i, [("turned", 3.0)] * 8, []) for i in range(6)] + [made_day(6, [("turned", 3.0)], [], roll=True)]):
             x = T.state_of(Path(tmp))
-        self.assertEqual(x, {"have": 48, "need": 300, "days": 6, "from": "2026-12-30", "last": "d006", "left_out": {"roll week": 1}, "more": 32})
+        self.assertEqual(x, {"have": 48, "need": 300, "days": 6, "from": "2027-01-04", "last": "d006", "left_out": {"roll week": 1}, "more": 32})
         self.assertEqual(T.state_of(Path("nowhere"))["more"], 38)
 
 
 class TheDefinition(unittest.TestCase):
+    def test_version_2_is_version_1_with_another_first_day(self):
+        one, two = (json.loads((T.DEFINITION.parent / f"v{n}.json").read_text(encoding="utf-8")) for n in (1, 2))
+        self.assertEqual([k for k in one if one[k] != two[k]], ["version", "written", "day"])
+        self.assertEqual(one.keys(), two.keys())
+        self.assertEqual(hashlib.sha256((T.DEFINITION.parent / "v1.json").read_bytes()).hexdigest(), "bf4ff6ada3ea8dacd978c3bea361aecf7ece6e4d107a5545578ae6e07f3ba15a")      # it stays as it was
+        self.assertEqual(T.folder(Path("x")).name, "heavy_lines_v2")                       # its one closed day is not counted here
+
     def test_the_code_has_its_numbers(self):
         d = json.loads(T.DEFINITION.read_text(encoding="utf-8"))
-        self.assertEqual((d["study"], d["version"]), ("heavy_lines", 1))
-        self.assertEqual(T.DEFINED, "bf4ff6ada3ea8dacd978c3bea361aecf7ece6e4d107a5545578ae6e07f3ba15a")      # its first day began on 29 Dec 2026, 6 PM ET: never changed since
+        self.assertEqual((d["study"], d["version"]), ("heavy_lines", 2))
+        self.assertEqual(T.DEFINED, "75668cd695afb194da22adfbd017c026679d4f66df458b8240924753e8ebc384")      # its first day begins on 31 Dec 2026, 6 PM ET: never changed from then on
         self.assertGreater(marketcal.globex_day(T.START)[0].date(), date.fromisoformat(d["written"][:10]))      # written before the first day it counts
-        self.assertIn(f"The first day is {T.START:%A, %d %b %Y}", d["day"])
+        self.assertIn(f"The first day is {T.START:%A}, {T.START.day} {T.START:%b %Y}", d["day"])
         for seed in T.SEEDS:
             self.assertIn(f"random.Random({seed})", d["test"])
         self.assertIn(f"{T.REPS:,} times", d["test"])
