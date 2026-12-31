@@ -29,6 +29,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   for them stands beside the newest candle or not at all, never back among older ones. In fast minutes the live line of level 2 keeps its place instead of being asked for. (#491)
 
 #### Fixed
+- The recount of the levels said "mismatch" after a restart in the evening although nothing was wrong: it still used the strikes of the options that had ended that day. (#500)
 - The levels' futures prices follow the market also while Yahoo leaves the futures' bars out of its usual answer: until now the last ratio stood, on 30 Dec from 11 AM ET into the night, up to 2.3 NQ and 1.7 ES points off. (#499)
 - VWAP runs up to the live price. It ended with the last free candle, about 11 minutes ago, and could be 16 NQ points off in a fast market. (#498)
 - Minutes Yahoo leaves out are filled from the live feed at any length, beside the 5 PM CT break and on nights before a restart too. (#498)

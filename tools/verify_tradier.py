@@ -184,7 +184,9 @@ def calls_of(folder: Path) -> list:
 def pass_files(folder: Path, asof: datetime, heads: list | None = None):
     """(quotes file, {(symbol, expiration): chain file}) of the pass whose quotes call is within 5 s of asof. Only
     answers with HTTP 200 are data: a call of the pass with none (Tradier's gateway answered 504 on 7 Dec 2026) maps to
-    None, and the recount then does what the app does (see failed_legs). heads: calls_of(folder), when it was read before."""
+    None, and the recount then does what the app does (see failed_legs). heads: calls_of(folder), when it was read before.
+    An expiry of the day itself only by the pass's own call: the app asks for it on every pass as long as its list has it, and one started
+    after the close has a list without it (30 Dec 2026, 11:12 PM ET: a strike of the ended expiry alone moved a QQQ strike next door)."""
     heads = calls_of(folder) if heads is None else heads
     quotes = [x for x in heads if x[1].endswith("/markets/quotes") and x[4]]
     q0 = min(quotes, key=lambda x: abs((x[0] - asof).total_seconds()), default=None)
@@ -199,7 +201,7 @@ def pass_files(folder: Path, asof: datetime, heads: list | None = None):
         if path.endswith("/options/chains") and q0[0] <= t < nxt:
             if ok or key not in chains:
                 chains[key] = name if ok else None       # the pass's last good answer (a retry after a failed one)
-        elif path.endswith("/options/chains") and t < q0[0] and ok:
+        elif path.endswith("/options/chains") and t < q0[0] and ok and key[1] > asof.astimezone(marketcal.NY).date().isoformat():
             earlier[key] = name
     return q0[3], {**earlier, **chains}
 
