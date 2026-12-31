@@ -95,7 +95,7 @@ class Days(unittest.TestCase):
         self.assertEqual((first["minutes"], first["on"], first["why"]), ([[OPEN, 3, 0, 0]], [[1796738400.0, 1796763600.0]], None))
         save(self.root, OPEN + 190, [trade(OPEN + 2)])
         again = O.OrderFlow(self.root, clock=lambda: self.now)
-        again.answer("NQ", DAY)
+        self.assertEqual(again.answer("NQ", DAY)[1], first)                          # at once, before the loop's first turn
         again.turn()
         self.assertEqual(again.answer("NQ", DAY)[1], first)
 

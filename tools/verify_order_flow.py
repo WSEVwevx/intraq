@@ -4,7 +4,7 @@
 
 It asks the running app for both markets' minutes of a day (the running one, or the newest finished one early in the evening), reads the saved trades and
 counts who bought and who sold with code of its own (nothing imported from the product). Fixed before the first run: every whole minute the same, to the contract.
-It also says how the lean of five minutes went with the ETF's price in the same five minutes: by itself no pass or fail, a side that is read the
+It also says how the lean of five minutes of the last six and a half hours went with the ETF's price in the same five minutes: by itself no pass or fail, a side that is read the
 wrong way round would show there. SKIP without the app, the trades, or a count that is ready.
 """
 from __future__ import annotations
@@ -93,11 +93,11 @@ def market(job: tuple) -> tuple[str, bool]:
     off = [t for t in sorted({*mine, *theirs}) if mine.get(t) != theirs.get(t)]
     xs, ys = [], []
     for t in sorted(theirs):
-        if t % 300 == 0 and t in etf and t + 300 in etf:
+        if got["close"] - 23400 <= t and t % 300 == 0 and t - 60 in etf and t + 240 in etf:      # each the last of its minute: from the end of the one before to the end of the fifth
             up, down = (sum(theirs.get(t + 60 * i, (0, 0))[k] for i in range(5)) for k in (0, 1))
             if up + down >= 100:
                 xs.append((up - down) / (up + down))
-                ys.append(etf[t + 300] - etf[t])
+                ys.append(etf[t + 240] - etf[t - 60])
     lean = f", lean and the ETF's price in the same five minutes: {statistics.correlation(xs, ys):+.2f} (n = {len(xs)})" if len(xs) > 9 else ""
     say = f"{m} {got['day']}: {len(theirs):,} minutes, {sum(map(sum, theirs.values())):,} contracts{lean}"
     return (say if not off else say + f"; {len(off)} DIFFER, first {datetime.fromtimestamp(off[0], ET):%H:%M} ET: app {theirs.get(off[0])}, recount {mine.get(off[0])}"), not off

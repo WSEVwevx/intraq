@@ -33,7 +33,7 @@ from .trade_stream import PATH, side
 
 log = logging.getLogger("gexpro.order_flow")
 FOLDER = {"NQ": "NDX", "ES": "SPX"}
-READ_S, REST_S = 10.0, 0.03                  # between two looks for new files; after each file, so that the pages stay quick
+READ_S, REST_S = 10.0, 0.01                  # between two looks for new files; after each file, so that the pages stay quick
 LAG_S = 5                                    # a trade is here so long after its own time: the newest file's last seconds may still miss some
 AFTER_S = 1800                               # a day is finished so long after its close
 KEPT = 8                                     # days in memory
@@ -128,18 +128,22 @@ class OrderFlow:
     def _over(self, d: date) -> bool:
         return self.clock() > hours(d)[1] + AFTER_S
 
-    def count(self, m: str, d: date, rest: Callable[[], None] = lambda: None) -> None:
-        """Reads what is new of a day; a finished one is kept for good."""
-        k = (m, d)
-        if isinstance(self.days.get(k), dict):
-            return
-        f, over = self._file(m, d), self._over(d)
+    def kept(self, m: str, d: date) -> bool:
+        """A finished day that was counted before is there at once: no page waits for it behind a day that is being counted."""
+        k, f = (m, d), self._file(m, d)
         if k not in self.days and f.exists():
             try:
                 self.days[k] = json.loads(f.read_text(encoding="utf-8"))
-                return
             except (OSError, ValueError) as e:
                 log.warning("order flow: %s not read (%s), counted again", f.name, type(e).__name__)
+        return isinstance(self.days.get(k), dict)
+
+    def count(self, m: str, d: date, rest: Callable[[], None] = lambda: None) -> None:
+        """Reads what is new of a day; a finished one is kept for good."""
+        k = (m, d)
+        if self.kept(m, d):
+            return
+        f, over = self._file(m, d), self._over(d)
         day = self.days.setdefault(k, Day(self.root, m, d))
         day.read(rest)
         if self._stop.is_set():
@@ -159,11 +163,12 @@ class OrderFlow:
             want, self.wanted = self.wanted, []
         for k in [(m, today) for m in FOLDER] + [k for k in want if k[1] != today]:
             self.count(*k, rest)
-        for old in sorted(self.days, key=lambda k: k[1])[:-KEPT * len(FOLDER)]:
-            del self.days[old]
+        for old in sorted(list(self.days), key=lambda k: k[1])[:-KEPT * len(FOLDER)]:
+            self.days.pop(old, None)
 
     def answer(self, m: str, d: Optional[date] = None) -> tuple[int, dict]:
         d = d or marketcal.shown_day(datetime.fromtimestamp(self.clock(), timezone.utc))
+        self.kept(m, d)
         got = self.days.get((m, d))
         if isinstance(got, dict):
             return 200, {**got, "why": None if got["minutes"] else "the option trades of this day are not on this PC"}
