@@ -283,6 +283,27 @@ class Orders(unittest.TestCase):
             side, n, times = recount.waiting({"now": [Look(now).raw()], "looks": [Look(y).raw() for y in hour]}, x["price"], 5.0)
             self.assertEqual((side, n, round(times, 1)), (x["side"], x["shares"], x["times"]))
 
+    def test_one_order_is_not_hundreds_of_times_the_usual_because_price_moved_away(self):
+        """Seen at night on 30 Dec 2026: the same order, a few points farther from the price, read as hundreds of times the usual. Sizes made up."""
+        def night(t, fut, wall=0):                          # 60 shares a cent up to 7 points from the middle, one farther out
+            got = look(t, fut, buy=1, sell=1, reach=1.5)
+            near = lambda p: abs(p - got["mid"]) * got["fut"] / got["mid"] < 7
+            rows = [[s, p, 60 if near(p) else 1] for s, p, _ in got["rows"]]
+            if wall:
+                p = min((r[1] for r in rows if r[0] < 0), key=lambda p: abs(p * got["fut"] / got["mid"] - V))
+                rows = [[s, q, n + (wall if s < 0 and q == p else 0)] for s, q, n in rows]
+            return dict(got, rows=rows)
+        hour = [night(1000 + 10 * i, V - 40) for i in range(60)]
+        pairs, seen = [(x, x.sides()) for x in map(Look, hour)], []
+        for away in (4, 12, 40):
+            now = night(1700, V - away, wall=6000)
+            x, = B.waits([Look(now)], pairs, [V], 5.0)
+            seen.append(x["times"])
+            _, n, times = recount.waiting({"now": [Look(now).raw()], "looks": [Look(y).raw() for y in hour]}, V, 5.0)
+            self.assertEqual((n, round(times, 1)), (x["shares"], x["times"]))
+        self.assertLess(max(seen) / min(seen), 8, seen)
+        self.assertLess(max(seen), 60, seen)
+
     def test_a_look_is_kept_whole(self):
         got = look(5, V, size={499.9: 7})
         back = Look(got).raw()
