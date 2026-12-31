@@ -306,6 +306,6 @@ class LevelWatch:
             return [dict(row, last_ok=None, error=x["error"], note="one of its files cannot be read")]
         due, last = T.due(self.base, now), (T.closed(self.base) or [None])[-1] if x["last"] else None
         if now < marketcal.globex_day(T.START)[1]:
-            return [dict(row, last_ok=None, error=None, note=f"the first day is {T.START:%a %d %b %Y}")]
+            return [dict(row, last_ok=None, error=None, note=f"the first day is {T.START:%a} {T.START.day} {T.START:%b %Y}")]
         wait = f"; {due} waits for its minutes or the cloud's captures" if due else ""
         return [dict(row, last_ok=last and last["closed_at"], error=self.error, note=f"{x['have']} of {x['need']} visits on {x['days']} days{wait}")]

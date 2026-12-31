@@ -117,7 +117,7 @@ level as a *modeled concentration of option gamma*.
 - **The backtest is a proxy.** It uses the 30-day VIX / VXN, not INTRAQ's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
 - **Heavy lines: no edge found.** A look back at 26 days found that price turned at the strikes with the most modeled gamma about as often as
-  at other prices. The trial from 30 Dec 2026 on needs 300 visits, about two months. If 23 in 100 turn there instead of 15 it would most
+  at other prices. The trial from 4 Jan 2027 on needs 300 visits, about two months. If 23 in 100 turn there instead of 15 it would most
   likely show; a trade at the line pays only from about 25 in 100, and that would show only from about 33. With this PC off NQ has no heavy line from the evening until 9:20 AM ET.
   Whose options make a line is public only where one of six funds says so in its own list: for one or two NQ lines at a time, seldom for ES. Such a list is a
   day old, and that a large holder would make price turn at a line is not shown.

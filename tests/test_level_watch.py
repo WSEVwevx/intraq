@@ -295,7 +295,7 @@ class Answer(unittest.TestCase):
 
     def test_the_trial_is_told_by_its_count_alone(self):
         x = self.ask()["trial"]
-        self.assertEqual((x["have"], x["need"], x["result"], x["says"], x["look_back"], x["from"]), (0, 300, None, None, None, "2026-12-30"))
+        self.assertEqual((x["have"], x["need"], x["result"], x["says"], x["look_back"], x["from"]), (0, 300, None, None, None, "2027-01-04"))
         (self.root / "registered").mkdir()
         (self.root / "registered" / "heavy_lines_lookback.json").write_text('{"heavy": [1, 2]}', encoding="utf-8")
         self.assertEqual(self.ask()["trial"]["look_back"], {"heavy": [1, 2]})
@@ -305,24 +305,24 @@ class TheTrialsDays(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.root, self.now, self.arc = Path(d.name), et(29, 12), {}
+        self.root, self.now, self.arc = Path(d.name), et(30, 12), {}
         self.w = W.LevelWatch(self.root, dict, None, pulled=lambda: self.now, clock=lambda: self.now.timestamp(), archived=lambda day: self.arc)
 
     def test_the_health_row_before_and_after_its_first_day(self):
-        self.assertEqual(self.w.sources()[0]["note"], "the first day is Wed 30 Dec 2026")
-        self.now = et(30, 17, 20)
+        self.assertEqual(self.w.sources()[0]["note"], "the first day is Mon 4 Jan 2027")
+        self.now = datetime(2027, 1, 4, 17, 20, tzinfo=NY)
         self.assertEqual(self.w.close_days(), [])
         row = self.w.sources()[0]
-        self.assertEqual((row["last_ok"], row["error"], row["note"]), (None, None, "0 of 300 visits on 0 days; 2026-12-30 waits for its minutes or the cloud's captures"))
+        self.assertEqual((row["last_ok"], row["error"], row["note"]), (None, None, "0 of 300 visits on 0 days; 2027-01-04 waits for its minutes or the cloud's captures"))
         self.arc = {"NQ": [], "ES": []}
-        self.assertEqual(self.w.close_days(), [date(2026, 12, 30)])
+        self.assertEqual(self.w.close_days(), [date(2027, 1, 4)])
         row = self.w.sources()[0]
         self.assertEqual((row["last_ok"], row["note"]), (self.now.astimezone(UTC).isoformat(), "0 of 300 visits on 0 days"))
 
     def test_a_failure_is_told_and_tried_again(self):
         def broken(day):
             raise OSError("no git here")
-        self.now, self.w.archived = et(30, 18), broken
+        self.now, self.w.archived = datetime(2027, 1, 4, 18, tzinfo=NY), broken
         with self.assertLogs("gexpro.level_watch", "ERROR"):
             self.assertEqual(self.w.close_days(), [])
         self.assertEqual(self.w.sources()[0]["error"], "OSError: no git here")

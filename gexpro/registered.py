@@ -7,8 +7,8 @@ and level_overshoot the day after:
                            strike the same distance from the open?                                  studies/first_expiry_levels/v2.json
   level_overshoot v1       after a touch, does price run less far past a level than past the price as far away on the
                            other side? NQ and ES together                                           studies/level_overshoot/v1.json
-  heavy_lines v1           does price turn at a heavy line more often than at other prices, and does a trade there pay? Both
-                           markets together, from 30 Dec 2026; counted in gexpro/heavy_trial.py, day by day  studies/heavy_lines/v1.json
+  heavy_lines v2           does price turn at a heavy line more often than at other prices, and does a trade there pay? Both
+                           markets together, from 4 Jan 2027; counted in gexpro/heavy_trial.py, day by day  studies/heavy_lines/v2.json
 
 Until a market has its minimum only counts are given, never a rate. The sample is then fixed: the shortest run of
 sessions from the start date that reaches the minimum, so later sessions cannot move it. The test runs once and its

@@ -18,7 +18,7 @@ How to add one, step by step: `.claude/skills/backtest-study/SKILL.md`.
 | `splits/v1.json` | is the effect different on some days (regime, volatility, events, weekday)? | `gexpro/splits.py` |
 | `first_expiry_levels/v2.json` | do C1 to C3 and P1 to P3 hold more often than plain strikes? | `gexpro/registered.py` |
 | `level_overshoot/v1.json` | does price go less far past a level than past an ordinary price? | `gexpro/registered.py` |
-| `heavy_lines/v1.json` | does price turn more often at a heavy line, and does a trade there pay? | `gexpro/heavy_trial.py`, `gexpro/registered.py` |
+| `heavy_lines/v2.json` | does price turn more often at a heavy line, and does a trade there pay? | `gexpro/heavy_trial.py`, `gexpro/registered.py` |
 | `wall_slip/v1.json` | how often does a wall hold when a small slip is allowed? | `trackrecord/wall_slip.py` |
 | `band_width/v4.json` | do levels with a narrow band hold more often? | `tools/band_studies.py` |
 

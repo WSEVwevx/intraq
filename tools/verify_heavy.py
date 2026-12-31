@@ -1,4 +1,4 @@
-"""Independent recount of the heavy lines' trial (studies/heavy_lines/v1.json): does price turn at a heavy line more often than at other prices,
+"""Independent recount of the heavy lines' trial (studies/heavy_lines/v2.json): does price turn at a heavy line more often than at other prices,
 and does a trade there pay? Written from the definition alone, without a look at the engine's code (gexsys/heavy.py, gexpro/visits.py,
 gexpro/heavy_trial.py); the engine is called in the four comparing parts at the end and nowhere else.
 
@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 from gexsys import marketcal as mc  # noqa: E402
 
 UTC = timezone.utc
-START = date(2026, 12, 30)
+START = date(2027, 1, 4)
 COST = {"NQ": 2.0, "ES": 0.5}          # points, in and out together
 EPS = 1e-6                             # points: closer than this is the same price
 HOLE = 16 * 60                         # seconds: two minutes further apart have more than 15 missing ones between them
@@ -564,7 +564,7 @@ def made_up_days(bad):
         now = (mc.globex_day(days[-2])[1] + timedelta(hours=1)).astimezone(UTC)
         engine.close(state, snapshots, lambda d: {m: x.minutes[d] for m, x in markets.items()}, now, now)
         for d in days[:-1]:
-            theirs = load(state / "registered" / "heavy_lines_v1" / f"{d}.json")["markets"]
+            theirs = load(state / "registered" / "heavy_lines_v2" / f"{d}.json")["markets"]
             for m, x in markets.items():
                 mine.append(market_day(snapshots / f"{m}-TRADIER", m, d, x.minutes[d]))
                 one_day(bad, d, m, x.minutes[d], mine[-1], theirs[m])
@@ -593,15 +593,15 @@ def archive(d, m):
 
 def closed_days(bad, base):
     from gexpro import heavy_trial as engine
-    folder, result = base / "registered" / "heavy_lines_v1", base / "registered" / "heavy_lines_v1_NQ+ES.json"
+    folder, result = base / "registered" / "heavy_lines_v2", base / "registered" / "heavy_lines_v2_NQ+ES.json"
     days, mine = [load(f) for f in sorted(folder.glob("*.json"))], []
     if not days:
         return "none on this machine"
-    today = hashlib.sha256((ROOT / "studies/heavy_lines/v1.json").read_bytes()).hexdigest()
+    today = hashlib.sha256((ROOT / "studies/heavy_lines/v2.json").read_bytes()).hexdigest()
     differ(bad, "the closed days", [d.isoformat() for d in mc.sessions_ahead(START, len(days) + 1)[1:]], [x["day"] for x in days])
     for x in days:
         d = date.fromisoformat(x["day"])
-        head, end = {"study": "heavy_lines", "version": 1, "definition_sha256": today, "roll_week": mc.roll_week(d)}, mc.globex_day(d)[1].timestamp()
+        head, end = {"study": "heavy_lines", "version": 2, "definition_sha256": today, "roll_week": mc.roll_week(d)}, mc.globex_day(d)[1].timestamp()
         differ(bad, x["day"], dict(head, **{"closed after its end": True}), dict({k: x[k] for k in head}, **{"closed after its end": stamp(x["closed_at"]) >= end}))
         for m, y in x["markets"].items():
             bars = [] if y["why"] == "no minutes" and stamp(x["closed_at"]) >= end + 7 * 86400 else archive(d, m)         # what came after a week is not used
@@ -610,7 +610,7 @@ def closed_days(bad, base):
     take, n, full = sample(days)
     differ(bad, "the sample", [[x["day"] for x in take], n, full], [[x["day"] for x in engine.sample(days)[0]], *engine.sample(days)[1:]])
     if result.exists():
-        own = dict(trial_result(take), study="heavy_lines", version=1, market="NQ+ES", sha256=today, full=full)
+        own = dict(trial_result(take), study="heavy_lines", version=2, market="NQ+ES", sha256=today, full=full)
         differ(bad, "the result", own, dict({k: v for k, v in load(result).items() if k != "computed_at"}, full=True))
     return (f"{len(days)} to {days[-1]['day']}, {tally(mine)}, {n} of 300 decided ones to a heavy line; {sum(y['later'] for y in mine)} calculations came later"
             + ("; the result counted again" if result.exists() else ""))

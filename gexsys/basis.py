@@ -43,6 +43,7 @@ log = logging.getLogger(__name__)
 OBSERVED = {"NDX": ("NQ=F", "^NDX"), "SPX": ("ES=F", "^GSPC")}     # Yahoo's continuous futures: the fallback only
 MARKET = {"NDX": "NQ", "SPX": "ES"}
 MAP_N = 15                       # minutes in the median, as in the indicator
+RANGES = (5 * 86400, 7 * 86400 + 22 * 3600)      # s asked of Yahoo: the usual five days; just under its limit of eight (_yahoo_1m)
 MAX_LAG = timedelta(hours=1)     # bars ending more than this before the last session's close are stale: carry model
 # further than this from the contract's own carry model: misaligned or wrong bars. 0.3% until 20 Dec 2026: from the
 # 10 Dec roll date March sat up to +0.288% (NQ) / +0.275% (ES) from its 4% model, 0.012% inside; the other
@@ -104,19 +105,29 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
     it reaches: one fetched to the last close (the basis at the close) has no bars after it, and reusing it for "now"
     read the futures as 582 minutes old (8 Dec 2026, 1:41 AM CT, the first pass after a restart). When Yahoo does not
     answer, the last good copy stands: its bars carry their own times, and what reads them checks those. One time-out
-    (21 Dec 2026, 9:22 AM CT) had put every ES level on the carry model for a pass, 19 points low."""
+    (21 Dec 2026, 9:22 AM CT) had put every ES level on the carry model for a pass, 19 points low. An answer without a single bar is asked for
+    once more over almost eight days: from 11 AM ET on 30 Dec 2026 Yahoo had futures bars only in answers of seven days or more, and the
+    ratio of that hour stood into the night, the levels up to 2.3 NQ and 1.7 ES points off the futures."""
     p2 = int(asof.timestamp())
     hit = _cache.get(sym)
     if hit and _time.monotonic() - hit[0] < 120 and hit[2] >= p2 - 60:
         return hit[1]
-    url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + sym.replace("^", "%5E").replace("=", "%3D")
-           + f"?interval=1m&period1={p2 - 5 * 86400}&period2={p2}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
-    try:
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym.replace("^", "%5E").replace("=", "%3D")
+
+    def ask(back: int) -> tuple[dict, dict]:
+        req = urllib.request.Request(f"{url}?interval=1m&period1={p2 - back}&period2={p2}", headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
         with urllib.request.urlopen(req, timeout=15) as r:
             res = json.loads(r.read())["chart"]["result"][0]
-        q = res["indicators"]["quote"][0]["close"]
-        out = {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
+        q = res["indicators"]["quote"][0].get("close") or []
+        return res, {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
+    try:
+        res, out = ask(RANGES[0])
+        if not out:
+            try:
+                more, bars = ask(RANGES[1])
+                res, out = (more, bars) if bars else (res, out)
+            except Exception as e:               # the first answer stands, with the last trade it names
+                log.warning("%s: no bars, and none over a longer range (%s: %s)", sym, type(e).__name__, e)
     except Exception as e:                       # network, rate limit, format change
         if not hit:
             raise

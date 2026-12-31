@@ -1,6 +1,6 @@
 """Independent recount of the futures mapping (gexsys/basis.py, marketcal.chart_contract; roll-week fix, 20 Dec 2026).
 
-  python tools/verify_basis.py               Yahoo's last 5 days, fetched once and fed to both sides
+  python tools/verify_basis.py               Yahoo's last 5 days (almost 8 where it has none for 5), fetched once and fed to both sides
   python tools/verify_basis.py --raw DIR     saved Yahoo responses instead: DIR/<symbol without ^ = .>_1m.json
 
 Shares NOTHING with gexsys's code but the raw Yahoo bytes:
@@ -143,7 +143,7 @@ def sweep() -> list[str]:
 def parse(raw: bytes) -> dict:
     r = json.loads(raw)["chart"]["result"][0]
     out = {}
-    for ts, c in zip(r.get("timestamp") or [], r["indicators"]["quote"][0]["close"]):
+    for ts, c in zip(r.get("timestamp") or [], r["indicators"]["quote"][0].get("close") or []):
         if c is not None and c > 0:
             out[ts // 60 * 60] = c
     return out
@@ -271,10 +271,13 @@ def fetch_raw(now: datetime) -> dict:
     raw = {}
     for src, root in ROOT.items():
         for s in (contract(root, now)[1], f"{root}=F", INDEX[src]):
-            url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.request.quote(s, safe="")
-                   + f"?interval=1m&period1={int(now.timestamp()) - 5 * 86400}&period2={int(now.timestamp())}")
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
-                raw[s] = r.read()
+            for hours in (120, 190):                     # 30 Dec 2026: futures bars only in answers of seven days or more
+                url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.request.quote(s, safe="")
+                       + f"?interval=1m&period1={int(now.timestamp()) - hours * 3600}&period2={int(now.timestamp())}")
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                    raw[s] = r.read()
+                if parse(raw[s]):
+                    break
     return raw
 
 

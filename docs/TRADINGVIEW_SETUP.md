@@ -98,7 +98,7 @@ first source).
   names. Its row also says what price did there, by the rule of INTRAQ's level watch on 1-minute candles: `27,900 Heaviest line, turned
   2:10 PM`. *Reached*: price came to it. *Through*: more than 5% of the day's expected move beyond it. *Turned*: a quarter of that
   move back. Hover it for the prices at which each counts. It is a place to look, no signal: whether price turns there more often than
-  elsewhere is what a trial counts from 30 Dec 2026. It comes in the paste (field `HV`), only in pastes made on this PC from the full
+  elsewhere is what a trial counts from 4 Jan 2027. It comes in the paste (field `HV`), only in pastes made on this PC from the full
   chain. The visits need an intraday chart from 1 minute up.
 * **Extra levels** (off) adds today's ±1σ IV range, absolute gamma and the first expiry's own walls as light lines without a
   bar. Volume walls, OI walls, max pain, the largest ±GEX strikes, the GEX profile and your own levels work here too, each

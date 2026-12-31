@@ -49,7 +49,9 @@ p 0.001, ES p 0.009). Payment days beat plain calendar days for NQ (closer on 10
 ES, 7 of 10, that is not proven. No 4-day gap and no bank holiday fell in these weeks: 24 Dec 2026 is the first.
 
 When Yahoo does not answer, the bars of its last answer stand, with their own times, and the checks below decide whether
-they are recent enough. (On 21 Dec 2026 one time-out put a whole ES pass on the carry model, 19 points low.)
+they are recent enough. (On 21 Dec 2026 one time-out put a whole ES pass on the carry model, 19 points low.) When its answer has no bar
+at all, it is asked once more over 7 days 22 hours (`basis.RANGES`): from 11 AM ET on 30 Dec 2026 Yahoo had futures bars only in the longer
+answers, up to an hour late. Until that evening the ratio of 11:08 AM stood instead, levels up to 2.3 NQ and 1.7 ES points off.
 
 When nothing can be measured at all (a start while Yahoo is down), the ratio of the last saved calculation stands, if it was
 measured on the same contract's own bars at most 5 days before, moved by the same interest (`pipeline._kept_ratio`, 27 Dec

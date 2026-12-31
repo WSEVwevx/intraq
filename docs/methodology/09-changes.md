@@ -180,10 +180,11 @@ day's one held expected move (section 8), in futures points.
 `/api/level-watch` counts all this from the day's saved calculations and minutes each time it is asked, and remembers nothing: a restart or a
 second window gives the same answer. The levels with a name are counted by the same rule beside the heavy lines.
 
-**The trial** (`gexpro/heavy_trial.py`, definition `studies/heavy_lines/v1.json`). From Wed 30 Dec 2026 on, the first visit of a day to each heavy
+**The trial** (`gexpro/heavy_trial.py`, definition `studies/heavy_lines/v2.json`). From Mon 4 Jan 2027 on, the first visit of a day to each heavy
 line is compared with the first visits to ordinary prices between the lines, by the same rule in the same minutes. At 300 visits that were
 decided, NQ and ES together, one test runs once: does price turn there more often, and does a trade at the line pay after its costs? Until
 then only the number of visits is told. INTRAQ gives no signal at a heavy line unless both answers are yes. A look back at 26 past days
 found no difference; the definition says where its inputs were others than the trial's. A calculation counts from when it was saved, not from when
 its chain was asked for; one that does not say when it was saved is not used. A day is counted once, after its close, from the archive's minutes. `tools/verify_heavy.py` counts it
-again with code of its own, and `lookahead_audit.py` L20 takes away what came later and expects the same visits.
+again with code of its own, and `lookahead_audit.py` L20 takes away what came later and expects the same visits. Version 1 ended after its first day, 30 Dec 2026: since that evening the futures'
+ratio is measured also when Yahoo has bars only in longer answers, another mapping on such a day, and its own rule asks for a new start then.

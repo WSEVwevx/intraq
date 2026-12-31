@@ -219,6 +219,34 @@ class BarCache(unittest.TestCase):
         self.assertEqual(max(got), int(now.timestamp()) - 60 - (int(now.timestamp()) - 60) % 60)
         self.assertIs(got, again)
 
+    def test_an_answer_without_bars_is_asked_for_once_more_over_a_longer_range(self):
+        """30 Dec 2026, from 11 AM ET: no futures bar in five days, thousands in almost eight. The ratio of that hour stood into the night."""
+        import io, json as js
+        now, asked = datetime(2026, 12, 30, 20, 0, tzinfo=timezone.utc), []
+        p2 = int(now.timestamp())
+
+        def yahoo(long, short=()):
+            def fake(req, timeout=15):
+                back = p2 - int(req.full_url.split("period1=")[1].split("&")[0])
+                asked.append(back)
+                bars = long if back > 7 * 86400 else short
+                if bars is None:
+                    raise OSError("429")
+                quote = {"close": [c for _, c in bars]} if bars else {}                     # an empty answer names no close at all
+                body = {"chart": {"result": [{"meta": {"regularMarketTime": p2 - 600, "regularMarketPrice": 9.0}, "timestamp": [t for t, _ in bars], "indicators": {"quote": [quote]}}]}}
+                return io.BytesIO(js.dumps(body).encode())
+            asked.clear()
+            with mock.patch.dict(basis._cache, clear=True), mock.patch.dict(basis._last, clear=True), mock.patch.object(basis.log, "warning"), \
+                    mock.patch.object(basis.urllib.request, "urlopen", fake):
+                return basis._yahoo_1m("NQH27.CME", now), basis._last["NQH27.CME"][1], len(asked)
+        bars = [(p2 - 3600, 1.0), (p2 - 3540, 2.0)]
+        self.assertEqual(yahoo(bars), ({p2 - 3600: 1.0, p2 - 3540: 2.0}, 9.0, 2))
+        self.assertEqual(asked, list(basis.RANGES))
+        self.assertLess(basis.RANGES[1], 8 * 86400)                                         # Yahoo refuses 1-minute bars over more
+        self.assertEqual(yahoo(None, bars), ({p2 - 3600: 1.0, p2 - 3540: 2.0}, 9.0, 1))     # one question while the usual one has bars
+        self.assertEqual(yahoo(()), ({}, 9.0, 2))
+        self.assertEqual(yahoo(None), ({}, 9.0, 2))                                         # refused the second time: the first answer stands
+
     def test_the_last_trade_is_read_from_the_same_answer(self):
         import io, json as js
         now = datetime(2026, 12, 24, 5, 30, tzinfo=timezone.utc)
