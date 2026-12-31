@@ -43,11 +43,11 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
 | `gexsys/quant/desk.py` | Quant tab: the Vol desk and the session's move from plain inputs (`studies/quant/v18.json`) |
-| `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
+| `gexsys/quant/edge.py` | Quant tab: the Edge lab's signal rows (bias, walls, band width, pin), Sidak level; the band and pin session counters |
 | `gexsys/quant/options.py` | Quant tab: Options: the at-the-money smile, the straddle's Greeks, a one-day Taylor P&L, the parity gap; local |
 | `gexsys/quant/regime.py` | Quant tab: Regime: a 2-state HMM (calm/stormy) on 5-minute returns, the Bayes switch chance after a big print |
-| `gexsys/quant/strategies.py` | Edge lab strategies: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
-| `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
+| `gexsys/quant/strategies.py` | Edge lab: four hypothetical rules (`studies/rules/*_v1.json`), their statistics, the NDX-SPX Engle-Granger test |
+| `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's first-passage touch chances beside the graded touch and hold rates |
 | `gexsys/quant/close_odds.py` | Quant tab: Level odds' "Closes beyond": the options' own chance of a close past a level |
 | `gexsys/quant/trials.py` | Quant tab: the arithmetic of its two registered tests: the day's clock, closes beyond |
 | `gexsys/quant/day.py` | Quant tab: Levels through the day: how far levels move each half-hour, touch odds against what happened |
@@ -186,7 +186,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/order_book.py` | level 2: `/api/order-book`, the sign-in; local |
 | `gexpro/level_bubbles.py` | level bubbles, `/api/level-bubbles`: trades and waiting orders at a level; local |
 | `gexpro/auction.py` | value area, absorption: `/api/auction` (`value`, `heavy`) |
-| `gexpro/order_flow.py` | who bought, who sold a minute, by the option trades: `/api/order-flow`; local |
+| `gexpro/order_flow.py` | options bought and sold a minute: `/api/order-flow`; local |
 | `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`, `day_out`); local |
 | `gexpro/day_replay.py` | `--day 2026-12-21`: a saved day through the real app, port 8770; `/api/replay`, POST `/next`, `/stop` |
 | `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl` |
@@ -324,7 +324,7 @@ All append-only: never rewrite them.
 | `tools/verify_golden.py` | the golden case from docs/METHODOLOGY.md alone; writes `tests/fixtures/golden/expected.json` (`tests/test_golden.py`) |
 | `tools/verify_tradier.py` | recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/verify_greeks.py` | recount of vanna, charm, the charm clock and the reaction counts, from the saved answers and candles (step greeks) |
-| `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
+| `tools/replay_recount.py` | a saved Tradier session through today's pipeline, recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
 | `tools/demo.py` | the app on a made-up day, for a first look (`tests/replay_fixture.py`) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/run_tests.py` | the suite side by side (GitHub's `tests` check), the files named, or `--for <files>`: only the tests that cover them |
@@ -340,8 +340,8 @@ All append-only: never rewrite them.
 | `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
 | `tools/verify_level_bubbles.py` | recount of level bubbles (step bubbles) |
 | `tools/verify_auction.py` | recount of Auction (step auction) |
-| `tools/verify_order_flow.py` | recount of the order flow (step orderflow) |
-| `tools/verify_live_price.py` | recount of the live futures price and its daily miss (step liveprice) |
+| `tools/verify_order_flow.py` | its recount (step orderflow) |
+| `tools/verify_live_price.py` | recount of the live price and its daily miss (step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (step edge) |
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (step registered) |
 | `tools/verify_alpha.py` | recount of the Alpha Ledger: plans, grades, walls, past pastes |
