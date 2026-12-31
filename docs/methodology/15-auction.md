@@ -36,3 +36,9 @@ counted from NQ's and ES's own trades. No option, level, grade, study or alert i
 - That absorption makes price turn: no test found. So the view says what traded and what price then did, and nothing about what comes next.
 
 Recount: `tools/verify_auction.py` (check.py step `auction`), from the same candles and the saved trades, with code of its own.
+
+### Who bought and who sold (`gexpro/order_flow.py`, `/api/order-flow`, 31 Dec 2026, this PC only)
+Option trades near the money, up to 7 days to run, NDX and QQQ for NQ, SPX and SPY for ES, each with the bid and ask it met. Above the middle of its quote a trade was
+bought, below it sold, at it nobody can say. Up = calls bought + puts sold, down = calls sold + puts bought, in contracts a minute; lean = (up - down) / (up + down).
+It is not the futures' own delta: their feed always gives the bid as its price, and QQQ's and SPY's trades are mostly reported off the exchange, so neither shows a side.
+The lean goes with price in the same minutes; nothing has shown that it says what comes next. No level, grade or alert reads it. Recount: `tools/verify_order_flow.py`.

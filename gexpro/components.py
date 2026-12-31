@@ -56,6 +56,7 @@ from .level_bubbles import LevelBubbles
 from .level_watch import WITH_FEED_S, LevelWatch
 from .live_price import LivePrice
 from .order_book import OrderBook
+from .order_flow import OrderFlow
 from .trade_stream import TradeStream
 from .page_errors import PageErrors
 from .flow_study import FlowStudy
@@ -173,6 +174,8 @@ def default_components(gex_configs) -> list:
         candles = lambda m: (w := dict(gex.workers).get(f"{m}-TRADIER")) and gex.heat.last(w, "1m", WITH_FEED_S)
         far.append(LevelBubbles(watch.answer, candles, trades, login=book.api.connected))
         stream.tap, stream.cut, book.tell = far[-1].trade, far[-1].cut, far[-1].look
+        # who bought and who sold, by the option trades the stream saved: each has the bid and ask it met (owner, 31 Dec 2026)
+        far.append(OrderFlow(tradier_root(gex.configs)))
     # script errors in the page, recorded in the app's own log folder; the hosted page never sends any
     far += [] if os.environ.get("GITHUB_ACTIONS") else [PageErrors(lambda: data_dir() / "logs")]
     # every result of a level on a day in one row: why Alpha Ledger, Quant and the Edge tests count a wall apart (29 Dec 2026)

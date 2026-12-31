@@ -186,6 +186,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/order_book.py` | level 2: `/api/order-book`, the sign-in; local |
 | `gexpro/level_bubbles.py` | level bubbles, `/api/level-bubbles`: trades and waiting orders at a level; local |
 | `gexpro/auction.py` | value area, absorption: `/api/auction` (`value`, `heavy`) |
+| `gexpro/order_flow.py` | who bought, who sold a minute, by the option trades: `/api/order-flow`; local |
 | `gexpro/holders.py` | which fund sold a heavy line, by its own list (`named`, `day_out`); local |
 | `gexpro/day_replay.py` | `--day 2026-12-21`: a saved day through the real app, port 8770; `/api/replay`, POST `/next`, `/stop` |
 | `gexpro/page_errors.py` | script errors in the page, POST `/api/page-error`, kept in `%LOCALAPPDATA%/gexsys/logs/page-errors.jsonl` |
@@ -339,6 +340,7 @@ All append-only: never rewrite them.
 | `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
 | `tools/verify_level_bubbles.py` | recount of level bubbles (step bubbles) |
 | `tools/verify_auction.py` | recount of Auction (step auction) |
+| `tools/verify_order_flow.py` | recount of the order flow (step orderflow) |
 | `tools/verify_live_price.py` | recount of the live futures price and its daily miss (step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (step edge) |
 | `tools/verify_registered.py` | recount of the registered studies, on made-up sessions (step registered) |
