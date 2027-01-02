@@ -251,6 +251,21 @@ class Page(unittest.TestCase):
         a = self.answer(A.limits(TUE)[1] + 7200)[0]
         self.assertEqual(self.run_js("return [900, 400, 150].map(w => auSizes(a, w));", a=a), [[5, 15], [10, 30], [15, 60]])
 
+    def test_a_question_that_failed_is_asked_again_soon(self):
+        part = JS.split("// the answer for now, asked every half minute", 1)[1].split("function auRender(", 1)[0]
+        js = """
+            let now = 0, down = true, ckReplay, market = "NQ", auWait, auBad = "", data = null; const asked = [], auGot = {}, due = [];
+            Date.now = () => now; const setTimeout = f => { due.push(f); }, clearTimeout = () => {}, auOn = () => false, okJson = async r => r, offline = e => "down";
+            const fetchFresh = async url => { asked.push(now / 1000); if(down) throw 1; return {a: 1}; }; //""" + part + """
+            const turn = async s => { now = s * 1000; const got = auLoad(); for(const f of due.splice(0)) await f(); return got; };
+            (async () => { const out = []; for(const at of [null, 1766000000]){
+              ckReplay = at; down = true; now = 0; for(const k in auGot) delete auGot[k]; asked.length = 0;
+              for(const s of [1e6, 1e6 + 9, 1e6 + 11]) await turn(s);
+              down = false; for(const s of [1e6 + 22, 1e6 + 40, 1e6 + 60]) await turn(s); out.push(asked.map(s => s - 1e6));
+            } console.log(JSON.stringify(out)); })();"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, [[0, 11, 22, 60], [0, 11, 22]])           # now: every half minute once it answers; a past time: it has answered for good
+
     def test_the_words(self):
         day = lambda d, **x: {"date": d, "whole": True, "opened": None, "value": {"low": 100, "most": 105, "high": 110.5, "two": None}, "hour": {"low": 99, "high": 109, "over": True, "above": None, "below": None}, **x}
         mon, tue = day("2026-12-07"), day("2026-12-08", opened="above value", hour={"low": 99, "high": 109, "over": True, "above": 20, "below": 10})

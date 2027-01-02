@@ -32,7 +32,7 @@ const ckPassPrice = (r, phase) => phase !== "rth" ? null : {price: r.mapped && r
 // without it an estimate, QQQ (NQ) or SPY (ES) now on the futures' scale, on whole ticks as the futures print. Sent at each trade on an open
 // line (lineOpen); without one asked every second; no answer: again after 30 s; no price in either market: after 10
 let livePx = {}, livePxT = 0, livePxNext = 0, livePxBusy = 0, calcSeen = {};
-const CK_OFF = {NQ: "mostly a tick, at times six", ES: "mostly a tick, at times two"};      // open, high, low or close: the largest of the four, in 95% of 1,170 minutes of 28 to 30 Dec 2026
+const CK_OFF = {NQ: "mostly a tick, at times six", ES: "mostly a tick, at times two"};      // the largest miss of a minute's open, high, low and close
 let liveOff = null, liveOffT = 0;                            // how far this PC's clock runs ahead of the feed's, ms: the smallest age a live price came in with
 const hmTickPx = p => Math.round(p * 4) / 4;                 // NQ and ES both move by 0.25
 // how far the free prices reach (epoch s): the last bar's end or, while it is open, the end of the minute their last trade was in (h.last); 0 without a bar

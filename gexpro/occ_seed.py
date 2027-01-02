@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Optional
 
 from gexsys import bias, export, marketcal, session
+from trackrecord import reactions
+from trackrecord.component import readable
 
 from . import catchup, rules
 from .context import plan_input
@@ -177,13 +179,29 @@ def entries(configs, have: set[str], now: Optional[datetime] = None, arc=None) -
 NAME = r"(?:\w[\w-]*/)?\w[\w.-]*"       # a file of the record, or of one folder in it: its name is where the copy goes
 
 
+def usable(f: str, b: bytes) -> bool:
+    """Whether this app can work with a file of the record as with one it made: a session that can be read, bars that can be that
+    session's, a paste, the table. Each is named by its session and market."""
+    folder, _, name = f.rpartition("/")
+    try:
+        if folder in ("pastes", ""):
+            return b.decode().startswith("GEX1;" if folder else "session,")
+        x = json.loads(b)
+        if name != f"{date.fromisoformat(x['session'])}_{x['market']}.json" or x["market"] not in MARKETS:
+            return False
+        return readable(x) if folder == "sessions" else folder == "minutes" and reactions.readable(x)
+    except Exception:                                           # noqa: BLE001 - whatever is odd in it
+        return False
+
+
 def copy_branch(dest: Path, branch: str = "track-record", prefix: str = "occ/", read=None) -> dict:
-    """Copy the public record's occ/ folder from git (a fetch, then one read) into dest, this PC's read-only mirror.
-    Returns {"files", "changed", "newest"}. read: catchup.read_branch's stand-in, for tests."""
+    """Copy the public record's occ/ folder from git (a fetch, then one read) into dest, this PC's read-only mirror. A file the app
+    could not work with is left out alone, and the good copy of it stays. Returns {"files", "changed", "newest", "odd": the names left out}.
+    read: catchup.read_branch's stand-in, for tests."""
     got = (read or catchup.read_branch)(f"origin/{branch}", want=lambda f: re.fullmatch(prefix + NAME, f, re.A))
     if not got:
         raise OSError(f"no {prefix} files on {branch} (fetch failed, or the record has not been written yet)")
-    changed = 0
+    changed, odd = 0, []
     for f, b in got.items():
         p = dest / f[len(prefix):]
         try:
@@ -191,10 +209,13 @@ def copy_branch(dest: Path, branch: str = "track-record", prefix: str = "occ/", 
                 continue
         except OSError:
             pass
+        if not usable(f[len(prefix):], b):
+            odd.append(f[len(prefix):])
+            continue
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".tmp")
         tmp.write_bytes(b)
         tmp.replace(p)
         changed += 1
-    names = [f.split("/")[-1][:10] for f in got if f.startswith(prefix + "sessions/")]
-    return {"files": len(got), "changed": changed, "newest": max(names, default=None)}
+    names = [f.split("/")[-1][:10] for f in got if f.startswith(prefix + "sessions/") and f[len(prefix):] not in odd]
+    return {"files": len(got) - len(odd), "changed": changed, "newest": max(names, default=None), "odd": odd}

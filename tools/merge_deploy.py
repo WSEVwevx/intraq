@@ -33,7 +33,7 @@ from gexsys import marketcal  # noqa: E402
 
 REPO = "WSEVwevx/intraq"
 OWNER = REPO.split("/")[0]
-AUTHOR = f"213703971+{OWNER}@users.noreply.github.com"      # GitHub's noreply address of the owner: every merge commit carries it
+AUTHOR = f"213703971+{OWNER}@users.noreply.github.com"      # GitHub's noreply address of the owner: every merge commit this tool makes carries it
 QUIET_START = (8, 30)              # ET, trading days only (rework method, section 2)
 QUIET_AFTER_CLOSE = timedelta(minutes=15)
 

@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from gexsys.providers.base import without_logins
+
 from . import live_line
 
 log = logging.getLogger("gexpro.server")
@@ -158,8 +160,9 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost")
 # where a link on another site may lead: the app itself, and moomoo's way back from its sign-in (gexpro/order_book.py)
 VISITS = ("/", "/index.html", "/api/order-book/signed-in")
 NOT_OURS = b"INTRAQ answers only its own pages. Type the address yourself."
-# what every page says of itself: only INTRAQ shows it in a frame, and it takes no plugin, no other base address and no form elsewhere
-PAGE_RULES = {"X-Frame-Options": "SAMEORIGIN",
+# what every page says of itself: only INTRAQ shows it in a frame, no other site holds its window, and it takes no plugin, no other base
+# address and no form elsewhere
+PAGE_RULES = {"X-Frame-Options": "SAMEORIGIN", "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
               "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"}
 
 
@@ -280,7 +283,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                 code, body = fn(parse_qs(u.query))
             except Exception as e:                      # one failing endpoint never takes the site down
                 log.exception("endpoint %s failed", u.path)
-                code, body = 500, {"error": f"{type(e).__name__}: {e}"}
+                code, body = 500, {"error": without_logins(f"{type(e).__name__}: {e}")}
             kind = "text/plain; charset=utf-8" if isinstance(body, str) else "application/json"
             if not isinstance(body, bytes):             # bytes: JSON the component has already written
                 body = body.encode() if isinstance(body, str) else live_line.as_json(body)
@@ -311,7 +314,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                 code, body = fn({**parse_qs(u.query), **parse_qs(sent.decode("utf-8"))})      # a longer text (a note) comes as a small form
             except Exception as e:
                 log.exception("action %s failed", u.path)
-                code, body = 500, {"error": f"{type(e).__name__}: {e}"}
+                code, body = 500, {"error": without_logins(f"{type(e).__name__}: {e}")}
             return self._send(code, live_line.as_json(body), "application/json")
 
     return Handler

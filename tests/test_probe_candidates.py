@@ -33,6 +33,34 @@ RAW = {"data": {"totalRecord": 1926, "lastTrade": "LATEST INDEX VALUE: 25,028.98
      "p_Openinterest": "16", "drillDownURL": "/market-activity/index/ndx/option-chain/call-put-options/ndxp--261123c26940000"}]}}}
 
 
+def minutes(n: int) -> bytes:
+    """An answer of Yahoo's with n bars, made up; without one it has no times either."""
+    bars = {k: [v] * n for k, v in (("open", 100.0), ("high", 101.0), ("low", 99.0), ("close", 100.5), ("volume", 7))}
+    return json.dumps({"chart": {"result": [{"meta": {}, "indicators": {"quote": [bars if n else {}]}, **({"timestamp": [60 * i for i in range(n)]} if n else {})}]}}).encode()
+
+
+class Futures(unittest.TestCase):
+    ROWS = [s for s in ps.SOURCES if s[0].startswith("Yahoo") and s[0].endswith("1-minute") and "^" not in s[0]]
+
+    def ask(self, row, **by_range):
+        """(the probe's answer, the ranges it asked for)."""
+        asked = []
+
+        def answer(req, timeout):
+            asked.append(req.full_url.partition("&range=")[2])
+            self.assertIn(row[1].split("/")[-1].split("?")[0], req.full_url)
+            return io.BytesIO(minutes(by_range[f"d{asked[-1]}"]))
+        with mock.patch.object(ps.urllib.request, "urlopen", answer):
+            return ps.probe(*row[:4])[:2], asked
+
+    def test_the_futures_minutes_are_asked_for_as_the_app_does(self):
+        self.assertEqual(sorted(r[0] for r in self.ROWS), sorted(f"Yahoo {s} 1-minute" for s in (*ps.CONTRACT.values(), "NQ=F", "ES=F")))
+        for row in self.ROWS:
+            self.assertEqual(self.ask(row, d5d=3), ((True, "3 bars"), ["5d"]))
+            self.assertEqual(self.ask(row, d5d=0, d7d=4), ((True, "4 bars over 7d, none over 5d"), ["5d", "7d"]))
+            self.assertEqual(self.ask(row, d5d=0, d7d=0), ((False, "ValueError: no bar over 5d, nor over 7d"), ["5d", "7d"]))
+
+
 class ProbeCandidates(unittest.TestCase):
     def rows(self):
         return [s for s in ps.SOURCES if s[0].startswith("Nasdaq") and s[0].endswith("options (candidate)")]

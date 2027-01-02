@@ -14,16 +14,16 @@ INTRAQ runs on one PC, for one person. This page says what is protected, what gu
 |---|---|---|
 | The server listens on this PC only, and answers only requests that name this PC | `gexpro/server.py` | `test_local_only.py` |
 | Its answers are for INTRAQ's own pages: a page of another site gets none, and a link there opens the app, nothing else | `gexpro/server.py` | `test_local_only.py`, `test_day_replay.py` |
-| INTRAQ's pages open in frames of INTRAQ only | `gexpro/server.py` | `test_local_only.py`, `test_dev.py` |
+| INTRAQ's pages open in frames of INTRAQ only, and no page of another site keeps hold of its window | `gexpro/server.py` | `test_local_only.py`, `test_dev.py` |
 | What changes something is a POST with the page's own header; moomoo's way back from its sign-in counts by the number INTRAQ gave it | `gexpro/server.py`, `gexsys/providers/moomoo.py` | `test_mathcheck.py`, `test_dev.py`, `test_order_book.py` |
-| `/dev` shows an earlier version when its commit belongs to this copy, and that page loads nothing from another host | `gexpro/versions.py` | `test_versions.py` |
+| `/dev` shows an earlier version when its commit belongs to this copy, and that page's code comes from this PC only | `gexpro/versions.py` | `test_versions.py` |
 | INTRAQ's own window runs without browser add-ons and without the browser's sync | `gexpro/window.py` | `test_window.py` |
-| A login goes to its own host, not along with a redirect, and `[key]` stands in its place in every error and log line | `gexsys/providers/base.py` | `test_outside_requests.py` |
+| A login goes to its own host, not along with a redirect, and `[key]` stands in its place in every error and log line | `gexsys/providers/base.py`, `gexpro/server.py` | `test_outside_requests.py`, `test_local_only.py` |
 | A redirect is followed by https only, and only to a name on the internet | `gexsys/providers/base.py` | `test_outside_requests.py` |
-| Every answer to a web request has an end, in time and in size, and a refusal is told by its number | `gexsys/providers/base.py` | `test_outside_requests.py` |
+| Every answer to a web request has an end, in time and in size, and a refusal is told by its number; so has every message of a live line | `gexsys/providers/base.py`, `gexsys/providers/lse_stream.py` | `test_outside_requests.py`, `test_lse_stream.py` |
 | A broken or odd answer is a source that failed: the next one is asked, or the last good copy stays | `gexsys/providers/tradier.py`, `feeds/` | `test_odd_answers.py`, `test_feeds_truthsocial.py`, `test_feeds_forexfactory.py` |
 | A price that cannot be true is not graded | `trackrecord/` | `test_trackrecord.py`, `test_reactions.py`, `test_occ_public.py` |
-| A session, a briefing and a day of OCC's record copied from the hosted site or the public record are kept under a known name only, and when INTRAQ can read them | `trackrecord/component.py`, `briefings/component.py`, `gexpro/occ_seed.py` | `test_trackrecord.py`, `test_briefings.py`, `test_occ_public.py` |
+| A session, its minutes, a briefing and a day of OCC's record copied from the hosted site or the public record are kept under a known name only, and when INTRAQ can read them | `trackrecord/`, `briefings/component.py`, `gexpro/occ_seed.py` | `test_trackrecord.py`, `test_briefings.py`, `test_occ_public.py` |
 | Words from outside are text on a page, and stand between « and » in what `/dev` copies for Claude | `dashboard/dev/ask.js` | `test_dev.py`, `test_library_live.py` |
 | moomoo's sign-in counts only when it was started here and allows reading quotes, nothing more | `gexsys/providers/moomoo.py` | `test_order_book.py` |
 | Python packages are installed by version and hash | `requirements.txt` | `test_packages.py` |
@@ -38,15 +38,16 @@ are no place for it. GitHub keeps the secrets of the cloud jobs; only the owner 
 
 ## When a login gets out
 1. **Make it useless first.**
-   - Tradier: sign in at web.tradier.com, open the page for API access, make a new token. Look that the old one is gone; if it still stands there, delete it.
+   - Tradier: sign in at web.tradier.com, open the page for API access and regenerate the token of the live account, not the sandbox one. That ends the
+     old one. Nothing else does: a personal token has no last day.
    - LSE: make a new key on the account's page and delete the old one. If the page cannot do that, write to LSE.
    - moomoo: Disconnect (Settings, Level 2) deletes only the copy on this PC. End the login at moomoo too: by its documents a login can be revoked in its
      console, and runs out after 14 days without use. If you do not find the place, ask moomoo's support. Then connect again.
    - GitHub, the token that starts the captures: Settings, Developer settings, Fine-grained tokens, delete it.
    - GitHub's sign-in on this PC: Settings, Applications, Authorized OAuth Apps, GitHub CLI and Git Credential Manager, Revoke. Then sign in again.
-2. **Put the new one in its place:** the file in the user's folder, and for Tradier also the secret `TRADIER_KEY` of the private repository, both at once. A new
-   token that starts the captures goes into the secret `CAPTURE_DISPATCH_TOKEN` of this repository. After the close, end INTRAQ and open it again, and look at
-   Data health: each source must say that it works.
+2. **Put the new one in its place:** the file in the user's folder, and for Tradier also the secret `TRADIER_KEY` of the private repository, both at once. No
+   Windows variable named `TRADIER_KEY` or `LSE_KEY` may be set: it would be read before the file. A new token that starts the captures goes into the secret
+   `CAPTURE_DISPATCH_TOKEN` of this repository. After the close, end INTRAQ and open it again, and look at Data health: each source must say that it works.
 3. **Look at the account** for orders or sign-ins that are not yours.
 4. **Then clean up** where it stood. Taking it out of a file or a page does not help before step 1: somebody may have copied it.
 

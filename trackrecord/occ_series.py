@@ -180,7 +180,7 @@ class OccMirror(OccTrackRecord):
     """This PC's read-only copy of the public OCC record: fetched from git (the track-record branch's occ/ folder), never
     from the hosted pages, into its own folder. It never freezes, grades or writes a plan: no tick, no pre-open.
     It owns /api/trackrecord-occ (the old local writer, which missed 13 of its 18 sessions, is no longer created; its
-    folder is left untouched). copy: (dest) -> {"files", "changed", "newest"} (gexpro/occ_seed.py copy_branch)."""
+    folder is left untouched). copy: (dest) -> {"files", "changed", "newest", "odd"} (gexpro/occ_seed.py copy_branch)."""
     name = "trackrecord_occ"
     EVERY = 1800                                    # seconds between copies (the record changes about twice a day)
 
@@ -189,7 +189,7 @@ class OccMirror(OccTrackRecord):
         super().__init__(pre_open=never, is_trading_day=lambda d: d.weekday() < 5, session_close=never,
                          store_dir=store_dir or _public_copy_dir(), **({"clock": clock} if clock else {}))
         self.copy = copy
-        self.last: dict = {"ok_at": None, "error": None, "newest": None, "tried_at": None}
+        self.last: dict = {"ok_at": None, "error": None, "newest": None, "tried_at": None, "odd": []}
 
     def tick(self) -> list:
         return []                                   # read-only: plans and grades come from GitHub
@@ -205,7 +205,7 @@ class OccMirror(OccTrackRecord):
         now = self.clock().isoformat()
         try:
             got = self.copy(self.dir)
-            self.last.update(ok_at=now, error=None, newest=got.get("newest"), tried_at=now)
+            self.last.update(ok_at=now, error=None, newest=got.get("newest"), tried_at=now, odd=got.get("odd") or [])
         except Exception as e:
             log.warning("OCC record copy failed: %s", e)
             self.last.update(error=f"{type(e).__name__}: {e}"[:200], tried_at=now)
@@ -229,7 +229,9 @@ class OccMirror(OccTrackRecord):
         return out
 
     def sources(self) -> list:
+        odd = self.last["odd"]
         return [{"name": "OCC estimate record (copy from GitHub)", "provider": "git: track-record branch, occ/",
+                 "note": f"{len(odd)} file{'s' * (len(odd) > 1)} left out, INTRAQ cannot read {'them' if len(odd) > 1 else 'it'}: {', '.join(odd[:3])}" if odd else None,
                  "pages": ["Alpha Ledger"], "last_ok": self.last["ok_at"], "error": self.last["error"], "fresh_h": 2,
                  "detail": f"newest session {self.last['newest'] or 'none yet'}; copied every {self.EVERY // 60} min "
                            "while the app runs"}]
