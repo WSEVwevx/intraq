@@ -174,6 +174,9 @@
 .dr-rec{position:absolute;inset:0;overflow:auto;padding:var(--sp-3);background:var(--panel)}.dr-rec h3{margin:0 0 var(--sp-2);font:400 var(--fs-lg)/1.3 var(--num);letter-spacing:0;text-transform:none;color:var(--ink)}.dr-rec table+h3,.dr-rec p+h3{margin-top:var(--sp-5)}.dr-rec p{margin:var(--sp-2) 0 0;color:var(--ink2)}.dr-rec .qt-tbl{font-size:var(--fs-md);max-width:960px}.dr-rec .qt-tbl th{white-space:normal;vertical-align:bottom}
 .dr-wait .dr-px{visibility:hidden}
 html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
+/* Director and Tandem have the most buttons, and "Back to live" joins them in a past time: where their card is narrow the line gets a row of its own (Tandem's, the
+   longer one, two), live too, so that the picture under it stays put. Until 2 Jan 2027 it stood in up to ten lines there, a button over it */
+@media(max-width:1000px),(min-width:1101px) and (max-width:1350px){:root:not(.embed) :is(.dr,.td)>.head{flex-wrap:wrap;gap:var(--sp-1) var(--sp-2)}:root:not(.embed) :is(.dr,.td)>.head .sub{order:1;flex:1 1 100%;min-height:1lh}:root:not(.embed) .td>.head .sub{min-height:2lh}:root:not(.embed) :is(.dr,.td)>.head .filters{margin-left:auto}}
 /* a narrow tile: the line gets a row of its own under the title and the buttons */
 @media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
 /* a small window: of Telescope the line and the picture; of Director the picture alone, with the price and the candle size on it */

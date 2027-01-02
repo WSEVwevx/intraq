@@ -451,6 +451,25 @@ class HandsOn(unittest.TestCase):
         b.js("ckSetView('chart'), true")
         self.assertEqual(b.errors, [])
 
+    def test_the_line_beside_the_title_has_room_in_a_past_time(self):
+        """In windows of 1101 to 1350 px it stood in up to ten lines as "Back to live" joined the buttons, one of them over it (until 2 Jan 2027)."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        look = """(() => { const h = [...document.querySelectorAll(".ck-main > .ck-chart")].find(c => c.offsetParent).querySelector(".head"), s = h.querySelector(".sub"), g = document.createRange();
+          g.selectNodeContents(s); const t = g.getBoundingClientRect(), on = [...h.children].filter(e => e !== s && e.offsetParent).map(e => e.getBoundingClientRect());
+          return {height: h.offsetHeight, said: s.textContent.length > 20, covered: on.some(r => r.left < t.right - 1 && r.right > t.left + 1 && r.top < t.bottom - 1 && r.bottom > t.top + 1)}; })()"""
+        for width in (900, 1101, 1180, 1280):
+            b.size(width)
+            for view in ("director", "tandem"):
+                b.js(f"(() => {{ ckReplay = null; ckSetView('{view}'); renderCockpit(); }})(), true")
+                b.wait(look + ".said", what=f"{view}'s line")
+                live = b.js(look)
+                b.js("(() => { ckReplay = ckRp.max - 120; renderCockpit(); })(), true")
+                b.wait(f"!document.getElementById('{'drLive' if view == 'director' else 'tdLive'}').hidden", what="the button")
+                self.assertEqual((live["covered"], b.js(look)), (False, live), f"{view} at {width} px")
+        b.js("(() => { ckReplay = null; ckSetView('chart'); renderCockpit(); })(), true")
+        self.assertEqual(b.errors, [])
+
     def test_the_page_bar_never_covers_the_word_replay(self):
         """Between 1001 and 1180 px the bar's chips take two rows, and past levels stood there unmarked once the page was scrolled (29 Dec 2026)."""
         b = open_page(MAIN)
