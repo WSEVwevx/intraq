@@ -372,13 +372,16 @@ class HandsOn(unittest.TestCase):
             return {held, drawn, late: now() - t > 900 && !two.isConnected}; })()"""), {"held": True, "drawn": True, "late": True})
         self.assertEqual(b.errors, [])
 
+    def tall_in_the_past(self, b):
+        """The ladder beside the picture is often taller in a past time: here by a fixed measure, as long as a replay holds the heights. Returns where a part of the page stands."""
+        b.js("document.head.insertAdjacentHTML('beforeend', '<style>.ck-noanchor .ck-lad{min-height:1500px}</style>'), true")
+        return lambda e: b.js(f"document.querySelector(`{e}`).getBoundingClientRect().top")
+
     def test_what_is_used_stays_where_it_is(self):
-        """The blocks beside the chart are often taller in the past. At "Back to live" the timeline jumped up by what they gave back, and a Director picture
-        slid up as the timeline below it was held, its own "Back to live" under the page bar (2 Jan 2027)."""
+        """At "Back to live" the timeline jumped up by what the blocks above it gave back, and a Director picture slid up as the timeline below it was held,
+        its own "Back to live" under the page bar (2 Jan 2027)."""
         b = open_page(MAIN)
-        box = self.timeline(b)
-        b.js("document.head.insertAdjacentHTML('beforeend', '<style>.ck-noanchor .ck-lad{min-height:1500px}</style>'), true")      # only while a replay holds the heights
-        top = lambda e: b.js(f"document.querySelector('{e}').getBoundingClientRect().top")
+        box, top = self.timeline(b), self.tall_in_the_past(b)
         at, tall = top("#ckRp"), b.js("document.querySelector('#cockpitView .ck-main').offsetHeight")
         for to in (.5, .3, .6):                                                # several rounds: half a pixel lost in each would add up
             x, y, w = box("ckRp")
@@ -393,19 +396,58 @@ class HandsOn(unittest.TestCase):
             self.assertAlmostEqual(top("#ckRp"), at, delta=1)
         b.js("ckSetView('director'), true")
         b.wait("document.querySelectorAll('#drStrip .dr-f').length > 1", 20, "the Director's pictures")
-        b.js("document.getElementById('drFilm').scrollIntoView({block: 'center'}), true")
-        at = top("#drFilm")
+        b.js("document.getElementById('drStrip').scrollIntoView({block: 'center'}), true")
+        pressed = b.js("""`#drStrip .dr-f[data-i="${drRow.findIndex(x => !x.s.ahead && !x.s.close && x.s.still / 1000 >= +ckRp.min && x.s.still / 1000 < +ckRp.max - 60)}"]`""")
+        at = top("#drFilm"), top(pressed)
         for _ in range(2):
-            past = b.js("""(() => { const r = $("ckRp"), i = drRow.findIndex(x => !x.s.ahead && !x.s.close && x.s.still / 1000 >= +r.min && x.s.still / 1000 < +r.max - 60),
-                q = document.querySelector(`#drStrip .dr-f[data-i="${i}"]`).getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()""")
-            self.click(b, *past)
+            self.click(b, *b.js(f"(() => {{ const r = document.querySelector(`{pressed}`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()"))
             b.wait("ckReplay != null", what="the picture's time")
-            self.assertAlmostEqual(top("#drFilm"), at, delta=1)
-            x, y, w = box("drLive")
-            self.assertEqual(b.js(f"document.elementFromPoint({x + w / 2}, {y}).id"), "drLive")      # in sight, under no bar
-            self.click(b, x + w / 2, y)
+            self.assertAlmostEqual(top("#drFilm"), at[0], delta=1)
+            self.assertAlmostEqual(top(pressed), at[1], delta=1)               # not only the film: the strip under it slid away with the card's end
+            b.js("document.getElementById('drLive').click(), true")
             b.wait("ckReplay == null", what="live")
-            self.assertAlmostEqual(top("#drFilm"), at, delta=1)
+            self.assertAlmostEqual(top("#drFilm"), at[0], delta=1)
+            self.assertAlmostEqual(top(pressed), at[1], delta=1)
+        b.js("ckSetView('chart'), true")
+        self.assertEqual(b.errors, [])
+
+    def test_what_fills_the_window_stays_at_a_market_switch_and_by_keyboard(self):
+        """Three finds of a review (2 Jan 2027): at a market switch the timeline is gone for a moment, a picture can be in sight only under the page bar, and a
+        keyboard presses nothing."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        top = self.tall_in_the_past(b)
+        b.js("ckSetView('director'), true")
+        b.wait("document.querySelectorAll('#drStrip .dr-f').length > 1", 20, "the Director's pictures")
+        drawn = "!!document.getElementById('ckRp') && ckHm && ckHm._key === market && !!drNow && drNow.S.id.startsWith(market + ',')"
+        for held in ("#drFilm", "#ckRp"):
+            for key, name in (("e", "ES"), ("n", "NQ")):
+                b.js("(() => { document.activeElement.blur(); ckReplay = +ckRp.min + (ckRp.max - ckRp.min) * .4; renderCockpit(); })(), true")
+                b.js(f"document.querySelector('{held}').scrollIntoView({{block: 'center'}}), true")
+                at = top(held)
+                self.type(b, key)
+                b.wait(f"market === '{name}' && ckReplay == null && {drawn}", 20, name)
+                self.assertAlmostEqual(top(held), at, delta=1, msg=f"{held} at the switch to {name}")
+        # the picture's last 60 px, all of them under the page bar, and the Director's own key
+        b.js("""(() => { document.activeElement.blur(); const s = ckRp.closest("main"); s.scrollTop += ckDir.getBoundingClientRect().bottom - 60; })(), true""")
+        self.assertGreater(b.js("pagebar.getBoundingClientRect().bottom"), 60)
+        at = top("#ckRp")
+        for _ in range(3):
+            self.type(b, "ArrowLeft")
+        b.wait("ckReplay != null", what="the past by the Director's key")
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        # the timeline by keyboard alone, at the end of a tall window: more of it belongs to the picture, in use is the timeline
+        b.size(1366, 1300)
+        b.wait("innerHeight === 1300", what="the tall window")
+        b.js("(() => { ckReplay = null; renderCockpit(); ckRp.scrollIntoView({block: 'end'}); ckRp.focus({preventScroll: true}); })(), true")
+        self.assertTrue(b.js("ckDir.getBoundingClientRect().bottom > (pagebar.getBoundingClientRect().bottom + innerHeight) / 2"))
+        at = top("#ckRp")
+        b.js("(() => { ckRp.value = +ckRp.min + (ckRp.max - ckRp.min) * .4; ckRp.oninput(); ckRp.onchange(); })(), true")
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.js("(() => { const live = document.getElementById('ckLive'); live.focus({preventScroll: true}); live.click(); })(), true")      # what Tab and Enter do
+        self.assertTrue(b.js("ckReplay == null"))
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.size(1366)
         b.js("ckSetView('chart'), true")
         self.assertEqual(b.errors, [])
 

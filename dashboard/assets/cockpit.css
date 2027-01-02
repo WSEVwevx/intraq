@@ -166,7 +166,7 @@
 .dr-cap{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-7) var(--sp-3) var(--sp-2);pointer-events:none;background:linear-gradient(to top,var(--panel) calc(100% - var(--sp-7)),transparent calc(100% - var(--sp-7) + 3px))}
 .dr-cap h3{margin:0;font:400 var(--fs-x3)/1.06 var(--num);letter-spacing:0;text-transform:none;text-wrap:balance;color:var(--ink)}.dr-cap h3 b{font-weight:400}
 .dr-cap p{margin:var(--sp-1) 0 0;min-height:2.9em;max-width:104ch;font-size:var(--fs-md);line-height:1.45;color:var(--ink2)}
-.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;margin-top:auto;padding-top:var(--sp-2);overflow:hidden}
+.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;padding-top:var(--sp-2);overflow:hidden}      /* right under the film: pinned to the card's end it slid away from under the pointer when the ladder beside it grew */
 .dr-f{display:block;min-width:0;padding:0;border:0;background:none;text-align:left;font:inherit;color:var(--ink3);cursor:pointer}
 .dr-f canvas{display:block;box-sizing:border-box;width:100%;height:76px;border:1px solid var(--line);border-radius:var(--r-1);opacity:.75}.dr-f:hover canvas,.dr-f[aria-current="true"] canvas{opacity:1}
 .dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}

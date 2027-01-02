@@ -647,7 +647,7 @@ class RibbonDrag(unittest.TestCase):
         rc = piece("function renderCockpit(")
         self.assertIn("ckFreeze(ckReplay != null);", rc)                      # page and gauges keep their live heights
         self.assertIn("sc.scrollTop += d", rc)                                # the scroll follows the slider's move
-        self.assertIn("ckReplay != null || document.activeElement === rp", rc)
+        self.assertIn('ckReplay != null || ckFrozen || document.activeElement === $("ckRp") ? ckHeld()', rc)      # also as a replay ends; a real browser does it in test_browser_cards
         fz = piece("function ckFreeze(")
         self.assertIn('sc.classList.add("ck-noanchor")', fz)                  # no browser anchoring on top of it
         self.assertIn('held.forEach(e => e.style.minHeight = "")', fz)        # released back at live

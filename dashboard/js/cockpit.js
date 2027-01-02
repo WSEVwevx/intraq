@@ -63,30 +63,36 @@ let ckPressT = 0, ckPressWait = 0;
 const ckPressShow = () => { if(ckPressWait && !ckPressT && page === "cockpit") renderCockpit(); };
 addEventListener("pointerdown", e => { if(e.target.closest("#cockpitView button")) ckPressT = performance.now(); }, true);
 ["pointerup", "pointercancel"].forEach(k => addEventListener(k, () => { ckPressT = 0; setTimeout(ckPressShow); }, true));
-// what is used stays where it is on the screen, as the blocks around it change their heights: the timeline once it was used last, else the picture in the chart's
-// place, each while it is in sight. 2 Jan 2027: a Director picture pressed slid up 128 px, its "Back to live" under the page bar, as the timeline below was held
-let ckTlUsed = false;
-addEventListener("pointerdown", e => { if(e.target.closest("#cockpitView")) ckTlUsed = !!e.target.closest(".ck-ribc"); }, true);
+// in a past time the ladder beside the picture is often taller: the picture above and the timeline below it cannot both stay where they are on the screen. Held is
+// the card pressed or reached by key last, while it is in sight under the page bar; else the side that fills more of the window. Until 2 Jan 2027 it was always the
+// timeline: a Director picture that was pressed slid up 128 px, its own "Back to live" under the bar
+let ckUsed = null;
+["pointerdown", "focusin"].forEach(k => addEventListener(k, e => { if(e.target.closest("#cockpitView")) ckUsed = e.target.closest(".ck-ribc, .ck-main > .ck-chart"); }, true));
 function ckHeld(){
-  const rp = $("ckRp"), seen = e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; };
-  return !rp || (ckTlUsed || document.activeElement === rp) && seen(rp) ? rp : [...document.querySelectorAll("#cockpitView .ck-main > .ck-chart")].find(seen) || rp;
+  const v = $("cockpitView"), tl = v.querySelector(".ck-ribc"), pic = [...v.querySelectorAll(".ck-main > .ck-chart")].find(c => c.offsetParent); if(!pic) return tl;
+  const bar = $("pagebar").getBoundingClientRect().bottom, used = ckUsed && (ckUsed === tl ? tl : pic), r = used && used.getBoundingClientRect();
+  return r && r.bottom > bar && r.top < innerHeight ? used : pic.getBoundingClientRect().bottom > (bar + innerHeight) / 2 ? pic : tl;
 }
+// where the slider or the picture of this card stands, and the card itself, for the moment in which the slider is being loaded (another market). Not the card alone:
+// the line beside the title takes more room in a past time, up to 104 px in a window of 1101
+const ckStands = card => [card.querySelector("#ckRp, .ck-hm, .dr-set"), card].map(e => e && e.getBoundingClientRect().top);
 function renderCockpit(){
   if(ckPressT && performance.now() - ckPressT < 1000){ ckPressWait = ckPressWait || setTimeout(() => { ckPressT = 0; ckPressShow(); }, 1000); return; }
   clearTimeout(ckPressWait); ckPressWait = 0;
   // also as a replay ends (ckFrozen): there the blocks give back the height they held, and the timeline jumped up to 158 px at "Back to live" (2 Jan 2027)
-  const held = ckHeld(), keep = held && (ckReplay != null || ckFrozen || document.activeElement === held), y0 = keep ? held.getBoundingClientRect().top : 0;
+  const card = ckReplay != null || ckFrozen || document.activeElement === $("ckRp") ? ckHeld() : null, was = card && ckStands(card);
   ckFreeze(ckReplay != null);
   ckRender(); if(ckOn()) drRender(ckState()); teRender(ckState()); auRender(ckState()); tdRender(ckState());
   ghoDraw();                                                  // today against the sessions before (ghosts.js)
   // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
   // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
   const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";
-  const el = held && held.id === "ckRp" ? $("ckRp") : held, sc = el && el.closest("main");      // the timeline is often drawn anew
-  if(keep && el && sc){
-    const off = el.getBoundingClientRect().top - y0, d = Math.sign(off) * Math.round(Math.abs(off)); if(d) sc.scrollTop += d;      // the same whole pixels there and back: a half one rounded up crept 1 px a round
+  const sc = card && card.closest("main");
+  if(sc){
+    const off = () => { const now = ckStands(card), i = was[0] == null || now[0] == null ? 1 : 0; return now[i] - was[i]; };
+    const o = off(), d = Math.sign(o) * Math.round(Math.abs(o)); if(d) sc.scrollTop += d;      // the same whole pixels there and back: a half one rounded up crept 1 px a round
     // at the page's end there may be no room left to scroll: the frozen page grows by what is missing, then scrolls
-    const left = el.getBoundingClientRect().top - y0, v = $("cockpitView");
+    const left = off(), v = $("cockpitView");
     if(left >= 0.5 && ckFrozen){ v.style.minHeight = (parseFloat(v.style.minHeight) || v.offsetHeight) + Math.ceil(left) + "px"; sc.scrollTop += left; }
   }
 }
