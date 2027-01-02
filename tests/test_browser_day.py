@@ -12,10 +12,12 @@ from tests.page_look import go
 from gexsys import export
 
 MAIN = BROWSER = DAY = None                              # browser_day.start fills them
-# the newest minutes come from a live feed, as in a real session, where the free candles end ten minutes ago. feedOn(): heard just now; feedOff(): without it again
-FEED = """(n => { const H = ckHm, px = livePx, at = livePxT; ckHm = {...H, last: null, vol_k: 1, candles: H.candles.slice(0, -n), _times: H._times.slice(0, -n)};
-  window.feedOn = () => { livePx = {...px, [market]: {price: H.candles.at(-1)[4], t: Date.now() / 1000, way: 'feed', k: 1, candles: H.candles.slice(-n).map(c => [...c.slice(0, 5), 1, c[5]])}}; livePxT = Date.now(); renderCockpit(); };
-  window.feedOff = () => { ckHm = H; livePx = px; livePxT = at; drFree(); ckReplay = null; renderCockpit(); }; feedOn(); return true; })(%d)"""
+# the newest minutes come from a live feed, as in a real session, where the free candles end ten minutes ago. feedOn(): heard just now; feedOff(): without it again.
+# Until then the page's own requests for candles wait: on GitHub one came back in the middle of a test, with the minutes that the feed was to bring
+FEED = """(n => { const H = ckHm, mine = ckUrl(), px = livePx, at = livePxT, ask = window.fetch, held = [], cut = {...H, last: null, vol_k: 1, candles: H.candles.slice(0, -n), _times: H._times.slice(0, -n)};
+  window.fetch = (u, ...a) => String(u).startsWith(mine) ? new Promise(go => held.push(() => go(ask(u, ...a)))) : ask(u, ...a);
+  window.feedOn = () => { ckHm = cut; livePx = {...px, [market]: {price: H.candles.at(-1)[4], t: Date.now() / 1000, way: 'feed', k: 1, candles: H.candles.slice(-n).map(c => [...c.slice(0, 5), 1, c[5]])}}; livePxT = Date.now(); renderCockpit(); };
+  window.feedOff = () => { window.fetch = ask; held.forEach(go => go()); ckHm = H; livePx = px; livePxT = at; drFree(); ckReplay = null; renderCockpit(); }; feedOn(); return true; })(%d)"""
 
 
 def setUpModule():
@@ -102,7 +104,7 @@ class Director(unittest.TestCase):
             for n in (20, 40):                                        # in a real session the newest minutes are the live feed's: they were gone in a look back, and with them the scenes that began there
                 b.js(FEED % n)
                 seen, row, back, paid = b.js("""(() => { const say = x => [x.S.kind, x.s.kind, drClock(x.s.start)].join(' '), row = () => drRow.map(say), vw = () => drScenesNow.at(-1).bars.filter(x => x.vw != null).length;
-                  const was = vw(), live = row(), all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s}))), out = all.map(x => { drGo(x); return [say(x), say(drNow)]; }); drGo(drRow.at(-2)); const back = row(), paid = [was, vw(), drScenesNow.at(-1).bars.length]; feedOff(); return [out, live, back, paid]; })()""")
+                  feedOn(); const was = vw(), live = row(), all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s}))), out = all.map(x => { drGo(x); return [say(x), say(drNow)]; }); drGo(drRow.at(-2)); const back = row(), paid = [was, vw(), drScenesNow.at(-1).bars.length]; feedOff(); return [out, live, back, paid]; })()""")
                 self.assertEqual([got for _, got in seen], [want for want, _ in seen], (m, n))
                 self.assertEqual(back, row, (m, n))                   # and the row of pictures stays as it was
                 self.assertEqual(paid, paid[-1:] * 3, (m, n))         # each minute with its VWAP, live and in a look back
@@ -116,7 +118,7 @@ class Director(unittest.TestCase):
         b.js("setMarket('NQ'), ckSetView('director'), true")
         b.wait("drNow && drNow.live && ckHm.candles.at(-1)[0] >= Date.now() / 1000 - 720", 20, "the newest candles")
         b.js(FEED % 20)
-        now, then, close = b.js("(x => [x.at(-1)[0], x.at(-10)[0], x.at(-11)[4]])(ckEst(ckHm))")
+        now, then, close = b.js("(feedOn(), (x => [x.at(-1)[0], x.at(-10)[0], x.at(-11)[4]])(ckEst(ckHm)))")
         last = {"director": ("drNow", "drNow.S.bars.findLast(x => x.t + 6e4 <= drNow.t).t / 1000"), "telescope": ("teNow && teTo", "teTo[0]"), "auction": ("auNow && auNow.run", "auNow.run[0]"),
                 "tandem": ("tdNow && tdNow.ok.length === 2", "tdNow.ok.find(s => s.m === 'NQ').run[0]"),
                 "chart": ("CKC.key === market && CKC.series", "CKC.series.data().filter(x => x.open != null && x.time + 60 <= (ckReplay ?? 1e12)).at(-1).time")}
@@ -125,7 +127,7 @@ class Director(unittest.TestCase):
             b.wait(f"(feedOn(), !!({ready}) && {candle} === {now})", 20, view)
             b.js(f"(ckReplay = {then}, feedOn(), true)")             # drawn once: Auction asks for a past time when it has stood still for a moment
             b.wait(f"!!({ready}) && {candle} === {then - 60}", 15, f"{view}, looking back to ten minutes before its newest candle")
-            self.assertEqual(b.js("(k => [k.price, k.priceT / 1000])(ckState())"), [close, then], view)
+            self.assertEqual(b.js("(feedOn(), (k => [k.price, k.priceT / 1000])(ckState()))"), [close, then], view)
         b.js("(feedOff(), ckSetView('director'), true)")
         self.assertEqual(b.errors, [])
 
