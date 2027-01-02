@@ -2,14 +2,26 @@
 name at 127.0.0.1 (DNS rebinding) must not read the levels or start an action. And it answers only INTRAQ's own pages and who is no page
 at all (from_elsewhere)."""
 import http.client
+import inspect
 import json
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+from unittest import mock
 
 from gexpro import server
+from gexpro.__main__ import main
 
 FOR_ITS_OWN = ("SAMEORIGIN", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")           # what every page says of itself
+
+
+class TheAddress(unittest.TestCase):
+    def test_the_app_listens_on_this_pc_when_nobody_names_an_address(self):
+        self.assertEqual(inspect.signature(server.bind).parameters["host"].default, "127.0.0.1")
+        for start in (["serve", "--auto"], ["--log-level", "WARNING", "serve", "--auto", "--window"]):                # START.bat, the icon
+            with mock.patch.object(server, "bind", side_effect=InterruptedError) as b, self.assertRaises(InterruptedError):
+                main(start)
+            b.assert_called_once_with("127.0.0.1", 8765)
 
 
 class LocalOnly(unittest.TestCase):
