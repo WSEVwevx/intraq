@@ -1,5 +1,5 @@
 // Before and after: any page of INTRAQ as it was before a change, beside what the change made of it. Both versions really run, on the same
-// answers, so what differs is the change itself. Their files come from git on this PC (gexpro/dev.py, Versions; fence.js keeps them harmless).
+// answers, so what differs is the change itself. Their files come from git on this PC (gexpro/versions.py; fence.js keeps them harmless).
 // What INTRAQ draws elsewhere (the indicator, on TradingView's chart) cannot run here: notes/looks/pairs.json names its two pictures, the moments
 // they show and what the comparison found, and they lie on each other in the same way.
 "use strict";

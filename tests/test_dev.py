@@ -23,6 +23,7 @@ from unittest import mock
 from gexpro import covers, dev, server
 from gexpro.site import page_files
 from gexsys.logfmt import UtcFormatter
+from tests.test_local_only import FOR_ITS_OWN
 from tests.util import chart_js, cockpit_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -303,50 +304,6 @@ class Since(Folder):
         with mock.patch.object(dev, "ROOT", self.dir / "data"):                                 # a copy without git: nothing, no error
             self.assertEqual(self.dev.since({})["changes"], [])
 
-    def test_every_change_of_the_pages_with_the_pages_before_and_after_it(self):
-        code, now, git = self.repository()
-
-        def write(name, text):
-            (code / name).parent.mkdir(parents=True, exist_ok=True)
-            (code / name).write_text(text, encoding="utf-8")
-            git("add", name)
-        write("dashboard/index.html", "<html><head><title>1</title></head>one")
-        git("commit", "-q", "-m", "first", ago=9)
-        write("dashboard/assets/terminal.css", "a{}")
-        write("gexsys/levels.py", "n = 1")
-        git("commit", "-q", "-m", "Colours", ago=8)
-        git("checkout", "-q", "-b", "work")
-        write("dashboard/index.html", "<html><head><title>2</title></head>two")
-        git("commit", "-q", "-m", "wip", ago=7)
-        git("checkout", "-q", "main")
-        git("commit", "-q", "--allow-empty", "-m", "no page", ago=6)
-        git("merge", "-q", "--no-ff", "-m", "Merge pull request #12 from x/work", "-m", "A second page", "work", ago=5)
-        write("dashboard/dev/dev.js", "x")
-        git("commit", "-q", "-m", "the dashboard's own page", ago=4)
-        git("checkout", "-q", "-b", "soon")
-        write("dashboard/assets/terminal.css", "b{}")
-        git("commit", "-q", "-m", "Other colours", ago=1)
-        git("checkout", "-q", "main")
-        v = dev.Versions()
-        with mock.patch.object(dev, "ROOT", code):
-            got = v.rows()
-            self.assertEqual([(r["title"], r["pr"], r["files"]) for r in got["rows"]], [("A second page", 12, ["index.html"]), ("Colours", None, ["assets/terminal.css"])])        # the newest first
-            self.assertEqual([(r["title"], r["branch"], r["files"]) for r in got["coming"]], [("Other colours", "soon", ["assets/terminal.css"])])
-            merged, colours, soon = *got["rows"], got["coming"][0]
-            text = lambda commit, name="": v.file(f"{commit}/{name}")[0].decode()
-            self.assertEqual([text(merged[k])[-3:] for k in ("before", "commit")] + [text("now")[-3:]], ["one", "two", "two"])
-            self.assertEqual([text(soon[k], "assets/terminal.css") for k in ("before", "commit")], ["a{}", "b{}"])
-            self.assertRegex(text(merged["commit"]), "^<html><head><script src=\"/dev/fence.js\"></script><title>2")      # before any script of the page itself
-            self.assertEqual([v.file(p)[1:] for p in (f"{colours['commit']}/assets/terminal.css", f"{colours['commit']}/", "now/assets/terminal.css")],
-                             [("assets/terminal.css", True), ("index.html", False), ("assets/terminal.css", False)])        # a file of a commit never changes; the folder does
-            for path in ("now/../gexsys/levels.py", f"{merged['commit']}/../gexsys/levels.py", f"{merged['commit']}/gexsys/levels.py", f"{merged['commit']}/dev/dev.js", "now/dev/dev.js", "now/..", "now/assets/..",
-                         "main/", "HEAD/", "--output=x/", "0000000/", "now/nothing.js", f"{colours['before']}/assets/terminal.css", "now", ""):
-                self.assertIsNone(v.file(path), path)
-            with mock.patch.object(v, "KEPT", 1):
-                self.assertEqual((text(colours["commit"])[-3:], list(v._at)), ("one", [colours["commit"]]))       # the others are read again when asked for
-        with mock.patch.object(dev, "ROOT", self.dir / "data"):                                 # a copy without git
-            self.assertEqual((dev.Versions().rows(), dev.Versions().file("0000000/")), ({"rows": [], "coming": [], "repo": ""}, None))
-
 
 class Playing(Folder):
     """A saved day beside the app: which days, when not, and that its process ends with the app."""
@@ -508,6 +465,11 @@ class Served(Folder):
         self.assertEqual((code, kind, "/dev/fence.js" in body), (200, "text/html; charset=utf-8", True))
         self.assertEqual(self.ask("/dev/was/now/js/shell.js")[1:], ("text/javascript; charset=utf-8", (ROOT / "dashboard/js/shell.js").read_bytes().decode("utf-8")))
 
+    def test_its_pages_open_in_frames_of_their_own_only(self):
+        for path in ("/dev", "/dev/looks/one.html", "/dev/was/now/"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.httpd.server_port}{path}", timeout=10) as a:
+                self.assertEqual((a.headers["X-Frame-Options"], a.headers["Content-Security-Policy"]), FOR_ITS_OWN, path)
+
     def test_a_mark_comes_as_a_form_from_the_page_only(self):
         self.assertEqual(self.ask("/api/dev/mark", {"id": "steady", "mark": "yes"}, action=False)[0], 403)
         self.assertFalse(self.marks.exists())
@@ -518,7 +480,7 @@ class Served(Folder):
 
     def test_a_refusal_reaches_who_sent_a_form(self):
         """28 Dec 2026: the app answered before it had read what was sent, and now and then Windows then dropped the answer."""
-        for head, code, note in (("", b"403", b"x"), ("X-GEX-Action: 1\r\n", b"400", b"x" * server.FORM_MOST)):
+        for head, code, note in (("", b"403", b"x"), ("X-GEX-Action: 1\r\n", b"400", b"x" * server.FORM_MOST), ("X-GEX-Action: 1\r\nOrigin: http://example.com\r\n", b"403", b"x")):
             form = b"id=steady&note=" + note
             with socket.create_connection(("127.0.0.1", self.httpd.server_port), timeout=.3) as s:
                 s.sendall(b"POST /api/dev/mark HTTP/1.0\r\nHost: 127.0.0.1\r\n%sContent-Length: %d\r\n\r\n" % (head.encode(), len(form)))

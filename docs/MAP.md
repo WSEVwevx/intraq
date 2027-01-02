@@ -153,12 +153,12 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexpro/__main__.py` | the command line: `serve` (START.bat; `--window` adds the idle stop), `build-site` (hosted site), `archive`, `rawsave` |
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
-| `gexpro/server.py` | the local website, http://127.0.0.1:8765: the start in two steps, every address, the page's files |
+| `gexpro/server.py` | the local website, http://127.0.0.1:8765: its start, who is answered, every address, the page's files |
 | `gexpro/server.py` | `/api/heartbeat` (the page, every 15 s), the app window's idle stop (`watch_idle`, `stay_up`) |
 | `gexpro/awake.py` | keeps the PC and its screen from idle sleep around a session; state in `/api/about` `awake` |
 | `gexpro/dev.py` | the developer dashboard's server, this PC only: the pages under `/dev`, what a log message means (`MEANS`) |
 | `gexpro/dev.py` | its answers `/api/dev/run` `/api/dev/log` `/api/dev/files` `/api/dev/notes` `/api/dev/since` `/api/dev/works` |
-| `gexpro/dev.py` | `/api/dev/versions`, the pages at any commit at `/dev/was/<commit>/` (`Versions`) |
+| `gexpro/versions.py` | `/api/dev/versions`, the pages at a commit: `/dev/was/<commit>/` |
 | `gexpro/dev.py` | `/api/dev/replay` (`Replays`: a saved day beside the app), `/api/dev/tests` (`TestRuns`: a file's tests by a click) |
 | `gexpro/dev.py` | POST `/api/dev/mark` `/api/dev/idea` `/api/dev/skin`: the owner's marks, ideas and looks in `notes/` |
 | `gexpro/covers.py` | which tests cover which file, read from the code: for `run_tests.py --for`, `tools/where.py`, the Code tab of `/dev` |
