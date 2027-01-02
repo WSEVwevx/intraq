@@ -645,13 +645,13 @@ class RibbonDrag(unittest.TestCase):
     def test_slider_stays_under_the_pointer(self):
         """Owner, 18 Dec 2026: the slider moved while dragging (cards above and below changed height)."""
         rc = piece("function renderCockpit(")
-        self.assertIn("ckFreeze(ckReplay != null);", rc)                      # page and gauges keep their live heights
-        self.assertIn("sc.scrollTop += d", rc)                                # the scroll follows the slider's move
-        self.assertIn("ckReplay != null || document.activeElement === rp", rc)
+        self.assertIn("ckFreeze(ckReplay != null);", rc)      # page and gauges keep their live heights
+        self.assertIn("sc.scrollTop += d", rc)      # the scroll follows the slider's move
+        self.assertIn('ckReplay != null || ckFrozen || document.activeElement === $("ckRp") ? ckHeld()', rc)      # a real browser: test_browser_cards
         fz = piece("function ckFreeze(")
-        self.assertIn('sc.classList.add("ck-noanchor")', fz)                  # no browser anchoring on top of it
+        self.assertIn('sc.classList.add("ck-noanchor")', fz)      # no browser anchoring on top of it
         self.assertIn('held.forEach(e => e.style.minHeight = "")', fz)        # released back at live
-        self.assertIn('v.querySelector(".ck-main")', fz)                      # the block above the slider is held too
+        self.assertIn('v.querySelector(".ck-main")', fz)      # the block above the slider is held too
         self.assertIn('const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";', rc)
 
 

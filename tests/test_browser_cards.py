@@ -372,6 +372,119 @@ class HandsOn(unittest.TestCase):
             return {held, drawn, late: now() - t > 900 && !two.isConnected}; })()"""), {"held": True, "drawn": True, "late": True})
         self.assertEqual(b.errors, [])
 
+    def tall_in_the_past(self, b):
+        """The ladder beside the picture is often taller in a past time: here by a fixed measure, as long as a replay holds the heights. Returns where a part of the page stands."""
+        b.js("document.head.insertAdjacentHTML('beforeend', '<style>.ck-noanchor .ck-lad{min-height:1500px}</style>'), true")
+        return lambda e: b.js(f"document.querySelector(`{e}`).getBoundingClientRect().top")
+
+    def test_what_is_used_stays_where_it_is(self):
+        """At "Back to live" the timeline jumped up by what the blocks above it gave back, and a Director picture slid up as the timeline below it was held,
+        its own "Back to live" under the page bar (2 Jan 2027)."""
+        b = open_page(MAIN)
+        box, top = self.timeline(b), self.tall_in_the_past(b)
+        at, tall = top("#ckRp"), b.js("document.querySelector('#cockpitView .ck-main').offsetHeight")
+        for to in (.5, .3, .6):                                                # several rounds: half a pixel lost in each would add up
+            x, y, w = box("ckRp")
+            for kind, px in (("mousePressed", x + w - 9), ("mouseMoved", x + w * .7), ("mouseMoved", x + w * to), ("mouseReleased", x + w * to)):
+                self.mouse(b.call, kind, px, y)
+            b.wait("ckReplay != null", what="the past")
+            self.assertGreater(b.js("document.querySelector('#cockpitView .ck-main').offsetHeight"), tall + 100)      # else this tests nothing
+            self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+            x, y, w = box("ckLive")
+            self.click(b, x + w / 2, y)
+            b.wait("ckReplay == null", what="live")
+            self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.js("ckSetView('director'), true")
+        b.wait("document.querySelectorAll('#drStrip .dr-f').length > 1", 20, "the Director's pictures")
+        b.js("document.getElementById('drStrip').scrollIntoView({block: 'center'}), true")
+        pressed = b.js("""`#drStrip .dr-f[data-i="${drRow.findIndex(x => !x.s.ahead && !x.s.close && x.s.still / 1000 >= +ckRp.min && x.s.still / 1000 < +ckRp.max - 60)}"]`""")
+        at = top("#drFilm"), top(pressed)
+        for _ in range(2):
+            self.click(b, *b.js(f"(() => {{ const r = document.querySelector(`{pressed}`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()"))
+            b.wait("ckReplay != null", what="the picture's time")
+            self.assertAlmostEqual(top("#drFilm"), at[0], delta=1)
+            self.assertAlmostEqual(top(pressed), at[1], delta=1)               # not only the film: the strip under it slid away with the card's end
+            b.js("document.getElementById('drLive').click(), true")
+            b.wait("ckReplay == null", what="live")
+            self.assertAlmostEqual(top("#drFilm"), at[0], delta=1)
+            self.assertAlmostEqual(top(pressed), at[1], delta=1)
+        b.js("ckSetView('chart'), true")
+        self.assertEqual(b.errors, [])
+
+    def test_what_fills_the_window_stays_at_a_market_switch_and_by_keyboard(self):
+        """Three finds of a review (2 Jan 2027): at a market switch the timeline is gone for a moment, a picture can be in sight only under the page bar, and a
+        keyboard presses nothing."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        top = self.tall_in_the_past(b)
+        b.js("ckSetView('director'), true")
+        b.wait("document.querySelectorAll('#drStrip .dr-f').length > 1", 20, "the Director's pictures")
+        drawn = "!!document.getElementById('ckRp') && ckHm && ckHm._key === market && !!drNow && drNow.S.id.startsWith(market + ',')"
+        for held in ("#drFilm", "#ckRp"):
+            for key, name in (("e", "ES"), ("n", "NQ")):
+                b.js("(() => { document.activeElement.blur(); ckReplay = +ckRp.min + (ckRp.max - ckRp.min) * .4; renderCockpit(); })(), true")
+                b.js(f"document.querySelector('{held}').scrollIntoView({{block: 'center'}}), true")
+                at = top(held)
+                self.type(b, key)
+                b.wait(f"market === '{name}' && ckReplay == null && {drawn}", 20, name)
+                self.assertAlmostEqual(top(held), at, delta=1, msg=f"{held} at the switch to {name}")
+        # the picture's last 60 px, all of them under the page bar, and the Director's own key
+        b.js("""(() => { document.activeElement.blur(); const s = ckRp.closest("main"); s.scrollTop += ckDir.getBoundingClientRect().bottom - 60; })(), true""")
+        self.assertGreater(b.js("pagebar.getBoundingClientRect().bottom"), 60)
+        at = top("#ckRp")
+        for _ in range(3):
+            self.type(b, "ArrowLeft")
+        b.wait("ckReplay != null", what="the past by the Director's key")
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        # the timeline by keyboard alone, at the end of a tall window: more of it belongs to the picture, in use is the timeline
+        b.size(1366, 1300)
+        b.wait("innerHeight === 1300", what="the tall window")
+        b.js("(() => { ckReplay = null; renderCockpit(); ckRp.scrollIntoView({block: 'end'}); ckRp.focus({preventScroll: true}); })(), true")
+        self.assertTrue(b.js("ckDir.getBoundingClientRect().bottom > (pagebar.getBoundingClientRect().bottom + innerHeight) / 2"))
+        at = top("#ckRp")
+        b.js("(() => { ckRp.value = +ckRp.min + (ckRp.max - ckRp.min) * .4; ckRp.oninput(); ckRp.onchange(); })(), true")
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.js("(() => { const live = document.getElementById('ckLive'); live.focus({preventScroll: true}); live.click(); })(), true")      # what Tab and Enter do
+        self.assertTrue(b.js("ckReplay == null"))
+        self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.size(1366)
+        b.js("ckSetView('chart'), true")
+        self.assertEqual(b.errors, [])
+
+    def test_a_market_switch_ends_the_replay_before_it_is_drawn(self):
+        """The first drawing had the new market and the past time of the old one: no price, and the banner without its map until the next drawing (2 Jan 2027)."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        b.js("(() => { ckReplay = ckRp.max - 120; renderCockpit(); })(), true")
+        seen = "[ckReplay == null, !!document.getElementById('ckMap'), document.getElementById('ckBan').offsetHeight]"
+        past, tall = b.js(seen)[:2], b.js(seen)[2]
+        self.assertEqual(past, [False, True])                                  # else this tests nothing
+        live, there, now = b.js(f"(() => {{ setMarket('ES'); return {seen}; }})()")
+        self.assertEqual((live, there), (True, True))
+        self.assertAlmostEqual(now, tall, delta=40)                            # a word more or less, never the whole map
+        b.js("setMarket('NQ'), true")
+        self.assertEqual(b.errors, [])
+
+    def test_the_line_beside_the_title_has_room_in_a_past_time(self):
+        """In windows of 1101 to 1350 px it stood in up to ten lines as "Back to live" joined the buttons, one of them over it (until 2 Jan 2027)."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        look = """(() => { const h = [...document.querySelectorAll(".ck-main > .ck-chart")].find(c => c.offsetParent).querySelector(".head"), s = h.querySelector(".sub"), g = document.createRange();
+          g.selectNodeContents(s); const t = g.getBoundingClientRect(), on = [...h.children].filter(e => e !== s && e.offsetParent).map(e => e.getBoundingClientRect());
+          return {height: h.offsetHeight, said: s.textContent.length > 20, covered: on.some(r => r.left < t.right - 1 && r.right > t.left + 1 && r.top < t.bottom - 1 && r.bottom > t.top + 1)}; })()"""
+        for width, letters in ((900, 0), (1101, 0), (1101, 1), (1180, 0), (1280, 0)):      # 1 px more a letter: another computer's fonts, and the buttons need a second row
+            b.size(width)
+            b.js(f"document.querySelectorAll('.ck-chart > .head > *, .ck-chart > .head button').forEach(e => e.style.letterSpacing = '{letters}px'), true")
+            for view in ("director", "tandem"):
+                b.js(f"(() => {{ ckReplay = null; ckSetView('{view}'); renderCockpit(); }})(), true")
+                b.wait(look + ".said", what=f"{view}'s line")
+                live = b.js(look)
+                b.js("(() => { ckReplay = ckRp.max - 120; renderCockpit(); })(), true")
+                b.wait(f"!document.getElementById('{'drLive' if view == 'director' else 'tdLive'}').hidden", what="the button")
+                self.assertEqual((live["covered"], b.js(look)), (False, live), f"{view} at {width} px, {letters} px more a letter")
+        b.js("(() => { ckReplay = null; ckSetView('chart'); renderCockpit(); document.querySelectorAll('.ck-chart > .head > *, .ck-chart > .head button').forEach(e => e.style.letterSpacing = ''); })(), true")
+        self.assertEqual(b.errors, [])
+
     def test_the_page_bar_never_covers_the_word_replay(self):
         """Between 1001 and 1180 px the bar's chips take two rows, and past levels stood there unmarked once the page was scrolled (29 Dec 2026)."""
         b = open_page(MAIN)

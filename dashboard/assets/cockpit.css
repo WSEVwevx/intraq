@@ -166,7 +166,7 @@
 .dr-cap{position:absolute;left:0;right:0;bottom:0;padding:var(--sp-7) var(--sp-3) var(--sp-2);pointer-events:none;background:linear-gradient(to top,var(--panel) calc(100% - var(--sp-7)),transparent calc(100% - var(--sp-7) + 3px))}
 .dr-cap h3{margin:0;font:400 var(--fs-x3)/1.06 var(--num);letter-spacing:0;text-transform:none;text-wrap:balance;color:var(--ink)}.dr-cap h3 b{font-weight:400}
 .dr-cap p{margin:var(--sp-1) 0 0;min-height:2.9em;max-width:104ch;font-size:var(--fs-md);line-height:1.45;color:var(--ink2)}
-.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;margin-top:auto;padding-top:var(--sp-2);overflow:hidden}
+.dr-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-2);align-content:start;height:124px;padding-top:var(--sp-2);overflow:hidden}      /* right under the film: pinned to the card's end it slid away from under the pointer when the ladder beside it grew */
 .dr-f{display:block;min-width:0;padding:0;border:0;background:none;text-align:left;font:inherit;color:var(--ink3);cursor:pointer}
 .dr-f canvas{display:block;box-sizing:border-box;width:100%;height:76px;border:1px solid var(--line);border-radius:var(--r-1);opacity:.75}.dr-f:hover canvas,.dr-f[aria-current="true"] canvas{opacity:1}
 .dr-f[aria-current="true"]{color:var(--ink)}.dr-f[aria-current="true"] canvas{border:2px solid var(--ink)}
@@ -174,6 +174,11 @@
 .dr-rec{position:absolute;inset:0;overflow:auto;padding:var(--sp-3);background:var(--panel)}.dr-rec h3{margin:0 0 var(--sp-2);font:400 var(--fs-lg)/1.3 var(--num);letter-spacing:0;text-transform:none;color:var(--ink)}.dr-rec table+h3,.dr-rec p+h3{margin-top:var(--sp-5)}.dr-rec p{margin:var(--sp-2) 0 0;color:var(--ink2)}.dr-rec .qt-tbl{font-size:var(--fs-md);max-width:960px}.dr-rec .qt-tbl th{white-space:normal;vertical-align:bottom}
 .dr-wait .dr-px{visibility:hidden}
 html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
+/* Director and Tandem have the most buttons, and "Back to live" joins them in a past time: where their card is narrow the line gets a row of its own (Tandem's, the
+   longer one, two), live too, so that the picture under it stays put. Until 2 Jan 2027 it stood in up to ten lines there, a button over it */
+@media(max-width:1000px),(min-width:1101px) and (max-width:1350px){:root:not(.embed) :is(.dr,.td)>.head{flex-wrap:wrap;gap:var(--sp-1) var(--sp-2)}:root:not(.embed) :is(.dr,.td)>.head .sub{order:1;flex:1 1 100%;min-height:1lh}:root:not(.embed) .td>.head .sub{min-height:2lh}
+ /* the button's place is kept free while it is away, left of the others where that does not show: with wider letters the row breaks too, but live as in the past */
+ :root:not(.embed) :is(.dr,.td)>.head>:is(h2,.ex){order:-2}:root:not(.embed) :is(#drLive,#tdLive){order:-1;margin-left:auto}:root:not(.embed) :is(#drLive,#tdLive)[hidden]{display:block!important;visibility:hidden}}
 /* a narrow tile: the line gets a row of its own under the title and the buttons */
 @media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
 /* a small window: of Telescope the line and the picture; of Director the picture alone, with the price and the candle size on it */
