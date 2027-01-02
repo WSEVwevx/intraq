@@ -153,7 +153,7 @@ or study reads it, and it decides nothing about when an alert rings.
 | `/api/v1.0/quote/order-book` | the book, asked for | every 5 minutes for each market, to check the line; while the line is shut or does not fit, at most 30 requests a minute in all, and more slowly after each refusal: the limit is far under the 100 a minute of moomoo's documents, and its number is not published |
 
 * Reading quotes only (`quote:read`). A sign-in that allows anything else, however it is written, is thrown away, and no other address is ever asked.
-* `%USERPROFILE%\.moomoo_login` holds what renews the sign-in for about two weeks, never a password. Disconnect deletes it.
+* `%USERPROFILE%\.moomoo_login` holds what renews the sign-in for about two weeks, never a password. Disconnect deletes it on this PC; how the login itself ends: [SECURITY.md](SECURITY.md).
 * Nothing of the book is stored: the looks of the day are in memory until the app closes, and it never leaves this PC: moomoo gives it for personal, non-commercial use, and free "during the promotion period".
 * Its answers were known from moomoo's documents (read 29 Dec 2026); the first with a login, on 30 Dec 2026, look the same. Data health: "Level 2 order book", which also says whether the line or the asking gives the book. Recount:
   `tools/verify_order_book.py`. The math: [Level 2 beside the price](methodology/11-live-price.md#level-2-beside-the-price-gexproorder_bookpy-29-dec-2026-this-pc-only) and
@@ -164,7 +164,7 @@ or study reads it, and it decides nothing about when an alert rings.
 * A login goes to the address it was made for and nowhere else: it does not go along with a redirect and stands in no URL. The watchdog's GitHub token
   goes along inside `api.github.com` only.
 * A server may repeat a login in its answer: `[key]` stands in its place in every error, log line and kept refusal (`without_logins`).
-* A redirect is followed only by https and to a name on the internet, never to this PC, a private network or a bare number. The app, the jobs on GitHub
+* A redirect is followed only by https and to a name on the internet: this PC's own name, the names of a private network and bare numbers are refused. The app, the jobs on GitHub
   and the recounts that read from outside set this rule when they start (`guard_redirects`). The funds' lists stay at their own two sites besides.
 * Every answer has an end: one that is not complete after a minute (the big ones have two), or is larger than 64 MB, counts as a request that failed. A
   refusal is told by its number and the standard phrase for it, not in the server's own words.

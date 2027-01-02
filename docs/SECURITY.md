@@ -3,11 +3,11 @@
 INTRAQ runs on one PC, for one person. This page says what is protected, what guards it, and what to do when a login gets out.
 
 ## What is protected
-- **The logins** for Tradier, LSE and moomoo, and the two secrets of the cloud jobs. Nobody but the owner reads one, and none stands in a log, an
-  answer of the app, an address, a file of the project or in git.
-- **Data that may not be passed on:** option chains, trades and order books from those three, the funds' daily lists, and every number counted from them.
-  It stays on the PC; Tradier's also goes to the private repository. The hosted site is built from public sources only.
-- **The app itself:** its numbers, its code and its record are changed by nobody else, and a web page cannot stop it or slow it in the session.
+- **The logins** for Tradier, LSE and moomoo, GitHub's sign-in on this PC, and the two secrets of the cloud jobs. Nobody but the owner reads one, and none
+  stands in a log, an answer of the app, an address, a file of the project or in git.
+- **Data that may not be passed on:** option chains, trades and order books from those three, the funds' daily lists, and what is counted from them. Its
+  place is this PC; Tradier's also goes to the private repository. The hosted site is built from public sources only.
+- **The app itself:** its numbers, its code, its record, and that it runs all session.
 
 ## What guards it
 | Guard | Where | Held by `tests/` |
@@ -15,15 +15,15 @@ INTRAQ runs on one PC, for one person. This page says what is protected, what gu
 | The server listens on this PC only, and answers only requests that name this PC | `gexpro/server.py` | `test_local_only.py` |
 | Its answers are for INTRAQ's own pages: a page of another site gets none, and a link there opens the app, nothing else | `gexpro/server.py` | `test_local_only.py`, `test_day_replay.py` |
 | INTRAQ's pages open in frames of INTRAQ only | `gexpro/server.py` | `test_local_only.py`, `test_dev.py` |
-| What changes something is a POST with the page's own header | `gexpro/server.py` | `test_mathcheck.py`, `test_dev.py` |
+| What changes something is a POST with the page's own header; moomoo's way back from its sign-in counts by the number INTRAQ gave it | `gexpro/server.py`, `gexsys/providers/moomoo.py` | `test_mathcheck.py`, `test_dev.py`, `test_order_book.py` |
 | `/dev` shows an earlier version when its commit belongs to this copy, and that page loads nothing from another host | `gexpro/versions.py` | `test_versions.py` |
 | INTRAQ's own window runs without browser add-ons and without the browser's sync | `gexpro/window.py` | `test_window.py` |
 | A login goes to its own host, not along with a redirect, and `[key]` stands in its place in every error and log line | `gexsys/providers/base.py` | `test_outside_requests.py` |
-| A redirect is followed by https only, and never to this PC or a private network | `gexsys/providers/base.py` | `test_outside_requests.py` |
-| Every outside answer has an end, in time and in size, and a refusal is told by its number | `gexsys/providers/base.py` | `test_outside_requests.py` |
+| A redirect is followed by https only, and only to a name on the internet | `gexsys/providers/base.py` | `test_outside_requests.py` |
+| Every answer to a web request has an end, in time and in size, and a refusal is told by its number | `gexsys/providers/base.py` | `test_outside_requests.py` |
 | A broken or odd answer is a source that failed: the next one is asked, or the last good copy stays | `gexsys/providers/tradier.py`, `feeds/` | `test_odd_answers.py`, `test_feeds_truthsocial.py`, `test_feeds_forexfactory.py` |
 | A price that cannot be true is not graded | `trackrecord/` | `test_trackrecord.py`, `test_reactions.py`, `test_occ_public.py` |
-| A copy from the hosted site or from the public record is kept under a known name only, and when INTRAQ can read it | `trackrecord/component.py`, `briefings/component.py`, `gexpro/occ_seed.py` | `test_trackrecord.py`, `test_briefings.py`, `test_occ_public.py` |
+| A session, a briefing and a day of OCC's record copied from the hosted site or the public record are kept under a known name only, and when INTRAQ can read them | `trackrecord/component.py`, `briefings/component.py`, `gexpro/occ_seed.py` | `test_trackrecord.py`, `test_briefings.py`, `test_occ_public.py` |
 | Words from outside are text on a page, and stand between « and » in what `/dev` copies for Claude | `dashboard/dev/ask.js` | `test_dev.py`, `test_library_live.py` |
 | moomoo's sign-in counts only when it was started here and allows reading quotes, nothing more | `gexsys/providers/moomoo.py` | `test_order_book.py` |
 | Python packages are installed by version and hash | `requirements.txt` | `test_packages.py` |
@@ -32,16 +32,24 @@ INTRAQ runs on one PC, for one person. This page says what is protected, what gu
 | No tracked file holds the shape of a key, a token or a password | every file git holds | `test_tracked_files.py` |
 
 ## How a login is handled
-Each stands in one file in the user's folder, outside the project: `.tradier_key`, `.lse_key`, `.moomoo_login`. The app reads it when it needs it and sends it
-in a header, a form or the first message of a live line, never in an address. It writes it down nowhere else. A chat, a command line, a log, an issue and a
-commit are no place for it. GitHub keeps the secrets of the cloud jobs; only the owner changes them.
+Each stands in one file of its own in the user's folder, outside the project ([DATA_PROVIDERS.md](DATA_PROVIDERS.md)). The app reads it there and sends it in a
+header, a form or the first message of a live line, never in an address. It writes it down nowhere else. A chat, a command line, a log, an issue and a commit
+are no place for it. GitHub keeps the secrets of the cloud jobs; only the owner changes them.
 
 ## When a login gets out
-1. **Make it useless first.** Tradier: sign in at web.tradier.com, open the page for API access, make a new token: the old one ends. LSE: a new key on the
-   account's page. moomoo: Settings, Level 2, Disconnect, then sign out on moomoo's own page and connect again. GitHub: Settings, Developer settings, delete it.
-2. **Put the new one in its place:** the file in the user's folder, and for Tradier also the secret `TRADIER_KEY` of the private repository, both at once.
+1. **Make it useless first.**
+   - Tradier: sign in at web.tradier.com, open the page for API access, make a new token. Look that the old one is gone; if it still stands there, delete it.
+   - LSE: make a new key on the account's page and delete the old one. If the page cannot do that, write to LSE.
+   - moomoo: Disconnect (Settings, Level 2) deletes only the copy on this PC. End the login at moomoo too: by its documents a login can be revoked in its
+     console, and runs out after 14 days without use. If you do not find the place, ask moomoo's support. Then connect again.
+   - GitHub, the token that starts the captures: Settings, Developer settings, Fine-grained tokens, delete it.
+   - GitHub's sign-in on this PC: Settings, Applications, Authorized OAuth Apps, GitHub CLI and Git Credential Manager, Revoke. Then sign in again.
+2. **Put the new one in its place:** the file in the user's folder, and for Tradier also the secret `TRADIER_KEY` of the private repository, both at once. A new
+   token that starts the captures goes into the secret `CAPTURE_DISPATCH_TOKEN` of this repository. After the close, end INTRAQ and open it again, and look at
+   Data health: each source must say that it works.
 3. **Look at the account** for orders or sign-ins that are not yours.
 4. **Then clean up** where it stood. Taking it out of a file or a page does not help before step 1: somebody may have copied it.
 
 ## Found a hole?
-Open an issue that says only "security", without details. The owner answers there and says where to send them.
+[Open an issue](https://github.com/WSEVwevx/intraq/issues/new) that says only "security", without details. The owner then opens a private draft on GitHub
+(a security advisory) and adds you to it: the details go there, never into the issue.
