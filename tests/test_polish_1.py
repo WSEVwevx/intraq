@@ -23,8 +23,8 @@ def block(start: str, end: str) -> str:
 
 
 class CharmSign(unittest.TestCase):
-    """The Cockpit's charm clock showed the dealers' delta change ("-$88M" per hour, red) beside Levels' "Dealers buy"
-    and Bias's "buying about $2,097M" a day for the same flow. The clock now shows the hedge trade, + = buy."""
+    """The Cockpit's charm clock showed the dealers' delta change (a minus, in red, per hour) beside Levels' "Dealers
+    buy" and Bias's "buying about ..." a day for the same flow. The clock now shows the hedge trade, + = buy."""
 
     def test_the_clocks_trade_is_levels_charm_flow_per_hour(self):
         # independent of the page: both numbers from one synthetic chain at the same time; tolerance fixed at 1% before
@@ -45,7 +45,7 @@ class CharmSign(unittest.TestCase):
                + block("const money = x =>", "\n") + "\n" + block("const tmET = ms =>", "\n};") + "\n};\n"
                + block("function ckClock(c, replay){", "\n}\n") + "\n}"
                + '\nconst h = {t: "2026-12-14T15:00:00Z", contracts: 10, zero_gamma: 1, call_wall: 2, put_wall: 0, levels: {P1: -0.001}};'
-               + '\nconst c = {status: "ok", asof: "2026-12-14T07:30:00Z", levels_at: {P1: 26507}, horizons: [{...h, flow_per_hour: -88.4e6}, {...h, flow_per_hour: 1.5e6}]};'
+               + '\nconst c = {status: "ok", asof: "2026-12-14T07:30:00Z", levels_at: {P1: 20000}, horizons: [{...h, flow_per_hour: -60.4e6}, {...h, flow_per_hour: 1.5e6}]};'
                + "\nconsole.log(JSON.stringify(ckClock(c, false)))")
         late = node(src.replace("{...h, flow_per_hour: 1.5e6}", "{...h, flow_per_hour: 1.5e6}, {...h, t: '2026-12-14T15:45:00Z', flow_per_hour: -3e6}, {...h, t: '2026-12-14T15:59:00Z', flow_per_hour: 9e9}"))
         self.assertIn("+$3M", late)                                 # 15 minutes before the close is still shown
@@ -53,7 +53,7 @@ class CharmSign(unittest.TestCase):
         self.assertIn(">-</span>", late)
         self.assertIn("Not in the last 15 minutes", late)
         html = node(src.replace("{...h, flow_per_hour: 1.5e6}]", "{...h, flow_per_hour: 1.5e6}, {...h, t: '2026-12-14T20:59:00Z'}]"))
-        self.assertIn('<span class="pos">+$88M</span>', html)       # delta change -88M: dealers buy 88M an hour
+        self.assertIn('<span class="pos">+$60M</span>', html)       # delta change -60M: dealers buy 60M an hour
         self.assertIn('<span class="neg">-$2M</span>', html)
         self.assertNotIn("−0%", html)                               # a -0.1% strength change reads 0%
         self.assertIn(">0%<", html)
@@ -65,8 +65,8 @@ class CharmSign(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ReferenceLabel(unittest.TestCase):
-    """Levels > More numbers read "NDX close / last 26,448.65": that was the live future converted back, and ES's
-    "SPX close / last 7,112.35" was the SPXW parity forward. The label now names what the number is."""
+    """Levels > More numbers read "NDX close / last" beside the live future converted back, and ES's "SPX close / last"
+    beside the SPXW parity forward. The label now names what the number is."""
 
     def name(self, fwd, source):
         src = ("const esc = x => String(x);" + block("function refName(", "\nfunction refSub(")
@@ -85,7 +85,7 @@ class ReferenceLabel(unittest.TestCase):
 
 class Dated(unittest.TestCase):
     def test_a_finished_plans_odds_carry_its_day(self):
-        # Quant read "PW 38% · 25,475 · the plan's chance · not reached" on Monday at 2 AM: Friday's plan, no date
+        # Quant gave the put wall's chance with "the plan's chance · not reached" on Monday at 2 AM: Friday's plan, no date
         self.assertIn('(O.session ? sday(O.session) + ": " : "") + "the plan\'s chance · "', JS)
 
 

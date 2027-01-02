@@ -95,7 +95,7 @@ class TestPipeline(unittest.TestCase):
             self.assertIn("snapshots", stability(store.iter_summaries("NQ-SYNTHETIC")))
 
     def test_the_charm_clock_prints_the_headers_prices(self):
-        """28 Dec 2026: its prices kept their decimals, so a wall at 28,000.38 read 28,000 there and 28,001 (28,000.50) in the header."""
+        """28 Dec 2026: its prices kept their decimals, so a wall between two ticks read as one whole number there and as the next in the header."""
         with tempfile.TemporaryDirectory() as tmp:
             c = synth_cfg(tmp)
             m = run_once(c, cfgmod.make_provider(c))["mapped"]
@@ -122,12 +122,12 @@ class TestPipeline(unittest.TestCase):
         from unittest import mock
         from gexsys import pipeline
         t = datetime(2026, 12, 7, 6, 0, tzinfo=timezone.utc)
-        snap = SimpleNamespace(spot=26602.68, spot_time=None, fetched_at=t)
+        snap = SimpleNamespace(spot=20000.4, spot_time=None, fetched_at=t)
         cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source="NDX", market="NQ")
-        with mock.patch("gexsys.basis.observed_basis", return_value=(1.0106, t, "measured")) as ob:
+        with mock.patch("gexsys.basis.observed_basis", return_value=(1.01, t, "measured")) as ob:
             fp, ft, mode, sp, stime = pipeline._futures_ref(cfg, snap, None)
         ob.assert_called_once_with("NDX", t)
-        self.assertEqual((round(fp, 2), ft, mode, sp, stime), (round(26602.68 * 1.0106, 2), t, "measured", 26602.68, t))
+        self.assertEqual((round(fp, 2), ft, mode, sp, stime), (round(20000.4 * 1.01, 2), t, "measured", 20000.4, t))
         snap.spot = None                                   # no price at all: still nothing to map
         self.assertEqual(pipeline._futures_ref(cfg, snap, None)[2], "none")
 

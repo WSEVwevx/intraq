@@ -162,7 +162,7 @@ class ForwardEngine(unittest.TestCase):
             self.assertAlmostEqual(res.spot, 7000.0 if live else 6980.0, delta=0.5, msg=f"{h}:{m} {res.forward['reference_source']}")
 
     def test_todays_own_forward_stands_when_its_quotes_are_only_uneven(self):
-        # 23 Dec 2026, 13 of 259 ES passes: 58 strikes, a residual a few cents over the limit, and the next day's forward
+        # 23 Dec 2026, some of ES's passes: strikes enough, a residual a little over the limit, and the next day's forward
         # was used instead, a little high
         few = chain(paid=True, uneven=1.0)
         res = engine.compute(few, CFG, ASOF)
@@ -187,7 +187,7 @@ class ForwardEngine(unittest.TestCase):
 
 class EtfOnTheReference(unittest.TestCase):
     """Converted ETF options follow the reference (verifier, 7 Dec 2026: the QQQ ratio was taken against Tradier's
-    derived NDX, 0.16% above the parity forward, which put every QQQ strike ~40 NDX points high). Tolerances fixed
+    derived NDX, which stood above the parity forward, and every QQQ strike came out too high). Tolerances fixed
     before running: 1e-9 relative."""
 
     def test_rebase_keeps_moneyness_and_dollar_gamma_and_regroups(self):

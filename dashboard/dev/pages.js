@@ -35,9 +35,9 @@ function faults(f){                                 // what is wrong whatever th
   const all = d.createTreeWalker(d.querySelector('[id$="View"]:not([hidden])') || d.body, w.NodeFilter.SHOW_TEXT);
   for(let n = all.nextNode(); n; n = all.nextNode()){
     const bad = /\bNaN\b|\bundefined\b|\[object |Invalid Date|^\s*null\s*$/.exec(n.data);
-    if(bad && n.parentElement.checkVisibility()) out.push(`it says “${n.data.trim().slice(0, 60)}”`);
+    if(bad && n.parentElement.checkVisibility()) out.push(`it says ${heard(n.data, 60)}`);
   }
-  return [...new Set([...out, ...f.wrong.filter(x => !/^ResizeObserver loop/.test(x)).map(x => `error: ${x}`)])];      // that one is the browser's own notice: it goes on in the next frame
+  return [...new Set([...out, ...f.wrong.filter(x => !/^ResizeObserver loop/.test(x)).map(x => `error: ${heard(x)}`)])];      // that one is the browser's own notice: it goes on in the next frame
 }
 async function through(m, t, w, each, go, all = true){        // every page in one market, theme and width (or only those that have a market); `go` false ends it
   const f = await walker(m, t), app = f.contentWindow;

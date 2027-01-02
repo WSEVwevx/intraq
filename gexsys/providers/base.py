@@ -1,8 +1,10 @@
 """Provider interface plus shared HTTP plumbing: rate limiting, retries with
 exponential backoff + jitter, Retry-After handling and error classification, the
-logins, and where a redirect may lead."""
+logins, where a redirect may lead, and where an answer ends."""
 from __future__ import annotations
 
+import http.client
+import io
 import logging
 import os
 import re
@@ -88,6 +90,79 @@ def stored_key(env: str, filename: str) -> Optional[str]:
     return k and remember_login(env, k)
 
 
+# The end of an answer, in bytes and in seconds. The largest ones are whole option chains, a few megabytes each. An answer may take TIMES as
+# long as its reader waits for one piece of it, LEAST_S at the least: the chains are read with 30 s, so they have two minutes.
+MOST, LEAST_S, TIMES = 64_000_000, 60, 4
+
+
+def _fits(size: Optional[int]) -> Optional[int]:
+    if (size or 0) > MOST:
+        raise TimeoutError(f"the answer is larger than {MOST / 1e6:.0f} MB")
+    return size
+
+
+class _Line(io.RawIOBase):
+    """What one answer is read from, its status line and its headers too: piece by piece, while there is time and room for more."""
+
+    def __init__(self, line: io.RawIOBase, sock):
+        self.line, self.sock, self.wait, self.size = line, sock, sock.gettimeout(), 0
+        self.whole = max(LEAST_S, TIMES * (self.wait or 0))
+        self.end = time.monotonic() + self.whole
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> Optional[int]:
+        left = self.end - time.monotonic()
+        try:
+            if left <= 0:
+                raise TimeoutError
+            self.sock.settimeout(min(left, self.wait or left))
+            n = self.line.readinto(b)
+        except TimeoutError:
+            if self.wait and self.wait < left:       # nothing came for as long as the reader waits for one piece
+                raise
+            raise TimeoutError(f"the answer was not complete after {self.whole:.0f} s") from None
+        finally:
+            self.sock.settimeout(self.wait)          # a connection that is kept asks again with it
+        self.size += n or 0
+        _fits(self.size)
+        return n
+
+    def close(self) -> None:
+        self.line.close()
+        super().close()
+
+
+class Answer(http.client.HTTPResponse):
+    """One answer, with an end: a TimeoutError when it is not complete in time or larger than MOST, and no room is made for more than that, whatever
+    it claims. A refusal is told by its number and the standard phrase for it; a server's own words beside the number go nowhere."""
+
+    def __init__(self, sock, *a, **k):
+        super().__init__(sock, *a, **k)
+        self.fp = io.BufferedReader(_Line(self.fp.detach(), sock))
+
+    def _read_status(self):
+        try:
+            version, status, _ = super()._read_status()
+        except http.client.BadStatusLine as e:
+            raise e if isinstance(e, ConnectionError) else http.client.BadStatusLine("no status line") from None
+        return version[:8], status, http.client.responses.get(status, "no standard phrase")
+
+    def begin(self):
+        super().begin()
+        _fits(self.length)
+        try:
+            to = urllib.parse.urlsplit(self.headers.get("Location") or self.headers.get("URI") or "").scheme
+        except ValueError:
+            to = "?"
+        if to not in ("", "http", "https", "ftp"):   # no address of the web: a refusal like any other, where urllib would repeat it
+            del self.headers["Location"], self.headers["URI"]
+
+    def _read_next_chunk_size(self):
+        return _fits(super()._read_next_chunk_size())
+
+
 class Redirects(urllib.request.HTTPRedirectHandler):
     """Where a redirect may lead: by https to a name on the internet. This PC and the devices of a private network go by a name without a dot,
     by one with an ending of their own, or by a number in any spelling: none of these is followed."""
@@ -97,7 +172,8 @@ class Redirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if not self.public(new):
-            raise urllib.error.HTTPError(req.full_url, code, f"moved to {new.type}://{str(new.host)[:60]}, which is not followed", headers, fp)
+            host = re.match(r"[\w.:\[\]-]{0,60}", str(new.host), re.A)[0]      # a name or a number, no sentence
+            raise urllib.error.HTTPError(req.full_url, code, f"moved to {new.type}://{host}, which is not followed", headers, fp)
         return new
 
     def public(self, new: urllib.request.Request) -> bool:
@@ -105,8 +181,10 @@ class Redirects(urllib.request.HTTPRedirectHandler):
 
 
 def guard_redirects(rule: type = Redirects) -> None:
-    """Once, at the start of a program: every urlopen() of it follows this rule from then on. urlopen stays the same function."""
+    """Once, at the start of a program: every urlopen() of it follows this rule from then on, and every answer it gets is an Answer, also through an
+    opener (feeds/holdings.py) or on a connection (moomoo.py) of a reader's own. urlopen stays the same function."""
     urllib.request.install_opener(urllib.request.build_opener(rule))
+    http.client.HTTPConnection.response_class = Answer
 
 
 class RateLimiter:

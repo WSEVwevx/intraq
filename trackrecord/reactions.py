@@ -48,6 +48,7 @@ HORIZONS = (5, 15, 60)
 TOUCH = 0.01            # a touch: within 1% of the daily expected move (well inside the 5-minute bounce distance)
 MOVE = 0.25             # a bounce or break: a quarter of the move expected over the horizon
 MIN_TOUCHES = 15        # below this the page says "too few touches" whatever the numbers
+FAR = 0.25              # no price of a session is this far from its plan's: what is, is another index's or unit's, or no price
 GRID = {"NDX": 10.0, "SPX": 5.0}                     # index strike spacing near the money
 FUTURES = {"NQ": "NQ", "ES": "ES"}                    # market -> the futures' root
 # replacement minutes for sessions whose saved file is on another contract than the chart's (Yahoo's continuous NQ=F
@@ -183,9 +184,16 @@ def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:
     return parse_minutes(raw, d, end) or parse_minutes(get(url(sym, 7 * 86400 + 14 * 3600)), d, end)
 
 
+def possible(price: float, *xs) -> bool:
+    """Whether each can be a price of the session whose plan was made at `price`: a number, and within FAR of it."""
+    return all(isinstance(x, (int, float)) and (1 - FAR) * price <= x <= (1 + FAR) * price for x in xs)
+
+
 def minutes_record(session: dict, bars: list[list], end: int = 390) -> Optional[dict]:
-    """What is kept per session: the 09:30 ratio and the bars, in futures points (about 10 KB)."""
+    """What is kept per session: the 09:30 ratio and the bars, in futures points (about 10 KB). It is kept for good, so a minute
+    that cannot be true is left out."""
     out, plan = session.get("outcome") or {}, session.get("plan") or {}
+    bars = [b for b in bars if possible(plan.get("ref", math.nan), *b[1:])]
     if not bars or bars[0][0] != 0 or not out.get("open") or not plan.get("em"):
         return None
     ratio = bars[0][1] / out["open"]

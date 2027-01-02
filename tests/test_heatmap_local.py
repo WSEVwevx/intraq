@@ -64,8 +64,8 @@ class Merge(unittest.TestCase):
                          [(0, "this PC: OCC estimate"), (1200, "hosted build")])
 
     def test_no_hosted_column_between_two_overnight_passes(self):
-        # 14 Dec 2026: Tradier passes at 2:00 and 2:30 AM ET, the hosted OCC estimate at 2:11 (zero gamma 290 NQ
-        # points lower) drew between them and the chart jumped and back
+        # 14 Dec 2026: Tradier passes at 2:00 and 2:30 AM ET, the hosted OCC estimate at 2:11 (its zero gamma
+        # far lower) drew between them and the chart jumped and back
         t0 = datetime(2026, 12, 14, 7, 0, tzinfo=UTC)
         local = [{"t": int((t0 + timedelta(minutes=m)).timestamp()), "base": 1.0, "w": 1.0, "v": [1.0], "src": "this PC: Tradier full chain"}
                  for m in (0, 30)]
@@ -82,6 +82,16 @@ class Merge(unittest.TestCase):
         urls = []
         H.hosted_columns("ES", "15m", get=lambda url: urls.append(url) or hosted_file([], market="ES"))
         self.assertEqual(urls, ["https://wsevwevx.github.io/intraq/data/heatmap-ES-15m.json"])
+
+    def test_a_hosted_column_the_heatmap_cannot_calculate_with_is_left_out(self):
+        good, bare = dict(hcol(T0 + timedelta(hours=2)), f=1.01, o=0.0), dict(hcol(T0 + timedelta(hours=3)), zg=None)
+        odd = [dict(good, **{k: v}) for k, v in (("t", "x"), ("t", None), ("t", float("inf")), ("t", 10 ** 18), ("t", 1.5), ("t", -5), ("base", "x"), ("base", None), ("v", 5),
+                                                 ("w", [1]), ("zg", "x"), ("zg", 10 ** 400), ("zg", float("nan")), ("f", "x"), ("f", None), ("o", "x"))]
+        cols = H.hosted_columns("NQ", "5m", get=lambda url: hosted_file([*odd, good, bare]))
+        self.assertEqual(cols, [good, bare])
+        with tempfile.TemporaryDirectory() as tmp:
+            snap(Path(tmp), "NQ-OCCLSE", T0)
+            self.assertEqual(H.build(worker(Path(tmp)), "5m", candles=CANDLES, hosted=cols)["counts"]["hosted"], 2)
 
 
 class Build(unittest.TestCase):

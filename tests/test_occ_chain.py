@@ -96,6 +96,19 @@ class TestParsing(unittest.TestCase):
         self.assertEqual(daily_closes("<html>refused</html>"), {})
         self.assertEqual(daily_closes(json.dumps({"chart": {"result": []}})), {})
 
+    def test_a_close_or_a_bar_time_that_cannot_be_is_left_out_and_a_series_of_another_shape_is_missing(self):
+        d, t = date(2026, 11, 25), 1795618800                               # 25 Nov, 10:00 ET
+        def read(stamp=t, close=18.25, **shape):
+            r = {"meta": {}, "timestamp": [t - 86400, stamp], "indicators": {"quote": [{"close": [17, close]}]}, **shape}
+            return daily_closes(json.dumps({"chart": {"result": [r]}}))
+        self.assertEqual(read(), {d - timedelta(days=1): 0.17, d: 0.1825})
+        for odd in ({"close": 0.5}, {"close": 1001}, {"close": 10 ** 400}, {"close": float("inf")}, {"close": "18"}, {"stamp": 1e300}, {"stamp": -1e12},
+                    {"stamp": float("nan")}, {"stamp": None}):
+            self.assertEqual(read(**odd), {d - timedelta(days=1): 0.17}, str(odd)[:40])
+        for odd in ({"meta": "x"}, {"meta": {"exchangeTimezoneName": 7}}, {"meta": {"exchangeTimezoneName": "no/where"}}, {"timestamp": 5},
+                    {"indicators": {"quote": ["x"]}}):
+            self.assertEqual(read(**odd), {}, odd)
+
     def test_vol_curve_keeps_every_series_with_a_close(self):
         d = date(2026, 11, 19)
         pts = vol_curve({"VIX1D": (d, 0.14), "VIX": (d - timedelta(days=1), 0.18), "VXN": (d, 0.23)})

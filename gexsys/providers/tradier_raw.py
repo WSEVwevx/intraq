@@ -30,6 +30,11 @@ def _key(path: str, params: dict) -> str:
     return path + "?" + "&".join(f"{k}={params[k]}" for k in sorted(params))
 
 
+def rate_limits(headers: dict) -> dict:
+    """The X-Ratelimit-* headers of an answer: counts and a time, so digits and nothing else."""
+    return {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit") and str(v).isdecimal()}
+
+
 class RawStore:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -59,7 +64,7 @@ class RawStore:
             same = prev is not None and prev[0] == sha and (folder / prev[1]).exists()
             head = {"fetched_at": now.isoformat(), "path": path, "params": params, "status": status,
                     "date": headers.get("Date"),
-                    "ratelimit": {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")},
+                    "ratelimit": rate_limits(headers),
                     "sha256": sha, "length": len(body)}
             if same:
                 head["same_as"] = prev[1]

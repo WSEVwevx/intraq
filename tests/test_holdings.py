@@ -46,6 +46,7 @@ class Lists(unittest.TestCase):
                                ("QQQI", (NEOS_HEAD + "\n").encode(), "no holdings"), ("QQQI", neos(more=[neos(day="03/05/2030").decode().splitlines()[1]]), "several dates"),
                                ("QQQI", neos(options=[("XYZ 300419C00125000X", "-1")]), "not known here"), ("QYLD", globalx(options=[("XYZ US 04/19/30 C125 AM", "-1.00")]), "not known here"),
                                ("QYLD", globalx().replace(b"as of", b"from"), "no date"), ("QYLD", globalx(options=[("XYZ US 04/19/30 C125", "-1.50")]), "number of contracts"),
+                               ("QYLD", globalx(options=[("XYZ US 04/19/30 C125", "1e999")]), "number of contracts"), ("QYLD", globalx(options=[("XYZ US 04/19/30 C125", "nan")]), "number of contracts"),
                                ("QYLD", globalx(fund="XYLD"), "the list of global x s&p 500"), ("QYLD", globalx().split(b"\n", 1)[1], "the list of fund holdings"), ("QYLD", globalx().split(b"\n", 2)[2], "the list of nobody"),
                                ("QYLD", b"x" * (H.MOST + 1), "longer"), ("QYLD", b"\xff\xfe\x00", "decode")]:
             with self.subTest(why), self.assertRaisesRegex(ValueError, why):
@@ -246,7 +247,8 @@ class Asking(unittest.TestCase):
     def test_an_address_that_moved_to_another_site_is_not_followed(self):
         go = lambda to: H._Stay().redirect_request(urllib.request.Request("https://neosfunds.com/a", headers=H.UA), None, 302, "Found", {}, to)
         self.assertEqual(go("https://www.neosfunds.com/b").full_url, "https://www.neosfunds.com/b")
-        for to, said in (("https://other.example/b", "moved to other.example"), ("http://www.neosfunds.com/b", r"moved to neosfunds.com \(http\)")):
+        for to, said in (("https://other.example/b", "moved to other.example"), ("http://www.neosfunds.com/b", r"moved to neosfunds.com \(http\)"),
+                         ("https://some%20words.example/b", r"moved to some \(https\)")):
             with self.assertRaisesRegex(urllib.error.HTTPError, said):
                 go(to)
 

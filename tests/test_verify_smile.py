@@ -166,9 +166,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(V.on_tick(100.126, 1.24828), 125.0)      # 100.13 x 1.24828 = 124.9903
         self.assertEqual(V.on_tick(100.125, 1.0), 100.0)
         self.assertEqual(V.on_tick(100.13, 1.0), 100.25)
-        # 27033.894 at a factor between the two ticks' edges; to 2 decimals first, it is the lower one
-        fac = 27319.625 / 27033.892
-        self.assertEqual((V.on_tick(27033.894096703156, fac), round(27033.894096703156 * fac / 0.25) * 0.25), (27319.5, 27319.75))
+        # 20000.004 (made up) at a factor between the two ticks' edges; to 2 decimals first, it is the lower one
+        fac = 20200.625 / 20000.002
+        self.assertEqual((V.on_tick(20000.004321, fac), round(20000.004321 * fac / 0.25) * 0.25), (20200.5, 20200.75))
 
     def test_a_planted_rule_change_is_caught(self):
         with mock.patch.object(V, "BIN", 0.11):

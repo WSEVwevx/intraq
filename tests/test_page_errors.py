@@ -122,6 +122,17 @@ class Page(unittest.TestCase):
         self.assertNotIn("2:15", got[3])                    # one card failed: the levels' time says nothing about it
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_an_answer_that_does_not_come_ends_as_a_lost_connection(self):
+        """After a minute, its text included; a card then says that the app cannot be reached, not that drawing failed."""
+        own, usual = JS[JS.index("const fetchOwn ="):JS.index("// a tile asks the Sandbox page")], re.search(r"function usual\(e\)\{[^\n]*?; \}", HTML)[0]
+        run = usual + """
+let end; const STATIC = false; globalThis.setTimeout = (f, ms) => { end = [f, ms]; };
+globalThis.fetch = (url, how) => new Promise((_, no) => how.signal.addEventListener("abort", () => no(how.signal.reason)));
+""" + own + """
+fetchOwn("/api/x").catch(e => console.log(end[1], e.name, usual(e))); end[0]();"""
+        self.assertEqual(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout.split(), ["60000", "AbortError", "true"])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_what_is_sent_and_what_is_not(self):
         script = re.search(r"<script>(/\* a script error is recorded.*?)</script>", HTML, re.S).group(1)
         run = """

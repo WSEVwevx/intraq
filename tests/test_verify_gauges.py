@@ -14,8 +14,8 @@ S = {"call_total": 200.0, "put_total": -300.0, "gross": 1000.0, "net": -100.0,
 
 class Recount(unittest.TestCase):
     def test_each_gauge_by_hand(self):
-        e = V.expected(S, 27000.0, 27657.4)
-        self.assertEqual(e["zg"], ("27,657 | price is below it", 0.0, ""))
+        e = V.expected(S, 20000.0, 20500.4)
+        self.assertEqual(e["zg"], ("20,500 | price is below it", 0.0, ""))
         self.assertEqual(e["pc"], ("1.50", 0.75, "neg"))                       # |-300| / 200
         self.assertEqual(e["near"], ("25.0%", 0.25, "zg"))                     # the first bucket: 250 / 1000
         self.assertEqual(e["hedge"], ("-$0M", 0.1, "neg"))                     # $100: under half a million

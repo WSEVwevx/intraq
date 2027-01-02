@@ -11,7 +11,7 @@ import html
 import re
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Optional
+from typing import Iterator, Optional
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
@@ -19,8 +19,16 @@ SITE = "https://www.federalreserve.gov/"
 PRESS, SPEECHES, MEETINGS = SITE + "feeds/press_monetary.xml", SITE + "feeds/speeches.xml", SITE + "monetarypolicy/fomccalendars.htm"
 MONTHS = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
 YEAR = re.compile(r"(\d{4}) FOMC Meetings")
-ROW = re.compile(r'fomc-meeting__month[^>]*>\s*<strong>([^<]+)</strong>.*?fomc-meeting__date[^>]*>([^<]+)<', re.S)
+ROW = re.compile(r'fomc-meeting__month[^<>]{0,300}>\s*<strong>([^<]+)</strong>(?:(?!fomc-meeting__month).)*?fomc-meeting__date[^<>]{0,300}>([^<]{1,100})<', re.S)
 SPEAKER = re.compile(r"^(?:FOMC Member|Fed Chair\w*|Fed Vice Chair\w*|Fed Governor)\b.*\b(?:Speaks|Testifies)$")
+
+
+def inside(text: str, tag: str) -> Iterator[str]:
+    """What stands between each <tag> and the </tag> after it, in order."""
+    at, begin, end = 0, f"<{tag}>", f"</{tag}>"
+    while (a := text.find(begin, at)) >= 0 and (b := text.find(end, a)) >= 0:
+        yield text[a + len(begin):b]
+        at = b + len(end)
 
 
 def parse_feed(raw: bytes) -> list:
@@ -29,11 +37,9 @@ def parse_feed(raw: bytes) -> list:
     if "<rss" not in text:
         raise ValueError("not a feed")
     out = []
-    for item in re.findall(r"<item>(.*?)</item>", text, re.S):
-        f = {}
-        for tag in ("title", "link", "pubDate"):
-            m = re.search(rf"<{tag}>(.*?)</{tag}>", item, re.S)
-            f[tag] = html.unescape(re.sub(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", r"\1", m.group(1), flags=re.S)).strip() if m else ""
+    for item in inside(text, "item"):
+        f = {tag: html.unescape(re.sub(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", r"\1", next(inside(item, tag), ""), flags=re.S)).strip()
+             for tag in ("title", "link", "pubDate")}
         try:
             t = parsedate_to_datetime(f["pubDate"])
         except (TypeError, ValueError):

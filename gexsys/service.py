@@ -80,7 +80,7 @@ RETIRED_LABELS = ("CBOE",)
 def past_bell(now: datetime, s: float, wait: float) -> float:
     """Seconds from `now` to the next calculation, wanted in `s` seconds. The first one of a session comes `wait` seconds after its
     bell: not sooner, on quotes from before it, and not later. On 28 Dec 2026 the night's pace of 30 minutes brought the one of
-    9:00:01 back at 9:30:01: NQ stood 175 points off for a minute, and three alerts told of moves that were none."""
+    9:00:01 back at 9:30:01: NQ's levels stood far off for a minute, and three alerts told of moves that were none."""
     opens = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date())
     bell = (opens - now).total_seconds()
     return bell + wait if marketcal.is_trading_day(opens.date()) and bell + wait > 0 and s >= bell else s

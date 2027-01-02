@@ -30,6 +30,7 @@ from typing import Callable, Optional
 log = logging.getLogger("feeds.quotes")
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=1d"
 AGREE_PCT = 0.01             # Yahoo gives its percent change to 3 decimals
+WAIT_S = 5.0                 # a question waits this long for one that is already reading
 DAYS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=5d&interval=1d"
 
 # (label, Yahoo symbol, decimals, kind) - the big ones a futures trader watches
@@ -101,6 +102,7 @@ class Quotes:
         """contract(label): the symbol to ask for instead now, or None."""
         self.ttl_s, self.opener, self.clock, self.symbols, self.contract = ttl_s, opener, clock, symbols, contract
         self._lock = threading.Lock()
+        self._answer: Optional[dict] = None     # the last whole answer: replaced, never changed, so it can be given out without the lock
         self._last: dict[str, dict] = {}
         self._agreed: dict[str, tuple] = {}     # symbol -> (the price's day, the previous close agreed_prev found)
         self._fetched = -1e18
@@ -135,7 +137,12 @@ class Quotes:
             return r.read()
 
     def get(self) -> dict:
-        with self._lock:
+        """The quotes, read again when they are ttl_s old. While another question reads them, the last ones, which carry their own times;
+        with none yet it waits for them."""
+        while not self._lock.acquire(timeout=WAIT_S):
+            if self._answer:
+                return self._answer
+        try:
             now = self.clock()
             if now - self._fetched >= self.ttl_s:
                 self._fetched = now
@@ -149,11 +156,14 @@ class Quotes:
                         self._last[label] = dict(got[sym], stale=False, symbol=sym)
                     elif label in self._last:
                         self._last[label]["stale"] = True
-            return self._payload()
+            self._answer = self._payload()
+            return self._answer
+        finally:
+            self._lock.release()
 
     def peek(self) -> Optional[dict]:
         """The last result without fetching (None before the first fetch)."""
-        return self._payload() if self._fetched > 0 else None
+        return self._answer
 
     def _payload(self) -> dict:
         quotes = [dict(self._last[label], label=label, dp=dp, kind=kind) for label, _, dp, kind in self.symbols if label in self._last]

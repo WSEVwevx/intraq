@@ -45,8 +45,8 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 
 | ID | Check | 7 Dec 2026, first session |
 |---|---|---|
-| V1 | Tradier open interest = OCC's, same contracts, same as-of date (OCC's file from before 8 PM ET: it posts the next day's that evening; Tradier's chain from 6:31 AM ET, when its new counts are in) | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
-| V2 | every expiry the previous session listed that has not expired is still there, none over 10% smaller | rule of 21 Dec 2026: comparing totals failed whole chains after a big expiry; 12 saved session pairs, lowest ratio 1.000. Since 24 Dec 2026 for the SPY and QQQ chains too (16 saved session pairs, all whole): SPY's cut in half moved ES's zero gamma without a word |
+| V1 | Tradier open interest = OCC's, same contracts, same as-of date (OCC's file from before 8 PM ET: it posts the next day's that evening; Tradier's chain from 6:31 AM ET, when its new counts are in) | pass: equal for practically every NDX and SPX contract |
+| V2 | every expiry the previous session listed that has not expired is still there, none over 10% smaller | rule of 21 Dec 2026: comparing totals failed whole chains after a big expiry; in the sessions saved to that day no surviving expiry ever shrank. Since 24 Dec 2026 for the SPY and QQQ chains too (whole in every session saved by then): SPY's cut in half moved ES's zero gamma without a word |
 | V3 | near-the-money quote age by the server's clock ≤ 120 s | pass: median 1 s (NDX and SPX); the PC clock offset allows for the header's whole seconds (21 Dec) |
 | V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time, while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar. So the forward path uses F0 (PR 192) |
 | V17-V20 | every response kept byte for byte; uploaded nightly, downloaded back and rebuilt | pass (Data health, "Tradier archive"); an answer this PC could not save is counted in amber on the chain's own row |
@@ -60,8 +60,8 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 **Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; no level uses it).** One `POST /v1/markets/events/session` call (a market-data
 session, no REST budget after it), then `wss://ws.tradier.com/v1/markets/events` with `filter: quote, trade`. A 120 s sample
 of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
-- 8,835 quotes and 2,298 trades. Each contract's quote updated every 0.49 s (median over 41 symbols); option quotes
-  arrived 1.04 s after their bid/ask time (median; 90% within 1.34 s, the most 6.3 s); SPX 0.24 s.
+- Thousands of quotes and trades. Each contract's quote was updated more than once a second; option quotes
+  arrived about a second after their bid/ask time, at worst several seconds; SPX's sooner.
 - **NDX is not streamed** (no message in 120 s): it is a derived value, and REST is the only source of it. Under the
   forward path the reference is the parity forward F0 anyway.
 - Against REST: the near tier's quotes are 4 s old at the fetch (median, session_watch), but levels are recomputed
@@ -119,8 +119,8 @@ On the same connection come NQ and ES (`NASDAQ100.F`, `SP500.F`): a price at eac
 from the evening's open to the next day's close and the option chains join and leave on it. It feeds the price on top, the running
 tape and the newest candles; no level uses it.
 
-* Not the exchange's own print: a tick high or low at random, and about 70% of the volume in the session. Accuracy, and what happens
-  in a roll week: METHODOLOGY section 11.
+* Not the exchange's own print: a tick high or low at random, and with most of the volume in the session, not all of it. Accuracy, and what
+  happens in a roll week: METHODOLOGY section 11.
 * Each minute's trades are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\futures\<date>`; a start reads the last two hours back, and
   `tools/verify_live_price.py` recounts every recorded minute from them.
 * When it stops, an estimate from Tradier's QQQ and SPY trades stands in and says so. Data health: "Live futures price".
@@ -166,6 +166,8 @@ or study reads it, and it decides nothing about when an alert rings.
 * A server may repeat a login in its answer: `[key]` stands in its place in every error, log line and kept refusal (`without_logins`).
 * A redirect is followed only by https and to a name on the internet, never to this PC, a private network or a bare number. The app, the jobs on GitHub
   and the recounts that read from outside set this rule when they start (`guard_redirects`). The funds' lists stay at their own two sites besides.
+* Every answer has an end: one that is not complete after a minute (the big ones have two), or is larger than 64 MB, counts as a request that failed. A
+  refusal is told by its number and the standard phrase for it, not in the server's own words.
 * By plain http the app asks only itself (`http://127.0.0.1:8765`), and a webhook if the owner's own address for it says so.
 
 ## Why SPY and QQQ are included

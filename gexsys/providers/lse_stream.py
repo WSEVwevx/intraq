@@ -12,10 +12,10 @@ streamed data. A chain sends no backlog: the first ticks are the contracts' next
 
 The futures: client {"action": "subscribe", "symbol": "NASDAQ100.F"} -> {"type": "tick", "symbol", "ts" (to the microsecond),
 "price", "bid", "ask", "volume"} per trade, within half a second. It follows the CME contract, not to the tick: "price" is always the
-bid, and the quote stands exact, a tick high or a tick low at random, another way every minute or two, with no lean over a day (ES in
-the session: 40, 26 and 25% of the closes), so it cannot be taken out. LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 beside Yahoo's
-of NQH27 and ESH27 (8,788 and 8,789 minutes): in 95% the highs and lows are within 0.75 NQ and 0.25 ES points, the closes within
-1.25 and 0.5. It carries about 70% of the volume in the session, 40 to 47% outside it. It changes contract on
+bid, and the quote stands exact, a tick high or a tick low at random, another way every minute or two, with no lean over a day, so it
+cannot be taken out. LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 beside Yahoo's of NQH27 and ESH27: nearly all highs and
+lows are within a few ticks for NQ and closer still for ES, the closes a little further off. It carries most of the volume in the
+session, less than half of it outside. It changes contract on
 the Monday evening before the expiry (all four rolls of 2026), three sessions after the levels do (marketcal.chart_contract): who
 reads futures() converts it then (gexpro/live_price.py). Their trades are saved minute by minute in
 %LOCALAPPDATA%/gexsys/lse/futures/<ET date>/ and read back after a start.
@@ -785,7 +785,7 @@ def session_rows(cache: Path, day, root: str, min_dte: int = 1, max_dte: int = 4
                  strike_max: float = float("inf")) -> Optional[list]:
     """`root`'s contracts of session `day` in the shape of LSE's end-of-day chain rows, each from its last trade in the
     minutes this PC saved: LSE computes that chain's IV from the same last trade (21 Dec 2026, six sessions with both:
-    the same trade's two IVs differ by a median of 0.003 to 0.017 vol points). None unless the minutes cover the last
+    the same trade's two IVs mostly differ by a small fraction of a vol point). None unless the minutes cover the last
     hour. The filters are session_chain's. Local only."""
     folder = Path(cache) / "stream" / f"{day}"
     n = _covered(folder, day)

@@ -70,7 +70,7 @@ function places(x, text){                           // [[address, how many, [[pl
 const shownOn = p => viewsOf().filter(v => v.row.what.includes("`" + p.split("?")[0])).map(nameOf).join(", ");
 const madeBy = p => ((S.run || {}).made || {})[p.split("?")[0]] || (S.files.map.find(r => /\.py`/.test(r.where) && r.what.includes("`" + p.split("?")[0] + "`")) || {where: ""}).where.replace(/`/g, "");
 const askNumber = (text, found) => () => `INTRAQ shows me ${text}. Tell me in plain words what this number is, work it out again from the raw data behind it with code of your own, and say whether it is right. If it is wrong, find the cause and fix it.\n\n`
-  + `It stands in these answers now:\n` + found.map(([p, , l]) => `${p} (shown on ${shownOn(p) || "no page by itself"}; made by ${madeBy(p) || "see docs/MAP.md"})\n` + l.slice(0, 6).map(([at, v, more]) => `  ${at} = ${String(v).slice(0, 120)}${more ? `, and ${more} more like it` : ""}`).join("\n")).join("\n");
+  + `It stands in these answers now:\n` + found.map(([p, , l]) => `${p} (shown on ${shownOn(p) || "no page by itself"}; made by ${madeBy(p) || "see docs/MAP.md"})\n` + l.slice(0, 6).map(([at, v, more]) => `  ${at} = ${heard(v, 120)}${more ? `, and ${more} more like it` : ""}`).join("\n")).join("\n");
 
 async function search(text){
   const run = ++searches, said = [...new Set(text.toLowerCase().split(/\s+/).filter(Boolean))], naming = said.filter(w => !SMALL.has(w)), words = (naming.length ? naming : said).map(stem), x = asNumber(text);

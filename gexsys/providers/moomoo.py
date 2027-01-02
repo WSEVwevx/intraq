@@ -71,23 +71,37 @@ def only_quotes(scope: str, every_word: bool = False) -> None:
         raise Refused("the sign-in did not allow market data: connect again and allow quote:read")
 
 
+def _number(x) -> float:
+    """x as a number no larger than a price, a size or a time in ms can be; a ValueError for any other, as for a word."""
+    try:
+        n = float(x)
+    except OverflowError:                          # hundreds of digits
+        n = float("inf")
+    if not abs(n) < 1e15:
+        raise ValueError("a number no order book holds")
+    return n
+
+
 def read_book(data) -> dict:
     """{exchange: {"t": its own time (epoch s) or None, "sent": when moomoo sent it, "bids": {price in UNITs: shares}, "asks": the same}} from an
     answer's `data`. An exchange may list a price more than once: its rows are added up. One without orders is left out."""
     out: dict = {}
     for b in ((data or [{}])[0] or {}).get("books") or []:
-        size = 10 ** int(b.get("order_volume_precision") or 0)
+        places = re.fullmatch(r"(\d|1[0-2])(\.0)?", str(b.get("order_volume_precision") or 0), re.A)
+        if not places:
+            raise ValueError("a volume with that many decimals")
+        size = 10 ** int(places[1])
         sent = b.get("server_send_to_client_time_ms")
         t = b.get("exchange_data_time_ms") or sent
         side = {"bids": {}, "asks": {}}
         for name, rows in (("bids", b.get("bid_list")), ("asks", b.get("ask_list"))):
             for r in rows or []:
-                p, n = round(float(r["price"]) * UNIT), float(r["volume"]) / size
+                p, n = round(_number(r["price"]) * UNIT), _number(r["volume"]) / size
                 if p > 0 and n > 0:
                     side[name][p] = side[name].get(p, 0) + n
         if side["bids"] or side["asks"]:
             name = str(b.get("exchange") or "")
-            out[VENUES.get(name, name)] = {"t": t / 1000 if t else None, "sent": sent / 1000 if sent else None, **side}
+            out[VENUES.get(name, name)] = {"t": _number(t) / 1000 if t else None, "sent": _number(sent) / 1000 if sent else None, **side}
     return out
 
 

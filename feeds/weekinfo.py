@@ -11,16 +11,17 @@ from __future__ import annotations
 import html
 import json
 import logging
-import re
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from itertools import islice
 from typing import Optional
 from zoneinfo import ZoneInfo
 
 from . import hostswitch, results
-from .drivers import HONEST
+from .drivers import HONEST, _ok
+from .fed import inside
 
 log = logging.getLogger("feeds.weekinfo")
 NY = ZoneInfo("America/New_York")
@@ -60,8 +61,8 @@ def parse_spark(raw: bytes) -> dict:
         try:
             r = item["response"][0]
             closes = r["indicators"]["quote"][0]["close"]
-            out[item["symbol"]] = {datetime.fromtimestamp(t, NY).date().isoformat(): c for t, c in zip(r["timestamp"], closes) if c is not None}
-        except (KeyError, IndexError, TypeError):
+            out[item["symbol"]] = {datetime.fromtimestamp(t, NY).date().isoformat(): c for t, c in zip(r["timestamp"], closes) if c and _ok(c)}
+        except Exception:                                   # noqa: BLE001 - one stock that cannot be read takes no other along
             continue
     return out
 
@@ -72,7 +73,7 @@ def closes(symbols: list) -> dict:
         raw = _get(SPARK.format(syms=urllib.parse.quote(",".join(g), safe=",")))
         try:
             return parse_spark(raw) if raw else {}
-        except ValueError:
+        except Exception:                                   # noqa: BLE001 - nor one answer another
             return {}
     out: dict = {}
     with ThreadPoolExecutor(max_workers=4) as ex:
@@ -167,12 +168,11 @@ def parse_news(raw: bytes, day: str, limit: int) -> list:
     """[{day, title, source, url}] from a Google News RSS page. Titles arrive as 'Headline - Source'."""
     text = raw.decode("utf-8", "ignore")
     out = []
-    for item in re.findall(r"<item>(.*?)</item>", text, re.S)[:limit]:
-        t = re.search(r"<title>(.*?)</title>", item, re.S)
-        u = re.search(r"<link>(.*?)</link>", item, re.S)
-        if t and u:
-            title, _, source = html.unescape(html.unescape(t.group(1))).rpartition(" - ")
-            out.append({"day": day, "title": title or source, "source": source if title else "", "url": html.unescape(u.group(1)).strip()})
+    for item in islice(inside(text, "item"), limit):
+        t, u = (next(inside(item, tag), None) for tag in ("title", "link"))
+        if t is not None and u is not None:
+            title, _, source = html.unescape(html.unescape(t)).rpartition(" - ")
+            out.append({"day": day, "title": title or source, "source": source if title else "", "url": html.unescape(u).strip()})
     return out
 
 

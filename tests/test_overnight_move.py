@@ -196,6 +196,24 @@ class FuturesImplied(unittest.TestCase):
         self.assertLessEqual(got["time"], self.ASOF)
 
 
+class BarsThatCannotBeRead(unittest.TestCase):
+    def test_the_levels_are_held_at_the_close_and_say_why(self):
+        from dataclasses import replace
+        from pathlib import Path
+        from types import SimpleNamespace
+        from gexsys import config, pipeline
+        cfg = config.load(Path(__file__).resolve().parents[1] / "configs" / "free_nq.json")
+        source = SimpleNamespace(label="TRADIER", fetch_snapshot=lambda *a: replace(night_chain(), source="tradier"))
+        t = int(NIGHT.timestamp()) - 300
+        for odd in ("x", [1]):
+            with self.subTest(str(odd)[:9]), mock.patch.dict(pipeline._odd_bars, clear=True), \
+                    mock.patch.object(basis, "_yahoo_1m", return_value={t: 26500.0, t - 86400: odd}), self.assertLogs("gexsys.pipeline"):
+                s = pipeline.run_once(cfg, source)["summary"]
+                self.assertNotEqual(s["status"], "UNAVAILABLE")
+                self.assertTrue(any(w.startswith("levels held at the close: the futures' or the index's minute bars cannot be read (") for w in s["warnings"]),
+                                s["warnings"])
+
+
 class BarCache(unittest.TestCase):
     def test_a_copy_fetched_to_the_close_does_not_serve_now(self):
         # 8 Dec 2026 1:41 AM CT: the basis at the close cached NQ=F bars to 4:59 PM; the futures price then read them

@@ -163,14 +163,14 @@ class Fetch(Base):
                                                     json.dumps({"options": {"option": [opt(sym, root, vol)]}}).encode(), now=at)
         day, evening, night = FRI, FRI + timedelta(hours=2), datetime(2026, 12, 7, 6, 0, tzinfo=timezone.utc)      # Monday 1 AM ET
         for sym, root in (("SPXW261208C1", "SPXW"), ("SPY261208C1", "SPY")):
-            chain(sym, root, 70, day), chain(sym, root, 74, evening), chain(sym, root, 5501, night)
-        chain("SPXW261208C2", "SPXW", 9, night)                                                      # traded only that night, as far as is known
+            chain(sym, root, 40, day), chain(sym, root, 50, evening), chain(sym, root, 3000, night)      # made up; the next night's is the largest
+        chain("SPXW261208C2", "SPXW", 8, night)                                                      # traded only that night, as far as is known
         got = self.tape._read(rec, date(2026, 12, 4))
-        self.assertEqual((got["SPXW261208C1"], got["SPXW261208C2"]), (("SPX", 74), ("SPX", 0)))
-        self.assertEqual(got["SPY261208C1"], ("SPX", 5501))                                          # no overnight session: only the contract's own day
-        st = {"want": {"SPXW261208C1": ["SPX", 5501]}, "done": {"SPXW261208C1": [3, 74, 5501], "SPXW261208C2": [1, 2, 0]}, "status": "done"}
-        self.tape._settle(st, {"SPXW261208C1": ("SPX", 74), "SPXW261208C2": ("SPX", 0)})
-        self.assertEqual((st["done"]["SPXW261208C1"], st["check"]["equal"], st["check"]["n"], st["check"]["share"]), ([3, 74, 74], 1, 2, 1.0))
+        self.assertEqual((got["SPXW261208C1"], got["SPXW261208C2"]), (("SPX", 50), ("SPX", 0)))
+        self.assertEqual(got["SPY261208C1"], ("SPX", 3000))                                          # no overnight session: only the contract's own day
+        st = {"want": {"SPXW261208C1": ["SPX", 3000]}, "done": {"SPXW261208C1": [3, 50, 3000], "SPXW261208C2": [1, 2, 0]}, "status": "done"}
+        self.tape._settle(st, {"SPXW261208C1": ("SPX", 50), "SPXW261208C2": ("SPX", 0)})
+        self.assertEqual((st["done"]["SPXW261208C1"], st["check"]["equal"], st["check"]["n"], st["check"]["share"]), ([3, 50, 50], 1, 2, 1.0))
 
     def test_a_contract_seen_only_in_a_cloud_capture_is_fetched(self):
         cloud = tradier_raw.RawStore(self.tmp / "tradier_raw_cloud")   # the PC was off: the cloud saved this chain
@@ -209,7 +209,7 @@ class Fetch(Base):
         self.assertEqual(rec["odte"]["NDX"], dict(day["odte"]["NDX"], volume=27, zero=11))
 
     def test_after_the_next_open_the_day_is_read_again(self):
-        # 7 Dec 2026: read only at the close, 455 traded contracts were never fetched and 416 volumes were short
+        # 7 Dec 2026: read only at the close, hundreds of traded contracts were never fetched and hundreds of volumes were short
         st = tradier_raw.RawStore(self.tmp / "tradier_raw")
         st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-08"}, 200, {},
                 json.dumps({"options": {"option": [opt("NDXP261208C4", "NDXP", 5)]}}).encode(),

@@ -28,6 +28,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | how the parts are joined, how the app starts, how to add a part |
 | [style.md](style.md) | the look: tokens, type, colour, wording |
 | [HOSTING.md](HOSTING.md) | the free copy on GitHub: set-up, how it keeps itself going |
+| [SECURITY.md](SECURITY.md) | what is protected, what guards it and which test holds that, what to do when a login gets out |
 | [../tests/README.md](../tests/README.md), [../tools/README.md](../tools/README.md), [../studies/README.md](../studies/README.md) | the tests, the commands, the studies |
 | [../CHANGELOG.md](../CHANGELOG.md) | what changed, by day |
 

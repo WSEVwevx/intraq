@@ -18,8 +18,8 @@ The first two are one number, strength = 1 − min(C, P) / max(C, P): how much l
 the sign to turn. A side needs 25% to be named and, once named, stays down to 15% (the previous reading at most 2 hours
 old), although one of the first two guesses then already says the other side: with one line the label went back and forth
 through the session of 21 Dec 2026. In \|net\| / gross, 25% is 14.3% and 15% is 8.1%, so these lines decide, not the 5%
-above. Otherwise the regime is `INDETERMINATE` and the reason is shown. Over 63 rebuilt readings of nine sessions the old
-rule named a side in 57; in 13 of those the five guesses split. The engine's own side stays beside it
+above. Otherwise the regime is `INDETERMINATE` and the reason is shown. Over the rebuilt readings of nine sessions the old
+rule nearly always named a side; in some of those the five guesses split. The engine's own side stays beside it
 (`regime_vote.engine`; `regime_standard` in the plans), so the two can be compared later. Recount:
 `tools/verify_tradier.py`.
 
@@ -69,8 +69,8 @@ the whole change exactly:
   move. The move starts at the latest earlier pass, from the one that set the place on, that still stood nearer to the place than that and
   from which all those passes stand at least that far, on one side. The split is the sum of the passes' splits from there on (a pass that
   left the value unchanged adds nothing); when the first expiry ended on the way, that is the reason instead; otherwise, if one of those
-  passes has no split, neither has the move. With two readings in a row enough, as for a strike, there would have been 69 moves in NQ and ES
-  on 21 to 28 Dec, more than a third of them half undone within 15 minutes of being listed; with the 5 minutes it is 3 of 37.
+  passes has no split, neither has the move. With two readings in a row enough, as for a strike, there would have been nearly twice as many moves in
+  NQ and ES on 21 to 28 Dec, more than a third of them half undone within 15 minutes of being listed; with the 5 minutes only a few are.
 - A change of a strike level is confirmed by a second pass with the same value. A level that stood at a third value for one pass on its way
   carries that value (`via`) and no split: the one saved is of its last step only.
 - The Cockpit's line in few words ("ETF conversion 67%, IV and time 31%") is what put the new strike ahead of the old: per part,
@@ -87,10 +87,9 @@ the whole change exactly:
 - Tradier's open interest is fixed for the session (17 Dec 2026: no NDX contract changed between 2:47 and
   3:59 PM ET), so during the session the open-interest part is zero; the page then says "open interest unchanged".
 - First run, 18 Dec 2026 replayed from the saved Tradier responses (11 pairs of passes about 10 minutes apart each):
-  NDX 64 level changes, 63 split (parts adding up within 7e-15 of the whole) and one "split unavailable": a P2 at
-  a QQQ strike that the full pass's rows group on another index strike; SPX 58 level changes, every one
-  split (within 2e-14). The call wall moving one step and back came from the ETF conversion: QQQ options grouped onto the
-  other strike as the ratio moved.
+  every level change of SPX was split, and every one of NDX but one (the parts add up within 2e-14 of the whole). That one is
+  "split unavailable": a P2 at a QQQ strike that the full pass's rows group on another index strike. The call wall moving one
+  step and back came from the ETF conversion: QQQ options grouped onto the other strike as the ratio moved.
 - **Ratio steps** (`gexsys/session.py` `ratio_step`, 23 Dec 2026): an ETF strike in index terms is its own strike × ratio,
   grouped at the nearest index strike, so a ratio that moves a hair can put the same contracts at the next strike. When a
   strike level moves by at most 0.1% of its price and the ETF part is at least 70% of the gamma change at both strikes, it is

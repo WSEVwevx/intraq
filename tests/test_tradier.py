@@ -438,7 +438,7 @@ class Fallback(unittest.TestCase):
         self.assertEqual(w.vol_date, "d")                                     # other attributes from the OCC provider
 
     def test_tradier_when_it_works(self):
-        good_snap = SimpleNamespace(source="tradier", warnings=[])
+        good_snap = SimpleNamespace(source="tradier", warnings=[], spot=1.0, contracts=[])
         good = SimpleNamespace(fetch_snapshot=mock.Mock(return_value=good_snap))
         occ = SimpleNamespace(fetch_snapshot=mock.Mock(), label="OCC")
         w = tradier.WithFallback(good, occ)
@@ -638,7 +638,7 @@ class Tiers(unittest.TestCase):
         self.assertEqual(sum("symbol=NDX&expiration=" in u and EXP not in u for u in self.f.urls[n:]), 14)
 
     def test_new_open_interest_is_followed_by_whole_passes_until_none_changes(self):
-        """24 Dec 2026, 6:30:01 AM ET: 22 of 39 expiries came with the new day's open interest, 8 with the old, and that
+        """24 Dec 2026, 6:30:01 AM ET: many expiries came with the new day's open interest, some with the old, and that
         mix would have stood until 7:00."""
         self.t[0] = datetime(2026, 12, 7, 11, 0, 1, tzinfo=timezone.utc).timestamp()                   # 6:00:01 AM ET
         oi = {EXP: 100, FAR: 100}
@@ -885,6 +885,21 @@ class Dropped(unittest.TestCase):
                 p._get("/markets/quotes", symbols="NDX")
         self.assertEqual(len(calls), 1)
         self.assertEqual(str(e.exception), "HTTP 502 from Tradier")
+
+    def test_a_question_that_took_a_minute_is_not_asked_again(self):
+        # each try with the seconds it takes; after five minutes the PC slept, and its connection was dead when it woke up
+        for takes, tries in (((.1, .1, .1), 3), ((20, 20, 20), 3), ((30.5, 30.5, 1), 2), ((120, 1, 1), 1), ((3 * 3600, .1, .1), 3)):
+            now, asked = [5000.0], []
+            def opener(req, timeout=None):
+                now[0] += takes[len(asked)]
+                asked.append(req.full_url)
+                raise TimeoutError("the answer was not complete")
+            with self.subTest(takes), mock.patch.dict(os.environ, CLEAN, clear=True), mock.patch.object(tradier, "monotonic", lambda: now[0]):
+                p = provider(opener)
+                p.sleep = lambda s: None
+                with self.assertRaisesRegex(tradier.ProviderUnavailable, "was not complete"):
+                    p._get("/markets/quotes", symbols="NDX")
+                self.assertEqual(len(asked), tries)
 
     def test_an_http_error_is_not_tried_again(self):
         with mock.patch.dict(os.environ, CLEAN, clear=True):

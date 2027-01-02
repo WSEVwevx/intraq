@@ -31,8 +31,8 @@ function renderBias(w){
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
   if(!b){ $("biasCard").innerHTML = `<div class="eyebrow">${esc(dayLab)}</div><div>${stateHtml("empty", "No plan: no pre-open reading", `(${w.result.summary.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "this reading has no expected move"}). It appears with the next refresh that has levels and an expected move.`)}</div>`; return; }
   const rec = biasRecord(), col = rec && rec.proven ? BIAS_COLOR[b.bias] : "var(--ink2)", ref = b.ref;
-  // the plain 1 sigma range, not one squeezed by regime and walls: over 78 graded market-days the squeezed one held 53
-  // closes and the plain one 56 (23 Dec 2026). Before the open it is the Cockpit's range; in the session what is left of the day: the cone's own end,
+  // the plain 1 sigma range, not one squeezed by regime and walls: over the days graded to 23 Dec 2026 the squeezed one held
+  // a few closes fewer. Before the open it is the Cockpit's range; in the session what is left of the day: the cone's own end,
   // priced by today's own options (gexsys/bias.py rest_of_day); the record beside it is the 9:30 AM plan's range
   const T0 = (trk && trk.stats && (trk.stats[market] || trk.stats.ALL)) || {}, emc = T0.em_close, end = b.cone[b.cone.length - 1];
   const wait = biasDue(), emTxt = emc && emc.n ? ` · the 9:30 AM range held ${emc.k} of ${emc.n} closes (68% expected)` : wait ? biasHold(" · the 9:30 AM range held 00 of 00 closes (68% expected)") : "";

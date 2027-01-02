@@ -74,15 +74,5 @@ Upload the changed files again the same way (**Add file > Upload files**). Each 
   "Hosted site stopped updating" on the repository, which GitHub notifies you about, and closes it once the site
   updates again. To test it: Actions > Watchdog > Run workflow, with "treat the site as this many minutes old"
   set to 45 (starts a recovery run) or 120 (also opens the issue; the next real check closes it).
-- **Extra safety net (optional, free; the watchdog above usually makes it unnecessary).** GitHub's scheduler
-  also runs the watchdog late at times. If you want a restart on time regardless, cron-job.org can start the job:
-  1. On GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new
-     token. Repository access: only `intraq`. Permissions: **Actions: Read and write**. Nothing else.
-  2. On cron-job.org (free account): Create cronjob. URL
-     `https://api.github.com/repos/WSEVwevx/intraq/actions/workflows/website.yml/dispatches`, every 10 minutes.
-     Advanced: method **POST**; headers `Authorization: Bearer <your token>`, `Accept: application/vnd.github+json`;
-     request body `{"ref":"main"}`.
-  3. A successful call returns 204 and a new run appears on the Actions tab. Keep the token private; it can
-     only start this job.
 - **The TradingView paste is the same.** Click "Copy for TradingView" on the hosted site exactly as on the
   local one.

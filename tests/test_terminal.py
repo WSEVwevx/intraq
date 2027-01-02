@@ -1,6 +1,8 @@
 """Website plumbing: asset serving and versioned asset links in the hosted build."""
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -103,6 +105,15 @@ class TestOfflineCopy(unittest.TestCase):
         self.assertIn("c.put(url.origin + url.pathname, copy)", sw)
         self.assertIn("caches.match(req, {ignoreSearch: true})", sw)
         self.assertIn('const CACHE = "gexpro-v4";', sw)                       # renamed: clears the copies older versions left
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_live_data_goes_past_the_worker_so_a_question_the_page_has_ended_is_over(self):
+        sw = (Path(__file__).resolve().parent.parent / "dashboard" / "sw.js").read_text(encoding="utf-8")
+        js = "(function(self, location, fetch, caches){" + sw + "})({addEventListener: (n, f) => on[n] = f}, {origin: 'http://a'}, () => new Promise(() => 0), {});"
+        ask = "[['/'], ['/js/core.js?v=1'], ['/api/all?x=1'], ['/intraq/data/all.json'], ['/dev/looks/a.js'], ['/api/x', 'POST'], ['//b/a.js']].filter(([p, method = 'GET']) => { " \
+              "let took = false; on.fetch({request: {url: new URL(p, 'http://a').href, method}, respondWith: () => took = true}); return took; }).map(([p]) => p)"
+        got = subprocess.run(["node"], input=f"const on = {{}};\n{js}\nconsole.log(JSON.stringify({ask}))", capture_output=True, encoding="utf-8", check=True)
+        self.assertEqual(json.loads(got.stdout), ["/", "/js/core.js?v=1"])
 
 
 class TestScriptNames(unittest.TestCase):

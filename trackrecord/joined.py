@@ -390,7 +390,7 @@ class AlphaLedger:
 
     def sources(self) -> list:
         """The Data health row: sessions past the close still waiting for a final price after 3 hours, given up on in the
-        last 10 days, or without any plan since the last graded one."""
+        last 10 days, or without any plan since the last graded one; and a bar that cannot be true, as soon as it is there."""
         now, have = self.clock(), tuple(files.listing(r.dir / "sessions", ".json") for r in self.records.values())
         if self._rows[0] != have:
             self._rows = have, [{k: r.get(k) for k in ("status", "session", "source", "graded_at")} for r in self.rows()]
@@ -403,7 +403,8 @@ class AlphaLedger:
         last = max((r["session"] for r in graded), default="")
         gaps = sorted({r["session"] for r in rows if r["status"] == "missed" and r["session"] > last}) if last else []
         why = ([f"{len(waiting)} session(s) past the close still waiting for a final price"] if waiting else []) + \
-              ([f"{len(lost)} session(s) could not be graded: no final price was found"] if lost else [])
+              ([f"{len(lost)} session(s) could not be graded: no final price was found"] if lost else []) + \
+              sorted({f"{d} {m} is not graded yet, {odd}" for r in self.records.values() for (d, m), odd in r.odd.items()})
         note = f"nothing to grade since {last}: {len(gaps)} session(s) after it have no plan ({gaps[0]} to {gaps[-1]})" if gaps else None
         n = {s: sum(r["source"] == s for r in graded) for s in self.records}
         return [{"name": "Closing prices for grading", "provider": "Yahoo Finance (daily)", "pages": ["Alpha Ledger"],

@@ -19,7 +19,6 @@ import os
 import re
 import threading
 import time
-import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -36,6 +35,8 @@ MARKET_WORDS = ("tariff", "fed", "powell", "rate", "interest", "inflation", "chi
                 "oil", "stock", "market", "dollar", "economy", "tax", "debt", "shutdown", "war", "nvidia", "apple",
                 "chip", "semiconductor", "crypto", "bitcoin", "jobs", "recession", "treasury", "bond")
 _WORD_RE = re.compile(r"\b(" + "|".join(MARKET_WORDS) + r")s?\b", re.I)
+MOST = 2_000_000                   # bytes of an answer: 20 posts, or the archive's list of its newest ones
+LONGEST = 20_000                   # characters of one post's HTML: what is beyond is cut off before anything reads it
 
 
 class _Text(HTMLParser):
@@ -65,7 +66,7 @@ class _Text(HTMLParser):
 
 def html_to_text(s: str) -> str:
     p = _Text()
-    p.feed(s or "")
+    p.feed((s or "")[:LONGEST])
     return re.sub(r"\n{3,}", "\n\n", "".join(p.out)).strip()
 
 
@@ -151,9 +152,20 @@ def from_api(statuses) -> list[dict]:
 # the archive writes each attachment as a link: <a href="...jpg">View image</a> (or "View video")
 RT_URL = re.compile(r"RT:?\s+(https?://[^\s<\"]+)")      # in the raw HTML: the archive glues the next words onto it
 QUOTED_LINE = re.compile(r"^Quoted (.{1,80})$", re.M)
-QUOTED_BODY = re.compile(r"<blockquote\b.*?</blockquote>", re.I | re.S)   # the quoted post itself, not Trump's words
-ATTACHMENT = re.compile(r'<a\s[^>]*href="([^"]+)"[^>]*>\s*View (image|video)\s*</a>', re.I)
+QUOTED_BODY = re.compile(r"(<blockquote\b|</blockquote>)", re.I)        # where a quoted post begins and ends
+ATTACHMENT = re.compile(r'<a\s[^<>]{0,300}href="([^"<>]{1,2000})"[^<>]{0,300}>\s*View (image|video)\s*</a>', re.I)
 ARC, TRUTH, MRSS = "{https://www.trumpstruth.org/rss-extensions}", "{https://truthsocial.com/ns}", "{http://search.yahoo.com/mrss/}"
+
+
+def own_words(s: str) -> str:
+    """The HTML without the posts quoted in it, which are not Trump's words: also one inside another, and one whose end was cut off."""
+    out, deep = [], 0
+    for i, part in enumerate(QUOTED_BODY.split(s)):
+        if i % 2:
+            deep = max(0, deep + (-1 if part[1] == "/" else 1))
+        elif not deep:
+            out.append(part)
+    return "".join(out)
 
 
 def _rss_media(it, files) -> list[dict]:
@@ -172,26 +184,28 @@ def _rss_media(it, files) -> list[dict]:
 
 
 def from_rss(xml_bytes: bytes) -> list[dict]:
-    out = []
-    root = ET.fromstring(xml_bytes)
+    out, text = [], xml_bytes.decode("utf-8-sig")
+    if "<!DOCTYPE" in text:                         # with one, a few letters can stand for any number of them
+        raise ValueError("the feed has a document type of its own, which no list of posts has")
+    root = ET.fromstring(text)
     for it in root.iter("item"):
         try:
             t = parsedate_to_datetime(it.findtext("pubDate"))
         except (TypeError, ValueError):
             continue
-        raw = QUOTED_BODY.sub("", html.unescape(it.findtext("description") or ""))
+        raw = own_words((it.findtext("description") or "")[:LONGEST])      # decoded once, by the XML reader: what somebody typed stays text
         # a repost or quote arrives as "RT: <truthsocial url>" plus "Quoted <name>": shown as a link, not as text
         rt = RT_URL.search(raw)
         raw = RT_URL.sub("\n", raw)
-        files = ATTACHMENT.findall(raw)                       # pictures, not text: shown as the post's image
+        files = [(html.unescape(u), kind) for u, kind in ATTACHMENT.findall(raw)]      # pictures, not text: shown as the post's image
         desc = html_to_text(ATTACHMENT.sub("", raw))
-        title = (it.findtext("title") or "").strip()
+        title = (it.findtext("title") or "").strip()[:LONGEST]
         text = desc or ("" if title.lower().startswith(("image post", "video post", "quote post")) else title)
         ptype = (it.findtext(ARC + "postType") or "").lower()
         quoted = QUOTED_LINE.search(text)
         ref = it.find(ARC + "reference")
         target = _https(ref.findtext(ARC + "originalUrl")) if ref is not None else None
-        link = {"url": target or rt.group(1), "title": f"Quoted post{' by ' + quoted.group(1).strip() if quoted else ''}"} \
+        link = {"url": target or html.unescape(rt.group(1)), "title": f"Quoted post{' by ' + quoted.group(1).strip() if quoted else ''}"} \
             if (rt or target) else None
         text = QUOTED_LINE.sub("", text).strip()
         out.append({"id": it.findtext(TRUTH + "originalId") or it.findtext("guid") or it.findtext("link") or t.isoformat(),
@@ -233,7 +247,10 @@ class Posts:
 
     def _fetch(self, url: str) -> bytes:
         with self.opener(urllib.request.Request(url, headers=UA), timeout=20) as r:
-            return r.read()
+            raw = r.read(MOST + 1)
+        if len(raw) > MOST:
+            raise ValueError("the answer is longer than any list of posts")
+        return raw
 
     def _refresh(self) -> None:
         errors = []
@@ -241,8 +258,8 @@ class Posts:
                                  ("trumpstruth.org archive", RSS_URL, from_rss)):
             try:
                 posts = parse(self._fetch(url))
-            except (urllib.error.URLError, OSError, ValueError, ET.ParseError) as e:
-                errors.append(f"{name}: {e}")
+            except Exception as e:                           # noqa: BLE001 - whatever came: the other source is asked, or the last copy stays
+                errors.append(f"{name}: {'no XML that can be read' if isinstance(e, ET.ParseError) else e}")      # its own text may repeat a name out of the feed
                 continue
             if posts:
                 posts.sort(key=lambda p: p["time"], reverse=True)
@@ -259,6 +276,6 @@ class Posts:
             errors.append(f"{name}: no posts in the response")
         log.warning("posts refresh failed: %s", "; ".join(errors))
         if self._data is not None:
-            self._data["error"] = "latest refresh failed; showing the copy from " + str(self._data.get("fetched_at"))
+            self._data["error"] = f"latest refresh failed ({'; '.join(errors)}); showing the copy from {self._data.get('fetched_at')}"
         else:
             self._data = {"posts": [], "fetched_at": None, "source": None, "error": "; ".join(errors)}

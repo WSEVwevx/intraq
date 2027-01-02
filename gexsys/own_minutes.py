@@ -58,7 +58,7 @@ def with_feed(candles: list, feed: Callable[[float], list], saved: Optional[Call
 
 def volumes(candles: list, feed: Callable[[float], list], saved: Optional[Callable[[float, float], list]] = None) -> tuple[list, Optional[float]]:
     """What the VWAP takes where the exchange's volume is missing: ([[minute, contracts]] of the candles without one, contracts for each
-    that the feed hears in the minutes after the last candle, None: not known). An estimate: the feed hears about 70% of the trades, so what it
+    that the feed hears in the minutes after the last candle, None: not known). An estimate: the feed hears only a part of the trades, so what it
     heard counts by how many the exchange had for each of them in the RATIO_N nearest minutes that both have. Without these the VWAP was as
     old as the last candle, 11 minutes, and an evening's went without its first minute (30 Dec 2026)."""
     heard = {m[0]: m[6] for m in feed(candles[0][0]) if m[5] and m[6:]} if candles else {}

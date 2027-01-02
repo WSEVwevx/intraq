@@ -179,6 +179,17 @@ class Faults(unittest.TestCase):
         s = self.snap(self.serve(self.rows), lambda url, args: b'{"underlying": "SPXW", "rows": [{"strike": 7')
         self.assert_curve(s, "not JSON")
 
+    def test_an_answer_cut_off_part_way_or_of_another_shape(self):
+        import http.client
+
+        def cut(url, args):
+            raise http.client.IncompleteRead(b"{", 100)
+        for what, fault in (("IncompleteRead", cut), ("AttributeError", lambda url, args: b"[]")):
+            with self.subTest(what):
+                self.assert_curve(self.snap(self.serve(self.rows), fault), f"LSE's answer could not be read ({what})")
+        root = max(self.rows, key=lambda r: len(self.rows[r]))
+        self.assert_curve(self.snap(self.serve({**self.rows, root: [None, *self.rows[root]]})), "LSE's answer could not be read (")
+
     def test_an_empty_session(self):
         s = self.snap({root: (P, []) for root in self.rows})
         self.assert_curve(s, "no expiry of Nov 27 had enough traded strikes")

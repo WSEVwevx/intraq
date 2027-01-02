@@ -66,7 +66,7 @@ class TestSession(unittest.TestCase):
             save(st, day.replace(hour=16, minute=0, second=14), 70.0)
             self.assertEqual(zgs(st), [95.0])                       # nothing better: the last reading before it
             save(st, day.replace(hour=17), 71.0)                    # still untimed
-            save(st, day.replace(hour=17, minute=30), 88.0, "NQ futures 28,254.00 (5:22 PM ET) / the close's basis", True)
+            save(st, day.replace(hour=17, minute=30), 88.0, "NQ futures 20,000.00 (5:22 PM ET) / the close's basis", True)
             self.assertEqual(zgs(st), [95.0])                       # an evening futures price is not the close either
             save(st, day.replace(hour=18), 94.0, timed=True)
             save(st, day.replace(hour=19), 93.0, timed=True)
@@ -114,7 +114,7 @@ class TestSession(unittest.TestCase):
                          [("regime", "POSITIVE", "NEGATIVE"), ("C1", 100.0, 120), ("C2", 105.0, 125), ("Ab1", 100.0, 120)])
 
     def test_every_change_is_counted_not_the_newest_forty(self):
-        # 23 Dec 2026, 1:42 PM ET: "40 changes since Tue 6:00 PM ET" with 118 in the saved passes: the open's were cut off
+        # 23 Dec 2026, 1:42 PM ET: "40 changes since Tue 6:00 PM ET" with far more in the saved passes: the open's were cut off
         s = [snap(T0 + timedelta(minutes=5 * i), c1=100 + (i // 2)) for i in range(120)]
         self.assertEqual(len(session.changes(s)), 3 * 59)                                # C1, C2 and Ab1 each time
 
@@ -130,7 +130,7 @@ class TestSession(unittest.TestCase):
         return out
 
     def test_zero_gamma_counts_from_a_quarter_of_the_expected_move_on(self):
-        """28 Dec 2026, 6:30 AM ET: the new open interest moved NQ's zero gamma by half an expected move, and What changed did not say a word.
+        """28 Dec 2026, 6:30 AM ET: the new open interest moved NQ's zero gamma a long way, and What changed did not say a word.
         Its rule was the strikes', the same value twice, and no crossing ever has that."""
         got = lambda *v, **more: [(c["frm"], c["to"], c["t"][14:16], c.get("since", "")[14:16]) for c in session.changes(self.crossing(v, **more)) if c["what"] == "ZG"]
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3), [(95.1, 98.2, "10", "")])            # 3 of 12 points: from the pass before to this one
@@ -145,7 +145,7 @@ class TestSession(unittest.TestCase):
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, em_daily=13.0), [])
 
     def test_a_crossing_has_to_hold_for_five_minutes(self):
-        """28 Dec 2026, the recount: with two readings in a row enough, ES's flip was listed 14 times on 24 Dec, ten of them undone within 7 minutes."""
+        """28 Dec 2026, the recount: with two readings in a row enough, ES's flip was listed again and again on 24 Dec, most of them undone minutes later."""
         got = lambda *v: [(c["frm"], c["to"], c["t"][14:16]) for c in session.changes(self.crossing(v, every=1)) if c["what"] == "ZG"]
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3), [])                # 4 minutes so far
         self.assertEqual(got(95.0, 95.1, 98.2, 98.3, 98.2, 98.4, 98.3, 98.2), [(95.1, 98.2, "02")])      # 5: listed at the minute it moved
@@ -187,12 +187,12 @@ class TestSession(unittest.TestCase):
     def test_a_step_by_the_etf_ratio_alone(self):
         part = lambda b, a, etf: {"before": b, "after": a, "etf": etf, "oi": 0.0, "price": 0.0, "chain": 0.0, "iv_time": a - b - etf}
         c = lambda frm, to, new, old: {"what": "PW", "frm": frm, "to": to, "why": {"kind": "strike", "new": new, "old": old}}
-        # the put wall's gamma goes one strike up with the QQQ ratio (seen on 23 Dec 2026)
-        self.assertTrue(session.ratio_step(c(27350.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))
-        self.assertFalse(session.ratio_step(c(27150.0, 27360.0, part(-0.4e6, -594e6, -592e6), part(-598e6, -15e6, 590e6))))   # far
-        self.assertFalse(session.ratio_step(c(27350.0, 27360.0, part(-300e6, -594e6, -90e6), part(-598e6, -15e6, 590e6))))    # other gamma
-        self.assertFalse(session.ratio_step(c(27350.0, 27360.0, part(5.0, 5.0, 0.0), part(-598e6, -15e6, 590e6))))            # no change there
-        self.assertFalse(session.ratio_step({"what": "PW", "frm": 27350.0, "to": 27360.0}))                                   # no split
+        # the put wall's gamma goes one strike up with the QQQ ratio (seen on 23 Dec 2026; round example amounts)
+        self.assertTrue(session.ratio_step(c(20000.0, 20010.0, part(-1e6, -401e6, -395e6), part(-430e6, -30e6, 405e6))))
+        self.assertFalse(session.ratio_step(c(19900.0, 20010.0, part(-1e6, -401e6, -395e6), part(-430e6, -30e6, 405e6))))     # far
+        self.assertFalse(session.ratio_step(c(20000.0, 20010.0, part(-200e6, -400e6, -120e6), part(-430e6, -30e6, 405e6))))    # other gamma
+        self.assertFalse(session.ratio_step(c(20000.0, 20010.0, part(5.0, 5.0, 0.0), part(-430e6, -30e6, 405e6))))            # no change there
+        self.assertFalse(session.ratio_step({"what": "PW", "frm": 20000.0, "to": 20010.0}))                                   # no split
         self.assertFalse(session.ratio_step({"what": "regime", "frm": "POSITIVE", "to": "NEGATIVE"}))
         self.assertFalse(session.ratio_step({"what": "ZG", "frm": 1.0, "to": 1.0, "why": {"kind": "crossing"}}))
 
@@ -539,7 +539,7 @@ class TestPasteSize(unittest.TestCase):
         plan = {"C1": 29300.25, "P1": 28600.75, "Ab1": 29300.25, "CW": 29500.25, "PW": 28100.75, "flip": 28812.41, "ZG": 28712.41, "map": {"factor": 1.00812345}}
         days = [(date(2026, 12, 24) - timedelta(days=k), plan) for k in range(5)]
         added = {"O": session.open_token(plan), "fo": session.ratio_token(plan), "S": session.stats_token({k: {"n": 100, "held": 100, "bounce": 100.5} for k in session.STAT_KINDS}),
-                 "H": session.history_token(days), "HO": session.plans_token(days), "nx": "1798498800000", "HV": "27600:C:100.0:228.79:1798498800"}
+                 "H": session.history_token(days), "HO": session.plans_token(days), "nx": "1798498800000", "HV": "20000:C:100.0:250.25:1798498800"}
         self.assertEqual((len(added["fo"]), len(added["HO"])), (8, 5 * 57 + 4))              # the most the two new ones take; a paste has about 1,900
         longest = add_tokens("GEX1;" + "x" * (MAX_LEN - 8) + "END", added)
         self.assertLess(2 * len(longest) + 1, 8000)

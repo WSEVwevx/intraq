@@ -2,8 +2,8 @@
 "smoother, faster and more low latency").
 
 Until then a page asked for the futures' price once a second (/api/live-price). Measured that morning, 10:20 to 10:30 AM ET: a trade
-was in the app 0.04 s after its own time at best and 0.08 s at the median, and on the page up to a second later; of four new prices a
-second three were never drawn.
+was mostly in the app within a tenth of a second of its own time, and on the page up to a second later; most new prices were never
+drawn, as several come in a second.
 
 It is a WebSocket (RFC 6455, text frames of JSON, standard library only). The app speaks and the page listens: what a page sends is
 read only to see it leave. A component offers one with `lines()`, {address: what runs while a page is on it} (gexpro/live_price.py
@@ -26,6 +26,15 @@ import threading
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SEND_S = 10.0                            # a page that does not take its first answer for this long is gone (a browser that hangs)
 MOST = 24                                # lines at once: windows and tabs; Sandbox tiles share their page's
+
+
+def as_json(body, **how) -> bytes:
+    """An answer as every browser can read it: a number that is not finite is null, not the word Infinity or NaN."""
+    try:
+        return json.dumps(body, default=str, allow_nan=False, **how).encode()
+    except ValueError:
+        from gexsys.models import to_jsonable
+        return json.dumps(to_jsonable(body), default=str, **how).encode()
 
 
 def refused(headers) -> str:
@@ -68,7 +77,7 @@ class Line:
         return self
 
     def send(self, msg: dict) -> None:
-        self.sock.sendall(frame(json.dumps(msg, separators=(",", ":"), default=str).encode()))
+        self.sock.sendall(frame(as_json(msg, separators=(",", ":"))))
 
     def hurry(self) -> None:
         """After the first answer nothing waits for this page: one thread speaks to all of them. A page that takes nothing more is gone."""

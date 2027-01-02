@@ -317,6 +317,34 @@ class YahooDoesNotAnswer(unittest.TestCase):
         with mock.patch.object(basis, "observed_basis", return_value=(1.0089, now, "measured", "ESH27.CME")):
             self.assertAlmostEqual(ref(saved())[0] / 7400.0, 1.0089, places=12)                                   # a measured one always goes first
 
+    def test_bars_that_cannot_be_read_leave_the_kept_ratio_and_are_told_once(self):
+        from types import SimpleNamespace
+        cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source="SPX", market="ES")
+        t = at(2026, 12, 21, 10, 20)
+        snap = SimpleNamespace(spot=7400.0, spot_time=t, fetched_at=t)
+        prev = {"asof": (t - timedelta(minutes=5)).isoformat(), "futures_map": {
+            "factor": 1.0091, "method": "ratio", "futures_ref_mode": "measured ESH27.CME / ^GSPC basis (15-minute median to Dec 21, 10:05 AM ET)"}}
+        fut, idx = bars(t - timedelta(minutes=40), 40, 7340.0, 1.0092), bars(t - timedelta(minutes=40), 40, 7340.0)
+        alone = min(idx) - 60                                                      # a minute of the index the futures have no bar for
+        good = lambda b: io.BytesIO(json.dumps({"chart": {"result": [{"timestamp": list(b), "meta": {}, "indicators": {"quote": [{"close": list(b.values())}]}}]}}).encode())
+        for odd in ("x", [1], 10 ** 400):
+            for when in (alone, max(idx)):
+                with self.subTest(odd=str(odd)[:9], alone=when == alone), mock.patch.dict(basis._cache, clear=True), mock.patch.dict(basis._last, clear=True), \
+                        mock.patch.dict(pipeline._odd_bars, clear=True):
+                    spoiled = {**idx, when: odd}
+                    with mock.patch.object(basis.urllib.request, "urlopen", lambda req, timeout=15: good(fut if "ESH27" in req.full_url else spoiled)), \
+                            self.assertLogs(level="WARNING") as said:
+                        for prior in (prev, prev, None):
+                            price, _, words, *_ = pipeline._futures_ref(cfg, snap, None, None, prior)
+                            self.assertTrue(words.startswith("kept from an earlier" if prior else "carry-model fair value for ESH7"), words)
+                            if prior:
+                                self.assertAlmostEqual(price / 7400.0, 1.0091, places=12)
+                    self.assertLessEqual(sum(x.startswith("ERROR:gexsys.pipeline:ES: ") for x in said.output), 1)
+                    basis._cache.clear()
+                    with mock.patch.object(basis.urllib.request, "urlopen", lambda req, timeout=15: good(fut if "ESH27" in req.full_url else idx)):
+                        self.assertTrue(pipeline._futures_ref(cfg, snap, None, None, prev)[2].startswith("measured ESH27.CME"))
+                    self.assertEqual(pipeline._odd_bars, {})                       # the next one is told again
+
 
 if __name__ == "__main__":
     unittest.main()

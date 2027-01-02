@@ -86,6 +86,24 @@ class Get(unittest.TestCase):
             self.assertTrue(prov(cache_dir=tmp)._get(url, "k2").startswith("Series Search Results for SPX"))
 
 
+    def test_a_file_that_took_a_minute_is_not_asked_for_again(self):
+        from types import SimpleNamespace
+        from gexsys.providers import occ
+        url = "https://marketdata.theocc.com/series-search?symbolType=U&symbol=SPX"
+        for takes, tries in (((.1, .1, .1), 3), ((20, 20, 20), 3), ((120, 1, 1), 1), ((3 * 3600, .1, .1), 3)):      # the last: the PC slept
+            now, n = [5000.0], [0]
+
+            def op(req, timeout=None):
+                now[0] += takes[n[0]]
+                n[0] += 1
+                raise TimeoutError("the answer was not complete")
+            p = prov(op)
+            with self.subTest(takes), mock.patch.object(occ, "time", SimpleNamespace(monotonic=lambda: now[0])):
+                with self.assertRaisesRegex(ProviderUnavailable, "was not complete"):
+                    p._get(url, "k")
+                self.assertEqual(n[0], tries)
+
+
 class Price(unittest.TestCase):
     def meta_opener(self, meta):
         base = V.VM.opener_for(RAW)
@@ -98,9 +116,22 @@ class Price(unittest.TestCase):
 
     def test_a_missing_or_bad_price_is_refused(self):
         for meta in ({}, {"regularMarketPrice": "x", "chartPreviousClose": 1}, {"regularMarketPrice": float("nan"),
-                     "chartPreviousClose": 7000}, {"regularMarketPrice": 0, "chartPreviousClose": 7000}):
-            with self.subTest(meta=meta), self.assertRaisesRegex(ProviderUnavailable, r"no Yahoo price for \^GSPC"):
+                     "chartPreviousClose": 7000}, {"regularMarketPrice": 0, "chartPreviousClose": 7000},
+                     {"regularMarketPrice": 7, "chartPreviousClose": 7000}, {"regularMarketPrice": 7000, "chartPreviousClose": 1e300},
+                     {"regularMarketPrice": 7000, "chartPreviousClose": 7000, "regularMarketTime": 1e300},
+                     {"regularMarketPrice": 10 ** 400, "chartPreviousClose": 7000}, [1]):
+            with self.subTest(meta=str(meta)[:60]), self.assertRaisesRegex(ProviderUnavailable, r"no Yahoo price for \^GSPC"):
                 prov(self.meta_opener(meta))._price("SPX")
+
+
+    def test_a_price_cut_off_part_way_is_none(self):
+        import http.client
+        with self.assertRaisesRegex(ProviderUnavailable, r"no Yahoo price for \^GSPC"):
+            prov(failing(exc=http.client.IncompleteRead(b"{")))._price("SPX")
+
+    def test_a_days_move_passes(self):
+        for price in (5600, 7000, 8700):
+            self.assertEqual(prov(self.meta_opener({"regularMarketPrice": price, "chartPreviousClose": 7000}))._price("SPX")["price"], price)
 
 
 class Snapshot(unittest.TestCase):
@@ -115,6 +146,12 @@ class Snapshot(unittest.TestCase):
 
     def test_a_bad_date_line_is_skipped(self):
         rows = parse_series("SPXW\t\t2026\t02\t30\t7000\t000\tC P\t5\t6\t0\nSPXW\t\t2026\t12\t04\t7000\t500\tC P\t5\t6\t0\n")
+        self.assertEqual(rows, [("SPXW", date(2026, 12, 4), 7000.5, 5.0, 6.0)])
+
+    def test_a_row_no_series_can_have_is_left_out(self):
+        line = "SPXW\t\t{}\t12\t04\t{}\t500\tC P\t{}\t{}\t0\n"
+        odd = [("9" * 30, 7000, 5, 6), (2026, "7" * 400, 5, 6), (2026, 7000, "1e300", 6), (2026, 7000, 5, "inf"), (2026, 7000, 5, "9" * 400)]
+        rows = parse_series("".join(line.format(*x) for x in odd) + line.format(2026, 7000, 5, 6))
         self.assertEqual(rows, [("SPXW", date(2026, 12, 4), 7000.5, 5.0, 6.0)])
 
 

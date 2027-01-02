@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timezone
@@ -20,6 +21,7 @@ UA = {"User-Agent": "Mozilla/5.0 (INTRAQ track record)", "Accept": "*/*"}
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1={p1}&period2={p2}"
 DAILY = {"SPX": "^GSPC", "NDX": "^NDX"}
 VOL_INDEX = {"SPX": "VIX", "NDX": "VXN"}
+VOL_LOW, VOL_HIGH = 3, 300             # a close outside is none: since 1990 the VIX's lay between 9 and 83
 
 
 def _get(url: str, timeout: float = 25) -> bytes:
@@ -31,9 +33,9 @@ def _get(url: str, timeout: float = 25) -> bytes:
 def _bar(d, o, h, l, c, src) -> Optional[dict]:
     try:
         o, h, l, c = float(o), float(h), float(l), float(c)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    if min(o, h, l, c) <= 0 or h < l:                          # some old rows have no open
+    if not all(0 < x < math.inf for x in (o, h, l, c)) or h < l:       # some old rows have no open
         return None
     return {"date": d, "open": o, "high": h, "low": l, "close": c, "source": src}
 
@@ -87,7 +89,7 @@ def minutes(session: dict, recent: bool = True, end: int = 390) -> Optional[dict
     try:
         rec = json.loads(_get(PUBLIC_MINUTES.format(name=f"{session['session']}_{session['market']}.json"), timeout=15))
         if rec.get("bars"):
-            return rec
+            return dict(rec, bars=[b for b in rec["bars"] if reactions.possible(session["plan"]["ref"], *b[1:])])
     except Exception:
         pass                                                     # not saved there (yet)
     return reactions.minutes_record(session, reactions.fetch_minutes(session["market"], d, end), end) if recent else None
@@ -101,7 +103,7 @@ def vol_index(underlying: str) -> dict[str, float]:
     try:
         bars = parse_yahoo_daily(_get(YAHOO.format(sym=urllib.parse.quote("^" + name), p1=631152000,
                                                    p2=int(datetime.now(timezone.utc).timestamp()) + 86400)), "Yahoo")
-        return {d: b["close"] for d, b in bars.items()}
+        return {d: b["close"] for d, b in bars.items() if VOL_LOW < b["close"] < VOL_HIGH}
     except Exception as e:
         log.warning("%s history from Yahoo failed: %s", name, e)
         return {}

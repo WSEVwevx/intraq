@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import reactions
+from .component import untrue
 from .score import grade, make_plan
 from .smile_series import SmileTrackRecord      # its _pre_open labels a late freeze rebuilt (LIVE_WINDOW)
 
@@ -116,7 +117,7 @@ class OccPublicRecord(OccTrackRecord):
                     if und not in daily:
                         daily[und] = self.src.daily(und, since=first) or {}
                     bar = daily[und].get(d.isoformat())
-                    if bar:
+                    if bar and not untrue(bar, plan["ref"]):      # else it is pending, and tick() decides
                         s.update(status="graded", outcome=grade(plan, bar), graded_at=now.isoformat())
                 self._write(path, s)
                 changed.append(f"{d}_{m} {s['status']} (backfill)")

@@ -350,6 +350,48 @@ class TestComponent(unittest.TestCase):
             self.assertEqual(c._load("2026-10-20-nyam")["headline"], mine["headline"])   # the local one wins
             self.assertEqual(c.mirror("x", fetch=lambda u: (_ for _ in ()).throw(OSError("offline"))), [])
 
+    def test_the_public_copy_names_no_file_but_a_briefing(self):
+        import json
+        from pathlib import Path
+        from briefings import schedule
+        with tempfile.TemporaryDirectory() as tmp:
+            now, at = et(2026, 10, 20, 9, 1), et(2026, 10, 19, 19)
+            c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, store_dir=Path(tmp) / "a" / "b", clock=lambda: now)
+            remote = {schedule.slot_id(k, at): {"kind": k, "slot": at.isoformat(), "headline": "made up", "title": "A", "session": "2026-10-19"} for k in ("x/../../../made-up", "..\\..\\made-up", "other", "asia")}
+            remote["a list"] = {"kind": ["asia"], "slot": at.isoformat()}
+            remote["2026-10-16-asia"] = {"kind": "asia", "slot": et(2026, 10, 16, 19).isoformat(), "session": "2026-10-16"}           # no title
+            remote["2026-10-15-asia"] = {"kind": "asia", "slot": et(2026, 10, 15, 19).isoformat(), "session": 15, "title": "A"}
+            self.assertEqual(c.mirror("x", fetch=lambda u: json.dumps({"by_id": remote}).encode()), ["2026-10-19-asia"])
+            self.assertEqual([f.name for f in Path(tmp).rglob("*.json")], ["2026-10-19-asia.json"])
+
+    def test_a_public_brief_is_kept_when_the_app_can_work_with_it(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            now, sid = [et(2026, 10, 20, 9, 1)], "2026-10-20-nyam"
+            new = lambda folder: BriefingsComponent(context=lambda: ctx(now[0]), is_trading_day=is_trading_day, store_dir=f"{tmp}/{folder}", clock=lambda: now[0], record=lambda: [
+                {"session": "2026-10-20", "market": m, "plan": {}, "outcome": {"high": 29500.0, "low": 28700.0, "close": 29000.0}} for m in ("NQ", "ES")])
+            writer = new("writer")
+            writer.tick()
+            whole, now[0] = writer._load(sid), et(2026, 10, 20, 17)
+            c, nq = new("reader"), whole["markets"][0]
+            copy = lambda b: c.mirror("x", fetch=lambda u: json.dumps({"by_id": {sid: b}}).encode())
+            markets = lambda **k: dict(whole, markets=[dict(nq, **k)])
+            for odd in (dict(whole, markets=5), dict(whole, markets=[5]), dict(whole, calendar=5), dict(whole, version="x"), markets(market=["NQ"]), markets(price="x"),
+                        markets(claims=5), markets(levels=[5]), markets(levels=[{"price": 1.0, "reach": "x"}]), markets(levels=[{"price": 1.0, "reach": float("nan")}])):
+                self.assertEqual(copy(odd), [], str(odd)[:200])
+            self.assertEqual((copy(whole), c.grade_due(), c._load(sid)), ([sid], [sid], whole))
+
+    def test_a_copied_name_is_checked_before_a_file_is_looked_for(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            now, looked = et(2026, 10, 20, 9, 1), []
+            c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now)
+            one = {"kind": "asia", "slot": et(2026, 10, 19, 19).isoformat(), "title": "A", "session": "2026-10-19"}
+            remote = {"by_id": {sid: one for sid in ("../made-up", "D:/made-up", "made-up", "2026-10-19-asia")}}
+            path, c._path = c._path, lambda sid: looked.append(sid) or path(sid)
+            self.assertEqual(c.mirror("x", fetch=lambda u: json.dumps(remote).encode()), ["2026-10-19-asia"])
+            self.assertEqual(set(looked), {"2026-10-19-asia"})
+
     def test_catch_up_is_marked_late(self):
         with tempfile.TemporaryDirectory() as tmp:
             now = et(2026, 10, 20, 13, 0)

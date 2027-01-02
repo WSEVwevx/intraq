@@ -76,6 +76,32 @@ def host_off(url: str) -> Optional[str]:
     return f"{host} is switched off on this computer (GEX_OFF_HOSTS)" if hit else None
 
 
+NUMBERS = ("ref", "em", "em_iv", "em_anchor", "net", "zg", "cw", "pw", "ag", "target", "ratio")      # a plan's
+
+
+def readable(s: dict) -> bool:
+    """Whether this app can work with a copied record as with its own (False, or an error): no plan only where none is due, else one
+    with a price and an expected move, whose numbers are numbers and whose times are times; an outcome only on a graded session."""
+    p, o, graded = s.get("plan"), s.get("outcome"), s.get("status") == "graded"
+    if o and not graded:
+        return False
+    if p is None:
+        return not graded and s.get("status") != "pending"
+    times = [datetime.fromisoformat(t) for t in (p.get("frozen_at"), p.get("asof"), s.get("graded_at")) if t]
+    numbers = [p[k] for k in NUMBERS if p.get(k) is not None] + ([o[k] for k in ("open", "high", "low", "close")] if graded else [])
+    return p["ref"] > 0 and p["em"] > 0 and all(abs(x) < 1e15 for x in numbers) and all(t.tzinfo for t in times) \
+        and isinstance(p.get("underlying") or "", str)
+
+
+def untrue(bar: dict, price: float) -> Optional[str]:
+    """Why a session's final bar cannot be true, in words, or None; `price`: the one its plan was made at. A graded record is never
+    rewritten, so such a bar is not graded: the session waits for a right one. Read to the cent, as it is recorded."""
+    o, h, l, c = (round(bar[k], 2) for k in ("open", "high", "low", "close"))
+    why = (f"not within {reactions.FAR:.0%} of the plan's {price:.8g}" if not reactions.possible(price, o, h, l, c) else
+           None if l <= min(o, c) and max(o, c) <= h else "open or close outside high and low")
+    return why and f"the day's bar cannot be true: open {o:.8g}, high {h:.8g}, low {l:.8g}, close {c:.8g}, {why}"
+
+
 SAME_EVENING_SETTLE = timedelta(minutes=60)
 PRE_FIX_SOURCE = "Cboe 1-minute"     # graded on the 15:59 minute bar (until 2026-11-17): its close missed the closing print
 HISTORY_COLUMNS = ["session", "market", "status", "data_asof", "frozen_at", "ref", "em", "regime", "zero_gamma", "call_wall",
@@ -110,6 +136,7 @@ class TrackRecordComponent:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._daily: dict[str, tuple[datetime, dict]] = {}
+        self.odd: dict[tuple, str] = {}                # (session, market) that waits for a right bar -> why not the one there is (Data health)
         # days whose every market has its plan (or "missed") and its paste on disk: nothing left to freeze, so tick
         # skips their pre-open read (it re-read every snapshot of 11 days on each page load: 2.3 s, 8 Dec 2026)
         self._frozen: set = set()
@@ -301,7 +328,11 @@ class TrackRecordComponent:
                     s = {k: v for k, v in s.items() if k != "correction"} | {"outcome": s["correction"].get("original")}
                 try:
                     d, m = date.fromisoformat(s["session"]), s["market"]
-                except (KeyError, ValueError, TypeError):
+                    if not readable(s) or s.get("status") == "graded" and not summarize([s])["sessions"]:
+                        continue
+                except Exception:                               # noqa: BLE001 - nor one the record itself could not read
+                    continue
+                if m not in tuple(reactions.FUTURES):           # the name of the file comes from it
                     continue
                 path = self._path(d, m)
                 mine = self._read(path) if path.exists() else None
@@ -393,19 +424,24 @@ class TrackRecordComponent:
                 if ins and all(self._path(d, m).exists() and (not (inp or {}).get("paste") or self._paste_path(d, m).exists())
                                for m, inp in ins.items()):
                     self._frozen.add(d)
+            odd = {}
             for s in self.sessions():
                 if s.get("status") != "pending":
                     continue
                 d = date.fromisoformat(s["session"])
                 bar = self.session_bar(s["plan"].get("underlying") or "", d, now)
-                if bar:
+                why = bar and untrue(bar, s["plan"]["ref"])
+                if bar and not why:
                     s.update(status="graded", outcome=grade(s["plan"], bar), graded_at=now.isoformat())
                 elif now > self.session_close(d) + GIVE_UP:
-                    s.update(status="no_prices", why="no final price bar found for this session")
+                    s.update(status="no_prices", why=why or "no final price bar found for this session")
                 else:
+                    if why:
+                        odd[s["session"], s["market"]] = why
                     continue
                 self._write(self._path(d, s["market"]), s)
                 changed.append(f"{d}_{s['market']} {s['status']}")
+            self.odd = odd
             if changed or not (self.dir / "history.csv").exists():
                 self.write_history()
         changed += self.save_minutes()

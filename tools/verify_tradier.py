@@ -60,8 +60,8 @@ TOL_STRENGTH = 0.01                                  # the regime vote's strengt
 # 24 Dec 2026, the reference price: today's forward also when only V6 refused it, the next expiry's carried back over the
 # payment days, and overnight the interest to the next session (replays of 18 and 23 Dec match). Before it:
 # 18 Dec 2026, the smile's own IV solved only from a two-sided quote (bid above zero, as this file and the provider's
-# "two-sided" rule always had it): a 0.00 / 4.00 far call put 50-90% IVs into the engine's smile and moved the NQ
-# 14 Dec 9:30:40 AM ET pass 1.09% off this recount; on the new code all 61 passes of 14 Dec match. The cut-off is
+# "two-sided" rule always had it): a far call without a bid put IVs far too high into the engine's smile and moved the NQ
+# 14 Dec 9:30:40 AM ET pass off this recount; on the new code every pass of 14 Dec matches. The cut-off is
 # that day's close plus an hour: only cash-session passes are recounted, and the app restarts on the new code before
 # the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. (21 Dec 2026: the after-close
 # NDX price changed, which no cash-session pass uses, so the cut-off stays.) Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
@@ -76,7 +76,7 @@ RULES_SINCE = datetime(2026, 12, 27, 14, 30, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/strike_vol.py", "gexsys/normalize.py",
               "gexsys/levels.py", "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "ed2382125c811f89a58c13992692dd31e5e72b09b6cf45b43a4d5e39d6dc180b"
+RULES_HASH = "b3ce25accd8439ee69f8f859cb84e6b1402cadcc7d7199f8e0e86e6904dadf98"
 YEAR = 365.0 * 86400.0
 
 
@@ -257,8 +257,8 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
                 continue
             # the basket by the time left, as gexsys/engine.py select_basket: at most MAX_DTE days from now to the
             # contract's own settlement time (18 Dec 2026, 3:59:30 PM ET: SPXW 1 Feb 2027 is 45 calendar days out but
-            # 45 days and 30 s away; counted by date it added a long fit, moved the short rate 4.111% -> 4.159% and the
-            # ES reference 0.03 pt, and flipped an expiring at-the-money call between solved and borrowed)
+            # 45 days and 30 s away; counted by date it added a long fit, moved the short rate and, by a hair, the
+            # ES reference, and flipped an expiring at-the-money call between solved and borrowed)
             if (exp - now).total_seconds() > (MAX_DTE + 1e-9) * 86400.0:
                 continue
             t = max((exp - now).total_seconds() / YEAR, 60.0 / YEAR)

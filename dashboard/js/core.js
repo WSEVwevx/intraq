@@ -59,7 +59,8 @@ const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
 // 10-minute CDN cache, so opening the page always gets the newest build
-const fetchOwn = url => fetch(STATIC ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, {cache: "no-store"});
+const fetchOwn = url => { const end = new AbortController(); setTimeout(() => end.abort(), 60000);      // not complete in a minute: a lost connection. A browser asks one address six times at once, and no place is held for good
+  return fetch(STATIC ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, {cache: "no-store", signal: end.signal}); };
 // a tile asks the Sandbox page that holds it (window.__intraq, same site only), which answers every tile from one request
 const TILE = (() => { if(!EMBED) return null; try { const h = window.parent !== window && window.parent.__intraq; return h && h.v === 1 ? h : null; } catch(e){ return null; } })();
 const asResponse = o => new Response(o.status === 204 || o.status === 304 ? null : o.text, {status: o.status, headers: {"content-type": o.type}});

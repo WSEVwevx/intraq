@@ -195,6 +195,9 @@ python -m gexpro backup
 makes a zip of what is worth keeping, in the `backups` folder there (`--out D:\` puts it on another drive). Your keys and logins are never
 in it: they are small files in your user folder (`.tradier_key`, `.lse_key`, `.moomoo_login`).
 
+**The zip is private.** It holds data that may not be passed on, such as the levels of your Tradier chains. Keep it on a drive of your own,
+not in a shared folder, a mail or this project's folder.
+
 ```powershell
 python -m gexpro restore C:\path\to\the.zip
 ```

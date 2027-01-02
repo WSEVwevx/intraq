@@ -3,19 +3,19 @@
 For each of the last TAPE_DAYS trading days whose session is over, every contract the app fetched that traded that
 day (the largest `volume` in that ET day's saved chain responses) gets one /markets/timesales tick call. The
 responses are saved byte for byte with the rest (tradier_raw/, so the nightly archive keeps them for good).
-Raw sample, 6 Dec 2026 (NDXP261207P23600000, Friday 4 Dec): series.data = [{"time": "2026-12-04T14:30:17" (UTC),
-"timestamp": 1796394617022 (ms), "price": 1.03, "volume": 3}, ...]; the 5 ticks' volumes sum to 21, the chain's
+Its shape (made-up numbers): series.data = [{"time": "2026-01-02T14:30:00" (UTC), "timestamp": 1767364200000 (ms),
+"price": 1.0, "volume": 2}, ...]. Checked on 6 Dec 2026: the ticks' volumes of a day sum to the chain's
 `volume` for that day, and the last tick's timestamp is the chain's `trade_date`: a tick's volume is its own size.
 Check (part of V13): per contract, the ticks' summed volume equals the chain's volume ("failed": contracts whose call
 failed; "gone": expired contracts Tradier no longer served, counted apart).
 SPX/SPXW also trade in Cboe's overnight session, which opens at 20:15 ET the evening before and counts in the next
-day's volume: the window starts there (marketcal.option_trade_window). With a midnight start, 4 Dec 2026 matched for
-only 92.8% of contracts, all the misses SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
-(4187, checked 6 Dec). Days fetched with the midnight window (no "window" key) get their mismatched contracts again.
+day's volume: the window starts there (marketcal.option_trade_window). With a midnight start some contracts of 4 Dec 2026
+did not match, all of them SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
+(checked 6 Dec). Days fetched with the midnight window (no "window" key) get their mismatched contracts again.
 A day's contract list is read when its tape is first fetched (the close + 30 min) and once more after the next
 session's open, when its chain window is complete: contracts first seen later are fetched then, and the chain volumes
-the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed 455 traded contracts and
-compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
+the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed hundreds of traded contracts
+and compared hundreds with a volume taken before the curb's last trades (most of its "mismatches"); 11 Dec was marked
 "no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
 An SPX or SPXW contract's chain volume starts again at 20:15 ET with the next session's trades, so only chains from before
 that are compared with (_read). Until 24 Dec 2026 the later ones counted too: the check took the next night's

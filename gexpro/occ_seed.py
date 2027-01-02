@@ -20,6 +20,7 @@ series' pastes carry C1 and P1 only."""
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -173,10 +174,13 @@ def entries(configs, have: set[str], now: Optional[datetime] = None, arc=None) -
 
 
 # ---------------------------------------------------------------- the local copy (read-only)
+NAME = r"(?:\w[\w-]*/)?\w[\w.-]*"       # a file of the record, or of one folder in it: its name is where the copy goes
+
+
 def copy_branch(dest: Path, branch: str = "track-record", prefix: str = "occ/", read=None) -> dict:
     """Copy the public record's occ/ folder from git (a fetch, then one read) into dest, this PC's read-only mirror.
     Returns {"files", "changed", "newest"}. read: catchup.read_branch's stand-in, for tests."""
-    got = (read or catchup.read_branch)(f"origin/{branch}", want=lambda f: f.startswith(prefix))
+    got = (read or catchup.read_branch)(f"origin/{branch}", want=lambda f: re.fullmatch(prefix + NAME, f, re.A))
     if not got:
         raise OSError(f"no {prefix} files on {branch} (fetch failed, or the record has not been written yet)")
     changed = 0

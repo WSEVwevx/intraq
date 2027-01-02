@@ -32,17 +32,18 @@ class WhyText(unittest.TestCase):
 
     def test_a_level_going_back_and_forth_is_one_line(self):
         row = lambda m, what, a, b: {"t": f"2026-12-24T16:{m:02d}:01+00:00", "what": what, "frm": a, "to": b, "why": {"at": m}}
-        ch = [row(1, "PW", 7462.0, 7059.0), row(5, "PW", 7059.25, 7462.25), row(6, "CW", 7512.0, 7492.0),
-              row(9, "PW", 7462.5, 7058.75), row(12, "PW", 7058.75, 7411.0), row(20, "PW", 7411.0, 7058.75),
-              row(21, "regime", "POSITIVE", "NEGATIVE"), row(30, "regime", "NEGATIVE", "POSITIVE"), row(31, "CW", 7492.0, 7482.0)]
+        # made-up walls; a strike's futures price differs by a tick or two between two moves, as the mapping does
+        ch = [row(1, "PW", 6000.0, 5990.0), row(5, "PW", 5990.5, 6000.25), row(6, "CW", 6200.0, 6195.0),
+              row(9, "PW", 5999.75, 5990.25), row(12, "PW", 5990.25, 5995.0), row(20, "PW", 5995.0, 5990.25),
+              row(21, "regime", "POSITIVE", "NEGATIVE"), row(30, "regime", "NEGATIVE", "POSITIVE"), row(31, "CW", 6195.0, 6190.0)]
         src = "\n".join([cut(r"\nfunction chgFold\(ch\)\{\n.*?\n\}\n"), f"console.log(JSON.stringify(chgFold({json.dumps(ch[::-1])})));"])
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertEqual([(c["t"][14:16], c["what"], c["frm"], c["to"], c["n"], c["first"][14:16], c["why"]["at"]) for c in got],
-                         [("31", "CW", 7492.0, 7482.0, 1, "31", 31),                 # on to a third strike: its own line
+                         [("31", "CW", 6195.0, 6190.0, 1, "31", 31),                 # on to a third strike: its own line
                           ("30", "regime", "NEGATIVE", "POSITIVE", 2, "21", 30),
-                          ("20", "PW", 7411.0, 7058.75, 2, "12", 20),
-                          ("09", "PW", 7462.5, 7058.75, 3, "01", 9),                 # the newest move and its own split
-                          ("06", "CW", 7512.0, 7492.0, 1, "06", 6)])
+                          ("20", "PW", 5995.0, 5990.25, 2, "12", 20),
+                          ("09", "PW", 5999.75, 5990.25, 3, "01", 9),                # the newest move and its own split
+                          ("06", "CW", 6200.0, 6195.0, 1, "06", 6)])
         self.assertEqual(sum(c["n"] for c in got), len(ch))                          # no move is lost
         # 29 Dec 2026: Levels counted every move and the Cockpit's timeline these lines, more than twice as many for the same list
         self.assertIn('$("chgSub").textContent = list.length ? `${list.length} change', JS)
@@ -59,11 +60,11 @@ class WhyText(unittest.TestCase):
 
     def test_a_wall_moved_by_the_etf_conversion(self):
         part = lambda b, a, oi, pr, etf, iv: dict(before=b, after=a, oi=oi, price=pr, etf=etf, iv_time=iv)
-        c = {"what": "CW", "frm": 27925, "to": 27920, "why": {"kind": "strike", "measure": "call", "px": [27300.0, 27312.4],
-             "new": part(0.0, 2.2409e9, 0.0, 0.0, 2.323e9, -8.21e7), "old": part(2.338e9, 4.3e7, 0.0, 1e6, -2.3244e9, 2.84e7)}}
+        c = {"what": "CW", "frm": 20050, "to": 20000, "why": {"kind": "strike", "measure": "call", "px": [19600.0, 19607.6],
+             "new": part(0.0, 1.4e9, 0.0, 0.0, 1.5e9, -1e8), "old": part(1.65e9, 6e7, 0.0, 1.2e6, -1.6312e9, 4e7)}}
         self.assertEqual(self.page([c])[0],
-                         "27,920 call gamma $0M → $2.24B: ETF conversion +$2.32B, IV and time -$82M. "
-                         "27,925 $2.34B → $43M: ETF conversion -$2.32B, IV and time +$28M, price (+12 pts) +$1M; "
+                         "20,000 call gamma $0M → $1.40B: ETF conversion +$1.50B, IV and time -$100M. "
+                         "20,050 $1.65B → $60M: ETF conversion -$1.63B, IV and time +$40M, price (+8 pts) +$1M; "
                          "open interest unchanged.")
 
     def test_a_new_strike_that_holds_less_says_why_it_leads(self):
@@ -93,12 +94,12 @@ class WhyText(unittest.TestCase):
         self.assertEqual(self.page([gone], "whyShort"), ["price went above 975"])
 
     def test_a_crossing_in_points_and_open_interest_that_moved(self):
-        c = {"what": "ZG", "frm": 27194.5, "to": 27215.0, "why": {"kind": "crossing", "px": [27300.0, 27300.2],
-             "before": 27194.5, "after": 27215.0, "oi": 1.2, "price": -0.02, "etf": -2.69, "iv_time": 22.0}}
-        self.assertEqual(self.page([c])[0], "IV and time +22.0 pts, ETF conversion -2.7 pts, open interest +1.2 pts.")
+        c = {"what": "ZG", "frm": 20100.0, "to": 20130.0, "why": {"kind": "crossing", "px": [20300.0, 20300.5],
+             "before": 20100.0, "after": 20130.0, "oi": 4.0, "price": -0.03, "etf": -6.47, "iv_time": 32.5}}      # a part under 0.05 is not named
+        self.assertEqual(self.page([c])[0], "IV and time +32.5 pts, ETF conversion -6.5 pts, open interest +4.0 pts.")
 
     def test_the_reason_in_a_few_words(self):
-        """24 Dec 2026: 47 of NQ's 120 moves and 43 of ES's 97 had no reason on the Cockpit. Each says one now, or why there is none."""
+        """24 Dec 2026: many of NQ's and of ES's moves had no reason on the Cockpit. Each says one now, or why there is none."""
         part = lambda oi=0.0, pr=0.0, etf=0.0, iv=0.0, ch=0.0: dict(before=0.0, after=1e9, oi=oi, price=pr, etf=etf, iv_time=iv, chain=ch)
         wall = lambda what, frm, to, new, old, px=(27800.0, 27810.0), measure="call", **kw: {
             "what": what, "frm": frm, "to": to, "why": {"kind": "strike", "measure": measure, "px": list(px), "new": new, "old": old, **kw}}
@@ -126,9 +127,9 @@ class WhyText(unittest.TestCase):
 
     def test_the_steps_left_out_are_counted_by_level(self):
         src = "\n".join(["const esc = x => x, market = 'NQ';", cut(r"\nfunction chgSteps\(S, nm\)\{\n.*?\n\}\n"),
-                         "console.log(JSON.stringify([chgSteps({ratio_steps: {P1: 1, PW: 24}}, {PW: 'Put wall'}), chgSteps({}, {}), chgSteps(null, {})]));"])
+                         "console.log(JSON.stringify([chgSteps({ratio_steps: {P1: 2, PW: 30}}, {PW: 'Put wall'}), chgSteps({}, {}), chgSteps(null, {})]));"])
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertIn("Left out: 25 one-strike steps (Put wall 24, P1 1).<span class=\"note\"> The QQQ ratio alone", got[0])
+        self.assertIn("Left out: 32 one-strike steps (Put wall 30, P1 2).<span class=\"note\"> The QQQ ratio alone", got[0])
         self.assertEqual(got[1:], ["", ""])
 
     def test_a_band_says_what_it_is_and_when_its_level_lies_outside(self):
@@ -149,11 +150,11 @@ class WhyText(unittest.TestCase):
     def test_a_level_with_next_to_nothing_behind_it_is_thin(self):
         src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst THIN = [^\n]*"), cut(r"\nfunction thinLevels\(M\)\{\n.*?\n\}\n"),
                          "const x = v => ({price: 1, value: v}), M = (call, put) => ({extras: {nearest: {ranked: {call: call.map(x), put: put.map(x)}}}});",
-                         # NQ, 23 Dec 2026, 1:44 PM ET; a morning book; the mirror case; no levels at all
-                         "console.log(JSON.stringify([thinLevels(M([1726.7e6, 553.6e6], [-8.92e6, -0.5e6])), thinLevels(M([600e6], [-275e6])),"
+                         # next to nothing on the put side; a book with both; the mirror case; no levels at all
+                         "console.log(JSON.stringify([thinLevels(M([2000e6, 700e6], [-12e6, -0.8e6])), thinLevels(M([500e6], [-200e6])),"
                          " thinLevels(M([10e6], [-900e6])), thinLevels({}), thinLevels(undefined), thinLevels({extras: {nearest: {ranked: {call: [{price: 1}], put: []}}}})]));"])
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(got, [{"P1": "0.5% of C1", "P2": "<0.1% of C1"}, {}, {"C1": "1.1% of P1"}, {}, {}, {}])
+        self.assertEqual(got, [{"P1": "0.6% of C1", "P2": "<0.1% of C1"}, {}, {"C1": "1.1% of P1"}, {}, {}, {}])
         # a held C1 (gexsys/steady.py) can stand before a C2 that is a little stronger: the cut is 5% of the strongest, as the indicator and the history have it
         from gexsys.session import weaker_ranks
         near = {"ranked": {"call": [{"price": k, "value": v, "share": v / 1000} for k, v in ((1, 200.0), (2, 220.0), (3, 10.4), (4, 11.2))], "put": [], "abs": []}}

@@ -36,6 +36,7 @@ from __future__ import annotations
 import email.utils
 import http.client
 import json
+import logging
 import math
 import os
 import statistics
@@ -55,8 +56,12 @@ from typing import Callable, Optional
 from .. import atomic, datachecks, marketcal, parity, strike_vol
 from ..mapping import SOURCES
 from ..models import ChainSnapshot, OptionContract, OptionType, Quality
-from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError, stored_key
+from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError, stored_key, without_logins
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, on_own_forwards, risk_free_rate
+from .occ import no_more, one_day
+from .tradier_raw import rate_limits
+
+log = logging.getLogger(__name__)
 
 BASE = "https://api.tradier.com/v1"
 RATE_PER_MIN = 80             # the key allows 120 a minute; one limiter for every caller: at most 80 + BURST in any 60 s
@@ -139,9 +144,9 @@ def _list(x) -> list:
 def _f(x) -> Optional[float]:
     try:
         v = None if x is None else float(x)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    return v if v is not None and v == v else None
+    return v if v is not None and math.isfinite(v) else None
 
 
 def _ms(x) -> Optional[datetime]:
@@ -149,6 +154,7 @@ def _ms(x) -> Optional[datetime]:
     return datetime.fromtimestamp(v / 1000.0, tz=timezone.utc) if v and v > 0 else None
 
 
+KINDS = {"call": OptionType.CALL, "put": OptionType.PUT}         # a row of any other kind is left out
 CHECK_NAMES = {"V1": "open interest vs OCC", "V2": "chain complete", "V3": "quote age", "V4": "index price vs Yahoo"}
 
 
@@ -220,20 +226,20 @@ class TradierProvider:
         if not token:
             raise AuthError("no usable Tradier key on this PC (%USERPROFILE%\\.tradier_key: missing, empty or not plain text)")
         waits = self.retry_wait_s
-        attempt, again = 0, set()
+        attempt, again, began = 0, set(), monotonic()
         while True:
             try:
                 out = self._get_once(path, params, token)
                 self._accepted = self.clock()
                 return out
             except _Dropped as e:
-                if attempt == len(waits):
+                if attempt == len(waits) or no_more(monotonic() - began):
                     raise ProviderUnavailable(f"{e}" + (f" (tried {attempt + 1} times)" if attempt else "")) from None
                 self.sleep(waits[attempt])
                 attempt += 1
             except AuthError as e:
                 if not waits or "key" in again or not str(e).startswith("HTTP 401") or self._accepted is None \
-                        or self.clock() - self._accepted > ACCEPTED_S:
+                        or self.clock() - self._accepted > ACCEPTED_S or no_more(monotonic() - began):
                     raise
                 again.add("key")
                 self.sleep(waits[-1])
@@ -242,6 +248,7 @@ class TradierProvider:
                     raise
                 again.add("quota")
                 self.sleep(e.retry_after)
+                began = monotonic()
 
     def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
@@ -289,7 +296,7 @@ class TradierProvider:
 
     def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
         """Save the response (never the key: it is a header, not a parameter) and note the server's clock."""
-        rl = {k.lower(): v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
+        rl = {k.lower(): v for k, v in rate_limits(headers).items()}
         if rl:
             self.ratelimit = rl
         d = headers.get("Date")
@@ -347,7 +354,7 @@ class TradierProvider:
             orats = next((v for v in (_f(g.get("mid_iv")), _f(g.get("smv_vol"))) if v is not None and 0 < v <= strike_vol.MAX_VOL), None)
             return OptionContract(
                 symbol=o["symbol"], root=root, underlying=sym,
-                option_type=OptionType.CALL if o["option_type"] == "call" else OptionType.PUT,
+                option_type=KINDS[o["option_type"]],
                 strike=float(o["strike"]), expiration=marketcal.option_expiry_time(exp, root),
                 multiplier=float(o.get("contract_size") or mult),
                 open_interest=_f(o.get("open_interest")), volume=_f(o.get("volume")),
@@ -624,10 +631,11 @@ class TradierProvider:
         for sym, n in late.items():
             if n:
                 warnings.append(f"{n} {sym} contract{'s' if n != 1 else ''} left out: the chain arrived after the expiry")
+        prevs = [spot_q.get("prev")] + [y[2] for y in got if y and in_rth]
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_t, spot_quality=qual, contracts=contracts, source=SOURCE,
                              fetched_at=now, warnings=warnings,
-                             prev_close=spot_q.get("prev") or (got[0][2] if in_rth and got and got[0] else None),
+                             prev_close=next((p for p in prevs if one_day(p, spot)), None),
                              rate=risk_free_rate(), div_yield=dividend_yield(source_key), etf_ratio=etf_ratio,
                              etf_smiles=etf_smiles, etf_fits=etf_fits)
 
@@ -669,10 +677,10 @@ class TradierProvider:
         if done and done[0] == today:
             return done[1]
         f = self.occ_cache / f"occ_{sym}.txt" if self.occ_cache else None
-        if not f or not f.exists():
-            return datachecks.v1_open_interest({}, {}, now, None)
         from .occ import parse_series
         try:
+            if not f or not f.exists():
+                return datachecks.v1_open_interest({}, {}, now, None)
             occ_at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
             if datachecks.oi_day(occ_at, datachecks.OCC_OI_UNTIL) != datachecks.oi_day(now):     # not comparable: no need to read the file
                 return datachecks.v1_open_interest({}, {}, now, occ_at)
@@ -680,12 +688,12 @@ class TradierProvider:
             for prod, ed, k, c_oi, p_oi in parse_series(f.read_text(encoding="utf-8")):
                 occ_oi[(prod, ed, k, "C")] = c_oi
                 occ_oi[(prod, ed, k, "P")] = p_oi
-        except (OSError, ValueError) as e:
-            return datachecks._r("V1", datachecks.NC, f"OCC file unreadable: {e}")
-        mine = {(c.root, c.expiration.astimezone(marketcal.NY).date(), c.strike,
-                 "C" if c.option_type == OptionType.CALL else "P"): c.open_interest
-                for c in contracts if c.open_interest is not None}
-        r = datachecks.v1_open_interest(mine, occ_oi, now, occ_at)
+            mine = {(c.root, c.expiration.astimezone(marketcal.NY).date(), c.strike,
+                     "C" if c.option_type == OptionType.CALL else "P"): c.open_interest
+                    for c in contracts if c.open_interest is not None}
+            r = datachecks.v1_open_interest(mine, occ_oi, now, occ_at)
+        except Exception as e:             # noqa: BLE001 - a check never ends a pass, whatever either list holds
+            return datachecks._r("V1", datachecks.NC, f"could not be compared with OCC's file, {type(e).__name__}: {e}"[:200])
         if r["status"] == "pass":              # a failure is judged again: the OCC file is refreshed through the morning
             self._v1[sym] = (today, r)
         return r
@@ -870,10 +878,12 @@ def morning_quotes(contracts: list, rows: list, now: datetime) -> Optional[froze
 
 
 class WithFallback:
-    """Tradier first; when it fails (no key, refused, rate limit, network), the OCC estimate for that fetch.
+    """Tradier first; when it fails (no key, refused, rate limit, network, an answer no calculation can be made from), the OCC
+    estimate for that fetch.
     One worker and one snapshot folder ({M}-TRADIER); each snapshot's own `chain` says which source made it."""
     name = "tradier"
     label = LABEL
+    MOST = 1e10                      # a contract's size times its open interest: the largest there are stay under 1e9
 
     def __init__(self, primary: TradierProvider, fallback, clock: Callable[[], float] = monotonic):
         self.primary, self.fallback, self.clock = primary, fallback, clock
@@ -884,10 +894,18 @@ class WithFallback:
     def fetch_snapshot(self, source_key: str, max_dte: float = 45, include_0dte: bool = True) -> ChainSnapshot:
         try:
             snap = self.primary.fetch_snapshot(source_key, max_dte, include_0dte)
+            if snap.contracts and not self._usable(snap.spot, snap.contracts):
+                raise ValueError("a price outside its strikes, no open interest in calls or in puts, or an impossible one")
             self.last_label, self.smile_info = LABEL, {}
             self._backup.clear()                     # older than this pass now: the next failure asks for a new one
             return snap
-        except ProviderError as e:
+        except Exception as e:                       # noqa: BLE001 - an answer nobody foresaw is a source that failed, never a stop
+            why = str(e)
+            if not isinstance(e, ProviderError):
+                log.exception("%s: Tradier's answer could not be used", source_key)
+                why = without_logins(f"its answer could not be used, {type(e).__name__}: {e}")[:200]
+                self.primary.last_error, self.primary.refused = why, False      # for Data health
+                self.primary._exps.clear()           # kept for the day, and the odd value may be in it: asked again
             call, t = (source_key, max_dte, include_0dte), self.clock()
             kept = self._backup.get(call)
             if not kept or not 0 <= t - kept[0] < BACKUP_S - RETRY_S / 2:       # the retry nearest BACKUP_S asks it again
@@ -895,8 +913,15 @@ class WithFallback:
                 kept = self._backup[call] = (t, snap, getattr(self.fallback, "label", "OCC"),
                                              getattr(self.fallback, "smile_info", {}) or {})
             _, snap, self.last_label, self.smile_info = kept
-            return replace(snap, warnings=[f"Tradier unavailable ({e}): the OCC estimate is used for this calculation",
+            return replace(snap, warnings=[f"Tradier unavailable ({why}): the OCC estimate is used for this calculation",
                                            *snap.warnings])
+
+    def _usable(self, spot: float, contracts: list) -> bool:
+        """Whether a calculation can be made from it: strikes on both sides of the price, open interest in calls and in puts, and no
+        contract of a size that none has."""
+        return any(c.strike <= spot for c in contracts) and any(c.strike >= spot for c in contracts) \
+            and {c.option_type for c in contracts if c.open_interest} == {*OptionType} \
+            and all(c.multiplier * (c.open_interest or 1) < self.MOST for c in contracts)
 
     def refresh_s(self, now: datetime) -> Optional[int]:
         return self.primary.refresh_s(now)

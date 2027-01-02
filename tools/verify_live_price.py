@@ -21,7 +21,7 @@ highest middle saved for that second, and steps 1 and 3 go on with it. At most 1
 the rows before, which do not name them (30 and 31 Dec 2026: on fast days a second's saved last trade was not always the one used).
 There the app may have used an earlier trade of the same second than the one saved, or the one before it when the saved one came
 after the calculation; the files cannot tell. So at 99% a row counts with the nearer of the two (24 Dec 2026, the first
-session: 4 of 206 NQ minutes were 5.2 to 6.6 points apart only because of a trade up to 0.9 s after the app's moment); the
+session: a few NQ minutes were past the limit of 5 points given below only because of a trade made within a second after the app's moment); the
 median counts the second's saved trade alone. Tolerances, fixed on 24 Dec 2026 before any session was recorded: half the rows within 0.5 NQ / 0.15 ES points, 99%
 within 5 / 1.25, at least 95% of the rows recountable; the day's median and 95% miss within 0.05 points of the app's.
 Prints no price: only counts and differences. Exit 1 on a mismatch; a day without a record is a skip."""
@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
 PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
-LAG_S = 3                                 # a trade reached this PC 0.4 s after it was made (28 Dec 2026), at most this for the check
+LAG_S = 3                                 # a trade reached this PC well within a second of being made (28 Dec 2026), at most this for the check
 STRANGE = 0.01                            # of a day's rows: an ETF price no saved second had. Set on 1 Jan 2027, before a row named one
 LATE = 0.01                               # of a day's rows: the line stood still for some seconds. Set on 29 Dec 2026, when that was seen for the first time
 

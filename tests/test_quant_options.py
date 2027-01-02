@@ -159,16 +159,16 @@ class Panel(unittest.TestCase):
         from pathlib import Path
         from gexsys.providers.tradier_raw import RawStore
         sat = datetime(2026, 12, 12, 19, 45, tzinfo=timezone.utc)
-        rows = chain(exp="2026-12-21", root="NDXP", f=26000.0, step=25.0)
-        q = {"symbol": "NDX", "last": 26484.91, "close": 26312.85, "prevclose": 26000.0, "trade_date": 0}
+        rows = chain(exp="2026-12-21", root="NDXP", f=20000.0, step=25.0)
+        q = {"symbol": "NDX", "last": 20200.5, "close": 20100.25, "prevclose": 20000.0, "trade_date": 0}
         with tempfile.TemporaryDirectory() as tmp:
             s = RawStore(Path(tmp))
             s.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-21"}, 200, {},
                    json.dumps({"options": {"option": rows}}).encode(), now=sat)
             s.save("NDX", "/markets/quotes", {"symbols": "NDX,QQQ"}, 200, {}, json.dumps({"quotes": {"quote": [q]}}).encode(), now=sat)
             c = O.newest_chain(tmp, "NDX")
-        self.assertEqual((c["spot"], c["spot_at"]), (26312.85, marketcal.last_close(sat).astimezone(timezone.utc).isoformat()))
-        self.assertIn("derived value 26,484.91 not used", c["spot_note"])
+        self.assertEqual((c["spot"], c["spot_at"]), (20100.25, marketcal.last_close(sat).astimezone(timezone.utc).isoformat()))
+        self.assertIn("derived value 20,200.50 not used", c["spot_note"])
 
     def test_the_page_calls_the_derived_value_a_close_only_when_it_is_one(self):
         js = page_js()

@@ -11,18 +11,13 @@ session and 2 minutes outside it (by this PC's clock less the lead that the time
     price(t) = P(t) x k,  k = 1 while the feed and the levels are in the same contract
 
 P is not the exchange's own print. Its price field is always the bid, and the whole quote stands exact, a tick high or a tick low, at random and
-another way every minute or two (ES in the session: 40, 26 and 25% of the closes; the same way again a minute later in 73% of the minutes, after 5
-minutes in 37%, which is about chance), without a lean over a day (at most 0.05 ticks in the mean of a full day's ES closes). Nothing free is quick enough to measure that tick, so it is left in. LSE's
-1-minute candles against the contract's own (Yahoo's NQH27 and ESH27), 15 Dec, 6 PM ET, to 24 Dec 2026, size at the median / 95%:
+another way every minute or two (in the session ES's stands exact more often than high or low, and those two about equally often; a minute later it mostly
+still stands the same way, after 5 minutes only as often as by chance), without a lean over a day. Nothing free is quick enough to measure that tick, so it is
+left in. LSE's 1-minute candles were held against the contract's own (Yahoo's NQH27 and ESH27) over seven sessions and the nights before them, 15 Dec, 6 PM ET,
+to 24 Dec 2026: in most minutes the high, the low and the close were each within a tick. Nearly all highs and lows were within a few ticks for NQ and closer still
+for ES, NQ's a little further off at night than in the session. Closes were a little further off than those, NQ's above all.
 
-| | n | high | low | close |
-|---|---|---|---|---|
-| NQ, in the session | 2,551 | 0.25 / 0.50 points | 0.25 / 0.50 | 0.25 / 1.25 |
-| NQ, outside it | 6,237 | 0.25 / 1.00 points | 0.25 / 0.75 | 0.25 / 1.50 |
-| ES, in the session | 2,551 | 0.25 / 0.25 points | 0.25 / 0.25 | 0.25 / 0.50 |
-| ES, outside it | 6,238 | 0.25 / 0.25 points | 0.25 / 0.25 | 0.25 / 0.25 |
-
-The feed carries about 70% of the volume in the session and 40 to 47% outside it, so a wick can be missing until the official candle takes the
+The feed carries most of the volume in the session and less than half of it outside, so a wick can be missing until the official candle takes the
 minute's place about 10 minutes later.
 
 *Contract.* The levels change contract at the evening open before the roll date (Wednesday 9 Dec 2026, 6 PM ET), the feed on the Monday evening
@@ -33,9 +28,9 @@ taken from a calendar here, it is measured each minute:
 
 F the free 1-minute closes of the levels' contract. Within 0.03% of 1 it is the same contract and k = 1; else the price and candles are P x k and
 marked an estimate. A contract changes only at an evening's open, so nothing from before it counts. Until 3 minutes have come (about 13 minutes)
-k is 1 outside a roll week, and in one there is no price from the feed, unless both were in the same contract before the open. 9 Dec, 9 PM, to
-14 Dec 2026, the closes converted this way, median / 95%: ES 0.25 / 0.85 points in the session, 0.30 / 1.16 outside it; NQ 1.8 / 10.3 and 2.1 / 12.6, most of
-it the new contract's own thin trading (on 10 Dec one lot in twenty), whose last trade was old.
+k is 1 outside a roll week, and in one there is no price from the feed, unless both were in the same contract before the open. From 9 Dec, 9 PM, to
+14 Dec 2026 the closes converted this way were mostly within a tick or so of the contract's own for ES and within a few points for NQ, at times several times
+that: most of it the new contract's own thin trading (on 10 Dec one lot in twenty), whose last trade was old.
 
 Every price anywhere follows the levels' contract: the candles bar by bar (`heatmap.fetch_candles`), and since 28 Dec 2026 the running tape and the
 Screener too, with that contract's own previous close (`feeds/quotes.py`; Yahoo's NQ=F and ES=F changed on 14 Dec at 11:30 and 5:30 AM ET).
@@ -72,70 +67,41 @@ when it came to this PC, whose clock stamps the calculations too: it ran up to 3
 calculation's own price, the quote and the candle is shown, with its source and time. It is an estimate and says so.
 
 Measured before it was built, on 18, 21, 22 and 23 Dec 2026, against the futures' own 1-minute closes read between minutes, at
-20, 40, 60 and 80 s after a calculation (the ETF's price then came from the saved quotes, read between passes):
+20, 40, 60 and 80 s after a calculation (the ETF's price then came from the saved quotes, read between passes): moved by the ETF,
+the price was mostly within a few points for NQ and within one for ES, at times several times that, and clearly closer than F0 left
+standing. Its miss did not grow with the calculation's age, up to 10 minutes; left standing that long, F0 missed by several times as
+much. The middle of the last 3 to 15 calculations was no closer. Yahoo's 10-minute-old candle missed NQ by several times as much as
+the moved price. Tradier's own NDX quote is not used anywhere for this: at times it was far away. Each session's own miss is on Data
+health. Recount: `tools/verify_live_price.py` (check.py step liveprice).
 
-| | n | F0 left standing, median / 95% | moved by the ETF |
-|---|---|---|---|
-| NQ | 2,554 | 4.1 / 17.7 points | 2.9 / 10.6 |
-| ES | 2,485 | 0.7 / 3.3 points | 0.5 / 2.0 |
+The two ways were compared on the same moments of those four sessions, the futures' closes taken 11 minutes old: E x median F / E came a
+little closer than the calculation's price moved, for NQ and for ES, and leaned to neither side; the calculation's price moved leaned to
+one on some days. Medians of 3, 5 and 15 minutes did no better than 10 by anything that counts. Both are recorded every minute, and both
+are recounted.
 
-The miss of the moved price did not grow with the calculation's age: at 0, 60, 180, 300 and 600 s its median stayed at 2.7 to
-3.1 (NQ) and 0.5 (ES); left standing, F0 missed by 14.3 and 2.7 after 10 minutes. The middle of the last 3 to 15 calculations
-was no closer. Yahoo's 10-minute-old candle missed NQ by 15 to 29 points at the median. Tradier's own NDX quote is not used anywhere for this:
-it was up to 200 NQ points away. Each session's own miss is on Data health. Recount: `tools/verify_live_price.py` (check.py step
-liveprice).
-
-The two ways compared on the same moments of those four sessions, the futures' closes taken 11 minutes old:
-
-| | n | the calculation's price moved, median / 95% | E x median F / E |
-|---|---|---|---|
-| NQ | 2,313 | 2.8 / 9.8 points | 2.4 / 8.9 |
-| ES | 2,257 | 0.50 / 1.86 points | 0.41 / 1.76 |
-
-The second leaned to neither side (a day's mean miss -0.6 to +0.4 NQ points; the first -5.0 to +2.5). Medians of 3, 5 and 15 minutes did
-no better than 10 at the 95% end by more than 0.02 points. Both are recorded every minute, and both are recounted.
-
-F(s) and E(s) are paired by the exchange's clock, each ETF trade by its own time: this PC's clock ran 2.7 s ahead that day.
+F(s) and E(s) are paired by the exchange's clock, each ETF trade by its own time: this PC's clock ran 2.7 s ahead on 24 Dec 2026.
 
 Outside the cash session, while the futures trade, the ETF's last trade may be 2 minutes old (the trades the scale is taken from: 60 s) and only
-this way is used: NDX options do not trade then. Until 27 Dec 2026 that was so from 4 AM ET to the open alone. QQQ and SPY trade all night on
+E x median F / E is used: NDX options do not trade then. Until 27 Dec 2026 that was so from 4 AM ET to the open alone. QQQ and SPY trade all night on
 weekdays and from 8 PM ET on a Sunday; where they do not, there is no live price. Measured on 24 Dec 2026, 4:11 to 7:59 AM ET, against the
-futures' last trades as Yahoo gave them 10 minutes later (one morning so far):
-
-| | n | the 10-minute-old price, median / 95% | E x median F / E |
-|---|---|---|---|
-| NQ | 622 | 9.0 / 24.3 points | 0.8 / 2.9 |
-| ES | 626 | 1.3 / 3.3 points | 0.2 / 0.6 |
+futures' last trades as Yahoo gave them 10 minutes later (one morning so far), it was nearly always within a few points for NQ and within one for
+ES, several times closer than the 10-minute-old price.
 
 The other hours were measured before they were added, on 20 to 23 and 27 Dec 2026, E from its 1-minute bars and F from Yahoo's, taken 11 minutes old.
-To be used, the miss had to be at most 3.0 NQ and 0.6 ES points at the median and 10.0 and 2.0 at 95%, and smaller than the 10-minute-old price's:
+To be used, the miss had to be at most 3.0 NQ and 0.6 ES points at the median and 10.0 and 2.0 at 95%, and smaller than the 10-minute-old price's.
+It was, for NQ and for ES, in each of the three stretches: 4 to 5 PM, 6 to 8 PM and 8 PM to 4 AM ET. The miss was smallest right after the cash close and
+largest after 8 PM, and in all three several times smaller than the 10-minute-old price's. Single minutes were much further off. Against another vendor's
+CME minute bars (TradingView, NQ1! and ES1!, 27 Dec 2026, 9:56 to 11:10 PM ET), E from the trades themselves, it was smaller still; an estimated NQ
+candle's high and low fell a little short of the real ones.
 
-| ET | | n | the 10-minute-old price, median / 95% | E x median F / E |
-|---|---|---|---|---|
-| 4 to 5 PM | NQ | 177 | 7.8 / 59.2 points | 1.2 / 3.6 |
-| | ES | 177 | 1.5 / 6.8 points | 0.2 / 0.8 |
-| 6 to 8 PM | NQ | 317 | 15.0 / 44.0 points | 2.0 / 6.2 |
-| | ES | 314 | 2.0 / 6.8 points | 0.3 / 1.2 |
-| 8 PM to 4 AM | NQ | 1,802 | 15.5 / 48.8 points | 2.0 / 8.8 |
-| | ES | 1,710 | 1.8 / 6.5 points | 0.5 / 1.9 |
-
-The worst minute was 24.4 NQ and 4.5 ES points off. Against another vendor's CME minute bars (TradingView, NQ1! and ES1!, 27 Dec 2026, 9:56 to 11:10 PM
-ET), E from the trades themselves: NQ 0.8 / 3.3 points (n = 74), ES 0.2 / 0.6 (66); an estimated candle's high and low fell short of the
-real ones by 0.8 and 0.9 NQ points at the median.
-
-By the second outside the session (28 Dec 2026): E's trades come every 4 to 7 seconds there, at times 25, while its bid and ask move nearly every
+By the second outside the session (28 Dec 2026): E's trades come only every few seconds there, at times much further apart, while its bid and ask move nearly every
 second. So while a page shows the price, both ETFs' bid and ask are read once a second (`/markets/quotes`, `TradeStream.look`), and their middle
 counts like a trade's, at Tradier's own time for the quote: never with a call the levels could need, never across a hole the stream has still to
 fill. One evening so far, the minutes of 27 Dec 2026 that ended from 11:48 to 11:58 PM ET: both ways through the app's own code on the same
 recorded prices, against the same futures minutes. Limits set before: with the quotes the miss at most 0.2 NQ and 0.05 ES points more at the median
-and 0.5 and 0.1 at 95%, a candle's high and low not further off at the median, and a new NQ price in 60% of the seconds.
-
-| | n | E from | miss, median / 95% | a candle's high and low off by, median | a new price in |
-|---|---|---|---|---|---|
-| NQ | 11 | its trades | 0.93 / 5.44 points | 1.06 and 0.85 | 18% of the seconds |
-| | 11 | its trades and quotes | 0.45 / 1.78 points | 0.48 and 0.56 | 92% of the seconds |
-| ES | 11 | its trades | 0.17 / 0.77 points | 0.42 and 0.12 | 8% of the seconds |
-| | 11 | its trades and quotes | 0.09 / 0.32 points | 0.20 and 0.08 | 64% of the seconds |
+and 0.5 and 0.1 at 95%, a candle's high and low not further off at the median, and a new NQ price in 60% of the seconds. All were met: with the
+quotes the miss was smaller for NQ and for ES, a candle's high and low were closer too, and a new price came in most of the seconds, where the
+trades alone brought one in few of them.
 
 How a live candle is printed (28 Dec 2026). It opens and closes at its first and last price and reaches as far as the ETF's middle went in
 between, each second's highest and lowest included, times the scale. The chart, the price above it and the tape show whole ticks (0.25; the record keeps
@@ -145,40 +111,28 @@ as a candle of its own, which drew its minute twice until then (`gexsys/heatmap.
 beside the hour's break too, where the feed's close beside the hole is within 0.03% of the candle's. Where
 Yahoo has stopped (no candle for over 30 minutes of trading: 30 Dec 2026, from about 10 AM CT on, not even the morning's), the feed's whole minutes go on
 from its last candle (`stand_in`), if the closes of the ten before agree to 0.03%; the auction's value ends there. Against Yahoo's 5-minute
-candles of that day, before it stopped: median 1 tick for open, high, low and close, 95% within 2 points (NQ, n = 201) and 0.5 (ES, n = 203). The feed remembers them for 50 hours, after a restart from the start of
+candles of that day, before it stopped, open, high, low and close were mostly within a tick, nearly all within a few points for NQ and a tick or two for ES. The feed remembers them for 50 hours, after a restart from the start of
 the futures day on show; an older night's come out of its saved files (since 28 Dec 2026). A minute counts as whole only if the feed stood all through it, by this
 PC's clock and by the trades' own time. After a start or a sleep the minutes nobody
 here heard come from Tradier's 1-minute bars, now with their highs and lows, though never more than 10 typical bars beyond the open and close: a trade
 reported late, at an old price, can be one. An ETF market over 3 times as wide as usual, and over 0.02% of the price, moves the candle but draws
-no wick. Those minutes' highs and lows against the futures' own, 21 to 24 Dec 2026, E's bars and F 11 minutes old:
+no wick. In the sessions of 21 to 24 Dec 2026 (E's bars, F 11 minutes old) those minutes' highs and lows came much closer to the futures' own than
+with open and close alone, as until then; outside the session only somewhat closer for NQ and about the same for ES.
 
-| | n | open and close alone, as until then: median / 95% | with the bars' highs and lows |
-|---|---|---|---|
-| NQ, in the session | 977 | 2.8 / 11.5 points | 0.7 / 2.4 |
-| ES, in the session | 977 | 0.5 / 2.0 points | 0.2 / 0.6 |
-| NQ, outside it | 941 | 2.5 / 7.8 points | 1.6 / 6.2 |
-| ES, outside it | 857 | 0.4 / 1.4 points | 0.4 / 1.2 |
-
-The candles made from what the stream heard, by the app's own code on its saved lines and counted again by other code, against the futures' own (only
-each second's last price was saved then; its highest and lowest are saved from 28 Dec on, so their gain is not measured yet):
-
-| | n | close off by, median / 95% | high and low off by |
-|---|---|---|---|
-| NQ, 24 Dec, 9:45 AM to 1 PM ET | 194 | 0.5 / 1.6 points | 0.7 / 2.6 |
-| NQ, 27 Dec, 9:20 PM to 1 AM ET | 208 | 0.8 / 3.1 points | 0.9 / 3.1 |
-| ES, 24 Dec, 9:45 AM to 1 PM ET | 194 | 0.2 / 0.7 points | 0.2 / 0.8 |
-| ES, 27 Dec, 9:20 PM to 1 AM ET | 206 | 0.1 / 0.6 points | 0.2 / 0.7 |
+The candles made from what the stream heard, by the app's own code on its saved lines and counted again by other code, were close to the futures' own in
+the session of 24 Dec and on the evening of 27 Dec 2026: close, high and low mostly within a point for NQ and a tick for ES, nearly all within a few points
+for NQ and one for ES. Only each second's last price was saved then; its highest and lowest are saved from 28 Dec on, so their gain is not measured yet.
 
 Tried by rules set before, and left out: a scale from 20 or 30 minutes or from the bars' high, low and close together (no closer); trade prices instead of
-the market's middle for the wicks (closer in some hours, further off in others); wide markets left out altogether (2% of a half day's afternoon
-would have gone without a price); and, for the first minutes after the 6 PM ET reopen, the scale of before the break (2.6 NQ and 0.6 ES points off
-at the median, 45 and 43 minutes; at most 2.0 and 0.3 were allowed). So on a weekday the live price is back about 13 minutes after the reopen,
+the market's middle for the wicks (closer in some hours, further off in others); wide markets left out altogether (a small part of a half day's
+afternoon would have gone without a price); and, for the first minutes after the 6 PM ET reopen, the scale of before the break (it missed by more than
+the 2.0 NQ and 0.3 ES points at the median that were allowed). So on a weekday the live price is back about 13 minutes after the reopen,
 when three free futures minutes have come.
 
 After a start the last two hours are read back from what this PC saved: the feed's trades (`lse/futures/`), the ETFs' trades and quotes. Tradier's
-1-minute bars stand in only for minutes nothing was saved of; at night they leave trades out (28 Dec 2026, midnight to 1:08 AM ET: SPY in 46 of 68
-minutes, the stream 67). Tried on that night's restart, 10 minutes: highs and lows off by 0.6 NQ and 0.2 ES points at the median, 3.9 and 1.4 from the bars alone,
-which left 4 of the 10 ES minutes out. Up to two minutes in which the ETF did not trade stand at its last price; a longer hole stays a hole.
+1-minute bars stand in only for minutes nothing was saved of; at night they leave trades out (in the first hour of 28 Dec 2026 SPY had no bar in many
+minutes in which the stream heard it trade). Tried on that night's restart, 10 minutes: highs and lows were several times closer to the futures' own than
+from the bars alone, which left some of the ES minutes out. Up to two minutes in which the ETF did not trade stand at its last price; a longer hole stays a hole.
 
 From then on the app measures itself: each futures price that arrives is set against what was said at its time, and Data health
 shows the day's median and 95% miss, before the bell, in the session and in the evening apart, from 30 on.
@@ -194,17 +148,14 @@ counts by an estimate:
     contracts(t) = heard(t) x sum of V(s) / sum of heard(s) over the 30 nearest minutes s that have both (at least 10)
 
 V the exchange's volume, heard the feed's contracts. Without them the line ends with the last free candle, as it always did until then. Beside a VWAP counted
-from TradingView's minutes, every 15th minute of the cash session (n = 26 a day; the feed's first hours on 28 Dec were not saved):
-
-| | off by before, median / worst | now |
-|---|---|---|
-| NQ, 28 / 29 / 30 Dec | 1.50 / 9.30, 1.63 / 4.67, 4.73 / 16.06 points | 0.46 / 1.42, 0.04 / 0.23, 0.14 / 0.47 |
-| ES, 28 / 29 / 30 Dec | 0.31 / 2.36, 0.39 / 0.98, 1.33 / 3.97 points | 0.05 / 0.14, 0.01 / 0.07, 0.04 / 0.11 |
+from TradingView's minutes, every 15th minute of the cash sessions of 28, 29 and 30 Dec 2026, the line made this way was mostly within a tick or two for NQ
+and always within one for ES. Ending with the last free candle it was several times further off on the 28th, whose first hours from the feed were not saved,
+and many times on the other two days.
 
 *Our candles beside TradingView's (23 to 30 Dec 2026, 5,399 minutes a market).* The finished ones are Yahoo's: highs and lows are the same in 99%; opens in 70% (NQ) and 88% (ES),
-closes in 81% and 91%, the others mostly a tick or two off. The live ones close on the same price in 37% (NQ) and 43% (ES), within a tick in about
-80% and 97%: the random tick above. Taking it out with QQQ and SPY, by a rule written before its day (30 Dec, 390 minutes), gave NQ nothing (35% before and after); ES
-went from 40 to 64% of closes (95% interval 59 to 70), but more highs were two ticks off (4.6%, before 0.8): left out. The price on screen is for reading the market;
+closes in 81% and 91%, the others mostly a tick or two off. The live ones close on the same price in fewer than half of the minutes, but within a tick in most
+for NQ and in nearly all for ES: the random tick above. Taking it out with QQQ and SPY, by a rule written before its day (30 Dec, one session), gave NQ nothing;
+for ES clearly more closes were the same, but more highs were two ticks off: left out. The price on screen is for reading the market;
 an order goes by the broker's quote.
 
 ### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
@@ -228,7 +179,7 @@ login. The page says whose they are and when. No level, grade or study reads the
   asked for later; at other times only while a view of the Cockpit shows a live picture. The books come by themselves over moomoo's live line, and a
   look a second is taken from it. The line does not say which exchange a book is from, so it is held against an asked answer when it opens and every
   5 minutes: over the prices both reach, at least 35% must carry the same shares at the same exchange time (within 2 seconds), and three times as many as in
-  the other exchange's book (at the open of 30 Dec 2026: 60 to 82% against 0 to 11%; orders change within milliseconds). Before that, and when it
+  the other exchange's book (at the open of 30 Dec 2026 well over half did, against few or none; orders change within milliseconds). Before that, and when it
   does not fit or a book has not come for 10 seconds, the books are asked for: at most 30 requests a minute in all, the market on screen about every
   3.4 seconds and the other every 8.4, and half as slow again after each refusal. Nothing is stored: the looks of the day are in
   memory until the app closes.

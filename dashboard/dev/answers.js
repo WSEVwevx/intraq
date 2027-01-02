@@ -41,8 +41,8 @@ function news(){                                    // what is different, the ne
     <div class="rows moved">${n.slice(0, 40).map(x => `<div${x.t === last && fresh ? ' class="on"' : ""}><span class="quiet">${clock(x.t, true)}</span><code>${esc(x.p)}</code><span>${x.a === undefined ? '<small>new</small>' : shown(x.a)}</span><span>${x.b === undefined ? '<small>gone</small>' : shown(x.b)}</span></div>`).join("")}</div>${n.length > 40 ? `<p class="quiet">${num(n.length - 40)} more before that.</p>` : ""}${ticks.length ? `<p class="d-note">${ticks.length === 1 ? "One value is" : `${count(ticks.length, "value")} are`} different every time: ${ticks.slice(0, 8).map(p => `<code>${esc(p)}</code>`).join(", ")}${ticks.length > 8 ? " and more" : ""}.</p>` : ""}`;
 }
 const askAnswer = () => { const p = bare(ANS.at), n = ANS.news.slice(0, 30); return `This is about the answer of http://127.0.0.1:8765${ANS.at}, read at ${clock(ANS.came, true)} ET. ${madeBy(p) ? `${madeBy(p)} makes it. ` : ""}${shownOn(p) ? `It is shown on ${shownOn(p)}.` : ""}\n`
-  + (n.length ? `\nThese values changed there:\n${n.map(x => `  ${clock(x.t, true)} ${x.p}: ${x.a === undefined ? "new" : String(x.a).slice(0, 80)} -> ${x.b === undefined ? "gone" : String(x.b).slice(0, 80)}`).join("\n")}\n` : "")
-  + (ANS.sift ? `\nI looked for "${ANS.sift}":\n${[...ANS.flat].filter(([q, v]) => ANS.sift.toLowerCase().split(/\s+/).every(w => `${q} ${v}`.toLowerCase().includes(w))).slice(0, 30).map(([q, v]) => `  ${q} = ${String(v).slice(0, 120)}`).join("\n")}\n` : "") + "\nWhat I want: "; };
+  + (n.length ? `\nThese values changed there:\n${n.map(x => `  ${clock(x.t, true)} ${x.p}: ${x.a === undefined ? "new" : heard(x.a, 80)} -> ${x.b === undefined ? "gone" : heard(x.b, 80)}`).join("\n")}\n` : "")
+  + (ANS.sift ? `\nI looked for "${ANS.sift}":\n${[...ANS.flat].filter(([q, v]) => ANS.sift.toLowerCase().split(/\s+/).every(w => `${q} ${v}`.toLowerCase().includes(w))).slice(0, 30).map(([q, v]) => `  ${q} = ${heard(v, 120)}`).join("\n")}\n` : "") + "\nWhat I want: "; };
 
 function paintAnswer(){
   if(tab !== "answers" || !$("ansTree")) return;
