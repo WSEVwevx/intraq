@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import atomic
+from .base import ProviderError, remember_login
 
 HOST = "https://webapi.moomoo.com"
 PATHS = REGISTER, TOKEN, RIGHTS, BOOK = "/oauth2/register", "/oauth2/token", "/api/v1.0/quote/permissions", "/api/v1.0/quote/order-book"
@@ -38,13 +39,14 @@ UNIT = 10_000                            # a price is kept as a whole number of 
 EARLY_S = 300                            # a token is renewed this long before it ends
 SIGN_IN_S = 3600                         # a sign-in that takes longer is started again: the first one has a login to make and questions to answer
 VENUES = {"NASDAQ": "Nasdaq", "ARCA": "NYSE Arca"}
+HARMLESS = r"quote:[a-z]+|accid:[\w*.-]+|offline_access"      # what a scope may hold: quotes, the accounts it is for, that it may be renewed
 
 
-class Refused(Exception):
+class Refused(ProviderError):
     """No for good: the owner has to sign in (again)."""
 
 
-class Wait(Exception):
+class Wait(ProviderError):
     """No for now: ask again in `seconds`."""
 
     def __init__(self, why: str, seconds: float):
@@ -56,12 +58,15 @@ class Busy(Wait):
     """Asked too often: from here on more slowly."""
 
 
-def only_quotes(scope: str) -> None:
-    """Raises Refused unless the sign-in allows reading quotes and nothing that trades or reads an account."""
+def only_quotes(scope: str, every_word: bool = False) -> None:
+    """Raises Refused unless the sign-in allows reading quotes and nothing that trades or reads an account. every_word, for the sign-in itself: any
+    word but the HARMLESS ones counts as such a right, however it is written. Not while a login is renewed, where a refusal ends the login."""
     have = re.findall(r"[a-z]+:[a-z*]+", scope)
     more = [s for s in have if not s.startswith(("quote:", "accid:"))]
+    if every_word:
+        more = [w for w in re.split(r"[\s,;'\"()\[\]]+", scope) if w and not re.fullmatch(HARMLESS, w)]
     if more:
-        raise Refused(f"the sign-in also allowed {', '.join(more)}, which is never taken: connect again and allow market data only (quote:read)")
+        raise Refused(f"the sign-in also allowed {', '.join(more)[:80]}, which is never taken: connect again and allow market data only (quote:read)")
     if "quote:read" not in have:
         raise Refused("the sign-in did not allow market data: connect again and allow quote:read")
 
@@ -163,7 +168,11 @@ class Moomoo:
             out = json.loads(got)
         except ValueError:
             out = None
-        return r.status, {k.lower(): v for k, v in r.getheaders()}, out if isinstance(out, dict) else {}
+        out = out if isinstance(out, dict) else {}
+        for k, v in (*(form or {}).items(), *out.items()):
+            if k in ("access_token", "refresh_token"):
+                remember_login(f"moomoo's {k}", str(v))
+        return r.status, {k.lower(): v for k, v in r.getheaders()}, out
 
     # ---------------------------------------------------------------- the sign-in
     def start(self, back: str) -> str:
@@ -187,15 +196,18 @@ class Moomoo:
     def finish(self, state: str, code: str) -> None:
         """The browser is back from moomoo's page: the code it brings becomes the login, if the page was opened from here and allows reading only."""
         with self._lock:
-            a, self._asked = self._asked, None
-            if not a or not code or not secrets.compare_digest(state.encode(), a["state"].encode()) or self.clock() > a["until"]:
+            a = self._asked
+            ours = bool(a) and secrets.compare_digest(state.encode(), a["state"].encode())
+            if ours:
+                self._asked = None                 # one try; a visit with another state changes nothing, and the sign-in on its way goes on
+            if not ours or not code or self.clock() > a["until"]:
                 raise Refused("this sign-in was not started here, or too long ago: press Connect again")
             kept = self.kept()
             status, _, got = self._ask(TOKEN, form={"grant_type": "authorization_code", "code": code, "client_id": kept.get("client") or "",
                                                     "redirect_uri": kept.get("back") or "", "code_verifier": a["verifier"]})
             if status != 200 or not got.get("access_token") or not got.get("refresh_token"):
                 raise Refused(f"moomoo did not accept the sign-in (answer {status}): connect again")
-            only_quotes(str(got.get("scope") or ""))
+            only_quotes(str(got.get("scope") or ""), every_word=True)
             self._keep({"client": kept["client"], "back": kept["back"], "renew": got["refresh_token"],
                         "since": datetime.fromtimestamp(self.clock(), timezone.utc).isoformat(timespec="seconds")})
             self._token = got["access_token"], self.clock() + float(got.get("expires_in") or 7200)

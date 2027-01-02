@@ -123,12 +123,12 @@ def _went_out(e: Exception) -> bool:
 
 
 class _Stay(urllib.request.HTTPRedirectHandler):
-    """The owner's yes is for these two sites: a redirect to another one is not followed."""
+    """The owner's yes is for these two sites, by https: a redirect to anything else is not followed."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         site = lambda url: (urlsplit(url).hostname or "").removeprefix("www.")
-        if site(newurl) != site(req.full_url):
-            raise urllib.error.HTTPError(req.full_url, code, f"moved to {site(newurl)}", headers, fp)
+        if site(newurl) != site(req.full_url) or urlsplit(newurl).scheme != "https":
+            raise urllib.error.HTTPError(req.full_url, code, f"moved to {site(newurl)} ({urlsplit(newurl).scheme})", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

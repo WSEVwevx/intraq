@@ -24,6 +24,8 @@ import threading
 import traceback
 from pathlib import Path
 
+from .providers.base import guard_redirects
+
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 LIMIT_S = 1800                   # every calculation given to a helper takes seconds to a few minutes, on a busy PC some more
@@ -105,6 +107,7 @@ def main() -> None:
     """The other side: one question after the other from stdin, until the app closes it."""
     answers = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno() if sys.stderr else os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())   # a stray print goes to the log
+    guard_redirects()
     while True:
         try:
             name, args = pickle.load(sys.stdin.buffer)

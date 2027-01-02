@@ -56,7 +56,7 @@ def base() -> Path:
 
 
 def close_of(session: str) -> float:
-    from gexsys import marketcal                                     # the calendar only: early closes
+    from gexsys import marketcal  # the calendar only: early closes
     return marketcal.rth_close_dt(date.fromisoformat(session)).timestamp()
 
 
@@ -459,14 +459,16 @@ def my_range(xs, share: float) -> tuple:
 
 
 def main() -> int:
-    from gexsys import marketcal                                     # the calendar only: which days trade
+    from gexsys import marketcal  # the calendar only: which days trade
+    from gexsys.providers.base import guard_redirects
     from gexsys.quant import close_odds as close_mod, trials
     from gexsys.bias import rest_of_day
     from gexsys.quant import desk, garch, odds
     from gexpro.quant import read_sessions
+    guard_redirects()
     b = base()
     asked = [x for x in sys.argv[1:] if not x.startswith("--")]
-    q = Path(asked[0]) if asked else b / "quant"                         # optional: another Quant folder (records stay the app's)
+    q = Path(asked[0]) if asked else b / "quant"  # optional: another Quant folder (records stay the app's)
     if not (q / "contract-bars-NQ.json").exists():
         print("SKIP no saved Quant files on this PC yet")
         return 0

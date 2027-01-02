@@ -57,6 +57,7 @@ from typing import Callable, Optional
 from .. import atomic, marketcal
 from ..livevol import rows_of
 from . import lse
+from .base import without_logins
 
 log = logging.getLogger(__name__)
 URL = "wss://data-ws.londonstrategicedge.com"
@@ -402,7 +403,7 @@ class LiveStream:
 
     def _down(self, why: str) -> None:
         with self._lock:
-            self.reason = why
+            self.reason = without_logins(why)
             if self.connected_since or not self.down_since:
                 self.down_since = self.now()
             self.connected_since = None

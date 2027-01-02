@@ -215,8 +215,8 @@ class LseClient:
         waited = False
         for attempt in range(3):
             self.limiter.take()
-            req = urllib.request.Request(url, headers={"X-API-Key": self._key, "Accept": "application/json",
-                                                       "User-Agent": "INTRAQ (local)"})
+            req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "INTRAQ (local)"})
+            req.add_unredirected_header("X-API-Key", self._key)      # for this address alone, not for one a redirect names
             err: Optional[ProviderError] = None
             try:
                 with self.opener(req, timeout=self.timeout) as r:

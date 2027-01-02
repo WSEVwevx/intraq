@@ -71,7 +71,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/pricing.py` | option prices, Greeks, the IV solver |
 | `gexsys/strike_vol.py` | one volatility per strike and expiration of a quoted chain (docs/METHODOLOGY.md 4b) |
 | `gexsys/parity.py` | quoted chains: the quote filter (V5), forward and discount from put-call parity (V6, V7), Black-76 (`engine.forward_math`) |
-| `gexsys/providers/base.py` | provider interface, HTTP retries, rate limits |
+| `gexsys/providers/base.py` | interface, retries, limits, logins, redirects |
 | `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF options on their own forwards, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |

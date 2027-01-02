@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from . import config as cfgmod, logfmt
 from .models import to_jsonable
+from .providers.base import guard_redirects
 
 
 def _setup_logging(level: str) -> None:
@@ -58,6 +59,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     _setup_logging(a.log_level)
     cfgmod.load_dotenv(a.env_file)
+    guard_redirects()
 
     from .pipeline import run_once
     from .storage import SnapshotStore

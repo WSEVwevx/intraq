@@ -16,6 +16,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gexsys.providers.base import guard_redirects  # noqa: E402 - where a redirect may lead; no number comes from there
+
+guard_redirects()
 NY = ZoneInfo("America/New_York")
 UA = {"User-Agent": "Mozilla/5.0"}
 SNAP = Path(os.environ["LOCALAPPDATA"]) / "gexsys" / "snapshots"

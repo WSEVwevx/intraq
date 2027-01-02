@@ -680,7 +680,9 @@ def compare(records: dict, files: dict, closes: dict, cals: dict, shares: dict, 
 
 
 def main() -> int:
+    from gexsys.providers.base import guard_redirects
     from trackrecord import joined, prices
+    guard_redirects()
     sys.stdout.reconfigure(errors="replace")
     made, *known = made_up(110, 20261226)
     bad, *_ = compare(made, joined.join_files(made)[0], *known, 2000, 2000, 4000, "made-up sessions", "2025-01-01")

@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from feeds import drivers, hostswitch, positioning, truthsocial, weekinfo  # noqa: E402
 from gexsys import basis  # noqa: E402
+from gexsys.providers.base import guard_redirects  # noqa: E402
 from trackrecord import prices  # noqa: E402
 
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=1d"
@@ -110,6 +111,7 @@ def probe(name, url, headers, check) -> tuple[bool, str, float]:
 
 
 def main() -> int:
+    guard_redirects()                                        # as the app does
     where = "GitHub Actions" if "GITHUB_ACTIONS" in os.environ else "this PC"
     print(f"Source probe from {where}, {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
     ok_by = {}

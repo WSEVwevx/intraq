@@ -71,6 +71,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))      # the project's packages, for the market calendar
 from gexsys import marketcal  # noqa: E402
+from gexsys.providers.base import guard_redirects  # noqa: E402
 
 LOCAL_OFF = ("api.nasdaq.com", "cboe.com")          # as START.bat: this PC never asks Cboe (any subdomain)
 
@@ -110,6 +111,7 @@ def paste_line(w: dict, now: datetime) -> tuple[bool, str]:
 
 
 def site() -> tuple[bool, str]:
+    guard_redirects()
     lines, ok = [], True
 
     def get(name):

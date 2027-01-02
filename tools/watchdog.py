@@ -25,8 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import marketcal  # noqa: E402
+from gexsys.providers.base import Redirects, guard_redirects  # noqa: E402
 
 SITE = "https://wsevwevx.github.io/intraq/data/stamp.txt"
+API = "https://api.github.com"
 WORKFLOW = "website.yml"
 ISSUE_TITLE = "Hosted site stopped updating"
 STALE_TRADING, STALE_CLOSED = timedelta(minutes=30), timedelta(minutes=100)
@@ -80,15 +82,26 @@ def decide(age: timedelta, now: datetime, runs: list, jobs: dict, open_issue: bo
 
 
 # ---------------------------------------------------------------------------- GitHub
+class InsideApi(Redirects):
+    """GitHub answers the old name of a renamed repository with a redirect inside its API: there, and nowhere else, the token goes along."""
+
+    def redirect_request(self, req, *a):
+        new = super().redirect_request(req, *a)
+        if req.has_header("Authorization") and new.full_url.startswith(API + "/"):
+            new.add_unredirected_header("Authorization", req.get_header("Authorization"))
+        return new
+
+
 class GitHub:
     def __init__(self, repo: str, token: str):
         self.repo, self.token = repo, token
 
     def call(self, method: str, path: str, body: dict | None = None):
-        req = urllib.request.Request(f"https://api.github.com/repos/{self.repo}{path}", method=method,
+        req = urllib.request.Request(f"{API}/repos/{self.repo}{path}", method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
-                                              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "intraq-watchdog"})
+                                     headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                                              "User-Agent": "intraq-watchdog"})
+        req.add_unredirected_header("Authorization", f"Bearer {self.token}")
         with urllib.request.urlopen(req, timeout=30) as r:
             raw = r.read()
             return json.loads(raw) if raw else None
@@ -105,6 +118,7 @@ def main() -> int:
     ap.add_argument("--simulate-stale", type=int, default=0, help="treat the site as this many minutes old")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    guard_redirects(InsideApi)
     now = datetime.now(timezone.utc)
     gh = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"])
     try:

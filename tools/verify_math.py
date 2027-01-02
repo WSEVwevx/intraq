@@ -205,6 +205,8 @@ class _Resp(io.BytesIO):
 
 
 def fetch_all():
+    from gexsys.providers.base import guard_redirects      # where a redirect may lead; no number comes from there
+    guard_redirects()
     raw = {f"occ_{s}": get(occ_url(s)) for s in ("NDX", "QQQ", "SPX", "SPY")}
     raw.update({n: get(chart_url("^" + n, "1mo")) for n in list(CURVE) + ["VXN"]})
     raw["^GSPC_1mo"] = get(chart_url("^GSPC", "1mo"))
