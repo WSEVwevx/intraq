@@ -7,6 +7,12 @@ pull request on GitHub (WSEVwevx/intraq). Up to 20 Dec 2026: [docs/history](docs
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 2 Jan 2027
+
+#### Changed
+- INTRAQ's own window opens without browser add-ons and without the browser's sync. `START.bat` opens your everyday browser, as before. (#506)
+- On this PC INTRAQ answers its own pages and the address you type. A link on a website opens the app, not the developer dashboard. (#506)
+
 ### 1 Jan 2027
 
 #### Added
