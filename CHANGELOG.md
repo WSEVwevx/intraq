@@ -26,6 +26,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 #### Fixed
 - Cockpit, Auction at a past time: an answer that failed is asked for again after seconds, not after an hour. (#510)
+- Cockpit: a click on a button, "Back to live" above all, no longer gets lost when new data redraws the page in the middle of it. (#511)
 
 ### 1 Jan 2027
 

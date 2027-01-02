@@ -315,26 +315,51 @@ class HandsOn(unittest.TestCase):
             b.call("Input.dispatchKeyEvent", type=kind, key=key, code=code or key, **({"text": text or key} if kind == "keyDown" and len(text or key) == 1 else {}),
                    **({"windowsVirtualKeyCode": 13} if key == "Enter" else {}))
 
-    def test_one_click_brings_the_dragged_timeline_back_to_live(self):
-        """The slider lost the focus to the button, was drawn anew, and the button was gone before its click came (until 29 Dec 2026)."""
-        b = open_page(MAIN)
+    def mouse(self, b, kind: str, x: float, y: float) -> None:
+        b.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+
+    def timeline(self, b):
+        """Opens the Cockpit at its timeline; where a part of it stands: left, middle height, width."""
         b.js("setPage('cockpit'), true")
         b.wait("!!document.getElementById('ckRp')", what="the timeline")
         b.js("document.getElementById('ckRp').scrollIntoView({block: 'center'}), true")
-        box = lambda i: b.js(f"(() => {{ const r = document.getElementById('{i}').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; }})()")
+        return lambda i: b.js(f"(() => {{ const r = document.getElementById('{i}').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; }})()")
 
-        def mouse(kind: str, x: float, y: float) -> None:
-            b.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+    def test_one_click_brings_the_dragged_timeline_back_to_live(self):
+        """The slider lost the focus to the button, was drawn anew, and the button was gone before its click came (until 29 Dec 2026)."""
+        b = open_page(MAIN)
+        box = self.timeline(b)
         x, y, w = box("ckRp")
-        mouse("mousePressed", x + w - 9, y)
+        self.mouse(b, "mousePressed", x + w - 9, y)
         for part in (0.9, 0.7, 0.5):
-            mouse("mouseMoved", x + w * part, y)
-        mouse("mouseReleased", x + w * 0.5, y)
+            self.mouse(b, "mouseMoved", x + w * part, y)
+        self.mouse(b, "mouseReleased", x + w * 0.5, y)
         b.wait("ckReplay != null", what="the past")
         x, y, w = box("ckLive")
-        mouse("mousePressed", x + w / 2, y)
-        mouse("mouseReleased", x + w / 2, y)
+        self.mouse(b, "mousePressed", x + w / 2, y)
+        self.mouse(b, "mouseReleased", x + w / 2, y)
         b.wait("ckReplay == null", 3, "live again after one click")
+
+    def test_a_drawing_in_the_middle_of_a_press_loses_no_click(self):
+        """Shortly after a drag the answers for the past time come in, and each draws the Cockpit: between a press and its release the button was
+        replaced, and its click never came (GitHub's tests, 2 Jan 2027). What waited is drawn once the press is over, with a click or without."""
+        b = open_page(MAIN)
+        box = self.timeline(b)
+        b.js("(() => { ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit(); })(), true")
+        x, y, w = box("ckLive")
+        self.mouse(b, "mousePressed", x + w / 2, y)
+        b.js("(() => { window.pressed = document.getElementById('ckLive'); ckReplay -= 600; window.past = ckReplay; renderCockpit(); })(), true")
+        self.assertTrue(b.js("pressed.isConnected"), "the pressed button stays")
+        self.mouse(b, "mouseMoved", x - 60, y)
+        self.mouse(b, "mouseReleased", x - 60, y)                                               # let go beside it: no click, the past goes on
+        b.wait("!pressed.isConnected && document.getElementById('ckRp').value == Math.round(past / 60) * 60", 3, "what waited is drawn")
+        self.assertEqual(b.js("ckReplay"), b.js("past"))
+        x, y, w = box("ckLive")
+        self.mouse(b, "mousePressed", x + w / 2, y)
+        b.js("renderCockpit(), true")
+        self.mouse(b, "mouseReleased", x + w / 2, y)
+        b.wait("ckReplay == null", 3, "live again after one click")
+        self.assertEqual(b.errors, [])
 
     def test_the_page_bar_never_covers_the_word_replay(self):
         """Between 1001 and 1180 px the bar's chips take two rows, and past levels stood there unmarked once the page was scrolled (29 Dec 2026)."""

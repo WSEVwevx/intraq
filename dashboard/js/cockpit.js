@@ -56,7 +56,16 @@ function ckSetMode(m){
   const v = $("cockpitView"); v.classList.toggle("ck-focus", ckMode === "focus"); v.classList.toggle("ck-mc", ckMode === "mc");
   if(page !== "cockpit") setPage("cockpit"); else renderCockpit();
 }
+// a button pressed in the Cockpit stays until its click has come: an answer that came in between drew another one under the pointer, and the click was lost
+// (2 Jan 2027: "Back to live", right after a drag). What waits is drawn at the release, after a second at the latest
+let ckPressT = 0, ckPressWait = 0;
+const ckPressEnd = () => { ckPressT = 0; if(ckPressWait && page === "cockpit") renderCockpit(); };
+addEventListener("pointerdown", e => { if(e.target.closest("#cockpitView button")) ckPressT = performance.now(); }, true);
+addEventListener("click", () => { ckPressT = 0; }, true);
+["pointerup", "pointercancel"].forEach(k => addEventListener(k, () => setTimeout(ckPressEnd), true));
 function renderCockpit(){
+  if(ckPressT && performance.now() - ckPressT < 1000){ ckPressWait = ckPressWait || setTimeout(ckPressEnd, 1000); return; }
+  clearTimeout(ckPressWait); ckPressWait = 0;
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
   ckRender(); if(ckOn()) drRender(ckState()); teRender(ckState()); auRender(ckState()); tdRender(ckState());
