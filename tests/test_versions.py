@@ -1,6 +1,7 @@
 """INTRAQ's pages at a commit (gexpro/versions.py): every change of them with the pages before and after it, and for which commits."""
 import functools
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -92,6 +93,12 @@ class BeforeAndAfter(Repositories):
             self.assertEqual((text(colours["commit"])[-3:], list(v._at)), ("one", [colours["commit"]]))       # the others are read again when asked for
         alone = self.pages_of(self.dir)                      # a copy without git
         self.assertEqual((alone.rows(), alone.file("0000000/")), ({"rows": [], "coming": [], "repo": ""}, None))
+
+    def test_an_old_page_takes_the_chart_library_from_this_pc(self):
+        code = self.repository("code")
+        old = self.page(code, '<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>')
+        self.assertEqual(re.findall(r'src="([^"]*)"', self.pages_of(code).file(old + "/")[0].decode()), ["/dev/fence.js", "/assets/lightweight-charts-4.2.0.js"])
+        self.assertTrue((Path(versions.__file__).parents[1] / "dashboard/assets/lightweight-charts-4.2.0.js").is_file())
 
 
 class WhichCommits(Repositories):
