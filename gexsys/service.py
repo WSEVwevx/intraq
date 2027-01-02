@@ -24,7 +24,7 @@ from .mapping import futures_price
 from .models import to_jsonable
 from .pipeline import run_once
 from .providers.base import AuthError, ProviderError
-from .storage import SnapshotStore
+from .storage import SnapshotStore, folder
 from .why import why_points
 
 log = logging.getLogger("gexsys.service")
@@ -145,7 +145,7 @@ class MarketWorker(threading.Thread):
         self.notify_desktop = publish.notify_desktop
         self.send_webhook = publish.send_webhook
         self._stop = threading.Event()
-        root = Path(os.path.expandvars(cfg.storage.get("root", "data/snapshots")))
+        root = folder(cfg.storage.get("root", "data/snapshots"))
         self._good_path = root / f"last_good_{self.key}.json"
         self._pub_path = root / f"published_{self.key}.json"
         self._adopt_retired(root)

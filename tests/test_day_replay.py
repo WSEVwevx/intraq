@@ -2,6 +2,7 @@
 from after its own clock."""
 import json
 import os
+import posixpath
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from unittest import mock
 
 from gexpro import day_replay as R
 from gexsys import marketcal
+from gexsys.storage import SnapshotStore
 from tests import replay_fixture as F
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +59,15 @@ class KeptApart(unittest.TestCase):
         R.own_folder(Path("/replay"), env)
         here = str(Path("/replay"))
         self.assertEqual(env, {"PATH": "p", "LOCALAPPDATA": here, "APPDATA": here, "USERPROFILE": here, "HOME": here})
+
+    def test_its_calculations_are_kept_in_its_folder_on_linux_too(self):
+        """GitHub, 1 Jan 2027: %LOCALAPPDATA% stayed as it stands in the configuration, so all replays there shared one folder. The second found the
+        whole day of the first, every level of it newer than its own, and held nothing: other levels than here, from the same saved day."""
+        here = str(Path("/replay").absolute())
+        with mock.patch("os.path.expandvars", posixpath.expandvars), mock.patch.dict("os.environ", {"LOCALAPPDATA": here}):
+            self.assertEqual(SnapshotStore("%LOCALAPPDATA%/gexsys/snapshots").root, Path(here) / "gexsys" / "snapshots")
+            del os.environ["LOCALAPPDATA"]                            # the hosted build: as it was
+            self.assertEqual(SnapshotStore("%LOCALAPPDATA%/gexsys/snapshots").root, Path("%LOCALAPPDATA%/gexsys/snapshots"))
 
     def test_no_request_and_no_program_leaves_it(self):
         code = ("import os, socket, subprocess, urllib.request\nfrom gexpro import day_replay as R\nR.fence(lambda url: b'saved ' + url.encode())\n"

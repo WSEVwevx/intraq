@@ -154,7 +154,7 @@ async function drLoad(day, mk = market){
 function drScenes(k){
   const D = drGot[market], H = ckHm && ckHm._key === market ? ckHm : null; if(!D || !D.steps || !H || !H._times) return [];
   const now = Date.now(), P = drGot[market + D.prev], vw = hmVwMap(H);
-  const bars = (a, z) => [...H.candles.map(c => [c, 1]), ...ckEst(H).map(c => [c, c[5]])].filter(([c]) => c[0] * 1000 >= a && c[0] * 1000 < z).map(([c, own]) => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !own && !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
+  const bars = (a, z) => [...H.candles.map(c => [c, 1]), ...estBars(H).map(c => [c, c[5]])].filter(([c]) => c[0] * 1000 >= a && c[0] * 1000 < z).map(([c, own]) => ({t: c[0] * 1000, o: c[1], h: c[2], l: c[3], c: c[4], est: !own && !vw.has(c[0]) && c[0] > H._times.at(-1), vw: vw.get(c[0])}));
   const make = (d, kind, z = d.z) => { const day = kind === "day", a = day ? d.open : d.a, b = bars(a, z), id = [market, d.day, kind].join(), e = b.at(-1) || {}, named = ((drWatch(d) || {}).names || []).map(lwPath), key = [d.at, b.length, e.h, e.l, z, now >= z, named.length, named.flat().length].join();
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
     return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, before: bars(a - 4 * 864e5, a).slice(-720), steps: d.steps, moves: d.moves, em: k.sigma, named}), key}; };

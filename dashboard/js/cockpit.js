@@ -42,7 +42,7 @@ function ckState(){
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   const ph = ckPhase(Date.now(), data && data.calendar, s && s.asof);
-  const px = (ckReplay == null ? ckNowPx(market, r) : ckBar(H, market)) || {price: null, t: null};
+  const px = (ckReplay == null ? ckNowPx(market, r) : ckThen(H, market)) || {price: null, t: null};
   const shares = rpOk ? ckRpLv.shares || {} : ckReplay == null ? levelShares(M) : {};
   // the heaviest line of all expiries and what price did at the lines (watch.js): of the replayed time in a replay; in the session the tests since the open count, before it the night's
   const lw = lwOf(market), hx = !lw ? null : ckReplay == null ? lw : ckReplay > lw.from ? lwAt(lw, ckReplay) : null, o = ph.open ? Date.parse(ph.open) / 1000 : 0, tests = hx && hx.tests.filter(v => !(o >= hx.from && hx.asof >= o) || v.at >= o);

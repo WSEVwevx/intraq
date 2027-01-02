@@ -114,7 +114,7 @@ function hmVwapOf(h, late = []){
 }
 // ... by its minute, for the pictures that draw candles of their own (Director, Telescope): made again once a second while there is a live price
 function hmVwMap(h){
-  const late = ckReplay == null ? hmTail(h) : [], key = late.length ? Math.floor(Date.now() / 1000) : 0;
+  const late = hmTail(h), key = late.length ? Math.floor(Date.now() / 1000) : 0;
   if(!h._vw || h._vwKey !== key){ h._vwKey = key; h._vw = new Map(hmVwapOf(h, late).filter(x => x.value != null).map(x => [x.time, x.value])); }
   return h._vw;
 }

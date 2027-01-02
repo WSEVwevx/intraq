@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,9 +21,15 @@ KEEP_FOREVER = ("-TRADIER", "-OCCLSE")      # snapshot folders never pruned (own
 FRESH = timedelta(minutes=15)               # saved longer after its own time than this, it was worked out later from kept data
 
 
+def folder(root) -> Path:
+    """The folder a configuration names as %LOCALAPPDATA%/... (it keeps churn out of OneDrive). os.path.expandvars reads %NAME% on Windows only: on
+    GitHub every replay of the made-up day kept its calculations in one folder of that very name, and the second one found the first one's whole day."""
+    return Path(os.path.expandvars(re.sub(r"%(\w+)%", lambda m: os.environ.get(m[1], m[0]), str(root))))
+
+
 class SnapshotStore:
     def __init__(self, root: str = "data/snapshots", store_raw: bool = False):
-        self.root = Path(os.path.expandvars(root))   # allows %LOCALAPPDATA%/... (keeps churn out of OneDrive)
+        self.root = folder(root)
         self.store_raw = store_raw
 
     def _dir(self, market: str, asof: datetime) -> Path:

@@ -206,6 +206,15 @@ class Late(unittest.TestCase):
         self.assertEqual(go(live, 5), [[OPEN, 100, 110, 90, 105, 1]])
         self.assertEqual(go([[*live[0][:5], False], live[1]]), [[OPEN + 60, 105, 106, 104, 105, 1]])          # heard in part itself: Yahoo's stays
 
+    def test_a_look_back_stands_at_the_last_minute_that_had_closed(self):
+        """In a session the free candles end ten minutes ago: until 1 Jan 2027 a step back of two minutes showed the price of ten minutes ago."""
+        src = "const CK_ETF = {NQ: 'QQQ'}; " + piece("const ckBar = ", "}); };") + "\n" + line("const ckEst ") + "\n" + line("const ckThen ") + "\n"
+        go = lambda at: run(src + "livePx = {NQ: {price: 5, candles: LIVE}}; livePxT = Date.now(); ckHm = {_key: 'NQ', tf: '1m', candles: FREE, last: null}; ckReplay = AT; return ckThen({...ckHm, candles: FREE.filter(c => c[0] + 60 <= AT)}, 'NQ')",
+                            FREE=[[OPEN, 1, 2, 0, 1.25, 5], [OPEN + 60, 1, 2, 0, 1.5, 5]], LIVE=[[OPEN + 120, 1, 2, 0, 1.75, True, 5], [OPEN + 180, 1, 2, 0, 2, False, 0]], AT=at)
+        yahoo = "Yahoo 1-min bar, delayed"
+        self.assertEqual([list(go(OPEN + s).values()) for s in (60, 120, 179, 180, 240, 900)],
+                         [[1.25, (OPEN + 60) * 1000, yahoo], *[[1.5, (OPEN + 120) * 1000, yahoo]] * 2, [1.75, (OPEN + 180) * 1000, "the live feed's 1-min bar"], *[[2, (OPEN + 240) * 1000, "1-min bar estimated from QQQ"]] * 2])
+
 
 class Around(unittest.TestCase):
     def test_every_size_has_its_button_and_its_command(self):

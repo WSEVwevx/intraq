@@ -127,7 +127,8 @@ function estBars(h, m = market){
 }
 // ... and how they came about, for the line over a chart
 const liveTail = cs => { const n = cs.filter(c => !c[5]).length, etf = CK_ETF[market]; return !cs.length ? "" : !n ? ", then live" : n === cs.length ? `, then estimated from ${etf} (faded)` : `, then live, ${n} of ${cs.length} candles estimated from ${etf} (faded)`; };
-const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
+// In a look back those that had closed by then: until 1 Jan 2027 none of them, so a step back of a few minutes in a live session took the last ten off the chart
+const ckEst = h => !h || h._key !== market ? [] : ckReplay == null ? estBars(h) : estBars(h).filter(c => c[0] + 60 * (parseInt(h.tf, 10) || 1) <= ckReplay);
 const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 // the quote tape's futures last, or null
@@ -138,6 +139,8 @@ function ckQuote(m){
 // the newest 1-minute close on hand for the market, or null
 const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null, L = c && H.last;
   return c && (L && L[0] >= c[0] + 60 ? {price: L[1], t: L[0] * 1000, src: "Yahoo's last trade, delayed"} : {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}); };
+// ... and the one a look back stands at: the last minute that had closed by then, the live feed's where the free candles do not reach
+const ckThen = (H, m) => { const e = ckEst(ckHm).at(-1); return e ? {price: e[4], t: (e[0] + 60) * 1000, src: e[5] ? "the live feed's 1-min bar" : `1-min bar estimated from ${CK_ETF[m]}`} : ckBar(H, m); };
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
 // 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
 // The feed's own price is the newest there is: this PC's clock, which stamps NQ's calculation, can run ahead of the exchange's, which stamps a trade

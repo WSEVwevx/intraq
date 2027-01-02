@@ -153,7 +153,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: [130, 1]}})")], [120, 180])       # its bar has not come yet: that minute is estimated
         self.assertEqual(go(f"{have}, ckEst({{...h, candles: []}})"), [])
         self.assertEqual(go(f"{have}, livePxT -= 21000, ckEst(h)"), [])                       # the app stopped answering
-        self.assertEqual(go(f"{have}, ckReplay = 100, ckEst(h)"), [])                         # never on a past time
+        self.assertEqual([len(go(f"{have}, ckReplay = {t}, ckEst(h)")) for t in (179, 180, 240)], [0, 1, 2])  # closed by then
         self.assertEqual(go(f"{have}, ckEst({{...h, _key: 'ES'}})"), [])
         self.assertEqual(go("ckEst(h)"), [])
         self.assertEqual(go("ckHole(h.candles, est.slice(1))"), "")
@@ -205,7 +205,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(len({got[1], got[2], got[3], got[5]}), 4)                # under zero gamma, over CW, over the range
 
     def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
-        self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckBar(H, market))", CK)
+        self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckThen(H, market))", CK)
         self.assertEqual(JS.count("ckNewest(["), 1)                              # one choice, in ckNowPx: 24 Dec 2026, the bar on
         for user in ("const q = ckNowPx(w.market, w.result);", "price: w => ckNowPx(w.market, w.result)", "const q = ckNowPx(m, r)"):
             self.assertIn(user, JS)                                              # top was some points from the Cockpit

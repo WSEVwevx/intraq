@@ -62,8 +62,8 @@ const teMinute = t => { const [h, m] = hmFmt.hm.format(new Date(t * 1000)).split
 const teClockAt = t => (teMinute(t) % 1080 ? "" : teDay(t) + " ") + hmFmt.hm12.format(new Date(t * 1000));      // the day's name at midnight and at 6 PM
 // the minutes the picture is made of: the free ones, then the live ones (est); at a past time those that had closed by then
 function teMins(est){
-  if(ckReplay != null){ const cs = ckHm.candles; let n = cs.length; while(n && cs[n - 1][0] + 60 > ckReplay) n--; return cs.slice(0, n); }
-  const live = est.map(c => [...c.slice(0, 5), 0, c[5]]); return [...(live.length ? ckHm.candles.filter(c => c[0] < live[0][0]) : ckHm.candles), ...live];
+  const live = est.map(c => [...c.slice(0, 5), 0, c[5]]), all = [...(live.length ? ckHm.candles.filter(c => c[0] < live[0][0]) : ckHm.candles), ...live]; let n = all.length;
+  if(ckReplay != null) while(n && all[n - 1][0] + 60 > ckReplay) n--; return all.slice(0, n);
 }
 // since when a level has stood at price p (ms). The picture reaches into the futures day before: there the day before's own readings count; not had, the line starts with this day
 function teSince(p, k){
