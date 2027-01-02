@@ -67,7 +67,7 @@ class DeveloperDashboard(unittest.TestCase):
         b.js("location.hash = 'now'")                          # leaving ends the walk and takes its copies away
         b.wait("!document.querySelector('.walker, iframe')", 30, "no copy of the app left")
         b.js("location.hash = 'was'")                          # and leaving while a page is still being compared ends that too
-        b.wait("WAS.two && WAS.two.every(f => f.isConnected && f.contentDocument.querySelector('.area'))", 30, "both versions loading again")
+        b.wait("WAS.two && WAS.two.every(f => f.isConnected && f.contentDocument.querySelector('.area') && f.contentDocument.readyState !== 'loading')", 30, "both versions loading again, their code there")
         b.js("wasTurn('levels'), location.hash = 'now'")
         b.wait("!document.querySelector('iframe')", 30, "no copy of the app left")
         time.sleep(1)
