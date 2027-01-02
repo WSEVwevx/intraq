@@ -304,9 +304,9 @@ class AServersOwnWords(Case):
                                 "connection lost (Closed: closed by the server (1008: [key] is not known))"])
 
     def test_moomoos(self):
-        scope, words = ["quote:read"], [f"{LOGIN} has ended"]
+        scope, words, renew = ["quote:read"], [f"{LOGIN} has ended"], [{"refresh_token": OTHER}]
         home = self.site(lambda path: (201, {}, b'{"client_id": "c"}') if path == moomoo.REGISTER else
-                         (200, {}, json.dumps({"access_token": LOGIN, "refresh_token": OTHER, "scope": scope[0]}).encode()) if path == moomoo.TOKEN else
+                         (200, {}, json.dumps({"access_token": LOGIN, "scope": scope[0], **renew[0]}).encode()) if path == moomoo.TOKEN else
                          (500, {}, json.dumps({"code": words[0]}).encode()))
         api, again = moomoo.Moomoo(self.tmp, home.url), moomoo.Moomoo(self.tmp, home.url)      # the second: as after a restart, with the kept login alone
         self.addCleanup(api._hang_up)
@@ -316,11 +316,12 @@ class AServersOwnWords(Case):
         with self.assertRaises(moomoo.Wait) as e:
             api.book("QQQ")
         self.assertEqual(str(e.exception), "moomoo answered 500 ([key] has ended)")
-        words[0] = f"{OTHER} has ended"
+        words[0], renew[0] = f"{OTHER} has ended", {}      # the one that renews is only sent now, and does not come back
+        base._LOGINS.clear()
         with self.assertRaises(moomoo.Wait) as e:
             again.book("QQQ")
         self.assertEqual(str(e.exception), "moomoo answered 500 ([key] has ended)")
-        scope[0] = f"quote:read trade:read {LOGIN}"
+        scope[0], renew[0] = f"quote:read trade:read {LOGIN}", {"refresh_token": OTHER}
         with self.assertRaises(moomoo.Refused) as e:
             sign_in()
         self.clean(e.exception)
