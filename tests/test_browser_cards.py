@@ -315,8 +315,13 @@ class HandsOn(unittest.TestCase):
             b.call("Input.dispatchKeyEvent", type=kind, key=key, code=code or key, **({"text": text or key} if kind == "keyDown" and len(text or key) == 1 else {}),
                    **({"windowsVirtualKeyCode": 13} if key == "Enter" else {}))
 
-    def mouse(self, b, kind: str, x: float, y: float) -> None:
-        b.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+    def mouse(self, ask, kind: str, x: float, y: float) -> None:
+        ask("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=int(kind != "mouseReleased"), clickCount=1)
+
+    def click(self, b, x: float, y: float) -> None:
+        """Press and release in one go: a machine that stands still between two calls is no hand that holds the button down."""
+        for kind in ("mousePressed", "mouseReleased"):
+            self.mouse(b.send, kind, x, y)
 
     def timeline(self, b):
         """Opens the Cockpit at its timeline; where a part of it stands: left, middle height, width."""
@@ -330,35 +335,41 @@ class HandsOn(unittest.TestCase):
         b = open_page(MAIN)
         box = self.timeline(b)
         x, y, w = box("ckRp")
-        self.mouse(b, "mousePressed", x + w - 9, y)
+        self.mouse(b.call, "mousePressed", x + w - 9, y)
         for part in (0.9, 0.7, 0.5):
-            self.mouse(b, "mouseMoved", x + w * part, y)
-        self.mouse(b, "mouseReleased", x + w * 0.5, y)
+            self.mouse(b.call, "mouseMoved", x + w * part, y)
+        self.mouse(b.call, "mouseReleased", x + w * 0.5, y)
         b.wait("ckReplay != null", what="the past")
         x, y, w = box("ckLive")
-        self.mouse(b, "mousePressed", x + w / 2, y)
-        self.mouse(b, "mouseReleased", x + w / 2, y)
-        b.wait("ckReplay == null", 3, "live again after one click")
+        self.click(b, x + w / 2, y)
+        b.wait("ckReplay == null", what="live again after one click")
 
     def test_a_drawing_in_the_middle_of_a_press_loses_no_click(self):
         """Shortly after a drag the answers for the past time come in, and each draws the Cockpit: between a press and its release the button was
-        replaced, and its click never came (GitHub's tests, 2 Jan 2027). What waited is drawn once the press is over, with a click or without."""
+        replaced, and its click never came (GitHub's tests, 2 Jan 2027)."""
         b = open_page(MAIN)
         box = self.timeline(b)
-        b.js("(() => { ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit(); })(), true")
+        b.js("(() => { ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit(); addEventListener('mousedown', () => {"
+             " const pressed = document.getElementById('ckLive'); renderCockpit(); window.stayed = pressed.isConnected; }, {once: true}); })(), true")
         x, y, w = box("ckLive")
-        self.mouse(b, "mousePressed", x + w / 2, y)
-        b.js("(() => { window.pressed = document.getElementById('ckLive'); ckReplay -= 600; window.past = ckReplay; renderCockpit(); })(), true")
-        self.assertTrue(b.js("pressed.isConnected"), "the pressed button stays")
-        self.mouse(b, "mouseMoved", x - 60, y)
-        self.mouse(b, "mouseReleased", x - 60, y)                                               # let go beside it: no click, the past goes on
-        b.wait("!pressed.isConnected && document.getElementById('ckRp').value == Math.round(past / 60) * 60", 3, "what waited is drawn")
-        self.assertEqual(b.js("ckReplay"), b.js("past"))
-        x, y, w = box("ckLive")
-        self.mouse(b, "mousePressed", x + w / 2, y)
-        b.js("renderCockpit(), true")
-        self.mouse(b, "mouseReleased", x + w / 2, y)
-        b.wait("ckReplay == null", 3, "live again after one click")
+        self.click(b, x + w / 2, y)
+        b.wait("ckReplay == null", what="live again after one click")
+        self.assertTrue(b.js("stayed"))
+        self.assertEqual(b.errors, [])
+
+    def test_a_drawing_waits_for_the_release_of_this_press_and_a_second_at_most(self):
+        """On a busy page the next press comes before the timer of the release before it, which ended that press too: 9 of 34 clicks went lost (2 Jan 2027)."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        self.assertEqual(b.js("""(async () => {
+            const live = () => document.getElementById('ckLive'), soon = () => new Promise(r => setTimeout(r, 20)), now = () => performance.now();
+            const point = (e, kind) => e.dispatchEvent(new PointerEvent(kind, {bubbles: true}));
+            ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit();
+            const one = live(); point(document.getElementById('ckRp'), 'pointerup'); point(one, 'pointerdown'); await soon(); renderCockpit();
+            const held = one.isConnected; point(one, 'pointerup'); await soon(); const drawn = !one.isConnected;
+            const two = live(), t = now(); point(two, 'pointerdown'); renderCockpit();                      // and a release that never comes
+            while(two.isConnected && now() - t < 9000) await soon();
+            return {held, drawn, late: now() - t > 900 && !two.isConnected}; })()"""), {"held": True, "drawn": True, "late": True})
         self.assertEqual(b.errors, [])
 
     def test_the_page_bar_never_covers_the_word_replay(self):

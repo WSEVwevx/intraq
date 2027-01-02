@@ -105,9 +105,13 @@ class Browser:
                 time.sleep(0.05)
         raise RuntimeError("the test browser did not start")
 
-    def call(self, method: str, **params) -> dict:
+    def send(self, method: str, **params) -> None:
+        """Asks and does not wait for the answer: what is sent next follows at once."""
         self.n += 1
         self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+
+    def call(self, method: str, **params) -> dict:
+        self.send(method, **params)
         while True:
             text = self.ws.recv()
             if text is None:

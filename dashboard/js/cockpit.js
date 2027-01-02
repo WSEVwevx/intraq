@@ -57,14 +57,14 @@ function ckSetMode(m){
   if(page !== "cockpit") setPage("cockpit"); else renderCockpit();
 }
 // a button pressed in the Cockpit stays until its click has come: an answer that came in between drew another one under the pointer, and the click was lost
-// (2 Jan 2027: "Back to live", right after a drag). What waits is drawn at the release, after a second at the latest
+// (2 Jan 2027: "Back to live", right after a drag). What waits is drawn after the release, after a second at the latest. The release itself ends the press, no
+// timer of it: on a busy page that one came during the next press. Its click comes in the same breath, so nothing is drawn in between
 let ckPressT = 0, ckPressWait = 0;
-const ckPressEnd = () => { ckPressT = 0; if(ckPressWait && page === "cockpit") renderCockpit(); };
+const ckPressShow = () => { if(ckPressWait && !ckPressT && page === "cockpit") renderCockpit(); };
 addEventListener("pointerdown", e => { if(e.target.closest("#cockpitView button")) ckPressT = performance.now(); }, true);
-addEventListener("click", () => { ckPressT = 0; }, true);
-["pointerup", "pointercancel"].forEach(k => addEventListener(k, () => setTimeout(ckPressEnd), true));
+["pointerup", "pointercancel"].forEach(k => addEventListener(k, () => { ckPressT = 0; setTimeout(ckPressShow); }, true));
 function renderCockpit(){
-  if(ckPressT && performance.now() - ckPressT < 1000){ ckPressWait = ckPressWait || setTimeout(ckPressEnd, 1000); return; }
+  if(ckPressT && performance.now() - ckPressT < 1000){ ckPressWait = ckPressWait || setTimeout(() => { ckPressT = 0; ckPressShow(); }, 1000); return; }
   clearTimeout(ckPressWait); ckPressWait = 0;
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
