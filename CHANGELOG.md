@@ -27,8 +27,6 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Fixed
 - Cockpit, Auction at a past time: an answer that failed is asked for again after seconds, not after an hour. (#510)
 
-- Cockpit: what you use stays where it is on the screen. The timeline jumped at "Back to live", and a Director picture slid away when you pressed it. (#512)
-
 ### 1 Jan 2027
 
 #### Added
