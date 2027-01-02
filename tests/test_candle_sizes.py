@@ -137,9 +137,14 @@ class TimeLeft(unittest.TestCase):
 
     def test_it_counts_to_the_end_of_the_candle(self):
         at = [OPEN + x for x in (0, .2, 1, 17.9, 59, 59.5, 60, 299.99, 300, 899.4)]
-        got = run("""return at.map(x => { Date.now = () => x * 1000; livePx = {NQ: {price: 1, way: 'feed', t: x}}; livePxT = Date.now(); liveClock(); return [1, 2, 3, 5, 15].map(ckLeft); })""", at=at)
+        got = run("""return at.map(x => { Date.now = () => x * 1000; livePx = {NQ: {price: 1, way: 'feed', t: x}}; livePxT = Date.now(); liveClock(); return [1, 2, 3, 5, 15].map(n => ckLeft(n)); })""", at=at)
         self.assertEqual(got, [[self.want(x, n) for n in (1, 2, 3, 5, 15)] for x in at])
         self.assertEqual((got[0][0], got[5][0], got[7][3]), ("01:00", "00:01", "00:01"))      # a new candle starts whole, and it is never 00:00
+
+    def test_each_market_by_its_own_live_price(self):
+        """Tandem shows both: with a live price for ES alone, the page on NQ, ES's candle has its time left and NQ's has none."""
+        got = run("""Date.now = () => OPEN * 1000; livePx = {ES: {price: 1, way: 'feed', t: OPEN}}; livePxT = Date.now(); liveClock(); return [ckLeft(2), ckLeft(2, 'NQ'), ckLeft(2, 'ES')];""", OPEN=OPEN)
+        self.assertEqual(got, ["", "", "02:00"])
 
     def test_the_apps_own_measure_of_the_lead_counts_at_once(self):
         # 30 Dec 2026: this PC 5.9 s ahead, and a page that had just opened took 3 s of it, then 20 ms a second

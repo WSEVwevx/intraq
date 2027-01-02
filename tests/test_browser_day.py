@@ -130,15 +130,42 @@ class Director(unittest.TestCase):
         b.js(press % "v")
         b.wait("teNow && teAt", 20, "Telescope, the next one round")
         self.assertEqual(b.js(seen), ["field-ladder", "telescope", "changes"])
-        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"], ["Auction", "false"]])
+        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"], ["Auction", "false"], ["Tandem", "false"]])
         b.js(press % "v")
-        b.wait("auNow && auNow.a", 20, "Auction, the last one round")
+        b.wait("auNow && auNow.a", 20, "Auction, the next one round")
         self.assertEqual(b.js(seen), ["field-ladder", "auction", "changes"])
         a = self.server.get("/api/auction?market=NQ")
         self.assertRegex(b.js("document.getElementById('auSay').innerText"), rf"^Price is (inside|above|below) [\w ']+, {a['days'][-1]['value']['low']:,.0f} to ")
         self.assertIn("rows of 10 points", b.js("auSub.innerText"))
         self.assertTrue(b.js("(() => { const p = auPic.getContext('2d').getImageData(0, 0, auPic.width, auPic.height).data, seen = new Set(); for(let i = 0; i < p.length; i += 4 * 97) seen.add(p[i] << 16 | p[i + 1] << 8 | p[i + 2]); return seen.size > 8; })()"))      # drawn, not a blank
         b.js(press % "v")
+        b.wait("tdNow && tdNow.ok.length === 2 && Math.abs(tdNow.ok[0].pt - tdNow.ok[1].pt) < 120", 20, "Tandem, the last one round, with both markets' calculation of the same minute")
+        self.assertEqual(b.js(seen), ["field-ladder", "tandem", "changes"])
+        self.assertRegex(b.js("document.getElementById('tdSay').innerText"), r"^(NQ and ES are about even|(NQ|ES) is stronger than (NQ|ES))\. NQ is (up|down) \d+% of its expected move from the open, ES (up|down) \d+%\. (SMT |No SMT with a CVD divergence so far\.)")
+        self.assertRegex(b.js("tdSub.innerText"), r"^\d-minute candles, .* levels of [\d:]+\s[AP]M\sET")
+        self.assertEqual(b.js("tdNow.ok.map(s => Math.round(s.em / (tdRes(s.m).mapped.mapping.factor) * 10) / 10)"), [170, 49])      # the whole session's, as the evening before priced it
+        odd = b.js("""(() => { const say = () => [document.getElementById('tdSay').innerText, tdSub.innerText], now = Date.now, D = drGot.ES, day = '2026-12-21', out = [];
+          drGot.ES = {...D, day, open: D.open - 864e5, z: D.z - 864e5, at: now()}; tdRender(ckState()); out.push(say());      // an answer of the day before
+          drGot.ES = {...D, at: now()}; Date.now = () => D.z + 3e4; tdRender(ckState()); out.push(say());                                                                     // just after the close, the last candles not here yet
+          Date.now = now; drGot.ES = D; tdRender(ckState()); return out; })()""")
+        self.assertRegex(odd[0][0], r"^NQ is (up|down) \d+% of its expected move from the open\. ES is loading\.$")
+        self.assertRegex(odd[1][0], r"^(NQ and ES are about even|(NQ|ES) is stronger than (NQ|ES))\. NQ is ")
+        self.assertRegex(odd[1][1], r"candles, delayed, last \d+:\d\d\s[AP]M\sET")
+        self.assertEqual(b.js("tdSub.innerText.includes(', prices of ')"), b.js("Math.min(...tdNow.ok.map(s => s.pt)) >= Math.min(...tdNow.ok.map(s => s.run[0])) + 120"))      # a price newer than the candles has its own time
+        self.assertEqual(b.js("(() => { const box = document.getElementById('tdSet'); box.style.width = '320px'; tdRender(ckState()); const out = [document.getElementById('tdMsg').innerText, tdNow]; box.style.width = ''; tdRender(ckState()); return [...out, tdNow.x1 > 60]; })()"),
+                         ["This window is too narrow for Tandem: make it wider.", None, True])      # time ran to the left in it
+        b.js(press % "f")
+        b.wait("tdNow.ok.every(s => s.rows.length === 3)", 10, "focus, in both halves")
+        b.js(press % "f")
+        b.js("document.querySelector('#tdKinds [data-k=\"lines\"]').click()")
+        self.assertRegex(b.js("tdSub.innerText"), r"^one-minute closes, ")
+        b.js("document.getElementById('tdPlay').click()")                                        # the session as a film, each minute with what was known then
+        b.wait("tdPlaying && tdOwn > tdNow.D.open + 20 * 6e4", 20, "the film")
+        film = b.js("[tdNow.ok.every(s => s.run[0] * 1000 + 6e4 <= tdOwn), tdNow.marks.every(q => q.seen * 1000 <= tdOwn), document.getElementById('tdPlay').innerText, document.getElementById('tdLive').hidden]")
+        self.assertEqual(film, [True, True, "Stop", True])
+        b.js("document.querySelector('#tdKinds [data-k=\"candles\"]').click()")
+        b.js(press % "v")
+        self.assertEqual(b.js("[tdPlaying, tdOwn]"), [0, None])       # another view ends it
         b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
         live = b.js("drNow.live && drH.innerText")
         b.js(press % "ArrowLeft")
@@ -182,14 +209,14 @@ class ChartFirst(unittest.TestCase):
         go(b, "cockpit")
         for w, h, share, seen in ((1920, 1080, 30, 500), (1366, 768, 20, 245), (900, 1000, 24, 300)):
             b.size(w, h)
-            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope"), ("NQ", "auction")):
+            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope"), ("NQ", "auction"), ("ES", "tandem")):
                 b.js(f"setMarket('{m}'), ckSetView('{view}'), true")
                 b.wait(f"ckHm && ckHm._key === '{m}' && !!document.querySelector('.ck-row .ck-bar')", 20, "the ladder")
                 time.sleep(.3)
                 at, where = b.js(self.AT), (w, m, view)
                 self.assertGreaterEqual(at["share"], share, where)
-                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"] + at["over"], seen - slack, where)      # Auction's sentence is part of its place
-                self.assertLess(abs(at["says"] + at["over"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; Auction's sentence stands over it
+                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"] + at["over"], seen - slack, where)      # the sentence of Auction and Tandem is part of their place
+                self.assertLess(abs(at["says"] + at["over"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; that sentence stands over it
                 if w == 1920:
                     self.assertLessEqual(at["bottom"], h + slack, where)
                 if w == 900:
@@ -278,7 +305,7 @@ class CandleSizes(unittest.TestCase):
                     self.assertTrue(row["since"] is None or row["since"] / 1000 <= utc(s["asof"]), (m, name))
                 ladder = b.js("[...ckLad.querySelectorAll('.ck-row:not(.ck-px)')].map(e => ['.ck-n', '.ck-sh', '.ck-p'].map(q => e.querySelector(q).textContent))")
                 self.assertEqual(ladder, [[" · ".join(n if n != "flip" else b.js("ckState().flip") for n in r["names"]), "" if r["share"] is None else "<1%" if r["share"] < .5 else f"{r['share'] + 1e-9:.0f}%", f"{r['p'] + 1e-9:,.0f}"] for r in rows])      # the ladder says what the chart draws
-                col = b.js("({rows: CKC.words().rows.map(q => ({y: q.y, h: q.h, names: q.fold ? q.fold.flatMap(f => f.names || []) : q.names || []})), H: CKC.chart.paneSize().height, pin: CKC.layout().map(q => [q.at, q.y, q.h, q.under, !!q.pin])})")
+                col = b.wait("CKC.words().rows.length && ({rows: CKC.words().rows.map(q => ({y: q.y, h: q.h, names: q.fold ? q.fold.flatMap(f => f.names || []) : q.names || []})), H: CKC.chart.paneSize().height, pin: CKC.layout().map(q => [q.at, q.y, q.h, q.under, !!q.pin])})", 2, "the column beside the candles")      # once, under load, a read came between two drawings and was empty
                 self.assertEqual([n for r in col["rows"] for n in r["names"]], b.js("ckWeights.flatMap(r => r.names)"))      # each named once beside the candles, the highest first
                 for one, two in zip(col["rows"], col["rows"][1:]):
                     self.assertGreaterEqual(two["y"] - one["y"], (one["h"] + two["h"]) / 2 - 1e-6)      # and none over the next

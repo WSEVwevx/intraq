@@ -84,6 +84,7 @@ class Split(unittest.TestCase):
 class Offer(unittest.TestCase):
     def setUp(self):
         why._PREV.clear()
+        why._BACK.clear()
 
     def test_first_pass_then_the_next(self):
         _, ra, sa, xa = run(book())
@@ -96,6 +97,41 @@ class Offer(unittest.TestCase):
         self.assertIsNone(why.offer("NQ-T", ra, sa, CFG, xa))                # an older pass never explains a newer
         self.assertEqual(why._PREV["NQ-T"].asof, xb["asof"])                 # nor replaces it (a catch-up rebuild)
         self.assertIsNone(why.offer("ES-T", rb, sb, CFG, xb))                # each market and source on its own
+
+    def test_a_held_level_is_split_over_the_minutes_it_waited(self):
+        """In the cash session a strike level moves some minutes after its gamma did (gexsys/steady.py): the last minute is not why."""
+        oi = [1100.0] * 3 + [6000.0] * 20                                    # 106 takes over at the third minute
+        says = {}
+        for i, n in enumerate(oi):
+            _, res, snap, s = run(book(oi106=n), when=ASOF + timedelta(minutes=i))
+            held = i < 8                                                     # and the wall moves at the eighth
+            s["call_wall"]["price"], s["names"] = 103.0 if held else 106.0, {"pick": {}}
+            says[i] = why.offer("NQ-T", res, snap, CFG, s)
+        # before there is a calculation ten minutes old it is the last pass's split, as ever
+        self.assertNotIn("over", says[8]["levels"]["CW"])
+        why._PREV.clear()
+        why._BACK.clear()
+        for i, n in enumerate([1100.0] * 12 + [6000.0] * 9):
+            _, res, snap, s = run(book(oi106=n), when=ASOF + timedelta(minutes=i))
+            s["call_wall"]["price"], s["names"] = 103.0 if i < 18 else 106.0, {"pick": {}}
+            says[i] = why.offer("NQ-T", res, snap, CFG, s)
+        got = says[18]["levels"]["CW"]
+        self.assertEqual(got["over"], {"from": ASOF.isoformat(), "px": [100.0, 100.0]})
+        self.assertGreater(got["new"]["oi"], 0)                              # open interest put it there, minutes ago
+        self.assertAlmostEqual(got["new"]["before"] + sum(got["new"][k] for k in why.PARTS), got["new"]["after"], delta=1)
+        self.assertEqual(says[18]["prev"], (ASOF + timedelta(minutes=17)).isoformat())      # still told apart by the pass before (session.changes)
+        self.assertEqual(len(why._BACK["NQ-T"]), 2)
+        self.assertEqual(why._BACK["NQ-T"][0].snap.contracts, [])            # kept small
+        _, res, snap, s = run(book(oi106=9000.0), when=ASOF + timedelta(minutes=21))         # to a strike the older pass did not keep
+        s["call_wall"]["price"], s["names"] = 110.0, {"pick": {}}
+        self.assertNotIn("over", why.offer("NQ-T", res, snap, CFG, s)["levels"]["CW"])
+        # one that waited with price past it says since when, and only then
+        s["call_wall"].update(price=106.0, crossed={"since": "2026-10-20T15:12:00+00:00"})
+        self.assertNotIn("through", why.offer("NQ-T", res, snap, CFG, {**s, "asof": (ASOF + timedelta(minutes=22)).isoformat()})["levels"]["CW"])
+        gone = why.offer("NQ-T", res, snap, CFG, {**s, "asof": (ASOF + timedelta(minutes=23)).isoformat(), "call_wall": {"price": 110.0}})["levels"]["CW"]
+        self.assertEqual(gone["through"], "2026-10-20T15:12:00+00:00")
+        fut = why.why_points(got, 2.0, 1.0)
+        self.assertEqual(fut["over"]["px"], [201.0, 201.0])
 
     def test_futures_points_for_prices_only(self):
         c = {"kind": "crossing", "before": 100.0, "after": 102.0, "oi": 2.0, "price": 0.0, "etf": 0.0, "chain": 0.0, "iv_time": 0.0,

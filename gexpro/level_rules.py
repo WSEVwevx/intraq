@@ -18,7 +18,7 @@ tests/test_level_rules.py holds all of it against the code: the names, the numbe
 rule's answer, and the copies. It finds a file that calls a rule's function without being named here. It cannot find a rule written
 out by hand in another file: whoever writes one adds it here.
 
-Not in here: where a level is and when it moves (gexsys/steady.py keeps a wall until another strike is clearly bigger); alerts,
+Not in here: where a level is and when it moves (gexsys/steady.py keeps a wall or a name until another is clearly stronger); alerts,
 which only say that price is at a level now (dashboard/js/alerts.js, the TradingView indicator); trades made on top of a rule
 (gexpro/rules.py on "hour", gexpro/heavy_trial.py on "visit").
 """

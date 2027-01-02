@@ -33,6 +33,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import marketcal
+from .mapping import round_to_tick
 from .steady import KEEP, SETTLE     # a wall's own rule: a change counts once it has lasted, and an old reading holds nothing
 
 OPEN = marketcal.RTH_OPEN
@@ -40,6 +41,16 @@ OPEN = marketcal.RTH_OPEN
 
 def _p(v) -> Optional[float]:
     return v.get("price") if isinstance(v, dict) else v
+
+
+def _ahead(L: dict, key: str) -> Optional[float]:
+    """The wall that lies ahead of price: the one shown, or, while price is through that one and it still waits (gexsys/steady.py), the largest
+    strike on the right side, which takes over when it goes. In the prices of L: a mapped level has its index price beside it."""
+    w = L.get(key)
+    if not isinstance(w, dict) or not w.get("crossed") or w.get("top") is None:
+        return _p(w)
+    m = L.get("mapping") or {}
+    return round_to_tick(w["top"] * m["factor"] + (m.get("offset") or 0.0), L["tick_size"]) if "src_price" in w else float(w["top"])
 
 
 def _clip(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -107,7 +118,8 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     ref = L.get("futures_equiv_of_ref") or L.get("ref_price")
     if not emd or not ref or emd <= 0:
         return None
-    zg, cw, pw = _p(L.get("zero_gamma")), _p(L.get("call_wall")), _p(L.get("put_wall"))
+    zg, cw, pw = _p(L.get("zero_gamma")), _ahead(L, "call_wall"), _ahead(L, "put_wall")
+    shown = {"Call wall": _p(L.get("call_wall")), "Put wall": _p(L.get("put_wall"))}
     ag, mpos = _p(L.get("abs_gamma")), _p(L.get("max_positive"))
     g = ex.get("greeks") or {}
     o, c, start, live = session_window(now)
@@ -154,9 +166,9 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
     elif whole and flow is None:
         add("Charm flow", 0.0, "not in the last 15 minutes: a strike at the price decides it")
     if cw is not None and 0 <= cw - ref < 0.25 * emd:
-        add("Call wall overhead", -0.5, f"the call wall {cw:,.2f} is right above the price")
+        add("Call wall overhead", -0.5, f"the {'' if cw == shown['Call wall'] else 'next '}call wall {cw:,.2f} is right above the price")
     if pw is not None and 0 <= ref - pw < 0.25 * emd:
-        add("Put wall below", 0.5, f"the put wall {pw:,.2f} is right below the price")
+        add("Put wall below", 0.5, f"the {'' if pw == shown['Put wall'] else 'next '}put wall {pw:,.2f} is right below the price")
     v = g.get("vanna_usd_per_vol_pt")
     if v:
         # hedge flow for IV +1pt is -v; positive gamma days usually see IV ease (flow +v), negative gamma days see it rise (flow -v)
@@ -242,6 +254,6 @@ def compute(L: dict, now: datetime, step_min: int = 10) -> Optional[dict]:
             "summary": summary, "session": {"open": o.isoformat(), "close": c.isoformat(), "live": live,
                                              "minutes": round(total), "start_minute": round(m0)},
             "path": path, "cone": cone, "cone_from": "0dte" if rest else "daily", "cone_mid": mid,
-            "levels": {k: v for k, v in (("Call wall", cw), ("Put wall", pw), ("Zero gamma", zg), ("Abs gamma", ag),
+            "levels": {k: v for k, v in (*shown.items(), ("Zero gamma", zg), ("Abs gamma", ag),
                                          ("Max pain 0DTE", mps[0]["price"] if near.get("label") == "0DTE" and mps else None))
                        if v is not None}}

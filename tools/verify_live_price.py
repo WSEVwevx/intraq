@@ -16,7 +16,10 @@ For every minute the app recorded in live_price/{day}.jsonl (newest day by defau
   2. the calculation's own futures price, from its saved snapshot: ref_price x the mapping's factor + offset;
   3. price = 2 x ETF then / ETF at the calculation, against the recorded one;
   4. the day's miss against the futures' saved 1-minute closes, against what Data health says.
-The app may have used an earlier trade of the same second than the one saved, or the one before it when the saved one came
+From 4 Jan 2027 a row names the ETF's prices it stands on (etf_px, etf_px0): each has to be one the ETF had just then, between the lowest and the
+highest middle saved for that second, and steps 1 and 3 go on with it. At most 1% of a day's rows may fail that, and those are recounted as
+the rows before, which do not name them (30 and 31 Dec 2026: on fast days a second's saved last trade was not always the one used).
+There the app may have used an earlier trade of the same second than the one saved, or the one before it when the saved one came
 after the calculation; the files cannot tell. So at 99% a row counts with the nearer of the two (24 Dec 2026, the first
 session: 4 of 206 NQ minutes were 5.2 to 6.6 points apart only because of a trade up to 0.9 s after the app's moment); the
 median counts the second's saved trade alone. Tolerances, fixed on 24 Dec 2026 before any session was recorded: half the rows within 0.5 NQ / 0.15 ES points, 99%
@@ -38,12 +41,14 @@ from zoneinfo import ZoneInfo
 NY = ZoneInfo("America/New_York")
 PAIRS = {"NQ": ("NDX", "QQQ", 0.5, 5.0), "ES": ("SPX", "SPY", 0.15, 1.25)}
 LAG_S = 3                                 # a trade reached this PC 0.4 s after it was made (28 Dec 2026), at most this for the check
+STRANGE = 0.01                            # of a day's rows: an ETF price no saved second had. Set on 1 Jan 2027, before a row named one
 LATE = 0.01                               # of a day's rows: the line stood still for some seconds. Set on 29 Dec 2026, when that was seen for the first time
 
 
 @lru_cache(maxsize=2)
 def saved(folder: Path, symbol: str) -> tuple:
-    """([(when it came to this PC, its own time, bid, ask)] of the ETF's trades, {minute: close} of Tradier's saved 1-minute bars), read once."""
+    """([(when it came to this PC, its own time, bid, ask, lowest middle of its second, highest)] of the ETF's trades, {minute: close} of Tradier's saved
+    1-minute bars), read once."""
     trades, bars = [], {}
     for f in sorted(folder.glob("*.gz")) if folder.is_dir() else []:
         head, _, body = gzip.decompress(f.read_bytes()).partition(b"\n")
@@ -52,7 +57,7 @@ def saved(folder: Path, symbol: str) -> tuple:
             data = (json.loads(body).get("series") or {}).get("data") or []
             bars.update({int(x["timestamp"]): float(x["close"]) for x in (data if isinstance(data, list) else [data])})
         if h.get("path") == "/markets/events/shares":
-            trades += [(r["received"] / 1000, int(e["date"]) / 1000, float(e.get("bid") or 0), float(e.get("ask") or 0))
+            trades += [(r["received"] / 1000, int(e["date"]) / 1000, float(e.get("bid") or 0), float(e.get("ask") or 0), r.get("low"), r.get("high"))
                        for r in map(json.loads, body.decode("utf-8").splitlines()) for e in [r["event"]] if e["symbol"] == symbol]
     return trades, bars
 
@@ -61,9 +66,20 @@ def etf_seconds(folder: Path, symbol: str, own: bool = False) -> list:
     """[(epoch s, middle)] by when each trade came to this PC, or by its own time (the futures' clock): then the minutes
     without one, when the app was not running, have the close of Tradier's saved 1-minute bar."""
     trades, bars = saved(folder, symbol)
-    out = {made if own else came: 0.5 * (bid + ask) for came, made, bid, ask in trades if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - made <= 15}
+    out = {made if own else came: 0.5 * (bid + ask) for came, made, bid, ask, *_ in trades if bid > 0 and ask >= bid and (ask - bid) / ask <= 0.001 and came - made <= 15}
     heard = {int(t // 60) for t in out}
     return sorted([*out.items(), *((a + 59.5, c) for a, c in (bars if own else {}).items() if a // 60 not in heard)])
+
+
+def had(folder: Path, symbol: str):
+    """f(t, price): did the ETF's market stand at that middle when the app took it, at t? The second t lies in ends at or after t; a trade that came late
+    belongs to the one before."""
+    secs = sorted((came, lo, hi) for came, _, _, _, lo, hi in saved(folder, symbol)[0] if lo and hi)
+
+    def f(t: float, price: float) -> bool:
+        i = bisect_right(secs, (t - 0.0011, 0.0, 0.0))
+        return any(lo - 0.0002 <= price <= hi + 0.0002 and abs(came - t) <= 11 for came, lo, hi in secs[max(0, i - 1):i + 2])
+    return f
 
 
 def feed(folder: Path, market: str) -> dict:
@@ -172,9 +188,15 @@ def check(base: Path, day: str) -> list:
                 for r in mine if r.get("way") != "feed" or r.get("est")]        # the estimate kept beside the feed
         # the calculation's own price, moved by the ETF ("calc"; all a row had before 24 Dec 2026)
         calc = [r for r in mine if r.get("calc", r["price"]) and r.get("base_t")]
-        diffs = []
+        diffs, real = [], had(base / "tradier_raw_stream" / under / ymd, etf)
+        named = [(r["at"], real(t, r[k])) for r in mine for k, t in (("etf_px", r["t"]), ("etf_px0", r.get("base_t"))) if r.get(k) and t]
+        stood = lambda r, k, t: [r[k]] if r.get(k) and real(t, r[k]) else either(series, t)
+        if named:
+            odd = {at for at, ok in named if not ok}
+            out.append((f"{m} ETF prices the estimate stands on", len(odd) <= STRANGE * len({at for at, _ in named}),
+                        f"{len({at for at, _ in named})} minutes, {len(odd)} with a price no saved second had"))
         for r in calc:
-            p0, e1, e0 = b.get(round(r["base_t"], 3)), either(series, r["t"]), either(series, r["base_t"])
+            p0, e1, e0 = b.get(round(r["base_t"], 3)), stood(r, "etf_px", r["t"]), stood(r, "etf_px0", r["base_t"])
             if p0 and e1 and e0:
                 off = [abs(p0 * x / y - r.get("calc", r["price"])) for x in e1 for y in e0]
                 diffs.append((off[0], min(off)))
@@ -190,7 +212,7 @@ def check(base: Path, day: str) -> list:
             if r.get("way") != "bars" or r["k_to"] < opened + 11 * 60 or not any(r["k_to"] - 90 <= t <= r["k_to"] for t in ratio):
                 continue
             way.append(r)
-            ks, e1 = sorted((t, k) for t, k in ratio.items() if t <= r["k_to"] + 1)[-10:], either(series, r["t"])
+            ks, e1 = sorted((t, k) for t, k in ratio.items() if t <= r["k_to"] + 1)[-10:], stood(r, "etf_px", r["t"])
             mid = sorted(k for _, k in ks)
             if len(mid) == 10 and e1:
                 off = [abs(0.5 * (mid[4] + mid[5]) * x - r["price"]) for x in e1]

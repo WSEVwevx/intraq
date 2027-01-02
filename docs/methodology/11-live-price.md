@@ -208,7 +208,7 @@ went from 40 to 64% of closes (95% interval 59 to 70), but more highs were two t
 an order goes by the broker's quote.
 
 ### Level 2 beside the price (`gexpro/order_book.py`, 29 Dec 2026, this PC only)
-The orders waiting in the market, as bars at the right edge of the live picture in the Cockpit's four views (`dashboard/js/order-book.js`). NQ's and ES's own book is not
+The orders waiting in the market, as bars at the right edge of the live picture of four Cockpit views (`dashboard/js/order-book.js`). NQ's and ES's own book is not
 free anywhere, so these are QQQ's orders for NQ and SPY's for ES, on Nasdaq (TotalView) and NYSE Arca, from moomoo's Web API with the owner's own
 login. The page says whose they are and when. No level, grade or study reads them. A level's alert says how many wait there; when it rings does not hang on them.
 

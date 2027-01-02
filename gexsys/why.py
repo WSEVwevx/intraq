@@ -27,16 +27,19 @@ m is the measure that picked the level (gexsys/levels.py, gexsys/extras.py), at 
   ZG / flip     the zero-gamma crossing (every expiry / the first expiry): the engine's grid, profile and rule
 A ranked level (C1..Ab1) also counts neighbouring strikes within a band; the split is of the strike's own gamma.
 For a strike level both strikes are split: the new one (why it now leads) and the old one (why it fell back).
+In the cash session such a level is held (gexsys/steady.py): it moves some minutes after its gamma did, so what the last minute changed is
+not why. Its split is made against a pass at least WAITS old instead, and says so: entry["over"] = {"from": that pass's time, "px"}.
 Every contract is repriced with the engine's own terms (engine.profile_term: sticky strike, its IV, time, forward),
 and X0 and X6 must reproduce the two passes' own numbers; when they do not, the entry says so instead of giving parts.
 Strike values are in the engine's unit ($ per 1% move), crossings and prices in index points.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import threading
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Optional
 
 from . import engine as eng
@@ -50,8 +53,12 @@ PARTS = ("oi", "price", "etf", "chain", "iv_time")
 TOL = 1e-9                                       # X0 / X6 strike values against the passes' own, x the gross
 ZG_TOL = 1e-6                                    # X0 / X6 crossings against the passes' own, x the price
 
+WAITS = timedelta(minutes=10)
+REACH = 0.08                                      # of such an older pass only the strikes this near its price are kept; a wall further out keeps the last minute's split
+
 _LOCK = threading.Lock()
 _PREV: dict = {}                                  # store key -> the last usable pass of that market and source
+_BACK: dict = {}                                  # store key -> the two newest passes that are WAITS apart, so that one of them is 10 to 20 minutes old
 
 
 @dataclass
@@ -63,6 +70,7 @@ class Pass:
     cfg: object
     exp0: Optional[str]
     levels: dict
+    through: dict = field(default_factory=dict)   # {wall price is past and that still waits: since when}
 
 
 def _value(term: tuple, p: float, unit: str) -> float:
@@ -166,14 +174,15 @@ def _own(p: Pass, first: bool) -> dict:
     return out
 
 
-def explain(a: Pass, b: Pass) -> dict:
-    """{level: entry} for every watched level whose value differs between pass a (earlier) and pass b."""
+def explain(a: Pass, b: Pass, moved: Optional[dict] = None) -> dict:
+    """{level: entry} for every watched level whose value differs between pass a (earlier) and pass b; moved {level: (from, to)}: for these
+    moves instead, which came later than a."""
     out: dict = {}
     states: dict = {}
     index: dict = {}                              # id(terms) -> {strike: [(side, terms)]}, built once a state
     own: dict = {}
     for name in [*STRIKE, *CROSSING]:
-        va, vb = a.levels.get(name), b.levels.get(name)
+        va, vb = (a.levels.get(name), b.levels.get(name)) if moved is None else moved.get(name, (None, None))
         if va is None or vb is None or va == vb:
             continue
         first = STRIKE[name][1] if name in STRIKE else CROSSING[name]
@@ -223,9 +232,11 @@ def why_points(entry: dict, factor: float, offset: float = 0.0) -> dict:
     """An entry for the page in futures terms, with the change's own mapping: prices (the reference before and after,
     a crossing before and after) x factor + offset, a crossing's parts (differences) x factor; a strike entry's values
     are dollars and stay as they are."""
-    out = dict(entry)
+    out, fut = dict(entry), lambda px: [x * factor + offset for x in px]
     if isinstance(out.get("px"), list):
-        out["px"] = [x * factor + offset for x in out["px"]]
+        out["px"] = fut(out["px"])
+    if out.get("over"):
+        out["over"] = dict(out["over"], px=fut(out["over"]["px"]))
     if out.get("kind") == "crossing":
         out.update({k: out[k] * factor + offset for k in ("before", "after")})
         out.update({k: out[k] * factor for k in PARTS if k in out})
@@ -244,14 +255,28 @@ def offer(key: str, res, snap, cfg, summary: dict) -> Optional[dict]:
     if res.status == "UNAVAILABLE" or not res.rows:
         return None
     n = (summary.get("extras") or {}).get("nearest") or {}
-    cur = Pass(summary["asof"], res.spot, res.rows, snap, cfg, n.get("expiration"), key_levels(summary))
+    cur = Pass(summary["asof"], res.spot, res.rows, snap, cfg, n.get("expiration"), key_levels(summary),
+               {k: summary[w]["crossed"]["since"] for k, w in (("CW", "call_wall"), ("PW", "put_wall")) if (summary.get(w) or {}).get("crossed")})
     with _LOCK:
         prev = _PREV.get(key)
         if prev is not None and _t(prev.asof) >= _t(cur.asof):
             return None          # an older or repeated pass (a catch-up rebuild, an audit replay) never replaces a newer
         _PREV[key] = cur
+        back, age = _BACK.setdefault(key, []), lambda p: _t(cur.asof) - _t(p.asof)
+        if not back or age(back[-1]) >= WAITS:
+            near = [r for r in res.rows if abs(r.contract.level_strike / res.spot - 1) <= REACH]
+            back.append(dataclasses.replace(cur, rows=near, snap=dataclasses.replace(snap, contracts=[])))
+        past = next((p for p in reversed(back) if WAITS <= age(p) <= 3 * WAITS), None)
+        del back[:-2]
     if prev is None:
         return None
     got = explain(prev, cur)
+    if past and summary.get("names"):                                   # held: split over the time it took
+        kept = lambda *ks: all(abs(k / past.spot - 1) <= REACH for k in ks)
+        waited = {k: (prev.levels[k], cur.levels[k]) for k in STRIKE if "new" in got.get(k, {}) and kept(prev.levels[k], cur.levels[k])}
+        got.update({k: dict(e, over={"from": past.asof, "px": [past.spot, cur.spot]}) for k, e in explain(past, cur, waited).items() if "new" in e})
+    for k, since in prev.through.items():                               # it waited with price past it: that is why it went, not its gamma
+        if "new" in got.get(k, {}):
+            got[k] = dict(got[k], through=since)
     return {"prev": prev.asof, "unit": cfg.unit, "px": [prev.spot, cur.spot], "levels": got,
             **({"exp0": [prev.exp0, cur.exp0]} if prev.exp0 != cur.exp0 else {})} if got else None

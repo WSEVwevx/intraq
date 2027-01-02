@@ -685,6 +685,9 @@ class NewChecks(unittest.TestCase):
     def test_equal_forwards_pass(self):
         self.assertEqual(V.forwards_ok(self.forward(), self.MINE), (True, "3 expiries, index 0.0000 at most, ETF 0.0000 at most"))
         self.assertTrue(V.forwards_ok(self.forward(fits=self.forward()["fits"][:1]), self.MINE)[0])          # one without a forward may go unnamed
+        f = self.forward()
+        f["fits"][1]["forward"] = 7333.0      # the refused one
+        self.assertTrue(V.forwards_ok(f, self.MINE)[0])
 
     def test_a_wrong_forward_price_or_flag_fails(self):
         for part, i, key, value in (("fits", 0, "forward", 7210.02), ("fits", 0, "made_at", 7209.98), ("fits", 1, "made_at", 7210.02),

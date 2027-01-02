@@ -47,13 +47,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import marketcal  # noqa: E402
 from gexsys.providers import tradier_raw  # noqa: E402
+from tools.levels_recount import TOL_NET, TOL_ZG, _p, by_side, first_expiry, held_ok, per_strike  # noqa: E402
 from tools.verify_basis import interest, paid_on, session_of  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"}, "SPY")}
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
-TOL_NET, TOL_ZG = 0.005, 0.0005
-HOLD_STEP, HOLD_MARGIN = {"NDX": 10.0, "SPX": 5.0}, 0.05    # studies/wall_hold/v2.json
 TOL_FORWARD, TOL_ETF_FORWARD = 0.01, 0.001            # index points, ETF dollars: a forward and the price its quotes were made at
 TOL_STRENGTH = 0.01                                  # the regime vote's strength (0 to 1), on both of its lines
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
@@ -736,21 +735,25 @@ def recount_forward(folder: Path, market: str, asof: datetime, app: dict | None 
         j = bisect.bisect_left(listed, k)
         n = min((listed[i] for i in (j - 1, j) if 0 <= i < len(listed)), key=lambda z: abs(z - k))
         return n if abs(n - k) <= tol else round(k, 2)
-    calls, puts, net = {}, {}, 0.0
+    calls, puts, net, firsts = {}, {}, 0.0, {}
     for x in use:
         v, x["slot"] = expo(x, ref), strike_of(x["k"])
         net += v
-        d = calls if x["call"] else puts
-        d[x["slot"]] = d.get(x["slot"], 0.0) + v
+        for d in (calls if x["call"] else puts, firsts.setdefault(x["exp"].astimezone(marketcal.NY).date().isoformat(), ({}, {}))[0 if x["call"] else 1]):
+            d[x["slot"]] = d.get(x["slot"], 0.0) + v
     split = votes([(x["call"], x["exp"].astimezone(marketcal.NY).date() == asof.astimezone(marketcal.NY).date(), x["sym"] != index,
                     abs(expo(x, ref))) for x in use])
     sides, cw, pw = by_side(calls, puts, ref)
     grid = [ref * (1 - GRID_PCT) + i * 2 * GRID_PCT * ref / (GRID_N - 1) for i in range(GRID_N)]
-    prof = [sum(expo(x, p) for x in use) for p in grid]
-    cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
-             for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
-    zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
-    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": kinds["nearest strike"],
+
+    def zero_of(rows):
+        prof = [sum(expo(x, p) for x in rows) for p in grid]
+        cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
+                 for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
+        return min(cross, key=lambda z: abs(z - ref)) if cross else None
+    first = (((app or {}).get("extras") or {}).get("nearest") or {}).get("expiration")
+    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zero_of(use), "borrowed": kinds["nearest strike"],
+            "firsts": firsts, "flip": zero_of([x for x in use if x["exp"].astimezone(marketcal.NY).date().isoformat() == first]),
             "use": use, "rows": rows, "contracts": len(use), "quotes_file": qf, "fits": usable[index], "etf_fits": usable[etf], "kinds": kinds,
             "forwards": {(k[0], k[1].isoformat()): x for k, x in fitted.items()},
             "basket": [e.astimezone(marketcal.NY).date().isoformat() for e in sorted({x["exp"] for x in rows})], "move": move_left(use, ref, asof),
@@ -823,14 +826,6 @@ def saved_before(folder: Path, app: dict) -> dict | None:
     return None
 
 
-def _p(x):
-    return x.get("price") if isinstance(x, dict) else x
-
-
-def per_strike(calls: dict, puts: dict) -> dict:
-    return {k: calls.get(k, 0.0) + puts.get(k, 0.0) for k in {*calls, *puts}}
-
-
 def heat_ok(heat: dict, strikes: dict) -> tuple:
     """The heatmap's rows (each the sum of the strikes nearest its centre) and its single strikes against the recount's own
     strikes, in $M; a strike the app left out must hold under 2% of the largest one, give or take the tolerance. A strike halfway
@@ -858,15 +853,16 @@ def heat_ok(heat: dict, strikes: dict) -> tuple:
 
 def forwards_ok(app: dict, mine: dict) -> tuple:
     """Every index and ETF expiry's forward, the price its quotes were made at, and whether its own quotes gave that forward,
-    against the recount's. An index expiry without one may be named without a forward, or not at all: it is priced on the
-    nearest one's price all the same, which the net and every strike show."""
+    against the recount's. An index expiry without one may be named without a forward, with the one that was refused, or not at all:
+    it is priced on the nearest one's price all the same, which the net and every strike show."""
     seen, worst, off = set(), {"index": 0.0, "ETF": 0.0}, []
     for part, name, tol in (("fits", "index", TOL_FORWARD), ("etf_fits", "ETF", TOL_ETF_FORWARD)):
         for x in app.get(part) or []:
             key = (x["root"], x["expiry"])
             y = mine.get(key)
             seen.add(key)
-            d = max(abs(a - b) for a, b in ((x["forward"], y["f"]), (x["made_at"], y["made_at"])) if a is not None) if y else math.inf
+            pairs = [] if not y else [(x["made_at"], y["made_at"]), *([(x["forward"], y["f"])] if x["ok"] or y["usable"] else [])]
+            d = max((abs(a - b) for a, b in pairs if a is not None), default=0.0) if y else math.inf
             worst[name] = max(worst[name], d)
             if d > tol or bool(x["ok"]) != y["usable"]:
                 off.append(f"{x['root']} {x['expiry'][:10]}: app {x['forward']} at {x['made_at']} "
@@ -877,37 +873,6 @@ def forwards_ok(app: dict, mine: dict) -> tuple:
         + (f"; {len(off)} off: " + "; ".join(off[:3]) if off else "")
 
 
-def by_side(calls: dict, puts: dict, s: float) -> tuple:
-    """Each level's candidate strikes with their gamma (sign ignored), and the largest call and put strike."""
-    both = {k: abs(calls.get(k, 0.0)) + abs(puts.get(k, 0.0)) for k in {*calls, *puts}}
-    sides = {"call_wall": {k: abs(v) for k, v in calls.items() if k >= s}, "put_wall": {k: abs(v) for k, v in puts.items() if k <= s},
-             "abs_gamma": both}
-    top = lambda d: max(d, key=d.get, default=None)
-    return sides, top(sides["call_wall"]), top(sides["put_wall"])
-
-
-def held_ok(app: dict, before: dict | None, key: str, mine: dict) -> bool:
-    """studies/wall_hold/v2.json, recounted: is the level shown the one the rule allows, given the pass saved before it?
-    A strength within TOL_NET of the margin may go either way, as net gamma may."""
-    d, a, top = mine["sides"][key], _p(app[key]), app[key]["top"]
-    gather = lambda k: math.fsum(v for j, v in d.items() if abs(j - k) < HOLD_STEP[app["underlying"]] + 0.01)
-    was = _p((before or {}).get(key))
-    if was is not None:
-        minutes = (datetime.fromisoformat(app["asof"]) - datetime.fromisoformat(before["asof"])).total_seconds() / 60
-        gone = key != "abs_gamma" and (was < mine["ref"]) == (key == "call_wall") and was != mine["ref"]
-        if minutes > 120 or gone or gather(was) == 0:
-            was = None
-    if was is None or abs(top - was) < HOLD_STEP[app["underlying"]] + 0.01:
-        if was in (None, top):
-            return a == top and "beside" not in app[key]
-        beside = before[key].get("beside") or {}               # one step away: the largest since when?
-        since = beside["since"] if beside.get("price") == top else app["asof"]
-        settled = (datetime.fromisoformat(app["asof"]) - datetime.fromisoformat(since)).total_seconds() >= 15 * 60
-        return a == (top if settled else was) and app[key].get("beside") == (None if settled else {"price": top, "since": since})
-    lead = gather(top) / gather(was) - 1
-    return a == (top if lead > HOLD_MARGIN else was) or (abs(lead - HOLD_MARGIN) <= 2 * TOL_NET and a in (top, was))
-
-
 def compare(app: dict, mine: dict, before: dict | None = None) -> list:
     """[(name, ok, text)] for the fixed tolerances. before: the pass the app saved just before this one."""
     out = [("reference", abs(app["ref_price"] - mine["ref"]) <= 0.01, f"app {app['ref_price']:.2f} recount {mine['ref']:.2f}")]
@@ -915,7 +880,7 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
         a, b = _p(app.get(k)), mine[k]
         if app.get("wall_hold") and a is not None:              # from 24 Dec 2026: the largest strike, and the hold
             top = app[k]["top"]
-            out.append((k, b is not None and abs(top - b) < 1e-6 and held_ok(app, before, k, mine),
+            out.append((k, b is not None and abs(top - b) < 1e-6 and held_ok(app, before, k, app[k], (before or {}).get(k), mine["sides"], mine["ref"]),
                         f"app {a} (largest {top}) recount largest {b}, was {_p((before or {}).get(k))}"))
             continue
         out.append((k, a is not None and b is not None and abs(a - b) < 1e-6, f"app {a} recount {b}"))
@@ -923,13 +888,16 @@ def compare(app: dict, mine: dict, before: dict | None = None) -> list:
         d, top = mine["sides"]["abs_gamma"], app["abs_gamma"]["top"]
         b = max(d, key=d.get)
         # two strikes a hair apart in total gamma may swap within the tolerance on net
-        out.append(("abs_gamma", d.get(top, 0) >= (1 - TOL_NET) * d[b] and held_ok(app, before, "abs_gamma", mine),
+        out.append(("abs_gamma", d.get(top, 0) >= (1 - TOL_NET) * d[b]
+                    and held_ok(app, before, "abs_gamma", app["abs_gamma"], (before or {}).get("abs_gamma"), mine["sides"], mine["ref"]),
                     f"app {_p(app['abs_gamma'])} (largest {top}) recount largest {b}, was {_p((before or {}).get('abs_gamma'))}"))
     a, b = app["net"], mine["net"]
     out.append(("net", abs(a - b) <= TOL_NET * abs(b), f"app {a / 1e9:.3f}B recount {b / 1e9:.3f}B" + (f" ({(a - b) / abs(b):+.2%})" if b else "")))
     a, b = _p(app.get("zero_gamma")), mine["zero_gamma"]
     ok = (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= TOL_ZG * mine["ref"])
     out.append(("zero_gamma", ok, f"app {a} recount {b}"))
+    if mine.get("firsts") and ((app.get("extras") or {}).get("nearest") or {}).get("ranked"):
+        out += first_expiry(app, mine, before)
     if (app.get("heat") or {}).get("v") and mine.get("strikes"):
         out.append(("heatmap", *heat_ok(app["heat"], mine["strikes"])))
     v = app.get("regime_vote")

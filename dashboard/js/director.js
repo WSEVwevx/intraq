@@ -140,15 +140,15 @@ const drName = (k, t) => k === "flip" ? flipName(t) : (DR_KEYS[k] || [k])[0], dr
 const drClock = t => tmET.f ? tmET.f.format(new Date(t)) : etTime(t), drDay = t => new Date(t).toLocaleDateString("en-US", {...ET, weekday: "long"});
 let drGot = {}, drBad = "", drOwn = null, drScenesNow = [], drCut = {}, drNow = null, drPlaying = 0;      // drOwn: a time of its own (ms; Infinity: the look ahead), else the page's replay, else now
 // the futures day's levels in one answer: every five minutes from 6 PM ET the evening before, and the list of moves
-async function drLoad(day){
-  const mk = market, key = mk + (day || ""), had = drGot[key];
-  if(had && (had.busy || Date.now() - had.at < (day ? 36e5 : STATIC ? 5 * 60e3 : 60e3))) return;
+async function drLoad(day, mk = market){
+  const key = mk + (day || ""), had = drGot[key], wait = day ? 36e5 : STATIC ? 5 * 60e3 : 60e3;      // bad: why its last question failed
+  if(had && (had.busy || Date.now() - had.at < wait)) return;
   drGot[key] = {...had, busy: true, at: had ? had.at : 0};
   try {
     const got = await okJson(await fetchFresh(STATIC ? `data/levels-day-${mk}.json` : `/api/levels-day?market=${mk}${day ? "&day=" + day : ""}`)), ms = x => Date.parse(x);
-    drGot[key] = {day: got.day, prev: got.prev, a: ms(got.from), open: ms(got.open), z: ms(got.close), steps: drCalcs(got.steps), moves: got.changes.map(c => ({...c, t: ms(c.t)})), at: Date.now()}; drBad = "";
-  } catch(e){ drGot[key] = {...had, at: Date.now() - 45e3}; drBad = offline(e); }      // asked again in a quarter of a minute
-  if(mk === market && data && page === "cockpit") renderCockpit();
+    drGot[key] = {day: got.day, prev: got.prev, sigma: got.sigma, a: ms(got.from), open: ms(got.open), z: ms(got.close), steps: drCalcs(got.steps), moves: got.changes.map(c => ({...c, t: ms(c.t)})), at: Date.now()}; drBad = "";
+  } catch(e){ drGot[key] = {...had, at: Date.now() - wait + 15e3, bad: drBad = offline(e)}; }      // asked again in a quarter of a minute
+  if((mk === market || tdOn()) && data && page === "cockpit") renderCockpit();
 }
 // the scenes of the last day, in order: the night before the bell, the session, and after its close what stands for the next one
 function drScenes(k){
@@ -159,7 +159,7 @@ function drScenes(k){
     const had = drCut[id]; if(had && had.key === key){ had.bars = b; return had; }
     return drCut[id] = {...drScene({id, kind, day: d.day, a, z, done: day && now >= z && (b.at(-1) || {t: 0}).t >= z - 15 * DR_MIN, bars: b, before: bars(a - 4 * 864e5, a).slice(-720), steps: d.steps, moves: d.moves, em: k.sigma, named}), key}; };
   const out = [];
-  if(now < D.open && !STATIC){ if(P && P.steps){ out.push(make(P, "day")); if(!lwGot[market + P.day]) lwLoad(market, P.day); } else drLoad(D.prev); }
+  if(now < D.open && !STATIC){ if(P && P.steps){ out.push(make(P, "day")); lwPast(market, P.day); } else drLoad(D.prev); }
   const rung = now >= D.open && bars(D.open, D.z).length;      // until the session's first candle is in, the night goes on: at the bell the free ones are ten minutes behind
   out.push(make(D, "night", rung ? D.open : D.z)); if(rung) out.push(make(D, "day"));
   const made = out.filter(S => S.bars.length && S.steps.length && S.shots.length), last = made.at(-1), nx = ((data.calendar || {}).sessions || []).find(s => Date.parse(s.open) > now);
@@ -407,7 +407,7 @@ function drRender(k, every = true){
   const past = drOwn != null && drOwn !== Infinity || ckReplay != null; $("drLive").hidden = !past || !!drPlaying; $("drPlay").textContent = drPlaying ? "Stop" : "Play";
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); drRecDraw(m); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);
 }
-const drFree = () => { drPlay(false); drOwn = null; };      // back to the page's own time
+const drFree = () => { drPlay(false); drOwn = null; tdFree(); };      // back to the page's own time
 // to a time: the whole page goes there when it is in the timeline's session, else Director alone
 function drTo(t, own){
   drFree(); ckReplay = null; if(t > Date.now()) return renderCockpit();

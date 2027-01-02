@@ -23,8 +23,8 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="intraq-demo-", ignore_cleanup_errors=True) as tmp:
         day = subprocess.run([sys.executable, "-c", WRITE, tmp], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
         from gexpro import day_replay
-        return day_replay.main(["--day", day, "--made-up", "--start", "09:25", "--speed", "30", "--raw", f"{tmp}/raw", "--bars", f"{tmp}/bars", "--pages",
-                                f"{tmp}/pages.json", "--notes", f"{tmp}/notes", *(sys.argv[1:] if argv is None else argv)])
+        return day_replay.main(["--day", day, "--made-up", "--start", "09:25", "--speed", "30", "--raw", f"{tmp}/raw", "--bars", f"{tmp}/bars", "--snapshots",
+                                f"{tmp}/snapshots", "--pages", f"{tmp}/pages.json", "--notes", f"{tmp}/notes", *(sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ const lbBusy = {}, LB_FRESH = 6000;
 const lbOld = (g = lbGot[market]) => !g || !g.x || Date.now() - g.at > LB_FRESH;      // the newest answer is no longer of now
 const lbHere = () => page === "cockpit" && !document.hidden && ckMode !== "mc" && !(TILE && TILE.shown && !TILE.shown()), lbPast = () => ckOn() ? !drNow || !drNow.live : ckReplay != null;
 const lbKind = {director: "cockpit.director", chart: "cockpit.chart", telescope: "cockpit.telescope", auction: "cockpit.auction"};
-const ckSeen = () => lbHere() && (!EMBED || EMBED.card === lbKind[ckScreen]);      // one of the four pictures is on screen, in the page, popped out or in a tile
+const ckSeen = () => lbHere() && ckScreen in lbKind && (!EMBED || EMBED.card === lbKind[ckScreen]);      // a picture with bubbles and waiting orders is on screen (Tandem has none), in the page, popped out or in a tile
 const lbOf = day => [lbGot[market], lbGot[market + day]].map(g => g && g.x).find(x => x && x.day === day) || null;
 // the prices whose orders are asked about: the ladder's and Director's, the nearest first
 function lbPrices(){

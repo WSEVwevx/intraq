@@ -354,6 +354,23 @@ class HandsOn(unittest.TestCase):
         b.js("(() => { ckReplay = null; renderCockpit(); })(), true")
         self.assertEqual(b.errors, [])
 
+    def test_a_replay_takes_the_heights_of_a_new_window(self):
+        """The heights a replay holds were those of the window it began in: made wider, the cards stood over an empty half page (1 Jan 2027)."""
+        b = open_page(MAIN)
+        b.size(900, 768)
+        b.js("setPage('cockpit'), true")
+        b.wait("!!document.getElementById('ckRp') && innerWidth === 900", what="the timeline")
+        b.js("(() => { ckReplay = Date.parse(data.now) / 1000 - 600; renderCockpit(); })(), true")
+        tall = b.js("document.querySelector('#cockpitView .ck-main').offsetHeight")
+        b.size(1366, 768)
+        b.wait("innerWidth === 1366", what="the new width")
+        held, own = b.js("""(async () => { const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), m = document.querySelector("#cockpitView .ck-main"); await frame();
+            const held = m.offsetHeight; m.style.minHeight = ""; return [held, m.offsetHeight]; })()""")
+        b.js("(() => { ckReplay = null; renderCockpit(); })(), true")
+        self.assertLess(own, tall - 200)                                       # the wide page is the shorter one: else this tests nothing
+        self.assertLess(held - own, 40, (tall, held, own))
+        self.assertEqual(b.errors, [])
+
     def test_the_keyboard_opens_pages_and_switches_market_and_theme(self):
         b = open_page(MAIN)
         self.type(b, "e")

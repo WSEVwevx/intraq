@@ -574,7 +574,7 @@ def chains_against(base: Path, app: dict, bad: list[str], mine: int = MINE) -> N
         walls = [o["close"] <= p["cw"]] if p.get("cw") and p["cw"] > p["ref"] and o["high"] >= p["cw"] - 0.05 * p["em"] else []
         walls += [o["close"] >= p["pw"]] if p.get("pw") and p["pw"] < p["ref"] and o["low"] <= p["pw"] + 0.05 * p["em"] else []
         call = [(o["close"] > p["ref"]) == (p["bias"] == "Bullish")] if p.get("bias") in ("Bullish", "Bearish") and o["close"] != p["ref"] else []
-        return [abs(o["close"] - p["ref"]) <= p["em"]], walls, call
+        return [abs(o["close"] - (p.get("em_anchor") or p["ref"])) <= p["em"]], walls, call      # the range lies around the last close since 27 Dec 2026
     ours, est = graded(base / "trackrecord-tradier"), graded(base / "trackrecord-occ-public")
     both = sorted(set(ours) & set(est))
     days: dict = {}

@@ -22,7 +22,7 @@ number and both values. They read only.
 
 | File | Recounts |
 |---|---|
-| `verify_tradier.py`, `replay_recount.py` | the levels, from Tradier's raw answers |
+| `verify_tradier.py` (with `levels_recount.py`), `replay_recount.py` | the levels, from Tradier's raw answers |
 | `verify_greeks.py` | vanna, charm, the charm clock and the reaction counts, from the raw answers and the saved candles and levels |
 | `verify_math.py`, `verify_smile.py`, `verify_livevol.py` | the levels on the free path, from OCC, Yahoo and LSE |
 | `verify_agree.py` | that every page, paste and brief shows the same levels, and that pages counting the same thing agree or say why not |
@@ -30,6 +30,7 @@ number and both values. They read only.
 | `verify_order_book.py` | level 2, the orders beside the price, from moomoo's answer as it came |
 | `verify_level_bubbles.py` | the level bubbles: what traded at each level against the usual, from the saved trades, and what became of the orders, from the looks the app kept |
 | `verify_auction.py` | the Cockpit's Auction view, from the futures' minutes and saved trades |
+| `verify_tandem.py` | the Cockpit's Tandem view: CVD, the SMT marks and the shares of the expected move, on every saved day and as the app has them now |
 | `verify_order_flow.py` | who bought and who sold a minute, from the saved option trades |
 | `verify_em.py`, `verify_bands.py` (with `bands_recount.py`), `verify_gauges.py`, `verify_bias.py`, `verify_heatmap.py`, `verify_quant.py` (with `first_walk.py`) | what its name says |
 | `verify_zero_causes.py` | the Levels page's line on what zero gamma hangs on, from Tradier's saved answers and the written formula |

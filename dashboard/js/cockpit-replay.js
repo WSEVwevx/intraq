@@ -225,11 +225,12 @@ function ckCurtainAt(t){
 // (the replay badge, the gauges' note) and cards below it too, which moved the page's scroll near its end. So: during a
 // replay the page and the gauges keep at least their live heights, and after each render the scroll is moved by however
 // far the slider moved, while the slider is in use or a replay is on
-let ckFrozen = false;
+let ckFrozen = "";                          // the size of the window those heights were measured in
 function ckFreeze(on){
   // the browser's own scroll anchoring is off meanwhile: it moved the page after this correction (11 px at a time)
   // held: the page, the gauges and the block above the slider (ladder, chart, gauges)
   const v = $("cockpitView"), sc = v.closest("main"), held = [v, $("ckGau"), v.querySelector(".ck-main")].filter(Boolean);
-  if(on && !ckFrozen){ ckFrozen = true; held.forEach(e => e.style.minHeight = e.offsetHeight + "px"); if(sc) sc.classList.add("ck-noanchor"); }
-  else if(!on && ckFrozen){ ckFrozen = false; held.forEach(e => e.style.minHeight = ""); if(sc) sc.classList.remove("ck-noanchor"); }
+  const here = `${innerWidth} ${innerHeight}`;
+  if(ckFrozen && (!on || ckFrozen !== here)){ ckFrozen = ""; held.forEach(e => e.style.minHeight = ""); if(sc) sc.classList.remove("ck-noanchor"); }      // over, or another window: its own heights
+  if(on && !ckFrozen){ ckFrozen = here; held.forEach(e => e.style.minHeight = e.offsetHeight + "px"); if(sc) sc.classList.add("ck-noanchor"); }
 }

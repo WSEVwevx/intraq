@@ -24,6 +24,7 @@ def cut(pattern):
 class WhyText(unittest.TestCase):
     def page(self, changes, fn="whyText"):
         src = "\n".join([cut(r"\nconst num = [^\n]*"), cut(r"\nconst money = [^\n]*"), cut(r"\nconst signed = [^\n]*"),
+                         "const tmET = ms => new Date(ms).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York'});",
                          cut(r"\nconst WHY_PART = [^\n]*"), cut(r"\nconst WHY_MEASURE = [^\n]*"), cut(r"\nconst dayName = [^\n]*"),
                          *(cut(rf"\nfunction {f}\(c\)\{{\n.*?\n\}}\n") for f in ("whyText", "whyCross", "whyShort")),
                          f"console.log(JSON.stringify({json.dumps(changes)}.map({fn})));"])
@@ -77,6 +78,20 @@ class WhyText(unittest.TestCase):
         self.assertNotIn("holds less", wall)                                        # a wall is one strike alone
         self.assertTrue(put.endswith(said.replace("Ab1", "P1")), put)                # a P level counts negative gamma
 
+    def test_a_held_levels_split_says_since_when_it_runs(self):
+        """A name or a wall waits in the cash session before it moves (gexsys/steady.py): its split is over those minutes, not over the last one."""
+        part = lambda b, a: dict(before=b, after=a, oi=0.0, price=a - b, etf=0.0, iv_time=0.0)
+        over = {"from": "2027-01-04T15:42:10+00:00", "px": [980.0, 992.0]}
+        why = {"kind": "strike", "measure": "net", "px": [991.0, 992.0], "new": part(3e6, 9e6), "old": part(8e6, 5e6), "over": over}
+        c1, cw = self.page([{"what": "C1", "frm": 1005, "to": 1000, "why": why},
+                            {"what": "CW", "frm": 990, "to": 1000, "why": {**why, "measure": "call"}}])
+        self.assertEqual(c1, "Since 10:42 AM ET: 1,000 net gamma $3M → $9M: price (+12 pts) +$6M. 1,005 $8M → $5M: price (+12 pts) -$3M; open interest unchanged.")
+        self.assertTrue(cw.startswith("The call wall belongs at or above the price, and price went above 990. Since 10:42 AM ET: 1,000 call gamma"), cw)
+        # price was past it before those minutes began: the calculation before says since when
+        gone = {"what": "CW", "frm": 975, "to": 1000, "why": {**why, "measure": "call", "through": "2027-01-04T15:40:10+00:00"}}
+        self.assertTrue(self.page([gone])[0].startswith("The call wall belongs at or above the price, and price went above 975 at 10:40 AM ET. Since 10:42 AM ET: "))
+        self.assertEqual(self.page([gone], "whyShort"), ["price went above 975"])
+
     def test_a_crossing_in_points_and_open_interest_that_moved(self):
         c = {"what": "ZG", "frm": 27194.5, "to": 27215.0, "why": {"kind": "crossing", "px": [27300.0, 27300.2],
              "before": 27194.5, "after": 27215.0, "oi": 1.2, "price": -0.02, "etf": -2.69, "iv_time": 22.0}}
@@ -126,7 +141,7 @@ class WhyText(unittest.TestCase):
         pw, c1, p1, cw = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertIn("80% band 20300–20422, a wide one: how far the level moves when open interest changes more or less than it usually does, "
                       "and other quotes and ratios are drawn (model, 400 draws)", pw)
-        self.assertIn("the level sits below its own band: a wall stays until another strike is clearly bigger", pw)
+        self.assertIn("the level sits below its own band: a level stays until another is clearly stronger for some minutes", pw)
         self.assertNotRegex(c1, "a wide one|own band")
         self.assertIn("the level sits above its own band: nine draws in ten put it lower", p1)
         self.assertIn("the level sits above its own band", cw)
@@ -139,6 +154,12 @@ class WhyText(unittest.TestCase):
                          " thinLevels(M([10e6], [-900e6])), thinLevels({}), thinLevels(undefined), thinLevels({extras: {nearest: {ranked: {call: [{price: 1}], put: []}}}})]));"])
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
         self.assertEqual(got, [{"P1": "0.5% of C1", "P2": "<0.1% of C1"}, {}, {"C1": "1.1% of P1"}, {}, {}, {}])
+        # a held C1 (gexsys/steady.py) can stand before a C2 that is a little stronger: the cut is 5% of the strongest, as the indicator and the history have it
+        from gexsys.session import weaker_ranks
+        near = {"ranked": {"call": [{"price": k, "value": v, "share": v / 1000} for k, v in ((1, 200.0), (2, 220.0), (3, 10.4), (4, 11.2))], "put": [], "abs": []}}
+        src = src.split("console.log")[0] + f"console.log(JSON.stringify(thinLevels({json.dumps({'extras': {'nearest': near}})})));"
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual((got, weaker_ranks({"extras": {"nearest": near}})), ({"C3": "4.7% of C2"}, {"C4": 4}))
 
     def test_unavailable_and_absent(self):
         got = self.page([{"what": "C1", "frm": 1, "to": 2, "why": {"unavailable": "the first expiry changed between the two passes"}},

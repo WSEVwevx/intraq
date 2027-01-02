@@ -52,7 +52,7 @@ try:
 except ImportError:                                    # the bands need numpy; the rest of the app does not
     np = None
 
-from . import engine as eng, marketcal, pricing, strike_vol
+from . import engine as eng, marketcal, pricing, steady, strike_vol
 from .helper import here
 from .levels import RANK0_N, RANK0_WINDOW, ranked_levels
 from .models import OptionType
@@ -728,7 +728,7 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
         return {**base, "status": "unavailable", "reason": "no input could be drawn: " +
                 "; ".join(f"{g}: {D.why[g]}" for g in GROUPS), "groups": groups}
     seed = seed_of(market, base["asof"])
-    point = key_levels(summary)
+    point, alone = key_levels(summary), key_levels(steady.plain(summary))
     out_lv: dict[str, dict] = {}
 
     def batch(rng, gs, n):
@@ -758,8 +758,7 @@ def compute(res, snap, cfg, summary: dict, market: str, *, oi_hist=None, ratio_r
         w = {g: x for g, x in widths.get(k, {}).items() if x is not None}
         most = max(w, key=w.get) if w and max(w.values()) > 0 else None
         out_lv[k] = {"point": point[k], **b, "width_by_group": w, "most": most}
-        wall = summary.get({"CW": "call_wall", "PW": "put_wall"}.get(k)) or {}
-        if wall.get("top", wall.get("price")) != wall.get("price"):      # held (gexsys/steady.py): a draw takes its own largest strike
+        if alone.get(k) != point[k]:                     # held (gexsys/steady.py): a draw takes its own pick
             out_lv[k]["held"] = True
         if k in ("ZG", "flip"):
             out_lv[k]["no_crossing"] = sum(x is None for x in allv[k]) / n_draws

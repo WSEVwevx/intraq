@@ -14,7 +14,7 @@ levels on a TradingView chart. They know what a call wall is; they don't want to
 
 ## What the site must answer in 5 seconds
 The Cockpit, top to bottom: the regime, zero gamma, the expected range, the next level each way, the map of today's
-levels, the day on film (Director; one key puts the price chart, then Telescope, in its place) and what changed. The plan, the paste and everything else are one key away, not in the way.
+levels, the day on film (Director; one key puts the price chart, then the other views, in its place) and what changed. The plan, the paste and everything else are one key away, not in the way.
 
 ## What every number carries
 Its "as of" time, its source, and for a statistic its sample size. Missing data says "unavailable" and why. Old data
@@ -37,3 +37,4 @@ The same at 900 px in light mode as on a 1920 px desktop in dark mode.
 - 2026-12-26: no distances from price to a level (the owner, 24 Dec: the price here can be minutes old, so they mislead). The first
   screen is the Cockpit (the start page since 9 Dec). Free data only for this PC too, but only the hosted copy has to
   get it from GitHub's servers (the local site is the product since 7 Dec).
+- 2027-01-01: the Cockpit's chart place has five views now; the newest, Tandem, shows NQ and ES together (the owner asked for it). It said "then Telescope".

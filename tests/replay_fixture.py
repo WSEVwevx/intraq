@@ -32,6 +32,7 @@ PAIRS = {"NDX": "QQQ", "SPX": "SPY"}
 TIMES = ("09:25", "09:31", "09:33", "09:36", "09:41", "09:46", "10:01", "10:11", "10:21", "10:41", "10:51", "11:01")
 DTES = (0, 1, 3, 9)
 READY = 10                              # passes (both markets) after which every page has something to show: 9:41 AM
+MOVE = {"NQ": 170.0, "ES": 49.0}        # the day's expected move in index points, as the evening before priced it
 
 
 def price(sym: str, t: datetime) -> float:
@@ -75,6 +76,16 @@ def write_raw(root: Path) -> None:
                     save("/markets/options/expirations", {"symbol": s, "includeAllRoots": "true"}, {"expirations": {"date": sorted(rows)}})
                 for exp, r in sorted(rows.items()):
                     save("/markets/options/chains", {"symbol": s, "expiration": exp, "greeks": "true"}, {"options": {"option": r}})
+
+
+def write_evening(root: Path) -> None:
+    """One calculation of each market from ten minutes before the last close, with no more in it than the expected move held for the day."""
+    at = marketcal.last_close(marketcal.rth_open_dt(DAY)).astimezone(timezone.utc) - timedelta(minutes=10)
+    for m, points in MOVE.items():
+        folder = root / f"{m}-TRADIER" / f"{at:%Y%m%d}"
+        folder.mkdir(parents=True)
+        (folder / f"{at:%H%M%S}_000000.json").write_text(json.dumps({"asof": at.isoformat(), "status": "OK", "chain": "tradier", "extras": {"expected_move": {
+            "daily_points": points, "daily_iv": 0.16, "daily_method": "forward variance between session expirations", "daily_iv_expiry": DAY.isoformat()}}}), encoding="utf-8")
 
 
 def write_bars(root: Path, days: int = 3) -> None:
@@ -235,6 +246,7 @@ def level2(clock) -> dict:
 
 def write_day(folder: Path) -> None:
     write_raw(folder / "raw")
+    write_evening(folder / "snapshots")
     write_bars(folder / "bars")
     write_pages(folder / "pages.json")
     write_notes(folder / "notes")
@@ -249,7 +261,7 @@ class Server:
         self.log_path = Path(name)
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "gexpro.day_replay", "--day", DAY.isoformat(), "--speed", "0", "--port", "0", "--raw", str(folder / "raw"),
-             "--bars", str(folder / "bars"), "--pages", str(folder / "pages.json"), "--notes", str(folder / "notes"), *args],
+             "--bars", str(folder / "bars"), "--snapshots", str(folder / "snapshots"), "--pages", str(folder / "pages.json"), "--notes", str(folder / "notes"), *args],
             cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
             env=dict(os.environ, TMP=str(folder), TEMP=str(folder), TMPDIR=str(folder), PYTHONUTF8="1"))
         end = time.monotonic() + 60

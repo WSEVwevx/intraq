@@ -59,7 +59,7 @@ function ckSetMode(m){
 function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
-  ckRender(); if(ckOn()) drRender(ckState()); teRender(ckState()); auRender(ckState());
+  ckRender(); if(ckOn()) drRender(ckState()); teRender(ckState()); auRender(ckState()); tdRender(ckState());
   ghoDraw();                                                  // today against the sessions before (ghosts.js)
   // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
   // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
@@ -80,7 +80,7 @@ let ckSideWas = null, ckSideAt = 0, ckTickAt = 0, ckTickT = 0, ckRoomAt = 0, ckL
 // a new price: the candle sets out for it at once, the words change at most ten times a second, always to the newest
 function ckSoon(){
   if(document.hidden || TILE && TILE.shown && !TILE.shown()) return;
-  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && ckScreen === "chart" ? CKC : null; if(chart) chart.grow(); else { drGrow(); teGrow(); auGrow(); }
+  const chart = page === "heatmap" ? HMC : page === "cockpit" && ckReplay == null && ckScreen === "chart" ? CKC : null; if(chart) chart.grow(); else { drGrow(); teGrow(); auGrow(); tdGrow(); }
   if(!ckTickT) ckTickT = setTimeout(ckTick, Math.max(0, ckTickAt + 100 - performance.now()));
 }
 // the last trade moves Director's running candle at once, as in the price chart; the words and the camera follow ten times a second (ckTick)
@@ -105,7 +105,7 @@ function ckTick(){
   const k = ckState(); if(k.why || !k.live && (k.price == null || ckSideWas === ckSide(k))) return;
   const h = ckShown(); if(ckScreen === "chart") CKC.grow(); if(h && h._first){ h._first = false; return renderCockpit(); }      // the first estimated candle: the chart's line says so
   const m = ckRoomNow; if((ckSideWas !== ckSide(k) || m && (k.price < m.lo || k.price > m.hi)) && (!k.live || ckTickAt - ckSideAt >= 1000 || !String(ckSideWas).endsWith(k.priceSrc))) return renderCockpit();      // once a second at most: price can step over a level and back at each trade. Where it comes from is said at once
-  show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false); teRender(k, false); auRender(k, false);
+  show("cockpitView", market, {price: k.price, t: k.priceT, live: true, own: k.own}); if(ckOn()) drRender(k, false); teRender(k, false); auRender(k, false); tdRender(k, false);
   if(m){ Object.assign(m, {price: k.price, t: k.priceT}); if(ckTickAt - ckRoomAt >= 900){ ckRoomFill(); ckGoMove(k.price); } else ckRoomMove(); }      // the map as a whole once a second: what the pointer reads there goes with it
 }
 // the minutes' bar times and session starts, all that the page itself reads of them; what the chart draws is prepared as it is drawn
@@ -137,7 +137,7 @@ function ckRender(){
   }
   const every = ckRows(k, kept, Date.parse(ph.open)); let rows = every;      // the next level each way: of every level drawn, not of focus's three
   ckSideWas = k.price != null ? ckSide(k) : null; ckSideAt = performance.now();
-  if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
+  rows = ckNearest(rows, k.price);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
   // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the room to the next level
@@ -160,7 +160,7 @@ function ckRender(){
     <div class="ck-ro ck-ev"><span class="eyebrow" title="High-impact US releases">Next big US news</span><b class="ck-big ${ev ? "c-warn" : "dim"}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div></div>
     ${ckRoomHtml(every, k, line, from, wait)}`;
   ckRoomFill();
-  ckGoFill(); ckGoWire(); if(goHeld && $("ckGo")){ $("ckGo").focus({preventScroll: true}); ckGoTo(...goHeld); }
+  ckGoGap(); ckGoFill(); ckGoWire(); if(goHeld && $("ckGo")){ $("ckGo").focus({preventScroll: true}); ckGoTo(...goHeld); }
   // the field ladder: the chart's levels as a list, each with the share it is drawn by
   const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
   const gAt = p => col && ckView.factor ? col.v[hmRowAt(col, (p - ckView.offset) / ckView.factor)] ?? 0 : 0;

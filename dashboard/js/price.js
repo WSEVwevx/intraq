@@ -93,8 +93,8 @@ function liveClock(lead){
 }
 // the time left until a candle of `min` minutes closes, "00:42"; "" without a live price, and once the futures have shut: their last price stays
 // live for two minutes, but no candle follows
-function ckLeft(min){
-  const now = Date.now() - liveOff; if(!ckLive(market) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
+function ckLeft(min, m = market){
+  const now = Date.now() - liveOff; if(!ckLive(m) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
   const s = min * 60, left = Math.ceil(s - now / 1000 % s);
   return [Math.floor(left / 60), left % 60].map(x => String(x).padStart(2, "0")).join(":");
 }
@@ -112,9 +112,9 @@ const CK_LIVE_MS = 20000;                                    // no answer for th
 const ckLive = m => { const x = livePx[m], own = !!x && x.way === "feed" && x.k === 1; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: hmTickPx(x.price), t: x.t * 1000, pass: true, live: true, own, src: own ? "live" : "live estimate"} : null; };
 // the minutes the free candles do not reach yet, in the bars of the chart's own timeframe: a free bar that is still open goes on in the first of them.
 // [] without. The sixth value: 1 when all of it is the futures' own, 0 when some of it is estimated the way the price is
-function estBars(h){
+function estBars(h, m = market){
   // the minute Yahoo's last trade is in can be half a one there: a candle that was whole shrank for a minute. The feed's, where it is whole, goes on top of it
-  const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, L = (h._of || h).last, half = L ? Math.floor(L[0] / 60) * 60 : 0, out = [];
+  const x = livePx[m], step = (parseInt(h.tf, 10) || 1) * 60, L = (h._of || h).last, half = L ? Math.floor(L[0] / 60) * 60 : 0, out = [];
   const end = half && half === hmReach(h) - 60 && x && (x.candles || []).some(c => c[0] === half && c[5]) ? half : hmReach(h);
   const more = !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end);
   if(!more.length) return [];

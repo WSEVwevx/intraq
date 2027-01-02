@@ -1,0 +1,25 @@
+{
+ "study": "smt_cvd",
+ "version": 2,
+ "written": "2027-01-01, after a review of the view and before it was in force on any session",
+ "replaces": "v1 of the same day, never in force. Its expected move was that of the newest calculation before the bell; where that one priced only the hours then left, as the cloud's captures do, it was too small a measure for the day. And it left four choices to the code, which are written down here as the code makes them",
+ "question": "When does the Cockpit's Tandem view mark that NQ and ES part at a new high or low?",
+ "why": "traders watch whether NQ and ES make their new highs and lows together (SMT). Most of the time one is only some minutes later, or the split is a few ticks. It is marked only where the market that went on alone also had fewer net buyers than at its high before (at a low: fewer net sellers)",
+ "rule": {
+  "minutes": "one-minute futures bars of the cash session, from 9:30 to its close, of the minutes both markets have. Everything is known at the end of a minute",
+  "cvd": "contracts bought less contracts sold since 9:30, an estimate: a minute's whole volume counts as bought when it closed above its open, as sold when below. Unchanged, the close before decides, and if that is the same too, the side of the minute before",
+  "new_high": "price trades above the session's high so far after it had come back from that high by at least BACK of the market's expected move. The NEAR minutes count from the first minute that trades above it; the new high is the highest minute from there to the last of them, of equal ones the first",
+  "other_market": "no split when the other market also trades above its own session high of before, in the NEAR minutes before that first minute, in it, or in the NEAR after it. Its high of before is the highest of the minutes ahead of these; in the session's first NEAR minutes, when there are none, that of the minute of 9:30",
+  "divergence": "CVD at the minute of the new high is below CVD at the minute of the high before",
+  "low": "the same turned round: below the low so far, CVD higher than at the low before",
+  "seen": "the mark is there from the end of the NEAR-th minute on, never earlier, and is dated then. The next one needs another BACK first",
+  "both_ways": "counted for NQ against ES and for ES against NQ",
+  "missing": "no mark when either market lacks a minute from the high before (or from the NEAR minutes before the first one above it, where those reach further back) to the last of the NEAR after, or when the market of the new high has a minute without contracts between its two highs. Where a minute's contracts are still estimated the mark says so, and it is decided again when the exchange's come"
+ },
+ "back": 0.15,
+ "near_minutes": 5,
+ "expected_move": "the market's own for the session, in points of the future: priced at the last cash close, to this session's close (gexsys/session_move.py, close_v1), in the newest calculation saved at or before 9:30, else the first after it. Where none was saved there are no marks and no shares",
+ "limits": "It describes, it does not forecast: on the sessions counted before it was built, price turned back after a mark no more often than after any other minute. One-minute bars do not say who bought and who sold, so CVD is an estimate. It is a mark, not a trade rule: no level, grade, study or alert reads it",
+ "used_from": "2027-01-04",
+ "used_by": "dashboard/js/tandem-count.js (tdMove, tdCvd, tdMarks)"
+}

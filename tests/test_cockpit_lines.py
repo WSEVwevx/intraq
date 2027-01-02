@@ -39,5 +39,30 @@ console.log(JSON.stringify({made, redraws, left: watching.length}));
         self.assertEqual(out, {"made": 1, "redraws": 1, "left": 0})
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class WallWords(unittest.TestCase):
+    PIECES = [start + JS.split(start, 1)[1].split(end, 1)[0] + end for start, end in (("const wallPast = ", "\n"), ("const ckAvg = ", "\n"), ("function ckFacts(", "\n}\n"))]
+
+    def test_a_wall_that_price_went_past_says_since_when(self):
+        """A wall can wait about 15 minutes on price's wrong side (gexsys/steady.py): "the strike above price" was not true of it then (found 1 Jan 2027, before it was live)."""
+        src = """const CK_HEAVY = "heaviest", ckRowSince = () => undefined, lwSold = () => null, lwLine = () => null, ckOwn = () => "", ckBandTip = () => "", tmET = t => new Date(t).toISOString().slice(11, 16); let ckReplay = null;
+""" + "".join(self.PIECES) + """
+const wall = crossed => ({s: {asof: "2027-01-04T15:54:00Z"}, M: {call_wall: {price: 100, crossed}, put_wall: {price: 90, crossed}}}), say = (k, n) => ckFacts(k, {names: [n], share: null}, null)[0], past = wall({since: "2027-01-04T15:53:00Z"});
+const out = [say(wall(), "CW"), say(past, "CW"), say(past, "PW")]; ckReplay = 1; out.push(say(past, "CW")); console.log(JSON.stringify(out));"""
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        call, put = (f"{w} wall: the strike at or {x} price with the most {w.lower()} gamma, all expiries. It can stay about 15 minutes after price went past it." for w, x in (("Call", "above"), ("Put", "below")))
+        self.assertEqual(got, [call, call + " Price has been above it since 15:53 ET.", put + " Price has been below it since 15:53 ET.", call])      # a replayed moment does not know it
+
+    def test_a_share_says_that_it_is_an_average(self):
+        """1 Jan 2027, before it was live: from 4 Jan the share of a name is an average of the last minutes in the cash session, and every page told it as the share of that moment."""
+        src = """const CK_HEAVY = "heaviest", ckRowSince = () => undefined, lwSold = () => null, lwLine = () => null, ckOwn = () => "", ckBandTip = () => "", wtPct = v => v + "%"; let ckReplay = null, ckRpLv = null;
+""" + "".join(self.PIECES) + """
+const k = {s: {asof: "2027-01-04T15:53:00Z"}, M: {}}, say = k => ckFacts(k, {names: ["C1"], share: 27}, null)[0], out = [say(k)];
+ckReplay = 1; ckRpLv = {asof: "2026-12-31T15:53:00Z"}; out.push(say({...k, rpOk: true})); console.log(JSON.stringify(out));"""
+        got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        says = "27% of the first expiry's modeled net gamma, strikes nearby included"
+        self.assertEqual(got, [says + "; in the cash session an average of the last minutes.", says + "."])      # a replay of a day from before the rule
+
+
 if __name__ == "__main__":
     unittest.main()

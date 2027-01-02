@@ -49,11 +49,11 @@ class Headline(unittest.TestCase):
 class MissingLevels(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_missing_key_level_says_unavailable_and_why(self):
-        key = line("  const key = (k, v, color, why) =>").strip()
+        key = line("  const key = (k, v, color, why, more = \"\") =>").strip()
         src = ('const esc = s => String(s), num = v => String(v), away = v => "near";'
                'const tile = (k, v, sub) => `${k}|${v}|${sub}`;' + key +
-               'console.log(JSON.stringify([key("Zero gamma (est.)", null, "", "no crossing near price"), key("Call wall", 28881.5, "")]))')
-        self.assertEqual(json.loads(node(src)), ["Zero gamma (est.)|-|unavailable: no crossing near price", "Call wall|28881.5|near"])
+               'console.log(JSON.stringify([key("Zero gamma (est.)", null, "", "no crossing near price"), key("Call wall", 28881.5, ""), key("Put wall", 28700, "", "", " since 11:39 AM ET")]))')
+        self.assertEqual(json.loads(node(src)), ["Zero gamma (est.)|-|unavailable: no crossing near price", "Call wall|28881.5|near", "Put wall|28700|near since 11:39 AM ET"])
 
     def test_zero_gamma_passes_its_reason(self):
         self.assertIn('key("Zero gamma (est.)", p(L.zero_gamma), "var(--zg)", zgWhy)', JS)
@@ -75,8 +75,8 @@ class OneCodeOnePrice(unittest.TestCase):
             self.assertNotIn(old, JS)
 
     def test_a_wall_on_the_wrong_side_of_price_is_named(self):
-        self.assertIn("P1 ${p(P1)} is above the price: the first expiry's most negative-gamma strike is now above it.", JS)
-        self.assertIn("C1 ${p(C1)} is below the price: the first expiry's most positive-gamma strike is now below it.", JS)
+        self.assertIn("P1 ${p(P1)} is above the price: the first expiry's main negative-gamma strike is now above it.", JS)
+        self.assertIn("C1 ${p(C1)} is below the price: the first expiry's main positive-gamma strike is now below it.", JS)
 
 
 class Heatmap(unittest.TestCase):

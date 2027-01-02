@@ -172,6 +172,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(go(f"{have}, estBars({{tf: '15m', candles: [[0, 1, 14, 0, 11]], last: [790, 12]}})"), [[0, 1, 15, 0, 13, 0], [900, 13, 16, 8, 9, 0]])
         self.assertEqual([c[5] for c in go(f"{have.replace('candles: est', 'candles: own')}, estBars(h)")], [1, 0])          # real only when every minute of it is: 960 is estimated
         self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h)"), [])
+        self.assertEqual(go(f"{have.replace('NQ', 'ES')}, [estBars(h), estBars(h, 'ES').length]"), [[], 2])      # each market's own (Tandem)
         self.assertEqual(go("estBars(h)"), [])
         self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h)"), [])
 
@@ -588,7 +589,7 @@ class Page(unittest.TestCase):
         # by weight, as TradingView's view (owner, 28 Dec 2026): no lines of the chart library's own, no σ grid, no gamma bars
         self.assertIn("weight: () => ckWeights, tell: q => ckTell(q)", CK)
         self.assertNotIn("createPriceLine", CK)
-        self.assertEqual(JS.count("new WeightRows("), 3)                         # this chart's, Telescope's and Auction's with the same painter
+        self.assertEqual(JS.count("new WeightRows("), 4)                         # this chart's, Telescope's, Auction's and Tandem's with the same painter
 
     def test_replay_resets_on_another_market(self):
         self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)

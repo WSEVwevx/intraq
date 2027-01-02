@@ -3,14 +3,16 @@ the app's code. A recount that never says no proves nothing."""
 import contextlib
 import io
 import json
+import tempfile
 import unittest
 from datetime import timedelta
+from pathlib import Path
 from unittest import mock
 
 from gexpro import reaction_lab as L
 from gexpro import splits as S
 from tools import verify_edge as V
-from trackrecord import joined
+from trackrecord import joined, score, tradier_series
 
 MADE, FILES = None, None
 JUDGE, LEVELS, POOLED, OPEX = L.classify, L.session_levels, L.pooled, S.opex_label
@@ -69,6 +71,27 @@ class TheSecondCount(unittest.TestCase):
         s["plan"]["ratio"] *= 1.009
         records[rec][name] = json.dumps(s).encode()
         self.assertEqual([x[:13] for x in differences(records)], [f"{s['session']} {s['market']}"])
+
+
+class TwoChains(unittest.TestCase):
+    def test_the_range_lies_around_the_last_close_as_in_the_grade(self):
+        # 31 Dec 2026: the check was red because it still measured from the plan's 9:20 price (made-up prices)
+        defn, bar = tradier_series.definition()[0], {"open": 99.0, "high": 102.0, "low": 98.5, "close": 101.5, "source": "x"}
+        with tempfile.TemporaryDirectory() as tmp:
+            pairs = []
+            for day, (ours, est) in {"2026-12-28": (100.0, None), "2026-12-29": (100.5, 100.0)}.items():
+                both = []
+                for folder, anchor in (("trackrecord-tradier", ours), ("trackrecord-occ-public", est)):
+                    plan = {"ref": 98.0, "em": 2.0, **({"em_anchor": anchor} if anchor else {})}
+                    both.append(score.grade(plan, bar))
+                    at = Path(tmp) / folder / "sessions"
+                    at.mkdir(parents=True, exist_ok=True)
+                    (at / f"{day}_NQ.json").write_text(json.dumps({"session": day, "market": "NQ", "status": "graded", "plan": plan, "outcome": both[-1]}), encoding="utf-8")
+                pairs.append((day, *both))
+            app, bad = tradier_series.paired_stats(pairs, defn, lambda d: False), []
+            with contextlib.redirect_stdout(io.StringIO()):
+                V.chains_against(Path(tmp), app, bad, 300)
+            self.assertEqual((bad, app["rates"]["tradier"]["em_close"], app["rates"]["occ"]["em_close"]), ([], 1.0, 0.5))
 
 
 class QuietGroups(unittest.TestCase):

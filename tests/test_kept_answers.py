@@ -64,6 +64,16 @@ class Levels(unittest.TestCase):
         self.w.result = dict(self.w.result, summary=dict(self.w.result["summary"], asof="the next pass"))
         self.assertEqual(self.same(answer([self.w]))["workers"][0]["result"]["summary"]["asof"], "the next pass")
 
+    def test_the_averages_behind_the_names_stay_here(self):
+        """The next calculation needs them, no page does; with and without bands."""
+        self.w.step()
+        self.w.result = dict(self.w.result, summary=dict(self.w.result["summary"], names={"shares": [[1.0, 2.0, 3.0]]}))
+        for self.bands in (None, {"status": "ok", "levels": {}, "groups": {}}):
+            got = self.same(component._AllText()([self.w]))["workers"][0]["result"]["summary"]
+            self.assertNotIn("names", got)
+            self.assertEqual(got["asof"], self.w.result["summary"]["asof"])
+        self.assertIn("names", self.w.result["summary"])
+
     def test_each_worker_has_its_own_result(self):
         self.w.step()
         other = SimpleNamespace(key="ES", cfg=SimpleNamespace(market="ES", source="SPX", description="d"), label="X", health=lambda: {},

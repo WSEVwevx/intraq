@@ -138,3 +138,6 @@ Context the briefs quote and nobody grades, such as the 0DTE share of volume: [1
 
 ## 15. The session as an auction (`gexpro/auction.py`, 29 Dec 2026, this PC only)
 Value area, most traded price, first hour, heavy trading at new lows and highs, and what is known of them: [15-auction.md](methodology/15-auction.md#15-the-session-as-an-auction-gexproauctionpy-29-dec-2026-this-pc-only).
+
+### NQ and ES together (`dashboard/js/tandem.js`, 1 Jan 2027)
+Shares of the expected move, CVD from one-minute bars, and the SMT mark: [15-auction.md](methodology/15-auction.md#nq-and-es-together-dashboardjstandemjs-1-jan-2027).

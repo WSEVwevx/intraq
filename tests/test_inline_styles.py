@@ -23,7 +23,8 @@ class InlineStyles(unittest.TestCase):
         # +8: the Cockpit's session timeline: its marks, hours, cash session, sides of zero gamma and playhead at their times (24 Dec 2026)
         # +1: the price's mark on that map, moved at each trade (28 Dec 2026)
         # +1: the word REPLAY's place, under the page's bar as high as it is just then (29 Dec 2026)
-        self.assertLessEqual(len(lines), 82, "a new inline style: use a class in terminal.css unless the value is data")
+        # +1: how far the words beside the small regime curve run: that curve's measured width, px (1 Jan 2027)
+        self.assertLessEqual(len(lines), 83, "a new inline style: use a class in terminal.css unless the value is data")
 
     def test_no_static_colour_or_display_toggle(self):
         self.assertNotRegex(JS, r'style="color:var\(--[a-z0-9]+\)"')         # a fixed colour is a class

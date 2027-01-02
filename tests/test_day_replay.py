@@ -165,7 +165,7 @@ class EndsWithTheApp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             F.write_day(Path(tmp))
             p = subprocess.Popen([sys.executable, "-m", "gexpro.day_replay", "--day", F.DAY.isoformat(), "--speed", "0", "--port", "0", "--raw", f"{tmp}/raw", "--bars", f"{tmp}/bars",
-                                  "--pages", f"{tmp}/pages.json", "--notes", f"{tmp}/notes", "--while-asked"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  "--snapshots", f"{tmp}/snapshots", "--pages", f"{tmp}/pages.json", "--notes", f"{tmp}/notes", "--while-asked"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, encoding="utf-8", env=dict(os.environ, TMP=tmp, TEMP=tmp, TMPDIR=tmp, PYTHONUTF8="1"))
             try:
                 said = next(line for line in p.stdout if "http://" in line or "Error" in line)
@@ -245,6 +245,8 @@ class TheMadeUpDay(unittest.TestCase):
                     self.assertEqual(asof.astimezone(marketcal.NY).replace(tzinfo=None), datetime(2026, 12, 22, 10, 1, sec))
                     self.assertEqual(got[m]["result"]["summary"]["chain"], "tradier")
                     self.assertIn("measured", got[m]["result"]["mapped"]["mapping"]["futures_ref_mode"])
+                    em = got[m]["result"]["summary"]["extras"]["expected_move"]      # the one the evening before priced, held as the live app held it
+                    self.assertEqual((em["daily_def"], em["daily_points"], em["daily_iv_expiry"]), ("close_v1", F.MOVE[m], "2026-12-22"))
                     self.assertIsNone(got[m]["published"])
                 folder = Path(s.get("/api/about")["data_dir"])
                 self.assertIn("intraq-replay-", str(folder))
@@ -252,6 +254,8 @@ class TheMadeUpDay(unittest.TestCase):
                 st = s.next(9)
                 self.assertTrue(st["done"])
                 self.assertEqual(st["made"], 4)
+                for m in ("NQ", "ES"):
+                    self.assertAlmostEqual(s.get(f"/api/levels-day?market={m}")["sigma"], F.MOVE[m] * got[m]["result"]["mapped"]["mapping"]["factor"], 3)
             finally:
                 s.close()
             self.assertEqual(s.proc.returncode, 0)

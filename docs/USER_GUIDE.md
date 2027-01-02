@@ -70,7 +70,8 @@ Every **?** on a card says what the card shows, what it is not, and what to watc
   ES side by side. A slider plays the day back. Bubbles mark each level that price came to: how much
   traded there and how it ended. With your own free moomoo login (**Settings**, Level 2) the orders waiting in QQQ or SPY
   stand beside the price, round each bubble and in the ladder. `V` goes to **Auction**: value area, first hour, volume by
-  price and heavy trading at new lows and highs, from the futures' own trades.
+  price and heavy trading at new lows and highs, from the futures' own trades. Then to **Tandem**: NQ and ES on one clock, as candles or as lines, each
+  as a share of its own expected move from the open, with a mark where only one makes a new high or low and its estimated CVD did not follow. `Play` runs the session as a film.
 - **Levels**: today's plan in words, the level map, the list, gamma by price and by expiry, and how past sessions
   traded around their levels.
 - **Live table**: gamma, delta, open interest and volume strike by strike, for the expirations you pick.
@@ -109,7 +110,7 @@ words), **Settings** (alerts, look, colours, level 2).
 | `X` | explain this page |
 | `C` | copy the paste for TradingView |
 | `T`, `D` | light or dark, notes under the numbers |
-| `F`, `M`, `V` | on the Cockpit: focus, NQ and ES side by side, the next chart view (Director, price chart, Telescope, Auction) |
+| `F`, `M`, `V` | on the Cockpit: focus, NQ and ES side by side, the next chart view (Director, price chart, Telescope, Auction, Tandem) |
 | `?` | this list |
 
 In the search bar, `CW`, `ZG` or `C1` shows today's price of that level. `COPYNQ` and `COPYES` copy one market,

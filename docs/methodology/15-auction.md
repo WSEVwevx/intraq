@@ -42,3 +42,26 @@ Option trades near the money, up to 7 days to run, NDX and QQQ for NQ, SPX and S
 bought, below it sold, at it nobody can say. Up = calls bought + puts sold, down = calls sold + puts bought, in contracts a minute; lean = (up - down) / (up + down).
 It is not the futures' own delta: their feed always gives the bid as its price, and QQQ's and SPY's trades are mostly reported off the exchange, so neither shows a side.
 The lean goes with price in the same minutes; nothing has shown that it says what comes next. No level, grade or alert reads it. Recount: `tools/verify_order_flow.py`.
+
+### NQ and ES together (`dashboard/js/tandem.js`, 1 Jan 2027)
+The Cockpit's Tandem view, counted in `dashboard/js/tandem-count.js`. It works on the hosted site too, from the bell on; the newest minutes, prices and volume, come from this PC's feed alone.
+- **Share of the expected move**: (price - open of the session's first minute) / expected move, each market by its own. The expected move is the one held for the session
+  (section 8, from the last close to this session's), of the newest calculation saved at or before 9:30, else of the first after it, so the picture's scale does not change.
+  It counts from the open: a gap at the open is not in the share, while the Cockpit's Expected range counts from the last close. Where no move of the whole session was
+  saved (only what the hours then left held, as the cloud's captures have it), or while the minute of 9:30 is missing, the market is unavailable.
+- **CVD** (contracts bought less contracts sold since 9:30). The bars do not say who bought, so this is an estimate: a minute's whole volume counts as bought when it
+  closed above its open, as sold when below. Unchanged, the close before decides, and if that is the same too, the side of the minute before. TradingView's volume delta
+  has the same rule for the bars it is built from. The exchange's volume comes about ten minutes late: until then a minute takes what the feed heard, scaled to the
+  exchange's count (the VWAP's estimate), and is drawn fainter. Without either it has none, which is said.
+- **SMT mark**, by `studies/smt_cvd/v2.json`. One market trades above its session high after it had come back from it by 15% of its expected move; in the five minutes before
+  that minute and the five after it, the other does not pass its own; and CVD at the new high, the highest of these minutes, is lower than at the high before. For lows all
+  turned round. The mark is dated at the end of the fifth minute and never stands earlier, also in a replay; the other market can still follow later. While part of its
+  volume is estimated it is decided again when the exchange's comes: it can go then, or come only then. Without the feed it comes about ten minutes later. A minute missing
+  between the two highs, or one without volume, gives no mark. The five minutes count from the first minute above the high, not from the new high; of equal highs the first counts; in
+  the session's first five minutes the other market's high of before is that of 9:30.
+- **Who is stronger**: the one whose share is at least a tenth of the expected move higher. While the session runs it stays so down to .08, so that the words do not change
+  with every trade at the limit. Two prices more than two minutes apart are not compared.
+- **What is known about it.** It describes, it does not forecast: on the sessions counted before it was built, price turned back after a mark no more often than after
+  any other minute. No level, grade, study or alert reads it.
+
+Recount: `tools/verify_tandem.py` (check.py step `tandem`), from the written rule with code of its own, on every saved day and on what the app shows.

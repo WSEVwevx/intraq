@@ -22,33 +22,51 @@ By default (`wall_side_filter=true`) the call wall is searched at or above S and
 below S. Without the filter, deep in-the-money calls with large OI can put the "call wall" below price.
 Set `"levels": {"wall_side_filter": false}` to search all strikes.
 
-**A wall is held until another strike is clearly bigger** (`gexsys/steady.py`, `studies/wall_hold/v2.json`, sessions from
-24 Dec 2026; the call wall, put wall and absolute gamma strike, NDX and SPX). Two strikes with almost the same gamma traded
-places on nothing: on 23 Dec 2026 the NQ call wall went back and forth between two strikes dozens of times. The level of the last
-saved calculation of the same source now stays, unless:
-- price has crossed it (the two walls only: the absolute gamma strike has no side), or that calculation is more than 2
-  hours old: the largest strike is taken;
-- the largest strike is more than one listed step away (NDX 10, SPX 5) and has more than 5% more gamma. Each strike's gamma
-  is counted with its neighbours' one step away, because a QQQ or SPY strike changes index strike when the ratio moves a point;
-- the largest strike is one step away and has been the largest in every saved calculation for 15 minutes. Shorter than that
-  it is nearly always the same QQQ or SPY contracts in the next slot.
+**When a wall may move** (`gexsys/steady.py`, `studies/wall_hold/v3.json`, sessions from 4 Jan 2027; the call wall, put wall and
+absolute gamma strike of all expirations, and the first expiration's own two walls; NDX and SPX). Two strikes with almost the same
+gamma traded places on nothing, and price going back and forth through a strike moved the wall each time. The level of the last
+saved calculation of the same source stays, unless:
+- price has been past it (the two walls only) in every calculation for 15 minutes, or is more than 0.25% past it: the largest
+  strike on the right side takes its place. Until then the wall stands on the wrong side of price, and the page says since when;
+- the largest strike is more than one listed step away (NDX 10, SPX 5) and has had more than 5% more gamma in every calculation
+  for 5 minutes. Each strike's gamma is counted with its neighbours' one step away, because a QQQ or SPY strike changes index
+  strike when the ratio moves a point;
+- the largest strike is one step away and has been the largest in every calculation for 15 minutes. Shorter than that it is nearly
+  always the same QQQ or SPY contracts in the next slot;
+- that calculation is more than 2 hours old.
 
-So the largest strike can have up to 5% more gamma than the one shown, each counted with its neighbours (the shown strike
-alone can hold less than that), or any amount more for up to 15 minutes while it is one step away. The gamma and open
-interest given with a held level are those of the biggest strike within one step of it. The largest strike is saved beside
-it (`top`). Calculations saved before this rule are never rewritten: a replay of an older session still jumps. The
-confidence bands (section 4f) redraw the largest strike without the hold, so a held wall can lie outside its own band.
+The waits of 15 and 5 minutes count in the cash session only, and not over a hole of more than 15 minutes between two calculations.
+Outside it a wall moves at once, as in the second version (from 24 Dec 2026): the levels frozen for the 9:30 plan are made as before.
 
-Result (definition SHA-256 `e986b47c`…, saved cash sessions recalculated on today's code): the 5% was chosen on 7, 14 and 15
-Dec 2026. On the six test days, 16-18 and 21-23 Dec, jumps that came back within 15 minutes fell from 426 to 45 in NQ and
-from 70 to 8 in ES, 89% each (at least 70% was needed), over about 890 calculations a market. That is steadiness only: it
-says nothing about whether price reacts at a wall.
+So the largest strike can have up to 5% more gamma than the one shown, each counted with its neighbours, or any amount more for as
+long as it waits. The gamma and open interest given with a held level are those of the biggest strike within one step of it. The
+largest strike is saved beside it (`top`), and what it waits for (`crossed`, `lead`, `beside`). Calculations saved before a rule are
+never rewritten: a replay of an older session still jumps. The confidence bands (section 4f) redraw the largest strike without the
+hold, so a held level can lie outside its own band.
+
+Result: version 2 (definition SHA-256 `e986b47c`…) was chosen on 7, 14 and 15 Dec 2026; on the six test days, 16-18 and 21-23 Dec,
+jumps that came back within 15 minutes had to fall by 70% in each market, and did. Version 3 was chosen on 14 to 24 Dec and
+tested once, on 28 to 31 Dec: what was left had to fall by another 70% in each market, and did. That is steadiness only: it says
+nothing about whether price reacts at a wall.
+
+**When a name may move** (C1 to C7, P1 to P7 and Ab1 to Ab3 of the first expiration; `gexsys/steady.py`, `studies/name_hold/v1.json`,
+sessions from 4 Jan 2027). On the day options expire, the gamma near the money swings with each few points of price, and strikes
+about as strong as each other changed names again and again. In the cash session:
+- each strike's share (its net gamma over the sum of all strikes' without their signs; for Ab its total gamma) is averaged over the
+  session's calculations: average = the one before × e^(−minutes since ÷ 5) + now × (1 − the same), to six decimals;
+- places are made from these averages as in "Ranked tags" below, but a strike that has a name goes before one that is not more than
+  15% stronger, and a name goes to another place only when that one is more than 15% stronger;
+- it starts from the plain pick, at the session's first calculation, with another first expiration or after 2 hours without one.
+
+Shown with a name are the place's gamma of now and its averaged share; a place whose gamma has turned has none. A name follows a
+lasting change some minutes late, and for that long another place can be stronger. The plain pick and the averages are saved with the
+calculation (`names`). Tested as version 3 above, on the same days, with the same result. Zero gamma and the 0DTE flip are not held.
 
 ### Additional levels (`gexsys/extras.py`)
 
 | Level | Definition |
 |---|---|
-| 0DTE / next-expiration ZG, call wall, put wall | The core definitions above, recomputed on the nearest expiration only. Labeled `0DTE` when it expires today (ET), else `next MM-DD`. When that expiration has no usable vols, the next of the first three stands in, under its own date. The wall hold (above) does not apply to these walls. |
+| 0DTE / next-expiration ZG, call wall, put wall | The core definitions above, recomputed on the nearest expiration only. Labeled `0DTE` when it expires today (ET), else `next MM-DD`. When that expiration has no usable vols, the next of the first three stands in, under its own date. Its walls are held as above, from 4 Jan 2027. |
 | Volume walls | The strike with the most call **volume** from S up to 5% above it, and the one with the most put volume from S down to 5% below it, over the basket. Today's volume, live from Tradier (expirations more than 7 days out up to 5 minutes old), so it moves intraday; outside RTH it is the last session's. None on the OCC chains, which have no volume. |
 | OI walls | The same with raw open interest. |
 | Max pain (per expiration) | argmin over that expiration's strikes K* of Σ calls OI·max(0, K*−K) + Σ puts OI·max(0, K−K*). Per expiration date: index and ETF options, AM and PM settled, together. A tie takes the lower strike. A popular statistic, not a price target. |
@@ -60,11 +78,11 @@ says nothing about whether price reacts at a wall.
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins over ±2.5% of S. The width is the one of 0.5/1/2/2.5/5/10/25/50/100/250 whose number of bins comes nearest to 40 (NDX at 28,000: 50 points, 29 bins; SPX at 7,400: 10 points, 38 bins). Scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
-| "thin" beside a C or P level (website, 23 Dec 2026) | its net gamma is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. In the Cockpit's ladder the share itself says it since 28 Dec. |
+| "thin" beside a C or P level (website, 23 Dec 2026) | its share is under 5% of the first expiry's strongest C or P level. Such a level rests on few contracts and can jump far between readings. A mark only: ranks, pastes and grades do not use it. In the Cockpit's ladder the share itself says it since 28 Dec. |
 | Levels drawn (28 Dec 2026) | The Cockpit's chart and ladder, Director, Telescope and the Heatmap's right margin draw what the TradingView indicator draws of the first expiry: the walls, zero gamma, the 0DTE flip, C1, C2, P1, P2 and, of C3 to C7 and P3 to P7, each with 5% or more of the strongest one's share as the paste holds it, to a tenth of a percent (`thinLevels`, for a past time `gexsys/session.py` `weaker_ranks`). Ours add Ab1. The next level above and below (Cockpit, the plan, Levels near price) is always one of them. From the third rank down they are only drawn: What changed, touches, alerts, the 9:30 plan and the grades stay with the nine named ones. `tests/test_level_lines.py` and `tests/test_browser_day.py` count them again from the paste's own words. |
 | By weight (Cockpit, 28 Dec 2026) | The indicator's own view and its rules, for the chart, the ladder, the map and the next levels alike (`ckWeight`, `ckRows` in `dashboard/js/cockpit-ladder.js`). A row is as heavy as its share, the percentage the paste holds (`level_shares` for a past time; saved without one: a thin line and no number): line 1 px for each 6.5% (1 to 8), larger type from 10% and again from 25%. Levels within 0.03% of the price of each other are one row, in the colour of the first of C1, P1, call wall, put wall, zero gamma, C2, P2, 0DTE flip, C3 to C7, P3 to P7; its share is the first one's that has one, and the row stands at that strike's price (29 Dec 2026; until then at the first one's, so a bar could stand up to 0.03% from its strike). A row without a share stands at its first name's price. Who joins is measured from the first one's price even when the row has moved, so no other row changes. The hover text gives every other name's own price; alerts, first touches and visits use each level's own price, never the row's. A rank under 5% of the strongest is only named on the row at its price, which gets no bar from it and does not move, or else is a tick with its name and no line. Ab1 is named only where nothing else stands. `tests/test_level_lines.py` makes the rows again by the rules it reads from the indicator's file, 400 random cases, and runs the indicator's own `joinRow` against the page on 500 more. |
 | If price goes there (Cockpit, 28 Dec 2026) | The curve beside the regime: the zero-gamma search's own profile (`gamma_profile` in `gexsys/engine.py`: every contract's gamma counted again at each price, with its open interest, sign, volatility and time to expiry unchanged), in futures prices by the levels' mapping. A price between two of its 201 points is read on the straight line between them; past its ends (5% either side) nothing is said. Within 0.15% of a change of sign it says "changes sign", the engine's own limit for no clear regime. The curve at the calculation's own price is the published net gamma. Not saved for past times. `tests/test_if_price.py`. |
-| Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
+| Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). R0's names are held in the cash session (above), R's are not. |
 
 ### The heatmap's colours (`gexsys/ladder.py`, `dashboard/js/heatmap.js`, 26 Dec 2026)
 

@@ -66,7 +66,7 @@ def levels_day(w: MarketWorker, d: Optional[date] = None, now: Optional[datetime
     """The futures day of trading date d (without it, the newest that has begun) in one answer: from 6 PM ET the evening before
     to the cash close what levels_at answers every 5 minutes, and the day's moves as /api/all lists them, each with the futures
     mapping saved with its own snapshot. A reading and a move saved without one, or with one of the contract before the roll, are
-    left out (`note` then says so); a regime has no price and stays."""
+    left out (`note` then says so); a regime has no price and stays. `sigma`: the session's whole expected move (session.whole_move)."""
     now = now or datetime.now(timezone.utc)
     d = d or session.futures_day(now)
     opens, closes = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
@@ -79,7 +79,7 @@ def levels_day(w: MarketWorker, d: Optional[date] = None, now: Optional[datetime
     steady = session.changes(s for s in snaps if session.session_start(datetime.fromisoformat(s["asof"])) == start)
     return {"market": w.cfg.market, "day": d.isoformat(), "from": _utc(start), "open": _utc(opens), "close": _utc(closes),
             "early": d in marketcal.early_closes(d.year), "prev": marketcal.previous_trading_day(d).isoformat(),
-            "steps": session.day_steps(snaps, start, closes, now),
+            "sigma": session.whole_move(snaps, d, opens), "steps": session.day_steps(snaps, start, closes, now),
             "changes": moves([c for c in steady if c["what"] == "regime" or own(c["map"])], own),
             **({"note": f"{old} of the day's calculations were {OLD_CONTRACT}: their levels are left out"} if old else {})}
 
@@ -113,7 +113,7 @@ def _calendar(now: datetime) -> dict:
                          for d in marketcal.sessions_ahead(now.astimezone(marketcal.NY).date(), 8)],
             # the 10 cash sessions before today: the page names the session a reading belongs to (the last one that
             # opened at or before it) and flags a reading from before the current or most recent session
-            "past_sessions": [{"date": d.isoformat(), "open": _utc(marketcal.rth_open_dt(d)), "close": _utc(marketcal.rth_close_dt(d))}
+            "past_sessions": [{"date": d.isoformat(), "open": _utc(marketcal.rth_open_dt(d)), "close": _utc(marketcal.rth_close_dt(d)), "roll_week": marketcal.roll_week(d)}
                               for d in _sessions_before(now.astimezone(marketcal.NY).date(), 10)],
             "states": [[_utc(t), s] for t, s in marketcal.state_changes(now - timedelta(days=4), now + timedelta(days=9))]}
 
@@ -143,8 +143,11 @@ def _bands(w) -> Optional[dict]:
 
 
 def _with_bands(r: Optional[dict], b: Optional[dict]) -> Optional[dict]:
-    """A worker's result with its chain's bands, their prices in futures with the result's own mapping (the one its levels
-    use); a copy, so the saved result is never touched."""
+    """A worker's result as a page gets it: with its chain's bands, their prices in futures with the result's own mapping (the
+    one its levels use), and without the averages behind the names, which only the next calculation needs; a copy, so the
+    saved result is never touched."""
+    if r and "names" in (r.get("summary") or {}):
+        r = dict(r, summary={k: v for k, v in r["summary"].items() if k != "names"})
     if not r or not b:
         return r
     m = (r.get("mapped") or {}).get("mapping") or {}

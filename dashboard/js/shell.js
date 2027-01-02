@@ -221,6 +221,8 @@ const COMMANDS = [
   {code: "PRICE", desc: "Cockpit: the regular price chart in Director's place (V)", run: () => ckSetView("chart")},
   {code: "TELESCOPE", desc: "Cockpit: the last minutes, the hours before and the day before in one picture, the levels through all three (V)", run: () => ckSetView("telescope")},
   {code: "AUCTION", desc: "Cockpit: value area, most traded price, first hour, what traded at each price, and heavy trading at new lows and highs (V)", run: () => ckSetView("auction")},
+  {code: "TANDEM", desc: "Cockpit: NQ and ES on one clock, each as a share of its own expected move, with the estimated CVD and SMT marks (V)", run: () => ckSetView("tandem")},
+  {code: "LINES", desc: "Cockpit, Tandem: NQ and ES as two lines on one scale, and back to candles", run: () => tdShow(tdOn() && tdKind === "lines" ? "candles" : "lines")},
   ...["1M", "2M", "3M", "5M", "15M"].map(c => ({code: c, desc: `Cockpit: ${c.slice(0, -1)}-minute candles${c === "1M" || c === "5M" ? ", in Director too" : ", on the price chart"}`, run: () => ckSetTf(c.toLowerCase())})),
   {code: "IF", desc: "Cockpit: if price goes there, what the modeled hedging would do at any price (arrow keys)", run: () => { if(ckMode === "mc") ckSetMode("mc"); if(page !== "cockpit") setPage("cockpit"); const el = $("ckGo"); if(!el) return toast("No curve here: it is not saved for past times"); el.scrollIntoView({block: "nearest"}); el.focus(); ckGoTo(ckGoPx, true); }},
   {code: "GHOSTS", desc: "Cockpit, today against the sessions before: a big day or a small one, by the move options had priced", run: () => { ckSetMode(ckMode); $("ckGho").closest("section").scrollIntoView({block: "center"}); }},
@@ -281,7 +283,7 @@ $("cmd").addEventListener("keydown", e => {
 
 // ---------- keyboard
 const KEYS = [["/  or  Ctrl+K", "Search pages, levels, terms and commands"], ["1 - 9, 0", "Pages (Levels, Live table, Heatmap, Screener, Bias, Alpha Ledger, Briefings, News, Indicator, Library); GLOS opens the Glossary"],
-  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["V", "Cockpit: Director, the price chart, Telescope, Auction"], ...(STATIC ? [] : [["B", "Cockpit: the newest level bubble's card, again: the one before it"]]), ["←  →", "Director: the picture before, the one after"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
+  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["V", "Cockpit: Director, the price chart, Telescope, Auction, Tandem"], ...(STATIC ? [] : [["B", "Cockpit: the newest level bubble's card, again: the one before it"]]), ["←  →", "Director: the picture before, the one after"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
 // a dialog takes the focus when it opens (its close button) and gives it back to what opened it when it closes
 var dlgFrom = null;
 function dlgShow(id, on){

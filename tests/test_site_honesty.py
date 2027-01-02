@@ -78,8 +78,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('`<em>price ${old || review ? "was" : "is"} here</em>`', JS)
 
     def test_an_old_reading_builds_no_present_tense_text(self):
-        self.assertIn("P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.", JS)
-        self.assertIn("C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.", JS)
+        self.assertIn("P1 ${p(P1)} was above the price: the first expiry's main negative-gamma strike was above it.", JS)
+        self.assertIn("C1 ${p(C1)} was below the price: the first expiry's main positive-gamma strike was below it.", JS)
         self.assertIn('${old ? `<b class="c-warn">an earlier session</b>`', JS)
 
     def test_a_past_next_paste_is_not_shown(self):

@@ -697,12 +697,14 @@ class Harness(unittest.TestCase):
 
 class AHeldWall(unittest.TestCase):
     def test_a_pass_rebuilt_alone_is_compared_with_the_largest_strike(self):
-        # the rebuild has no earlier pass to hold a wall from: every held wall was skipped as "made by older code"
-        alone = {"call_wall": {"price": 20200.0}, "put_wall": {"price": 19500.0}}
-        live = {"call_wall": {"price": 20100.0, "top": 20200.0}, "put_wall": {"price": 19500.0, "top": 19500.0}}
+        # the rebuild has no earlier pass to hold a wall or a name from: every held one was skipped as "made by older code"
+        near = lambda *c: {"nearest": {"ranked": {"call": [{"price": k} for k in c], "put": [], "abs": []}}}
+        alone = {"call_wall": {"price": 20200.0}, "put_wall": {"price": 19500.0}, "extras": near(20150.0, 20050.0)}
+        live = {"call_wall": {"price": 20100.0, "top": 20200.0}, "put_wall": {"price": 19500.0, "top": 19500.0}, "extras": near(20050.0, 20150.0),
+                "names": {"pick": {"call": [20150.0, 20050.0], "put": [], "abs": []}}}
         self.assertNotEqual(V._levels_of(live), V._levels_of(alone))
-        self.assertEqual(V._levels_of(V._largest(live)), V._levels_of(V._largest(alone)))
-        self.assertEqual(live["call_wall"]["price"], 20100.0)
+        self.assertEqual(V._levels_of(V.steady.plain(live)), V._levels_of(V.steady.plain(alone)))
+        self.assertEqual((live["call_wall"]["price"], live["extras"]["nearest"]["ranked"]["call"][0]["price"]), (20100.0, 20050.0))
 
 
 class ANightPass(unittest.TestCase):

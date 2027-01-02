@@ -62,6 +62,22 @@ class OldContract(Saved):
         self.assertEqual({c["t"] for c in got["changes"]}, {et(d, 10, 30).astimezone(timezone.utc).isoformat()})
 
 
+class WholeMove(Saved):
+    def test_a_day_names_its_sessions_whole_move(self):
+        """1 Jan 2027: Tandem took the newest move before the bell. Where nothing of the last close was saved that is only what the hours then left held, so its shares were too large."""
+        def save(t, points, factor, of=TUE, how="close_v1"):
+            em = {"daily_points": points, "daily_iv_expiry": of.isoformat(), **({"daily_def": how} if how else {})}
+            self.save(t, extras={"nearest": {}, "expected_move": em}, futures_map={"factor": factor, "offset": 1.5} if factor else None)
+        says = lambda now=et(TUE, 17): component.levels_day(self.w, TUE, now)["sigma"]
+        save(et(TUE - timedelta(days=1), 15), 90.0, 1.01, TUE - timedelta(days=1)), save(et(TUE, 9, 3), 150.0, 1.02, how=None), save(et(TUE, 9, 20), 130.0, 1.02, how="now")
+        self.assertIsNone(says())                                               # the day before's, and what the hours left hold, are no measure for this one
+        save(et(TUE, 10, 1), 171.0, None), save(et(TUE, 10, 7), 171.0, 1.03), save(et(TUE, 10, 9), 171.0, 1.04)
+        self.assertAlmostEqual(says(), 171.0 * 1.03)                            # none by the open: the first after it that has a futures price, not the one of the next five minutes' mark
+        self.assertIsNone(says(et(TUE, 10, 5)))
+        save(et(TUE, 8), 171.0, 1.05), save(et(TUE, 9, 29, 59), 171.0, 1.06), save(et(TUE, 16, 2), 88.0, 1.07, TUE + timedelta(days=1))
+        self.assertAlmostEqual(says(), 171.0 * 1.06)                            # the newest by the open; after the close the calculations hold the next session's
+
+
 class Steps(Saved):
     def test_each_is_what_levels_at_answers(self):
         mon = TUE - timedelta(days=1)
@@ -113,7 +129,7 @@ class Steps(Saved):
 class Days(Saved):
     def head(self, d, now=None) -> dict:
         got = component.levels_day(self.w, d, now or et(d, 17))
-        self.steps, self.changes = got.pop("steps"), got.pop("changes")
+        self.steps, self.changes, _ = got.pop("steps"), got.pop("changes"), got.pop("sigma")
         return got
 
     def test_a_full_day(self):

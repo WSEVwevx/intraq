@@ -1,0 +1,24 @@
+{
+ "study": "smt_cvd",
+ "version": 1,
+ "written": "2027-01-01, before it was counted on any day and before the view that shows it was built",
+ "question": "When does the Cockpit's Tandem view mark that NQ and ES part at a new high or low?",
+ "why": "traders watch whether NQ and ES make their new highs and lows together (SMT). Most of the time one is only some minutes later, or the split is a few ticks. It is marked only where the market that went on alone also had fewer net buyers than at its high before (at a low: fewer net sellers)",
+ "rule": {
+  "minutes": "one-minute futures bars of the cash session, from 9:30 to its close, of the minutes both markets have. Everything is known at the end of a minute",
+  "cvd": "contracts bought less contracts sold since 9:30, an estimate: a minute's whole volume counts as bought when it closed above its open, as sold when below. Unchanged, the close before decides, and if that is the same too, the side of the minute before",
+  "new_high": "price trades above the session's high so far after it had come back from that high by at least BACK of the market's expected move. The new high is the highest minute from there to NEAR minutes later",
+  "other_market": "no split when the other market also trades above its own session high of before, in the NEAR minutes before that minute or the NEAR after it",
+  "divergence": "CVD at the minute of the new high is below CVD at the minute of the high before",
+  "low": "the same turned round: below the low so far, CVD higher than at the low before",
+  "seen": "the mark is there from the end of the NEAR-th minute on, never earlier, and is dated then. The next one needs another BACK first",
+  "both_ways": "counted for NQ against ES and for ES against NQ",
+  "missing": "no mark when a minute between the two highs is missing in either market, or has no contracts. Where a minute's contracts are still estimated the mark says so, and it is decided again when the exchange's come"
+ },
+ "back": 0.15,
+ "near_minutes": 5,
+ "expected_move": "the market's own for the day, in points of the future: the newest calculation saved at or before 9:30",
+ "limits": "It describes, it does not forecast: on the sessions counted before it was built, price turned back after a mark no more often than after any other minute. One-minute bars do not say who bought and who sold, so CVD is an estimate. It is a mark, not a trade rule: no level, grade, study or alert reads it",
+ "used_from": "2027-01-04",
+ "used_by": "dashboard/js/tandem.js (tdCvd, tdMarks)"
+}
