@@ -126,7 +126,9 @@ class Director(unittest.TestCase):
             b.js(f"(ckReplay = null, ckSetView('{view}'), true)")
             b.wait(f"(feedOn(), !!({ready}) && {candle} === {now})", 20, view)
             b.js(f"(ckReplay = {then}, feedOn(), true)")             # drawn once: Auction asks for a past time when it has stood still for a moment
-            b.wait(f"!!({ready}) && {candle} === {then - 60}", 15, f"{view}, looking back to ten minutes before its newest candle")
+            b.wait(f"'{view}' !== 'auction' || !!(auGot[market + {then}] || {{}}).a", 30, "Auction's answer for that time")
+            # the page's own question about the live price comes back empty here and may have put the pretend feed away meanwhile: on before each look
+            b.wait(f"(feedOn(), !!({ready}) && {candle} === {then - 60})", 15, f"{view}, looking back to ten minutes before its newest candle")
             self.assertEqual(b.js("(feedOn(), (k => [k.price, k.priceT / 1000])(ckState()))"), [close, then], view)
         b.js("(feedOff(), ckSetView('director'), true)")
         self.assertEqual(b.errors, [])
