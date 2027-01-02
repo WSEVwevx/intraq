@@ -83,6 +83,7 @@ def local_env(env: dict) -> dict:
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ["gexsys", "feeds", "briefings", "trackrecord", "gexpro"]
 SITE = "https://wsevwevx.github.io/intraq/data/"
+APP_DATA = Path(f"//localhost/C$/Users/{Path.home().name}/AppData/Local/gexsys")       # the app's own folder: the one the Claude app shows is a copy
 
 
 def run(args: list[str], ok_text: str | None = None) -> tuple[bool, str]:
@@ -174,7 +175,7 @@ def tradier():
     """The independent recount of the newest Tradier session pass on this PC (tools/verify_tradier.py), else of the
     newest saved session replayed on the current code (tools/replay_recount.py). No Tradier data here (GitHub, a PC
     without the key) is a SKIP, never a pass."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
     ok, out = run(["tools/verify_tradier.py", "--base", str(base)], "ALL MATCH")
@@ -198,7 +199,7 @@ def tradier():
 def greeks():
     """Vanna, charm, the charm clock and the reaction counts recounted (tools/verify_greeks.py), on this PC's data. Without a pass made
     on the current rules the newest saved session's first and last pass, replayed on today's code. No Tradier data here is a SKIP."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
     ok, out = run(["tools/verify_greeks.py", "--base", str(base)], "ALL MATCH")
@@ -231,7 +232,7 @@ def heatmap():
 def ledger():
     """The levels ledger re-counted from the snapshots its rows name (tools/verify_ledger.py), on this PC's data folder
     (the UNC path, as for tradier: this app's own folder). No ledger here (GitHub, a fresh install) is a SKIP."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "ledger").is_dir():
         return None, "SKIP no levels ledger on this PC yet"
     return run(["tools/verify_ledger.py", "--root", str(base)], "ALL MATCH")
@@ -239,7 +240,7 @@ def ledger():
 
 def smile_saved():
     """The estimate's vols from the LSE trades this PC saved, for a session LSE never published (21 Dec 2026)."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "lse" / "stream").is_dir():
         return None, "SKIP no saved LSE trades on this PC"
     return skippable(["tools/verify_smile.py", "saved", "--base", str(base)], "ALL MATCH")
@@ -247,7 +248,7 @@ def smile_saved():
 
 def em():
     """The session's expected move recounted from the previous session's saved Tradier answers (tools/verify_em.py)."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
     ok, out = run(["tools/verify_em.py", "--base", str(base)], "ALL MATCH")
@@ -257,7 +258,7 @@ def em():
 def zerocauses():
     """What zero gamma hangs on, recounted (tools/verify_zero_causes.py). The answers name their pass; its raw data is in this app's own
     folder (the UNC path, as for the ledger)."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     where = ["--base", str(base)] if not os.environ.get("GITHUB_ACTIONS") and base.is_dir() else []
     return skippable(["tools/verify_zero_causes.py", *where], "ALL MATCH")
 
@@ -266,7 +267,7 @@ def bands():
     """The level bands recounted (tools/verify_bands.py): the newest bands-v4 row of each market, rebuilt from the saved
     Tradier answers; when no row can be (none yet, or made by older code), the newest saved session's last pass,
     replayed on today's code with its first pass before it (the ETF ratios). No Tradier data here is a SKIP."""
-    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    base = APP_DATA
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
     ok, out = run(["tools/verify_bands.py", "--root", str(base)], "ALL MATCH")

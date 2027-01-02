@@ -51,7 +51,7 @@ TOL, TOL_LL = 1e-9, 1e-6
 
 
 def base() -> Path:
-    unc = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")      # the app's real folder (the Claude app's is redirected)
+    unc = Path(f"//localhost/C$/Users/{Path.home().name}/AppData/Local/gexsys")  # the app's real folder (Claude's is redirected)
     return unc if unc.is_dir() else Path(os.environ.get("LOCALAPPDATA", "")) / "gexsys"
 
 

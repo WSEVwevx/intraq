@@ -190,7 +190,7 @@ def check_spans(raw: Path, m: str, at: datetime, s: dict) -> tuple[bool | None, 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
-    ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--base", default=rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys")
     a = ap.parse_args(argv)
     got = []
     for m in ("NQ", "ES") if a.market == "both" else (a.market,):

@@ -41,7 +41,7 @@ from gexsys.providers.base import ProviderError  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
 ROOTS = {"NQ": ("NDX", "NDXP", "QQQ"), "ES": ("SPX", "SPXW", "SPY")}
-BASE = r"\\localhost\C$\Users\justf\AppData\Local\gexsys"
+BASE = rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys"
 HELD = timedelta(minutes=20)              # answers read before a pass of the session: longer than the app holds an expiry
 NO_ANSWER = "today's code asks for a chain its saved answers do not hold (made by code with another set of expirations)"
 

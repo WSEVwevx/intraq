@@ -948,7 +948,7 @@ def main(argv=None) -> int:
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
     ap.add_argument("--night", action="store_true", help="the newest pass at any hour, not only the regular session's")
-    ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--base", default=rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys")
     ap.add_argument("--raw", help="the folder holding the raw responses, if not <base>/tradier_raw "
                                   "(tools/replay_recount.py: snapshots of a replay, the PC's own raw responses)")
     a = ap.parse_args(argv)

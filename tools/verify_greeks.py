@@ -579,7 +579,7 @@ def check_counts(base: Path, m: str, days: int, answer: dict | None) -> tuple:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
-    ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--base", default=rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys")
     ap.add_argument("--raw", help="the folder holding the raw answers, if not <base>/tradier_raw")
     ap.add_argument("--url", default="http://127.0.0.1:8765")
     ap.add_argument("--no-app", action="store_true", help="the saved passes only, no question to the running app")
