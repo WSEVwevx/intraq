@@ -1,0 +1,4 @@
+# What GitHub's `tests` job adds for the tests that need numpy. Changed as ../requirements.txt says; numpy has a file, and so a hash,
+# for every system and Python version: this is the one for Linux x86-64 and Python 3.12, which that job runs on.
+--only-binary :all:
+numpy==2.5.4 --hash=sha256:fbde6962867ee75b48b0ee29b2b9372ec5d617799dbaf38e82dc0596f2f7738a

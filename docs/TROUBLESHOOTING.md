@@ -25,4 +25,4 @@
 | Level 2: "this login reads only the best price" | moomoo has not opened the order depth for this login. Its app says what it still wants (a questionnaire, or money in the account). |
 | "no 0DTE smile yet" | Today's expiry has too few trades for a fit yet (NDX trades thinly). It usually fills in within minutes of the open. |
 | `INTRAQ is ALREADY RUNNING` | A copy is already running (maybe started at sign-in). Use it; to pick up an update, close it first. |
-| Tests fail on time or DST | Make sure `tzdata` is installed and up to date (pinned version in `requirements.txt`). |
+| Tests fail on time or DST | Make sure `tzdata` is installed and up to date (pinned version in `requirements.txt`). A newer one: its number there and in `pyproject.toml`, and the SHA-256 of its `.whl` file, from its page on pypi.org (Download files). |

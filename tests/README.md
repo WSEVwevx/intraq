@@ -29,4 +29,5 @@ changed and says why each, `python tools/run_tests.py engine cockpit` only those
   close and by `python tools/check.py`.
 
 A test that needs Node, a browser or numpy skips, and says so, when it is missing. GitHub's runner has no numpy: a test that
-needs it must skip there, and `.github/workflows/tests.yml` runs it once more with numpy when its file is named there.
+needs it must skip there, and `.github/workflows/tests.yml` runs it once more with numpy when its file is named there
+(the version and the hash in `tests/requirements.txt`).

@@ -16,11 +16,11 @@ sources ([which ones](DATA_PROVIDERS.md)); with a key on this PC, also Tradier a
 It runs on Python's standard library and one package, the time-zone data that Windows lacks. numpy is optional: with it the
 calculation is faster and the levels get their 80% bands; without it Data health says the bands are off.
 
-The checks use a few more things: three packages, [Node](https://nodejs.org) for the tests that run the page's code, and
-Chrome or Edge for the tests that open the page.
+The checks use a few more things: three packages (this numpy needs Python 3.12 or newer), [Node](https://nodejs.org) for
+the tests that run the page's code, and Chrome or Edge for the tests that open the page.
 
 ```bash
-pip install pyflakes vulture numpy
+pip install pyflakes==4.0.3 vulture==2.16 numpy==2.5.4
 ```
 
 ## Follow one number
