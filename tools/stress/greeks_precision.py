@@ -1,6 +1,6 @@
 """Stress test A1: every price and Greek in gexsys/pricing against a 50-digit reference (mpmath).
 
-  python tools/stress/greeks_precision.py          (needs `pip install mpmath`, a test-only dependency)
+  python tools/stress/greeks_precision.py          (needs `pip install mpmath==1.4.1`, a test-only dependency)
 
 Grid: moneyness K/S 0.5-1.5 (14 values), time 1 minute to 2 years (9), IV 5%-200% (7), rates -1% to 8% (5),
 dividends 0-5% (4), calls and puts: 35,280 contracts. Two references, both independent of the code:

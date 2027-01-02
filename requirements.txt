@@ -1,2 +1,5 @@
 # Runtime: standard library only, plus the IANA tz database (Windows has none built in).
-tzdata==2025.2
+# pip installs the one file with this SHA-256, or nothing. A new version: its number here and in pyproject.toml, and the hash of
+# its .whl file from its page on pypi.org (Download files); `python -m pip hash <that file>` must say the same.
+--only-binary :all:
+tzdata==2025.2 --hash=sha256:1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8
