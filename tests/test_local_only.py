@@ -118,7 +118,7 @@ class WhoIsAnswered(unittest.TestCase):
             self.assertEqual(json.loads(self.ask("/api/odd/start", {server.ACTION_HEADER: "1"}, "POST")[2], parse_constant=self.fail)["a"], [None, 1.5])
 
     def test_an_error_that_reaches_a_page_holds_no_login(self):
-        login = "made-up/login-0123456789"
+        login = "made up, " * 3
 
         def fails(q):
             raise OSError(f"no answer to {login}, it said")
