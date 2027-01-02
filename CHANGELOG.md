@@ -30,6 +30,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The Auction card has its "?" again, and says "live" only while a live price comes in. (#503)
 - Cockpit: when the last session's levels do not come at the first try, they are asked for again in a quarter of a minute, not in an hour,
   and no level's card says any more that it has stood since before the reopen while they are missing. (#503)
+- Director: a picture or an arrow key always opens its own scene. One that a level's move had cut short opened the scene after it. (#503)
 - A played day and the demo hold the expected move of the evening before, as the live app does. (#503)
 
 ### 30 Dec 2026

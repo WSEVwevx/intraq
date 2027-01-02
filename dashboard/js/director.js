@@ -408,10 +408,10 @@ function drRender(k, every = true){
   if(every || !drNow || drNow.s !== m.s || drNow.regime !== m.regime){ const [h, s] = drSay(m, k); drRecDraw(m); put("drH", h); put("drS", s); drDraw(m); drBoard(m); } else drDraw(m);
 }
 const drFree = () => { drPlay(false); drOwn = null; tdFree(); };      // back to the page's own time
-// to a time: the whole page goes there when it is in the timeline's session, else Director alone
+// to a time, never a second up into the next scene: the whole page if it is in the timeline's session, else Director alone
 function drTo(t, own){
   drFree(); ckReplay = null; if(t > Date.now()) return renderCockpit();
-  const rp = $("ckRp"), s = Math.round(t / 1000); if(rp && !own && s >= +rp.min && s < +rp.max - 60) ckReplay = s; else drOwn = t;
+  const rp = $("ckRp"), s = Math.floor(t / 1000); if(rp && !own && s >= +rp.min && s < +rp.max - 60) ckReplay = s; else drOwn = t;
   renderCockpit();
 }
 // a picture or an arrow key. The one that shows without being asked for is "now" again

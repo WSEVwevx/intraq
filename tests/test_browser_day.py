@@ -84,6 +84,19 @@ class Director(unittest.TestCase):
         self.assertEqual(kinds, {"wide", "level", "move"})
         self.assertEqual(b.errors, [])
 
+    def test_every_picture_opens_its_own_scene(self):
+        """1 Jan 2027: a scene that a level's move had cut short opened the next one. Its last moment is a millisecond before that, and was rounded up."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            b.wait(f"drNow && drNow.S.id.startsWith('{m}') && drRow.length > 3", 20, f"{m}'s pictures")
+            seen = b.js("""(() => { const all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s}))), out = all.map(x => { drGo(x); return [x.s.end && x.s.still === x.s.end - 1, `${x.s.kind} ${drClock(x.s.start)}`, `${drNow.S.id === x.S.id && drNow.s.start === x.s.start ? x.s.kind : drNow.s.kind} ${drClock(drNow.s.start)}`]; });
+              drFree(); ckReplay = null; renderCockpit(); return out; })()""")
+            self.assertTrue(any(short for short, _, _ in seen), m)
+            self.assertEqual([got for _, _, got in seen], [want for _, want, _ in seen], m)
+        self.assertEqual(b.errors, [])
+
     def test_no_word_lies_on_a_candle_or_on_a_name(self):
         """The owner, 28 Dec 2026, of a "was ..." across the candles: "this is not clean, you cant even see text". Every move of the day, as it is told."""
         b = open_page(self.server)
@@ -167,6 +180,7 @@ class Director(unittest.TestCase):
         b.js(press % "v")
         self.assertEqual(b.js("[tdPlaying, tdOwn]"), [0, None])       # another view ends it
         b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
+        b.wait("drNow.live && ckHm.candles.at(-1)[0] >= Date.now() / 1000 - 720", 20, "the newest candles there are: ten minutes late")      # with older ones the row has other pictures
         live = b.js("drNow.live && drH.innerText")
         b.js(press % "ArrowLeft")
         was = b.js("({live: drNow.live, h: drH.innerText, sub: drSub.innerText, back: !drLive.hidden, on: [...drStrip.children].findIndex(x => x.getAttribute('aria-current') === 'true') - drRow.length})")
