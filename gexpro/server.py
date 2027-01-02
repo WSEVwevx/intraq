@@ -155,6 +155,28 @@ def watcher(components):
 
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
+# where a link on another site may lead: the app itself, and moomoo's way back from its sign-in (gexpro/order_book.py)
+VISITS = ("/", "/index.html", "/api/order-book/signed-in")
+NOT_OURS = b"INTRAQ answers only its own pages. Type the address yourself."
+# what every page says of itself: only INTRAQ shows it in a frame, and it takes no plugin, no other base address and no form elsewhere
+PAGE_RULES = {"X-Frame-Options": "SAMEORIGIN",
+              "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"}
+
+
+def from_elsewhere(headers, path: str) -> bool:
+    """Whether a page of another site asks for `path`. A browser says with every request whose page asks and what for, and no page
+    can change that. Who is no page at all (a typed address, curl, a recount) names no other site. A link on another site leads to
+    VISITS only: the app is then the whole window, never a frame or a script of that site's page. What a browser loads ahead, before
+    anybody went there, does not say whose page wanted it: it gets no answer either, and the visit itself, if it comes, is asked anew."""
+    if headers.get("Sec-Purpose"):
+        return True
+    origin = headers.get("Origin")
+    if origin is not None and origin.lower() != f"http://{headers.get('Host') or ''}".lower():
+        return True
+    if headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"):                  # same-site: another port of this PC
+        return False
+    visit = headers.get("Sec-Fetch-Mode") == "navigate" and headers.get("Sec-Fetch-Dest") in ("document", "empty")       # "empty": through our service worker
+    return not (visit and path in VISITS)
 
 
 def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str], bool] = lambda path: True):
@@ -182,11 +204,22 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             self._send(403, b'{"error": "INTRAQ answers only on this computer"}', "application/json")
             return False
 
+        def _ours(self) -> bool:
+            """Only INTRAQ's own pages are answered, and who is no page (from_elsewhere)."""
+            if not from_elsewhere(self.headers, urlparse(self.path).path):
+                return True
+            self._send(403, NOT_OURS, "text/plain; charset=utf-8")
+            return False
+
         def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store"):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            if ctype.startswith("text/html"):
+                for name, rule in PAGE_RULES.items():
+                    self.send_header(name, rule)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -209,7 +242,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                 line.close()
 
         def do_GET(self):
-            if not self._local():
+            if not (self._local() and self._ours()):
                 return None
             u = urlparse(self.path)
             if u.path in lines:
@@ -263,7 +296,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
 
         def do_POST(self):
             sent = self._sent()
-            if not self._local():
+            if not (self._local() and self._ours()):
                 return None
             u = urlparse(self.path)
             fn = actions.get(u.path)

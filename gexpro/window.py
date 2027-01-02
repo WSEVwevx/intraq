@@ -9,7 +9,8 @@ session (05:00 ET to 30 min after the close), when the 09:30 plan and the live s
      log in %LOCALAPPDATA%\\gexsys\\logs\\window.log, open the window as soon as it has the port (its first request waits
      the second the rest of the start takes), and say so if the service ends instead of answering.
 
-The window is Microsoft Edge in app mode (its own profile, no tabs or address bar); without Edge, the default browser.
+The window is Microsoft Edge in app mode (its own profile, no tabs or address bar, no add-ons, no sync); without Edge, the
+default browser.
 The page beats /api/heartbeat every 15 s; 3 minutes after the last window closes, and never while a refresh or a
 rebuild is writing, and outside the session hold, the service stops (gexpro/server.py watch_idle). START.bat still works as before (no idle stop)."""
 from __future__ import annotations
@@ -95,7 +96,8 @@ def edge() -> str | None:
 
 
 def window_cmd(browser: str, url: str = URL) -> list[str]:
-    return [browser, f"--app={url}", f"--user-data-dir={local_dir() / 'window'}", "--no-first-run"]
+    return [browser, f"--app={url}", f"--user-data-dir={local_dir() / 'window'}", "--no-first-run",
+            "--disable-extensions", "--disable-sync"]      # only INTRAQ's own code runs in its window
 
 
 def open_window(url: str = URL) -> None:

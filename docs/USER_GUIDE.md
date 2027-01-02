@@ -11,6 +11,7 @@ For the trader. Nothing here needs the code. Times are New York (ET); subtract o
 
 - **From the shortcut.** `python tools/make_shortcut.py` puts INTRAQ on the desktop; it opens in its own window. A copy
   of the shortcut in Windows' Startup folder (press Win+R, type `shell:startup`) starts it when you sign in.
+  INTRAQ's own window opens without browser add-ons and without the browser's sync.
 - **From `START.bat`.** The same app, in your browser at http://127.0.0.1:8765, with a black window that must stay open.
 - **Without this PC.** https://wsevwevx.github.io/intraq/ is a copy GitHub builds from free data. It has no Tradier
   chain, no live futures price, and no Quant or Pro strategies page ([the differences](HOSTING.md#differences-from-the-local-version-startbat)).

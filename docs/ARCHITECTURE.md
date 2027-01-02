@@ -38,6 +38,9 @@ class SomethingComponent:
 - **Handlers** get the query string as a dict of lists (`parse_qs`) and return `(status, body)`. A dict or list is sent as
   JSON, a str as text.
 - **An address** belongs to exactly one component; a clash stops the app at its start.
+- **Who is answered** (`gexpro/server.py` `from_elsewhere`): INTRAQ's own pages, and who is no page at all: a typed address,
+  curl, a recount. A page of another site gets no answer, a link on one leads to the app itself and not to `/dev`, and only
+  INTRAQ shows its pages in a frame.
 - **`build_static`** writes the same data as the routes, as files under `_site/data/`. The page reads `data/x.json` on the
   hosted copy and `/api/x` here (`API` in `dashboard/js/core.js`).
 - **`state`** is a folder the GitHub workflow keeps between hosted builds (caches, history).
@@ -95,6 +98,8 @@ in two steps (`gexpro/server.py` `serve`):
 2. everything else, in the order above: the catch-up first, so a morning it rebuilds is there when the records look for it.
 
 An address waits for its own component, up to 20 seconds, then says that this part is not ready yet.
+
+**The window.** `gexpro/window.py` opens INTRAQ's own window, without browser add-ons and without the browser's sync.
 
 **Two processes.** Python computes one thing at a time, so the hours of band draws, edge tests and pin counts run in a
 second, low-priority process (`gexsys/helper.py`): same functions, same numbers, and no page waits for them.

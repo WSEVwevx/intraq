@@ -1,4 +1,4 @@
-// The first script in a page of an earlier version (gexpro/dev.py, Versions): that page gets its own copy of this browser's settings, so it
+// The first script in a page of an earlier version (gexpro/versions.py): that page gets its own copy of this browser's settings, so it
 // changes none; it sends nothing and makes no sound. What it asks for, the dashboard answers (was.js): two versions then show the same numbers.
 "use strict";
 (() => {

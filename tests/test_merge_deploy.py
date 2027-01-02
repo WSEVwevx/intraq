@@ -1,9 +1,15 @@
-"""tools/merge_deploy.py (decision 001, C4): the quiet window, the next lane and the built commit. No gh calls."""
+"""tools/merge_deploy.py (decision 001, C4): the quiet window, what is merged and how, the next lane and the built commit. GitHub is
+a stand-in here: no call leaves this computer."""
+import contextlib
+import io
+import json
 import subprocess
 import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import merge_deploy as md  # noqa: E402
@@ -48,6 +54,140 @@ class Waiting(unittest.TestCase):
             raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 502")
         with self.assertRaisesRegex(SystemExit, "waiting for x; the last GitHub call failed: HTTP 502"):
             md.wait("x", check, 0.05, 0)
+
+
+def check(conclusion="SUCCESS", at="2027-01-02T03:02:32Z", **more):
+    return {"__typename": "CheckRun", "name": "tests", "workflowName": "Tests", "status": "COMPLETED" if conclusion else "IN_PROGRESS",
+            "conclusion": conclusion, "startedAt": at, **more}
+
+
+class Clock:
+    t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+class GitHub:
+    """Pull request 12, main's tests and the deploy, as gh and git would tell them. `asked` keeps every call; `fails` gives the
+    error text of a call that GitHub refuses, "" for one it takes; `address` is the merge commit's author's."""
+    HEAD, MERGE = "a" * 40, "c" * 40
+
+    def __init__(self, fails=lambda args: "", address=md.AUTHOR, **pr):
+        self.fails, self.address, self.asked = fails, address, []
+        self.pr = {"state": "OPEN", "author": {"login": md.OWNER}, "isCrossRepository": False, "headRefOid": self.HEAD,
+                   "statusCheckRollup": [check()], "mergeCommit": None, **pr}
+
+    def gh(self, *args):
+        self.asked.append(list(args))
+        if self.fails(args):
+            raise subprocess.CalledProcessError(1, ["gh", *args], stderr=self.fails(args))
+        what = " ".join(args[:2])
+        if what == "pr view":
+            return json.dumps({k: self.pr[k] for k in args[args.index("--json") + 1].split(",")})
+        if what == "pr merge":
+            self.pr.update(state="MERGED", mergeCommit={"oid": self.MERGE})
+        elif args[0] == "api":
+            return {f"repos/{md.REPO}/git/commits/{self.MERGE}": self.address + "\n"}[args[1]]
+        elif what == "run list":
+            return json.dumps([{"headSha": self.MERGE, "status": "completed", "conclusion": "success", "event": "push", "databaseId": 7,
+                                "displayTitle": "Website (lane 9)", "createdAt": "2027-01-01T00:00:00Z"}]
+                              + [{"displayTitle": "Website (lane 10)", "databaseId": 8, "createdAt": datetime.now(timezone.utc).isoformat()}]
+                              * (["workflow", "run"] in [a[:2] for a in self.asked]))
+        elif what == "run view":
+            return json.dumps({"jobs": [{"name": n, "status": "completed", "conclusion": "success", "databaseId": 1} for n in ("build", "deploy")]})
+        return ""
+
+    def run(self, *argv):
+        """(the exit code or what the tool stopped with, everything it printed)"""
+        out = io.StringIO()
+        with mock.patch.multiple(md, gh=self.gh, git=lambda *a: SimpleNamespace(returncode=0), time=Clock(), in_quiet_window=lambda now: False), \
+                mock.patch.object(md.subprocess, "run", return_value=SimpleNamespace(stdout=f"building {self.MERGE}")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                code = md.main(["12", *argv])
+            except SystemExit as e:
+                code = str(e)
+        return code, out.getvalue()
+
+    def called(self, *what):
+        return [a for a in self.asked if a[:len(what)] == list(what)]
+
+
+class Merging(unittest.TestCase):
+    HOW = ["pr", "merge", "12", "--merge", "-R", md.REPO, "--match-head-commit", GitHub.HEAD, "--author-email", md.AUTHOR]
+
+    def refuses(self, why, **pr):
+        for argv in ([], ["--dry-run"]):
+            g = GitHub(**pr)
+            code, out = g.run(*argv)
+            self.assertEqual(code, 1, out)
+            self.assertIn(why, out)
+            self.assertEqual(g.called("pr", "merge") + g.called("workflow", "run"), [])
+
+    def test_only_an_open_pull_request_of_the_owner_from_this_repository(self):
+        self.refuses("it is not open", state="CLOSED")
+        self.refuses("it comes from a fork", isCrossRepository=True)
+        self.refuses("it comes from a fork", isCrossRepository=None)
+        for who in ({"login": "someone"}, {"login": f"{md.OWNER}x"}, {"login": ""}, None):
+            self.refuses("it is not", author=who)
+
+    def test_only_with_the_workflow_tests_passed_on_its_newest_commit(self):
+        for rollup in (None, [], [check("FAILURE")], [check("CANCELLED")], [check("")],
+                       [check("FAILURE", "2027-01-02T04:00:00Z"), check()], [check(), check("FAILURE", "2027-01-02T04:00:00Z")],      # the newer one counts
+                       [check(workflowName="")], [check(workflowName="Another")], [check(name="tests of something else")],
+                       [{"__typename": "StatusContext", "context": "tests", "state": "SUCCESS", "startedAt": "2027-01-02T04:00:00Z"}],
+                       [check("FAILURE"), check(at="2027-01-02T04:00:00Z", workflowName="")]):
+            self.refuses("the tests check has not passed", statusCheckRollup=rollup)
+        g = GitHub(statusCheckRollup=[check(at="2027-01-02T04:00:00Z"), check("FAILURE")])
+        self.assertEqual((g.run()[0], len(g.called("pr", "merge"))), (0, 1))
+
+    def test_it_merges_the_commit_that_was_tested_under_the_noreply_address(self):
+        g = GitHub()
+        code, out = g.run()
+        self.assertEqual((code, g.called("pr", "merge")), (0, [self.HOW]), out)
+        self.assertRegex(md.AUTHOR, rf"^\d+\+{md.OWNER}@users\.noreply\.github\.com$")
+        self.assertIn("it carries the noreply address: yes", out)
+        self.assertEqual(len(g.called("workflow", "run", "website.yml")), 1)
+        asked = [a for a in g.asked if a[:2] == ["pr", "view"]][0]                   # one answer names the commit and its checks
+        self.assertLessEqual({"headRefOid", "statusCheckRollup", "author", "isCrossRepository", "state"}, set(asked[-1].split(",")))
+
+    def test_without_the_noreply_address_nothing_is_merged(self):
+        for refusal in ("unknown flag: --author-email", "HTTP 502", "GraphQL: someone@example.com cannot be used here (mergePullRequest)"):
+            g = GitHub(lambda args: refusal if args[:2] == ("pr", "merge") else "")
+            code, out = g.run()
+            self.assertIn("PR 12 was not merged: ", code)
+            self.assertEqual((g.called("pr", "merge"), g.called("workflow", "run"), "@" in code + out), ([self.HOW, self.HOW], [], False))
+
+    def test_a_call_that_fails_once_is_made_again(self):
+        failed = iter(["HTTP 502"])
+        g = GitHub(lambda args: next(failed, "") if args[:2] == ("pr", "merge") else "")
+        code, out = g.run()
+        self.assertEqual((code, g.called("pr", "merge"), len(g.called("workflow", "run"))), (0, [self.HOW, self.HOW], 1), out)
+
+    def test_a_merge_that_is_refused_says_why_and_deploys_nothing(self):
+        g = GitHub(lambda args: "GraphQL: Head branch was modified. Ask someone@example.com (mergePullRequest)" if args[:2] == ("pr", "merge") else "")
+        code, out = g.run()
+        self.assertIn("PR 12 was not merged: GraphQL: Head branch was modified.", code)
+        self.assertNotIn("@", code + out)
+        self.assertTrue(all("--match-head-commit" in a for a in g.called("pr", "merge")))
+        self.assertEqual(g.called("workflow", "run"), [])
+
+    def test_a_number_that_is_merged_already_only_deploys(self):
+        for more in ({}, {"author": {"login": "someone"}, "isCrossRepository": True, "statusCheckRollup": None}):
+            g = GitHub(state="MERGED", mergeCommit={"oid": GitHub.MERGE}, **more)
+            code, out = g.run()
+            self.assertEqual((code, g.called("pr", "merge"), len(g.called("workflow", "run"))), (0, [], 1), out)
+
+    def test_it_says_whether_the_merge_commit_carries_the_noreply_address(self):
+        for address, answer in ((md.AUTHOR, "yes"), ("someone@example.com", "no"), ("users.noreply.github.com@example.com", "no"), ("", "no")):
+            code, out = GitHub(address=address).run()
+            self.assertEqual((code, out.count(f"it carries the noreply address: {answer}\n"), "@" in out), (0, 1, False), out)
+        code, out = GitHub(lambda args: "HTTP 502 for someone@example.com" if "git/commits" in args[1] else "").run()
+        self.assertEqual((code, "could not be read" in out, "@" in out), (0, True, False))           # and it still deploys
 
 
 class Lanes(unittest.TestCase):

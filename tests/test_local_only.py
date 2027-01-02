@@ -1,11 +1,14 @@
 """The local server answers only requests addressed to this PC (gexpro/server.py _local): a web page that points its own
-name at 127.0.0.1 (DNS rebinding) must not read the levels or start an action."""
+name at 127.0.0.1 (DNS rebinding) must not read the levels or start an action. And it answers only INTRAQ's own pages and who is no page
+at all (from_elsewhere)."""
 import http.client
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 
 from gexpro import server
+
+FOR_ITS_OWN = ("SAMEORIGIN", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")           # what every page says of itself
 
 
 class LocalOnly(unittest.TestCase):
@@ -36,6 +39,100 @@ class LocalOnly(unittest.TestCase):
             self.assertEqual(self.status(h), 403, h)
             self.assertEqual(self.status(h, path="/"), 403, h)
             self.assertEqual(self.status(h, "POST", "/api/mathcheck/run"), 403, h)
+
+
+LINK = (("navigate", "document"), ("navigate", "empty"))                 # a click on one; "empty" when it came by way of the page's service worker
+THE_APP = ("/", "/?m=ES", "/index.html", "/api/order-book/signed-in?code=1")
+
+
+def asks(site, mode="no-cors", dest="script") -> dict:
+    """What a browser says with a request: whose page asks, how, and what for."""
+    return {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": mode, "Sec-Fetch-Dest": dest}
+
+
+class WhoIsAnswered(unittest.TestCase):
+    def setUp(self):
+        self.reached = []
+
+        class Part:
+            name = "part"
+            routes = lambda part: {"/api/made-up": self.reach, "/api/order-book/signed-in": self.reach}
+            actions = lambda part: {"/api/made-up/start": self.reach}
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler([Part()]))
+        self.port = self.httpd.server_port
+        threading.Thread(target=self.httpd.serve_forever, args=(.02,), daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+
+    def reach(self, q):
+        self.reached.append(q)
+        return 200, {"a": 1}
+
+    def ask(self, path, headers=None, method="GET"):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            c.request(method, path, headers=headers or {})
+            r = c.getresponse()
+            return r.status, r.headers, r.read().decode("utf-8")
+        finally:
+            c.close()
+
+    def start(self, **headers):
+        return self.ask("/api/made-up/start", {server.ACTION_HEADER: "1"} | headers, "POST")[0]
+
+    def test_its_own_pages_and_who_is_no_page(self):
+        own = {"Origin": f"http://127.0.0.1:{self.port}"}
+        for h in ({}, own, asks("none", *LINK[0]), asks("same-origin"), asks("same-origin", "cors", "empty") | own, asks("same-origin", *LINK[0]), asks("same-origin", "navigate", "iframe")):
+            for path in (*THE_APP, "/js/core.js", "/sw.js", "/api/heartbeat", "/api/made-up"):
+                self.assertEqual(self.ask(path, h)[0], 200, (path, h))
+            self.assertEqual(self.start(**h), 200, h)
+        for name in ("127.0.0.1", "localhost"):
+            self.assertEqual(self.ask("/api/made-up", {"Host": f"{name}:{self.port}", "Origin": f"http://{name}:{self.port}"})[0], 200, name)
+
+    def test_a_page_of_another_site_gets_no_answer(self):
+        for site in ("cross-site", "same-site"):                         # same-site: another port of this PC
+            for how in (("no-cors", "script"), ("no-cors", "image"), ("cors", "empty"), ("navigate", "iframe"), ("navigate", "object"), ("same-origin", "empty")):
+                for path in (*THE_APP, "/js/core.js", "/sw.js", "/dev", "/dev/was/now/", "/api/heartbeat", "/api/made-up", "/nothing"):
+                    self.assertEqual(self.ask(path, asks(site, *how))[0], 403, (site, how, path))
+                self.assertEqual(self.start(**asks(site, *how)), 403, (site, how))
+        self.assertEqual(self.reached, [])
+
+    def test_a_link_on_another_site_leads_to_the_app_only(self):
+        for site in ("cross-site", "same-site"):
+            for how in LINK:
+                for path in THE_APP:
+                    self.assertEqual(self.ask(path, asks(site, *how))[0], 200, (site, how, path))
+                self.reached.clear()
+                for path in ("/dev", "/dev/", "/dev/looks/one.html", "/dev/was/now/", "/js/core.js", "/sw.js", "/api/made-up", "/api/order-book/signed-in/", "/index.html/"):
+                    self.assertEqual(self.ask(path, asks(site, *how))[0], 403, (site, how, path))
+                self.assertEqual(self.reached, [])
+
+    def test_what_a_browser_loads_ahead_gets_no_answer(self):
+        for purpose in ("prefetch", "prefetch;prerender", "prefetch;anonymous-client-ip"):
+            for h in ({}, asks("none", *LINK[0]), asks("none", *LINK[1]), asks("same-origin", *LINK[0]), asks("cross-site", *LINK[0])):
+                for path in (*THE_APP, "/dev", "/js/core.js", "/api/made-up"):
+                    self.assertEqual(self.ask(path, h | {"Sec-Purpose": purpose})[0], 403, (purpose, h, path))
+        self.assertEqual(self.reached, [])
+        self.assertEqual(self.ask("/", asks("none", *LINK[0]))[0], 200)                # the visit itself
+
+    def test_the_page_that_asks_has_this_very_address(self):
+        line = {"Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "a" * 22 + "=="}
+        for origin in ("http://example.com", f"http://example.com:{self.port}", f"https://127.0.0.1:{self.port}", f"http://localhost:{self.port}", f"http://127.0.0.1:{self.port + 1}", "http://127.0.0.1", "null", ""):
+            for h in ({}, line, asks("same-origin", "cors", "empty"), asks("cross-site", *LINK[0])):
+                for path in ("/", "/js/core.js", "/api/made-up"):
+                    self.assertEqual(self.ask(path, h | {"Origin": origin})[0], 403, (origin, path, h))
+            self.assertEqual(self.start(Origin=origin), 403, origin)
+        self.assertEqual(self.reached, [])
+
+    def test_a_refusal_is_one_plain_sentence(self):
+        code, head, text = self.ask("/dev", asks("cross-site", *LINK[0]))
+        self.assertEqual((code, head["Content-Type"], text), (403, "text/plain; charset=utf-8", "INTRAQ answers only its own pages. Type the address yourself."))
+
+    def test_every_answer_is_for_its_own_pages_and_every_page_for_its_own_frames(self):
+        for path, h, page in (("/", {}, True), ("/index.html", {}, True), ("/js/core.js", {}, False), ("/api/made-up", {}, False), ("/nothing", {}, False), ("/", asks("cross-site"), False)):
+            head = self.ask(path, h)[1]
+            self.assertEqual(head["Cross-Origin-Resource-Policy"], "same-origin", path)
+            self.assertEqual((head["X-Frame-Options"], head["Content-Security-Policy"]), FOR_ITS_OWN if page else (None, None), path)
 
 
 if __name__ == "__main__":

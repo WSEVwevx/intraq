@@ -7,7 +7,8 @@ left to the push-triggered run, which often builds the previous commit because m
 Steps (CLAUDE.md, Workflow):
   1. inside the session window (08:30 ET to 15 min after the close on trading days) say that the running app keeps
      its code until a restart after the close (the owner dropped the no-merge window on 7 Dec 2026);
-  2. gh pr merge <n> --merge, only when the PR's `tests` check passed;
+  2. gh pr merge <n> --merge, only the owner's own open PR from this repository, and exactly the commit whose `tests`
+     check passed; the merge commit's author gets GitHub's noreply address of the owner;
   3. wait for the `Tests` run on main's merge commit to succeed (or a later main commit's, when a newer push
      cancelled it: tests_verdict);
   4. lane = the highest "lane N" among Website runs + 1; gh workflow run website.yml -f lane=<lane>;
@@ -31,6 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal  # noqa: E402
 
 REPO = "WSEVwevx/intraq"
+OWNER = REPO.split("/")[0]
+AUTHOR = f"213703971+{OWNER}@users.noreply.github.com"      # GitHub's noreply address of the owner: every merge commit carries it
 QUIET_START = (8, 30)              # ET, trading days only (rework method, section 2)
 QUIET_AFTER_CLOSE = timedelta(minutes=15)
 
@@ -63,6 +66,46 @@ def built_sha(log: str) -> str | None:
     return m.group(1) if m else None
 
 
+def refused(pr: dict) -> Optional[str]:
+    """Why this pull request is not merged, or None. It has to be open, from this repository and the owner's own, and GitHub's
+    workflow Tests must have passed on its newest commit: a check of that name from anywhere else does not count."""
+    if pr.get("state") != "OPEN":
+        return "it is not open"
+    if pr.get("isCrossRepository") is not False:
+        return "it comes from a fork"
+    if (pr.get("author") or {}).get("login") != OWNER:
+        return f"it is not {OWNER}'s own"
+    runs = [c for c in pr.get("statusCheckRollup") or [] if (c.get("name"), c.get("workflowName")) == ("tests", "Tests")]
+    newest = max(runs, key=lambda c: c.get("startedAt") or "", default={"conclusion": "not run"}).get("conclusion")
+    return None if newest == "SUCCESS" else f"the tests check has not passed ({newest or 'still running'})"
+
+
+def said(e: subprocess.CalledProcessError) -> str:
+    """What GitHub said when a call failed, without any address in it."""
+    return re.sub(r"\S+@\S+", "(an address)", (e.stderr or "").strip())[:200]
+
+
+def merge_pr(n: int, head: str) -> None:
+    """Merges the commit that was tested, nothing that was pushed after it, with AUTHOR as the author of the merge commit. Asked twice,
+    because a call to GitHub fails now and then; otherwise nothing is merged."""
+    for again in (True, False):
+        try:
+            gh("pr", "merge", str(n), "--merge", "-R", REPO, "--match-head-commit", head, "--author-email", AUTHOR)
+            return
+        except subprocess.CalledProcessError as e:
+            if not again:
+                raise SystemExit(f"PR {n} was not merged: {said(e)}")
+            time.sleep(5)
+
+
+def author(commit: str) -> str:
+    """Whether a commit carries the noreply address."""
+    try:
+        return "yes" if gh("api", f"repos/{REPO}/git/commits/{commit}", "--jq", ".author.email").strip() == AUTHOR else "no"
+    except subprocess.CalledProcessError:
+        return "could not be read"
+
+
 def tests_verdict(runs: list, merge: str, descends: Callable[[str], bool]) -> Optional[str]:
     """main's tests for the merge commit, from main's push runs (newest first): its own run's conclusion, unless that
     run was cancelled or never made (tests.yml cancels a run in progress when a newer push lands), when a passing run
@@ -84,7 +127,7 @@ def wait(what: str, check, timeout_s: int, every_s: int = 15):
         try:
             got, failed = check(), ""
         except subprocess.CalledProcessError as e:
-            got, failed = None, f"; the last GitHub call failed: {(e.stderr or '').strip()[:200]}"
+            got, failed = None, f"; the last GitHub call failed: {said(e)}"
         if got is not None:
             return got
         time.sleep(every_s)
@@ -103,22 +146,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"in the session ({marketcal.clock(now)} ET): merging; the running app keeps its code until it is "
               "restarted, which waits for the close")
 
-    pr = json.loads(gh("pr", "view", str(a.pr), "-R", REPO, "--json", "state,statusCheckRollup,mergeCommit"))
+    pr = json.loads(gh("pr", "view", str(a.pr), "-R", REPO, "--json",
+                       "state,author,isCrossRepository,headRefOid,statusCheckRollup,mergeCommit"))
     if pr["state"] != "MERGED":
-        tests = [c for c in pr.get("statusCheckRollup") or [] if c.get("name") == "tests"]
-        if not tests or tests[-1].get("conclusion") != "SUCCESS":
-            print(f"PR {a.pr}: the tests check has not passed ({tests[-1].get('conclusion') if tests else 'not run'})")
+        why = refused(pr)
+        if why:
+            print(f"PR {a.pr}: {why}")
             return 1
         if a.dry_run:
             print(f"would merge PR {a.pr}")
         else:
-            gh("pr", "merge", str(a.pr), "--merge", "-R", REPO)
+            merge_pr(a.pr, pr["headRefOid"])
             pr = json.loads(gh("pr", "view", str(a.pr), "-R", REPO, "--json", "mergeCommit"))
     merge = (pr.get("mergeCommit") or {}).get("oid")
     if not merge:
         print("dry run: stops before waiting for the merge commit" if a.dry_run else "no merge commit found")
         return 0 if a.dry_run else 1
     print(f"merge commit {merge[:7]}")
+    print(f"it carries the noreply address: {author(merge)}")
 
     def tests_done():
         runs = json.loads(gh("run", "list", "-R", REPO, "--workflow", "tests.yml", "--branch", "main", "--event", "push",

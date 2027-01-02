@@ -1,15 +1,18 @@
 """gexpro/day_replay.py without a browser: the replay cannot touch, reach or look like the live app, and shows nothing
 from after its own clock."""
+import http.client
 import json
 import os
 import posixpath
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -17,6 +20,7 @@ from gexpro import day_replay as R
 from gexsys import marketcal
 from gexsys.storage import SnapshotStore
 from tests import replay_fixture as F
+from tests.test_local_only import FOR_ITS_OWN
 
 ROOT = Path(__file__).resolve().parents[1]
 T = marketcal.rth_open_dt(datetime(2026, 12, 22).date()).timestamp() + 3600         # 10:30 AM ET
@@ -107,6 +111,21 @@ class KeptApart(unittest.TestCase):
         self.assertNotIn(b"REPLAY", html)                    # the app's own page has none of it
         with self.assertRaises(ValueError):                  # and a page it cannot mark is never shown
             R.mark(b"<html></html>", c, "not live")
+
+    def test_it_answers_its_own_pages_only_as_the_app_does(self):
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), R.handler([], R.Clock(), "not live"))
+        threading.Thread(target=httpd.serve_forever, args=(.02,), daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        link = {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}              # the developer dashboard opens it by one, from another port
+        for path, asks, code in (("/", {}, 200), ("/js/core.js", {}, 200), ("/", link, 200), ("/dev", link, 403), ("/", {"Sec-Fetch-Site": "cross-site"}, 403), ("/js/core.js", {"Sec-Fetch-Site": "same-site"}, 403),
+                                 ("/", {"Origin": "http://example.com"}, 403)):
+            c = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=10)
+            self.addCleanup(c.close)
+            c.request("GET", path, headers=asks)
+            r = c.getresponse()
+            self.assertEqual((r.status, r.headers["Cross-Origin-Resource-Policy"], "X-Replay-Now" in r.headers), (code, "same-origin", True), (path, asks))
+            self.assertEqual((r.headers["X-Frame-Options"], r.headers["Content-Security-Policy"]), FOR_ITS_OWN if path == "/" and code == 200 else (None, None), (path, asks))
 
 
 class NothingFromLater(unittest.TestCase):
