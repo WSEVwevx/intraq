@@ -9,6 +9,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -31,8 +32,8 @@ def remember_login(what: str, login: str) -> str:
 
 def without_logins(text: str) -> str:
     """The text with [key] in the place of every login of this process, or of the first part of one where the text was cut off. A server may
-    repeat a login when it refuses it, and a refusal is shown, logged and kept: it goes through here first."""
-    known, out = list(_LOGINS.values()), ""
+    repeat a login when it refuses it, as it is or as an address or JSON writes it, and a refusal is shown, logged and kept: it goes through here first."""
+    known, out = [form for k in list(_LOGINS.values()) for form in (k, urllib.parse.quote(k, safe=""), k.replace("/", "\\/"))], ""
     while starts := [at for k in known if (at := text.find(k[:8])) >= 0]:      # the first one in the text, and as much of it as stands there
         at = min(starts)
         end = at + max(len(os.path.commonprefix([k, text[at:]])) for k in known)

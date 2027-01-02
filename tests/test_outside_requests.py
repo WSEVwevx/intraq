@@ -331,6 +331,9 @@ class AServersOwnWords(Case):
         for text, left in (("", ""), ("no login, a short one", "no login, a short one"), ("one-service.third-33", "[key]"), ("xone-service.third-33x one-service.third-33", "x[key]x [key]"),
                            ("one-service.second-22-and-longer.", "[key]."), ("cut: one-service.second-2", "cut: [key]"), ("cut: one-serv", "cut: [key]"), ("cut: one-ser", "cut: one-ser")):
             self.assertEqual(base.without_logins(text), left)
+        base.remember_login("d", "made/up+login-4711=")
+        for written in ("made/up+login-4711=", "made%2Fup%2Blogin-4711%3D", "made\\/up+login-4711="):      # as it is, in an address, in JSON
+            self.assertEqual(base.without_logins(f"no account for {written}."), "no account for [key].")
 
     def test_every_log_line(self):
         lse.read_key()
