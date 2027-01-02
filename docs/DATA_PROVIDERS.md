@@ -167,9 +167,9 @@ or study reads it, and it decides nothing about when an alert rings.
 * A redirect is followed only by https and to a name on the internet: bare numbers, names without a dot (this PC's own, for example) and names with an ending of a
   private network (`.local`, `.lan`) are refused. The app, the jobs on GitHub and the recounts that read from outside set this rule when they start
   (`guard_redirects`). The funds' lists stay at their own two sites besides.
-* Every answer to a web request has an end: one that is not complete after a minute (the big ones have two), or is larger than 64 MB, counts as a request that
-  failed. So has a message on a live line (LSE, Tradier's trades, moomoo): the line is closed and made anew. A refusal is told by its number and the standard
-  phrase for it, not by the words that come beside the number; Tradier's reason for a refused key and LSE's error code are shown with it.
+* Every answer to a web request has an end: one that is not complete after one to two minutes, or is larger than 64 MB, counts as a request that failed. So has a
+  message on a live line (LSE, Tradier's trades, moomoo), after a minute: the line is closed and made anew. A refusal is told by its number and the standard phrase
+  for it, not by the words that come beside the number; Tradier's reason for a refused key and the error codes of LSE and moomoo are shown with it.
 * By plain http the app asks only itself (`http://127.0.0.1:8765`), and a webhook if the owner's own address for it says so.
 
 ## Why SPY and QQQ are included

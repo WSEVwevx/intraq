@@ -41,14 +41,15 @@ command line, a log, an issue and a commit are no place for them. GitHub keeps t
    - Tradier: sign in at web.tradier.com, open the page for API access and make the token of the real account anew, not the one of the sandbox. By Tradier's
      documents that ends the old one, and nothing else does: a personal token has no last day.
    - LSE: make a new key on the account's page and delete the old one. If the page cannot do that, write to LSE.
-   - moomoo: Disconnect (Settings, Level 2) deletes only the copy on this PC. End the login at moomoo too: by its documents a login can be revoked in its
-     console, and runs out after 14 days without use. If you do not find the place, ask moomoo's support. Then connect again.
-   - GitHub, the token that starts the captures: Settings, Developer settings, Fine-grained tokens, delete it.
+   - moomoo: Disconnect (Settings, Level 2) deletes only the copy on this PC. End the login at moomoo too: by its documents that is done in its console,
+     and it runs out about two weeks after the sign-in. If you do not find the place, ask moomoo's support. Then connect again.
+   - GitHub, the token that starts the captures: Settings, Developer settings, Personal access tokens, Fine-grained tokens, delete it.
    - GitHub's sign-in on this PC: Settings, Applications, Authorized OAuth Apps, GitHub CLI and Git Credential Manager, Revoke. Then sign in again.
 2. **Put the new one in its place:** the file in the user's folder, and for Tradier also the secret `TRADIER_KEY` of the private repository, both at once. No
    Windows variable may be named `TRADIER_KEY` or `LSE_KEY`: it would be read before the file. A new token that starts the captures goes into the secret
    `CAPTURE_DISPATCH_TOKEN` of this repository. After the close, restart the PC and open INTRAQ (on some evenings it runs on without its window). Then look
-   at Data health: no source may say "Last try failed" or "Not working"; "Not checked yet" waits for the market.
+   at Data health, and again ten minutes after the next open: the rows "Tradier options chain", "Live option vol (LSE stream)" and "Level 2 order book" must be
+   there, and no row may say "Last try failed" or "Not working". In the evening these three may still say "Not checked yet".
 3. **Look at the account** for orders or sign-ins that are not yours.
 4. **Then clean up** where it stood. Taking it out of a file or a page does not help before step 1: somebody may have copied it.
 
