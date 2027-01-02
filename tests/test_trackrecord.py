@@ -384,10 +384,14 @@ class TestSchedule(unittest.TestCase):
             self.assertEqual((s["status"], s["why"][:30], c.odd), ("no_prices", "the day's bar cannot be true: ", {}))
 
     def test_a_public_minute_that_cannot_be_true_is_not_copied(self):
-        rec = {"session": "2026-10-22", "market": "NQ", "ratio": 1.01, "bars": [[0, 101, 99, 100], [1, 101, 0, 100], [2, 126, 99, 100], [3, 102, 98, 101]]}
-        with mock.patch.object(prices, "_get", lambda *a, **k: json.dumps(rec).encode()):
-            got = prices.minutes({"session": "2026-10-22", "market": "NQ", "plan": {"ref": 100.0}}, recent=False)
-        self.assertEqual(got, dict(rec, bars=[rec["bars"][0], rec["bars"][3]]))
+        rec = {"session": "2026-10-22", "market": "NQ", "ratio": 1.01, "index_open": 99.0, "em": 2.0, "bars": [[0, 101, 99, 100], [1, 101, 0, 100], [2, 126, 99, 100], [3, 102, 98, 101]]}
+
+        def copied(**odd):
+            with mock.patch.object(prices, "_get", lambda *a, **k: json.dumps({**rec, **odd}).encode()):
+                return prices.minutes({"session": "2026-10-22", "market": "NQ", "plan": {"ref": 100.0}}, recent=False)
+        self.assertEqual(copied(), dict(rec, bars=[rec["bars"][0], rec["bars"][3]]))
+        for odd in ({"session": "2026-10-23"}, {"market": "ES"}, {"ratio": None}, {"ratio": 0}, {"index_open": 0}, {"em": -1}, {"close_min": 2}, {"bars": []}, {"bars": rec["bars"][1:3]}, {"bars": rec["bars"][::-1]}):
+            self.assertIsNone(copied(**odd), odd)             # nothing counts with such a record: Yahoo is asked instead
 
 
     def test_hosted_build_writes_the_page_data(self):

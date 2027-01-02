@@ -21,6 +21,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The economic calendar of a week that is over is "unavailable", with the reason, and is asked for every five minutes until the new week is there. (#508)
 - A session is graded only on a closing bar that can be true; Data health says which one waits and why. (#508)
 - `/dev`: in the text you copy for Claude, what a source wrote or a page shows stands between « and ». (#508)
+- A file of the public record that INTRAQ cannot read is left out alone; if it is one of OCC's record, Data health names it. A message on a live line has an end, like every
+  other answer. (#510)
+
+#### Fixed
+- Cockpit, Auction at a past time: an answer that failed is asked for again after seconds, not after an hour. (#510)
 
 ### 1 Jan 2027
 

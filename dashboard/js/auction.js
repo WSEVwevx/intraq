@@ -70,7 +70,7 @@ function auLoad(){
   auWait = setTimeout(async () => {
     const mk = market; auGot[key] = {...had, busy: true};
     try { auGot[key] = {a: await okJson(await fetchFresh(`/api/auction?market=${mk}${to ? `&to=${to}` : ""}`)), at: Date.now()}; auBad = ""; }
-    catch(e){ auGot[key] = {...had, busy: false, at: Date.now() - 20e3}; auBad = offline(e); }
+    catch(e){ auGot[key] = {...had, busy: false, at: Date.now() - (to ? 36e5 : 30e3) + 10e3}; auBad = offline(e); }      // asked again after 10 s
     for(const k of Object.keys(auGot).filter(k => !/[SQ]0$/.test(k)).slice(0, -12)) delete auGot[k];
     if(mk === market && auOn() && data) auRender(ckState());
   }, to && had === undefined ? 250 : 0);

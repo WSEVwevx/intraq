@@ -88,10 +88,11 @@ def minutes(session: dict, recent: bool = True, end: int = 390) -> Optional[dict
     d = date.fromisoformat(session["session"])
     try:
         rec = json.loads(_get(PUBLIC_MINUTES.format(name=f"{session['session']}_{session['market']}.json"), timeout=15))
-        if rec.get("bars"):
-            return dict(rec, bars=[b for b in rec["bars"] if reactions.possible(session["plan"]["ref"], *b[1:])])
+        rec = dict(rec, bars=[b for b in rec["bars"] if reactions.possible(session["plan"]["ref"], *b[1:])])
+        if (rec["session"], rec["market"]) == (session["session"], session["market"]) and reactions.readable(rec):
+            return rec
     except Exception:
-        pass                                                     # not saved there (yet)
+        pass                                                     # not saved there (yet), or not readable
     return reactions.minutes_record(session, reactions.fetch_minutes(session["market"], d, end), end) if recent else None
 
 

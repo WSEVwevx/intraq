@@ -81,7 +81,8 @@ NUMBERS = ("ref", "em", "em_iv", "em_anchor", "net", "zg", "cw", "pw", "ag", "ta
 
 def readable(s: dict) -> bool:
     """Whether this app can work with a copied record as with its own (False, or an error): no plan only where none is due, else one
-    with a price and an expected move, whose numbers are numbers and whose times are times; an outcome only on a graded session."""
+    with a price and an expected move, whose numbers are numbers and whose times are times; an outcome only on a graded session, and
+    that one can be summed up."""
     p, o, graded = s.get("plan"), s.get("outcome"), s.get("status") == "graded"
     if o and not graded:
         return False
@@ -90,7 +91,7 @@ def readable(s: dict) -> bool:
     times = [datetime.fromisoformat(t) for t in (p.get("frozen_at"), p.get("asof"), s.get("graded_at")) if t]
     numbers = [p[k] for k in NUMBERS if p.get(k) is not None] + ([o[k] for k in ("open", "high", "low", "close")] if graded else [])
     return p["ref"] > 0 and p["em"] > 0 and all(abs(x) < 1e15 for x in numbers) and all(t.tzinfo for t in times) \
-        and isinstance(p.get("underlying") or "", str)
+        and isinstance(p.get("underlying") or "", str) and (not graded or bool(summarize([s])["sessions"]))
 
 
 def untrue(bar: dict, price: float) -> Optional[str]:
@@ -328,7 +329,7 @@ class TrackRecordComponent:
                     s = {k: v for k, v in s.items() if k != "correction"} | {"outcome": s["correction"].get("original")}
                 try:
                     d, m = date.fromisoformat(s["session"]), s["market"]
-                    if not readable(s) or s.get("status") == "graded" and not summarize([s])["sessions"]:
+                    if not readable(s):
                         continue
                 except Exception:                               # noqa: BLE001 - nor one the record itself could not read
                     continue

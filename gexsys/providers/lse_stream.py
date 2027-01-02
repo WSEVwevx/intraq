@@ -57,7 +57,7 @@ from typing import Callable, Optional
 from .. import atomic, marketcal
 from ..livevol import rows_of
 from . import lse
-from .base import without_logins
+from .base import LEAST_S, MOST, without_logins
 
 log = logging.getLogger(__name__)
 URL = "wss://data-ws.londonstrategicedge.com"
@@ -69,6 +69,7 @@ AHEAD_S = 300                           # a trade stamped further ahead of this 
 LEAD_S = 20                             # the most this PC's clock runs ahead
 DAY_S = 50 * 3600                       # how long they stay in memory: a futures day with a holiday in it lasts 47 hours
 SILENT_S = 60
+READ_S = 10.0                           # a read comes back after this long without a message, pings or not: the reader has its own ping to send and its clock to look at
 EARLY_S = 90                            # connected this long before the futures' evening open
 PING_INTERVAL = 25
 EARLY = timedelta(minutes=5)
@@ -125,9 +126,12 @@ class Closed(Exception):
 
 
 class WebSocket:
-    """A minimal client socket: connect, send text, receive text (None on a read timeout). Pings are answered."""
+    """A minimal client socket: connect, send text, receive text (None on a read timeout, or after READ_S with no more than pings).
+    Pings are answered. A message has an end, as every other answer has (base.py): one that is not whole after LEAST_S or is larger
+    than MOST closes the line."""
+    begun: Optional[tuple] = None        # the message that is coming in: since when, and `received` then
 
-    def __init__(self, url: str, timeout: float = 10.0, connect=socket.create_connection, agent: str = "gexsys"):
+    def __init__(self, url: str, timeout: float = READ_S, connect=socket.create_connection, agent: str = "gexsys"):
         u = urllib.parse.urlsplit(url)
         host, port = u.hostname, u.port or (443 if u.scheme == "wss" else 80)
         raw = connect((host, port), timeout)
@@ -135,8 +139,9 @@ class WebSocket:
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall((f"GET {u.path or '/'} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: {agent}\r\n\r\n").encode())
-        self.buf, self.received = bytearray(), 0
+        self.buf, self.received, self.parts = bytearray(), 0, []
         while b"\r\n\r\n" not in self.buf:
+            self._ends()
             if not self._fill() or len(self.buf) > 65536:
                 raise Closed("no handshake answer")
         head, _, rest = bytes(self.buf).partition(b"\r\n\r\n")
@@ -148,7 +153,15 @@ class WebSocket:
         got = {k.strip().lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
         if got.get("sec-websocket-accept") != want:
             raise Closed("handshake answer does not match the key")
-        self.parts: list = []
+        self.begun = None
+
+    def _ends(self) -> None:
+        if not self.buf and not self.parts:
+            self.begun = None
+            return
+        t, size = self.begun = self.begun or (time.monotonic(), self.received)
+        if time.monotonic() - t > LEAST_S or self.received - size > MOST:
+            raise Closed(f"a message was not whole after {LEAST_S} s or {MOST / 1e6:.0f} MB")
 
     def _fill(self) -> bool:
         try:
@@ -197,22 +210,28 @@ class WebSocket:
         self._send(0x1, text.encode())
 
     def recv(self) -> Optional[str]:
+        end = time.monotonic() + READ_S
         while True:
             fr = self._frame()
             if fr is None:
+                self._ends()
                 if not self._fill():
                     return None
                 continue
             fin, op, data = fr
+            if op & 0x8 and len(data) > 125:
+                raise Closed("a ping or a goodbye longer than the protocol lets it be")
             if op == 0x9:
                 self._send(0xA, data)
+                if time.monotonic() >= end:
+                    return None
             elif op == 0x8:
                 code = struct.unpack(">H", data[:2])[0] if len(data) >= 2 else 1005
                 raise Closed(f"closed by the server ({code}{': ' + data[2:].decode('utf-8', 'replace') if data[2:] else ''})")
             elif op in (0x1, 0x2, 0x0):
                 self.parts.append(data)
                 if fin:
-                    out, self.parts = b"".join(self.parts), []
+                    out, self.parts, self.begun = b"".join(self.parts), [], None
                     return out.decode("utf-8", "replace")
 
     def close(self) -> None:

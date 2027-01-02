@@ -10,7 +10,7 @@ from unittest import mock
 
 from gexpro import trade_stream as ts, tradier_archive
 from gexsys import marketcal
-from gexsys.providers import tradier_raw
+from gexsys.providers import lse_stream, tradier_raw
 from gexsys.providers.base import AuthError, RateLimitError
 
 ET = marketcal.NY
@@ -263,6 +263,17 @@ class Stream(Base):
         s.turn(0)
         self.assertIn("no message for 900 s", s.why)
         self.assertEqual(s.state["days"]["2026-12-22"]["on"][-1][1], s.state["days"]["2026-12-22"]["on"][-1][0])   # nothing heard
+
+    def test_a_server_that_pings_all_the_time_is_no_sleep(self):
+        from tests.test_lse_stream import Quiet
+        for every in (5, 9):
+            self.clock.t = at("03:00:00").timestamp()
+            self.saved_chain(at("02:50:00"))
+            s = self.make()
+            s.connect = lambda url: lse_stream.WebSocket("ws://example.invalid/", connect=lambda addr, timeout: Quiet(self.clock, every))
+            with mock.patch.object(lse_stream, "time", mock.Mock(monotonic=self.clock)):
+                s.turn(0)
+            self.assertIn("no message for 900 s", s.why, every)             # read on, as on any quiet night
 
     def test_time_asleep_is_a_gap_and_connects_again(self):
         self.saved_chain()

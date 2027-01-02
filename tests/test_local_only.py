@@ -11,6 +11,7 @@ from unittest import mock
 
 from gexpro import server
 from gexpro.__main__ import main
+from gexsys.providers import base
 
 FOR_ITS_OWN = ("SAMEORIGIN", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")           # what every page says of itself
 
@@ -116,6 +117,18 @@ class WhoIsAnswered(unittest.TestCase):
             self.assertEqual(json.loads(self.ask("/api/odd")[2], parse_constant=self.fail), {"a": [None, 1.5], "b": {"c": None}, "d": "Infinity"})
             self.assertEqual(json.loads(self.ask("/api/odd/start", {server.ACTION_HEADER: "1"}, "POST")[2], parse_constant=self.fail)["a"], [None, 1.5])
 
+    def test_an_error_that_reaches_a_page_holds_no_login(self):
+        login = "made up, " * 3
+
+        def fails(q):
+            raise OSError(f"no answer to {login}, it said")
+        self.httpd.RequestHandlerClass = server.make_handler([type("Part", (), {"name": "part", "routes": lambda part: {"/api/odd": fails}, "actions": lambda part: {"/api/odd/start": fails}})()])
+        with mock.patch.dict(base._LOGINS, clear=True), self.assertLogs("gexsys", "ERROR") if server.log.name.startswith("gexsys") else self.assertLogs(server.log, "ERROR"):
+            base.remember_login("a test", login)
+            for path, h, method in (("/api/odd", {}, "GET"), ("/api/odd/start", {server.ACTION_HEADER: "1"}, "POST")):
+                code, _, text = self.ask(path, h, method)
+                self.assertEqual((code, json.loads(text)), (500, {"error": "OSError: no answer to [key], it said"}))
+
     def test_a_page_of_another_site_gets_no_answer(self):
         for site in ("cross-site", "same-site"):                         # same-site: another port of this PC
             for how in (("no-cors", "script"), ("no-cors", "image"), ("cors", "empty"), ("navigate", "iframe"), ("navigate", "object"), ("same-origin", "empty")):
@@ -160,6 +173,7 @@ class WhoIsAnswered(unittest.TestCase):
             head = self.ask(path, h)[1]
             self.assertEqual(head["Cross-Origin-Resource-Policy"], "same-origin", path)
             self.assertEqual((head["X-Frame-Options"], head["Content-Security-Policy"]), FOR_ITS_OWN if page else (None, None), path)
+            self.assertEqual(head["Cross-Origin-Opener-Policy"], "same-origin-allow-popups" if page else None, path)
 
 
 if __name__ == "__main__":

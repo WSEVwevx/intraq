@@ -20,13 +20,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from feeds import drivers, hostswitch, positioning, truthsocial, weekinfo  # noqa: E402
-from gexsys import basis  # noqa: E402
+from gexsys import basis, heatmap  # noqa: E402
 from gexsys.providers.base import guard_redirects  # noqa: E402
 from trackrecord import prices  # noqa: E402
 
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=1d"
-# the futures over 5 days, as the app asks (gexsys/basis.py): a 1-day range has no futures bars on a weekend
-FUT5 = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=5d"
 VOLS = "https://query1.finance.yahoo.com/v8/finance/chart/%5E{n}?range=1mo&interval=1d"     # the OCC chain's vol curve
 PLAIN = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 DAY = date.today().isoformat()
@@ -43,6 +41,22 @@ def _contracts(d) -> str:
     if not n:
         raise ValueError("no contracts")                     # an empty chain is not a working source
     return f"{n} contracts"
+
+
+def _futures(sym: str) -> tuple:
+    """(address, headers, check) of a future's minutes, asked and read as the app does (heatmap._fetch): an answer without a bar is asked for
+    once more, over the longer range. (1 day has no futures bar on a weekend; since 30 Dec 2026 the usual 5 days now and then have none either.)"""
+    usual, longer = heatmap.RANGE["1m"], heatmap.LONGER["1m"]
+
+    def check(b: bytes) -> str:
+        n = len(heatmap.parse_candles(b))
+        if n:
+            return f"{n} bars"
+        n = len(heatmap._fetch(sym, "1m", longer))
+        if not n:
+            raise ValueError(f"no bar over {usual}, nor over {longer}")
+        return f"{n} bars over {longer}, none over {usual}"
+    return heatmap.YAHOO.format(sym=sym, tf="1m", rng=usual), PLAIN, check
 
 
 def _rows(key):
@@ -77,11 +91,11 @@ SOURCES = [
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
     ("Yahoo ^VXN daily", VOLS.format(n="VXN"), PLAIN,
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
-    (f"Yahoo {CONTRACT['NQ']} 1-minute", FUT5.format(s=CONTRACT["NQ"]), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "Yahoo NQ=F 1-minute"),
-    ("Yahoo NQ=F 1-minute", FUT5.format(s="NQ%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
+    (f"Yahoo {CONTRACT['NQ']} 1-minute", *_futures(CONTRACT["NQ"]), "Yahoo NQ=F 1-minute"),
+    ("Yahoo NQ=F 1-minute", *_futures(heatmap.SYMBOL["NQ"]), "carry model"),
     ("Yahoo ^NDX 1-minute", YAHOO.format(s="%5ENDX"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
-    (f"Yahoo {CONTRACT['ES']} 1-minute", FUT5.format(s=CONTRACT["ES"]), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "Yahoo ES=F 1-minute"),
-    ("Yahoo ES=F 1-minute", FUT5.format(s="ES%3DF"), PLAIN, lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} bars"), "carry model"),
+    (f"Yahoo {CONTRACT['ES']} 1-minute", *_futures(CONTRACT["ES"]), "Yahoo ES=F 1-minute"),
+    ("Yahoo ES=F 1-minute", *_futures(heatmap.SYMBOL["ES"]), "carry model"),
     ("Yahoo ^GSPC daily", "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1mo", prices.UA,
      lambda b: _json(b, lambda d: f"{len(d['chart']['result'][0]['timestamp'])} days"), None),
     ("Yahoo quotes (spark)", weekinfo.SPARK.format(syms="NQ%3DF,ES%3DF"), weekinfo.UA, lambda b: _json(b, lambda d: f"{len(d['spark']['result'])} symbols"), None),

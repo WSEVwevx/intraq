@@ -11,9 +11,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from gexpro import context, occ_seed
+from gexpro import context, health, occ_seed
 from gexsys import marketcal
 from trackrecord.occ_series import FIRST_PUBLIC, OccMirror, OccPublicRecord
+from trackrecord.score import grade
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "stress"))
 import lookahead_audit  # noqa: E402
@@ -250,14 +251,23 @@ class Writer(unittest.TestCase):
         self.assertEqual(w.routes(), {})
 
 
+PLAN = {"ref": 26000.0, "em": 300.0, "underlying": "NDX", "rebuilt": {"late": True}, "frozen_at": "2026-11-25T13:00:00+00:00"}
+SESSION = {"session": "2026-11-25", "market": "NQ", "status": "graded", "graded_at": "2026-11-26T01:00:00+00:00", "plan": PLAN,
+           "outcome": grade(PLAN, {"open": 26010.0, "high": 26100.0, "low": 25900.0, "close": 26050.0})}
+MINUTES = {"session": "2026-11-25", "market": "NQ", "underlying": "NDX", "index_open": 26010.0, "ratio": 1.01, "em": 300.0, "close_min": 390,
+           "bars": [[0, 26280.0, 26260.0, 26270.0]]}
+
+
+def said(x) -> bytes:
+    return json.dumps(x).encode()
+
+
 class Mirror(unittest.TestCase):
     def test_read_only_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            files = {"occ/sessions/2026-11-25_NQ.json": json.dumps({"session": "2026-11-25", "market": "NQ", "status": "graded",
-                                                                     "plan": {"rebuilt": {"late": True}}, "outcome": None}).encode(),
-                     "occ/history.csv": b"session\n"}
+            files = {"occ/sessions/2026-11-25_NQ.json": said(SESSION), "occ/history.csv": b"session,market\n"}
             got = occ_seed.copy_branch(Path(tmp), read=lambda br, want: {f: b for f, b in files.items() if want(f)})
-            self.assertEqual(got, {"files": 2, "changed": 2, "newest": "2026-11-25"})
+            self.assertEqual(got, {"files": 2, "changed": 2, "newest": "2026-11-25", "odd": []})
             self.assertEqual(occ_seed.copy_branch(Path(tmp), read=lambda br, want: files)["changed"], 0)
             with self.assertRaises(OSError):
                 occ_seed.copy_branch(Path(tmp), read=lambda br, want: {})
@@ -280,9 +290,53 @@ class Mirror(unittest.TestCase):
     def test_a_file_of_the_record_lies_in_its_folder_or_in_one_inside_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             names = ["history.csv", "sessions/2026-11-25_NQ.json", f"{Path(tmp).as_posix()}/beside/a.json", "../a.json", "a/b/c.json", ".a", "sessions/..", "a b.json"]
-            got = occ_seed.copy_branch(Path(tmp) / "own", read=lambda br, want: {f: b"{}" for f in (f"occ/{n}" for n in names) if want(f)})
+            holds = lambda f: b"session,market\n" if f.endswith(".csv") else said(SESSION)
+            got = occ_seed.copy_branch(Path(tmp) / "own", read=lambda br, want: {f: holds(f) for f in (f"occ/{n}" for n in names) if want(f)})
             there = sorted(p.relative_to(tmp).as_posix() for p in Path(tmp).rglob("*") if p.is_file())
-            self.assertEqual((got["files"], there), (2, ["own/history.csv", "own/sessions/2026-11-25_NQ.json"]))
+            self.assertEqual((got["files"], got["odd"], there), (2, [], ["own/history.csv", "own/sessions/2026-11-25_NQ.json"]))
+
+    def test_an_odd_file_is_left_out_alone_and_named(self):
+        """What INTRAQ could not work with never lies among its files: the good copy of it stays, the others come, Data health says which."""
+        good = {"sessions/2026-11-25_NQ.json": said(SESSION), "minutes/2026-11-25_NQ.json": said(MINUTES), "pastes/2026-11-25_NQ.txt": b"GEX1;mkt=NQ;END",
+                "history.csv": b"session,market\n2026-11-25,NQ\n"}
+        waits = {"session": "2026-11-27", "market": "NQ", "status": "pending", "plan": PLAN}
+        none = {"session": "2026-11-27", "market": "NQ", "status": "skipped", "plan": None, "note": "no data"}
+        bars = lambda *b: said({**MINUTES, "bars": [*MINUTES["bars"], *b]})
+        odd = {"sessions/2026-11-25_NQ.json": [b"", b"null", b"[]", b"{}", b"\xff", b"[" * 100_000, said({**SESSION, "session": "2026-11-26"}), said({**SESSION, "market": "ES"}),
+                                               said({**SESSION, "plan": None}), said({**SESSION, "outcome": None}), said({**SESSION, "plan": {**PLAN, "em": 0}}),
+                                               said({**SESSION, "plan": {**PLAN, "ref": "26000"}}), said({**SESSION, "graded_at": "2026-11-26T01:00:00"})],
+               "minutes/2026-11-25_NQ.json": [b"{}", said({**MINUTES, "market": "ES"}), said({**MINUTES, "bars": []}), said({**MINUTES, "em": None}), said({**MINUTES, "ratio": 0}),
+                                              said({**MINUTES, "close_min": "390"}), bars([1, 2, 3]), bars([1, 26000, None, 26000]), bars([1, 2.6e9, 26000, 26000]), bars(["1", 26000, 26000, 26000]),
+                                              bars([0, 26280, 26260, 26270]), bars([390, 26280, 26260, 26270]), bars([5, 26280, 26260, 26270], [4, 26280, 26260, 26270]),
+                                              said({**MINUTES, "index_open": float("nan")}), said({**MINUTES, "underlying": ["NDX"]})],
+               "pastes/2026-11-25_NQ.txt": [b"", b"<html>", b"\xff\xfe"], "history.csv": [b"", b"<html>"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = lambda dest, files: occ_seed.copy_branch(Path(dest), read=lambda br, want: {f"occ/{f}": b for f, b in files.items() if want(f"occ/{f}")})
+            self.assertEqual(copy(tmp, good), {"files": 4, "changed": 4, "newest": "2026-11-25", "odd": []})
+            for s in (waits, none):
+                self.assertEqual(copy(tmp, {"sessions/2026-11-27_NQ.json": said(s)})["odd"], [], s["status"])
+            for f in ("other.csv", "pastes/other.txt", "pastes/2026-99-99_NQ.txt", "pastes/2026-11-25_ZZ.txt", "pastes/2026-11-25_NQ.json", "other/2026-11-25_NQ.json",
+                      "sessions/2026-11-25_NQ.txt", "minutes/2026-11-25_NQ.json.json"):       # good in itself, under a name that is none of INTRAQ's
+                folder = f.partition("/")[0] if "/" in f else ""
+                b = next((c for g, c in good.items() if folder and g.startswith(folder + "/")), good["sessions/2026-11-25_NQ.json"] if folder else good["history.csv"])
+                self.assertEqual((copy(tmp, {f: b})["odd"], (Path(tmp) / f).exists()), ([f], False))
+            m = OccMirror(copy=lambda dest: got, store_dir=Path(tmp), clock=lambda: datetime(2026, 12, 7, 15, tzinfo=UTC))
+            for f, contents in odd.items():
+                for n, b in enumerate(contents):
+                    got = copy(tmp, {**good, f: b})
+                    self.assertEqual((got["files"], got["changed"], got["odd"]), (3, 0, [f]), (f, n))
+                    self.assertEqual((Path(tmp) / f).read_bytes(), good[f], (f, n))
+                    new = f.replace("-25_", "-30_").replace("history", "other")
+                    self.assertEqual(copy(tmp, {new: b})["odd"], [new], (new, n))
+                    self.assertFalse((Path(tmp) / new).exists(), (new, n))
+                    m.refresh()
+                    row = m.sources()[0]
+                    self.assertIn(f"1 file left out, INTRAQ cannot read it: {f}", row["note"])
+                    self.assertEqual(health.status(row, datetime(2026, 12, 7, 15, 5, tzinfo=UTC)), "partial")
+                    self.assertEqual(m.routes()["/api/trackrecord-occ"]({})[0], 200)
+            got = {"files": 4, "changed": 0, "newest": "2026-11-25", "odd": []}
+            m.refresh()
+            self.assertEqual((m.sources()[0]["note"], health.status(m.sources()[0], datetime(2026, 12, 7, 15, 5, tzinfo=UTC))), (None, "ok"))
 
 
 class Audit(unittest.TestCase):

@@ -184,9 +184,12 @@ class Faults(unittest.TestCase):
 
         def cut(url, args):
             raise http.client.IncompleteRead(b"{", 100)
-        for what, fault in (("IncompleteRead", cut), ("AttributeError", lambda url, args: b"[]")):
-            with self.subTest(what):
-                self.assert_curve(self.snap(self.serve(self.rows), fault), f"LSE's answer could not be read ({what})")
+        for says, fault in (("LSE did not answer (IncompleteRead)", cut), ("LSE's answer could not be read (AttributeError)", lambda url, args: b"[]")):
+            with self.subTest(says):
+                self.assert_curve(self.snap(self.serve(self.rows), fault), says)
+        first = iter([cut])                                      # once only
+        again = self.snap(self.serve(self.rows), lambda url, args: next(first, lambda *a: None)(url, args))
+        self.assertTrue(self.ivs(again) == self.ivs(self.clean), "asked for again, nothing is missing")      # (a list of every difference takes minutes)
         root = max(self.rows, key=lambda r: len(self.rows[r]))
         self.assert_curve(self.snap(self.serve({**self.rows, root: [None, *self.rows[root]]})), "LSE's answer could not be read (")
 

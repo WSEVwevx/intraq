@@ -203,6 +203,15 @@ def minutes_record(session: dict, bars: list[list], end: int = 390) -> Optional[
             "bars": [[m, round(h, 2), round(lo, 2), round(c, 2)] for m, _o, h, lo, c in bars]}
 
 
+def readable(rec: dict) -> bool:
+    """Whether a minutes record that was copied can be counted with as one made here (False, or an error): each minute of the session
+    once and in order, at prices that can be that session's."""
+    first, at = rec["index_open"] * rec["ratio"], [b[0] for b in rec["bars"]]
+    return 0 < rec["em"] < rec["index_open"] and 0 < first and bool(at) and all(isinstance(m, int) for m in at) and at == sorted(set(at)) \
+        and 0 <= at[0] and at[-1] < rec.get("close_min", 390) <= 390 and all(len(b) == 4 for b in rec["bars"]) \
+        and possible(first, *(p for b in rec["bars"] for p in b[1:])) and isinstance(rec.get("underlying") or "", str)
+
+
 MISSING_OK = 10              # most minutes in a row a whole day may lack: 9 at worst in the 141 records saved by 24 Dec 2026
 
 

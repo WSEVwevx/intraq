@@ -26,6 +26,7 @@ Rules (rework workstream 3, CLAUDE.md "LSE data local only"):
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -239,7 +240,7 @@ class LseClient:
                 if 400 <= e.code < 500:
                     raise self._fail(ProviderError(f"LSE refused the request (HTTP {e.code}{code})")) from None
                 err = ProviderUnavailable(f"unavailable: LSE server error (HTTP {e.code}{code})")
-            except (urllib.error.URLError, TimeoutError, OSError) as e:
+            except (OSError, http.client.HTTPException) as e:      # no answer, or one cut off part-way
                 err = ProviderUnavailable(f"unavailable: LSE did not answer ({type(e).__name__})")
             except ValueError:
                 err = ProviderUnavailable("unavailable: LSE answered something that is not JSON")

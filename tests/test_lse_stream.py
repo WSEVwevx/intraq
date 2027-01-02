@@ -1,6 +1,7 @@
 """LSE's live stream (gexsys/providers/lse_stream.py) on fake sockets: no test reaches the network, and no LSE value
 sits in the repo (the ticks are synthetic, shaped like the 2026-12-01 probe's)."""
 import gzip
+import itertools
 import json
 import os
 import struct
@@ -9,6 +10,7 @@ import threading
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from gexsys import marketcal
@@ -450,6 +452,25 @@ class FakeSock:
         pass
 
 
+class Quiet(FakeSock):
+    """A line on which nothing is traded: the server sends a ping every few seconds, and answers the one INTRAQ sends."""
+
+    def __init__(self, clock, every):
+        super().__init__([b""])
+        self.clock, self.every = clock, every
+
+    def sendall(self, b):
+        super().sendall(b)
+        if b[0] == 0x81 and b'"ping"' in bytes(c ^ b[2 + i % 4] for i, c in enumerate(b[6:])):
+            self.inbox.append(frame(0x1, b'{"type":"pong"}'))
+
+    def recv(self, n):
+        if self.inbox:
+            return self.inbox.pop(0)
+        self.clock.t += self.every
+        return frame(0x9, b"")
+
+
 def frame(op, data, fin=True):
     n = len(data)
     head = bytes([(0x80 if fin else 0) | op]) + (bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n))
@@ -473,6 +494,78 @@ class Frames(unittest.TestCase):
             ws.recv()
         self.assertIn("1000", str(e.exception))
         self.assertGreater(ws.received, len(big))
+
+    def line(self, pieces, every, hello=frame(0x1, b"hello")):
+        """A line whose bytes come piece by piece, each after `every` seconds of a pretend clock (None: nothing came while it waited)."""
+        now, pieces = [0.0], iter(pieces)
+
+        def recv(n):
+            now[0] += every
+            b = next(pieces)
+            if b is None:
+                raise TimeoutError
+            return b
+        p = mock.patch.multiple(LS, time=SimpleNamespace(monotonic=lambda: now[0]), MOST=100_000)
+        p.start()
+        self.addCleanup(p.stop)
+        ws, sock = self.ws([hello])
+        self.assertEqual(ws.recv(), "hello")
+        sock.recv = recv
+        return ws, now
+
+    def test_a_message_ends_in_time_and_in_size(self):
+        slow, big = frame(0x1, b"x" * 100), bytes([0x81, 127]) + struct.pack(">Q", 10 ** 12)
+        for what, pieces, every, by in (("a letter now and then", (slow[i:i + 1] for i in range(len(slow))), 5, 70),
+                                        ("no last part", itertools.repeat(frame(0x0, b"x", fin=False)), .01, 61),
+                                        ("no last part, and pings", itertools.cycle([frame(0x0, b"x", fin=False), frame(0x9, b"")]), 1, 63),
+                                        ("silence in the middle", itertools.chain([slow[:9]], itertools.repeat(None)), 10, 90),
+                                        ("no end", itertools.chain([big], itertools.repeat(b"x" * 1000)), .001, 1),
+                                        ("empty parts", itertools.repeat(frame(0x0, b"", fin=False) * 500), .001, 1)):
+            ws, now = self.line(pieces, every)
+            with self.assertRaises(LS.Closed, msg=what) as e:
+                while ws.recv() is None:
+                    self.assertLess(now[0], by, what)
+            self.assertIn("not whole", str(e.exception))
+            self.assertLessEqual(now[0], by, what)
+            self.assertLess(len(ws.buf) + len(ws.parts), 110_000, what)
+
+    def test_a_slow_message_within_the_limits_and_a_quiet_line_stay(self):
+        text = frame(0x1, b"y" * 125)
+        ws, now = self.line([*(text[i:i + 20] for i in range(0, len(text), 20)), None, None, frame(0x1, b"z")], 7)
+        self.assertEqual([ws.recv() for _ in range(4)], ["y" * 125, None, None, "z"])          # 49 s on its way; then two silences
+        ws, now = self.line(itertools.chain([frame(0x9, b"")] * 720, [frame(0x1, b"z")]), 5)
+        got = [None]
+        while got[-1] is None:                       # an hour of pings: the reader gets to look at its clock as often as without them
+            at = now[0]
+            got.append(ws.recv())
+            self.assertLessEqual(now[0] - at, LS.READ_S)
+        self.assertEqual((got[-1], now[0]), ("z", 721 * 5))
+
+    def test_a_server_that_pings_all_the_time_is_no_dead_line(self):
+        """INTRAQ's own ping has to go out between the server's, or its answer is missed and a healthy line is made anew."""
+        for every in (5, 9):
+            clk = Clock(IN)
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(LS, "time", SimpleNamespace(monotonic=clk)):
+                s = LS.LiveStream(key=lambda: KEY, cache=Path(tmp), clock=clk, sleep=lambda s: None,
+                                  connect=lambda: LS.WebSocket("ws://example.invalid/", connect=lambda addr, timeout: Quiet(clk, every)))
+                self.assertEqual(s.session(IN + timedelta(minutes=10)), 0.0, every)
+
+    def test_a_handshake_in_drops_and_a_long_ping(self):
+        now = [0.0]
+
+        class Drops(FakeSock):
+            def recv(self, n):
+                now[0] += 5
+                return b"H"
+        with mock.patch.object(LS, "time", SimpleNamespace(monotonic=lambda: now[0])), self.assertRaises(LS.Closed):
+            LS.WebSocket("ws://example.invalid/", connect=lambda addr, timeout: Drops([b""]))
+        self.assertLessEqual(now[0], 70)
+        for op in (0x8, 0x9):
+            ws, sock = self.ws([frame(op, b"\x03\xe8" + b"x" * 124)])
+            sent = len(sock.out)
+            with self.assertRaises(LS.Closed) as e:
+                ws.recv()
+            self.assertEqual((len(sock.out), "xxx" in str(e.exception)), (sent, False))
 
     def test_a_wrong_handshake_is_refused(self):
         with self.assertRaises(LS.Closed):
