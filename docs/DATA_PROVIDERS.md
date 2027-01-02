@@ -165,7 +165,7 @@ or study reads it, and it decides nothing about when an alert rings.
   goes along inside `api.github.com` only.
 * A server may repeat a login in its answer: `[key]` stands in its place in every error, log line and kept refusal (`without_logins`).
 * A redirect is followed only by https and to a name on the internet, never to this PC, a private network or a bare number. The app, the jobs on GitHub
-  and the recounts set this rule before they ask anything (`guard_redirects`). The funds' lists stay at their own two sites besides.
+  and the recounts that read from outside set this rule when they start (`guard_redirects`). The funds' lists stay at their own two sites besides.
 * By plain http the app asks only itself (`http://127.0.0.1:8765`), and a webhook if the owner's own address for it says so.
 
 ## Why SPY and QQQ are included

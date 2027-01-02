@@ -20,20 +20,21 @@ from ..models import ChainSnapshot
 log = logging.getLogger(__name__)
 
 
-_LOGINS: dict[str, str] = {}             # {what it is: the newest one this process signs in with}, for without_logins() alone
+_LOGINS: dict[str, tuple] = {}           # {what it is: the newest one this process signs in with, in every spelling}, for without_logins() alone
 
 
 def remember_login(what: str, login: str) -> str:
     """The login as it came; without_logins() knows it from now on. Under 8 characters it is none of these services' and could stand in plain words."""
     if len(login) >= 8:
-        _LOGINS[what] = login
+        at = urllib.parse.quote(login, safe="")      # as an address writes it, in capitals or not, and as JSON may
+        _LOGINS[what] = login, at, re.sub("%..", lambda m: m[0].lower(), at), login.replace("/", "\\/")
     return login
 
 
 def without_logins(text: str) -> str:
     """The text with [key] in the place of every login of this process, or of the first part of one where the text was cut off. A server may
-    repeat a login when it refuses it, as it is or as an address or JSON writes it, and a refusal is shown, logged and kept: it goes through here first."""
-    known, out = [form for k in list(_LOGINS.values()) for form in (k, urllib.parse.quote(k, safe=""), k.replace("/", "\\/"))], ""
+    repeat a login when it refuses it, and a refusal is shown, logged and kept: it goes through here first."""
+    known, out = [k for spellings in list(_LOGINS.values()) for k in spellings], ""
     while starts := [at for k in known if (at := text.find(k[:8])) >= 0]:      # the first one in the text, and as much of it as stands there
         at = min(starts)
         end = at + max(len(os.path.commonprefix([k, text[at:]])) for k in known)

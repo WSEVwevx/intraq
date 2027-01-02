@@ -173,7 +173,7 @@ class RedirectsOfPublicReads(Case):
                "2130706433", "0x7f000001", "0x7f.0.0.1", "0177.0.0.1", "127.0.0.0x1", "127.0.0.%31", "%6c%6f%63%61%6c%68%6f%73%74", "%EF%BC%91%EF%BC%92%EF%BC%97.0.0.1",
                "0.0.0.0", "0", "[::1]", "[::]", "[::ffff:127.0.0.1]", "[0:0:0:0:0:0:0:1]:8765", "www.example.com@127.0.0.1", "www.example.com%2F@127.0.0.1", "")
     PRIVATE = ("10.1.2.3", "172.16.0.1", "172.31.255.254", "192.168.1.1", "192.168.257", "0xc0a80101", "169.254.169.254", "[fe80::1]", "[fc00::1]", "[fd12:3456::1]",
-               "[::ffff:192.168.1.1]", "router", "nas.local", "box.lan", "files.internal", "printer.home.arpa")
+               "[::ffff:192.168.1.1]", "router", "nas.local", "box.lan", "box.l%EF%BD%81n", "files.internal", "printer.home.arpa")
 
     def goes_to(self, location: str) -> list:
         """The addresses this PC would connect to next, when a public read is answered with a redirect to `location`."""
@@ -332,7 +332,7 @@ class AServersOwnWords(Case):
                            ("one-service.second-22-and-longer.", "[key]."), ("cut: one-service.second-2", "cut: [key]"), ("cut: one-serv", "cut: [key]"), ("cut: one-ser", "cut: one-ser")):
             self.assertEqual(base.without_logins(text), left)
         base.remember_login("d", "made/up+login-4711=")
-        for written in ("made/up+login-4711=", "made%2Fup%2Blogin-4711%3D", "made\\/up+login-4711="):      # as it is, in an address, in JSON
+        for written in ("made/up+login-4711=", "made%2Fup%2Blogin-4711%3D", "made%2fup%2blogin-4711%3d", "made\\/up+login-4711="):      # as it is, in an address, in JSON
             self.assertEqual(base.without_logins(f"no account for {written}."), "no account for [key].")
 
     def test_every_log_line(self):
