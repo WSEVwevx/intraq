@@ -451,6 +451,20 @@ class HandsOn(unittest.TestCase):
         b.js("ckSetView('chart'), true")
         self.assertEqual(b.errors, [])
 
+    def test_a_market_switch_ends_the_replay_before_it_is_drawn(self):
+        """The first drawing had the new market and the past time of the old one: no price, and the banner without its map until the next drawing (2 Jan 2027)."""
+        b = open_page(MAIN)
+        self.timeline(b)
+        b.js("(() => { ckReplay = ckRp.max - 120; renderCockpit(); })(), true")
+        seen = "[ckReplay == null, !!document.getElementById('ckMap'), document.getElementById('ckBan').offsetHeight]"
+        past, tall = b.js(seen)[:2], b.js(seen)[2]
+        self.assertEqual(past, [False, True])                                  # else this tests nothing
+        live, there, now = b.js(f"(() => {{ setMarket('ES'); return {seen}; }})()")
+        self.assertEqual((live, there), (True, True))
+        self.assertAlmostEqual(now, tall, delta=40)                            # a word more or less, never the whole map
+        b.js("setMarket('NQ'), true")
+        self.assertEqual(b.errors, [])
+
     def test_the_line_beside_the_title_has_room_in_a_past_time(self):
         """In windows of 1101 to 1350 px it stood in up to ten lines as "Back to live" joined the buttons, one of them over it (until 2 Jan 2027)."""
         b = open_page(MAIN)

@@ -113,6 +113,7 @@ function renderTicker(){
   [...$("ticker").querySelectorAll(".tk[data-m]")].forEach(el => el.onclick = () => setMarket(el.dataset.m));
 }
 function setMarket(m){
+  if(m !== market) ckReplay = null;                   // before the drawing: a past time of the market before has no price of this one, and the banner lost its map for a moment
   market = m; store.set("gex.market", m);
   // the per-page market toggles follow the site's switch (each page's own toggle can still pick another, or All)
   trkM = btM = stM = m; store.set("gex.trkm", m); store.set("gex.btm", m); store.set("gex.stm", m);
