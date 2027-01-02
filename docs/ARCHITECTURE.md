@@ -99,6 +99,8 @@ in two steps (`gexpro/server.py` `serve`):
 
 An address waits for its own component, up to 20 seconds, then says that this part is not ready yet.
 
+**The window.** `gexpro/window.py` opens INTRAQ's own window, without browser add-ons and without the browser's sync.
+
 **Two processes.** Python computes one thing at a time, so the hours of band draws, edge tests and pin counts run in a
 second, low-priority process (`gexsys/helper.py`): same functions, same numbers, and no page waits for them.
 

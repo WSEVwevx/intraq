@@ -437,6 +437,7 @@ class Launcher(unittest.TestCase):
         cmd = window.window_cmd("msedge.exe", "http://127.0.0.1:8765")
         self.assertIn("--app=http://127.0.0.1:8765", cmd)
         self.assertTrue(any(a.startswith("--user-data-dir=") and a.endswith("window") for a in cmd))
+        self.assertLessEqual({"--disable-extensions", "--disable-sync"}, set(cmd))      # no add-ons of the browser, no sync of its profile
 
     def test_the_page_beats_only_when_served_locally(self):
         js = page_js()
