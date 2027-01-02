@@ -177,19 +177,21 @@ def entries(configs, have: set[str], now: Optional[datetime] = None, arc=None) -
 
 # ---------------------------------------------------------------- the local copy (read-only)
 NAME = r"(?:\w[\w-]*/)?\w[\w.-]*"       # a file of the record, or of one folder in it: its name is where the copy goes
+KNOWN = rf"(sessions|minutes|pastes)/(\d{{4}}-\d\d-\d\d)_({'|'.join(MARKETS)})\.(json|txt)"      # the names this app gives its own
 
 
 def usable(f: str, b: bytes) -> bool:
-    """Whether this app can work with a file of the record as with one it made: a session that can be read, bars that can be that
-    session's, a paste, the table. Each is named by its session and market."""
-    folder, _, name = f.rpartition("/")
+    """Whether this app can work with a file of the record as with one it made, under the name it would give it: the table, and each
+    session's paste, its minutes and what became of it."""
     try:
-        if folder in ("pastes", ""):
-            return b.decode().startswith("GEX1;" if folder else "session,")
+        if f == "history.csv":
+            return b.decode().startswith("session,")
+        folder, day, market, ending = re.fullmatch(KNOWN, f, re.A).groups()
+        date.fromisoformat(day)
+        if folder == "pastes":
+            return ending == "txt" and b.decode().startswith("GEX1;")
         x = json.loads(b)
-        if name != f"{date.fromisoformat(x['session'])}_{x['market']}.json" or x["market"] not in MARKETS:
-            return False
-        return readable(x) if folder == "sessions" else folder == "minutes" and reactions.readable(x)
+        return (x["session"], x["market"], ending) == (day, market, "json") and (readable if folder == "sessions" else reactions.readable)(x)
     except Exception:                                           # noqa: BLE001 - whatever is odd in it
         return False
 

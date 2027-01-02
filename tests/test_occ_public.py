@@ -308,13 +308,18 @@ class Mirror(unittest.TestCase):
                "minutes/2026-11-25_NQ.json": [b"{}", said({**MINUTES, "market": "ES"}), said({**MINUTES, "bars": []}), said({**MINUTES, "em": None}), said({**MINUTES, "ratio": 0}),
                                               said({**MINUTES, "close_min": "390"}), bars([1, 2, 3]), bars([1, 26000, None, 26000]), bars([1, 2.6e9, 26000, 26000]), bars(["1", 26000, 26000, 26000]),
                                               bars([0, 26280, 26260, 26270]), bars([390, 26280, 26260, 26270]), bars([5, 26280, 26260, 26270], [4, 26280, 26260, 26270]),
-                                              said({**MINUTES, "index_open": float("nan")})],
+                                              said({**MINUTES, "index_open": float("nan")}), said({**MINUTES, "underlying": ["NDX"]})],
                "pastes/2026-11-25_NQ.txt": [b"", b"<html>", b"\xff\xfe"], "history.csv": [b"", b"<html>"]}
         with tempfile.TemporaryDirectory() as tmp:
             copy = lambda dest, files: occ_seed.copy_branch(Path(dest), read=lambda br, want: {f"occ/{f}": b for f, b in files.items() if want(f"occ/{f}")})
             self.assertEqual(copy(tmp, good), {"files": 4, "changed": 4, "newest": "2026-11-25", "odd": []})
             for s in (waits, none):
                 self.assertEqual(copy(tmp, {"sessions/2026-11-27_NQ.json": said(s)})["odd"], [], s["status"])
+            for f in ("other.csv", "pastes/other.txt", "pastes/2026-99-99_NQ.txt", "pastes/2026-11-25_ZZ.txt", "pastes/2026-11-25_NQ.json", "other/2026-11-25_NQ.json",
+                      "sessions/2026-11-25_NQ.txt", "minutes/2026-11-25_NQ.json.json"):       # good in itself, under a name that is none of INTRAQ's
+                folder = f.partition("/")[0] if "/" in f else ""
+                b = next((c for g, c in good.items() if folder and g.startswith(folder + "/")), good["sessions/2026-11-25_NQ.json"] if folder else good["history.csv"])
+                self.assertEqual((copy(tmp, {f: b})["odd"], (Path(tmp) / f).exists()), ([f], False))
             m = OccMirror(copy=lambda dest: got, store_dir=Path(tmp), clock=lambda: datetime(2026, 12, 7, 15, tzinfo=UTC))
             for f, contents in odd.items():
                 for n, b in enumerate(contents):

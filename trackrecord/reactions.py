@@ -209,7 +209,7 @@ def readable(rec: dict) -> bool:
     first, at = rec["index_open"] * rec["ratio"], [b[0] for b in rec["bars"]]
     return 0 < rec["em"] < rec["index_open"] and 0 < first and bool(at) and all(isinstance(m, int) for m in at) and at == sorted(set(at)) \
         and 0 <= at[0] and at[-1] < rec.get("close_min", 390) <= 390 and all(len(b) == 4 for b in rec["bars"]) \
-        and possible(first, *(p for b in rec["bars"] for p in b[1:]))
+        and possible(first, *(p for b in rec["bars"] for p in b[1:])) and isinstance(rec.get("underlying") or "", str)
 
 
 MISSING_OK = 10              # most minutes in a row a whole day may lack: 9 at worst in the 141 records saved by 24 Dec 2026

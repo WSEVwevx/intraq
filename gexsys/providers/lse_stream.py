@@ -69,6 +69,7 @@ AHEAD_S = 300                           # a trade stamped further ahead of this 
 LEAD_S = 20                             # the most this PC's clock runs ahead
 DAY_S = 50 * 3600                       # how long they stay in memory: a futures day with a holiday in it lasts 47 hours
 SILENT_S = 60
+READ_S = 10.0                           # a read comes back after this long without a message, pings or not: the reader has its own ping to send and its clock to look at
 EARLY_S = 90                            # connected this long before the futures' evening open
 PING_INTERVAL = 25
 EARLY = timedelta(minutes=5)
@@ -125,12 +126,12 @@ class Closed(Exception):
 
 
 class WebSocket:
-    """A minimal client socket: connect, send text, receive text (None on a read timeout, or after LEAST_S with no more than pings).
+    """A minimal client socket: connect, send text, receive text (None on a read timeout, or after READ_S with no more than pings).
     Pings are answered. A message has an end, as every other answer has (base.py): one that is not whole after LEAST_S or is larger
     than MOST closes the line."""
     begun: Optional[tuple] = None        # the message that is coming in: since when, and `received` then
 
-    def __init__(self, url: str, timeout: float = 10.0, connect=socket.create_connection, agent: str = "gexsys"):
+    def __init__(self, url: str, timeout: float = READ_S, connect=socket.create_connection, agent: str = "gexsys"):
         u = urllib.parse.urlsplit(url)
         host, port = u.hostname, u.port or (443 if u.scheme == "wss" else 80)
         raw = connect((host, port), timeout)
@@ -209,8 +210,8 @@ class WebSocket:
         self._send(0x1, text.encode())
 
     def recv(self) -> Optional[str]:
-        end = time.monotonic() + LEAST_S
-        while time.monotonic() < end:
+        end = time.monotonic() + READ_S
+        while True:
             fr = self._frame()
             if fr is None:
                 self._ends()
@@ -222,6 +223,8 @@ class WebSocket:
                 raise Closed("a ping or a goodbye longer than the protocol lets it be")
             if op == 0x9:
                 self._send(0xA, data)
+                if time.monotonic() >= end:
+                    return None
             elif op == 0x8:
                 code = struct.unpack(">H", data[:2])[0] if len(data) >= 2 else 1005
                 raise Closed(f"closed by the server ({code}{': ' + data[2:].decode('utf-8', 'replace') if data[2:] else ''})")
@@ -230,7 +233,6 @@ class WebSocket:
                 if fin:
                     out, self.parts, self.begun = b"".join(self.parts), [], None
                     return out.decode("utf-8", "replace")
-        return None
 
     def close(self) -> None:
         try:
