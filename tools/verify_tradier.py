@@ -76,7 +76,7 @@ RULES_SINCE = datetime(2026, 12, 27, 14, 30, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/strike_vol.py", "gexsys/normalize.py",
               "gexsys/levels.py", "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "df45f9102fefd16360762c7e88551423c15ec4ec1c45a9a55afb6f9ecddf1235"
+RULES_HASH = "ed2382125c811f89a58c13992692dd31e5e72b09b6cf45b43a4d5e39d6dc180b"
 YEAR = 365.0 * 86400.0
 
 
