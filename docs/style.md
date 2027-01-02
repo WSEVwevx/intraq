@@ -106,6 +106,9 @@ Telescope is the third view of that place (28 Dec 2026): one row of equally wide
 shade on the ground. Levels, price tag and time left are the price chart's own painters, so both look alike.
 Auction is the fourth (29 Dec 2026): all that is volume is the volume colour, the piles, value and the bubbles; the bubbles touch the candles and never cover them, the
 times under the picture stand still all day.
+Tandem is the fifth (1 Jan 2027): NQ over ES on one clock, and a pixel is the same share of the expected move in both. Two lines on one scale are two inks, NQ's strong
+and ES's grey, never green and red; ES's levels are broken. CVD is the volume colour, fainter where it is estimated. An SMT mark is plain ink: it joins the two highs or
+lows beside the candles, never on them, hollow while its volume is estimated, and its name stands once.
 A level bubble (30 Dec 2026) is round, off the candles, tied by a thin stem to the spot on the level. Full is turned back, hollow is through, dashed is undecided:
 the shape says it, never green or red. Its ring is the waiting orders, in the ink of the order bars. Only its number stands inside; the rest is said when it is pointed at.
 Under twice the usual it is a dot on the level.

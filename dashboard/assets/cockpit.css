@@ -9,9 +9,10 @@
 @container ban (max-width:1399px){.ck-nums .ck-big,.ck-side .ck-big{font-size:var(--fs-x2)}.ck-ses .ck-mid{font-size:var(--fs-md);line-height:1.35}}
 /* two rows: the regime, its curve wide enough for its words and prices, and zero gamma; the range, the price, the session and the news */
 @container ban (max-width:999px){.ck-nums{grid-template-columns:minmax(min-content,1.7fr) 1.2fr 1.4fr 1.35fr}.ck-nums>.ck-reg{grid-column:span 3}}
-/* the regime with the small curve beside it: the modeled gamma if price stood there. The line under both is the regime's own, or what the curve says at the price pointed at */
-.ck-nums .ck-reg{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:var(--sp-4);align-content:start}.ck-reg .ck-tag{grid-column:1/-1;min-height:2lh}
-.ck-go{grid-column:2;grid-row:1/3;position:relative;min-height:48px;cursor:crosshair;border-radius:var(--r-1)}.ck-go svg{position:absolute;inset:0;display:block;overflow:visible}.ck-go:focus-visible{outline:2px solid var(--em);outline-offset:3px}
+/* the regime with the small curve beside it: the modeled gamma if price stood there. The line under it is the regime's own, or what the curve says at the price pointed at. The curve stands
+   in the middle of the strip (owner, 1 Jan 2027: it hung at the top): the words' first line ends before it (--go, its width and the gap: ckGoGap), the second runs on below */
+.ck-nums .ck-reg{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:var(--sp-4);align-content:start}.ck-reg .ck-tag{grid-column:1/-1;grid-row:3;min-height:2lh}.ck-reg .ck-tag::before{content:"";float:right;width:var(--go,0);height:1lh}
+.ck-go{grid-column:2;grid-row:1/4;align-self:center;position:relative;height:calc(100% - 2.7*var(--fs-xs));min-height:48px;cursor:crosshair;border-radius:var(--r-1)}.ck-go svg{position:absolute;inset:0;display:block;overflow:visible}.ck-go:focus-visible{outline:2px solid var(--em);outline-offset:3px}
 .ck-go.off{display:grid;align-content:center;cursor:default;font-size:var(--fs-xs);color:var(--ink3)}
 .ck-go .a{fill:var(--pos);opacity:.2}.ck-go .a.neg{fill:var(--neg)}.ck-go .c{fill:none;stroke:var(--pos);stroke-width:1.75;stroke-linejoin:round}.ck-go .c.neg{stroke:var(--neg)}.ck-go .z{stroke:var(--line3)}
 .ck-go .w{fill:var(--pos)}.ck-go .w.neg{fill:var(--neg)}.ck-go .n path{stroke:var(--ink);stroke-width:1.5}.ck-go .n circle{fill:var(--ink);stroke:var(--panel);stroke-width:1.5}
@@ -144,17 +145,17 @@
 .ck-mcw{display:none}
 .ck.ck-mc .ck-mcw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
 .ck.ck-mc>:not(.ck-mcw):not(.ck-badge){display:none}
-/* Director (js/director.js), Telescope (js/telescope.js) and Auction (js/auction.js) stand where the price chart does: one of the four shows, and the tabs along the card's right edge change them. The film ends
+/* Director (js/director.js), Telescope (js/telescope.js), Auction (js/auction.js) and Tandem (js/tandem.js) stand where the price chart does: one of the five shows, and the tabs along the card's right edge change them. The film ends
    the first screen as the chart does; the day's pictures are under it, in the height the ladder beside it needs anyway */
-.ck.ck-film .ck-chart:not(.dr),.ck.ck-tele .ck-chart:not(.te),.ck.ck-auct .ck-chart:not(.au),.ck:not(.ck-film) .dr,.ck:not(.ck-tele) .te,.ck:not(.ck-auct) .au{display:none}
+.ck.ck-film .ck-chart:not(.dr),.ck.ck-tele .ck-chart:not(.te),.ck.ck-auct .ck-chart:not(.au),.ck.ck-tand .ck-chart:not(.td),.ck:not(.ck-film) .dr,.ck:not(.ck-tele) .te,.ck:not(.ck-auct) .au,.ck:not(.ck-tand) .td{display:none}
 .ck-chart{padding-right:calc(24px + var(--sp-2))!important}
 .ck-swap{position:absolute;inset:0 0 0 auto;display:grid;grid-auto-rows:max-content;align-content:start;width:24px;border-left:1px solid var(--line);border-radius:0 var(--r-2) var(--r-2) 0;background:var(--panel2);overflow:hidden}
 .ck-swap button{padding:var(--sp-4) 0;writing-mode:vertical-rl;border:0;background:none;color:var(--ink2);font:600 var(--fs-base)/1 var(--sans);cursor:pointer}.ck-swap button{border-bottom:1px solid var(--line)}
 .ck-swap button:hover,.ck-swap [aria-selected="true"]{background:var(--raise);color:var(--ink)}
 /* the level bubbles' key in the help */
 .lb-key text{text-anchor:middle;font:var(--fs-sm) var(--sans);fill:var(--ink2)}.lb-key text[class]{font:600 var(--fs-md) var(--num);fill:var(--ink)}.lb-key text.full{fill:var(--panel)}
-#tePic,#auPic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
-.au{--au:calc(2.9*var(--fs-md))}.au-say{height:var(--au);margin:0 0 var(--sp-2);overflow:hidden;color:var(--ink2);font-size:var(--fs-md);line-height:1.45}.au-say b{color:var(--ink);font-weight:600}.au .ck-hm{height:calc(clamp(var(--ck-min),calc(100vh - var(--ck-top)),640px) - var(--au) - var(--sp-2))}@media(max-width:1100px){.au{--au:calc(4.35*var(--fs-md))}}
+#tePic,#auPic,#tdPic{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.au,.td{--au:calc(2.9*var(--fs-md))}.au-say{height:var(--au);margin:0 0 var(--sp-2);overflow:hidden;color:var(--ink2);font-size:var(--fs-md);line-height:1.45}.au-say b{color:var(--ink);font-weight:600}:is(.au,.td) .ck-hm{height:calc(clamp(var(--ck-min),calc(100vh - var(--ck-top)),640px) - var(--au) - var(--sp-2))}@media(max-width:1100px){.au,.td{--au:calc(4.35*var(--fs-md))}}
 /* the line beside the title wraps in its own box, with room for two lines from the start: what it says is never cut, and the picture under it stays put */
 .ck-chart>.head{flex-wrap:nowrap}.ck-chart>.head .sub{flex:1 1 0;min-width:0;min-height:2lh;align-content:center;text-wrap:balance}@media(min-width:1500px){.ck-chart>.head .sub{min-height:0}}@media(max-width:1000px){.ck-chart>.head .sub{min-height:3lh}}.ck-chart>.head .filters{flex:none;flex-wrap:nowrap}
 .dr{display:flex;flex-direction:column}.ck-chart>.head .btn{flex:none}
@@ -176,7 +177,8 @@ html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!
 /* a narrow tile: the line gets a row of its own under the title and the buttons */
 @media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
 /* a small window: of Telescope the line and the picture; of Director the picture alone, with the price and the candle size on it */
-@media(max-height:560px){html.embed :is(.te,.au)>.head>:not(.sub){display:none!important}html.embed :is(.te,.au)>.head{margin:0 0 var(--sp-2);padding:0;border:0}html.embed :is(.te,.au)>.head .sub{min-height:0;text-wrap:wrap}html.embed .em-fill>:is(#teSet,#auSet){min-height:0}}
+@media(max-height:560px){html.embed :is(.te,.au,.td)>.head>:not(.sub){display:none!important}html.embed :is(.te,.au,.td)>.head{margin:0 0 var(--sp-2);padding:0;border:0}html.embed :is(.te,.au,.td)>.head .sub{min-height:0;text-wrap:wrap}html.embed .em-fill>:is(#teSet,#auSet,#tdSet){min-height:0}}
+@media(max-height:340px){html.embed .td{--au:calc(1.45*var(--fs-md))}}
 @media(max-height:560px){html.embed .dr>.dr-strip,html.embed .dr>.head>:not(.filters){display:none!important}html.embed .dr-px{display:block}
  html.embed .dr>.head{position:absolute;z-index:1;top:calc(var(--sp-4) + var(--sp-1));right:calc(var(--sp-5) + var(--sp-1));margin:0;padding:0;border:0}}
 .ck-mcm{display:flex;flex-direction:column;gap:var(--sp-1)}.ck-mcm h2{margin:0}.ck-mcn{display:flex;gap:var(--sp-6);align-items:baseline}

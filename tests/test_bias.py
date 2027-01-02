@@ -125,6 +125,21 @@ class TestBiasScenarios(unittest.TestCase):
         names = {f["name"]: f["score"] for f in b["factors"]}
         self.assertEqual(names["Call wall overhead"], -0.5)            # 40 pts < 0.25 * 200
 
+    def test_a_wall_price_went_through_gives_its_place_to_the_next_one(self):
+        # from 4 Jan 2027 such a wall waits up to 15 minutes on the wrong side of price (gexsys/steady.py): the score goes on as if it had moved
+        from tools.verify_bias import bias as recount
+        was = {"since": "2026-10-20T14:55:00+00:00"}
+        for L, wall in ((levels(cw=20020.0), 20020.0), (dict(levels(), call_wall={"price": 19990.0, "top": 20020.0, "crossed": was}), 19990.0),
+                        (dict(levels(), call_wall={"price": 19990.0, "src_price": 19790.0, "top": 19820.0, "crossed": was}, mapping={"factor": 1.0, "offset": 200.1}, tick_size=0.25), 19990.0)):
+            b = compute(L, TUE_1100)
+            self.assertEqual([f["score"] for f in b["factors"] if f["name"] == "Call wall overhead"], [-0.5])
+            self.assertEqual((b["range"][1], b["levels"]["Call wall"]), (20020.0, wall))
+            self.assertAlmostEqual(recount(L, TUE_1100)["score"], b["score"])
+        self.assertEqual(next(f["why"] for f in b["factors"] if f["name"] == "Call wall overhead"), "the next call wall 20,020.00 is right above the price")
+        low = compute(dict(levels(), put_wall={"price": 20010.0, "top": 19980.0, "crossed": was}), TUE_1100)
+        self.assertEqual([f["score"] for f in low["factors"] if f["name"] == "Put wall below"], [0.5])
+        self.assertFalse([f for f in compute(levels(cw=19990.0), TUE_1100)["factors"] if f["name"] == "Call wall overhead"])
+
     def test_unavailable_or_missing_expected_move(self):
         self.assertIsNone(compute({"status": "UNAVAILABLE"}, TUE_1100))
         lv = levels()

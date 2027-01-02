@@ -77,7 +77,7 @@ class Access(unittest.TestCase):
             self.assertIn(f".ld-v.{k}{{color:color-mix(in oklch,var(--{k}) 82%,var(--ink))}}", CSS)
 
     def test_a_missing_level_is_not_in_its_level_colour(self):
-        self.assertIn('away(v), v == null ? "" : color);', JS)
+        self.assertIn('away(v) + more, v == null ? "" : color);', JS)
 
     def test_the_bottom_bar_date_fits(self):
         self.assertIn('.published.slot_et).replace(/^[A-Z][a-z]{2}, /, "")', JS)

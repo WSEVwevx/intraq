@@ -153,7 +153,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual([c[0] for c in go(f"{have}, ckEst({{...h, last: [130, 1]}})")], [120, 180])       # its bar has not come yet: that minute is estimated
         self.assertEqual(go(f"{have}, ckEst({{...h, candles: []}})"), [])
         self.assertEqual(go(f"{have}, livePxT -= 21000, ckEst(h)"), [])                       # the app stopped answering
-        self.assertEqual(go(f"{have}, ckReplay = 100, ckEst(h)"), [])                         # never on a past time
+        self.assertEqual([len(go(f"{have}, ckReplay = {t}, ckEst(h)")) for t in (179, 180, 240)], [0, 1, 2])  # closed by then
         self.assertEqual(go(f"{have}, ckEst({{...h, _key: 'ES'}})"), [])
         self.assertEqual(go("ckEst(h)"), [])
         self.assertEqual(go("ckHole(h.candles, est.slice(1))"), "")
@@ -172,6 +172,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(go(f"{have}, estBars({{tf: '15m', candles: [[0, 1, 14, 0, 11]], last: [790, 12]}})"), [[0, 1, 15, 0, 13, 0], [900, 13, 16, 8, 9, 0]])
         self.assertEqual([c[5] for c in go(f"{have.replace('candles: est', 'candles: own')}, estBars(h)")], [1, 0])          # real only when every minute of it is: 960 is estimated
         self.assertEqual(go(f"{have}, livePxT -= 21000, estBars(h)"), [])
+        self.assertEqual(go(f"{have.replace('NQ', 'ES')}, [estBars(h), estBars(h, 'ES').length]"), [[], 2])      # each market's own (Tandem)
         self.assertEqual(go("estBars(h)"), [])
         self.assertEqual(go("livePx = {NQ: {price: null}}, livePxT = Date.now(), estBars(h)"), [])
 
@@ -204,7 +205,7 @@ class LivePrice(unittest.TestCase):
         self.assertEqual(len({got[1], got[2], got[3], got[5]}), 4)                # under zero gamma, over CW, over the range
 
     def test_the_page_uses_it_everywhere_the_price_is_read_and_never_in_a_replay(self):
-        self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckBar(H, market))", CK)
+        self.assertIn("(ckReplay == null ? ckNowPx(market, r) : ckThen(H, market))", CK)
         self.assertEqual(JS.count("ckNewest(["), 1)                              # one choice, in ckNowPx: 24 Dec 2026, the bar on
         for user in ("const q = ckNowPx(w.market, w.result);", "price: w => ckNowPx(w.market, w.result)", "const q = ckNowPx(m, r)"):
             self.assertIn(user, JS)                                              # top was some points from the Cockpit
@@ -588,7 +589,7 @@ class Page(unittest.TestCase):
         # by weight, as TradingView's view (owner, 28 Dec 2026): no lines of the chart library's own, no σ grid, no gamma bars
         self.assertIn("weight: () => ckWeights, tell: q => ckTell(q)", CK)
         self.assertNotIn("createPriceLine", CK)
-        self.assertEqual(JS.count("new WeightRows("), 3)                         # this chart's, Telescope's and Auction's with the same painter
+        self.assertEqual(JS.count("new WeightRows("), 4)                         # this chart's, Telescope's, Auction's and Tandem's with the same painter
 
     def test_replay_resets_on_another_market(self):
         self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)

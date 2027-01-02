@@ -181,7 +181,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "walls", chapter: "gex", title: "Call wall, put wall and absolute gamma", minutes: 4,
       oneLiner: "The strikes holding the most call gamma, put gamma and total gamma.",
       body: `{{d:walls}}<ul><li><b>Call wall</b>: the strike above price with the most call gamma. Often watched as resistance.</li><li><b>Put wall</b>: the strike below price with the most put gamma. Often watched as support.</li><li><b>Absolute gamma strike</b>: the strike with the most total gamma, calls and puts combined. Because it ignores the sign, it does not depend on the positioning assumption.</li></ul><p>Being watched is not the same as working: the Alpha Ledger counts how often each one held, beside random levels at the same distance.</p>
-        <p>Treat walls as <b>zones</b> rather than exact prices, and expect them to move. A wall is always searched on its own side of price, so when price crosses the call wall, the next strike above takes over. Otherwise it stays until another strike has over 5% more gamma, so two near-equal strikes do not trade places.</p>`,
+        <p>Treat walls as <b>zones</b>, not exact prices, and expect them to move. In the cash session: once price has been above the call wall for 15 minutes, or is 0.25% above it, the next strike above takes over. Else it stays until another has had over 5% more gamma for 5 minutes, or the one beside it more for 15.</p>`,
       points: ["Call wall: most call gamma above price.", "Put wall: most put gamma below price.", "Absolute gamma: most gamma of both kinds, sign ignored."],
       example: `ES at 7,650 with the call wall at 8,000 and the put wall at 7,600: the put wall is 50 points below, the call wall 350 points above.`,
       gex: ["levels", "All walls are on the Levels page"],
@@ -243,7 +243,7 @@ window.GEX_LIBRARY = (() => {
       body: `<p>Beyond the single call and put walls, the indicator ranks the strikes that matter most near price:</p>
         <ul><li><b>C1–C7</b>: the strikes with the most <b>positive net GEX</b>, strongest first. C1 is the main call-side concentration.</li><li><b>P1–P7</b>: the strikes with the most <b>negative net GEX</b>. P1 is the main put-side concentration.</li><li><b>Ab1–Ab3</b>: the strikes with the most <b>total gamma</b>, sign ignored.</li></ul>
         <p>Neighboring strikes are combined so levels sit at real strikes, at least one band apart (about 40 points on NQ, 10 on ES). The <b>strength bar</b> beside each tag shows its share of gamma relative to the strongest level, and weaker levels are drawn more lightly.</p>`,
-      points: ["C = positive net GEX, P = negative net GEX, Ab = total gamma.", "1 is the strongest in each group.", "The strength bar compares each level with the strongest one shown."],
+      points: ["C = positive net GEX, P = negative net GEX, Ab = total gamma.", "1 is the main one in each group.", "The strength bar compares each level with the strongest one shown."],
       example: `A tag reading "▬▬▬▬▬▬ C1  Ab2" at 29,800 means it is both the strongest positive-gamma strike and the second-largest total-gamma strike: high in both rankings.`,
       gex: ["indicator", "Copy the indicator and today's paste"],
       quiz: {q: "What does P1 mark?", choices: ["The strongest call strike", "The strike with the most negative net GEX", "The previous close"], answer: 1, why: "P levels rank negative net GEX; P1 is the largest of them."}}),

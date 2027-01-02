@@ -132,6 +132,8 @@ const lwOf = (m = market, day = "") => (lwGot[m + day] || {}).x || null;
 const lwWait = m => !STATIC && !lwGot[m] && performance.now() < 3000;      // just opened, and its first answer still on the way: what it fills keeps its place
 const lwFeed = m => { const p = ckLive(m); return p && p.own ? p.price : null; };      // an estimate never decides, so it is no reason to ask
 const lwLoad = (m = market, day = "") => STATIC ? null : lwBusy[m + day] || (lwBusy[m + day] = lwAsk(m, day).finally(() => { delete lwBusy[m + day]; lwShown(m); }));
+// a past session's, once; after a failure again in a quarter of a minute
+function lwPast(m, day){ const g = lwGot[m + day]; if(!g || g.bad && Date.now() - g.at > 15e3) lwLoad(m, day); }
 async function lwAsk(m, day){
   const key = m + day, had = lwGot[key] || {};
   try {

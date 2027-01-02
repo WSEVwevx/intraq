@@ -5,6 +5,7 @@ import unittest
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import clock as K, engine, marketcal, pricing  # noqa: E402
@@ -106,6 +107,17 @@ class Decay(Base):
         got = c["horizons"][0]["levels"]                # at now: no change; a strike with no gamma reads None, never a %
         self.assertTrue(all(v == 0.0 for k, v in got.items() if K._strength(self.res.rows, lv[k], K.band_width(self.res.spot))), got)
         self.assertTrue(all(v is None for k, v in got.items() if not K._strength(self.res.rows, lv[k], K.band_width(self.res.spot))), got)
+
+    def test_a_wall_price_went_through_is_not_kept_for_hours(self):
+        s, by = self.res.spot, self.res.by_strike
+        past, nxt = max(k for k in by if k < s), min(k for k in by if k > s)
+        sm = {"call_wall": {"price": past, "top": nxt, "crossed": {"since": self.res.asof.isoformat()}}, "put_wall": {"price": past, "top": past}}
+        self.assertEqual(K.walls_of(sm), {"CW": nxt, "PW": past})
+        self.assertEqual(K.walls_of({"call_wall": None}), {"CW": None, "PW": None})
+        with mock.patch.object(K, "_wall", side_effect=lambda bs, side, s, above, held, step: held):
+            c = K.clock(self.res, self.snap, self.cfg, levels={"CW": past, "PW": past}, walls=K.walls_of(sm))
+        self.assertEqual({(h["call_wall"], h["put_wall"]) for h in c["horizons"]}, {(nxt, past)})
+        self.assertEqual(c["levels_at"]["CW"], past)                     # its strength is still told for the wall as shown
 
     def test_after_the_close_it_says_so(self):
         c = K.clock(self.res, self.snap, self.cfg, at=[])

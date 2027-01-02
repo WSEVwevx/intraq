@@ -16,7 +16,8 @@ interest, positioning sign and the price it was priced at (sticky strike, as `ga
   * A contract on its own forward keeps its carry rates: c_T(h) = c_T^(T_h/T), DF(h) = DF^(T_h/T).
 * **Outputs per horizon:**
   * zero gamma (the engine's crossing rule, without its 80% coverage test: a row without an IV is left out here);
-  * the walls (the largest call / put exposure at or above / below the price, held as in section 8);
+  * the walls (the largest call / put exposure at or above / below the price; another strike needs over 5% more, section 8).
+    Price through a wall that still waits: the clock starts from the largest strike on its side;
   * each named level's strength change: CW, PW, C1, C2, P1, P2 and Ab1, as total |exposure| of the strikes within
     half a band width, `ladder.band_width`. Sign is ignored, so a percentage stays meaningful.
 * **Pin candidate:** the strike with the largest |net exposure| within 0.5 sigma of the price at the close - 15 min.

@@ -138,10 +138,18 @@ def levels_of(summary: dict) -> dict:
     return {k: v for k, v in key_levels(summary).items() if k not in ("regime", "ZG", "flip") and v is not None}
 
 
+def walls_of(summary: dict) -> dict:
+    """{"CW": strike, "PW": strike} the clock's walls start from: as shown, but the largest strike on its side for a wall that price
+    went through and that still waits (gexsys/steady.py): it stands there for 15 minutes at most, never for the hours the clock tells."""
+    w = {n: summary.get(k) or {} for n, k in (("CW", "call_wall"), ("PW", "put_wall"))}
+    return {n: x.get("top", x.get("price")) if x.get("crossed") else x.get("price") for n, x in w.items()}
+
+
 def clock(res: GexResult, snap: ChainSnapshot, cfg: EngineConfig, levels: Optional[dict] = None,
-          sigma: Optional[float] = None, at: Optional[list] = None) -> dict:
+          sigma: Optional[float] = None, at: Optional[list] = None, walls: Optional[dict] = None) -> dict:
     """The clock for one calculation. levels: {name: strike (index price)} to follow (levels_of); sigma: the
-    session's 1-sigma move in index points (for the pin candidate); at: the horizons (default horizons(res.asof))."""
+    session's 1-sigma move in index points (for the pin candidate); at: the horizons (default horizons(res.asof)); walls: where
+    the two walls start from (walls_of), those of `levels` when not given."""
     hs = horizons(res.asof) if at is None else at
     base = {"version": VERSION, "asof": res.asof.isoformat(), "unit": cfg.unit, "label": FLOW_LABEL,
             "held": "time decay only; price, IV and open interest held"}
@@ -156,7 +164,7 @@ def clock(res: GexResult, snap: ChainSnapshot, cfg: EngineConfig, levels: Option
     lv = {n: float(k) for n, k in (levels or {}).items() if k is not None}
     g0 = {n: _strength(res.rows, k, w) for n, k in lv.items()}
     out, step = [], steady.STEP.get(res.underlying)
-    cw, pw = lv.get("CW"), lv.get("PW")
+    cw, pw = (walls or lv).get("CW"), (walls or lv).get("PW")
     for h in hs:
         rows = rows_at(res, snap, cfg, h)
         bs, zg = _state(rows, snap, cfg, s)

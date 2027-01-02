@@ -205,6 +205,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
         <section class="card ck-chart au" data-help="auction" data-v="auction" data-card="cockpit.auction"><div class="head"><h2>Auction</h2><span class="sub" id="auSub"></span><button class="btn ghost sm" id="auPop" type="button" title="A small window with this picture, to keep beside your chart">Pop out</button></div>
           <p class="au-say" id="auSay"></p>
           <div class="hm-chart ck-hm" id="auSet"><canvas id="auPic" role="img" aria-label="The session's candles with the prices where most was traded, what traded at each price at both sides, and heavy trading at new lows and highs; the sentence above says the same"></canvas><div class="hm-msg" id="auMsg"><span class="skeleton sk-line">Counting the session's trades</span></div><div class="tip hm-tip" id="auTip"></div></div></section>
+        <section class="card ck-chart td" data-help="tandem" data-v="tandem" data-card="cockpit.tandem"><div class="head"><h2>Tandem</h2></div></section>
         <section class="card ck-chgc" data-help="changes" data-card="cockpit.changes"><div class="head"><h2>What changed</h2></div><div class="ck-chgb"><div id="ckChg"><div class="skeleton">Loading</div></div></div></section>
       </div>
       <section class="card ck-ribc" data-help="cockpit" data-card="cockpit.ribbon"><div class="head"><h2>Session timeline</h2><span class="sub" title="Click a mark to see it on the chart">drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
@@ -702,7 +703,7 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
 <div class="al-box" id="alBox"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="assets/library.js"></script>
-<!-- the page's code, one file per page, or a few of one name; what each holds: the first lines of the file, or docs/MAP.md. The order matters: while it
+<!-- the page's code, one file per page, or a few of one name; what each holds: its first lines. The order matters: while it
      loads, a file may use only what an earlier one made. main.js is last and starts the page. -->
 <script src="js/core.js"></script>
 <script src="js/price.js"></script>
@@ -730,6 +731,8 @@ if(!window.GEX_STATIC && !document.documentElement.classList.contains("embed")){
 <script src="js/level-bubbles.js"></script>
 <script src="js/telescope.js"></script>
 <script src="js/auction.js"></script>
+<script src="js/tandem-count.js"></script>
+<script src="js/tandem.js"></script>
 <script src="js/ghosts.js"></script>
 <script src="js/screener.js"></script>
 <script src="js/news.js"></script>

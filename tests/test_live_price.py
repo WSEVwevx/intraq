@@ -428,10 +428,10 @@ class Component(unittest.TestCase):
         p.parent.mkdir(parents=True)
         p.write_text(json.dumps({"bars": [[k, 0, 0, rows[0]["price"] + k / 10] for k in range(40)]}), encoding="utf-8")
         got = v.check(self.base, str(DAY))
-        self.assertEqual([(w, ok) for w, ok, _ in got], [("NQ price from the calculation", True), ("NQ miss against its own bars", True)], got)
+        self.assertEqual([(w, ok) for w, ok, _ in got], [("NQ ETF prices the estimate stands on", True), ("NQ price from the calculation", True), ("NQ miss against its own bars", True)], got)
         f = self.base / lp.FOLDER / f"{DAY}.jsonl"
         f.write_text("".join(json.dumps(dict(r, calc=r["calc"] + 3)) + "\n" for r in rows), encoding="utf-8")
-        self.assertFalse(v.check(self.base, str(DAY))[0][1])
+        self.assertEqual([ok for w, ok, _ in v.check(self.base, str(DAY)) if "calculation" in w], [False])
         # the same minutes from the futures' free bars, which come 11 minutes late
         fut = [(OPEN.timestamp() + 60 * (k + 1), 40.0 * px(60 * (k + 1)) + (k % 3)) for k in range(40)]
         p.write_text(json.dumps({"bars": [[k, 0, 0, x] for k, (_, x) in enumerate(fut)]}), encoding="utf-8")
@@ -448,6 +448,30 @@ class Component(unittest.TestCase):
         f.write_text("".join(json.dumps(dict(r, price=r["price"] + 3)) + "\n" for r in c.rows(DAY, "NQ")), encoding="utf-8")
         got = {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
         self.assertIs(got["NQ price from the futures' minutes"], False)
+
+    def test_the_recount_goes_on_with_the_etfs_price_the_row_names_when_the_market_had_it(self):
+        # 30 and 31 Dec 2026: on fast days a second's saved last trade was not always the one the app had used (made-up prices here)
+        from tools import verify_live_price as v
+        o, under = OPEN.timestamp(), self.base / "tradier_raw_stream" / "NDX" / f"{DAY:%Y%m%d}"
+        under.mkdir(parents=True)
+        used, last = (lambda s: 700 + .01 * (s % 7)), (lambda s: 700.04 + .01 * (s % 7))      # the trade the app had, and the second's last one 0.5 s later
+        lines = [{"received": int((o + s + .9) * 1000), "high": last(s), "low": used(s), "event": {"symbol": "QQQ", "date": str(int((o + s + .5) * 1000)), "bid": last(s) - .01, "ask": last(s) + .01}} for s in range(0, 2460)]
+        (under / "a.gz").write_bytes(gzip.compress(b"\n".join(json.dumps(x).encode() for x in [{"path": "/markets/events/shares"}, *lines])))
+        snaps = self.base / "snapshots" / "NQ-TRADIER" / f"{DAY:%Y%m%d}"
+        snaps.mkdir(parents=True)
+        rows = []
+        for i in range(1, 41):
+            at0, at = o + 60 * i - 30.5, o + 60 * i
+            (snaps / f"{i}.json").write_text(json.dumps({"asof": datetime.fromtimestamp(at0, timezone.utc).isoformat(), "ref_price": 28000.0, "futures_map": {"factor": 1.0, "offset": 0.0}}), encoding="utf-8")
+            e0, e1 = last(60 * i - 32), used(60 * i - 1)                                        # as the app reads them: the newest whole second, and the running one
+            rows.append({"at": int(at), "market": "NQ", "way": "calculation", "t": at - .6, "base": 28000.0, "base_t": at0, "price": round(28000 * e1 / e0, 2), "calc": round(28000 * e1 / e0, 2), "etf_px": e1, "etf_px0": e0})
+        (self.base / lp.FOLDER).mkdir()
+        say = lambda rs: (self.base / lp.FOLDER / f"{DAY}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs), encoding="utf-8") and {w: ok for w, ok, _ in v.check(self.base, str(DAY))}
+        own, calc_ = "NQ ETF prices the estimate stands on", "NQ price from the calculation"
+        self.assertEqual(say(rows), {own: True, calc_: True})
+        self.assertEqual(say([{k: x for k, x in r.items() if k not in ("etf_px", "etf_px0")} for r in rows]), {calc_: False})      # unnamed: the old way cannot tell, and says so
+        self.assertEqual(say([dict(r, etf_px=r["etf_px"] + .2, price=round(28000 * (r["etf_px"] + .2) / r["etf_px0"], 2), calc=round(28000 * (r["etf_px"] + .2) / r["etf_px0"], 2)) for r in rows]), {own: False, calc_: False})      # a price nobody saw
+        self.assertEqual(say([dict(r, calc=r["calc"] + 1, price=r["price"] + 1) for r in rows]), {own: True, calc_: False})        # the right prices, a wrong sum
 
     def test_the_recount_reads_the_feed(self):
         from tools import verify_live_price as v

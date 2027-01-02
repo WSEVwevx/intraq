@@ -49,6 +49,12 @@ const AU_END = {held: "Price held there for the next five minutes.", through: "P
 HELP.auction = {title: "Auction", tldr: "The session as an auction: where most was traded, how far price is from it, and where heavy trading met a new low or high.", isnt: "Not a forecast. Coming back into value crosses it about half the time, not 80%, and yesterday's most traded price is met as often as any other price as far away.",
   body: `<p><b>The piles</b>: how many contracts traded at each price, at the left in the session before, at the right in this one. Full rows are <b>value</b>, the 70% of the session's contracts around the <b>most traded</b> price, the full bar. <b>The green band</b> is value as it grew. Dashed lines are the value of the session before, the line between them its most traded price. The box is the <b>first hour</b>. When another price traded almost as much, the sentence names it too: which one leads can then change with a few contracts.</p><p><b>The bubbles</b>: one minute made a new low or high of ten minutes, and at least twice the usual size traded there. Full: price stayed for the next five minutes. Hollow: it went through. The larger, the heavier. That is what traders call absorption. The feed does not say who bought and who sold, and it hears only a part of the contracts; point at the line above for today's share.</p><p>The volume is the exchange's own and about ten minutes late, so value is too; price and candles are live. The levels are the price chart's. Nothing here changes a level or an alert.</p>`,
   watch: ["Price outside value: either the market finds new business there, or it comes back", "A gamma level at the edge of value: two reasons for one price"]};
+// help.js gives the cards their "?" before this file and tandem.js have brought their help: those two cards get it from here
+function exLate(key){
+  const b = document.createElement("button"), {title} = HELP[key]; Object.assign(b, {className: "ex", textContent: "?", title: "Explain: " + title, onclick: () => exKey === key ? closeExplain() : openExplain(key)});
+  b.dataset.help = key; b.setAttribute("aria-label", "Explain " + title); document.querySelector(`.ck-chart[data-help="${key}"] h2`).after(b);
+}
+exLate("auction");
 
 // ---------- Auction: the picture
 let auNow = null, auRaf = 0, auPt = null, auLeftWas = "", auBad = "", auWait = 0;      // auNow: the picture's parts; auPt: the pointer
@@ -90,7 +96,7 @@ function auRender(k, every = true){
     auNow = {key, market, a, S, P, night, day: a.today + S.date, fs, font, W, H, W0, H0, axis, side, x0, x1, x, sizes, slots, slot, at, lo, hi, y: p => (hi - p) / (hi - lo) * H, heavy: a.heavy.list,
       css: {bg: chBg(), up: chUp(), dn: chDn(), vol, fg: cssVar("--fg-rgb"), ink: lcVar("--ink"), ink2: lcVar("--ink2"), ink3: lcVar("--ink3"), raise: lcVar("--raise"), tag: cssVar("--tag"), tagInk: cssVar("--tag-ink"), num: cssVar("--num"), dark: document.documentElement.dataset.theme !== "light"},
       rows: [...ckWeights.map(r => ({...r, since: r.names[0] === CK_HEAVY ? r.since : teSince(r.p, k)})), ...auNames(a, iso => iso ? auDay(iso, "short") : "").map(([p, ...says]) => ({p, says, css: vol, share: null, line: false, value: true}))]};
-    const live = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : est.length ? "live" : `delayed, last ${tmET((run[0] + 60) * 1000)} ET`;
+    const live = ckReplay != null ? `to ${tmET(ckReplay * 1000)} ET` : est.length && ckLive(market) ? "live" : `delayed, last ${tmET((run[0] + 60) * 1000)} ET`;
     $("auSub").textContent = timesWhole(`${EMBED ? market + ", " : ""}${sizes.join(" and ")}-minute candles, ${live} · volume to ${tmET(a.asof * 1000)} ET, rows of ${a.row} points · levels of ${tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof))} ET${a.roll ? " · roll week: part of the volume is in the other contract" : ""}`);
     $("auSub").title = a.heavy.why ? `No bubbles: ${a.heavy.why}.` : `The live feed heard ${Math.round((a.heavy.heard || 0) * 100)}% of this session's contracts; the bubbles are counted on those.`;
   } else auNow.at = auFill(auNow.slots, mins);

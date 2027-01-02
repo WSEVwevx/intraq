@@ -12,7 +12,7 @@ reason is shown.
 | Gamma side | σ = (price − zero gamma) ÷ daily expected move. Above +0.3 is a range day, below −0.3 a trend day, otherwise a pivot day. Without a zero gamma the regime names the type of day. Sets the day **type**, not direction. |
 | Magnet | Range days: +1/−1 × min(1, distance to the magnet ÷ 0.5σ). Other days: half weight. The magnet is the absolute gamma strike when it is within 1σ, else the largest +GEX strike when that is, else there is none. |
 | Charm | The modeled trade from now to the close (`charm_to_close_usd`, as on Levels): its side is the factor's lean; none in the last 15 minutes. A snapshot from before 27 Dec 2026 has only the rate per day (`charm_flow_usd_per_day`). Context only from the 21 Dec 2026 session: listed, scored 0. For index options this flow is a dealer buy almost every day: at ±1 it made nearly every read Bullish (5 of 14 graded calls right, 2026-10-21 to 11-06), and study bias v1 found it pointing up on 17 of 17 NQ and 16 of 17 ES sessions. Sessions before 21 Dec keep ±0.25 (`bias.charm_weight`), so a replay of a graded plan gives the recorded bias. |
-| Walls | −0.5 within 0.25σ under the call wall; +0.5 within 0.25σ over the put wall |
+| Walls | −0.5 within 0.25σ under the call wall; +0.5 within 0.25σ over the put wall. A wall that price went through and that still waits (section 8) gives its place to the largest strike on its side |
 | Vanna | ±0.5: hedge flow if IV eases (range day) or rises (trend day); not counted on a pivot day |
 | 0DTE max pain | ±0.5 × min(1, distance ÷ 0.5σ) toward today's max pain, only within 1σ |
 

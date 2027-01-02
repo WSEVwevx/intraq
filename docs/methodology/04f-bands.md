@@ -39,9 +39,9 @@ lost at every restart); QQQ / SPY IVs are drawn from their own quotes (v1 held t
 gamma); each row says its roll week, when its inputs were all in and the numpy that drew it. The rows of a
 version are never changed and belong to that version's study: `studies/band_width/v1.json` to `v4.json`.
 
-**A level outside its own band.** Two cases remain, and the Cockpit says which when the level is pointed at. A wall that is held
-([below](08-levels.md#8-levels)): a draw has no hold, its wall is the biggest strike of that draw. And now and then a ranked strike
-that is only just ahead of the next one, such as C2: most draws give its place to another.
+**A level outside its own band.** Two cases remain, and the Cockpit says which when the level is pointed at. A wall or a
+name that is held ([below](08-levels.md#8-levels)): a draw has no hold, it takes its own biggest strikes. And now and then a ranked
+strike that is only just ahead of the next one, such as C2: most draws give its place to another.
 
 **Inputs of one pass.** The calculation (`engine.compute`): its contracts in the engine's order (`res.rows`: contract,
 `t_years`, `dte`, `iv`, `sign`, `exposure`, `carry`), its price S (`res.spot`, the price gamma is priced
@@ -188,7 +188,7 @@ calculation reached the bands, after every chain response of it had arrived: Tra
 after asof), `roll_week` (`marketcal.roll_week` of asof's ET date), numpy, seed, draws, the groups (on, why, counts:
 pairs, from, to, empty_buckets, gaps, no_price, not_session; quoted, etf_quoted (strikes), held (contracts), held_share,
 held_share_nearest, refused_share; lo, hi, now, snapshots) and per level the point, p10-p90, n, width_by_group and
-most, and `held` on a wall that is held. `studies/band_width/v4.json` reads the bands-v4 rows (first session 30 Dec 2026; v3 ended
+most, and `held` on a level that is held. `studies/band_width/v4.json` reads the bands-v4 rows (first session 30 Dec 2026; v3 ended
 on 29 Dec 2026, ungraded, because the rows' meaning changed); the pin candidate's study is
 `studies/pin_forecast/v1.json`. The pin study needs 40 sessions, the band study 40 graded touches in each width group; the Quant
 tab and `tools/band_studies.py` count sessions against 40 for both.

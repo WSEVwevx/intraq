@@ -36,7 +36,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from gexsys import marketcal  # noqa: E402  (the exchange calendar; the harness below also uses the app to rebuild)
+from gexsys import marketcal, steady  # noqa: E402  (the exchange calendar; the harness below also uses the app to rebuild)
 from gexsys.providers.base import ProviderError  # noqa: E402
 
 MARKETS = {"NQ": ("NDX", "free_nq.json"), "ES": ("SPX", "free_es.json")}
@@ -212,18 +212,12 @@ def inputs(market: str, res, snap, cfg, summary, folders: dict, raw: dict) -> di
             "dates": sorted(raw["dates"]), "max_dte": cfg.max_dte,
             "nearest_expiration": (ex.get("nearest") or {}).get("expiration"),
             "sigma": (ex.get("expected_move") or {}).get("daily_points"),
-            "points": _levels_of(summary), "largest": _levels_of(_largest(summary)), "rows": rows, **folders}
+            "points": _levels_of(summary), "largest": _levels_of(steady.plain(summary)), "rows": rows, **folders}
 
 
 def _levels_of(summary: dict) -> dict:
     from gexsys.session import key_levels
     return {k: v for k, v in key_levels(summary).items() if k != "regime"}
-
-
-def _largest(summary: dict) -> dict:
-    """The summary with each wall at the largest strike, before gexsys/steady.py held it: what one pass alone gives."""
-    return {**summary, **{k: {**summary[k], "price": summary[k].get("top", summary[k]["price"])}
-                          for k in ("call_wall", "put_wall") if summary.get(k)}}
 
 
 def _saved(snaps: Path, market: str, asof: datetime):
@@ -287,7 +281,7 @@ def check_live(root: Path, market: str, n: int, dump) -> tuple[int, int, int]:
             except ProviderError as e:
                 print(f"SKIP {market} {row['asof']}: {NO_ANSWER} ({e})")
                 continue
-        if res.asof != asof or _levels_of(_largest(saved)) != _levels_of(_largest(summary)):
+        if res.asof != asof or _levels_of(steady.plain(saved)) != _levels_of(steady.plain(summary)):
             # today's engine does not rebuild the pass: the app's code then was older (it keeps its code until the
             # restart after the close; 18 Dec 2026 12:29 and 12:45 PM CT ES passes, before 235c15c changed the smile)
             print(f"SKIP {market} {row['asof']}: its calculation does not rebuild on today's code (the key levels differ "

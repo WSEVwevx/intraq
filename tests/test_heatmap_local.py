@@ -210,6 +210,21 @@ class Build(unittest.TestCase):
             cache.get(w, "1m")
             self.assertLess(age(), 30)                                                                           # later on nobody is asked every five seconds
 
+    def test_a_chart_begun_before_a_sleep_is_not_a_new_one(self):
+        """1 Jan 2027: a browser test found candles of ten minutes ago on GitHub. The made-up day's clock had jumped while they were fetched, and they
+        passed for new ones; after a sleep of this PC they would have stood for a minute as well."""
+        t0, clock = int(datetime(2026, 12, 29, 15, 0, tzinfo=UTC).timestamp()), [0.0]
+        def fetch(market, tf):
+            bars = [[t0 + 60 * i, 100, 101, 99, 100, 5] for i in range(int(clock[0] - t0) // 60)]
+            clock[0] += jumps.pop(0) if jumps else 2                                                            # what passes while they are on their way
+            return bars
+        for jump, asked_again in ((600, 30), (2, 20)):
+            clock[0], jumps = t0 + 1200.0, [jump]
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(H, "fetch_candles", fetch), mock.patch.object(H.time, "time", lambda: clock[0]):
+                cache, w = H.HeatmapCache(get_hosted=lambda url: b"{}"), worker(Path(tmp), "NQ-TRADIER")
+                self.assertEqual(len(cache.get(w, "1m")["candles"]), 20)
+                self.assertEqual(len(cache.get(w, "1m")["candles"]), asked_again, jump)                          # of before the jump: made again; two seconds old: kept
+
     def test_a_slow_minute_answer_holds_up_no_bigger_candles(self):
         t0, go = int(datetime(2026, 12, 29, 1, 0, tzinfo=UTC).timestamp()), threading.Event()
         def fetch(market, tf):

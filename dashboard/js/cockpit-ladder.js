@@ -72,22 +72,27 @@ function ckWeight(lv, shares, price, flip = "0DTE flip"){
   const say = (r, words) => { const t = r.names.map(n => words ? CK_WORDS[n] || n : n === flip ? "flip" : n).join(", "); return t[0].toUpperCase() + t.slice(1); };
   return rows.sort((a, b) => b.p - a.p).map(r => ({...r, says: r.names[0] === CK_HEAVY ? [CK_HEAVY, "Heaviest"] : [say(r, true), say(r, false)]}));
 }
+// focus: the three rows nearest to price, in every picture and in both markets
+const ckNearest = (rows, px) => ckMode !== "focus" || px == null ? rows : [...rows].sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px)).slice(0, 3).sort((a, b) => b.p - a.p);
 // the names of a row whose own price is another than the row's, each with it: "zero gamma 21,003.25"; "" where all stand at one price
 const ckOff = (r, n) => r.own && r.own[n] != null && num(r.own[n], 2) !== num(r.p, 2);
 function ckOwn(r){ const off = Object.keys(r.own || {}).filter(n => ckOff(r, n)); return off.length ? `At a price of its own here: ${off.map(n => `${CK_WORDS[n] || (n === CK_HEAVY ? "heaviest line" : n)} ${num(r.own[n], 2)}`).join(", ")}.` : ""; }
-// what stands behind a level, a sentence each, for the pointer: its share, what a wall or a crossing is, since when a level has stood there, its band
+// what stands behind a level, a sentence each, for the pointer: its share, what a wall or a crossing is, since when a level has stood there, its band. asof: the calculation's time (ms); the
+// share is an average since the names are held (studies/name_hold/v1.json: used_from)
+const ckAvg = asof => `, strikes nearby included${asof >= Date.UTC(2027, 0, 4) ? "; in the cash session an average of the last minutes" : ""}.`;
 function ckFacts(k, r, bands){
   const near = ((k.M && k.M.extras) || {}).nearest || {}, since = ckRowSince(r, k), today = ckReplay == null && near.label === "0DTE";
-  const hv = r.heavy && k.hx && k.hx.heaviest, by = hv && lwSold(lwLine(k.hx));
-  return [hv && `The heaviest line of all expiries${hv.share == null ? "" : `: ${wtPct(100 * hv.share)} of their modeled net gamma, strikes beside it included`}.`, by && `${by.title}, ${by.list}.`, r.share != null && `${wtPct(r.share)} of ${today ? "the modeled net gamma that expires today" : "the first expiry's modeled net gamma"}, strikes nearby included.`, ckOwn(r),
-    r.names.includes("CW") && "Call wall: the strike above price with the most call gamma, all expiries.", r.names.includes("PW") && "Put wall: the strike below price with the most put gamma, all expiries.",
+  const hv = r.heavy && k.hx && k.hx.heaviest, by = hv && lwSold(lwLine(k.hx)), wall = (is, key, way) => `${is}. It can stay about 15 minutes after price went past it.${ckReplay == null ? wallPast(k.M && k.M[key], way) : ""}`;
+  return [hv && `The heaviest line of all expiries${hv.share == null ? "" : `: ${wtPct(100 * hv.share)} of their modeled net gamma, strikes beside it included`}.`, by && `${by.title}, ${by.list}.`, r.share != null && `${wtPct(r.share)} of ${today ? "the modeled net gamma that expires today" : "the first expiry's modeled net gamma"}${ckAvg(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof))}`, ckOwn(r),
+    r.names.includes("CW") && wall("Call wall: the strike at or above price with the most call gamma, all expiries", "call_wall", "above"), r.names.includes("PW") && wall("Put wall: the strike at or below price with the most put gamma, all expiries", "put_wall", "below"),
     r.names.includes("ZG") && "Zero gamma: where the modeled gamma of all expiries changes sign, an estimate.", r.names.some(n => /flip$/i.test(n)) && `${k.flip}: where the first expiry's modeled gamma changes sign, an estimate.`,
     r.names[0] === CK_HEAVY ? `It has the name since ${since ? `${tmET(since)} ET` : "before the futures reopened"}.` : since === null ? "A level has stood here since before the futures reopened." : since ? `A level has stood here since ${tmET(since)} ET.` : "", ckBandTip(bands, r, k.sigma)].filter(Boolean);
 }
 const ckTell = q => { if(q.fold) return `Outside the picture: ${q.fold.map(f => `<b>${num(f.p, 0)}</b> ${esc(f.says[0])}${f.share == null ? "" : " " + wtPct(f.share)}`).join(", ")}`; if(!q.names) return ""; const k = ckState(); return `<b>${num(q.p, 2)}</b> · ${esc(q.says[0])}<br><span class="c-ink3">${ckFacts(k, q, ckReplay == null ? ckBandsOf(k) : null).map(esc).join("<br>")}</span>`; };
-// since when a level has stood at price p without a break (ms), from the day's own readings; null: before the futures reopened, undefined: not known yet
+// since when a level has stood at price p without a break (ms), from the day's own readings; null: before the futures reopened, undefined: not known yet, 0: the readings did not come (its line
+// then goes through the whole picture, and nothing is said)
 function ckSince(p, k){
-  const D = drGot[market], asof = Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof); if(!D || !D.steps) return drBad ? null : undefined;
+  const D = drGot[market], asof = Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof); if(!D || !D.steps) return D && D.bad ? 0 : undefined;
   const t = ckReplay != null ? ckReplay * 1000 : Date.now(), s = drSince(D.steps, p, t); return s == null ? Math.min(t, asof) : s <= D.a ? null : s;
 }
 // a line that is only the heaviest one: since when it has the name
@@ -158,7 +163,7 @@ function ckBandTip(bands, r, sigma){
     + ckBandHeld(bands.groups && bands.groups.iv);
   // outside its own band: a held wall (gexsys/steady.py), now and then a strike that ranks just before others
   const out = v.point == null ? "" : v.point < v.p10 - 0.01 ? "below" : v.point > v.p90 + 0.01 ? "above" : "";
-  const side = out ? ` · the level sits ${out} its own band: ${v.held ? "a wall stays until another strike is clearly bigger, each draw takes its own biggest" : `nine draws in ten put it ${out === "below" ? "higher" : "lower"}`}` : "";
+  const side = out ? ` · the level sits ${out} its own band: ${v.held ? "a level stays until another is clearly stronger for some minutes, each draw takes its own" : `nine draws in ten put it ${out === "below" ? "higher" : "lower"}`}` : "";
   const nc = v.no_crossing ? ` · no crossing in ${Math.round(v.no_crossing * 100)}% of draws` : "";
   return tip + side + nc + ".";
 }

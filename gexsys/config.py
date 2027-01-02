@@ -118,9 +118,9 @@ def make_provider(cfg: MarketConfig, tradier_on: bool = True):
         return CsvProvider(**p)
     if name == "occ":
         # OCC open interest + VIX-family vols (gexsys/providers/occ.py); its downloads are cached beside the snapshots
-        import os
         from .providers.occ import OccProvider
-        root = Path(os.path.expandvars(str(cfg.storage.get("root", "data/snapshots"))))
+        from .storage import folder
+        root = folder(cfg.storage.get("root", "data/snapshots"))
         lse = _local_lse()
         stream = None
         if lse is not None:                  # today's live smiles (gexsys/livevol.py): one stream per app, local only

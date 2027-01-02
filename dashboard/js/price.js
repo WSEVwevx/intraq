@@ -93,8 +93,8 @@ function liveClock(lead){
 }
 // the time left until a candle of `min` minutes closes, "00:42"; "" without a live price, and once the futures have shut: their last price stays
 // live for two minutes, but no candle follows
-function ckLeft(min){
-  const now = Date.now() - liveOff; if(!ckLive(market) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
+function ckLeft(min, m = market){
+  const now = Date.now() - liveOff; if(!ckLive(m) || ["CLOSED", "HOLIDAY"].includes(stateAt(now))) return "";
   const s = min * 60, left = Math.ceil(s - now / 1000 % s);
   return [Math.floor(left / 60), left % 60].map(x => String(x).padStart(2, "0")).join(":");
 }
@@ -112,9 +112,9 @@ const CK_LIVE_MS = 20000;                                    // no answer for th
 const ckLive = m => { const x = livePx[m], own = !!x && x.way === "feed" && x.k === 1; return x && x.price != null && Date.now() - livePxT < CK_LIVE_MS ? {price: hmTickPx(x.price), t: x.t * 1000, pass: true, live: true, own, src: own ? "live" : "live estimate"} : null; };
 // the minutes the free candles do not reach yet, in the bars of the chart's own timeframe: a free bar that is still open goes on in the first of them.
 // [] without. The sixth value: 1 when all of it is the futures' own, 0 when some of it is estimated the way the price is
-function estBars(h){
+function estBars(h, m = market){
   // the minute Yahoo's last trade is in can be half a one there: a candle that was whole shrank for a minute. The feed's, where it is whole, goes on top of it
-  const x = livePx[market], step = (parseInt(h.tf, 10) || 1) * 60, L = (h._of || h).last, half = L ? Math.floor(L[0] / 60) * 60 : 0, out = [];
+  const x = livePx[m], step = (parseInt(h.tf, 10) || 1) * 60, L = (h._of || h).last, half = L ? Math.floor(L[0] / 60) * 60 : 0, out = [];
   const end = half && half === hmReach(h) - 60 && x && (x.candles || []).some(c => c[0] === half && c[5]) ? half : hmReach(h);
   const more = !end || !x || !x.candles || Date.now() - livePxT >= CK_LIVE_MS ? [] : x.candles.filter(c => c[0] >= end);
   if(!more.length) return [];
@@ -127,7 +127,8 @@ function estBars(h){
 }
 // ... and how they came about, for the line over a chart
 const liveTail = cs => { const n = cs.filter(c => !c[5]).length, etf = CK_ETF[market]; return !cs.length ? "" : !n ? ", then live" : n === cs.length ? `, then estimated from ${etf} (faded)` : `, then live, ${n} of ${cs.length} candles estimated from ${etf} (faded)`; };
-const ckEst = h => ckReplay != null || !h || h._key !== market ? [] : estBars(h);
+// In a look back those that had closed by then: until 1 Jan 2027 none of them, so a step back of a few minutes in a live session took the last ten off the chart
+const ckEst = h => !h || h._key !== market ? [] : ckReplay == null ? estBars(h) : estBars(h).filter(c => c[0] + 60 * (parseInt(h.tf, 10) || 1) <= ckReplay);
 const ckPxTxt = (m, q) => num(q.price, q.live && !q.own && m !== "ES" ? 0 : 2);      // an estimate within a point (NQ) or a tick (ES)
 const ckAtTxt = q => q.live ? new Date(q.t).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"}) : tmET(q.t);
 // the quote tape's futures last, or null
@@ -138,6 +139,8 @@ function ckQuote(m){
 // the newest 1-minute close on hand for the market, or null
 const ckBar = (H, m) => { const c = H && H._key === m && H.candles.length ? H.candles[H.candles.length - 1] : null, L = c && H.last;
   return c && (L && L[0] >= c[0] + 60 ? {price: L[1], t: L[0] * 1000, src: "Yahoo's last trade, delayed"} : {price: c[4], t: (c[0] + 60) * 1000, src: "Yahoo 1-min bar, delayed"}); };
+// ... and the one a look back stands at: the last minute that had closed by then, the live feed's where the free candles do not reach
+const ckThen = (H, m) => { const e = ckEst(ckHm).at(-1); return e ? {price: e[4], t: (e[0] + 60) * 1000, src: e[5] ? "the live feed's 1-min bar" : `1-min bar estimated from ${CK_ETF[m]}`} : ckBar(H, m); };
 // a market's price now, one for every place that shows it: the bar on top, the Cockpit, mission control, the level alerts.
 // 24 Dec 2026, 1:19 PM ET: the bar on top had the price of a calculation 16 minutes old, the Cockpit a newer one
 // The feed's own price is the newest there is: this PC's clock, which stamps NQ's calculation, can run ahead of the exchange's, which stamps a trade

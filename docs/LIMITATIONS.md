@@ -62,8 +62,12 @@ level as a *modeled concentration of option gamma*.
     forward. Levels group each ETF strike with the nearest listed index strike. On the morning SPY or QQQ first trades without
     its quarterly dividend, their strikes are converted with the evening's price until 9:30 AM ET and sit that dividend (about 0.3%
     for SPY, 0.15% for QQQ) off; next on 19 and 22 March 2027.
-12. **Ranks can hop.** C1 to C7 and P1 to P7 go to the heaviest strikes of each calculation. Where two are nearly as heavy, a name can hop from one to the
-    other and back with little change in the market. Only the walls and the strike with the most gamma are held by a rule (METHODOLOGY section 8).
+12. **Levels move late, by rule.** In the cash session a name from C1 to Ab3 stays until another strike is over 15% stronger on an average of
+    the last minutes, a wall until another has had over 5% more gamma for 5 minutes (METHODOLOGY section 8). Until then it can be a little weaker
+    than another one, for as long as that lasts. The share shown with a name is that average too: after a jump it is most of the way there in ten
+    minutes. A wall can stand on the wrong side of price for about 15 minutes, longer when calculations are missing; the page says so. A paste
+    made in those minutes keeps that wall until you copy the next one, and the indicator does not say so. Outside the session, and in the Live
+    table's ranks of all expirations, two strikes nearly as heavy can still swap names.
 13. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC the price and the newest candles come from a
     live feed of NQ and ES that stands a tick high or low at random and leaves out some of the trades: 95% of its one-minute highs and lows
     were within 0.75 NQ and 0.25 ES points of the exchange's, until the official candle takes their place (METHODOLOGY section 11). When the feed is

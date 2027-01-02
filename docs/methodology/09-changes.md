@@ -96,10 +96,11 @@ the whole change exactly:
   strike level moves by at most 0.1% of its price and the ETF part is at least 70% of the gamma change at both strikes, it is
   the ratio's wobble, not a move: the page leaves the step out of "What changed" and counts it by level under the list. A
   change without a split is never left out. The level itself is shown as computed.
-- **Since the wall hold** (section 8, 24 Dec 2026) a wall changes when the hold lets go, often some minutes after its gamma
-  moved. The split covers the last pass only, so it may not show what moved the gamma. The hold counts each strike with its
-  neighbours, the split the strike alone. A step to the next strike, let go after 15 minutes, can be listed as a move
-  although the ETF ratio caused it.
+- **A level that waits** (section 8; walls from 24 Dec 2026, names from 4 Jan 2027) changes some minutes after its gamma did. In
+  the cash session its split is therefore made against a calculation 10 to 20 minutes old, and the line says since when; without one
+  (the app has just started, or the strike was more than 8% from price then) against the one just before. A wall that left because
+  price stayed past it says since when that was. The hold counts each strike with its neighbours, the split the strike alone. A step
+  to the next strike, let go after 15 minutes, can be listed as a move although the ETF ratio caused it.
 - Not kept across a restart: the first pass after the app starts has no split, nor does any change on the public
   site, which runs each pass on its own. Nor does a change whose level held another value, or none, in the snapshot
   just before (a one-snapshot flicker): the split would be from that value. The page counts the changes without one.

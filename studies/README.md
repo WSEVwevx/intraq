@@ -43,6 +43,6 @@ How to add one, step by step: `.claude/skills/backtest-study/SKILL.md`.
 
 ## Not questions, but fixed the same way
 
-`regime_vote/` (when the regime may name a side), `wall_hold/` (when a wall may move) and `quant/` (the Quant page's
-formulas) define rules the app follows. `backfill/` holds 1-minute futures bars from before the archive began, pinned by
+`regime_vote/` (when the regime may name a side), `wall_hold/` (when a wall may move), `name_hold/` (when C1 to Ab3 may), `smt_cvd/` (when Tandem
+marks that NQ and ES part) and `quant/` (the Quant page's formulas) define rules the app follows. `backfill/` holds 1-minute futures bars from before the archive began, pinned by
 hash.

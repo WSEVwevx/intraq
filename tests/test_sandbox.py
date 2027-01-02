@@ -63,7 +63,7 @@ def known():
 class CardNames(unittest.TestCase):
     def test_every_card_has_one_fixed_name_of_its_page(self):
         cs = cards()
-        self.assertEqual(len(cs), 96)                                   # 95 cards on 17 pages, and the Sandbox's own bar
+        self.assertEqual(len(cs), 97)                                   # 96 cards on 17 pages, and the Sandbox's own bar
         names = [c["name"] for c in cs]
         self.assertNotIn(None, names, [c for c in cs if not c["name"]])
         self.assertEqual(len(names), len(set(names)), "two cards share a name")
@@ -121,6 +121,11 @@ class LayoutRules(unittest.TestCase):
             {"card": "quant.odds", "m": "NQ", "w": 6, "h": 8}])
         self.assertEqual(got["bad"], ["levels.plan", "levels.plan", "levels.plan", "settings.look", "cockpit.both",
                                       "sandbox.bar", "levels.nope", "?", "?"])
+
+    def test_tandem_is_one_tile_whatever_the_market(self):
+        """It has both markets in it: a tile for NQ and one for ES were the same picture twice."""
+        got = self.run_js("sbxClean([{card: 'cockpit.tandem', m: 'NQ', w: 6, h: 14}, {card: 'cockpit.tandem', m: 'ES'}, {card: 'cockpit.director', m: 'ES', w: 6, h: 14}], KNOWN)")
+        self.assertEqual(got, {"tiles": [{"card": "cockpit.tandem", "m": None, "w": 6, "h": 14}, {"card": "cockpit.director", "m": "ES", "w": 6, "h": 14}], "bad": ["cockpit.tandem"]})
 
     def test_at_most_16_tiles(self):
         got = self.run_js("sbxClean([...KNOWN].filter(c => !SBX_NOT.test(c) && !SBX_NO_M.includes(c.split('.')[0])).map(card => ({card, m: 'NQ'})), KNOWN)")

@@ -7,6 +7,35 @@ pull request on GitHub (WSEVwevx/intraq). Up to 20 Dec 2026: [docs/history](docs
 
 By the day each change was merged, New York time. Repairs that nobody would notice are only in git.
 
+### 1 Jan 2027
+
+#### Added
+- Cockpit: a fifth chart view, Tandem (`V`, or TANDEM in the command bar): NQ and ES on one clock, as candles or lines, each as a share of its own expected move from the open, with estimated CVD.
+  An SMT mark stands only where one market makes a new high or low alone and its CVD did not follow. Play runs the session as a film. It describes, it does not forecast. (#503)
+
+#### Changed
+- C1 to C7, P1 to P7 and Ab1 to Ab3 keep their places in the cash session until another strike is over 15% stronger on an average of the last minutes: a small lead has to last, a very
+  large one counts at once. On the day options expire, strikes about as strong as each other traded names again and again on nothing. The share of C1 to C7 and P1 to P7 (the percentage,
+  the line's width, the bar and the paste) is that average too. From 4 Jan; outside the session nothing changes. (#503)
+- In the cash session the walls and the absolute gamma strike wait as well: another strike needs over 5% more gamma for 5 minutes, the one right beside it any more for 15, and price has to
+  stay past a wall for 15 minutes, or go 0.25% past it, before the next one takes over. Until then the Levels page says since when price is past it. The first expiration's own walls follow
+  the same rule. (#503)
+- In the cash session, why a level moved is now told over the last 10 to 20 minutes, with the time they began, not over the last minute alone. (#503)
+- Cockpit: the small curve beside the regime stands in the middle of its strip, and its words no longer touch the line. (#503)
+
+#### Fixed
+- The math check was red on 31 Dec without a wrong number: it measured two counts of the day's range from the 9:20 price, while the app and the page go by the last close. (#503)
+- The check of the estimated live price could not tell which trade of QQQ or SPY the app had used in a fast second. The app now saves it, and the check tests it. (#503)
+- Cockpit: in a window made wider during a replay, the cards no longer stand over an empty half page. (#503)
+- The Auction card has its "?" again, and says "live" only while a live price comes in. (#503)
+- Cockpit: when the last session's levels do not come at the first try, they are asked for again in a quarter of a minute, not in an hour,
+  and no level's card says any more that it has stood since before the reopen while they are missing. (#503)
+- Director: a picture or an arrow key always opens its own scene. One that a level's move had cut short opened the scene after it, and during a
+  session one that began in the last ten minutes opened an older one. (#503)
+- Cockpit: looking back a few minutes during a session keeps the newest candles and the price of that minute, in every view. The price chart,
+  Telescope and Auction went back to the delayed candles, which end ten minutes ago. (#503)
+- A played day and the demo hold the expected move of the evening before, as the live app does. (#503)
+
 ### 30 Dec 2026
 
 #### Added

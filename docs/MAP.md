@@ -60,7 +60,7 @@ history files keep the old name. The repositories are `intraq` and `intraq-data`
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
 | `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
 | `gexsys/levels.py` | the levels picked: call wall, put wall, abs gamma (`summarize`); the ranked C1, P1, Ab1 and on (`ranked_levels`) |
-| `gexsys/steady.py` | holds a wall where it was until another strike is clearly bigger or price crosses it (`studies/wall_hold/v2.json`) |
+| `gexsys/steady.py` | when a wall or a name (C1 to Ab3) may move (`studies/wall_hold/v3.json`, `studies/name_hold/v1.json`) |
 | `gexsys/heavy.py` | the heavy lines: what each is made of (`made_of`), a futures day's lines (`day`), "the heaviest" (`heaviest`) |
 | `gexsys/arrivals.py` | when a contract's open interest came, from OCC's public files, one session against the one before (`table`) |
 | `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
@@ -230,18 +230,20 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | `dashboard/js/watch.js` | the level watch's words (`lwRow`, `lwStory`, `lwAlerts`); the one place that asks `/api/level-watch` (`lwLoad`) |
 | `dashboard/js/chart.js` | the candle chart of Heatmap and Cockpit (`heatChart`), its library (`needCharts`), theme colours (`cssVar`), `tipAt` |
 | `dashboard/js/chart-axis.js` | a chart's axes: New York time, names and prices at the right edge, the By weight column |
-| `dashboard/js/cockpit-ladder.js` | the Cockpit's levels: rows, weight, bands, first touches, mission control |
-| `dashboard/js/cockpit-chart.js` | the Cockpit's price chart: candle size, its line, the views' switch |
-| `dashboard/js/cockpit-replay.js` | the Cockpit's timeline and the day's replay |
-| `dashboard/js/cockpit-regime.js` | the Cockpit's gauges, expected range, charm clock, the curve if price goes there |
+| `dashboard/js/cockpit-ladder.js` | the levels: rows, weight, bands, first touches, mission control |
+| `dashboard/js/cockpit-chart.js` | the price chart: candle size, its line, the views' switch |
+| `dashboard/js/cockpit-replay.js` | the timeline and the day's replay |
+| `dashboard/js/cockpit-regime.js` | the gauges, expected range, charm clock, the curve if price goes there |
 | `dashboard/js/cockpit-changes.js` | What changed, for Cockpit and Levels |
-| `dashboard/js/cockpit-map.js` | the Cockpit's price map of today with the gamma field |
+| `dashboard/js/cockpit-map.js` | the price map of today with the gamma field |
 | `dashboard/js/director.js` | Director, in the Cockpit's chart place (V): shots (`drScene`), painter (`drShoot`), words (`drSay`) |
 | `dashboard/js/order-book.js` | level 2: the bars (`obDraw`), its card in Settings (`obCard`) |
 | `dashboard/js/level-bubbles.js` | level bubbles: `lbPaint`, `lbWords`, `lbOrders` |
 | `dashboard/js/director-frame.js` | Director's camera: `drLead`, `drFrame`, levels outside the picture (`drEdge`) |
-| `dashboard/js/telescope.js` | Telescope, the third view there: three candle sizes (`teLens`, `tePaint`) |
+| `dashboard/js/telescope.js` | Telescope, the third: three candle sizes (`teLens`, `tePaint`) |
 | `dashboard/js/auction.js` | Auction, the fourth: value, volume by price, bubbles (`auPaint`, `auSay`) |
+| `dashboard/js/tandem.js` | Tandem, the fifth: NQ and ES together (`tdPaint`) |
+| `dashboard/js/tandem-count.js` | its counting: CVD, SMT (`tdCvd`, `tdMarks`) |
 | `dashboard/js/ghosts.js` | Today against the sessions before (`ghoPath`, `ghoSays`, `ghoPlot`) |
 | `dashboard/dev/index.html` | `/dev`: the developer dashboard's page (command `DEV`) |
 | `dashboard/dev/dev.css` | `/dev`: its look |
@@ -283,7 +285,7 @@ index.html loads the code in a fixed order: the shared files, the pages, then `m
 | the gamma strip | `dashboard/js/cockpit-map.js`: `ckField` |
 | the timeline, the moves with their reasons | `dashboard/js/cockpit-replay.js`: `ckRibbon`; `dashboard/js/cockpit-changes.js`: `ckChanges` |
 | the curve beside the regime, if price goes there | `dashboard/js/cockpit-regime.js`: `ckGo`, `ckGoSay` |
-| the chart's four views; candle size | `dashboard/js/cockpit-chart.js`: `ckSetView`, `ckSetTf` |
+| the chart's views; candle size | `dashboard/js/cockpit-chart.js`: `ckSetView`, `ckSetTf` |
 | the weaker ranks | `dashboard/js/cockpit-ladder.js`: `ckRanks` |
 | the live price on the page: the bar on top, the last candle | `dashboard/js/price.js`: `ckLive`, `ckEst`, `estBars`; `dashboard/js/cockpit.js`: `ckTick` |
 | the open line to `/api/live` | `dashboard/js/price.js`: `lineOpen`, `lineTake`, `lineJoin`, else `loadLivePx` |
@@ -314,7 +316,7 @@ All append-only: never rewrite them.
 ## Tools
 | File | Does |
 |---|---|
-| `tools/check.py` | every check in one run (`--quick`, `--local`); the live recount on the newest saved stream day, SKIP when there is none |
+| `tools/check.py` | every check in one run (`--quick`, `--local`) |
 | `tools/verify_livevol.py` | recount of the live smile path from the stream's saved minutes (`--at HH:MM:SS`, `--every N`) |
 | `tools/session_watch.py` | records a live session every 5 min (`record`), then sums it up (`report`); `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
@@ -322,17 +324,18 @@ All append-only: never rewrite them.
 | `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
 | `tools/band_studies.py` | the level-band studies (band_width v4, pin_forecast): sessions so far against each minimum |
 | `tools/verify_golden.py` | the golden case from docs/METHODOLOGY.md alone; writes `tests/fixtures/golden/expected.json` (`tests/test_golden.py`) |
-| `tools/verify_tradier.py` | recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
+| `tools/verify_tradier.py` | recount of a live Tradier pass from the saved raw responses |
+| `tools/levels_recount.py` | its walls and names C1 to Ab3, by their written rules alone |
 | `tools/verify_greeks.py` | recount of vanna, charm, the charm clock and the reaction counts, from the saved answers and candles (step greeks) |
-| `tools/replay_recount.py` | a saved Tradier session through today's pipeline, recounted pass by pass (`verify_tradier.py`, `verify_greeks.py`) |
-| `tools/demo.py` | the app on a made-up day, for a first look (`tests/replay_fixture.py`) |
-| `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
+| `tools/replay_recount.py` | a saved Tradier session through today's pipeline, recounted pass by pass |
+| `tools/demo.py` | the app on a made-up day (`tests/replay_fixture.py`) |
+| `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut is a copy) |
 | `tools/run_tests.py` | the suite side by side (GitHub's `tests` check), the files named, or `--for <files>`: only the tests that cover them |
 | `tools/where.py` | where a thing lives (a word, a card's title, a label a script writes, an address): code, page, route, docs, tests |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
-| `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
+| `tools/verify_math.py` | recount of GEX from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | recount of the smile path (occ+lse): synthetic, captured or saved bundles |
-| `tools/verify_track.py` | independent track-record re-check |
+| `tools/verify_track.py` | recount of the track record |
 | `tools/verify_quant.py` | recount of the Quant tab from this PC's saved Quant files (step quant) |
 | `tools/first_walk.py` | its recount of which of two levels is reached first, by a walk on a grid |
 | `tools/verify_basis.py` | recount of the futures mapping: contract, expiry, carry, basis (step basis) |
@@ -340,6 +343,7 @@ All append-only: never rewrite them.
 | `tools/verify_order_book.py` | recount of level 2 (step orderbook) |
 | `tools/verify_level_bubbles.py` | its recount (step bubbles) |
 | `tools/verify_auction.py` | its recount (step auction) |
+| `tools/verify_tandem.py` | its recount (step tandem) |
 | `tools/verify_order_flow.py` | its recount (step orderflow) |
 | `tools/verify_live_price.py` | recount of the live price and its daily miss (step liveprice) |
 | `tools/verify_edge.py` | recount of the Edge tests' tables (step edge) |
@@ -353,7 +357,7 @@ All append-only: never rewrite them.
 | `tools/verify_gauges.py` | recount of the Cockpit gauges and the banner's zero gamma, against the page's own code (step gauges) |
 | `tools/verify_zero_causes.py` | recount of `/api/zero-causes` from Tradier's saved answers and METHODOLOGY's section 7 (step zerocauses) |
 | `tools/verify_ghosts.py` | recount of `/api/ghosts` and the page's own numbers beside it (step ghosts) |
-| `tools/bands_recount.py` | the bands recount itself, from docs/METHODOLOGY.md 4f alone, never `gexsys/bands.py` (`recount`, `compare`) |
+| `tools/bands_recount.py` | the bands recount itself, from docs/METHODOLOGY.md 4f alone, never `gexsys/bands.py` |
 | `tools/verify_bands.py` | the newest level bands recounted; `--replay newest --at last` for a saved session (step bands) |
 | `tools/verify_ledger.py` | recount of every levels-ledger row from the snapshot it names (step ledger) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |

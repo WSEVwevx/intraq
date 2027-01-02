@@ -667,8 +667,9 @@ class Page(unittest.TestCase):
         self.assertRegex(got[3][0], r"^SPY, \d+:\d\d:\d\d [AP]M$")      # names from top to bottom: shorter, beside them
         self.assertGreaterEqual(got[3][2], 590)
 
-    def test_director_asks_with_a_login_and_while_a_sign_in_is_open(self):
-        page = """const STATIC = true, CK_ETF = {NQ: "QQQ", ES: "SPY"}, document = {hidden: false}, card = {}, $ = () => card, ckOn = () => true, ckSeen = () => page === "cockpit" && !document.hidden, lbPast = () => !drNow.live, lbDraw = () => {}, store = {get: () => null, set: () => {}}, CKC = {reset: () => {}}, data = null, drSoon = () => {};
+    def test_the_page_asks_with_a_login_and_while_a_sign_in_is_open(self):
+        """Beside every picture, Tandem's too, which draws no orders itself (ckSeen is false there): the ladder and the alerts show them (1 Jan 2027)."""
+        page = """let EMBED = null; const ckSeen = () => false, STATIC = true, CK_ETF = {NQ: "QQQ", ES: "SPY"}, document = {hidden: false}, card = {}, $ = () => card, ckOn = () => true, lbHere = () => page === "cockpit" && !document.hidden, lbPast = () => !drNow.live, lbDraw = () => {}, store = {get: () => null, set: () => {}}, CKC = {reset: () => {}}, data = null, drSoon = () => {};
             let market = "NQ", page = "cockpit", drNow = {live: true}, asked = [], answer = {on: false};
             const fetchFresh = async u => { asked.push(u.split("=").pop()); return {ok: true, status: 200, json: async () => answer}; };"""
         got = self.node("""const said = [], tick = async () => { asked = []; await obTick(); said.push([asked.length, !!obBook]); };
@@ -678,9 +679,10 @@ class Page(unittest.TestCase):
             document.hidden = true; await tick(); document.hidden = false; drNow = {live: false}; await tick(); drNow = {live: true}; await tick();      // only what is looked at
             answer = {on: false, ended: "2026-12-29T20:00:00+00:00"}; await tick(); await tick(); said.push([obBook.why]);      // it ran out: said, asked no more
             market = "ES"; await tick(); await tick(); said.push([obBook.symbol]);
+            market = "NQ"; EMBED = {card: "cockpit.tandem"}; await tick(); EMBED = null; await tick();      // a tile of Tandem shows none of them; the page asks on
             return said;""", whole=True, before=page)
         self.assertEqual(got, [[1, False], [0, False], [1, False], [1, False], [1, True], [""], [0, True], [0, True], [1, True], [1, True], [0, True],
-                               ["the sign-in ran out, connect again in Settings"], [1, True], [0, True], ["SPY"]])
+                               ["the sign-in ran out, connect again in Settings"], [1, True], [0, True], ["SPY"], [0, True], [1, True]])
 
 
 if __name__ == "__main__":

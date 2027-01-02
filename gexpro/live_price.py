@@ -211,8 +211,8 @@ def joined(est: list, bars: list, k: float, since: float) -> list:
 
 def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict] = None) -> dict:
     """{"price", "t" (when the ETF's trade came), "way"} or {"price": None, "why"}, with "k", "k_to" (way "bars", from sc:
-    `scale`) and "base", "base_t", "calc" (the calculation's way, whenever it can be had). result: the market's latest
-    calculation; recent: the ETF's [(epoch s, middle)], oldest first."""
+    `scale`) and "base", "base_t", "calc", "etf_px0" (the calculation's way, whenever it can be had), "etf_px": the ETF's price it stands on. result: the
+    market's latest calculation; recent: the ETF's [(epoch s, middle)], oldest first."""
     got, t, state = moved(result, recent, now), now.timestamp(), marketcal.session_state(now)
     last, off = at(recent, t), state != "RTH"
     if off and state != "ETH":
@@ -222,12 +222,13 @@ def price(result: Optional[dict], recent: list, now: datetime, sc: Optional[dict
             return {"price": None, "why": "no ETF trade in the last 2 minutes" if last is None or t - last[0] > ETF_OFF_S else
                     "no scale yet: it needs a few futures prices, 10 minutes late, from after the app's start"}
         return dict(got, way="calculation", calc=got["price"]) if got["price"] else got
-    return dict({k: got.get(k) for k in ("base", "base_t")}, calc=got["price"], price=round(sc["k"] * last[1], 2), t=last[0],
+    return dict({k: got.get(k) for k in ("base", "base_t", "etf_px0")}, calc=got["price"], price=round(sc["k"] * last[1], 2), t=last[0], etf_px=last[1],
                 way="bars", k=sc["k"], k_to=sc["to"])
 
 
 def moved(result: Optional[dict], recent: list, now: datetime) -> dict:
-    """The calculation's own price moved by the ETF: {"price", "t", "base", "base_t"} or {"price": None, "why"}."""
+    """The calculation's own price moved by the ETF: {"price", "t", "base", "base_t", "etf_px", "etf_px0"} (the last two: the ETF's price now and at the
+    calculation, as used) or {"price": None, "why"}."""
     no = lambda why: {"price": None, "why": why}
     if marketcal.session_state(now) != "RTH":
         return no("the cash session is closed")
@@ -242,7 +243,7 @@ def moved(result: Optional[dict], recent: list, now: datetime) -> dict:
         return no("no ETF trade in the last seconds")
     if first is None or t0 - first[0] > ETF_S:
         return no("no ETF trade at the calculation's time")
-    return {"price": round(base * last[1] / first[1], 2), "t": last[0], "base": base, "base_t": t0}
+    return {"price": round(base * last[1] / first[1], 2), "t": last[0], "base": base, "base_t": t0, "etf_px": last[1], "etf_px0": first[1]}
 
 
 def misses(rows: list, bars: list, d: date) -> list:
@@ -326,7 +327,7 @@ class LivePrice:
             real = fed(feed, f, now, lead)
             if real:
                 est = {"est": got["price"], "est_t": got["t"], "est_k": got.get("k"), "est_to": got.get("k_to")} if got["price"] else {}
-                got = {k: got.get(k) for k in ("base", "base_t", "calc")} | est | real
+                got = {k: got.get(k) for k in ("base", "base_t", "calc", "etf_px", "etf_px0")} | est | real
             out[m] = dict(got, etf=ETF[m], calc_at=((w.result or {}).get("summary") or {}).get("asof"))
             mine = [b for b in feed["bars"] if b[0] >= day] if feed and f else []      # its candles stay when it has nothing newer to say, at the close too
             if mine or cs:
@@ -495,7 +496,7 @@ class LivePrice:
     def record(self, minute: datetime) -> int:
         """One row a market for this minute, into the session's file. Returns the rows written."""
         d = minute.astimezone(marketcal.NY).date()
-        rows = [{"at": int(minute.timestamp()), "market": m} | {k: g.get(k) for k in ("price", "t", "way", "base", "base_t", "calc", "k", "k_to")} | {k: g[k] for k in ("est", "est_t", "est_k", "est_to") if k in g}
+        rows = [{"at": int(minute.timestamp()), "market": m} | {k: g.get(k) for k in ("price", "t", "way", "base", "base_t", "calc", "k", "k_to", "etf_px", "etf_px0")} | {k: g[k] for k in ("est", "est_t", "est_k", "est_to") if k in g}
                 for m, g in self.payload()["markets"].items() if g["price"]]
         if rows:
             p = self.base / FOLDER / f"{d.isoformat()}.jsonl"

@@ -90,20 +90,23 @@ function renderHero(w, s, L, X, ref){
 
 // before the open, overnight and on days without a session the chain's volume is the last session's, not today's
 const volDay = () => /^(cash session|after the close)$/.test(sessionPhase(new Date(), data && data.calendar).phase) ? "today" : "in the last session";
+// when a wall may move (gexsys/steady.py), and since when price is through one that still waits
+const WALL_STAYS = "In the cash session it stays until another strike has had over 5% more for 5 minutes, the one beside it any more for 15, or price has been past it for 15 or is over 0.25% past it.";
+const wallPast = (w, way) => w && w.crossed ? ` Price has been ${way} it since ${tmET(Date.parse(w.crossed.since))} ET.` : "";
 function levels(L, X){
   const p = v => v && typeof v === "object" ? v.price : v;
   const n = X.nearest || {}, lab = expName(n) || "0DTE", em = X.expected_move || {};
   const a = em.anchor_fut ?? em.anchor, d = em.daily_points_fut ?? em.daily_points, wk = em.weekly_points_fut ?? em.weekly_points;
   const out = [
     ["key","zg","Zero gamma (est.)", p(L.zero_gamma), "Where modeled dealer gamma changes sign: positive above, negative below."],
-    ["key","call","Call wall", p(L.call_wall), "Strike at or above price with the most call gamma. It stays until another strike has over 5% more, or price crosses it."],
-    ["key","put","Put wall", p(L.put_wall), "Strike at or below price with the most put gamma. It stays until another strike has over 5% more, or price crosses it."],
+    ["key","call","Call wall", p(L.call_wall), `Strike at or above price with the most call gamma. ${WALL_STAYS}${wallPast(L.call_wall, "above")}`],
+    ["key","put","Put wall", p(L.put_wall), `Strike at or below price with the most put gamma. ${WALL_STAYS}${wallPast(L.put_wall, "below")}`],
     ["key","call","Largest +GEX strike", p(L.max_positive), "Strike with the most positive net gamma."],
     ["key","put","Largest -GEX strike", p(L.max_negative), "Strike with the most negative net gamma."],
     ["key","ag","Absolute gamma strike", p(L.abs_gamma), "Strike with the most total gamma, calls plus puts. It needs no guess about who holds the options."],
     ["odte","zg",`${lab} zero gamma`, p(n.zero_gamma), "The same crossing, from this expiration only."],
-    ["odte","call",`${lab} call wall`, p(n.call_wall), "Most call gamma above price, this expiration only."],
-    ["odte","put",`${lab} put wall`, p(n.put_wall), "Most put gamma below price, this expiration only."],
+    ["odte","call",`${lab} call wall`, p(n.call_wall), `Most call gamma at or above price, this expiration only. It moves by the same rule as the call wall.${wallPast(n.call_wall, "above")}`],
+    ["odte","put",`${lab} put wall`, p(n.put_wall), `Most put gamma at or below price, this expiration only. It moves by the same rule as the put wall.${wallPast(n.put_wall, "below")}`],
     ["flow","vol","Volume call wall", p(X.vol_call), `Strike above price with the most calls traded ${volDay()}.`],
     ["flow","vol","Volume put wall", p(X.vol_put), `Strike below price with the most puts traded ${volDay()}.`],
     ["flow","oi","OI call wall", p(X.oi_call), "Strike above price with the most open calls, end of day."],
@@ -259,10 +262,12 @@ function renderStats(w, s, L, X){
   const emc = em.anchor_fut ?? fut;                     // the range's centre: the same anchor the plan, ladder and levels use
   const px = oldDay(s.asof) ? fut : pxNow(w).price;                      // the sentence's price
   const away = v => v == null ? "" : num(Math.abs(v - px), 0) === "0" ? "at the price" : `${v > px ? "above" : "below"} the price`;
-  const key = (k, v, color, why) => tile(k, v == null ? "-" : num(v), v == null ? "unavailable" + (why ? ": " + esc(why) : "") : away(v), v == null ? "" : color);
+  // a wall price went through waits there up to 15 minutes (gexsys/steady.py): since when it is on that side
+  const since = (w, s) => w && w.crossed && (w.price - px) * s < 0 && away(w.price) !== "at the price" ? ` since ${tmET(Date.parse(w.crossed.since))} ET` : "";
+  const key = (k, v, color, why, more = "") => tile(k, v == null ? "-" : num(v), v == null ? "unavailable" + (why ? ": " + esc(why) : "") : away(v) + more, v == null ? "" : color);
   const zgWhy = /^NO CROSSING/i.test(L.zero_gamma_status || s.zero_gamma_status || "") ? "no crossing near price" : L.zero_gamma_status || s.zero_gamma_status || "";
-  $("keyStrip").innerHTML = key("Zero gamma (est.)", p(L.zero_gamma), "var(--zg)", zgWhy) + key("Call wall", p(L.call_wall), "var(--pos)")
-    + key("Put wall", p(L.put_wall), "var(--neg)")
+  $("keyStrip").innerHTML = key("Zero gamma (est.)", p(L.zero_gamma), "var(--zg)", zgWhy) + key("Call wall", p(L.call_wall), "var(--pos)", "", since(L.call_wall, 1))
+    + key("Put wall", p(L.put_wall), "var(--neg)", "", since(L.put_wall, -1))
     + tile("Expected move " + emDay(em), emd == null ? "-" : "±" + num(emd, 0), emd == null ? "" : `${num(emc - emd, 0)} – ${num(emc + emd, 0)} ${em.anchor_label ? "· " + esc(em.anchor_label) : "(1σ)"}${emWindow(em) ? " · " + emWindow(em) : ""}${bandNote(em) ? " · " + bandNote(em) : ""}`);   // ink: --em text read 4.4:1 in light
   const vanna = ct(g.vanna_usd_per_vol_pt == null ? null : -g.vanna_usd_per_vol_pt), fall = ct(g.fall_1pct_usd), rise = ct(g.rise_1pct_usd), charm = ct(g.charm_to_close_usd);
   // what modeled dealers do, one color per side of the trade: blue they buy, orange they sell. Over the whole 1% and until the close
@@ -583,11 +588,12 @@ function hitText(market, name){
 const THIN = 0.05;
 function thinLevels(M){
   const n = ((M || {}).extras || {}).nearest || {}, rk = n.ranked || n.ranked_etf || {}, out = {};
-  const v = x => Math.abs(x && x.value || 0), c = v((rk.call || [])[0]), p = v((rk.put || [])[0]), top = Math.max(c, p), one = (c >= p ? rk.call : rk.put || [])?.[0];
-  const pct = x => x && typeof x.share === "number" ? Math.round(1000 * x.share) / 10 : null, tiny = x => pct(x) != null && pct(one) ? pct(x) < THIN * pct(one) : typeof x.value === "number" && v(x) < THIN * top;
-  if(top > 0) for(const [k, code] of [["call", "C"], ["put", "P"]]) (rk[k] || []).forEach((x, i) => {
-    if(tiny(x)) out[code + (i + 1)] = `${v(x) < 0.001 * top ? "<0.1" : num(100 * v(x) / top, 1)}% of ${c >= p ? "C1" : "P1"}`;
-  });
+  const all = [["call", "C"], ["put", "P"]].flatMap(([k, c]) => (rk[k] || []).map((x, i) => [c + (i + 1), x])), share = all.every(([, x]) => typeof x.share === "number");
+  const size = x => share ? x.share : Math.abs(x.value || 0), pct = x => share ? Math.round(1000 * x.share) / 10 : size(x);
+  // the strongest of all, as the indicator takes it: a name that is held (gexsys/steady.py) can stand before one that is a little stronger
+  const top = all.reduce((a, x) => a && size(a[1]) >= size(x[1]) ? a : x, null);
+  if(top && size(top[1]) > 0) for(const [n, x] of all) if((share || typeof x.value === "number") && pct(x) < THIN * pct(top[1]))
+    out[n] = `${size(x) < 0.001 * size(top[1]) ? "<0.1" : num(100 * size(x) / size(top[1]), 1)}% of ${top[0]}`;
   return out;
 }
 // how much of the first expiry's modeled net gamma stands behind each of its call and put levels, in percent to a tenth, as the paste holds it: {C1: 27.4}.
@@ -674,11 +680,11 @@ function renderPlan(w){
   const R = {POSITIVE: ["Positive gamma", "var(--pos)"], NEGATIVE: ["Negative gamma", "var(--neg)"]}[lv.regime] || ["No clear regime", "var(--ink3)"];
   $("planCard").innerHTML = `<div class="head"><h2>${esc(title)}</h2><span class="sub">${old ? `<b class="c-warn">an earlier session</b>` : nx ? "from the latest reading, until the open freezes it" : esc(phase)}${esc(refAt(s.asof))}</span></div>
     <div class="plan-kv"><span>Regime</span><b style="color:${R[1]}">${R[0]}</b><span>Price${pxFrom(w, q)}</span><b class="m">${pxTxt(w, q)}</b>
-      <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1, most gamma${expName(X.nearest) ? ", " + esc(expName(X.nearest)) : ""}</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
+      <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1, total gamma${expName(X.nearest) ? ", " + esc(expName(X.nearest)) : ""}</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
     <div class="plan-sc">${rows.map(([when, what, here]) => `<div class="${here ? "here" : ""}"><b>${esc(when)}</b><span>${esc(what)}</span>${here ? `<em>price ${old || review ? "was" : "is"} here</em>` : ""}</div>`).join("")}</div>
     ${usd.length ? `<div class="plan-ev"><span class="eyebrow">Data ${nx ? esc(day) : "today"} (ET)</span>${usd.map(e => `<span class="${e.impact === "High" ? "hi" : ""}">${esc(new Date(e.time).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"}))} ${esc(e.title)}</span>`).join("")}</div>` : !old && noCal() ? `<div class="plan-ev"><span class="eyebrow">Data ${nx ? esc(day) : "today"} (ET)</span><span>calendar unavailable</span></div>` : ""}
     ${earn.length ? `<div class="plan-ev"><span class="eyebrow">Earnings ahead</span>${earn.map(r => `<span>${esc(r.symbol)} ${esc(earnTxt(r.earnings))}: ±${num(r.earn_move.pct, 1)}% ≈ ±${num(Math.abs(r["earn_pts_" + k]), 0)} ${esc(market)} pts</span>`).join("")}</div>` : ""}
-    ${P1 != null && P1 > ref ? `<div class="expl">${old || review ? `P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.` : `P1 ${p(P1)} is above the price: the first expiry's most negative-gamma strike is now above it.`}</div>` : ""}${C1 != null && C1 < ref ? `<div class="expl">${old || review ? `C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.` : `C1 ${p(C1)} is below the price: the first expiry's most positive-gamma strike is now below it.`}</div>` : ""}
+    ${P1 != null && P1 > ref ? `<div class="expl">${old || review ? `P1 ${p(P1)} was above the price: the first expiry's main negative-gamma strike was above it.` : `P1 ${p(P1)} is above the price: the first expiry's main negative-gamma strike is now above it.`}</div>` : ""}${C1 != null && C1 < ref ? `<div class="expl">${old || review ? `C1 ${p(C1)} was below the price: the first expiry's main positive-gamma strike was below it.` : `C1 ${p(C1)} is below the price: the first expiry's main positive-gamma strike is now below it.`}</div>` : ""}
     ${nearLevels(w, q)}
     <div class="expl">Zones: first expiry. Regime: every expiry.<span class="note"> The zones use the same C / P / Ab as the indicator. A plan, not a prediction.</span></div>`;
   // the change feed
@@ -715,8 +721,8 @@ function whyText(c){
   if(!w) return null;
   if(w.unavailable) return "Split unavailable: " + w.unavailable + ".";
   if(w.kind === "expiry") return `The options of ${dayName(w.was)} expired: the first expiry is now ${dayName(w.now)}.`;
-  const crossed = whyCross(c);
-  const px = Array.isArray(w.px) && w.px.length === 2 ? w.px[1] - w.px[0] : null, amt = x => money(x).replace(/^\+/, "");
+  const crossed = whyCross(c), at = (w.over || w).px;             // a held level's split runs over the minutes it waited (gexsys/why.py)
+  const px = Array.isArray(at) && at.length === 2 ? at[1] - at[0] : null, amt = x => money(x).replace(/^\+/, "");
   const parts = (e, pts) => {
     const shown = ["oi", "price", "etf", "chain", "iv_time"].filter(k => e[k] != null && Math.abs(e[k]) >= (pts ? 0.05 : 5e5))
       .sort((a, b) => Math.abs(e[b]) - Math.abs(e[a]))
@@ -729,16 +735,16 @@ function whyText(c){
   if(w.kind === "crossing") return parts(w, true) + tail;
   if(!w.new || !w.old) return null;
   // C, P and Ab levels rank a strike with the ones beside it (gexsys/extras.py): the new one can hold less than the old (ES Ab1, 26 Dec 2026)
-  const own = e => /^P/.test(c.what) ? -e.after : e.after, less = /^(C|P|Ab)\d/.test(c.what) && own(w.new) < own(w.old) ? ` ${c.what} counts the strikes beside it too: alone, ${num(c.to, 0)} holds less.` : "";
-  return (crossed ? `The ${c.what === "CW" ? "call wall sits at or above" : "put wall sits at or below"} the price, and ${crossed}. ` : "") + `${num(c.to, 0)} ${WHY_MEASURE[w.measure] || "gamma"} ${amt(w.new.before)} → ${amt(w.new.after)}: ${parts(w.new)}. `
+  const own = e => /^P/.test(c.what) ? -e.after : e.after, less = /^(C|P|Ab)\d/.test(c.what) && own(w.new) < own(w.old) ? ` ${c.what} counts the strikes beside it too${w.over ? ", and the minutes before" : ""}: alone, ${num(c.to, 0)} holds less.` : "";
+  return (crossed ? `The ${c.what === "CW" ? "call wall belongs at or above" : "put wall belongs at or below"} the price, and ${crossed}${w.through ? ` at ${tmET(Date.parse(w.through))} ET` : ""}. ` : "") + (w.over ? `Since ${tmET(Date.parse(w.over.from))} ET: ` : "") + `${num(c.to, 0)} ${WHY_MEASURE[w.measure] || "gamma"} ${amt(w.new.before)} → ${amt(w.new.after)}: ${parts(w.new)}. `
     + `${num(c.frm, 0)} ${amt(w.old.before)} → ${amt(w.old.after)}: ${parts(w.old)}${tail}${less}`;
 }
-// a call wall is never below the price, a put wall never above it: one that price went through gives way to the next strike, and comes
+// a call wall belongs above the price, a put wall below it: one that price stays past gives way to the next strike, and comes
 // back with the price, whatever the gamma did (ES call wall, 24 Dec 2026, 12:16 and 12:34 PM ET). In words, or ""
 function whyCross(c){
-  const [a, b] = c.why && c.why.px || [], s = {CW: 1, PW: -1}[c.what];
+  const w = c.why || {}, [a, b] = (w.over || w).px || [], s = {CW: 1, PW: -1}[c.what];
   if(!s || a == null || b == null) return "";
-  if((b - c.frm) * s > 0) return `price went ${s > 0 ? "above" : "below"} ${num(c.frm, 0)}`;
+  if(w.through || (b - c.frm) * s > 0) return `price went ${s > 0 ? "above" : "below"} ${num(c.frm, 0)}`;
   return (a - c.to) * s > 0 && (b - c.to) * s <= 0 ? `price came back ${s > 0 ? "below" : "above"} ${num(c.to, 0)}` : "";
 }
 // the same in a few words: what put the new strike ahead of the old one, as shares of all that pushed that way (part by part, what

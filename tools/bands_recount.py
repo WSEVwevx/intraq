@@ -794,13 +794,13 @@ def compare(claim: dict, mine: dict) -> list:
                 ex(f"levels.{name}.{k}", c.get(k), m.get(k))
             else:
                 rel(f"levels.{name}.{k}", c.get(k), m.get(k), 1e-6)
-        if strike:                                   # a held wall (gexsys/steady.py) is not the largest strike: its `top` is
+        if strike:                                   # a held level (gexsys/steady.py) is not the pick of its own calculation: `largest` is
             ex(f"levels.{name}.point(recomputed)", m.get("largest"), m.get("point_recomputed"))
         else:
             rel(f"levels.{name}.point(recomputed)", c.get("point"), m.get("point_recomputed"), 1e-6)
         ex(f"levels.{name}.n", c.get("n"), m.get("n"))
         ex(f"levels.{name}.most", c.get("most"), m.get("most"))
-        ex(f"levels.{name}.held", bool(c.get("held")), name in ("CW", "PW") and m.get("largest") != m.get("point"))
+        ex(f"levels.{name}.held", bool(c.get("held")), strike and m.get("largest") != m.get("point"))
         if name in ("ZG", "flip"):
             ex(f"levels.{name}.no_crossing", c.get("no_crossing"), m.get("no_crossing"))
         cw, mw = c.get("width_by_group") or {}, m.get("width_by_group") or {}

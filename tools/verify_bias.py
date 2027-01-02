@@ -84,6 +84,14 @@ def bias(L, now: datetime, cfg=CFG, trace=None):
     if emd is None or ref is None or emd <= 0:
         return None
     zg, cw, pw = px(L.get("zero_gamma")), px(L.get("call_wall")), px(L.get("put_wall"))
+    # from 4 Jan 2027 a wall price went through waits up to 15 minutes ("crossed"): the largest strike on its own side counts meanwhile
+    past = lambda k: (L.get(k) or {}).get("top") if isinstance(L.get(k), dict) and L[k].get("crossed") else None
+    if "mapping" in L and "tick_size" in L:
+        t, f, add = L["tick_size"], L["mapping"]["factor"], L["mapping"].get("offset") or 0.0
+        fut = lambda x: math.floor((x * f + add) / t + 0.5) * t
+    else:
+        fut = float
+    cw, pw = (cw if past("call_wall") is None else fut(past("call_wall"))), (pw if past("put_wall") is None else fut(past("put_wall")))
     ag, mpos = px(L.get("abs_gamma")), px(L.get("max_positive"))
     o, c, live, start = session_window(now)
     factors = []

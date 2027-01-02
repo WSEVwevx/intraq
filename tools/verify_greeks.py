@@ -58,6 +58,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import marketcal  # noqa: E402  the exchange calendar only
+from tools import levels_recount as hold  # noqa: E402
 from tools import verify_tradier as chain  # noqa: E402
 
 YEAR, NY = 365.0 * 86400, marketcal.NY
@@ -215,7 +216,7 @@ def walls_allowed(sides: dict, was, step: float, tol: float) -> set:
         return first
     out = set()
     for k in first:
-        lead = gather(k) / gather(was) - 1.0 - chain.HOLD_MARGIN if abs(k - was) > step + 0.01 else -1.0
+        lead = gather(k) / gather(was) - 1.0 - hold.HOLD_MARGIN if abs(k - was) > step + 0.01 else -1.0
         out |= {k, was} if abs(lead) <= 3 * tol else {k} if lead > 0 else {was}
     return out
 
@@ -245,7 +246,7 @@ def clock(use: list, ref: float, asof: datetime, levels: dict, sigma, index: str
         near = {k: abs(v[0] + v[1]) for k, v in slots.items() if sigma and abs(k - ref) <= 0.5 * sigma}
         if near and h == marketcal.rth_close_dt(h.astimezone(NY).date()) - timedelta(minutes=15):
             pin = {k for k, v in near.items() if v >= max(near.values()) * (1 - 2 * TOL_SUM)}
-    return {"horizons": out, "pin": pin, "step": chain.HOLD_STEP[index]}
+    return {"horizons": out, "pin": pin, "step": hold.HOLD_STEP[index]}
 
 
 def compare_chain(app: dict, mine: dict) -> list:
@@ -266,10 +267,11 @@ def compare_chain(app: dict, mine: dict) -> list:
         out.append(("clock", (ck.get("status") == "ok") == bool(hs), f"none: {ck.get('reason')}" if not hs else f"the app has none ({ck.get('reason')}), the day has {len(hs)} times left"))
         return out
     sigma = ((app.get("extras") or {}).get("expected_move") or {}).get("daily_points")
-    return out + compare_clock(ck, clock(use, ref, asof, ck.get("levels_at") or {}, sigma, app["underlying"]))
+    start = {n: w["top"] for n, w in (("CW", app.get("call_wall") or {}), ("PW", app.get("put_wall") or {})) if w.get("crossed")}      # price is through it: the largest on its side
+    return out + compare_clock(ck, clock(use, ref, asof, ck.get("levels_at") or {}, sigma, app["underlying"]), start)
 
 
-def compare_clock(ck: dict, mine: dict) -> list:
+def compare_clock(ck: dict, mine: dict, start: dict = {}) -> list:
     """The clock's numbers, one line for each kind of them: the furthest one off."""
     hs, theirs = mine["horizons"], ck["horizons"]
     same = [datetime.fromisoformat(h["t"]) for h in theirs] == [h["t"] for h in hs]
@@ -287,7 +289,7 @@ def compare_clock(ck: dict, mine: dict) -> list:
     out.append(("clock zero gamma", all((a is None and b is None) or (None not in (a, b) and abs(a - b) <= TOL_ZG) for a, b in zg),
                 f"{max((abs(a - b) for a, b in zg if None not in (a, b)), default=0.0):.4f} index points at most, {sum(a is None for a, _ in zg)} without"))
     for key, name in (("call_wall", "CW"), ("put_wall", "PW")):
-        was, bad = (ck.get("levels_at") or {}).get(name), []
+        was, bad = start.get(name, (ck.get("levels_at") or {}).get(name)), []
         for a, h in both:
             if a[key] not in walls_allowed(h[key], was, mine["step"], limit(h)):
                 bad.append(et(h))

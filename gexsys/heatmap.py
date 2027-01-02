@@ -606,6 +606,7 @@ class HeatmapCache:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:      # made while this ask waited
                 return got[1]
+        began = time.time()
         hosted = self._hosted_soon(worker.cfg.market, tf)
         # with a feed the bigger candles always look at the 1-minute answer: at the newest there is, so that a slow one holds up nothing
         ones = lambda: self.feed and self.last(worker, "1m") or self.get(worker, "1m")
@@ -624,6 +625,8 @@ class HeatmapCache:
         late = (out.get("counts") or {}).get("hosted_error") == NOT_YET
         # in the first seconds after a start the feed has not read its saved minutes yet: a chart without them is made again soon
         late = late or bool(self.feed) and not out.get("candles") and time.time() - self._born < FEED_START_S
+        now = time.time()
+        made = now if now - began < self.ttl_s else began      # the PC slept meanwhile (or a replay's clock jumped): its candles are of before
         with self._lock:
-            self._data[key] = (time.time() - (self.ttl_s - LATE_S if late else 0), out)
+            self._data[key] = (made - (self.ttl_s - LATE_S if late else 0), out)
         return out

@@ -1,0 +1,26 @@
+{
+ "study": "name_hold",
+ "version": 1,
+ "written": "2027-01-01, after the choice on the days below and before any candidate was run on a test day. The jumps of the plain pick had been counted on the test days: that count is why there is a rule",
+ "question": "Can C1 to C7, P1 to P7 and Ab1 to Ab3 keep their strikes until another place is really stronger, without hiding a real move?",
+ "why": "the names are the first expiration's strongest places. On the day it expires the gamma of every strike near the money swings by more than a few percent with each few points of price, so two places of about the same strength changed names again and again, and most of those moves went back within minutes",
+ "rule": {
+  "share": "each strike's net gamma over the sum of all strikes' net gamma without their signs (for Ab: its total gamma over the sum), of the first expiration. To six decimals; under 0.01% counts as none",
+  "average": "each strike's share is averaged over the session's calculations, an older one counting less: average = before x e^(-minutes since the last calculation / TAU) + now x (1 - the same). It starts at the share of the session's first calculation",
+  "places": "as the plain pick (gexsys/levels.py ranked_levels): strikes within 3% of price, the strongest first, and one within a band width of a place already taken adds to it. A strike that has a name goes before one that is not more than PASS stronger. The band width of the session's first calculation is kept for the session",
+  "order": "the places keep the order of their names. One takes the name of another only when it is more than PASS stronger; a place without a name comes behind them by the same rule",
+  "sign": "a place whose gamma of this calculation has the other sign has no name",
+  "held": "the averages and names of the previous saved calculation of the same source and the same first expiration, when it is at most 2 hours old",
+  "when": "only in calculations made in the cash session. In all others the names are the plain pick: those of the 9:30 plan and its paste are made as before",
+  "shown": "the gamma of now, and the averaged share"
+ },
+ "tau_minutes": 5,
+ "pass_margin": 0.15,
+ "choice": "of TAU 5, 8, 10, 15 minutes and PASS 10%, 15%, 20%, 25%, 30%: the one with the fewest moves of those where the named place has less than 0.8 of the strength that the plain pick of the same rank has at that moment at most 5% of the time, and less than 0.5 at most 1%, for the first names (C1, P1, Ab1) and for all",
+ "chosen_on": ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"],
+ "tested_on": ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+ "pass": "on the test days, moves that go back within 15 minutes fall by at least 70% against the plain pick, in NQ and in ES (all names together), and the named place has less than 0.8 of its rank's strength at most 6% of the time",
+ "limits": "it makes a name steadier. It says nothing about whether price reacts there. A name follows a lasting change some minutes later, and for that long another place can be stronger",
+ "used_from": "2027-01-04",
+ "replaces": "the plain pick of every calculation by itself, which is still saved beside the names. Sessions before the change are not rewritten"
+}

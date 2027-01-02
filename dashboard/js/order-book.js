@@ -76,7 +76,7 @@ function obTell(p){
   return `${x ? `<b>${obSize(x.q)} ${s.b.symbol} shares wait ${x.side > 0 ? "below" : "above"} price</b><br>${at(x.lo)} to ${at(x.hi)}<br>` : ""}<span class="c-ink3">${esc(obWords(s.b))}</span>`;
 }
 
-const obWant = () => ckSeen() && !lbPast();                   // any of the four pictures, live, in the page, popped out or in a tile (level-bubbles.js)
+const obWant = () => (EMBED ? ckSeen() : lbHere()) && !lbPast();      // in the page beside any picture, for the ladder and the alerts too; popped out or in a tile where the picture shows them (level-bubbles.js)
 async function obAsk(q = ""){
   const r = await fetchFresh("/api/order-book" + q);
   if(r.status === 404) return {on: false};                    // an app from before this page
@@ -100,7 +100,7 @@ function obCard(){
   const s = obLogin || {}, when = t => { const d = new Date(t); return d.toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) + ", " + etTime(d); };
   $("obSub").textContent = s.on ? `connected since ${when(s.since)} ET` : "not connected";
   $("obSay").innerHTML = obBad ? esc(`Not connected: ${obBad}.`) : obUrl && !s.on ? `Sign in on moomoo's page and allow only market data (quote:read). <a href="${esc(obUrl)}" target="_blank" rel="noopener">Open the page again</a>`
-    : s.on ? esc(`Orders waiting in QQQ and SPY, beside the price in the Cockpit's four pictures and as the ring of a level bubble, at night too while the exchanges show them.${s.why ? ` Now: ${s.why}.` : ""}`)
+    : s.on ? esc(`Orders waiting in QQQ and SPY, beside the price in the Cockpit's pictures except Tandem and as the ring of a level bubble, at night too while the exchanges show them.${s.why ? ` Now: ${s.why}.` : ""}`)
     : esc(`${s.ended ? `The sign-in ran out on ${when(s.ended)} ET. ` : ""}Orders waiting in QQQ and SPY, beside the Cockpit's price. Needs your own free moomoo login.`);
   $("obBtn").textContent = s.on ? "Disconnect" : "Connect moomoo";
 }

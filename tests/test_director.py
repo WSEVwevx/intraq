@@ -413,7 +413,7 @@ class InThePage(unittest.TestCase):
 
     def test_the_command_bar_and_a_key_open_every_view(self):
         sh = (ROOT / "dashboard" / "js" / "shell.js").read_text(encoding="utf-8")
-        for code, view in (("DIRECTOR", "director"), ("PRICE", "chart"), ("TELESCOPE", "telescope"), ("AUCTION", "auction")):
+        for code, view in (("DIRECTOR", "director"), ("PRICE", "chart"), ("TELESCOPE", "telescope"), ("AUCTION", "auction"), ("TANDEM", "tandem")):
             self.assertRegex(sh, rf'code: "{code}", desc: "[^"]+", run: \(\) => ckSetView\("{view}"\)')
         self.assertIn('e.key === "V") && page === "cockpit") ckSetView();', sh)
 

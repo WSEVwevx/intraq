@@ -85,15 +85,17 @@ function ckGoSay(G, t, px, rows){
   const way = px == null ? [] : rows.filter(r => r.p > Math.min(px, t) && r.p < Math.max(px, t)).sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px)).map(r => r.names[0]);
   return `At ${num(t, 0)} hedging ${near[0] != null && near[1] != null && near[0] < 0 !== near[1] < 0 ? "changes sign" : v < 0 ? "follows moves" : "leans against moves"}: ${money(v)} per 1%${way.length ? ` · past ${way.slice(0, 4).join(", ")}${way.length > 4 ? ` and ${way.length - 4} more` : ""}` : ""}`;
 }
+// the first line of the words under the regime ends where the curve, or the note in its place, begins
+function ckGoGap(){ const el = document.querySelector("#ckBan .ck-go"); if(el) el.parentNode.style.setProperty("--go", `${el.offsetWidth + 16}px`); }
 function ckGoFill(){
   const el = $("ckGo"), G = ckGoNow; if(!el || !G) return;
   const W = el.clientWidth || 240, H = el.clientHeight || 56, y1 = H - 15, runs = ckGoRuns(G), all = runs.flatMap(r => r.pts.map(x => x[1])), top = Math.max(0, ...all), bot = Math.min(0, ...all);
   const X = p => (p - G.lo) / (G.hi - G.lo) * W, Y = v => 3 + (top - v) / (top - bot) * (y1 - 6), y0 = Y(0), at = x => `${X(x[0]).toFixed(1)} ${Y(x[1]).toFixed(1)}`, step = niceStep((G.hi - G.lo) / (W / 44)), ticks = [];
   for(let t = Math.ceil(G.lo / step) * step; t <= G.hi; t += step) if(X(t) > 20 && X(t) < W - 20) ticks.push(t);      // a price whole inside, also in the widest letters
   Object.assign(G, {W, X, Y, y1});
-  // a word in the first and the last stretch, when wide enough, at the picture's edge: inside where the stretch is deep enough for it, else over it
+  // a word in the first and the last stretch, when wide enough, at the picture's edge: inside where the stretch is deep enough for it, else over it, and where there is no room over it, under it
   const word = (r, i) => { const w = r.s < 0 ? "follows" : "leans", left = i === 0 && runs.length > 1, wide = X(r.pts[r.pts.length - 1][0]) - X(r.pts[0][0]); if(i && i < runs.length - 1 || wide < 48) return "";
-    const under = r.pts.filter(x => left ? X(x[0]) < 48 : X(x[0]) > W - 36).map(x => Y(x[1])), deep = Math.min(...under.map(y => Math.abs(y - y0))) >= 13, y = r.s < 0 ? deep ? y0 + 10 : y0 - 4 : deep ? y0 - 3 : Math.min(...under) - 4;
+    const under = r.pts.filter(x => left ? X(x[0]) < 48 : X(x[0]) > W - 36).map(x => Y(x[1])), deep = Math.min(...under.map(y => Math.abs(y - y0))) >= 13, over = (r.s < 0 ? y0 : Math.min(...under)) - 4, y = deep ? r.s < 0 ? y0 + 10 : y0 - 3 : over >= 9 ? over : (r.s < 0 ? Math.max(...under) : y0) + 10;
     return `<text class="w ${r.s < 0 ? "neg" : "pos"}" x="${left ? 2 : W - 2}" y="${Math.max(9, y).toFixed(1)}" text-anchor="${left ? "start" : "end"}">${w}</text>`; };
   el.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">${runs.map(r => `<path class="a ${r.s < 0 ? "neg" : "pos"}" d="M${X(r.pts[0][0]).toFixed(1)} ${y0.toFixed(1)}L${r.pts.map(at).join("L")}L${X(r.pts[r.pts.length - 1][0]).toFixed(1)} ${y0.toFixed(1)}Z"/><path class="c ${r.s < 0 ? "neg" : "pos"}" d="M${r.pts.map(at).join("L")}"/>`).join("")}`
     + `<path class="z" d="M0 ${y0.toFixed(1)}H${W}"/>${runs.map(word).join("")}${ticks.map(t => `<text x="${X(t).toFixed(1)}" y="${H - 4}" text-anchor="middle">${num(t, 0)}</text>`).join("")}<g class="n"><path d="M0 0V${y1}"/><circle r="3.5"/></g><g class="t" hidden><path d="M0 0V${y1}"/><circle r="3.5"/></g></svg>`;
@@ -109,7 +111,7 @@ function ckGoMove(px){
 }
 // its place grew or shrank after it was drawn (letters that load late, a tile pulled wider): drawn again
 const ckNewFit = () => { const n = $("ckNew"); if(n) n.classList.toggle("cut", n.scrollHeight > n.clientHeight + 4); };      // the newest line of What changed: "…" when a move has no room
-const ckGoSee = new ResizeObserver(() => { ckNewFit(); const el = $("ckGo"); if(ckGoNow && el && el.clientWidth && Math.abs(el.clientWidth - ckGoNow.W) > 1) ckGoFill(); });
+const ckGoSee = new ResizeObserver(() => { ckNewFit(); ckGoGap(); const el = $("ckGo"); if(ckGoNow && el && el.clientWidth && Math.abs(el.clientWidth - ckGoNow.W) > 1) ckGoFill(); });
 // the pointer reads the curve; with the keys (IF in the search bar, or Tab) the arrows walk along it, Shift five steps at once, Escape ends it
 let ckGoKeys = false;                                        // the price pointed at came from the keys: the mouse elsewhere leaves it alone
 const ckGoTo = (p, keys = false) => { const G = ckGoNow; ckGoAt = p == null || !G ? null : Math.min(G.hi, Math.max(G.lo, p)); ckGoKeys = keys && ckGoAt != null; ckGoMove(ckGoPx); };

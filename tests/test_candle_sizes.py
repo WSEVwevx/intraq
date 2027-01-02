@@ -137,9 +137,14 @@ class TimeLeft(unittest.TestCase):
 
     def test_it_counts_to_the_end_of_the_candle(self):
         at = [OPEN + x for x in (0, .2, 1, 17.9, 59, 59.5, 60, 299.99, 300, 899.4)]
-        got = run("""return at.map(x => { Date.now = () => x * 1000; livePx = {NQ: {price: 1, way: 'feed', t: x}}; livePxT = Date.now(); liveClock(); return [1, 2, 3, 5, 15].map(ckLeft); })""", at=at)
+        got = run("""return at.map(x => { Date.now = () => x * 1000; livePx = {NQ: {price: 1, way: 'feed', t: x}}; livePxT = Date.now(); liveClock(); return [1, 2, 3, 5, 15].map(n => ckLeft(n)); })""", at=at)
         self.assertEqual(got, [[self.want(x, n) for n in (1, 2, 3, 5, 15)] for x in at])
         self.assertEqual((got[0][0], got[5][0], got[7][3]), ("01:00", "00:01", "00:01"))      # a new candle starts whole, and it is never 00:00
+
+    def test_each_market_by_its_own_live_price(self):
+        """Tandem shows both: with a live price for ES alone, the page on NQ, ES's candle has its time left and NQ's has none."""
+        got = run("""Date.now = () => OPEN * 1000; livePx = {ES: {price: 1, way: 'feed', t: OPEN}}; livePxT = Date.now(); liveClock(); return [ckLeft(2), ckLeft(2, 'NQ'), ckLeft(2, 'ES')];""", OPEN=OPEN)
+        self.assertEqual(got, ["", "", "02:00"])
 
     def test_the_apps_own_measure_of_the_lead_counts_at_once(self):
         # 30 Dec 2026: this PC 5.9 s ahead, and a page that had just opened took 3 s of it, then 20 ms a second
@@ -200,6 +205,15 @@ class Late(unittest.TestCase):
         self.assertEqual(go(live), [[OPEN, 100, 110, 90, 105, 1], [OPEN + 60, 105, 106, 104, 105, 1]])
         self.assertEqual(go(live, 5), [[OPEN, 100, 110, 90, 105, 1]])
         self.assertEqual(go([[*live[0][:5], False], live[1]]), [[OPEN + 60, 105, 106, 104, 105, 1]])          # heard in part itself: Yahoo's stays
+
+    def test_a_look_back_stands_at_the_last_minute_that_had_closed(self):
+        """In a session the free candles end ten minutes ago: until 1 Jan 2027 a step back of two minutes showed the price of ten minutes ago."""
+        src = "const CK_ETF = {NQ: 'QQQ'}; " + piece("const ckBar = ", "}); };") + "\n" + line("const ckEst ") + "\n" + line("const ckThen ") + "\n"
+        go = lambda at: run(src + "livePx = {NQ: {price: 5, candles: LIVE}}; livePxT = Date.now(); ckHm = {_key: 'NQ', tf: '1m', candles: FREE, last: null}; ckReplay = AT; return ckThen({...ckHm, candles: FREE.filter(c => c[0] + 60 <= AT)}, 'NQ')",
+                            FREE=[[OPEN, 1, 2, 0, 1.25, 5], [OPEN + 60, 1, 2, 0, 1.5, 5]], LIVE=[[OPEN + 120, 1, 2, 0, 1.75, True, 5], [OPEN + 180, 1, 2, 0, 2, False, 0]], AT=at)
+        yahoo = "Yahoo 1-min bar, delayed"
+        self.assertEqual([list(go(OPEN + s).values()) for s in (60, 120, 179, 180, 240, 900)],
+                         [[1.25, (OPEN + 60) * 1000, yahoo], *[[1.5, (OPEN + 120) * 1000, yahoo]] * 2, [1.75, (OPEN + 180) * 1000, "the live feed's 1-min bar"], *[[2, (OPEN + 240) * 1000, "1-min bar estimated from QQQ"]] * 2])
 
 
 class Around(unittest.TestCase):

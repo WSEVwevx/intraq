@@ -9,6 +9,7 @@
 const SBX_KEY = "intraq.sandbox.v1", SBX_MAX = 16, SBX_COLS = 12, SBX_ROW = 32, SBX_GAP = 12, SBX_STRIP = 30, SBX_NAMES = 20;
 const SBX_NOT = /^(settings|library|glossary|indicator|sandbox)\.|^cockpit\.both$/;   // the site's own controls and reading, and a card that is both markets already
 const SBX_NO_M = ["news", "briefings", "health"];                                   // pages with no market of their own
+const sbxFree = card => SBX_NO_M.includes(card.split(".")[0]) || card === "cockpit.tandem";      // one tile whatever the market: Tandem has both in it
 const sbxInt = (x, lo, hi, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 // a layout name: printable, up to 24 characters; "__proto__" would replace the layouts object's prototype, so it is no name
 const sbxName = n => { const s = String(n ?? "").replace(/[\u0000-\u001f<>"]/g, "").trim().slice(0, 24); return s === "__proto__" ? "" : s; };
@@ -19,7 +20,7 @@ const sbxId = t => t.card + "|" + t.m;
 function sbxClean(list, known){
   const tiles = [], bad = [], seen = new Set();
   for(const raw of Array.isArray(list) ? list : []){
-    const t = raw && typeof raw === "object" ? raw : {}, was = String(t.card || ""), card = sbxHas(SBX_NOW, was) ? SBX_NOW[was] : was, free = SBX_NO_M.includes(card.split(".")[0]);
+    const t = raw && typeof raw === "object" ? raw : {}, was = String(t.card || ""), card = sbxHas(SBX_NOW, was) ? SBX_NOW[was] : was, free = sbxFree(card);
     const m = free ? null : t.m === "NQ" || t.m === "ES" ? t.m : null, id = card + "|" + m;
     if(!known.has(card) || SBX_NOT.test(card) || (!free && !m) || seen.has(id) || tiles.length >= SBX_MAX){ bad.push(card || "?"); continue; }
     seen.add(id);
@@ -30,7 +31,7 @@ function sbxClean(list, known){
 // the templates: one market, or both side by side. Heights in rows, measured at 1366 px (19 Dec 2026); each tile fits
 // its card once on the first visit (fit), so they suit the screen they open on. The calendar is a list: it keeps its
 // height and scrolls (fixed, as if sized by hand).
-const sbxRowsOf = (m, rows) => rows.map(([card, w, h, fit = true]) => Object.assign({card, m: SBX_NO_M.includes(card.split(".")[0]) ? null : m, w, h}, fit ? {fit} : {fixed: true}));
+const sbxRowsOf = (m, rows) => rows.map(([card, w, h, fit = true]) => Object.assign({card, m: sbxFree(card) ? null : m, w, h}, fit ? {fit} : {fixed: true}));
 const sbxPair = (card, w, h) => sbxRowsOf("NQ", [[card, w, h]]).concat(sbxRowsOf("ES", [[card, w, h]]));
 const SBX_ONE = [["cockpit.banner", 12, 9], ["levels.plan", 6, 18], ["levels.level-map", 6, 13], ["bias.verdict", 6, 10], ["cockpit.gauges", 6, 8],
   ["ladder.key-levels", 6, 17], ["quant.odds", 6, 12], ["news.calendar", 12, 10, false]];
@@ -77,7 +78,7 @@ function sbxCards(){
     const help = hk && !seen.has(hk.dataset.help) && HELP[hk.dataset.help];       // a help line once, on the first card that has it
     if(help) seen.add(hk.dataset.help);
     return {card: c.dataset.card, page: pg, part: c.dataset.rc, pageName: pageName(pg) || pg, title: c.dataset.cardTitle || own || pg,
-      tldr: help ? help.tldr.replace(/<[^>]+>/g, "") : "", free: SBX_NO_M.includes(pg), view: c.closest("[id$=View]").id, ci: c.dataset.ci};
+      tldr: help ? help.tldr.replace(/<[^>]+>/g, "") : "", free: sbxFree(c.dataset.card), view: c.closest("[id$=View]").id, ci: c.dataset.ci};
   });
 }
 const sbxTiles = () => sbx.layouts[sbx.current];
@@ -394,7 +395,7 @@ if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport, shown: (
 // ---------- Sandbox: inside a tile (?embed=): the card alone
 let emCard = null, emQuiet = null;
 const EM_CALC = ["levels", "ladder", "cockpit", "bias"];        // pages drawn from the market's calculation: their tiles name its time
-const EM_FILL = ["heatmap.heatmap", "cockpit.director", "cockpit.telescope", "cockpit.auction"];       // cards whose chart height follows the window: in a tile it follows the tile
+const EM_FILL = ["heatmap.heatmap", "cockpit.director", "cockpit.telescope", "cockpit.auction", "cockpit.tandem"];       // cards whose chart height follows the window: in a tile it follows the tile
 function emCalc(){
   const w = EM_CALC.includes(EMBED.page) && data && (data.workers || []).find(x => x.market === market && x.result);
   return w ? w.result.summary.asof : null;

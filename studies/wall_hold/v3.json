@@ -1,0 +1,28 @@
+{
+ "study": "wall_hold",
+ "version": 3,
+ "written": "2027-01-01, after the choice on the days below and before any candidate was run on a test day. The jumps of v2 had been counted on the test days: that count is why there is a v3",
+ "question": "Does a wall that waits before it leaves stop the jumps that are left under v2, without hiding a real move?",
+ "why": "v2 let a wall go at once when price went through it and when another strike was clearly bigger. Price goes back and forth through a strike, and on the day they expire the gamma of every strike near the money swings with each few points of price: most of the moves that were left went back within minutes",
+ "rule": {
+  "levels": "call wall, put wall, absolute gamma of every expiration; call wall and put wall of the first expiration. Each on its own",
+  "strength": "as v2: a strike's gamma plus that of the strikes within one listed step of it (NDX 10, SPX 5 points near the money)",
+  "held": "as v2: the level the previous saved calculation of the same source showed, when that calculation is at most 2 hours old",
+  "crossed": "a wall price has gone through (the call wall is then below price, the put wall above it) stays while price has been beyond it for less than CROSS in every saved calculation and is at most FAR of the wall's price beyond it. After that the largest strike on the right side takes its place. Back on its side, the clock is cleared",
+  "lead": "when the largest strike is more than one step away and more than MARGIN stronger than the held one, the level moves once that, whichever strike it is, has been so for LEAD in every saved calculation",
+  "beside": "as v2: to a strike one step away, when it has been the largest in every saved calculation for 15 minutes",
+  "when": "the clocks of crossed and lead run only in calculations made in the cash session, and only when the calculation before is at most 15 minutes old. In all others a wall moves at once, as v2: the levels of the 9:30 plan are made as before",
+  "shown_gamma": "as v2: that of the biggest strike within one step of the level"
+ },
+ "margin": 0.05,
+ "cross_minutes": 15,
+ "far": 0.0025,
+ "lead_minutes": 5,
+ "choice": "CROSS, FAR, MARGIN and the 15 minutes beside were set before. LEAD is 5 or 10 minutes: the one with fewer moves of those where the level has less than 0.8 of the strength of the largest strike on its side at most 2% of the time, and price is through a wall at most 5% of the time, the levels together",
+ "chosen_on": ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"],
+ "tested_on": ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+ "pass": "on the test days, moves that go back within 15 minutes fall by at least 70% against v2, in NQ and in ES (the three levels of every expiration together)",
+ "limits": "it makes a level steadier. It says nothing about whether price reacts there. For up to 15 minutes a wall can be on the wrong side of price: the page says since when. For up to 5 minutes, or 15 beside it, another strike can be bigger by any amount",
+ "used_from": "2027-01-04",
+ "replaces": "v2, whose file and results stay. Sessions before the change are not rewritten"
+}

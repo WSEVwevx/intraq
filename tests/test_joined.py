@@ -195,6 +195,17 @@ class Ledger(unittest.TestCase):
             self.assertEqual((verify_alpha.my_touch(rec, 26300.0)[0], round(rec["index_open"], 2)), (2, 26061.51))
             self.assertIs(J.reactions.at_plan_ratio(rec, {"em": 300.0}), rec)       # an older plan: the record as saved
 
+    def test_the_recount_measures_the_days_range_from_the_last_close_as_the_grade_does(self):
+        # 31 Dec 2026: the check was red because it still measured from the plan's 9:20 price (made-up prices)
+        from tools import verify_alpha
+        from trackrecord import score
+        bar = {"open": 99.0, "high": 102.0, "low": 98.5, "close": 101.5, "source": "x"}
+        for more, inside in (({"em_anchor": 100.0}, 1), ({}, 0)):
+            plan = {"ref": 98.0, "em": 2.0, "underlying": "NDX", **more}
+            s = {("2026-12-29", "NQ"): {"tradier": {"status": "graded", "plan": plan, "outcome": dict(bar)}}}
+            self.assertEqual(verify_alpha.my_counts(s, {("2026-12-29", "NQ"): ("tradier", False)}, "NQ", False)["in"], inside)
+            self.assertEqual(score.grade(plan, bar)["em_close"], bool(inside))
+
     def test_the_slow_counts_are_ready_before_the_page_asks(self):
         """24 Dec 2026: the first look at the Alpha Ledger after a restart took 5 s, the reaction counts built from cold."""
         with tempfile.TemporaryDirectory() as tmp:

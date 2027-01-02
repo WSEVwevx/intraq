@@ -383,6 +383,17 @@ class Replay:
                 "done": self.done, "error": self.error}
 
 
+def hold_moves(workers: dict, day, snapshots: Path) -> None:
+    """The expected move the live app held through this day was priced the evening before (gexsys/session_move.py), and a replay makes no
+    calculation of that evening: it takes the ones the live app saved then. Without them it has the engine's own move, as the live app would."""
+    from gexsys import marketcal, session_move
+    close = marketcal.last_close(marketcal.rth_open_dt(day))
+    for key, w in workers.items():
+        got = session_move.source(snapshots / key, close, "tradier")
+        if got:
+            session_move._found[(str(w.store.root / key), close.isoformat(), "tradier")] = got
+
+
 class Extras:
     """The replay's own routes, the ones it cannot answer, and a test's canned answers for some of those."""
     name = "replay"
@@ -530,6 +541,7 @@ def main(argv=None) -> int:
     ap.add_argument("--fail", help="HH:MM-HH:MM ET: Tradier does not answer then")
     ap.add_argument("--raw", type=Path, help="the saved Tradier responses (default: this PC's tradier_raw folder)")
     ap.add_argument("--bars", type=Path, help="1-minute bars, <day>/<name>-1m.json (default: the archive branch)")
+    ap.add_argument("--snapshots", type=Path, help="the calculations saved by the live app, for the expected move of the evening before (default: this PC's)")
     ap.add_argument("--while-asked", action="store_true", help="stop when the input closes: the app that started it has ended (gexpro/dev.py)")
     ap.add_argument("--made-up", action="store_true", help="the day is invented (tools/demo.py): every page says so")
     ap.add_argument("--pages", type=Path, help="tests and the demo: a JSON file {route: answer} for what a replay cannot answer")
@@ -540,7 +552,8 @@ def main(argv=None) -> int:
         ap.error(f"port {APP_PORT} is the running app's")
     if a.speed < 0 or a.every < 1:
         ap.error("--speed is 0 or more, --every 1 or more")
-    raw = a.raw or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "tradier_raw"
+    here = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys"
+    raw, a.snapshots = a.raw or here / "tradier_raw", a.snapshots or here / "snapshots"
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     clock = Clock()
     install(clock)
@@ -573,6 +586,7 @@ def play(a, raw: Path, commit: str, clock: Clock) -> int:
     if not replay.passes:
         print(f"no saved Tradier pass on {day} between {marketcal.clock(start)} and {marketcal.clock(end)} ET in {raw}", file=sys.stderr)
         return 2
+    hold_moves(replay.gex.workers, day, a.snapshots)
     parts = components(replay, pages, commit, a.notes)
     what = "a made-up day, every number is invented" if a.made_up else f"saved data of {day:%a}, {day:%b} {day.day}, not live"
     httpd = ExclusiveHTTPServer(("127.0.0.1", a.port), handler(parts, clock, what, a.dashboard))

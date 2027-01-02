@@ -12,6 +12,12 @@ from tests.page_look import go
 from gexsys import export
 
 MAIN = BROWSER = DAY = None                              # browser_day.start fills them
+# the newest minutes come from a live feed, as in a real session, where the free candles end ten minutes ago. feedOn(): heard just now; feedOff(): without it again.
+# Until then the page's own requests for candles wait: on GitHub one came back in the middle of a test, with the minutes that the feed was to bring
+FEED = """(n => { const H = ckHm, mine = ckUrl(), px = livePx, at = livePxT, ask = window.fetch, held = [], cut = {...H, last: null, vol_k: 1, candles: H.candles.slice(0, -n), _times: H._times.slice(0, -n)};
+  window.fetch = (u, ...a) => String(u).startsWith(mine) ? new Promise(go => held.push(() => go(ask(u, ...a)))) : ask(u, ...a);
+  window.feedOn = () => { ckHm = cut; livePx = {...px, [market]: {price: H.candles.at(-1)[4], t: Date.now() / 1000, way: 'feed', k: 1, candles: H.candles.slice(-n).map(c => [...c.slice(0, 5), 1, c[5]])}}; livePxT = Date.now(); renderCockpit(); };
+  window.feedOff = () => { window.fetch = ask; held.forEach(go => go()); ckHm = H; livePx = px; livePxT = at; drFree(); ckReplay = null; renderCockpit(); }; feedOn(); return true; })(%d)"""
 
 
 def setUpModule():
@@ -84,6 +90,47 @@ class Director(unittest.TestCase):
         self.assertEqual(kinds, {"wide", "level", "move"})
         self.assertEqual(b.errors, [])
 
+    def test_every_picture_opens_its_own_scene(self):
+        """1 Jan 2027: a scene that a level's move had cut short opened the next one. Its last moment is a millisecond before that, and was rounded up."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        for m in ("NQ", "ES"):
+            b.js(f"setMarket('{m}'), true")
+            b.wait(f"drNow && drNow.S.id.startsWith('{m}') && drRow.length > 3", 20, f"{m}'s pictures")
+            seen = b.js("""(() => { const all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s}))), out = all.map(x => { drGo(x); return [x.s.end && x.s.still === x.s.end - 1, `${x.s.kind} ${drClock(x.s.start)}`, `${drNow.S.id === x.S.id && drNow.s.start === x.s.start ? x.s.kind : drNow.s.kind} ${drClock(drNow.s.start)}`]; });
+              drFree(); ckReplay = null; renderCockpit(); return out; })()""")
+            self.assertTrue(any(short for short, _, _ in seen), m)
+            self.assertEqual([got for _, _, got in seen], [want for _, want, _ in seen], m)
+            for n in (20, 40):                                        # in a real session the newest minutes are the live feed's: they were gone in a look back, and with them the scenes that began there
+                b.js(FEED % n)
+                seen, row, back, paid = b.js("""(() => { const say = x => [x.S.kind, x.s.kind, drClock(x.s.start)].join(' '), row = () => drRow.map(say), vw = () => drScenesNow.at(-1).bars.filter(x => x.vw != null).length;
+                  feedOn(); const was = vw(), live = row(), all = drScenesNow.flatMap(S => S.shots.map(s => ({S, s}))), out = all.map(x => { drGo(x); return [say(x), say(drNow)]; }); drGo(drRow.at(-2)); const back = row(), paid = [was, vw(), drScenesNow.at(-1).bars.length]; feedOff(); return [out, live, back, paid]; })()""")
+                self.assertEqual([got for _, got in seen], [want for want, _ in seen], (m, n))
+                self.assertEqual(back, row, (m, n))                   # and the row of pictures stays as it was
+                self.assertEqual(paid, paid[-1:] * 3, (m, n))         # each minute with its VWAP, live and in a look back
+        self.assertEqual(b.errors, [])
+
+    def test_a_look_back_of_a_few_minutes_keeps_every_candle(self):
+        """1 Jan 2027: a step back in a session took the live feed's minutes, the last ten, off the price chart, Telescope and Auction, and the Cockpit's price was the
+        one from before them."""
+        b = open_page(self.server)
+        go(b, "cockpit")
+        b.js("setMarket('NQ'), ckSetView('director'), true")
+        b.wait("drNow && drNow.live && ckHm.candles.at(-1)[0] >= Date.now() / 1000 - 720", 20, "the newest candles")
+        b.js(FEED % 20)
+        now, then, close = b.js("(feedOn(), (x => [x.at(-1)[0], x.at(-10)[0], x.at(-11)[4]])(ckEst(ckHm)))")
+        last = {"director": ("drNow", "drNow.S.bars.findLast(x => x.t + 6e4 <= drNow.t).t / 1000"), "telescope": ("teNow && teTo", "teTo[0]"), "auction": ("auNow && auNow.run", "auNow.run[0]"),
+                "tandem": ("tdNow && tdNow.ok.length === 2", "tdNow.ok.find(s => s.m === 'NQ').run[0]"),
+                "chart": ("CKC.key === market && CKC.series", "CKC.series.data().filter(x => x.open != null && x.time + 60 <= (ckReplay ?? 1e12)).at(-1).time")}
+        for view, (ready, candle) in last.items():
+            b.js(f"(ckReplay = null, ckSetView('{view}'), true)")
+            b.wait(f"(feedOn(), !!({ready}) && {candle} === {now})", 20, view)
+            b.js(f"(ckReplay = {then}, feedOn(), true)")             # drawn once: Auction asks for a past time when it has stood still for a moment
+            b.wait(f"!!({ready}) && {candle} === {then - 60}", 15, f"{view}, looking back to ten minutes before its newest candle")
+            self.assertEqual(b.js("(feedOn(), (k => [k.price, k.priceT / 1000])(ckState()))"), [close, then], view)
+        b.js("(feedOff(), ckSetView('director'), true)")
+        self.assertEqual(b.errors, [])
+
     def test_no_word_lies_on_a_candle_or_on_a_name(self):
         """The owner, 28 Dec 2026, of a "was ..." across the candles: "this is not clean, you cant even see text". Every move of the day, as it is told."""
         b = open_page(self.server)
@@ -130,20 +177,49 @@ class Director(unittest.TestCase):
         b.js(press % "v")
         b.wait("teNow && teAt", 20, "Telescope, the next one round")
         self.assertEqual(b.js(seen), ["field-ladder", "telescope", "changes"])
-        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"], ["Auction", "false"]])
+        self.assertEqual(b.js("[...document.querySelectorAll('.te .ck-swap button')].map(x => [x.innerText, x.ariaSelected])"), [["Director", "false"], ["Price chart", "false"], ["Telescope", "true"], ["Auction", "false"], ["Tandem", "false"]])
         b.js(press % "v")
-        b.wait("auNow && auNow.a", 20, "Auction, the last one round")
+        b.wait("auNow && auNow.a", 20, "Auction, the next one round")
         self.assertEqual(b.js(seen), ["field-ladder", "auction", "changes"])
         a = self.server.get("/api/auction?market=NQ")
         self.assertRegex(b.js("document.getElementById('auSay').innerText"), rf"^Price is (inside|above|below) [\w ']+, {a['days'][-1]['value']['low']:,.0f} to ")
         self.assertIn("rows of 10 points", b.js("auSub.innerText"))
         self.assertTrue(b.js("(() => { const p = auPic.getContext('2d').getImageData(0, 0, auPic.width, auPic.height).data, seen = new Set(); for(let i = 0; i < p.length; i += 4 * 97) seen.add(p[i] << 16 | p[i + 1] << 8 | p[i + 2]); return seen.size > 8; })()"))      # drawn, not a blank
         b.js(press % "v")
+        b.wait("tdNow && tdNow.ok.length === 2 && Math.abs(tdNow.ok[0].pt - tdNow.ok[1].pt) < 120", 20, "Tandem, the last one round, with both markets' calculation of the same minute")
+        self.assertEqual(b.js(seen), ["field-ladder", "tandem", "changes"])
+        self.assertRegex(b.js("document.getElementById('tdSay').innerText"), r"^(NQ and ES are about even|(NQ|ES) is stronger than (NQ|ES))\. NQ is (up|down) \d+% of its expected move from the open, ES (up|down) \d+%\. (SMT |No SMT with a CVD divergence so far\.)")
+        self.assertRegex(b.js("tdSub.innerText"), r"^\d-minute candles, .* levels of [\d:]+\s[AP]M\sET")
+        self.assertEqual(b.js("tdNow.ok.map(s => Math.round(s.em / (tdRes(s.m).mapped.mapping.factor) * 10) / 10)"), [170, 49])      # the whole session's, as the evening before priced it
+        odd = b.js("""(() => { const say = () => [document.getElementById('tdSay').innerText, tdSub.innerText], now = Date.now, D = drGot.ES, day = '2026-12-21', out = [];
+          drGot.ES = {...D, day, open: D.open - 864e5, z: D.z - 864e5, at: now()}; tdRender(ckState()); out.push(say());      // an answer of the day before
+          drGot.ES = {...D, at: now()}; Date.now = () => D.z + 3e4; tdRender(ckState()); out.push(say());                                                                     // just after the close, the last candles not here yet
+          Date.now = now; drGot.ES = D; tdRender(ckState()); return out; })()""")
+        self.assertRegex(odd[0][0], r"^NQ is (up|down) \d+% of its expected move from the open\. ES is loading\.$")
+        self.assertRegex(odd[1][0], r"^(NQ and ES are about even|(NQ|ES) is stronger than (NQ|ES))\. NQ is ")
+        self.assertRegex(odd[1][1], r"candles, delayed, last \d+:\d\d\s[AP]M\sET")
+        self.assertEqual(b.js("tdSub.innerText.includes(', prices of ')"), b.js("Math.min(...tdNow.ok.map(s => s.pt)) >= Math.min(...tdNow.ok.map(s => s.run[0])) + 120"))      # a price newer than the candles has its own time
+        self.assertEqual(b.js("(() => { const box = document.getElementById('tdSet'); box.style.width = '320px'; tdRender(ckState()); const out = [document.getElementById('tdMsg').innerText, tdNow]; box.style.width = ''; tdRender(ckState()); return [...out, tdNow.x1 > 60]; })()"),
+                         ["This window is too narrow for Tandem: make it wider.", None, True])      # time ran to the left in it
+        b.js(press % "f")
+        b.wait("tdNow.ok.every(s => s.rows.length === 3)", 10, "focus, in both halves")
+        b.js(press % "f")
+        b.js("document.querySelector('#tdKinds [data-k=\"lines\"]').click()")
+        self.assertRegex(b.js("tdSub.innerText"), r"^one-minute closes, ")
+        b.js("document.getElementById('tdPlay').click()")                                        # the session as a film, each minute with what was known then
+        b.wait("tdPlaying && tdOwn > tdNow.D.open + 20 * 6e4", 20, "the film")
+        film = b.js("[tdNow.ok.every(s => s.run[0] * 1000 + 6e4 <= tdOwn), tdNow.marks.every(q => q.seen * 1000 <= tdOwn), document.getElementById('tdPlay').innerText, document.getElementById('tdLive').hidden]")
+        self.assertEqual(film, [True, True, "Stop", True])
+        b.js("document.querySelector('#tdKinds [data-k=\"candles\"]').click()")
+        b.js(press % "v")
+        self.assertEqual(b.js("[tdPlaying, tdOwn]"), [0, None])       # another view ends it
         b.wait("drNow && drRow.length > 3 && !document.getElementById('ckDir').classList.contains('dr-wait')", 20, "Director again")
-        live = b.js("drNow.live && drH.innerText")
-        b.js(press % "ArrowLeft")
-        was = b.js("({live: drNow.live, h: drH.innerText, sub: drSub.innerText, back: !drLive.hidden, on: [...drStrip.children].findIndex(x => x.getAttribute('aria-current') === 'true') - drRow.length})")
-        self.assertEqual((was["live"], was["back"], was["on"]), (False, True, -2))
+        b.wait("drNow.live && ckHm.candles.at(-1)[0] >= Date.now() / 1000 - 720", 20, "the newest candles there are: ten minutes late")      # with older ones the row has other pictures
+        live, *at, was = b.js("""(() => { const on = () => [[...drStrip.children].findIndex(x => x.getAttribute('aria-current') === 'true'), drRow.map(x => [x.S.kind, x.s.kind, drClock(x.s.start)].join(' '))], live = drNow.live && drH.innerText, a = on(); %s;
+          return [live, a, on(), {live: drNow.live, h: drH.innerText, sub: drSub.innerText, back: !drLive.hidden}]; })()""" % press % "ArrowLeft")
+        (i, before), (j, after) = at
+        self.assertEqual((was["live"], was["back"], after, j), (False, True, before, i - 1), at)      # the picture left of the one that was on screen, in the same row
+        self.assertGreater(j, -1, at)
         self.assertNotEqual(was["h"], live)
         self.assertRegex(was["sub"], r"^NQ [\d,]+ at Tue \d+:\d\d\sAM, levels as of Tue \d+:\d\d\sAM\sET$")
         b.js("drLive.click()")
@@ -182,14 +258,14 @@ class ChartFirst(unittest.TestCase):
         go(b, "cockpit")
         for w, h, share, seen in ((1920, 1080, 30, 500), (1366, 768, 20, 245), (900, 1000, 24, 300)):
             b.size(w, h)
-            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope"), ("NQ", "auction")):
+            for m, view in (("NQ", "director"), ("NQ", "chart"), ("ES", "telescope"), ("NQ", "auction"), ("ES", "tandem")):
                 b.js(f"setMarket('{m}'), ckSetView('{view}'), true")
                 b.wait(f"ckHm && ckHm._key === '{m}' && !!document.querySelector('.ck-row .ck-bar')", 20, "the ladder")
                 time.sleep(.3)
                 at, where = b.js(self.AT), (w, m, view)
                 self.assertGreaterEqual(at["share"], share, where)
-                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"] + at["over"], seen - slack, where)      # Auction's sentence is part of its place
-                self.assertLess(abs(at["says"] + at["over"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; Auction's sentence stands over it
+                self.assertGreaterEqual(min(h, at["bottom"]) - at["top"] + at["over"], seen - slack, where)      # the sentence of Auction and Tandem is part of their place
+                self.assertLess(abs(at["says"] + at["over"] - at["top"]), 30 + slack, (where, at["says"], at["top"]))      # --ck-top (terminal.css) and the real place; that sentence stands over it
                 if w == 1920:
                     self.assertLessEqual(at["bottom"], h + slack, where)
                 if w == 900:
@@ -278,7 +354,7 @@ class CandleSizes(unittest.TestCase):
                     self.assertTrue(row["since"] is None or row["since"] / 1000 <= utc(s["asof"]), (m, name))
                 ladder = b.js("[...ckLad.querySelectorAll('.ck-row:not(.ck-px)')].map(e => ['.ck-n', '.ck-sh', '.ck-p'].map(q => e.querySelector(q).textContent))")
                 self.assertEqual(ladder, [[" · ".join(n if n != "flip" else b.js("ckState().flip") for n in r["names"]), "" if r["share"] is None else "<1%" if r["share"] < .5 else f"{r['share'] + 1e-9:.0f}%", f"{r['p'] + 1e-9:,.0f}"] for r in rows])      # the ladder says what the chart draws
-                col = b.js("({rows: CKC.words().rows.map(q => ({y: q.y, h: q.h, names: q.fold ? q.fold.flatMap(f => f.names || []) : q.names || []})), H: CKC.chart.paneSize().height, pin: CKC.layout().map(q => [q.at, q.y, q.h, q.under, !!q.pin])})")
+                col = b.wait("CKC.words().rows.length && ({rows: CKC.words().rows.map(q => ({y: q.y, h: q.h, names: q.fold ? q.fold.flatMap(f => f.names || []) : q.names || []})), H: CKC.chart.paneSize().height, pin: CKC.layout().map(q => [q.at, q.y, q.h, q.under, !!q.pin])})", 2, "the column beside the candles")      # once, under load, a read came between two drawings and was empty
                 self.assertEqual([n for r in col["rows"] for n in r["names"]], b.js("ckWeights.flatMap(r => r.names)"))      # each named once beside the candles, the highest first
                 for one, two in zip(col["rows"], col["rows"][1:]):
                     self.assertGreaterEqual(two["y"] - one["y"], (one["h"] + two["h"]) / 2 - 1e-6)      # and none over the next

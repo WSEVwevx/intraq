@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, time, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional
 
-from . import kept, marketcal
+from . import kept, marketcal, session_move
 from .mapping import futures_price
 
 WATCH = ("C1", "C2", "P1", "P2", "Ab1", "flip", "ZG", "CW", "PW")
@@ -75,10 +75,11 @@ def level_shares(s: dict) -> dict:
 
 def weaker_ranks(s: dict) -> dict:
     """C3 to C7 and P3 to P7 of one summary (index prices), those the pages and the indicator draw beside the watched levels: at
-    least THIN of the strongest's modeled gamma, by the shares as the paste holds them (to a tenth of a percent)."""
+    least THIN of the strongest's modeled gamma, by the shares as the paste holds them (to a tenth of a percent). The strongest of all, as the
+    indicator takes it: a name that is held (gexsys/steady.py) can stand before one that is a little stronger."""
     rk = _ranks(s)
     size = lambda x: round(100 * x["share"], 1) if isinstance(x.get("share"), (int, float)) else abs(x.get("value") or 0)
-    top = max((size(x) for side in ("call", "put") for x in (rk.get(side) or [])[:1]), default=0)
+    top = max((size(x) for side in ("call", "put") for x in rk.get(side) or []), default=0)
     return {f"{code}{i}": _p(x) for side, code in (("call", "C"), ("put", "P"))
             for i, x in enumerate(rk.get(side) or [], 1) if i > 2 and _p(x) is not None and size(x) >= THIN * top}
 
@@ -100,13 +101,14 @@ def futures_day(now: datetime) -> date:
 def _light(s: dict) -> dict:
     n = (s.get("extras") or {}).get("nearest") or {}
     trim = lambda rk: {side: (rk.get(side) or [])[:2] for side in ("call", "put", "abs")} if rk else rk
-    mps = (s.get("extras") or {}).get("max_pain") or []
+    mps, em = (s.get("extras") or {}).get("max_pain") or [], (s.get("extras") or {}).get("expected_move") or {}
     return {"asof": s["asof"], "status": s.get("status"), "regime": s.get("regime"), "zero_gamma": s.get("zero_gamma"), "backup": s.get("backup"),
             "call_wall": s.get("call_wall"), "put_wall": s.get("put_wall"), "abs_gamma": s.get("abs_gamma"),
             # for the Bias chart replay (gexsys/timeline.py): the mapping saved with it, or what estimates it
             "futures_map": s.get("futures_map"), "ref_price": s.get("ref_price"), "ref_time": s.get("ref_time"),
             # for the Cockpit's replay (levels_at): the day's expected move, index points
-            "em_daily": ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"),
+            "em_daily": em.get("daily_points"),
+            "em_of": em.get("daily_iv_expiry") if em.get("daily_def") == session_move.DEF else None,      # the session it is the whole move of
             "mp0": mps[0].get("price") if n.get("label") == "0DTE" and mps else None,
             "why": s.get("why"),                         # gexsys/why.py: what moved each level since the pass before
             "weaker": weaker_ranks(s),                   # prices only: twelve days of them stay in memory
@@ -186,6 +188,15 @@ def _as_answered(s: dict) -> dict:
     return {"asof": s["asof"], "regime": lv.pop("regime", None), "space": "futures" if f is not None else "index",
             "levels": levels, "shares": {k: v for k, v in s.get("shares", {}).items() if k in levels},
             "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
+
+
+def whole_move(snaps: list, d: date, opens: datetime) -> Optional[float]:
+    """Session d's whole expected move, priced at the close before it (gexsys/session_move.py), in points of the future: by the newest of these
+    calculations made by its open that holds it, else by the first after it. The number is held, so only the futures ratio differs between them. None: none
+    holds it. What the cloud's captures have is the move of the hours then left, no measure for the day."""
+    own = [s for s in snaps if s.get("em_of") == d.isoformat() and s.get("em_daily") and (s.get("futures_map") or {}).get("factor")]
+    by = [s for s in own if datetime.fromisoformat(s["asof"]) <= opens]
+    return _as_answered((by or own[:1])[-1])["sigma"] if own else None
 
 
 def day_steps(snaps: list, start: datetime, close: datetime, now: datetime) -> list:

@@ -175,6 +175,9 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     prev = store.latest(store_key, usable=True) if store else None
     regime.apply(summary, res.rows, snap.fetched_at, prev)               # a side only when five sign guesses agree
     steady.apply(summary, res.by_strike, snap.fetched_at, prev)          # a wall stays until another strike is clearly bigger
+    near = summary["extras"].get("nearest") or {}
+    if near.get("expiration"):                                           # and C1 to Ab3 until another place is
+        steady.apply_names(summary, steady.of_expiry(res.rows, near["expiration"]), snap.fetched_at, prev)
     session_move.apply(summary, store.root / store_key if store else None, snap.fetched_at)   # one expected move a session
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
     summary["clock"] = _clock(res, snap, ecfg, summary)    # the charm clock: today's chain at later times (model)
@@ -216,6 +219,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
             map_note = "no futures reference in service; mapping is done live in TradingView"
         elif res.status != "UNAVAILABLE":
             mapped = map_summary(summary, ctx)
+            mapped.pop("names", None)                          # the averages behind C1 to Ab3, in index prices: for the next calculation only
             mapped["mapping"]["futures_ref_mode"] = fmode
             # futures-space equivalent of the options reference price (for distances on the website)
             mapped["futures_equiv_of_ref"] = ctx.map_price(res.spot or snap.spot)   # the engine's reference (forward path: F0)
@@ -277,7 +281,7 @@ def _clock(res, snap, ecfg, summary: dict) -> dict:
     t0 = _time.perf_counter()
     try:
         em = (summary.get("extras") or {}).get("expected_move") or {}
-        out = clk.clock(res, snap, ecfg, levels=clk.levels_of(summary), sigma=em.get("daily_points"))
+        out = clk.clock(res, snap, ecfg, levels=clk.levels_of(summary), sigma=em.get("daily_points"), walls=clk.walls_of(summary))
     except Exception as e:                               # the levels must not fail because the clock did
         log.exception("charm clock failed")
         out = {"status": "unavailable", "reason": f"clock failed: {type(e).__name__}", "version": clk.VERSION}

@@ -94,7 +94,7 @@ def my_counts(raw, picks, market, rebuilt):
         hi, lo, end = official(raw, day, m, rec)
         near = 0.05 * p["em"]
         c["sessions"] += 1
-        c["in"] += abs(end - p["ref"]) <= p["em"]
+        c["in"] += abs(end - (p.get("em_anchor") or p["ref"])) <= p["em"]      # the range lies around the last close since 27 Dec 2026, as the page draws it
         if p.get("cw") and p["cw"] > p["ref"] and hi >= p["cw"] - near:
             c["touched"] += 1
             c["held"] += end <= p["cw"]
