@@ -246,8 +246,8 @@ class TradierProvider:
     def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
         self.calls += 1
-        req = urllib.request.Request(f"{BASE}{path}?{urllib.parse.urlencode(params)}",
-                                     headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        req = urllib.request.Request(f"{BASE}{path}?{urllib.parse.urlencode(params)}", headers={"Accept": "application/json"})
+        req.add_unredirected_header("Authorization", f"Bearer {token}")      # for this address alone, not for one a redirect names
         try:
             with self.opener(req, timeout=30) as r:
                 data = r.read()

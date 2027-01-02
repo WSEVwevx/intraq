@@ -54,7 +54,7 @@ from typing import Callable, Iterable, Optional
 
 from gexsys import atomic, marketcal
 from gexsys.providers import tradier, tradier_raw
-from gexsys.providers.base import RateLimitError
+from gexsys.providers.base import RateLimitError, remember_login, without_logins
 from gexsys.providers.lse_stream import WebSocket
 
 from . import live_price
@@ -263,10 +263,11 @@ class TradeStream:
         if not token:
             raise Refused("no usable Tradier key on this PC")
         self.limiter.wait()
-        req = urllib.request.Request(SESSION_URL, data=b"", headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        req = urllib.request.Request(SESSION_URL, data=b"", headers={"Accept": "application/json"})
+        req.add_unredirected_header("Authorization", f"Bearer {token}")      # for this address alone, not for one a redirect names
         try:
             with self.opener(req, timeout=20) as r:
-                return json.loads(r.read())["stream"]["sessionid"]
+                return remember_login("Tradier's stream session", json.loads(r.read())["stream"]["sessionid"])
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
                 raise Refused(f"HTTP {e.code}: Tradier refused the key for the stream") from None
@@ -488,7 +489,7 @@ class TradeStream:
             return LOOK_S
         except Exception as e:                             # noqa: BLE001 - the trades still come
             self.missed, self.missing = self.missed + 1, self.missing + 1
-            self.look_why = f"{self._now().astimezone(marketcal.NY):%I:%M:%S %p} ET, {type(e).__name__}: {e}"[:160].lstrip("0")
+            self.look_why = without_logins(f"{self._now().astimezone(marketcal.NY):%I:%M:%S %p} ET, {type(e).__name__}: {e}")[:160].lstrip("0")
             log.info("trade stream: the ETFs' bid and ask: %s", self.look_why)
             return WAITS[-1] if isinstance(e, RateLimitError) else WAITS[min(self.missing, len(WAITS)) - 1]
 
@@ -603,7 +604,7 @@ class TradeStream:
             self.why = str(e)[:160]
             return fails, REFUSED_S
         except Exception as e:                             # noqa: BLE001 - any drop connects again
-            self.why = f"{type(e).__name__}: {e}"[:160]
+            self.why = without_logins(f"{type(e).__name__}: {e}")[:160]
             log.warning("trade stream: %s", self.why)
             fails = 0 if self.lasted >= GOOD_S else fails
             return fails + 1, WAITS[min(fails, len(WAITS) - 1)]

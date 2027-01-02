@@ -137,11 +137,17 @@ class SignIn(Case):
         for word in ("intraq", "gexpro", "gexsys", "wsev", "@", Path.home().name.lower()):
             self.assertNotIn(word, sent)
 
-    def test_a_sign_in_from_elsewhere_an_old_one_and_a_refused_one(self):
+    def test_a_sign_in_from_elsewhere_changes_nothing_and_the_right_one_counts_once(self):
         self.assertEqual(self.part.signed_in({"state": ["x"], "code": ["good"]})[0], 400)
         q = {k: v[0] for k, v in parse_qs(urlsplit(self.api.start("http://localhost:1/x")).query).items()}
-        self.assertEqual(self.part.signed_in({"state": ["other"], "code": ["good"]})[0], 400)
-        self.assertEqual(self.part.signed_in({"state": [q["state"]], "code": ["good"]})[0], 400)      # one try each
+        for state in (["other"], [""], [], [q["state"][:-1]], [q["state"] + "x"]):
+            self.assertEqual(self.part.signed_in({"state": state, "code": ["good"]})[0], 400)
+            self.assertFalse(self.api.connected())
+        self.assertEqual(self.part.signed_in({"state": [q["state"]], "code": ["good"]})[0], 200)      # the one on its way still counts
+        self.assertEqual(self.part.signed_in({"state": [q["state"]], "code": ["good"]})[0], 400)      # once
+        self.assertTrue(self.api.connected())
+
+    def test_an_old_sign_in_and_a_refused_one(self):
         q = {k: v[0] for k, v in parse_qs(urlsplit(self.api.start("http://localhost:1/x")).query).items()}
         self.t += moomoo.SIGN_IN_S + 1
         self.assertEqual(self.part.signed_in({"state": [q["state"]], "code": ["good"]})[0], 400)
@@ -150,13 +156,23 @@ class SignIn(Case):
         self.assertFalse(self.api.connected())
 
     def test_a_sign_in_that_could_trade_is_thrown_away(self):
-        for scope in ("quote:read trade:read accid:*", "quote:read,trade:write", "trade:read", "accid:*", ""):
+        for scope in ("quote:read trade:read accid:*", "quote:read,trade:write", "trade:read", "accid:*", "", "quote:read trade", "quote:read TRADE:WRITE", "quote:read Trade:read",
+                      "quote:read trade.write", "quote:read|trade:write", "quote:read+trade:read", "['quote:read', 'trade']", "quote:read accid:*;orders", "quote:read *"):
             self.fake.scope = scope
             self.assertEqual(self.sign_in()[1][0], 400, scope)
             self.assertFalse(self.api.connected())
             self.assertIsNone(self.api._token)
-        for scope in ("quote:read", "quote:read quote:write accid:*", "['quote:read']"):
+        for scope in ("quote:read", "quote:read quote:write accid:*", "['quote:read']", "quote:read,accid:12-ab offline_access"):
+            only_quotes(scope, every_word=True)
             only_quotes(scope)
+
+    def test_while_a_login_is_renewed_only_a_known_right_to_more_ends_it(self):
+        self.sign_in()
+        for scope, on in (("quote:read something", True), ("quote:read trade:read", False)):
+            self.fake.scope = scope
+            self.t += 7200
+            self.part.page({"market": ["NQ"]})
+            self.assertEqual(self.api.connected(), on, scope)
 
     def test_no_other_address_is_ever_asked(self):
         for path in ("/api/v1.0/trade/place-order", "/api/v1.0/accounts", "/", moomoo.BOOK + "/../accounts"):

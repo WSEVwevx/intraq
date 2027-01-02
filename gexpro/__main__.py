@@ -53,10 +53,12 @@ def main(argv=None) -> int:
         httpd = bind(a.host, a.port)                    # before the second it takes to load the rest of the app
     from gexsys import config as cfgmod, logfmt
     from gexsys.__main__ import auto_configs
+    from gexsys.providers.base import guard_redirects
 
     from .components import default_components
     logfmt.basic(getattr(logging, a.log_level.upper(), logging.INFO))
     cfgmod.load_dotenv(a.env_file)
+    guard_redirects()
 
     if a.cmd == "backup":
         from .about import backup

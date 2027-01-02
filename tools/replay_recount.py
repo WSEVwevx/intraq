@@ -171,7 +171,7 @@ def main(argv=None) -> int:
     ap.add_argument("--at", type=lambda v: [f"{int(x):04d}" for x in v.split(",")],
                     help="ET times HHMM, comma-separated: the first pass at or after each, instead of --every")
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
-    ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--base", default=rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys")
     ap.add_argument("--night", action="store_true", help="the passes outside the regular session instead (ES: SPXW trades overnight)")
     ap.add_argument("--check", default="tradier", choices=("tradier", "greeks"), help="which recount: tools/verify_<name>.py")
     a = ap.parse_args(argv)

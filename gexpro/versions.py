@@ -38,6 +38,8 @@ class Versions:
     PATHS = ("--", "dashboard", ":!dashboard/dev")             # this dashboard's own page is not one of INTRAQ's
     KEPT = 6                                                 # about 1.3 MB each
     FENCE = b'<head><script src="/dev/fence.js"></script>'
+    # the chart library as the oldest pages name it, and the same file here: a page loads nothing from another host
+    CHARTS = b"https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js", b"/assets/lightweight-charts-4.2.0.js"
 
     def __init__(self):
         self._at: dict = {}                                  # commit -> its files, the last asked for at the end
@@ -82,7 +84,7 @@ class Versions:
         if body is None:
             return None
         page = name == "index.html"
-        return (body.replace(b"<head>", self.FENCE, 1) if page else body), name, m[1] != "now" and not page
+        return (body.replace(b"<head>", self.FENCE, 1).replace(*self.CHARTS) if page else body), name, m[1] != "now" and not page
 
     def rows(self) -> dict:
         """Every change that reached the pages, the newest first, each with the version before it; and the branches of the last days

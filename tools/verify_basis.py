@@ -42,6 +42,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import basis, marketcal  # noqa: E402
+from gexsys.providers.base import guard_redirects  # noqa: E402
 
 NY = ZoneInfo("America/New_York")
 R, Q = 0.04, {"NDX": 0.007, "SPX": 0.013}
@@ -282,6 +283,7 @@ def fetch_raw(now: datetime) -> dict:
 
 
 def main() -> int:
+    guard_redirects()
     bad = sweep()
     if "--raw" in sys.argv:
         d = Path(sys.argv[sys.argv.index("--raw") + 1])

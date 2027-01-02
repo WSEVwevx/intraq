@@ -5,7 +5,7 @@ One gzip file per response in %LOCALAPPDATA%/gexsys/tradier_raw/<UNDERLYING>/<ET
   line 1   a JSON header: fetched_at (UTC), path, params (never the key), HTTP status, the server's Date header,
            the X-Ratelimit-* headers, the body's SHA-256 and length; "same_as" when the body is identical to the
            previous response for the same path and parameters (then no body follows: quiet night passes cost little)
-  line 2-  the body exactly as Tradier sent it (failed responses too)
+  line 2-  the body exactly as Tradier sent it (failed responses too, but [key] stands where one repeats the login)
 Written durably (fsync before the rename), so a power loss never leaves a cut-off file under its final name.
 This module never deletes anything. Local only: the folder is outside the repo and never in git.
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from .. import atomic, marketcal
+from .base import without_logins
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +46,8 @@ class RawStore:
         """Keep one response. Never raises: a failed save is counted (V17) and the calculation goes on."""
         now = now or datetime.now(timezone.utc)
         try:
+            if status != 200:
+                body = without_logins(body.decode("latin-1")).encode("latin-1")      # one character a byte: every other byte stays
             sha = hashlib.sha256(body).hexdigest()
             call = _key(path, params)
             with self._lock:

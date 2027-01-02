@@ -246,8 +246,9 @@ class Asking(unittest.TestCase):
     def test_an_address_that_moved_to_another_site_is_not_followed(self):
         go = lambda to: H._Stay().redirect_request(urllib.request.Request("https://neosfunds.com/a", headers=H.UA), None, 302, "Found", {}, to)
         self.assertEqual(go("https://www.neosfunds.com/b").full_url, "https://www.neosfunds.com/b")
-        with self.assertRaisesRegex(urllib.error.HTTPError, "moved to other.example"):
-            go("https://other.example/b")
+        for to, said in (("https://other.example/b", "moved to other.example"), ("http://www.neosfunds.com/b", r"moved to neosfunds.com \(http\)")):
+            with self.assertRaisesRegex(urllib.error.HTTPError, said):
+                go(to)
 
     def test_it_names_neither_the_owner_nor_the_product(self):
         self.assertNotRegex(json.dumps(H.UA), r"(?i)intraq|gex|@|http")

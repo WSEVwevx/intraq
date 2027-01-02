@@ -76,7 +76,7 @@ RULES_SINCE = datetime(2026, 12, 27, 14, 30, 0, tzinfo=timezone.utc)
 # matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
 RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/strike_vol.py", "gexsys/normalize.py",
               "gexsys/levels.py", "gexsys/providers/tradier.py", "gexsys/providers/common.py")
-RULES_HASH = "df45f9102fefd16360762c7e88551423c15ec4ec1c45a9a55afb6f9ecddf1235"
+RULES_HASH = "ed2382125c811f89a58c13992692dd31e5e72b09b6cf45b43a4d5e39d6dc180b"
 YEAR = 365.0 * 86400.0
 
 
@@ -948,7 +948,7 @@ def main(argv=None) -> int:
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
     ap.add_argument("--night", action="store_true", help="the newest pass at any hour, not only the regular session's")
-    ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--base", default=rf"\\localhost\C$\Users\{Path.home().name}\AppData\Local\gexsys")
     ap.add_argument("--raw", help="the folder holding the raw responses, if not <base>/tradier_raw "
                                   "(tools/replay_recount.py: snapshots of a replay, the PC's own raw responses)")
     a = ap.parse_args(argv)

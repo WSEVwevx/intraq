@@ -8,15 +8,18 @@ import json
 import logging
 import time
 
+from .providers.base import without_logins
+
+
 class UtcFormatter(logging.Formatter):
     converter = time.gmtime
 
     def format(self, record) -> str:
         """One JSON object a line. Until 23 Dec 2026 the text was pasted in as it was: a quote in an alert, or an error's
         trace on the lines below, left more than half of the log unreadable as JSON."""
-        out = {"t": self.formatTime(record), "lvl": record.levelname, "log": record.name, "msg": record.getMessage()}
+        out = {"t": self.formatTime(record), "lvl": record.levelname, "log": record.name, "msg": without_logins(record.getMessage())}
         if record.exc_info:
-            out["exc"] = self.formatException(record.exc_info)
+            out["exc"] = without_logins(self.formatException(record.exc_info))
         return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
     def formatTime(self, record, datefmt=None) -> str:     # noqa: N802 - logging's own name
