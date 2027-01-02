@@ -372,6 +372,43 @@ class HandsOn(unittest.TestCase):
             return {held, drawn, late: now() - t > 900 && !two.isConnected}; })()"""), {"held": True, "drawn": True, "late": True})
         self.assertEqual(b.errors, [])
 
+    def test_what_is_used_stays_where_it_is(self):
+        """The blocks beside the chart are often taller in the past. At "Back to live" the timeline jumped up by what they gave back, and a Director picture
+        slid up as the timeline below it was held, its own "Back to live" under the page bar (2 Jan 2027)."""
+        b = open_page(MAIN)
+        box = self.timeline(b)
+        b.js("document.head.insertAdjacentHTML('beforeend', '<style>.ck-noanchor .ck-lad{min-height:1500px}</style>'), true")      # only while a replay holds the heights
+        top = lambda e: b.js(f"document.querySelector('{e}').getBoundingClientRect().top")
+        at, tall = top("#ckRp"), b.js("document.querySelector('#cockpitView .ck-main').offsetHeight")
+        for to in (.5, .3, .6):                                                # several rounds: half a pixel lost in each would add up
+            x, y, w = box("ckRp")
+            for kind, px in (("mousePressed", x + w - 9), ("mouseMoved", x + w * .7), ("mouseMoved", x + w * to), ("mouseReleased", x + w * to)):
+                self.mouse(b.call, kind, px, y)
+            b.wait("ckReplay != null", what="the past")
+            self.assertGreater(b.js("document.querySelector('#cockpitView .ck-main').offsetHeight"), tall + 100)      # else this tests nothing
+            self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+            x, y, w = box("ckLive")
+            self.click(b, x + w / 2, y)
+            b.wait("ckReplay == null", what="live")
+            self.assertAlmostEqual(top("#ckRp"), at, delta=1)
+        b.js("ckSetView('director'), true")
+        b.wait("document.querySelectorAll('#drStrip .dr-f').length > 1", 20, "the Director's pictures")
+        b.js("document.getElementById('drFilm').scrollIntoView({block: 'center'}), true")
+        at = top("#drFilm")
+        for _ in range(2):
+            past = b.js("""(() => { const r = $("ckRp"), i = drRow.findIndex(x => !x.s.ahead && !x.s.close && x.s.still / 1000 >= +r.min && x.s.still / 1000 < +r.max - 60),
+                q = document.querySelector(`#drStrip .dr-f[data-i="${i}"]`).getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()""")
+            self.click(b, *past)
+            b.wait("ckReplay != null", what="the picture's time")
+            self.assertAlmostEqual(top("#drFilm"), at, delta=1)
+            x, y, w = box("drLive")
+            self.assertEqual(b.js(f"document.elementFromPoint({x + w / 2}, {y}).id"), "drLive")      # in sight, under no bar
+            self.click(b, x + w / 2, y)
+            b.wait("ckReplay == null", what="live")
+            self.assertAlmostEqual(top("#drFilm"), at, delta=1)
+        b.js("ckSetView('chart'), true")
+        self.assertEqual(b.errors, [])
+
     def test_the_page_bar_never_covers_the_word_replay(self):
         """Between 1001 and 1180 px the bar's chips take two rows, and past levels stood there unmarked once the page was scrolled (29 Dec 2026)."""
         b = open_page(MAIN)

@@ -224,7 +224,7 @@ function ckCurtainAt(t){
 // the replay slider stays under the pointer (owner, 18 Dec 2026: it moved while dragging). Cards above it changed height
 // (the replay badge, the gauges' note) and cards below it too, which moved the page's scroll near its end. So: during a
 // replay the page and the gauges keep at least their live heights, and after each render the scroll is moved by however
-// far the slider moved, while the slider is in use or a replay is on
+// far the slider moved (or the picture that is used: ckHeld), while the slider is in use, a replay is on or just ends
 let ckFrozen = "";                          // the size of the window those heights were measured in
 function ckFreeze(on){
   // the browser's own scroll anchoring is off meanwhile: it moved the page after this correction (11 px at a time)
