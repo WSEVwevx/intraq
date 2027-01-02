@@ -5,7 +5,8 @@
        "forecast", "previous"}, ...]          (checked 2026-10-21; no "actual" values in this feed)
 
 The feed asks for light use, so it is fetched at most every `ttl_s` (default 30 min) and the last good
-copy is kept in memory and on disk (%LOCALAPPDATA%/gexsys/ff_calendar.json). Personal use.
+copy is kept in memory and on disk (%LOCALAPPDATA%/gexsys/ff_calendar.json). Personal use. It holds one week:
+a copy whose week is over is not this week's calendar, which is then unavailable, with the reason.
 
 keep_copy(): the hosted build also saves each new fetch, unchanged, under its fetch time, so the history archive can
 keep the copy that was current before each 09:30 (what was listed before the open; the feed has no history).
@@ -17,16 +18,20 @@ import logging
 import os
 import threading
 import time
-import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from statistics import median_high
 from typing import Callable, Optional
+from zoneinfo import ZoneInfo
 
 log = logging.getLogger("feeds.forexfactory")
+NY = ZoneInfo("America/New_York")
 FEED_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 IMPACTS = ("High", "Medium", "Low", "Holiday")
 KEEP_DAYS = 7                                    # = gexpro.archive.LOOKBACK_DAYS: long enough for any due day
+RETRY_S = 300                                    # with no calendar of this week in hand; no sooner, the source allows few requests
+MOST, EVENTS, LONGEST = 2_000_000, 500, 200      # bytes of an answer, events of a week, letters of a text; a week has some 100 events
 
 
 def _cache_path() -> Path:
@@ -34,20 +39,27 @@ def _cache_path() -> Path:
 
 
 def normalize_events(raw) -> list[dict]:
-    """Keep well-formed events, sorted by time; never invent fields."""
+    """Keep well-formed events, sorted by time; never invent fields. One that cannot be read takes no other along."""
     out = []
-    for e in raw if isinstance(raw, list) else []:
+    for e in raw[:EVENTS] if isinstance(raw, list) else []:
         try:
             t = datetime.fromisoformat(str(e["date"]))
             if t.tzinfo is None:
                 continue
-        except (KeyError, ValueError):
+            impact = str(e.get("impact", ""))
+            out.append({"title": str(e.get("title", "")).strip()[:LONGEST], "country": str(e.get("country", "")).strip()[:LONGEST],
+                        "time": t.astimezone(NY).astimezone(timezone.utc).isoformat(), "impact": impact if impact in IMPACTS else "Low",
+                        "forecast": str(e.get("forecast") or "")[:LONGEST], "previous": str(e.get("previous") or "")[:LONGEST]})
+        except Exception:                        # noqa: BLE001 - whatever is wrong with it
             continue
-        impact = str(e.get("impact", ""))
-        out.append({"title": str(e.get("title", "")).strip(), "country": str(e.get("country", "")).strip(),
-                    "time": t.astimezone(timezone.utc).isoformat(), "impact": impact if impact in IMPACTS else "Low",
-                    "forecast": str(e.get("forecast") or ""), "previous": str(e.get("previous") or "")})
     return sorted(out, key=lambda x: x["time"])
+
+
+def week_end(events: list) -> date:
+    """The Saturday a calendar's week (Sunday to Saturday) ends on in New York: the one of its middle event. An event dated outside the week
+    is a slip and does not move it."""
+    middle = median_high(datetime.fromisoformat(e["time"]).astimezone(NY).date() for e in events)
+    return middle + timedelta(days=(5 - middle.weekday()) % 7)
 
 
 def keep_copy(data: dict, folder: Path, now: Optional[datetime] = None) -> Optional[Path]:
@@ -75,42 +87,52 @@ class Calendar:
         self.ttl_s, self.opener, self.clock = ttl_s, opener, clock
         self.cache_path = cache_path or _cache_path()
         self._lock = threading.Lock()
-        self._data: Optional[dict] = None
+        self._data: Optional[dict] = None        # the last good copy
+        self._end: Optional[date] = None         # the Saturday its week ends on
+        self._why: Optional[str] = None          # why the last try gave none
         self._last_try = -1e18
         try:
-            self._data = json.loads(self.cache_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            got = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            self._data, self._end = got, week_end(got["events"])
+        except (OSError, ValueError, KeyError, TypeError, OverflowError):
             pass
 
     def get(self) -> dict:
         with self._lock:
-            if self.clock() - self._last_try >= self.ttl_s or self._data is None and self.clock() - self._last_try >= 60:
+            have = self.peek()
+            if self.clock() - self._last_try >= (self.ttl_s if have and have["events"] else min(self.ttl_s, RETRY_S)):
                 self._last_try = self.clock()
                 self._refresh()
-            return dict(self._data or {"events": [], "fetched_at": None},
+            return dict(self.peek() or {"events": [], "fetched_at": None},
                         source="ForexFactory calendar (faireconomy.media weekly export)")
 
     def peek(self) -> Optional[dict]:
-        """The last copy without fetching (None before the first load)."""
-        return dict(self._data) if self._data else None
+        """The last copy without fetching (None before the first load); no events and no time, but the reason, when it is none of this week."""
+        failed = f"latest refresh failed ({self._why})" if self._why else ""
+        if self._data is None:
+            return {"events": [], "fetched_at": None, "error": f"calendar unavailable ({self._why})"} if failed else None
+        if datetime.fromtimestamp(self.clock(), NY).date() > self._end:
+            over = f"the last copy is of the week that ended on Saturday, {self._end:%B} {self._end.day}"
+            return {"events": [], "fetched_at": None, "error": f"{over}; {failed}" if failed else over}
+        return dict(self._data, error=f"{failed}; showing the copy from {self._data.get('fetched_at')}") if failed else dict(self._data)
 
     def _refresh(self) -> None:
         req = urllib.request.Request(FEED_URL, headers={"User-Agent": "Mozilla/5.0 (gexsys personal use)",
                                                         "Accept": "application/json"})
         try:
             with self.opener(req, timeout=20) as r:
-                events = normalize_events(json.loads(r.read().decode("utf-8")))
-        except (urllib.error.URLError, OSError, ValueError) as e:     # 429 / network / bad JSON: keep last copy
+                raw = r.read(MOST + 1)
+            if len(raw) > MOST:
+                raise ValueError("the answer is longer than any week's calendar")
+            events = normalize_events(json.loads(raw.decode("utf-8")))
+            if not events:
+                raise ValueError("no usable events in the answer")
+            end = week_end(events)
+        except Exception as e:                   # noqa: BLE001 - 429, network, nothing readable: the last copy stays
             log.warning("calendar refresh failed: %s", e)
-            if self._data is not None:
-                self._data["error"] = f"latest refresh failed ({e}); showing the copy from {self._data.get('fetched_at')}"
-            else:
-                self._data = {"events": [], "fetched_at": None, "error": f"calendar unavailable ({e})"}
+            self._why = str(e) or type(e).__name__
             return
-        if not events:
-            log.warning("calendar feed returned no usable events; keeping the previous copy")
-            return
-        self._data = {"events": events, "fetched_at": datetime.now(timezone.utc).isoformat()}
+        self._end, self._why, self._data = end, None, {"events": events, "fetched_at": datetime.now(timezone.utc).isoformat()}
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.cache_path.write_text(json.dumps(self._data), encoding="utf-8")

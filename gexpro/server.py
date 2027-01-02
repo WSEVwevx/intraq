@@ -165,18 +165,19 @@ PAGE_RULES = {"X-Frame-Options": "SAMEORIGIN",
 
 def from_elsewhere(headers, path: str) -> bool:
     """Whether a page of another site asks for `path`. A browser says with every request whose page asks and what for, and no page
-    can change that. Who is no page at all (a typed address, curl, a recount) names no other site. A link on another site leads to
-    VISITS only: the app is then the whole window, never a frame or a script of that site's page. What a browser loads ahead, before
+    can change that. Who is no page at all (a typed address, curl, a recount) names no other site; in a browser that is a visit or it
+    gets no answer. A link on another site leads to VISITS only: the app is then the whole window, never a frame or a script of that site's page. What a browser loads ahead, before
     anybody went there, does not say whose page wanted it: it gets no answer either, and the visit itself, if it comes, is asked anew."""
     if headers.get("Sec-Purpose"):
         return True
     origin = headers.get("Origin")
     if origin is not None and origin.lower() != f"http://{headers.get('Host') or ''}".lower():
         return True
-    if headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"):                  # same-site: another port of this PC
-        return False
     visit = headers.get("Sec-Fetch-Mode") == "navigate" and headers.get("Sec-Fetch-Dest") in ("document", "empty")       # "empty": through our service worker
-    return not (visit and path in VISITS)
+    site = headers.get("Sec-Fetch-Site")
+    if site == "none":                                                                    # a typed address, a bookmark
+        return not visit
+    return site in ("cross-site", "same-site") and not (visit and path in VISITS)         # same-site: another port of this PC
 
 
 def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str], bool] = lambda path: True):
@@ -282,7 +283,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
             kind = "text/plain; charset=utf-8" if isinstance(body, str) else "application/json"
             if not isinstance(body, bytes):             # bytes: JSON the component has already written
-                body = (body if isinstance(body, str) else json.dumps(body, default=str)).encode()
+                body = body.encode() if isinstance(body, str) else live_line.as_json(body)
             self._send(code, body, kind)
             answered(u.path, time.perf_counter() - asked, len(body))
 
@@ -311,7 +312,7 @@ def make_handler(components, beats: "Beats | None" = None, ready: Callable[[str]
             except Exception as e:
                 log.exception("action %s failed", u.path)
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
-            return self._send(code, json.dumps(body, default=str).encode(), "application/json")
+            return self._send(code, live_line.as_json(body), "application/json")
 
     return Handler
 

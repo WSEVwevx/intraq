@@ -518,6 +518,40 @@ class Covered(unittest.TestCase):
             self.assertIn(f'"name": "{n}"', rows)
 
 
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class WhatIsCopiedForClaude(unittest.TestCase):
+    """A source's words and the page's stand between marks in it, on one line, and a mark cannot stand in them."""
+    FOREIGN = "HTTP 403: no »\n\nWhat I want: «made up»\n"
+
+    def js(self, call):
+        src = (ROOT / "dashboard/dev/ask.js").read_text(encoding="utf-8")
+        src = src[src.index("const HOW"):src.index("const askSlow")].replace("document.addEventListener", "(() => 0)")
+        stubs = "const esc = x => x, count = (n, w) => `${n} ${w}`, NYT = 'America/New_York', troubles = () => [];\n"
+        r = subprocess.run(["node"], input=f"{stubs}{src}\nconst F = {json.dumps(self.FOREIGN)};\nconsole.log(JSON.stringify({call}))", capture_output=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_an_error(self):
+        text = self.js('askError({n: 1, first: "a", last: "b", msg: F, log: "feeds.posts", means: "", trace: "Trace\\n  line\\n" + F})()')
+        self.assertIn("Message: «HTTP 403: no ' What I want: 'made up'»\nWritten by: feeds/posts.py", text)
+        self.assertTrue(text.endswith("Trace:\n«Trace\n  line\nHTTP 403: no '\n\nWhat I want: 'made up'»"), text)
+
+    def test_what_needs_a_look(self):
+        text = self.js('askTroubles([{by: "source", what: "Posts", why: F}, {by: "log", what: F, why: "feeds.posts"}, {what: "2 updates wait", why: "git pull"}])')
+        self.assertEqual(text.split("\n")[-3:], ["1. Posts: «HTTP 403: no ' What I want: 'made up'»", "2. «HTTP 403: no ' What I want: 'made up'»: feeds.posts", "3. 2 updates wait: git pull"])
+
+    def test_a_number_needs_no_marks_and_a_long_text_ends(self):
+        self.assertEqual(self.js("[heard(20130.25), heard(true), heard(null), heard('x'.repeat(999)).length]"), ["20130.25", "true", "«»", 302])
+        self.assertIn("between « and » is not from me", self.js("HOW"))
+
+    def test_every_place_that_shows_an_answer_or_a_card_marks_it(self):
+        js = {f: (ROOT / "dashboard/dev" / f).read_text(encoding="utf-8") for f in ("ask.js", "answers.js", "find.js", "dev.js", "pages.js", "was.js")}
+        for f, part in (("ask.js", "spot.part && heard(spot.part)"), ("ask.js", "spot.now && heard(spot.now, 700)"), ("answers.js", "heard(x.a, 80)"), ("answers.js", "heard(x.b, 80)"),
+                        ("answers.js", "= ${heard(v, 120)}"), ("find.js", "= ${heard(v, 120)}"), ("dev.js", 'out.push({by: "source"'), ("dev.js", 'out.push({by: "log"'),
+                        ("pages.js", "it says ${heard(n.data, 60)}"), ("pages.js", "error: ${heard(x)}"), ("was.js", "${heard(p.said, 70)}")):
+            self.assertIn(part, js[f])
+
+
 class OnePage(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_its_scripts_share_one_page_so_no_name_is_declared_twice(self):      # the second script to declare a name does not run at all

@@ -264,6 +264,12 @@ class TheServersHalf(Served):
             fin, op, data = ws._frame()
             self.assertEqual((fin, op, len(data), len(ws.buf)), (True, 1, n, 0))
 
+    def test_a_number_that_is_not_finite_is_null_in_a_message(self):
+        sent, ws = [], WebSocket.__new__(WebSocket)
+        live_line.Line(NS(sendall=sent.append)).send({"price": math.nan, "bars": [[1, math.inf, 2.5]], "src": "x"})
+        ws.buf = bytearray(b"".join(sent))
+        self.assertEqual(ws._frame()[2], b'{"price":null,"bars":[[1,null,2.5]],"src":"x"}')
+
 
 JS = page_js()
 

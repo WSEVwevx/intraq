@@ -107,8 +107,8 @@ const recent = r => r.is === "look" && Date.now() - new Date(r.last) < 864e5;
 function troubles(){
   const out = [];
   for(const r of (S.sources || {sources: []}).sources) if(!["ok", "waiting"].includes(r.status))
-    out.push({s: r.status === "down" || r.status === "failing" ? "bad" : "warn", what: r.name, why: r.error || r.note || "no news for longer than usual", at: r.last_ok});
-  for(const r of (S.log || {rows: []}).rows.filter(recent)) out.push({s: "warn", what: r.msg.split("\n")[0].slice(0, 120), why: r.means || r.log, at: r.last});
+    out.push({by: "source", s: r.status === "down" || r.status === "failing" ? "bad" : "warn", what: r.name, why: r.error || r.note || "no news for longer than usual", at: r.last_ok});
+  for(const r of (S.log || {rows: []}).rows.filter(recent)) out.push({by: "log", s: "warn", what: r.msg.split("\n")[0].slice(0, 120), why: r.means || r.log, at: r.last});
   for(const [m, p] of Object.entries((S.pass || {}).markets || {})) if(p.verdict !== "match") out.push({s: "bad", what: `${m}: the recount differs from the levels`, why: p.summary, at: p.ran});
   const a = S.about || {};
   if(a.behind) out.push({s: "warn", what: `${count(a.behind, "update")} on GitHub ${a.behind === 1 ? "is" : "are"} not on this PC yet`, why: "git pull in the main folder, then start INTRAQ again"});

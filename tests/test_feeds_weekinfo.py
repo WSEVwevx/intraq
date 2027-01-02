@@ -1,5 +1,6 @@
 """The weekly recap's sources: Yahoo closes, Nasdaq earnings and economic data, Google News headlines."""
 import json
+import time
 import unittest
 from datetime import date, timedelta
 from unittest import mock
@@ -13,6 +14,17 @@ class TestParsers(unittest.TestCase):
             {"symbol": "AAA", "response": [{"timestamp": [1793367000, 1793453400], "indicators": {"quote": [{"close": [10.5, None]}]}}]},
             {"symbol": "BAD", "response": []}]}}).encode()
         self.assertEqual(weekinfo.parse_spark(raw), {"AAA": {"2026-10-30": 10.5}})
+
+    def test_one_stock_or_answer_that_cannot_be_read_takes_no_other_along(self):
+        item = lambda sym, times, closes: {"symbol": sym, "response": [{"timestamp": times, "indicators": {"quote": [{"close": closes}]}}]}
+        good, want = item("AAA", [1793367000], [10.5]), {"AAA": {"2026-10-30": 10.5}}
+        for times, closes, left in (([10 ** 18], [1.0], {}), ([float("inf")], [1.0], {}), (["x"], [1.0], {}), ([1793367000], 5, {}), ([1793367000], ["x"], {"BAD": {}}), ([1793367000], [float("nan")], {"BAD": {}})):
+            raw = json.dumps({"spark": {"result": [item("BAD", times, closes), good]}}).encode()
+            self.assertEqual(weekinfo.parse_spark(raw), {**left, **want}, (times, closes))
+        whole = json.dumps({"spark": {"result": [good]}}).encode()
+        for odd in (b"[]", b"null", b"5", b'{"spark": []}', b'{"spark": {"result": 5}}', b"<html>"):
+            with mock.patch.object(weekinfo, "_get", lambda url: whole if "AAA" in url else odd):
+                self.assertEqual(weekinfo.closes(["AAA"] + ["BBB"] * 30), want, odd)
 
     def test_earnings_rows(self):
         raw = json.dumps({"data": {"rows": [{"symbol": "BRK.B", "surprise": "-5.97", "time": "time-after-hours"},
@@ -81,6 +93,12 @@ class TestParsers(unittest.TestCase):
                b"<link>https://news.google.com/a?x=1&amp;y=2</link></item><item><title>Second - Other</title><link>https://b</link></item></channel></rss>")
         got = weekinfo.parse_news(raw, "2026-10-30", 1)
         self.assertEqual(got, [{"day": "2026-10-30", "title": "Stocks & bonds slide - The Wire", "source": "Wire News", "url": "https://news.google.com/a?x=1&y=2"}])
+
+    def test_a_list_without_ends_is_read_at_once(self):
+        for raw in (b"<item>" * 30_000, b"<item>" + b"<title>" * 30_000 + b"</item>"):
+            began = time.thread_time()
+            self.assertEqual(weekinfo.parse_news(raw, "2026-10-30", 2), [])
+            self.assertLess(time.thread_time() - began, .5)
 
     def test_the_week_from_the_matched_releases(self):
         row = lambda t, title, actual, forecast="0.2%", status="matched": {"time": t, "title": title, "actual": actual, "forecast": forecast, "status": status}

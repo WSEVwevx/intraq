@@ -2,6 +2,7 @@
 (tests/fixtures/macro; GitHub probe run 50685825897). Expected numbers are worked out by hand in the comments."""
 import json
 import tempfile
+import time
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -169,6 +170,18 @@ class Fed(unittest.TestCase):
         other = b'<rss><item><title>A &amp; B</title><link>javascript:x</link><pubDate>Fri, 18 Dec 2026 16:00:00 GMT</pubDate></item></rss>'
         self.assertEqual(fed.parse_feed(other)[0]["url"], None)                # only the Fed's own pages are linked
         self.assertEqual(fed.parse_feed(other)[0]["title"], "A & B")
+
+    def test_a_page_without_ends_is_read_at_once(self):
+        """One search of a pattern holds every thread of the app while it runs."""
+        month, head = b"fomc-meeting__month", b"<h4>2027 FOMC Meetings</h4>"
+        for read, text in ((fed.parse_feed, b"<rss>" + b"<item>" * 30_000), (fed.parse_feed, b"<rss><item>" + b"<title>" * 30_000 + b"</item>"),
+                           (fed.parse_meetings, head + month * 15_000), (fed.parse_meetings, head + (month + b"><strong>May</strong>") * 9_000),
+                           (fed.parse_meetings, head + month + b"><strong>May</strong>" + b"fomc-meeting__date" * 15_000),
+                           (fed.parse_meetings, head + month + b"><strong>May</strong>" + b"fomc-meeting__date>" * 15_000)):
+            began = time.thread_time()
+            with self.assertRaises(ValueError):
+                read(text)
+            self.assertLess(time.thread_time() - began, 1, text[:60])
 
     def test_speakers(self):
         ev = [{"title": t, "country": c, "time": x} for t, c, x in (
@@ -400,6 +413,23 @@ class Page(unittest.TestCase):
         self.assertTrue(rows["Release results"]["error"] and rows["Fed balance sheet"]["error"])
         self.assertIsNone(rows["Treasury auctions"]["error"])
         self.assertIn("via the hosted site", rows["Fed balance sheet"]["provider"])
+
+    def test_a_hosted_part_the_page_cannot_read_is_not_kept_and_the_last_good_copy_stays(self):
+        result = {"title": "CPI m/m", "time": CPI_T, "status": "matched"}
+        whole = {"walcl": {"data": [["2026-12-09", 6700.0], ["2026-12-16", 6710.0]], "fetched_at": "2026-12-22T12:00:00+00:00", "error": None},
+                 "results": {"data": [result], "fetched_at": "2026-12-22T12:00:00+00:00", "error": None}}
+        says, now = [whole], [NOW]
+        m = Macro(None, github=False, clock=lambda: now[0].timestamp(), read=lambda u, *a: json.dumps({"github": says[0]}).encode() if "github.io" in u else answers(u))
+        m.refresh()
+        good = m.page()
+        self.assertEqual((good["results"]["items"], good["liquidity"]["terms"]["walcl"]["value"], good["results"]["error"]), ([result], 6710.0, None))
+        for part, field, odd in (("walcl", "data", 5), ("walcl", "data", [["2026-12-16", "x"]]), ("walcl", "data", [[5, 1.0]]), ("walcl", "fetched_at", 5), ("walcl", "error", [1]),
+                                 ("results", "data", 5), ("results", "data", [5]), ("results", "data", [{"title": "CPI m/m"}]), ("results", "fetched_at", {"a": 1})):
+            says[0], now[0] = {**whole, part: {**whole[part], field: odd}}, now[0] + timedelta(minutes=6)
+            m.refresh()
+            page, rows = m.page(), {r["name"]: r for r in m.sources()}
+            self.assertEqual((page["results"]["items"], page["liquidity"]["terms"]["walcl"]), ([result], good["liquidity"]["terms"]["walcl"]), (part, field, odd))
+            self.assertIn("could not be read", rows["Release results"]["error"])
 
     def test_every_source_down_says_so_and_invents_nothing(self):
         def down(url, *a):

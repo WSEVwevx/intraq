@@ -1,7 +1,7 @@
 """Today's live smiles (gexsys/livevol.py): synthetic trades drawn from a known smile, never LSE data (local only).
 
 Each synthetic trade is priced with the engine's BSM at the true IV, so LSE's iv and our own from the price agree,
-as they did on the live check of 2026-12-01 (median gap 0.005-0.14 vol points over 89-553 trades per underlying)."""
+as they did on the live check of 2026-12-01 (the median gap a small part of a vol point, for every underlying)."""
 import math
 import unittest
 from datetime import date, datetime, timedelta, timezone

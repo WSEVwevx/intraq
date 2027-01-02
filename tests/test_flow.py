@@ -171,8 +171,8 @@ class ExpectedMove(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "NQ-TRADIER" / "20261214" / "155900_000000.json"
             f.parent.mkdir(parents=True)
-            f.write_text(json.dumps({"chain": "tradier", "asof": t.isoformat(), "net": 3.0, "extras": {"expected_move": {"daily_points": 313.0, "daily_now": 194.0}}}))
-            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t), (3.0, 313.0))
+            f.write_text(json.dumps({"chain": "tradier", "asof": t.isoformat(), "net": 3.0, "extras": {"expected_move": {"daily_points": 250.0, "daily_now": 120.0}}}))
+            self.assertEqual(F.saved_pass(Path(tmp), "NQ", t), (3.0, 250.0))
             self.assertEqual(F.saved_pass(Path(tmp), "NQ", t + timedelta(minutes=1)), (None, None))
 
 

@@ -1,6 +1,6 @@
 # Feature status until 23 Dec 2026
 
-What stood in docs/STATUS.md until 26 Dec 2026, unchanged: the six claims of version 1.0 and every older table.
+What stood in docs/STATUS.md until 26 Dec 2026: the six claims of version 1.0 and every older table.
 What works now: Data health and Math check in the app. What is not proven: [LIMITATIONS.md](../LIMITATIONS.md).
 
 ## INTRAQ 1.0: the six claims (docs/decisions/005-gex-pro-1.0.md), as of 29 Nov 2026
@@ -11,7 +11,7 @@ asked for (docs/decisions/006-v1-finish.md, "1.0.0 ships today"); claims 4 and 5
 | Claim | Proof | n | State |
 |---|---|---|---|
 | 1. The code computes what the method says | `tools/verify_math.py` and `tools/verify_smile.py` (independent re-derivations); `tests/test_gex_invariants.py`; the Math check button | both ALL MATCH on 29 Nov (live OCC + Yahoo, synthetic smile rows) | **Holds** for the levels and the synthetic smile path. The real-chain smile capture (`verify_smile.py capture`) runs from Mon 30 Nov |
-| 2. We know how far the method is from the truth | study `occ_lse_accuracy` v3 (docs/JOURNAL.md 28 Nov) | 13 | **Holds** at the money: the smile beats the VIX curve (median -1.88 vol points, 95% CI -3.54 to -1.02). Levels cannot be checked against a full chain (no history), so they stay "estimate" |
+| 2. We know how far the method is from the truth | study `occ_lse_accuracy` v3 (docs/JOURNAL.md 28 Nov) | 13 | **Holds** at the money: the smile beats the VIX curve, and the 95% range of the gap leaves out zero. Levels cannot be checked against a full chain (no history), so they stay "estimate" |
 | 3. Every failure ends in a named state | `tests/test_lse_faults.py`, `tests/test_hard_days.py`, mutation score (docs/JOURNAL.md 29 Nov) | 16 faults, 8 hard days, 111 of 111 non-equivalent mutants | **Holds** |
 | 4. It runs without the PC on at 09:30 and without the public site | `gexpro/catchup.py` + `tests/test_catchup.py` | 0 live mornings | **Partial**: tested on a local git fixture. The `raw` branch gets its first save before Mon 30 Nov's open. Running without the public site needs the workflow change the owner approves |
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
@@ -29,7 +29,7 @@ Every change with its pull request is in CHANGELOG.md. This table keeps what is 
 | Levels | 80% bands (bands-v2) | **Working**: recounted by `tools/verify_bands.py`. Their width is not yet graded: the study waits for its minimum of sessions |
 | Alpha Ledger | One joined record; walls read by the closing rule and by a 5% slip | **Working**: every number recounted (`tools/verify_alpha.py`). It shows no edge so far: walls did not hold better than plain levels |
 | Bias | Day type, lean and range to the close | **Working**: recounted in the math check (`tools/verify_bias.py`). The lean is not shown to beat a coin (study bias v1) |
-| Quant | Odds, options, volatility desk (definition v11) | **Working**: recounted (`tools/verify_quant.py`). "Levels through the day" overstated NQ touches (42% said, 26% seen, 8 sessions) |
+| Quant | Odds, options, volatility desk (definition v11) | **Working**: recounted (`tools/verify_quant.py`). "Levels through the day" overstated NQ touches (8 sessions) |
 | Website | Cockpit focus and mission control, replay, Sandbox | **Working**: every page opened in a real browser by the tests; no sideways scroll on 16 pages at 1366 px, dark and light (23 Dec) |
 | Indicator | Script of 23 Dec | No compile error in TradingView's Pine Editor. **Not run on a chart**: that needs the owner's sign-in |
 
@@ -43,7 +43,7 @@ Every change with its pull request is in CHANGELOG.md. This table keeps what is 
 | Data | Tradier full chain on this PC (read-only token, owner 5 Dec), OCC estimate as the backup | **Working, 2 sessions** (4 and 7 Dec). Refused on 8 Dec (the owner's API access is paused until 9 Dec); the backup ran all session and said so |
 | Data | Tradier capture in the private repo while the PC is off (`gexpro/cloud_capture.py`, PR 200) | One manual run (7 Dec). The scheduled start failed until PR 213; first scheduled test 9 Dec, 8:20 AM CT |
 | Math | Parity forward per expiry (METHODOLOGY 4a); overnight, NQ's held chain priced at the futures' price (4a-2, PR 208) | Working: tests with independent recounts; live overnight on 7-8 Dec |
-| Math | A refused quote takes its parity twin's IV before the vendor's (4b, PR 216) | Working: 152 saved passes replayed (no wall moved; net median 0.8% NQ, 1.4% ES); engine = recount on every 7 Dec session pass |
+| Math | A refused quote takes its parity twin's IV before the vendor's (4b, PR 216) | Working: saved passes replayed (no wall moved, net gamma only a little); engine = recount on every 7 Dec session pass |
 | Proof | Mapping inputs and the move's futures/basis saved per snapshot; raw OCC/VIX files kept per day (PR 215) | Working: tests. First kept files after 8 Dec evening |
 | Site | Heatmap: VWAP with a toggle (PR 206); held and moved stretches labelled | Working: seen at 1920 and 900 px, dark and light |
 
@@ -51,7 +51,7 @@ Every change with its pull request is in CHANGELOG.md. This table keeps what is 
 
 | Area | Feature | Status |
 |---|---|---|
-| Data | Today's live smile from LSE's trade stream, 0DTE included (this PC only, `gexsys/livevol.py`, `gexsys/providers/lse_stream.py`) | **Working, 1 session**: the app's own stream ran the whole 2 Dec session (connected 09:25, disconnected 16:05, ~1.3 GiB); 0DTE in from the first live smile; `tools/verify_livevol.py` ALL MATCH at 14 minutes through the day and at 10:00, 12:00 and 15:30 (up to 21,943 contracts, 0DTE included). 2 more sessions to prove |
+| Data | Today's live smile from LSE's trade stream, 0DTE included (this PC only, `gexsys/livevol.py`, `gexsys/providers/lse_stream.py`) | **Working, 1 session**: the app's own stream ran the whole 2 Dec session (connected 09:25, disconnected 16:05, ~1.3 GiB); 0DTE in from the first live smile; `tools/verify_livevol.py` ALL MATCH at 14 minutes through the day and at 10:00, 12:00 and 15:30 (many thousand contracts, 0DTE included). 2 more sessions to prove |
 | Service | Session hold: the service stays up from 05:00 ET (35 min before the open until 1 Dec night) to 30 min after the close with no window open (#140) | Working, 1 session: 2 Dec, 96 samples 08:34-16:29 ET, no gap; 4 minutes with no window, still serving and streaming |
 | Service | Keep-awake: the PC and screen are kept from idle sleep from 05:00 ET to close+30 on trading days (#143) | Working, 1 session: on in every 2 Dec sample |
 | Data | Morning save in the self-starting cloud chain (#131, #137), replacing `morning.yml` | Working in tests and in the chain's runs; no morning saved by it yet (first: 2 Dec) |

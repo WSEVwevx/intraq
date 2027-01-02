@@ -97,6 +97,27 @@ class TestParsing(unittest.TestCase):
         self.assertEqual(D.month(bars, 134.93, "2026-12-22T21:00:00+00:00"), [141.22, 141.44, 134.93])
         self.assertEqual(len(D.month(bars * 10, 1.0, "2026-12-23T18:38:13+00:00")), 21)
 
+    def test_one_stocks_answer_that_cannot_be_read_takes_no_other_along(self):
+        def odd(at, value, key="chart/AAPL?range=1d", raw=intraday(99, 100, last=99.5, last_t=250)):
+            x = json.loads(raw)
+            y = x["chart"]["result"][0]
+            for k in at[:-1]:
+                y = y[k]
+            y[at[-1]] = value
+            with tempfile.TemporaryDirectory() as tmp:
+                out = D.Drivers(cache_path=Path(tmp) / "d.json", opener=Net(world(**{key: json.dumps(x).encode()})), clock=lambda: 1000.0).get(wait=True)
+            rows = {s["symbol"]: s for s in out["stocks"]}
+            self.assertEqual((rows["NVDA"]["price"], rows["ASML"]["price"]), (110, 50), (at, value))
+            return rows.get("AAPL")
+        self.assertEqual(odd(("meta", "regularMarketVolume"), 1000)["volume"], 1000)
+        self.assertIsNone(odd(("meta", "regularMarketVolume"), "x")["volume"])                            # the price stays
+        for at, value in ((("meta", "currentTradingPeriod"), 5), (("meta", "currentTradingPeriod", "regular"), [1]), (("meta", "regularMarketTime"), 1e300), (("indicators", "quote"), 5),
+                          (("timestamp",), 5), (("indicators", "quote", 0, "close"), 5)):
+            self.assertIsNone(odd(at, value), at)
+        months = daily([100, 300, 999], [1, 2, 3])
+        for at, value in ((("timestamp", 0), "x"), (("timestamp", 0), 1e300), (("timestamp",), 5), (("indicators", "quote", 0, "volume"), 5), (("indicators", "quote", 0, "close", 0), "x")):
+            self.assertEqual(odd(at, value, "chart/AAPL?range=3mo", months)["price"], 99, at)
+
     def test_earnings(self):
         raw = json.dumps({"data": {"rows": [{"symbol": "MSFT", "time": "time-pre-market"}, {"symbol": "X", "time": "time-not-supplied"}]}}).encode()
         self.assertEqual(D.parse_earnings(raw, "2026-10-28"), {"MSFT": {"date": "2026-10-28", "when": "before open"},

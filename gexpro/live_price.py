@@ -9,11 +9,11 @@ the futures trade (gexsys/providers/lse_stream.py). It is not the exchange's own
             levels' contract (`fit`): equal (the median within SAME) and its prices are shown as they are, else times the
             median of theirs / its own. Only minutes since the last evening's open count: a contract changes only there. With
             none yet, they are shown as they are outside a roll week and not at all in one.
-  measured  LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 against the contract's own (Yahoo; NQ 8,788 minutes, ES
-            8,789): 95% of the highs and lows within 0.75 NQ and 0.25 ES points, of the closes within 1.25 and 0.5; the estimate
-            below had NQ's highs and lows within 2.6. In the roll days before, 9 Dec, 9 PM, to 14 Dec, converted: the closes
-            of ES within 1.2 points in 95% (n = 4,029), those of NQ within 12 (3,588), most of it the new contract's own
-            last trade being old: it still traded one lot in twenty.
+  measured  LSE's 1-minute candles of 15 Dec, 6 PM ET, to 24 Dec 2026 against the contract's own (Yahoo): nearly all highs and
+            lows within a few ticks for NQ, closer than the estimate's below, and closer still for ES; the closes a little
+            further off. In the roll days before, 9 Dec, 9 PM, to 14 Dec, converted: ES's closes mostly within a tick or so, NQ's within
+            a few points, at times several times that, most of it the new contract's own last trade being old: on 10 Dec it
+            still traded one lot in twenty.
 
 Without them (no key, a break in the stream) an estimate stands in. Free futures prices are about 10 minutes old, the ETF on the
 same index trades live on this PC:
@@ -28,26 +28,22 @@ same index trades live on this PC:
   candles   the same estimate for every minute the free bars do not reach yet, for the Cockpit's chart.
   ETF       QQQ for NQ, SPY for ES: the middle of the bid and ask each of its trades met, from the one Tradier stream
             this PC already holds (gexpro/trade_stream.py). A trade reported late at an old price does not move it. Outside the
-            session, where they trade every 4 to 7 seconds only, also the middle of the bid and ask as it stands, once a second
+            session, where they trade every few seconds only, also the middle of the bid and ask as it stands, once a second
             while a page asks for the price (TradeStream.look; the owner, 27 Dec 2026: "by the second").
-  measured  18, 21, 22 and 23 Dec 2026, before it was built, against the futures' own 1-minute bars; the size of the
-            miss at 20, 40, 60 and 80 s after a calculation, median / 95%: NQ 2.9 / 10.6 points (2,554 moments; the
-            calculation's price left standing 4.1 / 17.7), ES 0.5 / 2.0 (2,485; 0.7 / 3.3). Yahoo's candle missed NQ by
-            15 to 29 points at the median. The miss did not grow with the calculation's age: 2.9 / 11.2 and 0.5 / 2.1 at 10
-            minutes, which is why BASE_S can be long. Tradier's own NDX quote is not used: it was up to 200 NQ points off.
-            The first way, on the same days with the bars 11 minutes old (4,570 moments): NQ 2.4 / 8.9 and ES 0.4 / 1.8,
-            where the second had 2.8 / 9.8 and 0.5 / 1.9, and it leaned to neither side (-0.6 to +0.4 points a day; the
-            second -5.0 to +2.5). So the first is shown and both are recorded.
+  measured  18, 21, 22 and 23 Dec 2026, before it was built, against the futures' own 1-minute bars, at 20, 40, 60 and 80 s
+            after a calculation: mostly within a few NQ points and one ES point, clearly closer than the calculation's price
+            left standing and several times closer than Yahoo's candle. The miss did not grow with the calculation's age, up to 10
+            minutes, which is why BASE_S can be long. Tradier's own NDX quote is not used: at times it was far off.
+            The first way, on the same days with the bars 11 minutes old, came a little closer than the second and leaned to
+            neither side, where the second leaned to one on some days. So the first is shown and both are recorded.
   when      in the cash session, only from fresh parts: a calculation at most BASE_S old, an ETF trade at most
             ETF_S old and one at most ETF_S before the calculation. Otherwise no price, and why. Outside it, while the
             futures trade, the first way only, from an ETF trade at most ETF_OFF_S old (the owner, 27 Dec 2026: live
             candles at night too; until then only from 4 AM ET to the close). QQQ and SPY trade all night on weekdays,
             and from 8 PM ET on a Sunday: before that there is no price. Its miss there, by the ETF's minute bars of 20 to 23
-            and 27 Dec 2026, against the futures' own 1-minute closes, median / 95%:
-              4 to 5 PM ET   NQ 1.2 / 3.6 points (n = 177; the 10-minute-old price 7.8 / 59.2), ES 0.2 / 0.8 (177; 1.5 / 6.8)
-              6 to 8 PM      NQ 2.0 / 6.2 (317; 15.0 / 44.0), ES 0.3 / 1.2 (314; 2.0 / 6.8)
-              8 PM to 4 AM   NQ 2.0 / 8.8 (1,802; 15.5 / 48.8), ES 0.5 / 1.9 (1,710; 1.8 / 6.5)
-            and by the trades themselves on 27 Dec, 9:15 to 10:46 PM: NQ 0.9 / 2.5 (91), ES 0.1 / 0.6 (90).
+            and 27 Dec 2026, against the futures' own 1-minute closes: smallest from 4 to 5 PM ET, largest after 8 PM, and in every
+            stretch several times smaller than the 10-minute-old price's. By the trades themselves, on the evening of 27 Dec, it
+            was smaller still.
   record    once a minute, at the minute, one row per market in live_price/{ET day}.jsonl. After the close each is set
             against the futures' bar that ended then (trackrecord-tradier/minutes/, saved by the Tradier record): the
             day's own miss, on Data health. Not in a roll week, when the bars can be another contract's. And as each
@@ -78,7 +74,7 @@ INDEX = {"NQ": "NDX", "ES": "SPX"}
 FOLDER = "live_price"
 BASE_S = 600                             # calculations come about 85 s apart (23 Dec 2026), at times 3 minutes or more
 ETF_S = 10                               # QQQ and SPY trade many times a second
-ETF_OFF_S = 120                          # outside the session every few seconds, up to 90 s apart at 2 AM ET (24 and 27 Dec 2026)
+ETF_OFF_S = 120                          # outside the session every few seconds, in the dead of night at times over a minute apart (24 and 27 Dec 2026)
 ETF_PRE_S = 60                           # there, how old its trade may be at a futures minute the scale is taken from
 PAIRS, PAIRS_MIN, PAIRS_S = 10, 3, 2400  # the futures minutes a scale is taken from, the fewest, and their greatest age
 WIDE = 0.001                             # an ETF market wider than 0.1% is not a price
@@ -116,7 +112,7 @@ def part_of(t: float, m: str) -> tuple:
 
 def own(recent: list) -> list:
     """The ETF's [(epoch s, price)] by each trade's own time, the clock of the futures' prices (this PC's ran 2.7 s ahead on
-    24 Dec 2026: before the bell NQ's median miss was 1.6 points on the PC's times and 0.9 on these)."""
+    24 Dec 2026: before the bell NQ's miss was clearly larger on the PC's times than on these)."""
     return [(x[2], x[1]) for x in recent]
 
 

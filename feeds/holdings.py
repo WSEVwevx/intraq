@@ -72,7 +72,7 @@ def _option(text: str) -> Optional[list]:
 
 def _whole(text: str) -> int:
     n = float(text.replace(",", ""))
-    if n != int(n):
+    if not n.is_integer():                           # nor is one without an end
         raise ValueError(f"not a number of contracts: {text}")
     return int(n)
 
@@ -128,7 +128,8 @@ class _Stay(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         site = lambda url: (urlsplit(url).hostname or "").removeprefix("www.")
         if site(newurl) != site(req.full_url) or urlsplit(newurl).scheme != "https":
-            raise urllib.error.HTTPError(req.full_url, code, f"moved to {site(newurl)} ({urlsplit(newurl).scheme})", headers, fp)
+            to = re.match(r"[\w.-]{0,60}", site(newurl), re.A)[0]        # a name, no sentence
+            raise urllib.error.HTTPError(req.full_url, code, f"moved to {to} ({urlsplit(newurl).scheme})", headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

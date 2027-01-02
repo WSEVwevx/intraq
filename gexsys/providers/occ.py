@@ -48,7 +48,7 @@ from .. import atomic, marketcal
 from .. import smile as SM
 from ..mapping import SOURCES
 from ..models import ChainSnapshot, OptionContract, OptionType, Quality
-from .base import AuthError, ProviderError, ProviderUnavailable
+from .base import LEAST_S, AuthError, ProviderError, ProviderUnavailable
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, risk_free_rate
 
 OCC_URL = "https://marketdata.theocc.com/series-search?symbolType=U&symbol={sym}"
@@ -62,6 +62,8 @@ SMILE_ROOTS = {"NDX": ("NDX", "NDXP"), "SPX": ("SPX", "SPXW"), "QQQ": ("QQQ",), 
 STRIKE_BAND = 0.25          # LSE rows asked for: strikes within 25% of the price (the 45-day chain lives inside it)
 CACHE_S = 3600          # open interest and the vol closes change once a day: fetch each at most hourly
 VOL_SETTLE = timedelta(minutes=30)   # the VIX family prints its final value 15 min after the cash close
+MOST = 1e8              # no strike and no open interest of one series comes near it
+DAY_MOVE = 0.25         # nor does an index, or its ETF, move this far in a day: the exchanges close for the day at 20% down
 
 
 def parse_series(text: str) -> list[tuple[str, date, float, float, float]]:
@@ -73,24 +75,27 @@ def parse_series(text: str) -> list[tuple[str, date, float, float, float]]:
             continue
         try:
             exp = date(int(f[2]), int(f[3]), int(f[4]))
-            out.append((f[0], exp, int(f[5]) + int(f[6]) / 1000.0, float(f[8] or 0), float(f[9] or 0)))
-        except ValueError:
+            k, c_oi, p_oi = int(f[5]) + int(f[6]) / 1000.0, float(f[8] or 0), float(f[9] or 0)
+        except (ValueError, OverflowError):
             continue
+        if not any(x >= MOST for x in (k, c_oi, p_oi)):      # NaN goes on: normalize counts and flags it
+            out.append((f[0], exp, k, c_oi, p_oi))
     return out
 
 
 def daily_closes(text: str) -> dict[date, float]:
     """{bar date: close as a decimal} from Yahoo's daily chart JSON, dated in the exchange's time zone. Bars with no
-    usable close are left out; an unreadable answer gives {} (the series then counts as missing)."""
+    usable close are left out; an unreadable answer gives {} (the series then counts as missing). A volatility index
+    in percent stays far inside 1 to 1,000 (the closes of December 2026: 6.8 to 51.3)."""
     try:
         r = json.loads(text)["chart"]["result"][0]
         tz = ZoneInfo(r["meta"].get("exchangeTimezoneName") or "America/New_York")
-        stamps, closes = r.get("timestamp") or [], r["indicators"]["quote"][0].get("close") or []
-    except (ValueError, KeyError, IndexError, TypeError, LookupError):
+        bars = list(zip(r.get("timestamp") or [], r["indicators"]["quote"][0].get("close") or []))
+    except Exception:                          # noqa: BLE001 - whatever is wrong with it
         return {}
     out = {}
-    for t, c in zip(stamps, closes):
-        if isinstance(t, (int, float)) and isinstance(c, (int, float)) and math.isfinite(c) and c > 0:
+    for t, c in bars:
+        if isinstance(t, (int, float)) and 0 < t < 1 << 32 and isinstance(c, (int, float)) and 1 <= c <= 1000:
             # published to two decimals; Yahoo carries them as float32 (28.290000915527344): 4 places undo that
             out[datetime.fromtimestamp(t, tz).date()] = round(c, 4) / 100.0
     return out
@@ -145,7 +150,18 @@ def vxn_scale(closes: dict[str, tuple[date, float]], hist: dict[str, dict[date, 
     raise ProviderUnavailable(f"no VXN and VIX close from one session ({vd:%b %d} or the one before) to scale the vol curve to NDX")
 
 
+def one_day(prev: Optional[float], price: float) -> bool:
+    """Whether prev can be the close of the day before price (DAY_MOVE)."""
+    return bool(prev) and prev > 0 and price > 0 and abs(price / prev - 1) <= DAY_MOVE
+
+
 RETRY_WAIT_S = (1.0, 3.0)      # as gexsys/providers/tradier.py
+
+
+def no_more(took: float) -> bool:
+    """Whether a question that has gone unanswered for `took` seconds is not asked again: after a minute the next source, or the day's
+    earlier copy, is there sooner. No answer may take five (base.Answer): then the PC slept, and the connection it woke up with was dead."""
+    return LEAST_S <= took < 5 * LEAST_S
 
 
 class OccProvider:
@@ -191,10 +207,12 @@ class OccProvider:
         return text
 
     def _download(self, url: str) -> str:
-        """The text at url. No answer, or a server error, is tried again after RETRY_WAIT_S; a refusal is final."""
-        host = url.split("/")[2]
+        """The text at url. No answer, or a server error, is tried again after RETRY_WAIT_S while that is quick (no_more); a refusal is final."""
+        host, began = url.split("/")[2], time.monotonic()
         for i in range(len(RETRY_WAIT_S) + 1):
             if i:
+                if no_more(time.monotonic() - began):
+                    break
                 self.sleep(RETRY_WAIT_S[i - 1])
             try:
                 with self.opener(urllib.request.Request(url, headers=UA), timeout=30) as r:
@@ -239,9 +257,9 @@ class OccProvider:
                 m = json.loads(r.read())["chart"]["result"][0]["meta"]
             price, prev = float(m["regularMarketPrice"]), float(m["chartPreviousClose"])
             t = datetime.fromtimestamp(int(m.get("regularMarketTime") or 0), timezone.utc)
-        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        except Exception as e:                 # noqa: BLE001 - cut off, or of another shape: no price, whatever is wrong with it
             raise ProviderUnavailable(f"no Yahoo price for {YAHOO_SYM[sym]}: {e}") from e
-        if not (math.isfinite(price) and math.isfinite(prev)) or price <= 0 or prev <= 0:
+        if not one_day(prev, price):
             raise ProviderUnavailable(f"no Yahoo price for {YAHOO_SYM[sym]}")
         return {"price": price, "prev": prev, "time": t}
 
@@ -476,7 +494,12 @@ class OccProvider:
         spot_q = self._price(source_key)
         spot = spot_q["price"]
         etf = ETF_FOR[source_key]
-        sm, sm_warn = self._smiles(source_key, etf, spot, now, vd, curve, hist, max_dte) if self.lse is not None else ({}, [])
+        try:
+            sm, sm_warn = self._smiles(source_key, etf, spot, now, vd, curve, hist, max_dte) if self.lse is not None else ({}, [])
+        except Exception as e:                 # noqa: BLE001 - an answer of LSE that cannot be read costs the smile, not the levels
+            self.smile_info = {}
+            sm, sm_warn = {}, ["smile unavailable, the VIX-family curve is used: LSE's answer could not be read "
+                               f"({type(e).__name__})"]
         today = now.astimezone(marketcal.NY).date()
         live, live_warn = self._live(source_key, etf, now, curve) if self.stream is not None else ({}, [])
         if source_key in live:

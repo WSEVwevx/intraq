@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "build-site":
         from .site import build
+        os.environ["GEX_NO_LSE"] = "1"                  # before the components are chosen: none with this PC's own data is among them
         res = build(default_components([cfgmod.load(p) for p in a.config or FREE_CONFIGS]), a.out, a.state)
         print(json.dumps(res))
         return 0 if any(calc and calc != "UNAVAILABLE" for _, calc in res.values()) else 1

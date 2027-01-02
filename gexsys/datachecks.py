@@ -7,15 +7,15 @@ V1  Tradier OI = OCC OI, same contracts, same as-of: >= 99% of contracts equal a
     Both report the previous close's OI; they are compared only when both were fetched on the same trading day after
     OI_FROM (OCC and Tradier update OI overnight) and OCC's before OCC_OI_UNTIL, else "not comparable". OCC posts the
     day's new OI late the same evening, Tradier only by morning: on 17, 18 and 21 Dec 2026 the first pass after a late
-    restart compared the two and failed (50-90% equal) on correct data. From OI_FROM to OI_ARRIVES Tradier's are still
+    restart compared the two and failed on correct data, many contracts unequal. From OI_FROM to OI_ARRIVES Tradier's are still
     the older ones, so that is "not comparable" too: on 28 Dec 2026 a start at 6:18 AM ET failed for this reason.
 V2  Chain complete: of the expiries the previous session listed that have not expired since, none is missing and none
     holds more than 10% fewer contracts; today's daily expiry present on a trading day (NDXP and SPXW list every
     trading day, checked 6 Dec 2026). Until 21 Dec 2026 it compared the two totals (+-10%), expired contracts and new
-    strikes included: on the Monday after the December quarterly expiry it failed all 265 SPX passes of a complete
+    strikes included: on the Monday after the December quarterly expiry it failed every SPX pass of a complete
     chain. Changed after seeing that, and said so: more contracts than before is no longer a failure, a record that
     kept totals only (before 21 Dec) is "not comparable", each expiry is now judged on its own (a loss the total would
-    have hidden fails), and on the 12 saved session pairs to that day no surviving expiry ever shrank (lowest 1.000).
+    have hidden fails), and in the sessions saved to that day no surviving expiry ever shrank.
 V3  Quote age by the server's clock: median <= 120 s near the money in RTH, PC clock offset <= 2 s; outside RTH
     "not comparable". The server's Date header is cut to whole seconds, so a reading of m seconds means an offset
     between m and m + 1: the check fails when that whole range is more than 2 s out (21 Dec 2026: readings of -2.0

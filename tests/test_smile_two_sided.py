@@ -1,7 +1,7 @@
 """The smile's own IV is solved only from a two-sided quote (bid above zero), as the Tradier provider and
-tools/verify_tradier.py define it (docs/METHODOLOGY.md, "IV order"). NQ 14 Dec 2026 9:30:40 AM ET: far NDX calls quoted
-0.00 / 4.00 with ORATS placeholders above 500% were solved from their 2.00 mid, and net GEX came out 1.09% off the
-independent recount; with this rule the replay of that pass matches it to 0.00%."""
+tools/verify_tradier.py define it (docs/METHODOLOGY.md, "IV order"). NQ 14 Dec 2026 9:30:40 AM ET: far NDX calls with no
+bid, an ask of a few dollars and an ORATS placeholder for an IV were solved from the middle of bid and ask, and net GEX
+came out off the independent recount; with this rule the replay of that pass matches it."""
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -23,11 +23,12 @@ class TwoSided(unittest.TestCase):
     T = (EXP - NOW).total_seconds() / engine.YEAR_SECONDS
 
     def test_a_zero_bid_is_not_solved(self):
-        self.assertIsNone(engine._solve_iv(call(32500, 0.0, 4.0), 26331.0, self.T, SNAP))
-        self.assertIsNone(engine._solve_iv(call(32500, None, 4.0), 26331.0, self.T, SNAP))
+        # made-up quotes: the middle, 2.50, could be solved (an IV of 78%), so it is the rule that says no
+        self.assertIsNone(engine._solve_iv(call(25000, 0.0, 5.0), 20000.0, self.T, SNAP))
+        self.assertIsNone(engine._solve_iv(call(25000, None, 5.0), 20000.0, self.T, SNAP))
 
     def test_a_bid_above_zero_is_solved_as_before(self):
-        s, k, t = 26331.0, 26400.0, self.T
+        s, k, t = 20000.0, 20050.0, self.T
         price = pricing.bsm_price(s, k, t, 0.04, 0.007, 0.25, True)
         iv = engine._solve_iv(call(k, round(price - 0.5, 2), round(price + 0.5, 2)), s, t, SNAP)
         self.assertAlmostEqual(iv, 0.25, delta=0.005)

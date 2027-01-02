@@ -32,7 +32,7 @@ LIVE_S = 10.0                            # a book that has not come for so long 
 KEEP = 40                                # messages kept of each book, to find the one of the same moment as an asked answer
 NEAR_MS = 2000                           # and how far apart the two may be
 SAME, APART = 0.35, 3.0                  # the share of an asked book's prices that must stand in the line's with the same shares, and how much more than in
-#                                          another exchange's: at the open of 30 Dec 2026 the right ones had .60 to .82, orders change within ms, the wrong ones 0 to .11
+#                                          another exchange's: at the open of 30 Dec 2026 the right ones had well over half, orders change within ms, the wrong ones few or none
 ROWS = 0.7                               # and how much of its rows at least: a part of a book is no book. More are welcome: the line is deeper (30 Dec 2026)
 TRUST_S = 660.0                          # a check holds for so long: two of order_book's
 LAG_S = 3.0                              # a message that took so much longer than this line's quickest is an old one

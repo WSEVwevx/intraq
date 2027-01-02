@@ -26,12 +26,12 @@ session's count per contract goes to the flow test and its card (gexpro/flow_stu
             ({"received": epoch ms, "high", "low", "event": the line as sent}), path /markets/events/shares. The last two
             hours of them are kept in memory too (recent_mids): the live futures price moves with them (gexpro/live_price.py).
             After a start they are read back from these files (heard). The minutes this PC saved nothing of, after a sleep or a longer time
-            off, come from Tradier's 1-minute bars, one request for each ETF (past), saved here as /markets/timesales. 24 Dec 2026, 3:50 to 5:49 AM ET: a bar's close was within 0.03 of the
-            last trade's middle at the median, 0.14 in 95% (QQQ, 103 minutes; SPY 0.03 and 0.08, 92). Their highs and lows make the
+            off, come from Tradier's 1-minute bars, one request for each ETF (past), saved here as /markets/timesales. Before the bell on
+            24 Dec 2026 a bar's close was mostly within a few cents of the last trade's middle. Their highs and lows make the
             live candles' wicks (WICK).
             Each of these trades is also handed on as it comes (told): gexpro/level_bubbles.py counts what traded at a level.
   quotes    outside the session, while a page shows the live price, the bid and ask of SPY and QQQ once a second by
-            /v1/markets/quotes (look): there they trade every 4 to 7 seconds, and the stream's own quotes could only be had for
+            /v1/markets/quotes (look): there they trade only every few seconds, and the stream's own quotes could only be had for
             all 800 contracts at once. Only with calls the levels leave free. Into recent_mids like a trade, and saved as they
             were seen ({"received": epoch ms, "event": {"type": "quote", ...}}), path /markets/events/quotes.
 Local only, when Tradier is on; never on GitHub, so the private capture never opens a second stream. Read-only: no order
@@ -277,8 +277,8 @@ class TradeStream:
 
     def heard(self, now: datetime) -> None:
         """After a start, the ETFs' prices of the last two hours as this PC saved them, through note() again. Tradier's bars leave trades out at
-        night: from midnight to 1:08 AM ET on 28 Dec 2026 the stream had heard QQQ in all 68 minutes and SPY in 67, the bars had 63 and 46,
-        many of one price, so after a restart the live candles were dashes with minutes missing between them (the owner saw it)."""
+        night: in the first hour of 28 Dec 2026 the stream had heard both in nearly every minute, the bars lacked a few of QQQ's and many of SPY's,
+        and many had one price only, so after a restart the live candles were dashes with minutes missing between them (the owner saw it)."""
         lo, today = (now - timedelta(seconds=RECENT_S)).astimezone(marketcal.NY), now.astimezone(marketcal.NY).date()
         self.reading = True
         try:
@@ -308,10 +308,10 @@ class TradeStream:
 
     def past(self, now: datetime) -> None:
         """The ETFs' minutes nobody heard, so the live price has its scale at once and not 13 minutes after a start. A bar's
-        high and low draw the candle's wicks: against the futures' own on 21 to 24 Dec 2026 they were off by 0.7 NQ and 0.2 ES
-        points at the median in the session (977 minutes each), 2.8 and 0.5 without wicks, as until then; outside it 1.6 and 0.4
-        (941 and 857), 2.5 and 0.4 without. A trade reported late at an old price can be one: SPY's of 9:26 AM on 22 Dec was 27
-        ES points away. So none goes further than WICK times the answer's median bar."""
+        high and low draw the candle's wicks: on 21 to 24 Dec 2026 they came much closer to the futures' own in the session than
+        without wicks, as until then; outside it somewhat closer for NQ and about the same for ES. A trade reported late at an
+        old price can be one: SPY's of 9:26 AM on 22 Dec stood far from the market. So none goes further than WICK times the
+        answer's median bar."""
         for s, m in SHARES.items():
             since = max(now.timestamp() - RECENT_S, self.newest.get(s, 0.0))
             if self.provider is None or now.timestamp() - since < PAST_S:
@@ -427,9 +427,9 @@ class TradeStream:
     def note(self, sym: str, e: dict, t: float, now: datetime, ends: Iterable[float] = ()) -> Optional[tuple]:
         """The middle of an ETF's market (e: its bid and ask) at t (Tradier's time), by a trade or by a look: the last of each second is
         kept, with the highest and the lowest of it, which this returns (None: not taken). A candle's wick is often made within a
-        second: with the last alone NQ's highs were 0.5 points short at the median and its lows 0.8 (24 Dec 2026, 194 minutes).
+        second: with the last alone NQ's highs and lows fell a little short of the futures' own (24 Dec 2026).
         A market far wider than usual moves the price but draws no wick: its middle is where nobody trades (the evening of 27 Dec
-        2026: one 31 cents wide, usually 7, drew a wick 7.7 NQ points too long). ends: its second's highest and lowest as saved (heard)."""
+        2026: one several times as wide as usual drew a wick far too long). ends: its second's highest and lowest as saved (heard)."""
         m = live_price.mid(e)
         with self._lock:
             seen, came, newest = self.recent[sym], now.timestamp(), self.newest.get(sym, 0.0)
@@ -454,7 +454,7 @@ class TradeStream:
         self._asked.set()
 
     def look(self, now: datetime) -> bool:
-        """The ETFs' bid and ask. In the session they trade every second; outside it every 4 to 7 seconds, at times 25, while
+        """The ETFs' bid and ask. In the session they trade every second; outside it only every few seconds, at times much further apart, while
         their bid and ask move nearly every second (27 Dec 2026, 11:45 PM ET). So there both are read once a second, only while
         a page shows the live price, and never with a call the levels could need. After a hole, a start's or a sleep's, past()
         comes first: it fills from the newest price on, and a look would hide the hole. True when Tradier was asked."""

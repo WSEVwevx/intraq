@@ -93,12 +93,12 @@ class QuantCells(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_tradier_straddle_iv_is_the_mean_of_its_two_sides(self):
-        # call mid_iv 0.2226, put 0.2223 -> (22.26 + 22.23) / 2 = 22.245 -> "22.2%"
+        # call mid_iv 0.3012, put 0.2526 -> (30.12 + 25.26) / 2 = 27.69 -> "27.7%", neither side's own
         line = next(l for l in JS.splitlines() if l.lstrip().startswith("const miv = TR.mid_iv || []"))
         src = ("const num = (x, d=2) => x == null || !isFinite(x) ? \"-\" : Number(x).toLocaleString(\"en-US\",{minimumFractionDigits:d,maximumFractionDigits:d});"
-               "const esc = x => String(x), noTr = \"\", TR = {mid_iv: [0.2226, 0.2223]};" + line + "console.log(JSON.stringify(trIv));")
-        self.assertEqual(node(src), '22.2% <span class="qt-dim">22.3 / 22.2</span>')
-        src2 = src.replace("TR = {mid_iv: [0.2226, 0.2223]}", "TR = {mid_iv: [0.2226, null]}")
+               "const esc = x => String(x), noTr = \"\", TR = {mid_iv: [0.3012, 0.2526]};" + line + "console.log(JSON.stringify(trIv));")
+        self.assertEqual(node(src), '27.7% <span class="qt-dim">30.1 / 25.3</span>')
+        src2 = src.replace("TR = {mid_iv: [0.3012, 0.2526]}", "TR = {mid_iv: [0.3012, null]}")
         self.assertIn(">unavailable</span>", node(src2))                                   # one side missing: no mean
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")

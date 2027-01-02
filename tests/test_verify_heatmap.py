@@ -11,16 +11,17 @@ import verify_heatmap as V  # noqa: E402
 T = 1797225680                                   # 2026-12-14 05:21:20 UTC
 
 
-def snap(chain="tradier", zg=27065.45, base=25320, live=False, cloud=False):
+# made-up levels
+def snap(chain="tradier", zg=20110.5, base=19000, live=False, cloud=False):
     return {"asof": "2026-12-14T05:21:20.372996+00:00", "chain": chain, "status": "OK",
-            "heat": {"base": base, "w": 40, "v": [1.0, -2.0, 3.0]}, "zero_gamma": {"price": zg},
-            "call_wall": {"price": 26700.0}, "put_wall": 26290.0, "futures_map": {"factor": 1.0006, "offset": 0.0},
+            "heat": {"base": base, "w": 50, "v": [1.0, -2.0, 3.0]}, "zero_gamma": {"price": zg},
+            "call_wall": {"price": 20400.0}, "put_wall": 19850.0, "futures_map": {"factor": 1.002, "offset": 0.0},
             "forward": {"options_live": live}, **({"capture": "cloud"} if cloud else {})}
 
 
 def col(**kw):
-    c = {"t": T, "base": 25320, "w": 40, "v": [1.0, -2.0, 3.0], "zg": 27065.45, "cw": 26700.0, "pw": 26290.0,
-         "f": 1.0006, "o": 0.0, "held": True, "src": "this PC: Tradier full chain"}
+    c = {"t": T, "base": 19000, "w": 50, "v": [1.0, -2.0, 3.0], "zg": 20110.5, "cw": 20400.0, "pw": 19850.0,
+         "f": 1.002, "o": 0.0, "held": True, "src": "this PC: Tradier full chain"}
     c.update(kw)
     return c
 
@@ -29,7 +30,7 @@ class Columns(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        for folder, s in (("NQ-TRADIER", snap()), ("NQ-OCCLSE", snap(chain="occ+lse", zg=27055.39, base=25250))):
+        for folder, s in (("NQ-TRADIER", snap()), ("NQ-OCCLSE", snap(chain="occ+lse", zg=20075.0, base=18900))):
             d = root / "snapshots" / folder / "20261214"
             d.mkdir(parents=True)
             (d / "052120_372996.json").write_text(json.dumps(s), encoding="utf-8")
@@ -44,7 +45,7 @@ class Columns(unittest.TestCase):
         self.assertEqual((problems, n["checked"]), ([], 1))
 
     def test_a_changed_level_a_later_mapping_or_a_wrong_flag_is_a_mismatch(self):
-        for bad, word in ((col(zg=27070.0), "zg"), (col(f=1.0007), "mapping"), (col(held=False), "held"),
+        for bad, word in ((col(zg=20110.75), "zg"), (col(f=1.0021), "mapping"), (col(held=False), "held"),
                           (col(src=V.CLOUD), "cloud capture"), (col(v=[1.0, -2.0, 3.5]), "values differ")):
             problems, _ = V.check({"columns": [bad]}, self.snaps)
             self.assertEqual(len(problems), 1, bad)
@@ -52,13 +53,13 @@ class Columns(unittest.TestCase):
 
     def test_the_strikes_are_the_snapshots_own_and_in_order(self):
         s = snap()
-        s["heat"].update(k=[26700, 26750.5], g=[3.0, -2.0])
-        ok = lambda **kw: V.diff(col(**{"k": [26700, 26750.5], "g": [3.0, -2.0], **kw}), s)
+        s["heat"].update(k=[20400, 20450.5], g=[3.0, -2.0])
+        ok = lambda **kw: V.diff(col(**{"k": [20400, 20450.5], "g": [3.0, -2.0], **kw}), s)
         self.assertEqual(ok(), [])
         self.assertEqual(ok(g=[3.0, -2.1]), ["g 2 != 2 (values differ)"])
         self.assertEqual(V.diff(col(), s), ["k 0 != 2", "g 0 != 2"])                    # saved, and the page left them out
-        s["heat"].update(k=[26750.5, 26700])
-        self.assertIn("not in order", ok(k=[26750.5, 26700])[0])
+        s["heat"].update(k=[20450.5, 20400])
+        self.assertIn("not in order", ok(k=[20450.5, 20400])[0])
 
     def test_the_page_says_the_snapshots_own_row_rule(self):
         s = snap()

@@ -36,6 +36,24 @@ def _carry(cfg: MarketConfig, s, st, at, note: str = "") -> Optional[tuple]:
     return fp, st, f"carry-model fair value for {code} (r {r:.2%}, dividend {q:.2%}){note}; market price differs by a few points", s, st
 
 
+_odd_bars: dict = {}                                       # (market, measure) -> why its bars could not be read, while they cannot
+
+
+def _from_bars(cfg: MarketConfig, measure, *args) -> tuple:
+    """(what `measure` of basis.py makes of Yahoo's minute bars, None), or (None, why) when a bar among them cannot be read: that is
+    no measurement, and the levels go on without one. In the log once, not at every calculation: a bar stays in the answers for days."""
+    try:
+        got = measure(cfg.source, *args)
+    except Exception as e:                                     # noqa: BLE001 - whatever is wrong with the bars
+        why = f"the futures' or the index's minute bars cannot be read ({type(e).__name__})"
+        if _odd_bars.get((cfg.market, measure)) != why:
+            _odd_bars[cfg.market, measure] = why
+            log.exception("%s: %s", cfg.market, why)
+        return None, why
+    _odd_bars.pop((cfg.market, measure), None)
+    return got, None
+
+
 KEPT_FOR = timedelta(days=5)
 
 
@@ -78,7 +96,7 @@ def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=No
         return s * float(cfg.futures_ref.get("factor", 1.0105)), st, "synthetic", s, st
     if mode == "observed" and s and st:
         from .basis import observed_basis
-        ob = observed_basis(cfg.source, at)
+        ob, _ = _from_bars(cfg, observed_basis, at)
         if ob:
             return s * ob[0], st, ob[2], s, st
         kept = _kept_ratio(cfg, snap, at, prev)
@@ -150,7 +168,8 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         # the options are the close's but the futures trade: price their gamma where the futures are (the engine
         # applies it only while these options do not trade; SPXW trades overnight and keeps its own forward)
         from .basis import futures_implied
-        move_to = futures_implied(cfg.source, snap.spot, snap.fetched_at)
+        move_to, odd = _from_bars(cfg, futures_implied, snap.spot, snap.fetched_at)
+        move_to = {"why": odd} if odd else move_to
     held_why = move_to.pop("why", None) if move_to else None
     move_to = move_to or None
     res = eng.compute(snap, ecfg, asof=snap.fetched_at, move_to=move_to)

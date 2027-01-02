@@ -27,7 +27,7 @@ def block(start: str, end: str) -> str:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class ReferenceFormula(unittest.TestCase):
-    """Levels' headline read 7,108.38 over "SPX 7,066.17 × basis 1.00057" (= 7,070.20): the line named the index's
+    """Levels' headline stood over an SPX price "× basis" that came to another number: the line named the index's
     Friday close while the headline was the overnight SPXW parity forward. The line now names the number converted."""
 
     def sub(self, s, mp, market="ES", source="SPX", ref=None):
@@ -44,11 +44,11 @@ class ReferenceFormula(unittest.TestCase):
         self.assertTrue(self.sub(s, {"method": "ratio", "factor": 1}, ref=7012.5).endswith("; open interest and vols are the close's"))
 
     def test_the_forward_line_adds_up_to_the_headline(self):
-        # made up: forward 7,100.29994792364 x factor 1.000574921 -> 7,104.38 (the headline)
-        s = {"ref_price": 7100.29994792364, "forward": {"reference_source": "SPXW 2026-12-14 parity forward"}}
-        got = self.sub(s, {"method": "ratio", "factor": 1.000574921, "source_ref": 7066.17})
-        self.assertEqual(got, "SPXW options' forward 7,100.30 × basis 1.00057, not the live futures price")
-        self.assertAlmostEqual(7100.29994792364 * 1.000574921, 7104.38, delta=0.005)
+        # made up: forward 6,040.123456 x factor 1.002512 -> 6,055.30 (the headline), and the index's close at 6,000.50
+        s = {"ref_price": 6040.123456, "forward": {"reference_source": "SPXW 2026-12-14 parity forward"}}
+        got = self.sub(s, {"method": "ratio", "factor": 1.002512, "source_ref": 6000.5})
+        self.assertEqual(got, "SPXW options' forward 6,040.12 × basis 1.00251, not the live futures price")
+        self.assertAlmostEqual(6040.123456 * 1.002512, 6055.30, delta=0.005)
 
     def test_a_carried_back_forward_says_so(self):
         s = {"ref_price": 7100.0, "forward": {"reference_source": "SPXW 2026-12-18 parity forward carried back 4.3 days (r 4.50%, q 0.00%)"}}
@@ -56,16 +56,16 @@ class ReferenceFormula(unittest.TestCase):
                         .startswith("SPXW options' forward, carried back 7,100.00 × basis 1.00000"))
 
     def test_the_quoted_price_keeps_the_index_name(self):
-        s = {"ref_price": 7066.17, "forward": {"reference_source": "quoted price (no parity forward fitted)"}}
-        self.assertEqual(self.sub(s, {"method": "ratio", "factor": 1.000574921}),
-                         "SPX 7,066.17 × basis 1.00057, not the live futures price")
+        s = {"ref_price": 6000.5, "forward": {"reference_source": "quoted price (no parity forward fitted)"}}
+        self.assertEqual(self.sub(s, {"method": "ratio", "factor": 1.002512}),
+                         "SPX 6,000.50 × basis 1.00251, not the live futures price")
 
     def test_a_reference_moved_with_the_future_is_the_live_future(self):
-        # NQ, 14 Dec 2026 1:21 AM ET: NDXP options do not trade overnight; the reference follows NQ 26,410.25
-        s = {"ref_price": 26393.93, "forward": {"moved_at": "2026-12-14T06:21:00+00:00", "reference_source": "NQ futures 26,410.25"}}
-        got = self.sub(s, {"method": "ratio", "factor": 1.000618}, market="NQ", source="NDX")
+        # NQ, 14 Dec 2026 1:21 AM ET: NDXP options do not trade overnight; the reference follows the NQ future (round prices, the close at 19,900)
+        s = {"ref_price": 20000.0, "forward": {"moved_at": "2026-12-14T06:21:00+00:00", "reference_source": "NQ futures 20,040.00"}}
+        got = self.sub(s, {"method": "ratio", "factor": 1.002, "source_ref": 19900.0}, market="NQ", source="NDX")
         self.assertTrue(got.startswith("The live NQ future; levels keep the close's open interest"), got)
-        self.assertNotIn("26,312", got)
+        self.assertNotIn("19,900", got)
 
     def test_an_offset_mapping_adds_its_basis(self):
         s = {"ref_price": 7000.0, "forward": {}}

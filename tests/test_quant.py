@@ -236,12 +236,12 @@ class Desk(unittest.TestCase):
             other, now = [plan(150.0)], {"price": 27900.0, "asof": "x"}
             write = lambda p: d.joinpath("2026-12-24_NQ.json").write_text(json.dumps(p))
             got = lambda: {k: c.move("NQ", other, "trackrecord-smile", at, now)[k] for k in ("em", "record", "sigma")}
-            write(plan(197.0))                                        # a plan from before the one move: the record's own stays
+            write(plan(240.0))                                        # a plan from before the one move: the record's own stays
             self.assertEqual(got(), {"em": 150.0, "record": "trackrecord-smile", "sigma": 100 / 150})
-            write(plan(197.0, em_def="close_v1"))                     # no close saved with it: its 9:20 price is not one
+            write(plan(240.0, em_def="close_v1"))                     # no close saved with it: its 9:20 price is not one
             self.assertEqual(got()["record"], "trackrecord-smile")
-            write(plan(197.0, em_def="close_v1", em_anchor=27750.0))
-            self.assertEqual(got(), {"em": 197.0, "record": "one move", "sigma": 150 / 197})      # from the close, overnight included
+            write(plan(240.0, em_def="close_v1", em_anchor=27750.0))
+            self.assertEqual(got(), {"em": 240.0, "record": "one move", "sigma": 150 / 240})      # from the close, overnight included
             other[0]["session"] = "2026-12-28"                         # the PC was off for the newer one: never an older day's move
             self.assertEqual(got()["record"], "trackrecord-smile")
 
@@ -251,15 +251,15 @@ class Desk(unittest.TestCase):
         old = {"session": "2026-12-23", "market": "NQ", "status": "graded", "plan": {"session": "2026-12-23", "asof": "2026-12-23T14:20:00+00:00", "ref": 27500.0, "em": 200.0, "cw": 27700.0},
                "outcome": {"low": 27400.0, "high": 27650.0, "close": 27600.0}, "source": "tradier", "rebuilt": False}
         new = {"session": "2026-12-24", "market": "NQ", "status": "pending", "outcome": None,
-               "plan": {"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": 197.0, "cw": 28000.0, "em_def": "close_v1", "em_anchor": 27750.0}}
+               "plan": {"session": "2026-12-24", "asof": "2026-12-24T14:20:00+00:00", "ref": 27800.0, "em": 240.0, "cw": 28000.0, "em_def": "close_v1", "em_anchor": 27750.0}}
         with tempfile.TemporaryDirectory() as tmp:
             at = datetime(2026, 12, 24, 14, 35, tzinfo=UTC)
             c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True, local=True, move_dir=Path(tmp) / "none")
             sessions = ledger_sessions([dict(new, source="tradier", rebuilt=False, coming=True), old], "NQ")      # as AlphaLedger.rows(today=True) gives them
             got = odds.level_odds(sessions, at, {"price": 27810.0, "asof": at.isoformat()}, None)
             self.assertEqual((got["session"], got["mode"], got["levels"][0]["price"]), ("2026-12-24", "live", 28000.0))
-            m = c.move("NQ", sessions, "alpha", at, {"price": 27947.0, "asof": "x"})
-            self.assertEqual((m["em"], m["record"], m["sigma"]), (197.0, "one move", 1.0))          # from the last close, as the Cockpit has it
+            m = c.move("NQ", sessions, "alpha", at, {"price": 27990.0, "asof": "x"})
+            self.assertEqual((m["em"], m["record"], m["sigma"]), (240.0, "one move", 1.0))          # from the last close, as the Cockpit has it
 
     def test_session_move_final_and_live(self):
         s = [{"plan": self.plan("2026-12-11", "2026-12-11T06:00:00+00:00", ref=100, em=4),

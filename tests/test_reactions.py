@@ -1,5 +1,6 @@
 """Level reaction study: touch / outcome rules on synthetic days with known answers, and the random baseline."""
 import json
+import math
 import random
 import unittest
 import urllib.error
@@ -172,9 +173,18 @@ class TestStudy(unittest.TestCase):
                                                                "low": [1, 2001, 2002, 9], "close": [1, 2003, 2004, 9]}]}}]}}
         bars = R.parse_minutes(json.dumps(raw).encode(), date(2026, 11, 4))
         self.assertEqual([b[0] for b in bars], [0, 1])                    # before 09:30 and from 16:00 are dropped
-        r = R.minutes_record({"session": "2026-11-04", "market": "NQ", "plan": {"em": 50.0, "underlying": "NDX"},
+        r = R.minutes_record({"session": "2026-11-04", "market": "NQ", "plan": {"ref": 1990.0, "em": 50.0, "underlying": "NDX"},
                               "outcome": {"open": 2000.0}}, bars)
         self.assertEqual((r["ratio"], r["bars"][0]), (1.001, [0, 2004.0, 2001.0, 2003.0]))
+
+    def test_a_minute_that_cannot_be_true_is_not_kept(self):
+        graded = {"session": "2026-11-04", "market": "NQ", "plan": {"ref": 2000.0, "em": 50.0}, "outcome": {"open": 2000.0}}
+        bars = [[0, 2002.0, 2004.0, 2001.0, 2003.0], [1, 2003.0, 2005.0, 0, 2004.0], [2, 2003.0, math.nan, 2002.0, 2004.0],
+                [3, 2003.0, math.inf, 2002.0, 2004.0], [4, 2003.0, 2005.0, 2002.0, 20.04], [5, 2003.0, 2501.0, 2002.0, 2004.0],
+                [6, 2003.0, 2005.0, -2002.0, 2004.0], [7, 2003.0, 10 ** 400, 2002.0, 2004.0], [8, 2003.0, 2499.0, 1501.0, 2004.0]]
+        r = R.minutes_record(graded, bars)
+        self.assertEqual((r["ratio"], [b[0] for b in r["bars"]]), (1.001, [0, 8]))      # the last: wild, but within a quarter of the plan's price
+        self.assertIsNone(R.minutes_record(graded, [[0, 20.02, *bars[0][2:]], *bars[1:]]))      # its first price makes the ratio: asked for again
 
     def test_an_answer_without_a_bar_is_asked_for_once_more_from_further_back(self):
         """30 Dec 2026: Yahoo answered for the day alone without a bar, and with all of them when asked for almost 8 days."""

@@ -321,7 +321,7 @@ const askPair = p => () => `${p.title}: I looked at it before and after (${p.at[
 const askWas = r => () => { const [a, b] = wasTwo(r);
   return `INTRAQ's page ${wasName(WAS.page)} (${mkt}, ${tone}): I looked at it before and after “${r.title}”${r.pr ? ` (#${r.pr})` : ""}.\n\n` + lines([["What I want", WAS.wish.trim() || "(write it here)"],
     ["Before", `${a}, running at http://127.0.0.1:8765/dev/was/${a}/`], [b === "now" ? "Now" : "After", `${b === "now" ? "the folder as it stands" : b}, running at http://127.0.0.1:8765/dev/was/${b}/`],
-    ["What differs there", WAS.parts.slice(0, 8).map(p => `${p.kind}, ${p.card}: “${p.said.slice(0, 70)}”`).join("; ")], ["The code", `git diff ${a}${b === "now" ? "" : " " + b} -- dashboard ":!dashboard/dev"`]]); };
+    ["What differs there", WAS.parts.slice(0, 8).map(p => `${p.kind}, ${p.card}: ${heard(p.said, 70)}`).join("; ")], ["The code", `git diff ${a}${b === "now" ? "" : " " + b} -- dashboard ":!dashboard/dev"`]]); };
 document.addEventListener("keydown", e => {         // B turns from one to the other on the spot: what differs jumps
   if(tab !== "was" || !WAS.two.length || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey || !$("hits").hidden || e.key.toLowerCase() !== "b") return;
   wasShow(WAS.show === "before" ? "after" : "before");

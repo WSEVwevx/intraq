@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from trackrecord import backtest, prices
 from trackrecord.component import TrackRecordComponent
+from trackrecord.joined import AlphaLedger
 from trackrecord.score import grade, make_plan, summarize, wilson
 
 NY = ZoneInfo("America/New_York")
@@ -142,6 +143,20 @@ class TestBacktest(unittest.TestCase):
         self.assertEqual(prices.parse_yahoo_daily(raw, "Yahoo")["2026-10-21"]["close"], 16.68)
         self.assertEqual(prices.DAILY, {"SPX": "^GSPC", "NDX": "^NDX"})
         self.assertFalse(hasattr(prices, "intraday"))                                     # no same-evening intraday bars
+
+    def test_a_daily_price_is_a_number_above_zero_and_a_volatility_close_one_that_can_be(self):
+        def answer(close, high=21.0):
+            quote = {"open": [18.0, 19.0], "high": [20.0, high], "low": [17.0, 0.001], "close": [18.5, close]}
+            return json.dumps({"chart": {"result": [{"meta": {}, "timestamp": [1792589400, 1792675800], "indicators": {"quote": [quote]}}]}}).encode()
+        for close, high in ((float("nan"), 21.0), (float("inf"), 21.0), (10 ** 400, 21.0), (19.5, float("inf")), (19.5, float("nan")), (19.5, 19.5)):
+            with mock.patch.object(prices, "_get", lambda *a, **k: answer(close, high)):
+                days = ["2026-10-21"] + ["2026-10-22"] * ((close, high) == (19.5, 19.5))
+                self.assertEqual((list(prices.daily("NDX")), list(prices.vol_index("NDX"))), (days, days), (str(close)[:9], high))
+        for close, there in ((0.5, False), (1, False), (9.14, True), (20.9, True)):
+            with mock.patch.object(prices, "_get", lambda *a, **k: answer(close)):
+                self.assertEqual("2026-10-22" in prices.vol_index("NDX"), there, close)
+        with mock.patch.object(prices, "_get", lambda *a, **k: answer(400.0, 500.0)):
+            self.assertEqual(list(prices.vol_index("NDX")), ["2026-10-21"])
 
 
 class FakeSource:
@@ -341,6 +356,39 @@ class TestSchedule(unittest.TestCase):
             self.now = datetime(2026, 10, 30, 17, 0, tzinfo=NY)
             self.assertIn("2026-10-22_ES no_prices", c.tick())
 
+    def test_a_bar_that_cannot_be_true_is_not_graded_and_data_health_says_why(self):
+        """A graded record is never rewritten: such a bar leaves the session waiting for a right one."""
+        inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0}
+        right = {"open": 100, "high": 104, "low": 98, "close": 104.004, "source": "d"}            # to the cent, as it is recorded
+        for what, part in {"no number": {"low": math.nan}, "without end": {"high": math.inf}, "another unit": {k: right[k] / 100 for k in ("open", "high", "low", "close")},
+                           "a low of nothing": {"low": 0.0}, "a high out of reach": {"high": 125.1}, "a close above the high": {"close": 104.5},
+                           "an open under the low": {"open": 97.0}}.items():
+            with self.subTest(what), tempfile.TemporaryDirectory() as tmp:
+                c = self.make(tmp, datetime(2026, 10, 22, 10, 5, tzinfo=NY), lambda d: {"NQ": dict(inp)} if d == date(2026, 10, 22) else {})
+                health = AlphaLedger([("tradier", c)], c.session_close, clock=lambda: self.now)
+                c.tick()
+                self.now = datetime(2026, 10, 22, 17, 0, tzinfo=NY)
+                self.src.daily_bars = {"2026-10-22": dict(right, **part)}
+                self.assertEqual((c.tick(), [s["status"] for s in c.sessions()]), ([], ["pending"]))
+                self.assertIn("2026-10-22 NQ is not graded yet, the day's bar cannot be true: open ", health.sources()[0]["error"])
+                self.now = datetime(2026, 10, 23, 8, 0, tzinfo=NY)
+                self.src.daily_bars = {"2026-10-22": right}
+                self.assertEqual((c.tick(), c.sessions()[0]["outcome"]["close"], health.sources()[0]["error"]), (["2026-10-22_NQ graded"], 104.0, None))
+        with tempfile.TemporaryDirectory() as tmp:                                                # never a right one: given up as ever, and it says so
+            c = self.make(tmp, datetime(2026, 10, 22, 10, 5, tzinfo=NY), lambda d: {"NQ": dict(inp)} if d == date(2026, 10, 22) else {})
+            c.tick()
+            self.now = datetime(2026, 10, 30, 17, 0, tzinfo=NY)
+            self.src.daily_bars = {"2026-10-22": dict(right, low=0.0)}
+            c.tick()
+            s = [x for x in c.sessions() if x["session"] == "2026-10-22"][0]
+            self.assertEqual((s["status"], s["why"][:30], c.odd), ("no_prices", "the day's bar cannot be true: ", {}))
+
+    def test_a_public_minute_that_cannot_be_true_is_not_copied(self):
+        rec = {"session": "2026-10-22", "market": "NQ", "ratio": 1.01, "bars": [[0, 101, 99, 100], [1, 101, 0, 100], [2, 126, 99, 100], [3, 102, 98, 101]]}
+        with mock.patch.object(prices, "_get", lambda *a, **k: json.dumps(rec).encode()):
+            got = prices.minutes({"session": "2026-10-22", "market": "NQ", "plan": {"ref": 100.0}}, recent=False)
+        self.assertEqual(got, dict(rec, bars=[rec["bars"][0], rec["bars"][3]]))
+
 
     def test_hosted_build_writes_the_page_data(self):
         import os
@@ -369,9 +417,11 @@ class TestSchedule(unittest.TestCase):
             self.assertEqual((rows[0]["session"], rows[0]["status"], rows[0]["close"], rows[0]["close_in_band"], rows[0]["call_wall_result"]),
                              ("2026-10-22", "graded", "103.0", "yes", "not reached"))
             # the public record has the same day graded differently plus a day this PC never saw
+            p = make_plan(inp, "2026-10-21", "2026-10-21T09:30:00-04:00")
+            o = grade(p, {"open": 100.0, "high": 104.0, "low": 98.0, "close": 99.0})
             remote = {"sessions": [
-                {"session": "2026-10-22", "market": "NQ", "status": "graded", "plan": {"ref": 1.0}, "outcome": {"close": 1.0}},
-                {"session": "2026-10-21", "market": "NQ", "status": "graded", "plan": dict(inp, session="2026-10-21"), "outcome": {"close": 99.0}},
+                {"session": "2026-10-22", "market": "NQ", "status": "graded", "plan": p, "outcome": o},
+                {"session": "2026-10-21", "market": "NQ", "status": "graded", "plan": p, "outcome": o},
                 {"session": "2026-10-20", "market": "NQ", "status": "missed", "plan": None, "outcome": None}]}
             got = c.mirror("https://example.test/tr.json", fetch=lambda u: json.dumps(remote).encode())
             self.assertEqual(got, ["2026-10-21_NQ graded", "2026-10-20_NQ missed"])
@@ -379,6 +429,46 @@ class TestSchedule(unittest.TestCase):
             self.assertEqual(c.mirror("x", fetch=lambda u: json.dumps(remote).encode()), [])          # nothing new the second time
             self.assertEqual(len(list(csv.DictReader((Path(tmp) / "history.csv").read_text(encoding="utf-8").splitlines()))), 3)
             self.assertEqual(c.mirror("x", fetch=lambda u: (_ for _ in ()).throw(OSError("offline"))), [])   # offline: no harm
+
+    def test_the_public_record_names_no_file_but_a_session_of_nq_and_es(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.make(Path(tmp) / "a" / "b", datetime(2026, 10, 22, 17, 5, tzinfo=NY), lambda d: {"NQ": None})
+            one = {"session": "2026-10-21", "status": "pending", "plan": {"ref": 1.0, "em": 0.1}, "outcome": None}
+            remote = {"sessions": [dict(one, market=m) for m in ("x/../../../made-up", "..\\..\\made-up", "YM", "nq", "", None, 3, ["NQ"], {"NQ": 1}, "ES")]}
+            self.assertEqual(c.mirror("x", fetch=lambda u: json.dumps(remote if u == "x" else {}).encode()), ["2026-10-21_ES pending"])
+            self.assertEqual([f.name for f in Path(tmp).rglob("*.json")], ["2026-10-21_ES.json"])
+
+    def test_a_public_grade_is_kept_when_the_record_can_read_it(self):
+        plan = make_plan({"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE", "cw": 108.0}, "2026-10-21", "2026-10-21T09:30:00-04:00")
+        whole = {"session": "2026-10-21", "market": "NQ", "status": "graded", "plan": plan,
+                 "outcome": grade(plan, {"open": 100.0, "high": 104.0, "low": 98.0, "close": 99.0})}
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.make(tmp, datetime(2026, 10, 22, 17, 5, tzinfo=NY), lambda d: {"NQ": None})
+            copy = lambda s: c.mirror("x", fetch=lambda u: json.dumps({"sessions": [s]} if u == "x" else {}).encode())
+            for odd in (None, {}, "x", [1], {"close": 99.0}, dict(whole["outcome"], move_em="x"), dict(whole["outcome"], cw="x")):
+                self.assertEqual(copy(dict(whole, outcome=odd)), [], odd)
+            self.assertEqual(copy(dict(whole, plan="x")), [])
+            self.assertEqual(copy(whole), ["2026-10-21_NQ graded"])
+            self.assertEqual(c.payload()["stats"]["NQ"]["sessions"], 1)
+
+    def test_a_public_session_is_kept_when_the_app_can_work_with_its_plan(self):
+        plan = make_plan({"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "cw": 108.0}, "2026-10-21", "2026-10-21T09:30:00-04:00")
+        due = {"session": "2026-10-21", "market": "NQ", "status": "pending", "plan": plan, "outcome": None}
+        graded = dict(due, status="graded", outcome=grade(plan, {"open": 100.0, "high": 104.0, "low": 98.0, "close": 99.0}), graded_at="2026-10-21T22:00:00+00:00")
+        missed = dict(due, status="missed", plan=None, why="made up")
+        with_plan = lambda s, **k: dict(s, plan=dict(plan, **k))
+        for s in (due, graded, missed, dict(due, status="no_prices"), dict(graded, graded_at=None), with_plan(due, zg=None, asof=None)):
+            with tempfile.TemporaryDirectory() as tmp:
+                c = self.make(tmp, datetime(2026, 10, 22, 17, 5, tzinfo=NY), lambda d: {"NQ": None})
+                copy = lambda s: c.mirror("x", fetch=lambda u: json.dumps({"sessions": [s]} if u == "x" else {}).encode())
+                for odd in (dict(due, plan=5), dict(due, plan=None), dict(due, plan={"underlying": "NDX"}), dict(due, outcome=[1]), dict(missed, plan="x"),
+                            with_plan(due, ref=0), with_plan(due, em="x"), with_plan(graded, zg=float("inf")), with_plan(graded, cw=float("nan")),
+                            with_plan(graded, ratio="x"), with_plan(graded, frozen_at="x"), with_plan(graded, frozen_at="2026-10-21"), with_plan(graded, asof=5),
+                            dict(graded, graded_at=5), with_plan(graded, underlying=["NDX"]), *(dict(graded, outcome=dict(graded["outcome"], **k)) for k in ({"open": float("nan")}, {"move_em": 10 ** 400}))):
+                    self.assertEqual(copy(odd), [], odd)
+                self.assertEqual(copy(s), [f"2026-10-21_NQ {s['status']}"])
+                c.tick()
+                self.assertIn("2026-10-21", [x["session"] for x in c.payload()["sessions"]])
 
 
 class TestStopped(unittest.TestCase):

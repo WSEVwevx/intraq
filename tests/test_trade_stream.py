@@ -436,8 +436,8 @@ class Asker:
 
 
 class Look(Base):
-    """27 Dec 2026, the owner: "live candlestick data by the second". At 11:45 PM ET QQQ traded every 4 seconds and SPY every 7,
-    while QQQ's bid and ask moved in every second and SPY's in two of three."""
+    """27 Dec 2026, the owner: "live candlestick data by the second". At 11:45 PM ET QQQ and SPY traded only every few seconds,
+    while their bid and ask moved far more often."""
     def night(self, when="23:45:00"):
         self.clock.t = at(when).timestamp()
         s = self.make([])
@@ -488,8 +488,8 @@ class Look(Base):
             s.look(s._now())
             return [round(x, 3) for x in (lambda r: (r[1], *r[3:]))(s.recent_mids("QQQ")[-1])]
         for _ in range(12):
-            see(674.93, 675.0)
-        self.assertEqual(see(674.93, 675.24), [675.085, 674.965, 674.965])                # 31 cents: the price goes there, no wick does
+            see(674.95, 675.0)
+        self.assertEqual(see(674.95, 675.15), [675.05, 674.975, 674.975])                 # four times as wide: the price goes there, no wick does
         self.assertEqual(see(675.03, 675.13), [675.08, 675.08, 675.08])                   # 10 cents: a market as at any hour
         got = [see(674.9, 675.3) for _ in range(20)]
         self.assertEqual((got[0][1], got[-1][1]), (675.08, 675.1))                        # wide for good: the usual width now

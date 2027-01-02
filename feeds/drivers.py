@@ -77,7 +77,16 @@ def _bars(r: dict) -> list:
     q = ((r.get("indicators") or {}).get("quote") or [{}])[0]
     o, h, lo, c = (q.get(k) or [] for k in ("open", "high", "low", "close"))
     return [[int(t), round(o[i], 2), round(h[i], 2), round(lo[i], 2), round(c[i], 2)]
-            for i, t in enumerate(r.get("timestamp") or []) if i < min(len(o), len(h), len(lo), len(c)) and _ok(o[i], h[i], lo[i], c[i])]
+            for i, t in enumerate(r.get("timestamp") or []) if i < min(len(o), len(h), len(lo), len(c)) and _ok(t, o[i], h[i], lo[i], c[i]) and 0 < t < 1 << 32]
+
+
+def _read(parse: Callable, raw: Optional[bytes]) -> Optional[dict]:
+    """One stock's answer, or None: one that cannot be read, whatever its form, takes no other stock along."""
+    try:
+        return parse(raw) if raw else None
+    except Exception as e:                          # noqa: BLE001
+        log.info("drivers: an answer that cannot be read: %s", e)
+        return None
 
 
 def parse_intraday(raw: bytes) -> Optional[dict]:
@@ -94,7 +103,8 @@ def parse_intraday(raw: bytes) -> Optional[dict]:
     reg = (m.get("currentTradingPeriod") or {}).get("regular") or {}
     t = m.get("regularMarketTime")
     t = int(t) if isinstance(t, (int, float)) and math.isfinite(t) and t > 0 else None
-    out = {"price": price, "prev": prev, "pct": (price / prev - 1) * 100, "volume": m.get("regularMarketVolume"), "ext": None,
+    volume = m.get("regularMarketVolume")
+    out = {"price": price, "prev": prev, "pct": (price / prev - 1) * 100, "volume": volume if _ok(volume) else None, "ext": None,
            "bars": _bars(r), "session": [reg.get("start"), reg.get("end")],
            # the price's own time; on a weekend a future's newest trade is Friday's, before the day Yahoo now reports
            # (its "previous close" is then that same price: a change of 0 that is no move; site sweep, 13 Dec 2026)
@@ -283,7 +293,7 @@ class Drivers:
             with ThreadPoolExecutor(max_workers=6) as ex:
                 raws = list(ex.map(lambda s: self._try(DAILY.format(sym=urllib.parse.quote(s))), stale))
             for s, raw in zip(stale, raws):
-                d = parse_daily(raw) if raw else None
+                d = _read(parse_daily, raw)
                 if d:
                     S["daily"][s] = dict(d, at=now)
         if self.cache_path:
@@ -456,7 +466,7 @@ class Drivers:
             with ThreadPoolExecutor(max_workers=6) as ex:
                 raws = list(ex.map(lambda s: self._try(INTRADAY.format(sym=urllib.parse.quote(s))), want))
             for s, raw in zip(want, raws):
-                p = parse_intraday(raw) if raw else None
+                p = _read(parse_intraday, raw)
                 if p:
                     self._prices[s] = dict(p, stale=False)
                 elif s in self._prices:

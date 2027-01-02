@@ -162,7 +162,7 @@ const pxHead = (w, q) => `${esc(w.market)} ${!q.calc ? "futures" : w.result.mapp
 const CK_ETF = {NQ: "QQQ", ES: "SPY"};
 function ckLiveTip(m){
   const x = livePx[m] || {};
-  if(x.way === "feed") return (x.k === 1 ? `Live: ${m} from a futures feed, to the second, a tick or two from the exchange's own print (95 of 100 closing prices within ${m === "ES" ? "0.5" : "1.25"} points).`
+  if(x.way === "feed") return (x.k === 1 ? `Live: ${m} from a futures feed, to the second, a tick or two from the exchange's own print, nearly all closes within a few ticks of it.`
     : `Live estimate: a futures feed that still has the ${m} contract expiring next, converted to the new one by the newest free minutes of both.`) + (x.credit ? ` ${x.credit}, this PC only.` : "");
   return `Live estimate: ${CK_ETF[m]}'s live price, scaled to ${m} by the newest free ${m} minutes (about 10 minutes old). While there are none: the price ${m === "NQ" ? "NDX" : "SPX"} options gave the latest calculation, moved by ${CK_ETF[m]}. Seconds old; Data health says how far it was from ${m}'s own bars.`;
 }

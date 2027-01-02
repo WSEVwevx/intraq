@@ -69,8 +69,8 @@ level as a *modeled concentration of option gamma*.
     made in those minutes keeps that wall until you copy the next one, and the indicator does not say so. Outside the session, and in the Live
     table's ranks of all expirations, two strikes nearly as heavy can still swap names.
 13. **The futures price shown.** Free futures prices are about 10 minutes old. On this PC the price and the newest candles come from a
-    live feed of NQ and ES that stands a tick high or low at random and leaves out some of the trades: 95% of its one-minute highs and lows
-    were within 0.75 NQ and 0.25 ES points of the exchange's, until the official candle takes their place (METHODOLOGY section 11). When the feed is
+    live feed of NQ and ES that stands a tick high or low at random and leaves out some of the trades: nearly all of its one-minute highs and lows
+    were within a few ticks of the exchange's for NQ and closer still for ES, until the official candle takes their place (METHODOLOGY section 11). When the feed is
     away they are an estimate from QQQ and SPY, a few NQ points off, faded, and named so. For three sessions a quarter, from the evening
     before the roll date, the feed still has the old contract: its price is converted and counts as an estimate, and on those two evenings
     there is none for about 13 minutes.
@@ -117,7 +117,8 @@ level as a *modeled concentration of option gamma*.
 - **Index, not futures.** Plans are graded on SPX and NDX, so futures-only moves outside cash hours are not counted.
 - **Price sources.** SPX and NDX daily bars, and the VIX / VXN closes, come from Yahoo (unofficial). Sessions to 19 Nov 2026
   were graded on Cboe's 1-minute bars; where those missed the closing print, the page grades on the official close and keeps
-  the first one beside it.
+  the first one beside it. A bar that cannot be true (no number, over 25% away from the plan's price, a close outside high and low)
+  is not graded: the session waits for a right one, and Data health says why.
 - **The backtest is a proxy.** It uses the 30-day VIX / VXN, not INTRAQ's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
 - **Heavy lines: no edge found.** A look back at 26 days found that price turned at the strikes with the most modeled gamma about as often as

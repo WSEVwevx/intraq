@@ -1,7 +1,9 @@
 """Ticker quotes: parsing, the change from the previous close, caching, and a failed symbol kept as stale."""
 import io
 import json
+import threading
 import unittest
+from unittest import mock
 
 from feeds.quotes import SYMBOLS, Quotes, agreed_prev, by_days, parse
 
@@ -134,6 +136,48 @@ class TestQuotes(unittest.TestCase):
         self.assertFalse(b["SPX"]["stale"])
         self.assertTrue(b["BTC"]["stale"])                              # last good price kept, marked stale
         self.assertEqual(b["BTC"]["price"], 50000)
+
+    def test_while_another_question_reads_the_last_quotes_are_the_answer(self):
+        now, ends, reading = [1000.0], threading.Event(), threading.Event()
+        q = Quotes(ttl_s=60, opener=FakeOpener({"BTC-USD": body(50000, 51000)}), clock=lambda: now[0], symbols=[("BTC", "BTC-USD", 0, "crypto")])
+        first, whole = q.get(), FakeOpener({"BTC-USD": body(60000, 51000)})
+
+        def slow(req, timeout=None):
+            reading.set()
+            ends.wait(20)
+            return whole(req)
+        q.opener, now[0] = slow, 2000.0
+        reader = threading.Thread(target=q.get, daemon=True)
+        reader.start()
+        try:
+            self.assertTrue(reading.wait(20))
+            with mock.patch("feeds.quotes.WAIT_S", 0.05):
+                self.assertEqual((q.get(), q.peek()), (first, first))               # with the time they were read, not now's
+            self.assertEqual(first["fetched"], "1970-01-01T00:16:40+00:00")
+        finally:
+            ends.set()
+            reader.join(20)
+        self.assertEqual((q.get()["quotes"][0]["price"], whole.calls), (60000, 1))
+
+    def test_with_nothing_read_yet_a_question_waits_for_the_first_answer(self):
+        ends, reading, got = threading.Event(), threading.Event(), []
+
+        def slow(req, timeout=None):
+            reading.set()
+            ends.wait(20)
+            return io.BytesIO(body(50000, 51000))
+        q = Quotes(opener=slow, symbols=[("BTC", "BTC-USD", 0, "crypto")])
+        asks = [threading.Thread(target=lambda: got.append(q.get()), daemon=True) for _ in range(2)]
+        with mock.patch("feeds.quotes.WAIT_S", 0.05):
+            asks[0].start()
+            self.assertTrue(reading.wait(20))
+            asks[1].start()
+            asks[1].join(0.3)
+            self.assertEqual((got, q.peek()), ([], None))
+            ends.set()
+            for t in asks:
+                t.join(20)
+        self.assertEqual([x["quotes"][0]["price"] for x in got], [50000, 50000])
 
 
 if __name__ == "__main__":

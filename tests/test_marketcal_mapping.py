@@ -152,13 +152,13 @@ class TestMapping(unittest.TestCase):
         """28 Dec 2026: the header took zero gamma from two decimals, as the paste holds it, the Cockpit from all of them: a tick apart in 1% of the readings."""
         now = datetime(2026, 10, 27, 14, tzinfo=timezone.utc)
         rnd = random.Random(20261228)
-        cases = [(27468.9355, 1.01, 0.0)]                                             # 27,743.62 by itself, 27,743.63 from 27,468.94: on either side of a tick's middle
+        cases = [(20150.6155, 1.01, 0.0)]                                             # made up: 20,352.12 by itself, 20,352.13 from 20,150.62, on either side of a tick's middle
         for _ in range(3000):
             c = MappingContext("NQ", "NDX", "ratio", futures_price=rnd.uniform(18000, 30000), source_price=20000.0, futures_time=now, source_time=now)
             p = rnd.uniform(15000, 30000)
             self.assertEqual(futures_price(p, c.factor, c.offset), round_to_tick(c.map_price(p), 0.25))      # the header, the paste and TradingView
             cases.append((p, c.factor, rnd.choice((0.0, 0.0, 12.25))))
-        self.assertEqual(futures_price(*cases[0]), 27743.75)
+        self.assertEqual(futures_price(*cases[0]), 20352.25)
         self.assertGreater(sum(futures_price(p, f, o) != round_to_tick(p * f + o, 0.25) for p, f, o in cases), 10)      # what the old way got wrong
         same = [futures_price(*x) for x in cases]
         self.assertEqual([service._fut(p, (f, o)) for p, f, o in cases], same)

@@ -348,7 +348,15 @@ def hosted_columns(market: str, tf: str, get=_get_hosted) -> list:
     d = json.loads(get(HOSTED.format(market=market, tf=tf)))
     if d.get("market") != market:
         raise ValueError(f"the hosted file is for {d.get('market')!r}, not {market}")
-    return [c for c in d.get("columns") or [] if isinstance(c, dict) and {"t", "base", "w", "v"} <= set(c)]
+    return [c for c in d.get("columns") or [] if isinstance(c, dict) and {"t", "base", "w", "v"} <= set(c) and _drawable(c)]
+
+
+def _drawable(c: dict) -> bool:
+    """Whether the heatmap can calculate with a hosted column: its time a whole number of seconds, its values a list, and a number
+    wherever it takes one."""
+    number = lambda x: isinstance(x, (int, float)) and abs(x) < 1e15
+    return type(c["t"]) is int and 0 < c["t"] < 1 << 32 and isinstance(c["v"], list) and number(c["base"]) and number(c["w"]) \
+        and (c.get("zg") is None or number(c["zg"])) and number(c.get("f", 1.0)) and number(c.get("o", 0.0))
 
 
 def _gap(t: int) -> int:

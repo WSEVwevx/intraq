@@ -378,8 +378,8 @@ class QuantComponent:
     # ------------------------------------------------------------------ the pass
     def move(self, market: str, sessions: list, record: Optional[str], now: datetime, index_now: Optional[dict]) -> Optional[dict]:
         """The session's move against the one expected move the Cockpit shows (gexsys/session_move.py), saved with the Tradier
-        plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant said 287 and the
-        Cockpit 313 for the same day."""
+        plan from 24 Dec 2026; without such a plan of the same session, the record's own. On 23 Dec Quant and the
+        Cockpit named two different moves for the same day."""
         plans = read_sessions([self.move_dir] if self.move_dir else [], market)[0] + [s for s in sessions if s.get("coming")]
         held = [dict(s, plan=dict(p, ref=p["em_anchor"])) for s in plans
                 if (p := s["plan"]).get("em_def") == session_move.DEF and p.get("em_anchor")]      # from the last close, never the plan's 9:20 price

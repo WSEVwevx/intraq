@@ -633,6 +633,27 @@ class Numbers(unittest.TestCase):
         self.assertEqual(b["bids"], {5_000_000: 510, 4_999_950: 500, 4_999_900: 500})
         self.assertEqual(min(b["asks"]), 5_000_050)
 
+    def test_a_number_of_decimals_no_volume_has_is_refused(self):
+        a = venue("NASDAQ", 500, 500.01, size=120)
+        for n in (13, -1, 10 ** 400, float("inf"), float("nan"), "9" * 30, "0" * 20 + "10000000", "x"):
+            a["order_volume_precision"] = n
+            with self.assertRaises(ValueError, msg=str(n)[:30]):      # as any answer that is not of the known shape
+                self.book(a)
+        for n in (0, 12, "2", 2.0, None):
+            a["order_volume_precision"] = n
+            self.assertEqual(self.book(a)["Nasdaq"]["bids"][5_000_000], 120 / 10 ** int(n or 0))
+
+    def test_a_number_no_book_holds_is_refused(self):
+        for k, n in (("price", float("inf")), ("price", "1e999"), ("price", 1e300), ("price", 10 ** 400), ("volume", "inf"), ("volume", 1e300), ("volume", 10 ** 400)):
+            a = venue("NASDAQ", 500, 500.01)
+            a["ask_list"][3][k] = n
+            with self.assertRaises(ValueError, msg=(k, str(n)[:9])):
+                self.book(a)
+        for k in ("exchange_data_time_ms", "server_send_to_client_time_ms"):
+            for n in (float("inf"), 1e300, 10 ** 400):
+                with self.assertRaises(ValueError, msg=(k, str(n)[:9])):
+                    self.book({**venue("NASDAQ", 500, 500.01), k: n})
+
     def test_the_recount_agrees_and_finds_a_wrong_number(self):
         raw = [{"code": "US.QQQ", "books": [venue("NASDAQ", 500, 500.01, size=120), venue("ARCA", 499.98, 500.03, n=35, size=70), venue("US", 500, 500.01, n=1)]}]
         got = {**merged(read_book(raw), 25_000.0, NOW), "raw": raw, "got": NOW}

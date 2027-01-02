@@ -117,7 +117,12 @@ class Macro:
         got = d.get("github")
         if not isinstance(got, dict) or not all(isinstance(got.get(k), dict) for k in FROM_HOSTED):
             raise ValueError("the hosted copy has no results or balance sheet part")
-        return {k: {"data": got[k].get("data"), "fetched_at": got[k].get("fetched_at"), "error": got[k].get("error")} for k in FROM_HOSTED}
+        parts = {k: {"data": got[k].get("data"), "fetched_at": got[k].get("fetched_at"), "error": got[k].get("error")} for k in FROM_HOSTED}
+        # what the page and Data health do with them, once before they are kept: a part they cannot read raises here, and the last good copy stays
+        liquidity.net(parts["walcl"]["data"], None, None)
+        rows = [r["status"] + r["title"] for r in parts["results"]["data"] or []]
+        "".join(rows + [p[k] or "" for p in parts.values() for k in ("fetched_at", "error")])
+        return parts
 
     def _auction_waits(self) -> bool:
         k = self.kept

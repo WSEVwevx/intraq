@@ -2,6 +2,7 @@
 name at 127.0.0.1 (DNS rebinding) must not read the levels or start an action. And it answers only INTRAQ's own pages and who is no page
 at all (from_elsewhere)."""
 import http.client
+import json
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -82,12 +83,26 @@ class WhoIsAnswered(unittest.TestCase):
 
     def test_its_own_pages_and_who_is_no_page(self):
         own = {"Origin": f"http://127.0.0.1:{self.port}"}
-        for h in ({}, own, asks("none", *LINK[0]), asks("same-origin"), asks("same-origin", "cors", "empty") | own, asks("same-origin", *LINK[0]), asks("same-origin", "navigate", "iframe")):
+        for h in ({}, own, asks("none", *LINK[0]), asks("none", *LINK[1]), asks("same-origin"), asks("same-origin", "cors", "empty") | own, asks("same-origin", *LINK[0]), asks("same-origin", "navigate", "iframe")):
             for path in (*THE_APP, "/js/core.js", "/sw.js", "/api/heartbeat", "/api/made-up"):
                 self.assertEqual(self.ask(path, h)[0], 200, (path, h))
             self.assertEqual(self.start(**h), 200, h)
         for name in ("127.0.0.1", "localhost"):
             self.assertEqual(self.ask("/api/made-up", {"Host": f"{name}:{self.port}", "Origin": f"http://{name}:{self.port}"})[0], 200, name)
+
+    def test_in_a_browser_who_is_no_page_gets_an_answer_to_a_visit_only(self):
+        for how in (("cors", "empty"), ("no-cors", "empty"), ("no-cors", "script"), ("same-origin", "empty"), ("navigate", "iframe"), ("websocket", "websocket")):
+            for path in (*THE_APP, "/js/core.js", "/dev", "/api/heartbeat", "/api/made-up"):
+                self.assertEqual(self.ask(path, asks("none", *how))[0], 403, (how, path))
+            self.assertEqual(self.start(**asks("none", *how)), 403, how)
+        self.assertEqual(self.reached, [])
+
+    def test_a_number_that_is_not_finite_is_null(self):
+        for bad in (float("inf"), float("-inf"), float("nan")):
+            self.reach = lambda q: (200, {"a": [bad, 1.5], "b": {"c": bad}, "d": "Infinity"})
+            self.httpd.RequestHandlerClass = server.make_handler([type("Part", (), {"name": "part", "routes": lambda part: {"/api/odd": self.reach}, "actions": lambda part: {"/api/odd/start": self.reach}})()])
+            self.assertEqual(json.loads(self.ask("/api/odd")[2], parse_constant=self.fail), {"a": [None, 1.5], "b": {"c": None}, "d": "Infinity"})
+            self.assertEqual(json.loads(self.ask("/api/odd/start", {server.ACTION_HEADER: "1"}, "POST")[2], parse_constant=self.fail)["a"], [None, 1.5])
 
     def test_a_page_of_another_site_gets_no_answer(self):
         for site in ("cross-site", "same-site"):                         # same-site: another port of this PC

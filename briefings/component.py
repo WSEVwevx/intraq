@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import threading
 import urllib.request
@@ -52,6 +53,18 @@ def early_close(close: Optional[datetime]) -> list[dict]:
     if not et or et.time() >= schedule.CASH_CLOSE:
         return []
     return [{"label": "Session", "text": f"Early close: {et:%I:%M %p} ET. The expected range is for the half session.".replace(" 0", " ")}]
+
+
+def readable(b: dict) -> bool:
+    """Whether this app can work with a copied brief as with its own (False, or an error). Only the NY AM brief is read again: by the
+    later ones for its releases, and when it is graded, which is tried here on a made-up day."""
+    if b["kind"] != "nyam":
+        return True
+    morning.event_history([], [b])
+    if b.get("version", 1) < morning.VERSION:
+        return True                                                # never graded
+    rows = [g for m in b["markets"] for g in morning.grade(m, {"high": 1.0, "low": 1.0, "close": 1.0})]
+    return all(m["market"] in ("NQ", "ES") for m in b["markets"]) and math.isfinite(sum(g["base"] for g in rows))
 
 
 class BriefingsComponent:
@@ -170,14 +183,18 @@ class BriefingsComponent:
         copied = []
         with self._lock:
             for sid, b in sorted(remote.items()):
-                if not isinstance(b, dict) or not b.get("kind") or not b.get("slot") or self._path(sid).exists():
+                if not isinstance(b, dict) or b.get("kind") not in schedule.KINDS or not b.get("slot"):
+                    continue
+                if not all(isinstance(b.get(k), str) for k in ("title", "session")):     # the list of briefings shows both
                     continue
                 try:
                     if schedule.slot_id(b["kind"], at := datetime.fromisoformat(b["slot"])) != sid:
-                        continue                                   # only well-formed briefings
+                        continue                                   # only well-formed briefings; the name is checked before a file is looked for
+                    if self._path(sid).exists() or not readable(b):
+                        continue
                     if self.clock() - at < timedelta(seconds=2 * LEVELS_WAIT_S):
                         continue                                   # this app is about to write its own
-                except (ValueError, TypeError):
+                except Exception:                                  # noqa: BLE001 - nor one that cannot be read, whatever is wrong with it
                     continue
                 self._save(sid, b)
                 copied.append(sid)

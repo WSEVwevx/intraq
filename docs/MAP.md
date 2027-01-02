@@ -399,6 +399,6 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 - `GEX_OFF_HOSTS=api.nasdaq.com`: `feeds/hostswitch.py`.
 
 ## Docs
-`docs/README.md` lists every document in one line each: to use it, to understand it, to work on it, decisions, history.
+`docs/README.md` lists every document in one line each. What is protected, and the guards: `docs/SECURITY.md`.
 First time in the code: `docs/CONTRIBUTING.md`; a change: `/change`. `tests/README.md`, `tools/README.md` and
 `studies/README.md` explain their folders. Private notes and prompts: `notes/` (gitignored, never committed).

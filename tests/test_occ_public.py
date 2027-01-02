@@ -202,6 +202,14 @@ class Writer(unittest.TestCase):
         # 1 Dec (in the lookback, not archived yet) is frozen by tick from the build's own snapshots, after the backfill
         self.assertFalse((self.track / "occ" / "sessions" / "2026-12-01_NQ.json").exists())    # its 10:00 is not here yet
 
+    def test_a_day_is_graded_on_a_bar_that_can_be_true(self):
+        class Odd(Daily):
+            def daily(self, und, since):
+                return {d: dict(b, close=b["close"] / 10) for d, b in super().daily(und, since).items()}
+        for src, status in ((Odd(), "pending"), (Daily(), "graded")):
+            writer(datetime(2026, 12, 1, 6, tzinfo=UTC), seed=seed_fn, src=src).build_static(self.data, self.state)
+            self.assertEqual(self.occ("sessions/2026-11-25_NQ.json")["status"], status)
+
     def test_a_second_build_seeds_only_what_is_missing(self):
         w = writer(datetime(2026, 12, 1, 6, tzinfo=UTC), seed=seed_fn)
         w.build_static(self.data, self.state)
@@ -268,6 +276,13 @@ class Mirror(unittest.TestCase):
             self.assertIn("offline", row["error"])
             self.assertEqual(row["last_ok"], "2026-12-07T15:00:00+00:00")             # the last good copy is kept
             self.assertEqual(m.build_static(Path(tmp), Path(tmp)), {})
+
+    def test_a_file_of_the_record_lies_in_its_folder_or_in_one_inside_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            names = ["history.csv", "sessions/2026-11-25_NQ.json", f"{Path(tmp).as_posix()}/beside/a.json", "../a.json", "a/b/c.json", ".a", "sessions/..", "a b.json"]
+            got = occ_seed.copy_branch(Path(tmp) / "own", read=lambda br, want: {f: b"{}" for f in (f"occ/{n}" for n in names) if want(f)})
+            there = sorted(p.relative_to(tmp).as_posix() for p in Path(tmp).rglob("*") if p.is_file())
+            self.assertEqual((got["files"], there), (2, ["own/history.csv", "own/sessions/2026-11-25_NQ.json"]))
 
 
 class Audit(unittest.TestCase):

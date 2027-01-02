@@ -49,6 +49,17 @@ class TrackedFiles(unittest.TestCase):
             self.assertIn(f"line 2: {kind}", found("\n" + text), kind)
         self.assertEqual(found(r"Path.home(), C:\Users\<you>, {Path.home().name}, key = stored_key(name), token=None, sha256 = " + "0a1b" * 16), [])
 
+    def test_a_careless_add_takes_nothing_private(self):
+        """.gitignore knows the names of logins, keys, logs, data and notes, and hides no file that git holds: a later change to that one would be lost without a word."""
+        ask = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, encoding="utf-8").stdout.split()
+        private = [".env", ".env.local", "my.env", ".tradier_key", ".lse_key", ".moomoo_login", ".moomoo_login.tmp", "docs/server.pem", "id_rsa", "id_ed25519.pub", "gexpro/app.log",
+                   "trades.db", "trades.sqlite3", "backup-2026-12-31.zip", "notes/a.md", "notes.bak/a.md", "notes-old/a.md", "data/a.json", "data.copy/a.json", "scratch/a.py",
+                   "snapshots/NQ/a.json", ".state/a.json", "_site/data/all.json", ".claude/settings.local.json", ".claude/worktrees/one/README.md"]
+        if not ask("rev-parse", "--git-dir"):
+            raise unittest.SkipTest("not a git checkout")
+        self.assertEqual(ask("check-ignore", "--no-index", *private, ".env.example", "tests/test_data_map.py", "docs/DATA_PROVIDERS.md"), private)
+        self.assertEqual(ask("ls-files", "-i", "-c", "--exclude-standard"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

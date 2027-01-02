@@ -169,10 +169,10 @@ class EveryPage(unittest.TestCase):
                 self.assertEqual(json.loads(b.js(over)), [2, []], (width, letters or "the page's own letters"))
 
     def test_the_orders_at_a_level_stand_in_their_own_row(self):
-        """30 Dec 2026: at 1366 and 900 px the ladder's "229k waiting" of one level lay on the next row, on the live price too, and read as that one's.
+        """30 Dec 2026: at 1366 and 900 px the ladder's "... waiting" of one level lay on the next row, on the live price too, and read as that one's.
         With the wide letters of GitHub's computer it ran into a long name of its own row."""
         look_at = """(() => { const out = [], box = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, rows = [...document.querySelectorAll('#ckLad .ck-row')];
-          lbOrders = () => ({side: 1, shares: 229000, times: 12.1}); ckWaits();
+          lbOrders = () => ({side: 1, shares: 500000, times: 10}); ckWaits();      // "500k waiting, 10.0×": made up, and long on purpose
           const words = rows.flatMap(row => [...row.querySelectorAll('.ck-n,.ck-sh,.ck-p,.ck-d,.ck-hv,.ck-bar,.ck-ow')].filter(e => e.textContent.trim() || e.matches('.ck-bar')).map(e => [row, e, e.matches('.ck-bar') ? e.getBoundingClientRect() : box(e)])), ow = words.filter(w => w[1].matches('.ck-ow'));
           for(const [row, e, r] of ow){ const R = row.getBoundingClientRect(); if(r.top < R.top - 1 || r.bottom > R.bottom + 1) out.push('out of its row: ' + row.textContent);
             for(const [, f, q] of words) if(f !== e && r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 3.5 && q.top < r.bottom - 3.5) out.push(e.textContent + ' over ' + f.textContent + ' in ' + row.textContent); }      // a letter's box has some 3 px of air above and below

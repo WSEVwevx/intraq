@@ -9,9 +9,18 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 
 ### 2 Jan 2027
 
+#### Added
+- [docs/SECURITY.md](docs/SECURITY.md): what is protected, what guards it, and what to do when a login gets out. (#508)
+
 #### Changed
 - INTRAQ's own window opens without browser add-ons and without the browser's sync. `START.bat` opens your everyday browser, as before. (#506)
 - On this PC INTRAQ answers its own pages and the address you type. A link on a website opens the app, not the developer dashboard. (#506)
+- An outside answer that never ends, is far too large or cannot be read counts as a source that failed: the next one is asked, after Tradier within about two minutes,
+  or the last good copy stays with its time. One odd row, stock, fund or copied record is left out alone. When nothing can be calculated from Tradier's answer, the OCC estimate
+  stands in for that calculation and the page says why. (#508)
+- The economic calendar of a week that is over is "unavailable", with the reason, and is asked for every five minutes until the new week is there. (#508)
+- A session is graded only on a closing bar that can be true; Data health says which one waits and why. (#508)
+- `/dev`: in the text you copy for Claude, what a source wrote or a page shows stands between « and ». (#508)
 
 ### 1 Jan 2027
 
@@ -244,10 +253,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   each level are gone; point at a level for its share, since when it has stood there and its band. The ladder is the same list, with the same shares. (#449)
 - The time left in the candle stands under the live price, as on TradingView, on the Cockpit's chart, the Heatmap and in Director. (#449)
 - Director: a line is as thick as its level's share of the modeled gamma. (#449)
-- The live price and the newest candles of NQ and ES come from a live feed of the futures themselves, to the second, no longer estimated from QQQ and SPY. 95% of its
-  one-minute highs and lows were within 0.75 NQ and 0.25 ES points of the exchange's (the estimate: 2.6 for NQ), closes within 1.25 and 0.5 (8,788 minutes, 15 to
-  24 Dec). They are drawn in full colour; when the feed is away the estimate stands in, faded, and says so. There from the 6 PM ET reopen on, Sundays too. On this PC only,
-  no level uses it. (#444)
+- The live price and the newest candles of NQ and ES come from a live feed of the futures themselves, to the second, no longer estimated from QQQ and SPY. From 15 to
+  24 Dec nearly all of its one-minute highs and lows were within a few ticks of the exchange's for NQ, closer than the estimate's, and closer still for ES; closes were
+  a little further off. They are drawn in full colour; when the feed is away the estimate stands in, faded, and says so. There from the 6 PM ET reopen on, Sundays too. On
+  this PC only, no level uses it. (#444)
 
 #### Fixed
 - The evening math check failed on the coming days' expected moves although they were right: it read them for the wrong session. (#467)
@@ -256,7 +265,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Settings' help says how a level alert works since #462. (#465)
 - When the live price ends, the pages say so at once: the last one stood on in the bar on top, the tape and mission control for up to half a minute. (#459)
 - The first calculation of a session waits until 40 seconds after the bell again, whatever ran before it. With this PC on through the night it came one second after the
-  bell, on option quotes from before it: on 28 Dec NQ's levels stood 175 points off for a minute, and three alerts told of moves that were none. (#459)
+  bell, on option quotes from before it: on 28 Dec NQ's levels stood far off for a minute, and three alerts told of moves that were none. (#459)
 - Heatmap: the names beside the gamma bars stand over the price's dotted line, each on a plate of the chart's colour. With price at a level the line ran through its name.
   (#461)
 - Heatmap: in the 15-minute view the colours and walls before the open of 18 Dec lay 1% under the candles (about 270 NQ and 65 ES points). Those calculations were saved
@@ -278,8 +287,8 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - On a roll date every price changes contract in the same evening as the levels. The running tape and the Screener followed Yahoo's own series, which changed on Monday 14 Dec
   at 11:30 AM ET, three sessions later: until then their NQ and ES were 1% low. (#444)
 - Live candles print like a real chart's: whole ticks, each minute once, and the wicks some were missing. The minute where the free candles end was drawn twice, the
-  second time as a dash, and the minutes filled in after a start had bodies only: against the futures' own their highs and lows were 2.8 NQ and 0.5 ES
-  points off at the median in the session, now 0.7 and 0.2 (977 minutes, 21 to 24 Dec). (#443)
+  second time as a dash, and the minutes filled in after a start had bodies only. With wicks their highs and lows come much closer to the futures' own in
+  the session (21 to 24 Dec). (#443)
 - A single quote far wider than usual no longer draws a long wick that no trade made. (#443)
 - Heatmap: the gamma behind the candles goes on under the live ones, each snapshot from its own minute. It ended at the last free candle, 10 minutes ago. (#443)
 - Heatmap, 5 and 15 minutes: bars that Yahoo leaves out though it has their minutes are made from these (27 Dec, 11:45 PM ET to midnight). (#443)
@@ -301,16 +310,16 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   made of the same 1-minute candles, the live ones too, so a change is there at once: of Yahoo's own 5- and 15-minute candles 923 of 927 were the same, for NQ and for ES (22 to
   28 Dec). VWAP is one line at every size, and a replay draws the candle still open as it stood. (#446)
 - The time left in the candle, in front of the live price on the Cockpit's chart and the Heatmap, and beside the price in Director. (#446)
-- Live candles, the live price and the running tape move nearly every second at night too, no longer only when QQQ or SPY trades (every 4 to 7 seconds
-  then): while a page shows them, the bid and ask of the two are read once a second. The estimate was no further from the real minutes for it: 0.45 NQ
-  and 0.09 ES points at the median, 0.93 and 0.17 by trades alone (11 minutes of one evening). On this PC only; no level uses it. (#441)
+- Live candles, the live price and the running tape move nearly every second at night too, no longer only when QQQ or SPY trades (every few seconds
+  then): while a page shows them, the bid and ask of the two are read once a second. The estimate was no further from the real minutes for it, rather
+  closer, in the few minutes of one evening it was tried on. On this PC only; no level uses it. (#441)
 
 ### 27 Dec 2026
 
 #### Added
 - Live candles. Director, the Cockpit's price chart, the Heatmap page and the Sandbox go on to this second: after the free candles, about 10 minutes old,
   come the minutes of QQQ or SPY in futures prices, a little fainter, and the last one moves as they trade. At night too: until now only from 4 AM ET to
-  the close. An estimate, not the futures' own prints: over five nights half the minutes were within 2.0 NQ and 0.5 ES points, 95% within 8.8 and 1.9.
+  the close. An estimate, not the futures' own prints: over five nights most minutes were within a few NQ points and one ES point, some further off.
   On this PC only, and not on a Sunday before 8 PM ET, when neither trades. (#439)
 - The running tape shows NQ and ES at that live price too, with the change from the same close, no longer Yahoo's of 10 minutes ago above a bar that said
   another. (#439)
@@ -502,14 +511,14 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - The live futures price is back sooner after the app starts or the PC wakes (5.5 minutes on 24 Dec before the bell, with no free candles; it took 13). QQQ's and SPY's minutes from before come from
   Tradier's 1-minute bars. (#382)
 - The live futures price now starts before the bell, with QQQ's and SPY's first trades at 4 AM ET, on the chart too. On 24 Dec, 4:11 to 4:59 AM ET,
-  it was within 1.0 NQ and 0.2 ES points of the futures half the time and 3.3 and 0.6 in 95% (n = 98 and 102); the 10-minute-old price shown
-  until now: 9.5 and 1.3, 24.5 and 2.8. Data health now measures the estimate against each futures price that arrives. (#379)
+  it was nearly always within a few NQ points and one ES point of the futures, several times closer than the 10-minute-old price shown
+  until now. Data health now measures the estimate against each futures price that arrives. (#379)
 - Cockpit: a futures price that is seconds old, in the cash session, in place of one that was a minute to ten minutes old. It is an
   estimate: QQQ (NQ) or SPY (ES) now, on the scale of the futures' newest free minutes. The bar on top of every
   page, the next levels, the ladder, the map and the level alerts follow it. Data health shows how far it was from the futures' own bars. This PC only. (#372, #377)
 - Cockpit chart: in the cash session it now reaches the current minute. After the last free candle, about 10 minutes old, it draws estimated ones,
-  faded, made the same way as the live price. On 18 to 23 Dec that price was within 2.4 NQ and 0.4 ES points half the time and 8.9 and
-  1.8 in 95% (4,570 moments). When the free candles stop, as on 24 Dec at 11:58 PM ET, the chart goes on and the page names the gap. (#377)
+  faded, made the same way as the live price. On 18 to 23 Dec that price was mostly within a few NQ points and one ES point of the
+  futures, at times further off. When the free candles stop, as on 24 Dec at 11:58 PM ET, the chart goes on and the page names the gap. (#377)
 - With this PC off, the private cloud capture now also saves ES overnight, every 30 minutes from 6 PM to 9 AM ET. It stops for the
   month when the free minutes left are needed for the day sessions. (#368)
 - With this PC off, the cloud also saves every expiry past 45 days once a day, with the session's last capture. (#371)
@@ -542,9 +551,9 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   next start, and the lost share of the volume stands beside the contracts that had expired. The saved trades were never affected. (#407)
 - The weekly recap said the week's economic data was unavailable, with the name of a setting: it now takes the big releases from the results the News
   page already shows, with the time they were read. Past earnings stay unavailable on this PC, said in plain words. (#408)
-- The first look quoted in `studies/level_overshoot/v1.json` (price runs 0.04 expected moves less far past our levels than past plain prices) was wrong: it
-  read 14 Dec on the old futures contract and the levels at the saved futures ratio. Counted again, twice and separately: -0.01, 95% range -0.09 to 0.03, so
-  no difference seen. The test itself stays as registered; it uses the ratio frozen with the plan. (#406)
+- The first look quoted in `studies/level_overshoot/v1.json` (price runs a little less far past our levels than past plain prices) was wrong: it
+  read 14 Dec on the old futures contract and the levels at the saved futures ratio. Counted again, twice and separately, next to nothing was left, with
+  zero inside its 95% range: no difference seen. The test itself stays as registered; it uses the ratio frozen with the plan. (#406)
 - Words that were untrue at some hour: "15-min delayed" before any price had come, "waiting for the close" after it, "0DTE" on a weekend for an expiry
   days away, a heatmap's held levels in the present tense, "traded today" on a Saturday, a 1:00 PM close called 4:00. (#404)
 - With INTRAQ stopped, an open page looked alive: its ages stood still. They go on counting, the header says "not updating", and the banner stays when
@@ -570,7 +579,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - A morning this PC is off counts in the three registered studies again. The cloud's grade of such a day has another expected move, and
   once filed here the day was left out for good. This PC now makes the plan itself from the same sealed 9:20 AM capture. (#403)
 - Quant: the Level odds from a plan use the part of its move that is still ahead. The expected move now runs from close to close, and with all of it a level one
-  move away read 32% where 2,006 sessions since 2019 touched it 18 to 20% of the time. Levels through the day had the same error (model 41%, touched 26%). (#403)
+  move away read 32% where 2,006 sessions since 2019 touched it 18 to 20% of the time. Levels through the day had the same error: clearly more touches expected than came. (#403)
 - The hosted copy is built hourly, not every 3 minutes, while the market is shut on a holiday or after an early close. Its timer went by weekday and hour, so
   it rebuilt all afternoon on 24 Dec and would have all Christmas Day, some 45 requests to Yahoo each time. (#403)
 - Data health says when a QQQ or SPY answer from Tradier arrives cut short (by replay, half of SPY's chain moved ES's zero gamma without a word), and
@@ -601,7 +610,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Charts: a dropped connection to Yahoo is asked again before the continuous futures series stands in, which can be the other contract in a roll
   week (5 times from 19 to 24 Dec). (#385)
 - Data health: the nightly record of every option trade always read "partial". An S&P option's volume starts again at 8:15 PM ET, and the check
-  compared a day's trades with the next night's volume. 22 Dec now adds up for 99.6% of contracts (it said 98.0%); no trade was missing. (#383)
+  compared a day's trades with the next night's volume. 22 Dec now adds up for nearly every contract, more of them than before; no trade was missing. (#383)
 - News and Briefings: the result of a US release was missing whenever its earlier figure had been revised, so payrolls, PPI, JOLTS and retail sales
   had none in December. It is now found by the forecast too: 31 of the 34 High- and Medium-impact releases of 19 Nov to 23 Dec, it was 14. (#381)
 - Levels in futures prices, before 9:45 AM ET: they sat too high, by 3.6 NQ and 1.2 ES points on average (24 and 23 sessions, 19 Nov to
@@ -613,7 +622,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Levels are newer in the cash session: a calculation every 60 seconds (it was 85). Each does half the work for the same numbers, and the
   later expiries are asked for a few at a time: all at once they made every fifth calculation 30 to 50 seconds late. The opening
   calculation still waits 40 seconds, for NDX options to open. (#375)
-- ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (about 1 ES calculation in 20) or, on NQ, in the
+- ES and NQ prices that jumped for one calculation: when today's options were quoted unevenly (now and then on ES) or, on NQ, in the
   last half hour, the price came from the next expiry and could be some points off. (#373)
 - One failed request to Yahoo no longer moves every level for a calculation (21 Dec, 9:22 AM CT: ES 19 points low). (#373)
 - Cockpit chart: your zoom and position stay when the page refreshes. They were lost about once a minute. Zooming into the morning no
@@ -630,10 +639,10 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Bias: the live chart shows the session's futures price up to now, beside the levels and the rest of the day's range. That side was
   empty until the replay slider was dragged. (#389)
 - Bias: the direction lean no longer flips back and forth in the session. A new one counts once it has lasted 15 minutes, as a wall
-  does; the score stays live and the card says what it points to meanwhile. NQ on 23 Dec: 49 changes, now 2. The 9:30 plan
+  does; the score stays live and the card says what it points to meanwhile. NQ's lean changed dozens of times on 23 Dec; by this rule it would have hardly changed. The 9:30 plan
   that is graded is unchanged. (#389)
 - What changed (Cockpit and Levels): a level that goes back and forth between the same two places is one line, at its newest move,
-  with how often and since when ("5× since 10:54 AM"). By 11:55 AM ET on 24 Dec, ES 69 lines, now 42. (#389)
+  with how often and since when ("5× since 10:54 AM"). On the morning of 24 Dec that made ES's list more than a third shorter. (#389)
 - Bias: the session's price line shows at once after switching NQ/ES while it loads, and soon after the app starts; it could stay away
   for a minute. (#390)
 - One plan for the open on every page: the Cockpit's "frozen at the open" levels, first touches, alerts and the paste's open levels now
@@ -689,7 +698,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   browser on such a day, for NQ and ES, and fail when a card stays blank. (#331)
 - Alpha Ledger: a second way to read the walls, beside the first and never instead of it. "Walls held to within 5%"
   counts a wall as held only when price never went further through it than 5% of the expected move, at any time in the
-  cash session. To 22 Dec 2 of 43 touched walls held that way (5%); plain price levels at the same distances: 13%. "Every
+  cash session. To 22 Dec few touched walls held that way, a smaller share than of plain price levels at the same distances. "Every
   session" now shows how far price went through each wall. The rule was written down before any result
   (`studies/wall_slip/v1.json`); no graded file changed. (#333)
 - Two tests written down before their first session: does the regime say how far price goes in the next half hour, and do the first expiry's levels
@@ -698,7 +707,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 #### Changed
 - The call wall, put wall and absolute gamma strike stay where they are until another strike has over 5% more gamma or price
   crosses them. Two near-equal strikes used to trade places many times a session: on 23 Dec the NQ call wall changed dozens
-  of times. On six test days such jumps fell 89% in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
+  of times. On six test days the rule took most such jumps away, in NQ and in ES. From 24 Dec on; a replay of an earlier session still shows its old jumps, because saved
   sessions are never rewritten. (`studies/wall_hold/v2.json`, #360)
 - Indicator: an alert names the one level and what happened: "crossed above the call wall 28,000 (price 28,004)". It said
   "crossed a GEX wall" and listed both. Paste the script again to get it. (#357)
@@ -708,11 +717,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - **Regime: a side is named only when five guesses about the dealers agree.** The model assumes dealers own the calls and
   are short the puts. It now also tries calls counted 25% less, puts counted 25% less, no same-day options and no ETF
   options. If any of them turns the side, it says "No clear regime" and which one. A named side shows how wrong the guess
-  would have to be: "holds unless calls count 32% less". Of 57 past readings with a side, 13 would now have none. The
+  would have to be: "holds unless calls count 32% less". Most past readings with a side keep it, some would now have none. The
   rule was written before its results (`studies/regime_vote/v1.json`). (#353)
 - **One expected move a session, for NQ and ES alike.** It is what the options priced at the previous close for close to
-  close, and it stands still until this session's close. Before, both showed the next session's move from 9:30 AM (NQ on
-  23 Dec: 186 at 2:15 PM ET, 313 priced for the day) and ES's shrank all night. Distances in σ use it everywhere. Saved
+  close, and it stands still until this session's close. Before, both showed the next session's move from 9:30 AM (NQ on the
+  afternoon of 23 Dec: the next half day's, far under what was priced for the day) and ES's shrank all night. Distances in σ use it everywhere. Saved
   plans keep the numbers they were graded with; new ones say which rule they used. (#353)
 - **Quant, "Who bought, who sold": counted live.** Each option trade near the money is set against the bid and ask it met,
   so the card shows what customers bought and sold today and the gamma that leaves dealers with, beside the one the levels
@@ -721,16 +730,16 @@ By the day each change was merged, New York time. Repairs that nobody would noti
 - Cockpit: today's expected range is in the top row, in prices, with a warning when price is outside it. The readouts line
   up, and small capitals no longer turn σ into Σ. (#353)
 - Alpha Ledger, "Levels vs random": all levels are now also tested together, not only type by type, where every sample is
-  too small to say anything. To 22 Dec they turned price back at 46% of 98 touches, random levels at 39%; the 95% range
-  of the difference, −5 to +19 points, includes zero: no proven edge yet. (#353)
+  too small to say anything. To 22 Dec they turned price back at somewhat more of their touches than random levels did; the 95% range
+  of the difference includes zero: no proven edge yet. (#353)
 - Quant: "Session move" names the price it counts from. Its plan can start from the last close while the Alpha Ledger's
-  starts from the price before the open: on 22 Dec NQ that read -1.27σ on one page and -0.14σ on the other, both right. (#338)
+  starts from the price before the open: on 22 Dec NQ read more than one σ down on one page and hardly moved on the other, both right. (#338)
 - Indicator, "held N of M recent touches": each past level is now priced with the futures ratio of its own time, not
   today's. The ratio jumps about 1% at a roll and drifts from day to day by as much as a touch's own window, so some
-  touches were counted at prices the level never had. On 23 Dec NQ's C1 went from 7 of 16 held to 11 of 24. (#337)
+  touches were counted at prices the level never had. On 23 Dec NQ's C1 had clearly more touches once priced right; about the same share of them held. (#337)
 - Bias: "Model range" is now "Expected range by the close": the plain ±1σ range around the price it was worked out at, with
   how many closes it held. The old one was squeezed by the regime and the walls, did not fit the ± number beside it, and
-  over 78 graded market-days held 53 closes against 56 for the plain range. The plan and its grades are unchanged. (#336)
+  over the days graded to 23 Dec held a few closes fewer than the plain range. The plan and its grades are unchanged. (#336)
 - The app's log is one readable JSON object a line again: quotes in an alert and error traces used to break it. (#336)
 - The math check no longer turns red when Yahoo has listed the last session but not yet filled in its close: a day
   without its close is still a session, and what cannot be recounted yet is named as not checked. (#335)
@@ -756,7 +765,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   browser remembers which. Data health shows problems open on top and folds what works to one line each. (#333)
 - Bias leads with the type of day, not with "Bullish" or "Bearish", and says "No clear regime" when the other pages do
   (or when the net gamma and price's side of zero gamma point opposite ways).
-  The direction lean is still there, in normal size, beside its record (4 of 12 calls right for NQ to 22 Dec). (#333)
+  The direction lean is still there, in normal size, beside its record (for NQ to 22 Dec well under half its calls were right). (#333)
 - No text on the site says a level holds, slows or pulls price any more, because the record has not shown it. One name for
   the unclear state on every page: "No clear regime", in grey (it was also "Balanced", "~GAMMA" and "indeterminate"). The
   TradingView script is unchanged and still has its old words. (#333)
@@ -773,13 +782,13 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   "the last 30 minutes" was really 90. The evening recount found it. The level strikes were the same. (#359)
 - The "Recounted" note at the top of Levels would have read "did not finish" from the next session on: the recount prints one
   more check since the regime's five guesses (#353), and the app accepted exactly five. (#356)
-- Quant, "Session move": it measured the day against another plan's expected move (287 on 23 Dec, when the Cockpit said
-  313). From 24 Dec it uses the Cockpit's own number, and names the plan when it cannot. (#356)
+- Quant, "Session move": it measured the day against another plan's expected move (on 23 Dec a smaller one than the Cockpit's).
+  From 24 Dec it uses the Cockpit's own number, and names the plan when it cannot. (#356)
 - Cockpit: while the 1-minute bars load it says "loading". It said the ribbon and the touches were "unavailable". (#356)
-- Levels and Cockpit, "What changed": the list was cut at 40 but said it reached back to 6:00 PM. On 23 Dec NQ had 118
-  changes by 1:45 PM ET and everything before 11:26 AM, the open included, was missing. All are counted now. 48 of the 118
-  were no move at all: the QQQ ratio alone put the same contracts at the next index strike (24 of the put wall's 26).
-  Those are left out, with a line that counts them by level. No level changed. (#349)
+- Levels and Cockpit, "What changed": the list was cut at 40 but said it reached back to 6:00 PM. On 23 Dec NQ had far more
+  changes than that by early afternoon, and everything before the late morning, the open included, was missing. All are counted
+  now. A good part of them were no move at all: the QQQ ratio alone put the same contracts at the next index strike (nearly all
+  of the put wall's). Those are left out, with a line that counts them by level. No level changed. (#349)
 - Data health: "Morning catch-up" read "down", as if it had never worked, after one dropped connection. It keeps its last good
   time now and reads "failing" until the next try, 10 minutes later. (#352)
 - Bias: in the session the base case can no longer lie beyond the range today's options price for the time left. (#352)
@@ -789,7 +798,7 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   says it is that plan's. (#350)
 - Quant, Level odds (definition v11): the live chances use the same move. In the afternoon of 23 Dec a far NQ level read a fair
   chance to be touched by the close; today's options gave next to none. The odds at the plan and the record are unchanged; "Levels through the day" still
-  tests the clock (8 NQ sessions: it said 42%, 26% were touched). (#351)
+  tests the clock (over 8 NQ sessions it promised clearly more touches than came). (#351)
 - Library and Glossary: they said stacked levels and overlapping bands are "stronger" (nothing shows it), that futures options
   feed the levels (they do not), that skew is why put walls are heavy (open interest is), and gave the wrong zone colours.
   The walls lesson now says why a wall jumps when price crosses it. New terms: 80% band, thin level, 5% slip. (#352)
@@ -829,11 +838,11 @@ By the day each change was merged, New York time. Repairs that nobody would noti
   level and a large net gamma where there was about none. They now stay where they
   belong until the bell. Levels during the session were right and do not change. (#341)
 - NQ and ES outside the session: volatility from QQQ and SPY option quotes was worked out as if they were made at
-  8:00 PM ET, but they stop at 4:15 PM, so the next day's read about 12% too high. The independent recount now also
+  8:00 PM ET, but they stop at 4:15 PM, so the next day's read clearly too high. The independent recount now also
   checks the overnight passes: before, it only saw the session's. (#341)
 - Quant, "Implied − realized" and the Vol desk: the priced move covers a whole session, close to close, but the move beside
   it was only counted from the plan's time, about 8 AM ET, so options looked more overpriced than they were. Both now
-  cover the same session. NQ went from "priced wider in 10 of 11 sessions, by 109 points" to 5 of 8, by 40. (#339)
+  cover the same session. NQ was "priced wider" in nearly every session before, now in somewhat more than half of them and by much less. (#339)
 - Quant, 5-minute bars: they came from Yahoo's continuous chart, which changed contract in the middle of 14 Dec (a 279-point
   NQ "jump" that never traded), and 4 in 10 were saved before they were finished. Now they are the levels' own contract's,
   completed. The return distribution and the volatility state start again from the 10 Dec roll. (#339)

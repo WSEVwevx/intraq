@@ -41,11 +41,11 @@ def run(expr):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class TouchesAreOfTheOpenLevels(unittest.TestCase):
     def test_a_level_that_moved_keeps_no_touch(self):
-        # 21 Dec 2026, 11:26 PM: "C2: broke 9:54 AM ET" of a level first computed that evening (made-up prices)
+        # 21 Dec 2026, 11:26 PM: "C2: broke 9:54 AM ET" of a level first computed that evening (round prices)
         t = {"C1": {"broke": 24}, "C2": {"broke": 40}, "P1": {"broke": 9}}
-        got = run(f"ckKept({json.dumps(t)}, [['C1', 28000], ['C2', 28350], ['P1', null]], "
-                  "[['C1', 28006], ['C2', 28150], ['P1', 27500], ['PW', 27000]], 300)")
-        self.assertEqual(got, {"C1": {"broke": 24}})                # 6 points of basis drift: the same level
+        got = run(f"ckKept({json.dumps(t)}, [['C1', 20000], ['C2', 20110], ['P1', null]], "
+                  "[['C1', 20005], ['C2', 20100], ['P1', 19700], ['PW', 19500]], 200)")
+        self.assertEqual(got, {"C1": {"broke": 24}})                # 5 points of basis drift: the same level
 
     def test_the_page_tests_the_open_levels(self):
         self.assertIn("touches = ckTouches(bars, day[0][1], at0, k.sigma, cm); kept = ckKept(touches, at0, ckLevels(k.lv, k.flip), k.sigma)", CK)
@@ -70,7 +70,7 @@ class LivePrice(unittest.TestCase):
         src = 'let market = "NQ";' + "\n".join([next(l for l in JS.splitlines() if l.startswith("const num = ")), next(l for l in CK.splitlines() if l.startswith("const liveTail = ")), piece("function ckLiveTip(")])
         go = lambda x: json.loads(subprocess.run(["node"], input=SRC + src + f"""const say = (way, k) => {{ livePx = {{NQ: {{price: 28143.25, t: 1, way, k, credit: way === "feed" ? "Data: X" : undefined}}}}; livePxT = Date.now();
             const q = ckLive("NQ"); return [q.src, ckPxTxt("NQ", q), ckLiveTip("NQ")]; }}; console.log(JSON.stringify({x}));""", capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(go('say("feed", 1)'), ["live", "28,143.25", "Live: NQ from a futures feed, to the second, a tick or two from the exchange's own print (95 of 100 closing prices within 1.25 points). Data: X, this PC only."])
+        self.assertEqual(go('say("feed", 1)'), ["live", "28,143.25", "Live: NQ from a futures feed, to the second, a tick or two from the exchange's own print, nearly all closes within a few ticks of it. Data: X, this PC only."])
         got = go('say("feed", 1.0101)')
         self.assertEqual(got[:2], ["live estimate", "28,143"])
         self.assertIn("Live estimate: a futures feed that still has the NQ contract expiring next, converted to the new one", got[2])
@@ -199,8 +199,8 @@ class LivePrice(unittest.TestCase):
                          ["28144", "7393.47", "28143.50"])                  # NQ within a point, ES within a tick: half the time
 
     def test_the_rest_is_drawn_again_only_when_the_price_changes_side(self):
-        k = lambda p: f'ckSide({{price: {p}, zg: 7373.5, sigma: 40, lv: {{CW: 7400, PW: 7350}}, M: {{extras: {{expected_move: {{anchor_fut: 7380}}}}}}}})'
-        got = run(f"[{k(7375)}, {k(7378)}, {k(7372)}, {k(7401)}, {k(7399)}, {k(7421)}]")
+        k = lambda p: f'ckSide({{price: {p}, zg: 5980.5, sigma: 100, lv: {{CW: 6050, PW: 5920}}, M: {{extras: {{expected_move: {{anchor_fut: 5990}}}}}}}})'
+        got = run(f"[{k(5990)}, {k(6020)}, {k(5970)}, {k(6055)}, {k(6049.5)}, {k(6095)}]")
         self.assertEqual((got[0], got[4]), (got[1], got[1]))                      # nothing passed, at a level or not: only the price's text changes
         self.assertEqual(len({got[1], got[2], got[3], got[5]}), 4)                # under zero gamma, over CW, over the range
 
@@ -388,24 +388,24 @@ def room(expr):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class RoomToTheNextLevel(unittest.TestCase):
     """The strip under the banner (owner, 24 Dec 2026: a trader could tell nothing from the two charts it replaced)."""
-    LV = '[["CW", 28266], ["C1", 28266], ["C2", 28185], ["ZG", 27657], ["P1", 27973], ["P2", 28074], ["PW", 28054]]'
+    LV = '[["CW", 20220], ["C1", 20220], ["C2", 20040], ["ZG", 19300], ["P1", 19760], ["P2", 19970], ["PW", 19900]]'
 
     def names(self, xs):
         return [x["name"] for x in xs]
 
     def test_the_next_levels_each_way_nearest_first(self):
-        r = room(f"ckRoom(lv({self.LV}, 28196, 199), 28196, 199, [27951, 28349], [28058, 28257])")
+        r = room(f"ckRoom(lv({self.LV}, 20100, 300), 20100, 300, [19700, 20300], [19920, 20190])")
         self.assertEqual(self.names(r["up"]), ["C1 · CW"])
         self.assertEqual(self.names(r["dn"]), ["C2", "P2", "PW", "P1", "ZG"])
-        self.assertEqual([r["up"][0]["pts"], r["dn"][0]["pts"], r["at"]], [70, -11, []])
-        self.assertLess(r["lo"], 27951)                               # the whole expected range is on the map
-        self.assertGreater(r["hi"], 28349)
+        self.assertEqual([r["up"][0]["pts"], r["dn"][0]["pts"], r["at"]], [120, -60, []])
+        self.assertLess(r["lo"], 19700)                               # the whole expected range is on the map
+        self.assertGreater(r["hi"], 20300)
         self.assertEqual(self.names(r["marks"]), ["P1", "PW", "P2", "C2", "C1 · CW"])      # zero gamma is off it, not drawn at its edge
 
     def test_a_price_at_a_level_names_the_one_after_it(self):
-        r = room(f"ckRoom(lv({self.LV}, 28186.5, 199), 28186.5, 199, null, null)")          # 1.5 points: under 1% of 199
+        r = room(f"ckRoom(lv({self.LV}, 20042.75, 300), 20042.75, 300, null, null)")     # 2.75 points: under 1% of 300
         self.assertEqual((self.names(r["at"]), r["dn"][0]["name"], r["up"][0]["name"]), (["C2"], "P2", "C1 · CW"))
-        r = room(f"ckRoom(lv({self.LV}, 28187.1, 199), 28187.1, 199, null, null)")          # 2.1 points: past it
+        r = room(f"ckRoom(lv({self.LV}, 20043.25, 300), 20043.25, 300, null, null)")     # 3.25 points: past it
         self.assertEqual((r["at"], r["dn"][0]["name"]), ([], "C2"))
 
     def test_a_far_level_does_not_squeeze_the_map(self):

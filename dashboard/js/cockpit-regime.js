@@ -47,7 +47,7 @@ function ckClock(c, replay){
     + row("Call wall", h => num(h.call_wall, 0)) + row("Put wall", h => num(h.put_wall, 0))
     + names.map(ns => row(`${esc(ns.join(" · "))} <i>${num(c.levels_at[ns[0]], 0)}</i>`, h => { const v = h.levels[ns[0]]; return `<span class="${v > 0.05 ? "pos" : v < -0.05 ? "neg" : ""}">${pct(v)}</span>`; })).join("")
     // the hedge flow, + = demand (dealers' purchases): the engine's number is their delta change, the opposite sign, so
-    // the clock read -$88M in red beside a positive charm flow on Levels and Bias for the same hour (sweep, 14 Dec 2026)
+    // the clock read a minus in red beside a positive charm flow on Levels and Bias for the same hour (sweep, 14 Dec 2026)
     // no rate in a column under 15 minutes before the close (the last column is the close less a minute), as Levels has no charm then
     + row(`<span title="Modeled dealers' hedge flow from time decay alone: + is demand (their purchases), − is supply (their sales)">Charm flow / h</span>`, h => { if(ends - Date.parse(h.t) < 9e5) return `<span class="c-ink3" title="Not in the last 15 minutes: a strike at the price decides it">-</span>`; const f = h.flow_per_hour == null ? null : -h.flow_per_hour; return `<span class="${f >= 0 ? "pos" : "neg"}">${money(f)}</span>`; })
     + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}${H[0].contracts.toLocaleString()} contracts in the first column</div>`;

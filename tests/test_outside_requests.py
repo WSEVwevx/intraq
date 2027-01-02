@@ -3,23 +3,28 @@
 The servers are this test's own, on 127.0.0.1, and every login is made up. Nothing else is asked: a connection to any other address is
 written down and refused."""
 import contextlib
+import http.client
 import json
 import logging
 import os
 import runpy
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from feeds import holdings
 from gexpro import trade_stream
 from gexpro.__main__ import main as app
 from gexsys import helper
@@ -70,12 +75,38 @@ class Site:
         self.server.server_close()
 
 
+class Line(Site):
+    """A server on 127.0.0.1 that writes `first` at every request, `again` over and over for `secs`, then `last`, and hangs up unless it is `kept`."""
+
+    def __init__(self, first: bytes, again: bytes = b"", secs: float = 0.0, last: bytes = b"", kept: bool = False):
+        self.lines, me = 0, self
+
+        class H(socketserver.BaseRequestHandler):
+            def handle(self):
+                me.lines += 1
+                with contextlib.suppress(OSError):
+                    while self.request.recv(65536):
+                        end = time.monotonic() + secs
+                        self.request.sendall(first)
+                        while again and time.monotonic() < end:
+                            time.sleep(.02)
+                            self.request.sendall(again)
+                        self.request.sendall(last)
+                        if not kept:
+                            return
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), H)
+        self.server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        for own in (mock.patch.dict(os.environ, CLEAN, clear=True), mock.patch.dict(base._LOGINS, clear=True)):
+        for own in (mock.patch.dict(os.environ, CLEAN, clear=True), mock.patch.dict(base._LOGINS, clear=True),
+                    mock.patch.object(http.client.HTTPConnection, "response_class", http.client.HTTPResponse)):
             own.start()
             self.addCleanup(own.stop)
         urllib.request.install_opener(None)        # Python's own, whatever ran before
@@ -247,6 +278,117 @@ class RedirectsOfPublicReads(Case):
             self.assertEqual(out.stdout.strip(), said, out.stderr)
 
 
+OK = b"HTTP/1.1 200 OK\r\n"
+SIZE, CHUNKED = b"Content-Length: %d\r\n\r\n", b"Transfer-Encoding: chunked\r\n\r\n"
+
+
+class TheEndOfAnAnswer(Case):
+    """An answer is complete a set time after it was asked for and no larger than a set size, or the reader gets a TimeoutError that says so."""
+
+    def setUp(self):
+        super().setUp()
+        self.start_app()
+        self.limits(10, 0)
+
+    def limits(self, least, times):
+        p = mock.patch.multiple(base, MOST=100_000, LEAST_S=least, TIMES=times)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def line(self, *a, **k):
+        s = Line(*a, **k)
+        self.addCleanup(s.close)
+        return s
+
+    def ask(self, url, timeout=5.0, **k):
+        """(what came, or what was raised instead; the seconds it took)."""
+        t = time.monotonic()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, **k), timeout=timeout) as r:
+                got = r.read()
+        except Exception as e:
+            got = e
+        return got, time.monotonic() - t
+
+    def test_it_ends_in_time_wherever_it_hangs(self):
+        self.limits(.5, 0)
+        hangs = {"status line": (b"HTTP/1.1 200 O", b"K"), "before the answer": (b"HTTP/1.1 100 Continue\r\n\r\n",) * 2, "headers": (OK + b"X: ", b"x"),
+                 "body": (OK + b"\r\n", b"x"), "body of a known size": (OK + SIZE % 9_000, b"x"), "chunks": (OK + CHUNKED, b"1\r\nx\r\n"),
+                 "a chunk's size": (OK + CHUNKED, b"0"), "behind the last chunk": (OK + CHUNKED + b"0\r\n", b"X: x\r\n")}
+        lines = {"silence": self.line(b"", kept=True), **{where: self.line(*x, secs=20) for where, x in hangs.items()}}
+        with ThreadPoolExecutor(len(lines)) as ex:
+            for where, (got, took) in zip(lines, ex.map(lambda x: self.ask(x.url), lines.values())):
+                with self.subTest(where):
+                    self.assertIsInstance(got, TimeoutError)
+                    self.assertEqual(str(got), "the answer was not complete after 0 s")      # half a second, in whole ones
+                    self.assertLess(took, 10)
+
+    def test_a_reader_with_an_opener_or_a_connection_of_its_own(self):
+        self.limits(.5, 0)
+        line, lists = self.line(OK + b"\r\n", b"x", secs=20), holdings.FundLists(self.tmp, lambda now: date(2030, 3, 4))
+        api, began = moomoo.Moomoo(self.tmp, line.url), time.monotonic()
+        with self.assertRaisesRegex(TimeoutError, "not complete"):
+            lists._get(line.url)
+        with self.assertRaisesRegex(moomoo.Wait, "TimeoutError"):
+            api._ask(moomoo.BOOK)
+        self.assertLess(time.monotonic() - began, 10)
+
+    def test_on_a_kept_connection_each_answer_has_its_own_time(self):
+        self.limits(2, 0)
+        line = self.line(OK + CHUNKED + b'b\r\n{"code": 0}\r\n', b"1\r\n \r\n", secs=.5, last=b"0\r\n\r\n", kept=True)
+        api, began = moomoo.Moomoo(self.tmp, line.url), time.monotonic()
+        self.addCleanup(api._hang_up)
+        self.assertEqual([api._ask(moomoo.BOOK)[2] for _ in range(5)], [{"code": 0}] * 5)
+        self.assertEqual((line.lines, time.monotonic() - began > 2, api._http.sock.gettimeout()), (1, True, 8))
+
+    def test_it_is_no_larger_than_that_and_no_room_is_made_for_a_claim(self):
+        big = b"x" * 120_000
+        for what, raw in {"claimed": OK + SIZE % 10 ** 12, "a claimed chunk": OK + CHUNKED + b"%x\r\n" % 10 ** 12, "sent": OK + b"\r\n" + big,
+                          "sent in chunks": OK + CHUNKED + b"%x\r\n%b\r\n" % (60_000, big[:60_000]) * 2 + b"0\r\n\r\n",
+                          "headers": OK + (b"X: " + big[:60_000] + b"\r\n") * 2 + b"\r\n"}.items():
+            with self.subTest(what):
+                got, _ = self.ask(self.line(raw).url)
+                self.assertEqual(f"{type(got).__name__}: {got}", "TimeoutError: the answer is larger than 0 MB")
+
+    def test_a_reader_that_waits_longer_gives_the_whole_answer_more_time(self):
+        self.limits(.1, 2)
+        line = self.line(OK + b"\r\n", b"x", secs=1.5)
+        self.assertEqual(self.ask(line.url, timeout=2)[0].strip(b"x"), b"")
+        self.assertEqual(str(self.ask(line.url, timeout=.5)[0]), "the answer was not complete after 1 s")
+        self.assertEqual(str(self.ask(self.line(OK + SIZE % 5, kept=True).url, timeout=.5)[0]), "timed out")      # its own wait for one piece, in Python's words
+
+    def test_any_other_answer_comes_out_byte_for_byte_as_ever(self):
+        body = bytes(range(256)) * 300
+        answers = {"a size": OK + SIZE % len(body) + body, "until it hangs up": OK + b"\r\n" + body, "nothing": OK + SIZE % 0, "no content": b"HTTP/1.1 204 No Content\r\n\r\n",
+                   "chunks": OK + CHUNKED + b"".join(b"%x;a=b\r\n%b\r\n" % (len(p), p) for p in (body[:5], body[5:70_000], body[70_000:])) + b"0\r\nX: y\r\n\r\n",
+                   "first a 100": b"HTTP/1.1 100 Continue\r\nX: y\r\n\r\n" + OK + SIZE % 3 + b"abc", "HTTP/1.0": b"HTTP/1.0 200 OK\r\n\r\n" + body,
+                   "cut off": OK + SIZE % len(body) + body[:9_000], "cut off in a chunk": OK + CHUNKED + b"ff\r\nabc", "no answer": b"",
+                   "refused": b"HTTP/1.1 404 Not Found\r\n" + SIZE % 6 + b"reason"}
+        real, held = socket.create_connection, []
+        for what, raw in answers.items():
+            line = self.line(raw)
+            for method in ("GET", "HEAD"):
+                seen = []
+                for kind in (http.client.HTTPResponse, base.Answer):
+                    socks = []
+                    with mock.patch.object(http.client.HTTPConnection, "response_class", kind), \
+                            mock.patch.object(socket, "create_connection", lambda *a, **k: socks.append(real(*a, **k)) or socks[-1]):
+                        try:
+                            with urllib.request.urlopen(urllib.request.Request(line.url, method=method), timeout=5) as r:
+                                held.append(r.fp)        # so that closing it is what closes the connection
+                                got = (r.status, r.reason, r.headers.items(), r.read(7), r.read(), r.read())
+                        except urllib.error.HTTPError as e:
+                            got = (str(e), e.headers.items(), e.read())
+                            e.close()
+                        except Exception as e:
+                            got = (repr(e), getattr(e, "partial", None))
+                    seen.append((got, [s.fileno() for s in socks]))
+                with self.subTest(what, method=method):
+                    self.assertEqual(seen[0], seen[1])
+                    self.assertEqual(seen[1][1], [-1])        # and the connection is closed
+        self.assertIsInstance(self.ask(self.line(answers["cut off"]).url)[0], http.client.IncompleteRead)
+
+
 class AServersOwnWords(Case):
     """A server that repeats the login in its answer: [key] stands there in all that is shown, logged or kept."""
 
@@ -325,6 +467,24 @@ class AServersOwnWords(Case):
         with self.assertRaises(moomoo.Refused) as e:
             sign_in()
         self.clean(e.exception)
+
+    def test_a_refusal_is_told_by_its_number(self):
+        """And by the standard phrase for it. What a server writes beside the number, in the place of a status line or as an address is told nowhere."""
+        self.start_app()
+        words = "Some words of its own"
+        for said, line in (("HTTP Error 403: Forbidden", f"HTTP/1.1 403 {words}"), ("HTTP Error 429: Too Many Requests", f"HTTP/1.1 429 {words}"), ("HTTP Error 404: Not Found", "HTTP/1.1 404"),
+                           ("HTTP Error 520: no standard phrase", f"HTTP/1.1 520 {words}"), ("HTTP Error 302: Found", f"HTTP/1.1 302 {words}\r\nLocation: other:{words}"),
+                           ("HTTP Error 301: Moved Permanently", f"HTTP/1.1 301 {words}\r\nURI: https://[{words}]/"), ("no status line", words),
+                           ("HTTP Error 302: moved to https://Some, which is not followed", f"HTTP/1.1 302 {words}\r\nLocation: https://{words.replace(' ', '%20')}/")):
+            home = Line(f"{line}\r\n\r\nthe reason".encode())
+            self.addCleanup(home.close)
+            with self.subTest(said):
+                with self.assertRaises((urllib.error.HTTPError, http.client.BadStatusLine)) as e:
+                    urllib.request.urlopen(home.url, timeout=5)
+                self.assertEqual(str(e.exception), said)
+                if isinstance(e.exception, urllib.error.HTTPError):
+                    self.assertEqual(e.exception.read(), b"the reason")      # what it says behind it can be read, as Tradier's reason is
+                    e.exception.close()
 
     def test_what_is_taken_out(self):
         for what, login in (("a", "one-service.first-11"), ("b", "one-service.second-22-and-longer"), ("c", "short"), ("a", "one-service.third-33")):      # the newest of each name

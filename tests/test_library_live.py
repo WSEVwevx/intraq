@@ -120,14 +120,25 @@ class BriefRows(unittest.TestCase):
 
     def test_positioning_rows(self):
         p = {"cftc": {"asof": "2026-12-16", "weeks": 156, "groups": [{"name": "Leveraged funds", "net": -176284, "change": 17907, "rank": 92}]},
-             "zero_dte": {"day": "2026-12-21", "through": "2027-02-01", "rows": [{"root": "SPX", "volume": 4870606, "share": .7776}]}}
+             "zero_dte": {"day": "2026-12-21", "through": "2027-02-01", "rows": [{"root": "SPX", "volume": 3460000, "share": .6283}]}}      # made-up volume and share
         h = self.js(f"briefPos({json.dumps(p)})")
-        for part in ("−176,284", "+17,907 wk · 92nd pct", "left:92%", "width:77.8%", "78%", "of 4.9M", "expiries to 2027-02-01"):
+        for part in ("−176,284", "+17,907 wk · 92nd pct", "left:92%", "width:62.8%", "63%", "of 3.5M", "expiries to 2027-02-01"):
             self.assertIn(part, h)
         h = self.js(f"briefPos({json.dumps({'cftc': {'why': 'HTTP 500'}, 'zero_dte': {'day': 'd', 'why': 'no chain'}})})")
         self.assertIn("CFTC report unavailable: HTTP 500", h)
         self.assertIn("0DTE share unavailable: no chain", h)
         self.assertEqual(self.js("briefPos(null)"), "")
+
+    def test_a_rank_is_a_number_on_the_page(self):
+        h = self.js("briefPos(" + json.dumps({"cftc": {"asof": "2026-12-16", "weeks": 156, "groups": [{"name": "A", "net": 1, "change": 2, "rank": "9%\"><img src=x>"}]}}) + ")")
+        self.assertNotIn("<img", h)
+
+    def test_since_when_past_days_are_counted_is_text_on_the_page(self):
+        line = next(x for x in JS.splitlines() if x.strip().startswith('${!m.reach ? "" :'))
+        m = {"reach": {"n": 2011, "since": ["<img src=x>"], "vol_name": "<b>", "vol": 20, "vol_day": "2026-12-31"}}
+        js = f'const num = String, briefDay = String, esc = s => String(s).replace(/</g, "&lt;"), m = {json.dumps(m)};\nconsole.log(`{line}`)'
+        h = subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertEqual(("sessions since &lt;img" in h, "<img" in h, "<b>" in h), (True, False, False), h)
 
 
 if __name__ == "__main__":

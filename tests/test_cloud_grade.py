@@ -126,7 +126,7 @@ class PullGraded(unittest.TestCase):
 
     def test_a_grade_without_the_last_close_waits_for_this_pcs_own(self):
         """From 28 Dec 2026 the expected move counts from the last close, which the cloud's one capture does not hold: its grade
-        of a day this PC was off had another move (NQ 190 for 246) and all three registered studies left the day out for good."""
+        of a day this PC was off had another move, and all three registered studies left the day out for good."""
         self.cap._graded(D.isoformat(), "NQ", self.body(em_def="now"))
         self.assertFalse(self.file().exists())                                  # this PC freezes and grades the same capture itself
         self.now += timedelta(days=cc.LOOKBACK_DAYS)                            # too long ago for that: better the cloud's than none

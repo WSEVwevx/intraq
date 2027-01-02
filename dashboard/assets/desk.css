@@ -20,7 +20,7 @@
 .ui-sw.blueprint{background:linear-gradient(var(--sq5) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,var(--sq5) 1px,transparent 1px) 0 0/12px 12px,var(--page)}.ui-sw.blueprint .pv-c{border:1px solid var(--line3)}.ui-sw.blueprint :is(.pv-h,.pv-n){font-family:var(--num)}
 .ui-sw.salmon .pv-c{border-top:3px solid var(--ink);padding-left:0}.ui-sw.salmon .pv-n{font-family:var(--num)}.ui-sw.salmon .pv-h{font-family:var(--head)}
 .ck-clkw{overflow-x:auto}.ck-clkt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--fs-xs)}.ck-clkt th,.ck-clkt td{padding:var(--sp-1) var(--sp-2);text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.ck-clkt tbody th{text-align:left;font-weight:500;color:var(--ink3)}.ck-clkt tbody th i{font-style:normal;opacity:.7}.ck-clkt thead th{color:var(--ink3);font-weight:500}.ck-clkt tr.lead td{font-weight:600}.ck-clkt .pos{color:var(--pos)}.ck-clkt .neg{color:var(--neg)}.ck-clkf{margin-top:var(--sp-1);font-size:var(--fs-xs);color:var(--ink3)}.ck.ck-focus .ck-clk{display:none}
-/* a band with its arrow is wider than its column (NQ at 1366 px: "wide 27,648-27,88..."): it may use the room left of the level's price */
+/* a band with its arrow is wider than its column (NQ at 1366 px: its second price was cut off): it may use the room left of the level's price */
 
 .ck-rpt{font-size:var(--fs-xs);color:var(--ink3);font-variant-numeric:tabular-nums;min-width:7ch;text-align:right}
 .ck-off{visibility:hidden}

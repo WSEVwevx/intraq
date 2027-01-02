@@ -24,7 +24,7 @@
 A level is one strike or one crossing, so they must be equal. Until 28 Dec 2026 a crossing could differ by the page's rounding,
 half a tick: the header mapped it from two decimals, as the paste holds it, the Cockpit from all of them. Every page does the first
 now (gexsys/mapping.py futures_price), and `fut` here works it out by itself. First run 24 Dec 2026: the Cockpit's plan had NQ's
-put wall 400 points from the graded one, and Quant printed index prices beside the Cockpit's futures prices.
+put wall far from the graded one, and Quant printed index prices beside the Cockpit's futures prices.
 
   python tools/verify_agree.py [--url http://127.0.0.1:8765]"""
 from __future__ import annotations
