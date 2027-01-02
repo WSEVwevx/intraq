@@ -176,7 +176,9 @@
 html.embed .ck-swap{display:none}html.embed .ck-chart{padding-right:var(--sp-5)!important}html.embed .em-fill>.dr-set{flex:1 1 0;height:auto;min-height:0}
 /* Director and Tandem have the most buttons, and "Back to live" joins them in a past time: where their card is narrow the line gets a row of its own (Tandem's, the
    longer one, two), live too, so that the picture under it stays put. Until 2 Jan 2027 it stood in up to ten lines there, a button over it */
-@media(max-width:1000px),(min-width:1101px) and (max-width:1350px){:root:not(.embed) :is(.dr,.td)>.head{flex-wrap:wrap;gap:var(--sp-1) var(--sp-2)}:root:not(.embed) :is(.dr,.td)>.head .sub{order:1;flex:1 1 100%;min-height:1lh}:root:not(.embed) .td>.head .sub{min-height:2lh}:root:not(.embed) :is(.dr,.td)>.head .filters{margin-left:auto}}
+@media(max-width:1000px),(min-width:1101px) and (max-width:1350px){:root:not(.embed) :is(.dr,.td)>.head{flex-wrap:wrap;gap:var(--sp-1) var(--sp-2)}:root:not(.embed) :is(.dr,.td)>.head .sub{order:1;flex:1 1 100%;min-height:1lh}:root:not(.embed) .td>.head .sub{min-height:2lh}
+ /* the button's place is kept free while it is away, left of the others where that does not show: with wider letters the row breaks too, but live as in the past */
+ :root:not(.embed) :is(.dr,.td)>.head>:is(h2,.ex){order:-2}:root:not(.embed) :is(#drLive,#tdLive){order:-1;margin-left:auto}:root:not(.embed) :is(#drLive,#tdLive)[hidden]{display:block!important;visibility:hidden}}
 /* a narrow tile: the line gets a row of its own under the title and the buttons */
 @media(max-width:640px){html.embed .ck-chart>.head{flex-wrap:wrap}html.embed .ck-chart>.head .sub{order:1;flex:1 1 100%;min-height:0}html.embed .ck-chart>.head .filters{margin-left:auto}}
 /* a small window: of Telescope the line and the picture; of Director the picture alone, with the price and the candle size on it */
